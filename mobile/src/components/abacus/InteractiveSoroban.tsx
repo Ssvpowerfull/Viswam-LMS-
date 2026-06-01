@@ -33,6 +33,84 @@ function emptyRods(): RodState[] {
   return Array.from({ length: ROD_COUNT }, () => ({ heaven: false, earth: 0 }));
 }
 
+/** Real soroban bead — biconical (two cones joined at the waist). */
+function BiconicalBead({
+  width,
+  height,
+  color,
+  top,
+  centerX,
+  onPress,
+}: {
+  width: number;
+  height: number;
+  color: string;
+  top: number;
+  centerX: number;
+  onPress: () => void;
+}) {
+  const half = height / 2;
+  const outerR = width / 2;
+  const pinchR = Math.max(1, Math.round(width * 0.14));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.biconicalBead,
+        {
+          width,
+          height,
+          top,
+          left: centerX,
+          marginLeft: -width / 2,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.biconicalHalf,
+          {
+            width,
+            height: half,
+            backgroundColor: color,
+            borderTopLeftRadius: outerR,
+            borderTopRightRadius: outerR,
+            borderBottomLeftRadius: pinchR,
+            borderBottomRightRadius: pinchR,
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.biconicalHalf,
+          styles.biconicalHalfBottom,
+          {
+            width,
+            height: half,
+            backgroundColor: color,
+            borderBottomLeftRadius: outerR,
+            borderBottomRightRadius: outerR,
+            borderTopLeftRadius: pinchR,
+            borderTopRightRadius: pinchR,
+          },
+        ]}
+      />
+      <View
+        pointerEvents="none"
+        style={[
+          styles.biconicalRidge,
+          {
+            top: half - 0.5,
+            width: width * 0.5,
+            marginLeft: -(width * 0.25),
+          },
+        ]}
+      />
+    </Pressable>
+  );
+}
+
 type Props = {
   onValueChange?: (value: number, display: string) => void;
   variant?: SorobanVariant;
@@ -167,7 +245,7 @@ export function InteractiveSoroban({
   const boardPadH = 6;
   const rowInset = boardBorder + boardPadH;
   const contentShiftX = embedded ? -8 : 0;
-  const beadPos = { width: beadW, left: '50%' as const, marginLeft: -beadW / 2 };
+  const beadCenterX = rodWidth / 2;
 
   return (
     <View
@@ -214,14 +292,13 @@ export function InteractiveSoroban({
             ) : null}
             <View style={[styles.unitBar, { top: barTop }]} />
 
-            <Pressable
+            <BiconicalBead
+              width={beadW}
+              height={beadH}
+              color={colors.abacus.heavenBead}
+              centerX={beadCenterX}
+              top={rod.heaven ? barTop - beadH : 0}
               onPress={() => toggleHeaven(rodIndex)}
-              style={[
-                styles.bead,
-                styles.heavenBead,
-                beadPos,
-                { height: beadH, top: rod.heaven ? barTop - beadH : 0 },
-              ]}
             />
 
             {[0, 1, 2, 3].map((beadIndex) => {
@@ -232,10 +309,14 @@ export function InteractiveSoroban({
                 ? activeStart + beadIndex * beadH
                 : bottomStart + beadIndex * beadH;
               return (
-                <Pressable
+                <BiconicalBead
                   key={beadIndex}
+                  width={beadW}
+                  height={beadH}
+                  color={colors.abacus.earthBead}
+                  centerX={beadCenterX}
+                  top={top}
                   onPress={() => tapEarth(rodIndex, beadIndex)}
-                  style={[styles.bead, styles.earthBead, beadPos, { height: beadH, top }]}
                 />
               );
             })}
@@ -326,9 +407,9 @@ const styles = StyleSheet.create({
   },
   board: {
     flexDirection: 'row',
-    backgroundColor: '#8f5d2b',
+    backgroundColor: colors.abacus.frame,
     borderWidth: 5,
-    borderColor: '#734515',
+    borderColor: colors.abacus.frameBorder,
     borderRadius: radius.lg,
     paddingHorizontal: 6,
     paddingVertical: 4,
@@ -340,14 +421,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   rod: { position: 'relative' },
-  rodHighlight: { backgroundColor: '#ffeaa7', borderRadius: 4 },
+  rodHighlight: { backgroundColor: colors.abacus.highlight, borderRadius: 4 },
   rodLine: {
     position: 'absolute',
     left: '50%',
     marginLeft: -2,
     width: 4,
     height: '100%',
-    backgroundColor: '#5c3d1e',
+    backgroundColor: colors.abacus.rod,
   },
   rodLineEmbedded: {
     marginLeft: -3,
@@ -357,7 +438,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 5,
-    backgroundColor: '#5c3d1e',
+    backgroundColor: colors.abacus.rod,
     zIndex: 2,
   },
   unitDot: {
@@ -373,13 +454,28 @@ const styles = StyleSheet.create({
   unitDotEmbedded: {
     marginLeft: -5,
   },
-  bead: {
+  biconicalBead: {
     position: 'absolute',
-    borderRadius: radius.pill,
     zIndex: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.22,
+    shadowRadius: 1.5,
+    elevation: 2,
   },
-  heavenBead: { backgroundColor: '#ff9966' },
-  earthBead: { backgroundColor: '#4da6ff' },
+  biconicalHalf: {
+    overflow: 'hidden',
+  },
+  biconicalHalfBottom: {
+    marginTop: -0.5,
+  },
+  biconicalRidge: {
+    position: 'absolute',
+    left: '50%',
+    height: 1,
+    backgroundColor: 'rgba(0,0,0,0.12)',
+    borderRadius: 1,
+  },
   valuesRow: {
     flexDirection: 'row',
     marginTop: 6,
@@ -398,21 +494,23 @@ const styles = StyleSheet.create({
   },
   footerLandscape: { marginTop: spacing.xs },
   valueBox: {
-    backgroundColor: '#dbe6f3',
+    backgroundColor: colors.abacus.valueBox,
+    borderWidth: 1,
+    borderColor: colors.abacus.borderLight,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: radius.md,
   },
   valueLabel: { fontSize: 16, fontWeight: '600', color: colors.navy },
   valueLabelLg: { fontSize: 16 },
-  valueNumber: { fontWeight: '800', color: colors.emerald },
+  valueNumber: { fontWeight: '800', color: colors.abacus.accent },
   clearBtn: {
-    backgroundColor: colors.surfaceMint,
+    backgroundColor: colors.abacus.panelQuestion,
     borderWidth: 1,
-    borderColor: colors.borderMint,
+    borderColor: colors.abacus.border,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: radius.md,
   },
-  clearText: { color: colors.emerald, fontWeight: '700', fontSize: 14 },
+  clearText: { color: colors.abacus.accentDark, fontWeight: '700', fontSize: 14 },
 });

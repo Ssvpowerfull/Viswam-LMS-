@@ -20,6 +20,24 @@ export const colors = {
   borderMint: '#a7f3d0',
   danger: '#EF4444',
   white: '#FFFFFF',
+  /** Soroban frame, beads, and practice session UI — sync with client/src/lib/abacus-theme.ts */
+  abacus: {
+    pageBg: '#f0fdf4',
+    panelAbacus: '#fff7ed',
+    panelQuestion: '#ffffff',
+    border: '#fdba74',
+    borderLight: '#ffedd5',
+    frame: '#18181b',
+    frameBorder: '#09090b',
+    rod: '#3f3f46',
+    heavenBead: '#fb923c',
+    earthBead: '#e11d48',
+    earthBeadLight: '#fb7185',
+    valueBox: '#fff7ed',
+    highlight: '#fde68a',
+    accent: '#ea580c',
+    accentDark: '#c2410c',
+  },
 } as const;
 
 export const spacing = {

@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.sm,
     marginTop: spacing.xs,
     marginLeft: spacing.sm - 2,
-    backgroundColor: '#dbe6f3',
+    backgroundColor: colors.abacus.valueBox,
     borderRadius: radius.lg,
     paddingVertical: 12,
     paddingHorizontal: spacing.md,

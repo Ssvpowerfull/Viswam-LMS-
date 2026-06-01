@@ -8,9 +8,11 @@ type Props = {
   subtitle?: string;
   badge?: string;
   onLogout?: () => void;
+  /** Shows back control beside the title (e.g. About Abacus sub-screens). */
+  onBack?: () => void;
 };
 
-export function PremiumHeader({ title, subtitle, badge, onLogout }: Props) {
+export function PremiumHeader({ title, subtitle, badge, onLogout, onBack }: Props) {
   return (
     <LinearGradient colors={[colors.bgGradientTop, colors.bg, '#f8fafc']} style={styles.gradient}>
       <View style={styles.topRow}>
@@ -32,8 +34,22 @@ export function PremiumHeader({ title, subtitle, badge, onLogout }: Props) {
           </Pressable>
         ) : null}
       </View>
-      <Text style={styles.title}>{title}</Text>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      <View style={styles.titleRow}>
+        {onBack ? (
+          <Pressable
+            onPress={onBack}
+            style={styles.backBtn}
+            accessibilityLabel="Go back"
+            hitSlop={8}
+          >
+            <Ionicons name="chevron-back" size={22} color={colors.navy} />
+          </Pressable>
+        ) : null}
+        <View style={styles.titleBlock}>
+          <Text style={styles.title}>{title}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        </View>
+      </View>
     </LinearGradient>
   );
 }
@@ -79,6 +95,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1,
     textTransform: 'uppercase',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    marginTop: 2,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  titleBlock: {
+    flex: 1,
+    minWidth: 0,
   },
   title: {
     fontSize: 28,

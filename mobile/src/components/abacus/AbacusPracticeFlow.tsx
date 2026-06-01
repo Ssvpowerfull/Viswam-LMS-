@@ -378,10 +378,11 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
       <Modal
         visible={sessionOpen}
         animationType="fade"
+        statusBarTranslucent
         supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
         onRequestClose={() => void finishSession(questionSet, score, startedAt, userAnswers)}
       >
-        <SafeAreaView style={styles.landscapeRoot} edges={['top', 'bottom', 'left', 'right']}>
+        <SafeAreaView style={styles.landscapeRoot} edges={['bottom', 'left', 'right']}>
           <View style={styles.landscapeRow}>
             <View style={styles.mainPanel}>
               <View style={styles.sorobanPane} onLayout={onSorobanPaneLayout}>
@@ -486,16 +487,17 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   introMetaText: { fontSize: 12, fontWeight: '600', color: colors.navy },
-  introMetaTimer: { backgroundColor: '#fef3c7' },
-  introMetaTimerText: { fontSize: 12, fontWeight: '700', color: '#92400e' },
-  landscapeRoot: { flex: 1, backgroundColor: '#f4f7fb' },
+  introMetaTimer: { backgroundColor: colors.surfaceMint, borderWidth: 1, borderColor: colors.borderMint },
+  introMetaTimerText: { fontSize: 12, fontWeight: '700', color: colors.emeraldDark },
+  landscapeRoot: { flex: 1, backgroundColor: colors.abacus.pageBg },
   landscapeRow: { flex: 1, flexDirection: 'row', paddingHorizontal: spacing.xs },
   mainPanel: {
-    flex: 1,
-    backgroundColor: colors.surface,
+    flex: 8,
+    minWidth: 0,
+    backgroundColor: colors.abacus.panelAbacus,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.abacus.borderLight,
     marginRight: spacing.xs,
     overflow: 'hidden',
   },
@@ -507,13 +509,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
   },
   questionPane: {
-    width: 280,
-    flexShrink: 0,
-    backgroundColor: colors.surface,
+    flex: 2,
+    minWidth: 0,
+    backgroundColor: colors.abacus.panelQuestion,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
+    borderColor: colors.abacus.border,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
   },
   questionCard: {
@@ -554,20 +556,22 @@ const styles = StyleSheet.create({
   progress: { textAlign: 'center', color: colors.textMuted, marginTop: spacing.md, fontSize: 13 },
   endEarly: {
     textAlign: 'center',
-    color: colors.emerald,
+    color: colors.abacus.accent,
     fontWeight: '600',
     marginTop: spacing.md,
     fontSize: 14,
   },
   timer: {
     alignSelf: 'flex-start',
-    backgroundColor: '#fef3c7',
+    backgroundColor: colors.surfaceMint,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.pill,
     marginBottom: spacing.sm,
   },
-  timerText: { color: '#92400e', fontWeight: '700', fontSize: 15 },
+  timerText: { color: colors.emeraldDark, fontWeight: '700', fontSize: 15 },
   doneCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,
@@ -580,7 +584,7 @@ const styles = StyleSheet.create({
   doneScore: { fontSize: 48, fontWeight: '800', color: colors.emerald },
   doneSub: { fontSize: 16, color: colors.textMuted, marginTop: 4 },
   abacusAnswerBox: {
-    backgroundColor: '#e8ffe8',
+    backgroundColor: colors.surfaceMint,
     borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.md,

@@ -1,0 +1,456 @@
+import { useState } from 'react';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { PremiumHeader } from '@/src/components/PremiumHeader';
+import {
+  ABACUS_ABOUT_IMAGES,
+  ABACUS_INDEX_FINGER_DIAGRAMS,
+  ABACUS_PART_MARKERS,
+  ABACUS_THUMB_CAPTION,
+} from '@/src/lib/abacus-about-assets';
+import { colors, radius, spacing } from '@/src/theme';
+
+type Props = {
+  badge: string;
+  onBack?: () => void;
+};
+
+const MASTERY = [
+  { step: '01', title: 'Visualization', text: 'Move beads in your mind without the frame.' },
+  { step: '02', title: 'Instant Arithmetic', text: 'See answers almost instantly.' },
+] as const;
+
+function SectionHeader({
+  chapter,
+  title,
+  subtitle,
+}: {
+  chapter: string;
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <View style={sectionStyles.header}>
+      <Text style={sectionStyles.chapter}>{chapter}</Text>
+      <Text style={sectionStyles.title}>{title}</Text>
+      {subtitle ? <Text style={sectionStyles.subtitle}>{subtitle}</Text> : null}
+    </View>
+  );
+}
+
+const sectionStyles = StyleSheet.create({
+  header: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderMint,
+    backgroundColor: colors.surfaceMint,
+  },
+  chapter: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    color: colors.emeraldDark,
+  },
+  title: { fontSize: 20, fontWeight: '800', color: colors.navy, marginTop: 4 },
+  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 6, lineHeight: 18 },
+});
+
+export function AbacusAboutScreen({ badge, onBack }: Props) {
+  const [info, setInfo] = useState({
+    title: 'Explore the soroban',
+    text: 'Tap a marker on the diagram to learn each part.',
+  });
+  const [activePart, setActivePart] = useState<string | null>(null);
+  const { width } = useWindowDimensions();
+  const imageWidth = Math.min(width - spacing.md * 4, 400);
+
+  const selectPart = (title: string, text: string) => {
+    setActivePart(title);
+    setInfo({ title, text });
+  };
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <PremiumHeader title="About Abacus" subtitle="Study guide" badge={badge} onBack={onBack} />
+
+      {/* Hero */}
+      <View style={styles.hero}>
+        <View style={styles.heroBadge}>
+          <Ionicons name="book-outline" size={14} color="#fff" />
+          <Text style={styles.heroBadgeText}>Study guide</Text>
+        </View>
+        <Text style={styles.heroTitle}>Master the Soroban</Text>
+        <Text style={styles.heroSub}>
+          Learn parts, finger technique, and mental math — all in one place.
+        </Text>
+        <View style={styles.heroTags}>
+          {['Parts', 'Technique', 'Mental math'].map((t) => (
+            <View key={t} style={styles.heroTag}>
+              <Text style={styles.heroTagText}>{t}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* Chapter 1 */}
+      <View style={styles.section}>
+        <SectionHeader
+          chapter="Chapter 1"
+          title="The Art of Abacus"
+          subtitle="Speed, focus, and confidence through structured practice."
+        />
+        <View style={styles.sectionBody}>
+          <View style={styles.featureRow}>
+            <View style={styles.iconCircle}>
+              <Ionicons name="sparkles" size={18} color="#fff" />
+            </View>
+            <View style={styles.featureText}>
+              <Text style={styles.featureTitle}>Evolution</Text>
+              <Text style={styles.p}>Greek Abax → Japanese Soroban → millions trained in India.</Text>
+            </View>
+          </View>
+          <View style={styles.featureRow}>
+            <View style={styles.iconCircle}>
+              <Ionicons name="flag" size={18} color="#fff" />
+            </View>
+            <View style={styles.featureText}>
+              <Text style={styles.featureTitle}>How it works</Text>
+              <Text style={styles.p}>100% speed & accuracy — mental math without pen or paper.</Text>
+            </View>
+          </View>
+
+          <Text style={styles.label}>Two stages of mastery</Text>
+          {MASTERY.map((m) => (
+            <View key={m.step} style={styles.stepCard}>
+              <View style={styles.stepBadge}>
+                <Text style={styles.stepNum}>{m.step}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.stepTitle}>{m.title}</Text>
+                <Text style={styles.p}>{m.text}</Text>
+              </View>
+            </View>
+          ))}
+
+          <View style={styles.callout}>
+            <Ionicons name="bulb-outline" size={22} color={colors.emeraldDark} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.calloutTitle}>Why not calculators?</Text>
+              <Text style={styles.p}>The abacus teaches you how to find the answer — not just read it.</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* Chapter 2 */}
+      <View style={styles.section}>
+        <SectionHeader
+          chapter="Chapter 2"
+          title="The Abacus & Its Parts"
+          subtitle="Tap a marker on the diagram."
+        />
+        <View style={styles.sectionBody}>
+          <View style={[styles.diagramCard, { width: imageWidth }]}>
+            <Image
+              source={ABACUS_ABOUT_IMAGES.parts}
+              style={{ width: imageWidth - 24, height: (imageWidth - 24) * 0.55 }}
+              resizeMode="contain"
+            />
+            {ABACUS_PART_MARKERS.map((pt) => (
+              <Pressable
+                key={pt.title}
+                style={[
+                  styles.marker,
+                  { top: pt.top, left: pt.left },
+                  activePart === pt.title && styles.markerActive,
+                ]}
+                onPress={() => selectPart(pt.title, pt.text)}
+              />
+            ))}
+          </View>
+          <View style={styles.infoBox}>
+            <Text style={styles.infoLabel}>SELECTED PART</Text>
+            <Text style={styles.infoTitle}>{info.title}</Text>
+            <Text style={styles.infoText}>{info.text}</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Chapter 3 */}
+      <View style={styles.section}>
+        <SectionHeader
+          chapter="Chapter 3"
+          title="Finger Movements"
+          subtitle="Thumb and index only — the pincer grip."
+        />
+        <View style={styles.sectionBody}>
+          <View style={styles.fingerCardOrange}>
+            <View style={styles.fingerHeader}>
+              <View style={[styles.fingerIcon, { backgroundColor: colors.emerald }]}>
+                <Ionicons name="hand-left" size={20} color="#fff" />
+              </View>
+              <View>
+                <Text style={styles.fingerTitle}>The Thumb</Text>
+                <Text style={styles.fingerRole}>The &quot;Adder&quot;</Text>
+              </View>
+            </View>
+            <View style={styles.diagramFrame}>
+              <Image source={ABACUS_ABOUT_IMAGES.thumb} style={styles.diagramImage} resizeMode="contain" />
+            </View>
+            <Text style={styles.diagramCaption}>{ABACUS_THUMB_CAPTION}</Text>
+          </View>
+
+          <View style={styles.fingerCardBlue}>
+            <View style={styles.fingerHeader}>
+              <View style={[styles.fingerIcon, { backgroundColor: colors.navy }]}>
+                <Ionicons name="hand-right" size={20} color="#fff" />
+              </View>
+              <View>
+                <Text style={styles.fingerTitle}>The Index Finger</Text>
+                <Text style={[styles.fingerRole, { color: colors.navyLight }]}>The &quot;Manager&quot;</Text>
+              </View>
+            </View>
+            {ABACUS_INDEX_FINGER_DIAGRAMS.map((diagram, i) => (
+              <View key={diagram.caption} style={styles.diagramCardSmall}>
+                <View style={styles.diagramCardHeader}>
+                  <Text style={styles.diagramNum}>{i + 1}</Text>
+                  <Text style={styles.diagramCaptionBlue}>{diagram.caption}</Text>
+                </View>
+                <Image source={diagram.source} style={styles.diagramImageSm} resizeMode="contain" />
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.goldenRule}>
+            <Text style={styles.goldenTitle}>⚠️ The Golden Rule</Text>
+            <Text style={styles.p}>
+              Never use middle, ring, or pinky fingers. Tuck them in — often holding a pencil ready to write.
+            </Text>
+          </View>
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingBottom: 48 },
+  hero: {
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.lg,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    backgroundColor: colors.navy,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    overflow: 'hidden',
+  },
+  heroBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  heroBadgeText: { color: '#fff', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  heroTitle: { fontSize: 26, fontWeight: '800', color: '#fff', marginTop: spacing.md },
+  heroSub: { fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.88)', marginTop: spacing.sm },
+  heroTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.md },
+  heroTag: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  heroTagText: { color: '#fff', fontSize: 11, fontWeight: '600' },
+  section: {
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  sectionBody: { padding: spacing.md, gap: spacing.md },
+  featureRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
+  iconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.emerald,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featureText: { flex: 1 },
+  featureTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
+  label: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    marginTop: spacing.sm,
+  },
+  stepCard: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceMint,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+  },
+  stepBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.emeraldDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNum: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  stepTitle: { fontWeight: '700', color: colors.navy, fontSize: 15 },
+  p: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: 2 },
+  callout: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceMint,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+  },
+  calloutTitle: { fontWeight: '700', color: colors.navy, fontSize: 15 },
+  diagramCard: {
+    alignSelf: 'center',
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceMint,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    position: 'relative',
+  },
+  marker: {
+    position: 'absolute',
+    width: 18,
+    height: 18,
+    marginLeft: -9,
+    marginTop: -9,
+    borderRadius: 9,
+    backgroundColor: colors.emerald,
+    borderWidth: 2,
+    borderColor: colors.white,
+  },
+  markerActive: {
+    backgroundColor: colors.emeraldDark,
+    transform: [{ scale: 1.15 }],
+  },
+  infoBox: {
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 2,
+    borderColor: colors.borderMint,
+    backgroundColor: colors.surface,
+  },
+  infoLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 1.2, color: colors.textMuted },
+  infoTitle: { fontSize: 17, fontWeight: '800', color: colors.emeraldDark, marginTop: 4 },
+  infoText: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: 6 },
+  fingerCardOrange: {
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceMint,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+  },
+  fingerCardBlue: {
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.md,
+  },
+  fingerHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm },
+  fingerIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fingerTitle: { fontSize: 17, fontWeight: '800', color: colors.navy },
+  fingerRole: { fontSize: 13, fontWeight: '600', color: colors.emeraldDark },
+  diagramFrame: {
+    backgroundColor: colors.white,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    padding: spacing.sm,
+  },
+  diagramImage: { width: '100%', height: 200 },
+  diagramCaption: {
+    marginTop: spacing.xs,
+    fontSize: 11,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    color: colors.emeraldDark,
+  },
+  diagramCardSmall: {
+    backgroundColor: colors.white,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    overflow: 'hidden',
+  },
+  diagramCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    backgroundColor: colors.surfaceMint,
+  },
+  diagramNum: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.emeraldDark,
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '800',
+    textAlign: 'center',
+    lineHeight: 22,
+    overflow: 'hidden',
+  },
+  diagramCaptionBlue: { flex: 1, fontSize: 10, fontWeight: '600', color: colors.navy, lineHeight: 14 },
+  diagramImageSm: { width: '100%', height: 150, marginVertical: spacing.sm },
+  goldenRule: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: colors.borderMint,
+    backgroundColor: colors.surfaceMint,
+  },
+  goldenTitle: { fontWeight: '800', color: colors.emeraldDark, fontSize: 14 },
+});

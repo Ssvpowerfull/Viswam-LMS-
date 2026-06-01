@@ -1,14 +1,5 @@
-import { SuperAdminScreenShell } from '@/src/components/SuperAdminScreenShell';
-import { SuperAdminProductsManager } from '@/src/components/super-admin/SuperAdminProductsManager';
+import { Redirect } from 'expo-router';
 
 export default function SuperAdminProducts() {
-  return (
-    <SuperAdminScreenShell
-      title="Product catalog"
-      subtitle="Create and edit learning products"
-      eyebrow="Products"
-    >
-      <SuperAdminProductsManager />
-    </SuperAdminScreenShell>
-  );
+  return <Redirect href="/super-admin/web/products" />;
 }

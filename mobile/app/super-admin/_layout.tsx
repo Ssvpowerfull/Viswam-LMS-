@@ -54,6 +54,7 @@ export default function SuperAdminLayout() {
       <Tabs.Screen name="ott-studio" options={{ href: null }} />
       <Tabs.Screen name="settings" options={{ href: null }} />
       <Tabs.Screen name="abacus" options={{ href: null }} />
+      <Tabs.Screen name="web/[view]" options={{ href: null }} />
     </Tabs>
   );
 }

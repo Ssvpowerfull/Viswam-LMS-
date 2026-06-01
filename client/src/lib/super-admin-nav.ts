@@ -3,12 +3,18 @@ import type { SuperAdminView } from "@/lib/super-admin-views";
 const RESTORE_VIEW_KEY = "superAdminRestoreView";
 
 const RESTORABLE_VIEWS: SuperAdminView[] = [
+  "dashboard",
   "admins",
   "products",
   "subjects-and-content",
-  "analytics",
-  "dashboard",
+  "subjects",
+  "viswam-ott",
+  "calendar",
+  "periods",
   "abacus",
+  "analytics",
+  "subscriptions",
+  "settings",
 ];
 
 export function queueSuperAdminViewRestore(view: SuperAdminView) {

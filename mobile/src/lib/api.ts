@@ -1,22 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
+import { API_BASE_URL } from '@/src/lib/api-config';
 
 const TOKEN_KEY = 'authToken';
 const USER_KEY = 'user';
 const PRODUCT_LINE_KEY = 'productLine';
 const ABACUS_STUDENT_KEY = 'abacusStudent';
 
-/** Production LMS API on DigitalOcean (override in `.env` for local dev). */
-export const PRODUCTION_API_URL = 'http://206.189.179.75:5000';
-
-/**
- * Set `EXPO_PUBLIC_API_URL` in `.env`:
- * - Production / Expo Go on phone: DigitalOcean URL above
- * - Local backend on simulator: http://localhost:5000
- * - Physical device + local backend: http://YOUR_LAN_IP:5000
- */
-export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') || PRODUCTION_API_URL;
+export { API_BASE_URL, PRODUCTION_API_URL } from '@/src/lib/api-config';
 
 export type UserRole = 'student' | 'admin' | 'teacher' | 'super-admin';
 
@@ -136,8 +127,3 @@ export async function apiFetch<T = unknown>(
   };
 }
 
-export function resolveMediaUrl(fileUrl: string): string {
-  if (!fileUrl) return '';
-  if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) return fileUrl;
-  return fileUrl.startsWith('/') ? `${API_BASE_URL}${fileUrl}` : `${API_BASE_URL}/${fileUrl}`;
-}

@@ -1,0 +1,71 @@
+# Deploy VISWAM LMS backend to DigitalOcean from your PC (no GitHub needed).
+# Usage:
+#   cd "E:\Vishwam LMS\backend"
+#   powershell -ExecutionPolicy Bypass -File .\scripts\deploy-digitalocean.ps1
+
+param(
+  [string]$DropletIp = "206.189.179.75",
+  [string]$RemoteUser = "root",
+  [string]$RemoteDir = "/var/www/viswam-backend"
+)
+
+$ErrorActionPreference = "Stop"
+$BackendRoot = Split-Path $PSScriptRoot -Parent
+
+if (-not (Test-Path "$BackendRoot\index.js")) {
+  throw "Run from backend folder. Missing index.js"
+}
+$hasEnv = Test-Path "$BackendRoot\.env"
+if (-not $hasEnv) {
+  Write-Host "Warning: .env not found locally. You must create $RemoteDir/.env on the server after deploy." -ForegroundColor Yellow
+}
+
+$ZipPath = Join-Path $env:TEMP "viswam-backend-deploy.zip"
+$Stage = Join-Path $env:TEMP "viswam-backend-stage"
+$Remote = "${RemoteUser}@${DropletIp}"
+
+Write-Host "Packaging backend..." -ForegroundColor Cyan
+if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
+if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
+New-Item -ItemType Directory -Path $Stage | Out-Null
+
+$exclude = @('node_modules', '.git', '.env.backup')
+Get-ChildItem -Path $BackendRoot -Force | Where-Object { $exclude -notcontains $_.Name } | ForEach-Object {
+  Copy-Item -Path $_.FullName -Destination (Join-Path $Stage $_.Name) -Recurse -Force
+}
+Compress-Archive -Path "$Stage\*" -DestinationPath $ZipPath -Force
+
+Write-Host "Uploading to $Remote (enter droplet password if asked)..." -ForegroundColor Cyan
+ssh $Remote "mkdir -p $RemoteDir"
+scp $ZipPath "${Remote}:/root/viswam-backend-deploy.zip"
+if ($hasEnv) {
+  scp "$BackendRoot\.env" "${Remote}:${RemoteDir}/.env"
+}
+
+$install = @'
+set -e
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y unzip curl
+if ! command -v node >/dev/null; then
+  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  apt-get install -y nodejs
+fi
+command -v pm2 >/dev/null || npm install -g pm2
+cd REMOTE_DIR_VAR
+unzip -o -q /root/viswam-backend-deploy.zip
+npm install --omit=dev
+pm2 delete viswam-api 2>/dev/null || true
+pm2 start index.js --name viswam-api
+pm2 save
+ufw allow 5000/tcp 2>/dev/null || true
+sleep 3
+curl -s http://127.0.0.1:5000/api/health; echo
+pm2 status
+'@
+$install = $install.Replace('REMOTE_DIR_VAR', $RemoteDir)
+
+$install | ssh $Remote "bash -s"
+
+Write-Host ""
+Write-Host "Deployed. Test: http://${DropletIp}:5000/api/health" -ForegroundColor Green

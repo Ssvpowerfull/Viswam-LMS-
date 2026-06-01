@@ -94,6 +94,13 @@ router.get('/dashboard-bootstrap', async (req, res) => {
   }
 });
 
+function isPdfProxyPath(req) {
+  const pathOnly = (req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, '') || '';
+  return pathOnly.endsWith('/content-preview') || pathOnly.endsWith('/content-download');
+}
+
+const PDF_PROXY_ROLES = ['student', 'admin', 'super-admin', 'teacher'];
+
 // Middleware to validate userId is a valid ObjectId and user is a student
 router.use((req, res, next) => {
   if (!req.userId) {
@@ -102,7 +109,27 @@ router.use((req, res, next) => {
       message: 'User ID not found. Please log in again.'
     });
   }
-  
+
+  // PDF proxy is used by super-admin content studio, admins, teachers, and students.
+  // Super-admin IDs are not Mongo ObjectIds — do not apply student-only checks here.
+  if (isPdfProxyPath(req)) {
+    const role = req.user?.role;
+    if (!role || !PDF_PROXY_ROLES.includes(role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied.',
+      });
+    }
+    if (role === 'student' && !mongoose.Types.ObjectId.isValid(req.userId)) {
+      console.error('❌ Invalid student userId for PDF proxy:', req.userId);
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid user ID format. Please log in again.',
+      });
+    }
+    return next();
+  }
+
   // Check if userId is a valid MongoDB ObjectId
   if (!mongoose.Types.ObjectId.isValid(req.userId)) {
     console.error('❌ Invalid userId format:', req.userId, 'Type:', typeof req.userId);
@@ -111,7 +138,7 @@ router.use((req, res, next) => {
       message: 'Invalid user ID format. Please log in again.'
     });
   }
-  
+
   // Verify user is a student
   if (req.user && req.user.role !== 'student') {
     console.error('❌ Non-student trying to access student routes:', req.user.role);
@@ -120,7 +147,7 @@ router.use((req, res, next) => {
       message: 'Access denied. Student privileges required.'
     });
   }
-  
+
   next();
 });
 

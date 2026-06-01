@@ -67,6 +67,17 @@ export async function createContent(payload: Record<string, unknown>): Promise<{
   return { ok: res.ok, message: res.message };
 }
 
+export async function updateContent(
+  id: string,
+  payload: Record<string, unknown>,
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`/api/super-admin/content/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
 export async function createChannelContent(payload: Record<string, unknown>): Promise<{
   ok: boolean;
   message?: string;

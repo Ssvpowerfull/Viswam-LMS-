@@ -16,7 +16,7 @@ export function SuperAdminModuleGrid({ hideDashboard }: Props) {
   const router = useRouter();
 
   const open = (mod: SuperAdminModule) => {
-    router.push(mod.route as '/super-admin/ott');
+    router.push(mod.route as never);
   };
 
   return (

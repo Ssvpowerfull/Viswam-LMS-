@@ -1,0 +1,70 @@
+/**
+ * Maps mobile module ids → web client paths (parity with `client/src/App.tsx`).
+ */
+
+export const WEB_APP_DEFAULT =
+  process.env.EXPO_PUBLIC_WEB_APP_URL?.replace(/\/$/, '') ||
+  'https://viswam-lms-frontend.vercel.app';
+
+export type SuperAdminWebModule = {
+  id: string;
+  webPath: string;
+  /** `sessionStorage.superAdminRestoreView` for SPA section */
+  restoreView?: string;
+};
+
+export const SUPER_ADMIN_WEB_MODULES: Record<string, SuperAdminWebModule> = {
+  dashboard: { id: 'dashboard', webPath: '/super-admin/dashboard', restoreView: 'dashboard' },
+  products: { id: 'products', webPath: '/super-admin/dashboard', restoreView: 'products' },
+  admins: { id: 'admins', webPath: '/super-admin/dashboard', restoreView: 'admins' },
+  abacus: { id: 'abacus', webPath: '/super-admin/dashboard', restoreView: 'abacus' },
+  'subjects-and-content': {
+    id: 'subjects-and-content',
+    webPath: '/super-admin/dashboard',
+    restoreView: 'subjects-and-content',
+  },
+  'viswam-ott-studio': {
+    id: 'viswam-ott-studio',
+    webPath: '/super-admin/dashboard',
+    restoreView: 'viswam-ott',
+  },
+  'viswam-ott-access': {
+    id: 'viswam-ott-access',
+    webPath: '/super-admin/dashboard',
+    restoreView: 'viswam-ott',
+  },
+  periods: { id: 'periods', webPath: '/super-admin/dashboard', restoreView: 'periods' },
+  calendar: { id: 'calendar', webPath: '/super-admin/dashboard', restoreView: 'calendar' },
+  analytics: { id: 'analytics', webPath: '/super-admin/dashboard', restoreView: 'analytics' },
+  subscriptions: {
+    id: 'subscriptions',
+    webPath: '/super-admin/dashboard',
+    restoreView: 'subscriptions',
+  },
+  settings: { id: 'settings', webPath: '/super-admin/dashboard', restoreView: 'settings' },
+};
+
+export function resolveSuperAdminWebModule(viewKey: string): SuperAdminWebModule {
+  return SUPER_ADMIN_WEB_MODULES[viewKey] ?? SUPER_ADMIN_WEB_MODULES.dashboard;
+}
+
+export const STUDENT_WEB_ROUTES = {
+  home: '/dashboard',
+  learn: '/learning-paths',
+  ott: '/edu-ott',
+  profile: '/profile',
+  tests: '/tests',
+  asliPrep: '/asli-prep-content',
+} as const;
+
+export const ADMIN_WEB_ROUTES = {
+  home: '/admin/dashboard',
+  periods: '/admin/dashboard',
+  ott: '/admin/dashboard',
+  profile: '/profile',
+} as const;
+
+export const TEACHER_WEB_ROUTES = {
+  home: '/teacher/dashboard',
+  timetable: '/teacher/timetable',
+} as const;

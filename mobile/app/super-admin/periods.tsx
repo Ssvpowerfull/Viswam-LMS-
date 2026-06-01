@@ -1,13 +1,5 @@
-import { SuperAdminScreenShell } from '@/src/components/SuperAdminScreenShell';
-import { SuperAdminPeriodsManager } from '@/src/components/super-admin/SuperAdminPeriodsManager';
+import { Redirect } from 'expo-router';
 
 export default function SuperAdminPeriods() {
-  return (
-    <SuperAdminScreenShell
-      title="Learning periods"
-      subtitle="Product timetable and content assignment"
-    >
-      <SuperAdminPeriodsManager />
-    </SuperAdminScreenShell>
-  );
+  return <Redirect href="/super-admin/web/periods" />;
 }

@@ -1,14 +1,5 @@
-import { SuperAdminScreenShell } from '@/src/components/SuperAdminScreenShell';
-import { SuperAdminAbacusManager } from '@/src/components/abacus/SuperAdminAbacusManager';
+import { Redirect } from 'expo-router';
 
 export default function SuperAdminAbacus() {
-  return (
-    <SuperAdminScreenShell
-      title="Abacus management"
-      subtitle="Schools, teachers, students, and catalog"
-      eyebrow="Abacus"
-    >
-      <SuperAdminAbacusManager />
-    </SuperAdminScreenShell>
-  );
+  return <Redirect href="/super-admin/web/abacus" />;
 }

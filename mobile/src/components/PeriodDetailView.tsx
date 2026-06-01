@@ -29,13 +29,15 @@ import {
   isOttVideoContent,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
-import { resolveMediaUrl } from '@/src/lib/api';
+import { resolveMediaUrl } from '@/src/lib/media-url';
+import { getPdfOpenUrl, resolvePdfPreviewUrl } from '@/src/lib/media-url';
 import { colors, radius, spacing } from '@/src/theme';
 
 type PreviewState = {
   title: string;
   mode: 'pdf' | 'youtube' | 'video';
   url: string;
+  openExternalUrl?: string;
 } | null;
 
 type Props = {
@@ -88,11 +90,15 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
     const url = contentPlaybackUrl(item);
     if (!url) return;
     if (isDocumentContent(item)) {
-      setPreview({
-        title: c.title || 'Textbook',
-        mode: 'pdf',
-        url: resolveMediaUrl(url),
-      });
+      void (async () => {
+        const resolved = await resolvePdfPreviewUrl(url, c.title || 'preview.pdf');
+        setPreview({
+          title: c.title || 'Textbook',
+          mode: 'pdf',
+          url: resolved,
+          openExternalUrl: getPdfOpenUrl(url),
+        });
+      })();
       return;
     }
     const embed = getYouTubeEmbedUrl(url);
@@ -100,6 +106,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
       title: c.title || 'Video',
       mode: embed ? 'youtube' : 'video',
       url: embed || resolveMediaUrl(url),
+      openExternalUrl: url.startsWith('http') ? url : resolveMediaUrl(url),
     });
   };
 
@@ -244,6 +251,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
         title={preview?.title || ''}
         mode={preview?.mode ?? null}
         url={preview?.url ?? null}
+        openExternalUrl={preview?.openExternalUrl}
         onClose={() => setPreview(null)}
       />
 

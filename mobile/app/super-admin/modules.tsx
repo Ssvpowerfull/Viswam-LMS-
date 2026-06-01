@@ -11,7 +11,9 @@ export default function SuperAdminModulesScreen() {
         subtitle="Overview · Content · Insights · System"
         badge="Super Admin"
       />
-      <Text style={styles.hint}>Tap any module — same as the web dashboard sidebar.</Text>
+      <Text style={styles.hint}>
+        Tap any module — opens the full web app (same as viswam-lms-frontend.vercel.app).
+      </Text>
       <SuperAdminModuleGrid />
     </ScrollView>
   );

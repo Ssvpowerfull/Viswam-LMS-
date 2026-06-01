@@ -5,28 +5,48 @@
 import { isCdnHostedUrl, resolveMediaUrl } from "./media-url";
 
 /**
- * Production on Vercel: use same-origin `/api` (vercel.json proxies to DigitalOcean).
- * Avoids mixed-content blocking (HTTPS page → HTTP API).
- * Override with VITE_API_URL_PROD only if you have an HTTPS API domain.
+ * Production on Vercel: same-origin `/api` (vercel.json → DigitalOcean).
+ * HTTP API URLs in env are ignored in production to prevent mixed-content blocks.
  */
-const PRODUCTION_API_URL = "";
-const PRODUCTION_ABACUS_API_URL = "/abacus-api";
+const PRODUCTION_API_PROXY = "";
+const PRODUCTION_ABACUS_PROXY = "/abacus-api";
+
+function resolveProductionApiBaseUrl(): string {
+  const fromEnv = import.meta.env.VITE_API_URL_PROD?.trim() ?? "";
+  if (fromEnv.startsWith("https://")) return fromEnv.replace(/\/$/, "");
+  return PRODUCTION_API_PROXY;
+}
+
+function resolveProductionAbacusBaseUrl(): string {
+  const fromEnv = import.meta.env.VITE_ABACUS_API_URL_PROD?.trim() ?? "";
+  if (fromEnv.startsWith("https://")) return fromEnv.replace(/\/$/, "");
+  if (fromEnv.startsWith("http://")) return PRODUCTION_ABACUS_PROXY;
+  return PRODUCTION_ABACUS_PROXY;
+}
 
 const DEV_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
-const PROD_URL =
-  import.meta.env.VITE_API_URL_PROD?.trim() ||
-  (import.meta.env.MODE === "production" ? PRODUCTION_API_URL : DEV_URL);
 
 export const API_BASE_URL =
-  import.meta.env.MODE === "production" ? PROD_URL : DEV_URL;
+  import.meta.env.MODE === "production"
+    ? resolveProductionApiBaseUrl()
+    : DEV_URL.replace(/\/$/, "");
+
+/**
+ * Origin for /uploads/... files (DigitalOcean). API calls may use '' (Vercel /api proxy).
+ */
+export const MEDIA_BASE_URL =
+  import.meta.env.VITE_MEDIA_BASE_URL?.trim().replace(/\/$/, "") ||
+  DEV_URL.replace(/\/$/, "") ||
+  "http://206.189.179.75:5000";
 
 /** Standalone Abacus API (port 5001 locally). Same DB, separate server. */
 export const ABACUS_API_BASE_URL =
-  import.meta.env.VITE_ABACUS_API_URL ||
-  import.meta.env.VITE_ABACUS_API_URL_PROD ||
-  (import.meta.env.MODE === "production"
-    ? PRODUCTION_ABACUS_API_URL
-    : "http://localhost:5001");
+  import.meta.env.MODE === "production"
+    ? resolveProductionAbacusBaseUrl()
+    : (import.meta.env.VITE_ABACUS_API_URL || "http://localhost:5001").replace(
+        /\/$/,
+        "",
+      );
 
 /** PDFs on our hosts can load in an iframe without the student proxy. */
 export function isOurBackendPdfUrl(url: string): boolean {
@@ -34,17 +54,26 @@ export function isOurBackendPdfUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     const host = parsed.hostname;
+    const mediaHost = (() => {
+      try {
+        return new URL(MEDIA_BASE_URL).hostname;
+      } catch {
+        return "";
+      }
+    })();
     const apiHost = (() => {
       try {
-        return new URL(API_BASE_URL).hostname;
+        return API_BASE_URL ? new URL(API_BASE_URL).hostname : "";
       } catch {
         return "";
       }
     })();
     return (
+      host === mediaHost ||
       host === apiHost ||
       host === "localhost" ||
-      host === "127.0.0.1"
+      host === "127.0.0.1" ||
+      host === "206.189.179.75"
     );
   } catch {
     return true;
@@ -106,8 +135,25 @@ export function normalizeContentFileUrl(fileUrl: string): string {
  * PDF bytes via API proxy + JWT query (iframe and PDF.js).
  * Use on digital boards where embedded browser PDF plugins fail.
  */
+/** Full http(s) URL for server-side PDF proxy (backend fetches from DigitalOcean). */
+export function toAbsoluteMediaUrlForProxy(fileUrl: string): string {
+  const raw = fileUrl?.trim() || "";
+  if (!raw) return "";
+  if (raw.startsWith("http://") || raw.startsWith("https://")) return raw;
+  const base = MEDIA_BASE_URL.replace(/\/$/, "");
+  return raw.startsWith("/") ? `${base}${raw}` : `${base}/${raw}`;
+}
+
+/** HTTPS pages cannot fetch http:// assets directly (mixed content). */
+export function mustProxyPdfOnClient(fileUrl: string): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.location.protocol !== "https:") return false;
+  const abs = toAbsoluteMediaUrlForProxy(fileUrl);
+  return abs.startsWith("http://");
+}
+
 export function getPdfContentPreviewProxyUrl(fileUrl: string, title?: string): string {
-  const absolute = normalizeContentFileUrl(fileUrl);
+  const absolute = toAbsoluteMediaUrlForProxy(fileUrl);
   if (!absolute) return "";
   if (shouldFetchDirectly(absolute)) return absolute;
 
@@ -131,11 +177,22 @@ function resolvePdfPreviewBaseUrl(fileUrl: string, title?: string): string {
     return absolute;
   }
 
-  if (isOurBackendPdfUrl(absolute)) {
+  // Vercel HTTPS: /uploads is same-origin (vercel.json → DO); no student proxy/JWT needed.
+  if (absolute.startsWith("/uploads/")) {
+    return absolute;
+  }
+
+  if (isOurBackendPdfUrl(absolute) && !mustProxyPdfOnClient(fileUrl)) {
     return absolute;
   }
 
   return getPdfContentPreviewProxyUrl(fileUrl, title);
+}
+
+/** Prefer same-origin /uploads for “Open in new tab” (avoids JSON error from content-preview). */
+export function getPdfOpenInNewTabUrl(fileUrl: string, title?: string): string {
+  const base = resolvePdfPreviewBaseUrl(fileUrl, title);
+  return appendPdfViewerChromelessHash(base);
 }
 
 /**

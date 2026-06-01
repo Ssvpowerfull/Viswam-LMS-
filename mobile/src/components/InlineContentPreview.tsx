@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Video, ResizeMode } from 'expo-av';
 import { WebView } from 'react-native-webview';
 import { colors, radius, spacing } from '@/src/theme';
@@ -8,10 +8,20 @@ type Props = {
   mode: 'pdf' | 'youtube' | 'video' | null;
   url: string | null;
   onClose: () => void;
+  /** System browser / PDF app (parity with web “Open in new tab”). */
+  openExternalUrl?: string | null;
 };
 
-export function InlineContentPreview({ title, mode, url, onClose }: Props) {
+export function InlineContentPreview({
+  title,
+  mode,
+  url,
+  onClose,
+  openExternalUrl,
+}: Props) {
   if (!mode || !url) return null;
+
+  const external = openExternalUrl || url;
 
   return (
     <View style={styles.wrap}>
@@ -19,9 +29,20 @@ export function InlineContentPreview({ title, mode, url, onClose }: Props) {
         <Text style={styles.barTitle} numberOfLines={1}>
           {title}
         </Text>
-        <Pressable onPress={onClose} hitSlop={8}>
-          <Text style={styles.close}>Close</Text>
-        </Pressable>
+        <View style={styles.barActions}>
+          {external ? (
+            <Pressable
+              onPress={() => void Linking.openURL(external)}
+              hitSlop={8}
+              style={styles.barBtn}
+            >
+              <Text style={styles.open}>Open</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={onClose} hitSlop={8}>
+            <Text style={styles.close}>Close</Text>
+          </Pressable>
+        </View>
       </View>
       {mode === 'youtube' ? (
         <WebView
@@ -31,7 +52,13 @@ export function InlineContentPreview({ title, mode, url, onClose }: Props) {
           mediaPlaybackRequiresUserAction={false}
         />
       ) : mode === 'pdf' ? (
-        <WebView source={{ uri: url }} style={styles.web} />
+        <WebView
+          source={{ uri: url }}
+          style={styles.web}
+          originWhitelist={['*']}
+          allowFileAccess
+          allowUniversalAccessFromFileURLs
+        />
       ) : (
         <Video
           source={{ uri: url }}
@@ -64,7 +91,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMint,
   },
   barTitle: { flex: 1, fontWeight: '600', color: colors.text, marginRight: 8 },
+  barActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  barBtn: {},
+  open: { color: colors.navy, fontWeight: '700', fontSize: 14 },
   close: { color: colors.emerald, fontWeight: '700', fontSize: 14 },
-  web: { height: 360, backgroundColor: '#000' },
+  web: { height: 420, backgroundColor: '#000' },
   video: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000' },
 });

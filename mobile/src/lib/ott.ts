@@ -1,4 +1,5 @@
-import { apiFetch, resolveMediaUrl } from './api';
+import { apiFetch } from './api';
+import { resolveMediaUrl } from './media-url';
 
 export type OttVideo = {
   id: string;

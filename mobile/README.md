@@ -47,14 +47,24 @@ Opens in the browser at `http://localhost:8081` — no Expo Go version check.
 | Cannot reach API on phone | Set `EXPO_PUBLIC_API_URL` to `http://206.189.179.75:5000` or your PC LAN IP (not `localhost`). |
 | `EXPO_ROUTER_APP_ROOT` / bundling failed | Run from `mobile/` folder. Ensure local `babel-preset-expo@~54` is installed (`npm install`). Do not rely on a global old Babel preset. Then `npx expo start -c`. |
 
+## Full web client inside the app
+
+Most LMS screens load the **same web app** as the browser (`EXPO_PUBLIC_WEB_APP_URL`, default production Vercel). Your native login token is injected into the WebView so you get **identical UI** to the website (content studio, analytics, OTT studio, school workspace, student dashboard, etc.).
+
+```env
+EXPO_PUBLIC_WEB_APP_URL=https://viswam-lms-frontend.vercel.app
+```
+
+Use your PC LAN IP when testing a local Vite dev server: `http://192.168.x.x:5173`.
+
 ## Roles (same login as web)
 
 | Role | Mobile screens |
 |------|----------------|
-| **Student** | Home, **Periods** (timetable + inline materials), OTT, Learning paths, Profile |
-| **School admin** | Home, **Periods** (timetable, mark done, re-study), OTT catalog, Account |
-| **Teacher** | Lightweight home (full tools on web) |
-| **Super admin** | **Modules** tab (all web sidebar sections), OTT school access, per-module mobile summaries |
+| **Student** | Web: Home (`/dashboard`), Learn, OTT, Profile. **Native:** Periods list + period detail (inline PDF/video) |
+| **School admin** | Web: full `/admin/dashboard`, OTT, profile |
+| **Teacher** | Web: full `/teacher/dashboard` |
+| **Super admin** | Web: command center + every module (content studio, schools, products, analytics, …) |
 | **Abacus teacher** (`@abacus.com`) | Overview, Students, Teacher Tool, Digital, Physical |
 | **Abacus student** (`@abacus.com`) | Overview, Digital, Physical, Assessment, Results |
 | **Super admin → Abacus** | Full web Abacus management (schools, teachers, students, catalog) |
@@ -76,12 +86,12 @@ No web client required for Abacus on phone. Run `abacus-backend` (5001), then `n
 | Web | Mobile |
 |-----|--------|
 | LMS API URL | `EXPO_PUBLIC_API_URL` / `src/lib/api.ts` |
-| `/admin/dashboard?tab=periods` | `app/admin/periods.tsx` |
-| `/admin/period/:id` | `app/admin/period/[id].tsx` |
-| Period timetable + **Re-study** on card | Same on `admin/periods` |
-| Inline textbooks / learning-path video | `InlineContentPreview` (WebView / Video) |
-| OTT in player | Inline video on period screen |
-| Student periods | `app/student/periods.tsx` |
+| Super-admin SPA sections | `LmsWebView` + `sessionStorage.superAdminRestoreView` |
+| Content studio / OTT studio / analytics | WebView → `/super-admin/dashboard` |
+| School workspace `/super-admin/schools/:id` | WebView |
+| Student dashboard, learning paths, OTT | WebView |
+| Admin / teacher dashboards | WebView |
+| Period detail (offline-friendly) | Native `PeriodDetailView` + `InlineContentPreview` |
 
 ## Project layout
 

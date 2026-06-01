@@ -1,8 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
-import { PeriodDetailView } from '@/src/components/PeriodDetailView';
+import { WebAppScreen } from '@/src/components/WebAppScreen';
 
 export default function AdminPeriodDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  if (!id) return null;
-  return <PeriodDetailView periodId={String(id)} mode="admin" />;
+  return (
+    <WebAppScreen
+      webPath={`/admin/period/${encodeURIComponent(String(id || ''))}`}
+      showBack
+    />
+  );
 }

@@ -1,0 +1,147 @@
+import mongoose from 'mongoose';
+
+const contentSchema = new mongoose.Schema({
+  title: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  description: {
+    type: String,
+    trim: true
+  },
+  type: {
+    type: String,
+    enum: ['TextBook', 'Workbook', 'Material', 'Video', 'Audio', 'Homework'],
+    required: true
+  },
+  /** curriculum = books/PDFs; learning_path = YouTube only; ott = uploaded streams */
+  contentChannel: {
+    type: String,
+    enum: ['curriculum', 'learning_path', 'ott'],
+    default: 'curriculum',
+  },
+  maxStreamQuality: {
+    type: String,
+    enum: ['480p', '720p', '1080p'],
+    default: '720p',
+  },
+  streamable: { type: Boolean, default: true },
+  downloadable: { type: Boolean, default: false },
+  board: {
+    type: String,
+    required: true,
+    uppercase: true,
+    trim: true,
+    default: 'VISWAM_PREP',
+  },
+  productCode: {
+    type: String,
+    uppercase: true,
+    trim: true,
+  },
+  stateName: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  subject: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Subject',
+    required: true
+  },
+  classNumber: {
+    type: String,
+    trim: true
+  },
+  topic: {
+    type: String,
+    trim: true
+  },
+  chapter: {
+    type: String,
+    trim: true
+  },
+  module: {
+    type: String,
+    trim: true
+  },
+  date: {
+    type: Date,
+    required: true
+  },
+  fileUrl: {
+    type: String,
+    required: function() {
+      return !this.fileUrls || this.fileUrls.length === 0;
+    }
+  },
+  fileUrls: {
+    type: [String],
+    default: undefined
+  },
+  thumbnailUrl: {
+    type: String
+  },
+  duration: {
+    type: Number, // in minutes (for videos)
+    default: 0
+  },
+  size: {
+    type: Number, // file size in bytes
+    default: 0
+  },
+  isExclusive: {
+    type: Boolean,
+    default: true // All Asli Prep content is exclusive
+  },
+  createdBy: {
+    type: String,
+    enum: ['super-admin', 'teacher'],
+    default: 'super-admin'
+  },
+  teacherId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Teacher',
+    required: function() {
+      return this.createdBy === 'teacher';
+    }
+  },
+  isActive: {
+    type: Boolean,
+    default: true
+  },
+  views: {
+    type: Number,
+    default: 0
+  },
+  downloadCount: {
+    type: Number,
+    default: 0
+  },
+  deadline: {
+    type: Date, // Deadline for homework submissions
+    required: false
+  }
+}, {
+  timestamps: true
+});
+
+// Indexes for better performance
+contentSchema.index({ board: 1 });
+contentSchema.index({ subject: 1 });
+contentSchema.index({ classNumber: 1 });
+contentSchema.index({ type: 1 });
+contentSchema.index({ board: 1, subject: 1 });
+contentSchema.index({ board: 1, classNumber: 1 });
+contentSchema.index({ isActive: 1 });
+contentSchema.index({ isExclusive: 1 });
+contentSchema.index({ teacherId: 1 });
+contentSchema.index({ createdBy: 1 });
+contentSchema.index({ contentChannel: 1 });
+contentSchema.index({ productCode: 1, contentChannel: 1 });
+
+export default mongoose.model('Content', contentSchema);
+
+
+

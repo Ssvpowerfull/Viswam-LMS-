@@ -1,0 +1,593 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LoadingView } from '@/src/components/LoadingView';
+import {
+  ChipRow,
+  SaButton,
+  SaField,
+  SaMessage,
+  SectionTitle,
+} from '@/src/components/super-admin/form-ui';
+import { SaPanel, SaSegmentTabs } from '@/src/components/super-admin/premium-ui';
+import {
+  addAbacusCategory,
+  addAbacusLevel,
+  assignAbacusStudentsToTeacher,
+  createAbacusSchool,
+  createAbacusStudent,
+  createAbacusTeacher,
+  deleteAbacusStudent,
+  deleteAbacusTeacher,
+  fetchAbacusCatalog,
+  fetchAbacusSchools,
+  fetchAbacusStudents,
+  fetchAbacusTeachers,
+  fetchAbacusTeacherStudents,
+  suggestAbacusEmail,
+  updateAbacusStudent,
+  updateAbacusTeacher,
+} from '@/src/lib/abacus/admin';
+import type {
+  AbacusCategory,
+  AbacusSchool,
+  AbacusStudent,
+  AbacusTeacher,
+  AbacusTeacherStudentCandidate,
+} from '@/src/lib/abacus/types';
+import { colors, radius, spacing } from '@/src/theme';
+
+type TopTab = 'schools' | 'catalog';
+type SchoolTab = 'teachers' | 'students';
+
+export function SuperAdminAbacusManager() {
+  const [loading, setLoading] = useState(true);
+  const [topTab, setTopTab] = useState<TopTab>('schools');
+  const [schools, setSchools] = useState<AbacusSchool[]>([]);
+  const [catalog, setCatalog] = useState<AbacusCategory[]>([]);
+  const [selectedSchool, setSelectedSchool] = useState<AbacusSchool | null>(null);
+  const [schoolTab, setSchoolTab] = useState<SchoolTab>('teachers');
+  const [teachers, setTeachers] = useState<AbacusTeacher[]>([]);
+  const [students, setStudents] = useState<AbacusStudent[]>([]);
+  const [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const [showSchoolForm, setShowSchoolForm] = useState(false);
+  const [schoolName, setSchoolName] = useState('');
+  const [schoolCode, setSchoolCode] = useState('');
+  const [contactPerson, setContactPerson] = useState('');
+  const [place, setPlace] = useState('');
+
+  const [showTeacherForm, setShowTeacherForm] = useState(false);
+  const [editTeacherId, setEditTeacherId] = useState<string | null>(null);
+  const [teacherName, setTeacherName] = useState('');
+  const [teacherEmail, setTeacherEmail] = useState('');
+  const [teacherPassword, setTeacherPassword] = useState('');
+  const [teacherPhone, setTeacherPhone] = useState('');
+  const [teacherCategory, setTeacherCategory] = useState('');
+  const [teacherLevel, setTeacherLevel] = useState('');
+
+  const [showStudentForm, setShowStudentForm] = useState(false);
+  const [editStudentId, setEditStudentId] = useState<string | null>(null);
+  const [studentName, setStudentName] = useState('');
+  const [studentEmail, setStudentEmail] = useState('');
+  const [studentPassword, setStudentPassword] = useState('');
+  const [studentClass, setStudentClass] = useState('');
+  const [studentCategory, setStudentCategory] = useState('');
+  const [studentLevel, setStudentLevel] = useState('');
+
+  const [assignTeacher, setAssignTeacher] = useState<AbacusTeacher | null>(null);
+  const [assignCandidates, setAssignCandidates] = useState<AbacusTeacherStudentCandidate[]>([]);
+  const [assignSelected, setAssignSelected] = useState<string[]>([]);
+
+  const [newCategory, setNewCategory] = useState('');
+  const [newLevelCat, setNewLevelCat] = useState('');
+  const [newLevelName, setNewLevelName] = useState('');
+
+  const categoryChips = useMemo(
+    () => catalog.map((c) => ({ id: c.name, label: c.name })),
+    [catalog],
+  );
+
+  const levelsFor = useCallback(
+    (category: string) => catalog.find((c) => c.name === category)?.levels || [],
+    [catalog],
+  );
+
+  const loadBase = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [schoolRows, catRows] = await Promise.all([fetchAbacusSchools(), fetchAbacusCatalog()]);
+      setSchools(schoolRows);
+      setCatalog(catRows);
+      const firstCat = catRows[0]?.name || '';
+      setTeacherCategory((p) => p || firstCat);
+      setStudentCategory((p) => p || firstCat);
+      setNewLevelCat((p) => p || firstCat);
+      const firstLevel = catRows[0]?.levels?.[0] || '';
+      setTeacherLevel((p) => p || firstLevel);
+      setStudentLevel((p) => p || firstLevel);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Failed to load');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadSchoolDetail = useCallback(async (school: AbacusSchool) => {
+    try {
+      const [t, s] = await Promise.all([
+        fetchAbacusTeachers(school.id),
+        fetchAbacusStudents(school.id),
+      ]);
+      setTeachers(t);
+      setStudents(s);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Failed to load school');
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBase();
+  }, [loadBase]);
+
+  useEffect(() => {
+    if (selectedSchool) void loadSchoolDetail(selectedSchool);
+  }, [selectedSchool, loadSchoolDetail]);
+
+  const openSchool = (school: AbacusSchool) => {
+    setSelectedSchool(school);
+    setSchoolTab('teachers');
+    setMsg('');
+  };
+
+  const saveSchool = async () => {
+    if (!schoolName.trim() || !schoolCode.trim()) {
+      setMsg('School name and code required');
+      return;
+    }
+    setSaving(true);
+    setMsg('');
+    try {
+      await createAbacusSchool({
+        name: schoolName.trim(),
+        schoolCode: schoolCode.trim().toUpperCase(),
+        contactPerson: contactPerson.trim(),
+        place: place.trim(),
+      } as AbacusSchool);
+      setShowSchoolForm(false);
+      setSchoolName('');
+      setSchoolCode('');
+      setContactPerson('');
+      setPlace('');
+      await loadBase();
+      setMsg('School created');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resetTeacherForm = () => {
+    setShowTeacherForm(false);
+    setEditTeacherId(null);
+    setTeacherName('');
+    setTeacherEmail('');
+    setTeacherPassword('');
+    setTeacherPhone('');
+  };
+
+  const startEditTeacher = (t: AbacusTeacher) => {
+    setEditTeacherId(t.id);
+    setTeacherName(t.fullName);
+    setTeacherEmail(t.email);
+    setTeacherPassword('');
+    setTeacherPhone(t.phone || '');
+    setTeacherCategory(t.category);
+    setTeacherLevel(t.level);
+    setShowTeacherForm(true);
+  };
+
+  const saveTeacher = async () => {
+    if (!selectedSchool || !teacherName.trim() || !teacherEmail.trim()) {
+      setMsg('Name and email required');
+      return;
+    }
+    if (!editTeacherId && !teacherPassword.trim()) {
+      setMsg('Password required for new teacher');
+      return;
+    }
+    setSaving(true);
+    setMsg('');
+    const body: Record<string, string> = {
+      fullName: teacherName.trim(),
+      email: teacherEmail.trim(),
+      phone: teacherPhone.trim(),
+      category: teacherCategory,
+      level: teacherLevel,
+    };
+    if (teacherPassword.trim()) body.password = teacherPassword.trim();
+    try {
+      if (editTeacherId) {
+        await updateAbacusTeacher(editTeacherId, body);
+      } else {
+        await createAbacusTeacher(selectedSchool.id, body);
+      }
+      resetTeacherForm();
+      await loadSchoolDetail(selectedSchool);
+      setMsg(editTeacherId ? 'Teacher updated' : 'Teacher added');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resetStudentForm = () => {
+    setShowStudentForm(false);
+    setEditStudentId(null);
+    setStudentName('');
+    setStudentEmail('');
+    setStudentPassword('');
+    setStudentClass('');
+  };
+
+  const startEditStudent = (s: AbacusStudent) => {
+    setEditStudentId(s.id);
+    setStudentName(s.fullName);
+    setStudentEmail(s.email);
+    setStudentPassword('');
+    setStudentClass(s.className);
+    setStudentCategory(s.category);
+    setStudentLevel(s.level);
+    setShowStudentForm(true);
+  };
+
+  const saveStudent = async () => {
+    if (!selectedSchool || !studentName.trim() || !studentEmail.trim()) {
+      setMsg('Name and email required');
+      return;
+    }
+    if (!editStudentId && !studentPassword.trim()) {
+      setMsg('Password required for new student');
+      return;
+    }
+    setSaving(true);
+    setMsg('');
+    const body: Record<string, string> = {
+      fullName: studentName.trim(),
+      email: studentEmail.trim(),
+      class: studentClass.trim(),
+      category: studentCategory,
+      level: studentLevel,
+    };
+    if (studentPassword.trim()) body.password = studentPassword.trim();
+    try {
+      if (editStudentId) {
+        await updateAbacusStudent(editStudentId, body);
+      } else {
+        await createAbacusStudent(selectedSchool.id, body);
+      }
+      resetStudentForm();
+      await loadSchoolDetail(selectedSchool);
+      setMsg(editStudentId ? 'Student updated' : 'Student added');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openAssign = async (teacher: AbacusTeacher) => {
+    setAssignTeacher(teacher);
+    setMsg('');
+    try {
+      const rows = await fetchAbacusTeacherStudents(teacher.id);
+      setAssignCandidates(rows);
+      setAssignSelected(rows.filter((r) => r.assigned).map((r) => r.id));
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Failed to load students');
+    }
+  };
+
+  const saveAssign = async () => {
+    if (!assignTeacher || !selectedSchool) return;
+    setSaving(true);
+    try {
+      await assignAbacusStudentsToTeacher(assignTeacher.id, assignSelected);
+      setAssignTeacher(null);
+      await loadSchoolDetail(selectedSchool);
+      setMsg('Students assigned');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Assign failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addCategory = async () => {
+    if (!newCategory.trim()) return;
+    setSaving(true);
+    try {
+      setCatalog(await addAbacusCategory(newCategory.trim()));
+      setNewCategory('');
+      setMsg('Category added');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addLevel = async () => {
+    if (!newLevelCat || !newLevelName.trim()) return;
+    setSaving(true);
+    try {
+      setCatalog(await addAbacusLevel(newLevelCat, newLevelName.trim()));
+      setNewLevelName('');
+      setMsg('Level added');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <LoadingView label="Loading Abacus…" />;
+
+  if (assignTeacher) {
+    return (
+      <View style={styles.wrap}>
+        <SectionTitle>Assign students — {assignTeacher.fullName}</SectionTitle>
+        <SaMessage text={msg} type={msg.includes('fail') ? 'error' : 'ok'} />
+        {assignCandidates.map((c) => {
+          const checked = assignSelected.includes(c.id);
+          return (
+            <Pressable
+              key={c.id}
+              style={[styles.row, checked && styles.rowActive]}
+              onPress={() =>
+                setAssignSelected((prev) =>
+                  checked ? prev.filter((id) => id !== c.id) : [...prev, c.id],
+                )
+              }
+            >
+              <Text style={styles.title}>{c.fullName}</Text>
+              <Text style={styles.sub}>{c.email}</Text>
+              <Text style={styles.badge}>
+                {c.className ? `Class ${c.className}` : c.level} · {checked ? 'Assigned' : 'Tap to assign'}
+              </Text>
+            </Pressable>
+          );
+        })}
+        <SaButton label="Save assignment" onPress={() => void saveAssign()} loading={saving} />
+        <SaButton label="Cancel" onPress={() => setAssignTeacher(null)} variant="outline" />
+      </View>
+    );
+  }
+
+  if (selectedSchool) {
+    const levelChips = levelsFor(teacherCategory).map((l) => ({ id: l, label: l }));
+    const studentLevelChips = levelsFor(studentCategory).map((l) => ({ id: l, label: l }));
+
+    return (
+      <View style={styles.wrap}>
+        <Pressable onPress={() => setSelectedSchool(null)}>
+          <Text style={styles.back}>← All schools</Text>
+        </Pressable>
+        <Text style={styles.schoolTitle}>{selectedSchool.name}</Text>
+        <Text style={styles.schoolSub}>{selectedSchool.schoolCode}</Text>
+        <SaSegmentTabs
+          tabs={[
+            { id: 'teachers', label: `Teachers (${teachers.length})` },
+            { id: 'students', label: `Students (${students.length})` },
+          ]}
+          active={schoolTab}
+          onChange={(id) => setSchoolTab(id as SchoolTab)}
+        />
+        <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
+
+        {schoolTab === 'teachers' ? (
+          <>
+            {!showTeacherForm ? (
+              <SaButton label="+ Add teacher" onPress={() => setShowTeacherForm(true)} />
+            ) : (
+              <SaPanel title={editTeacherId ? 'Edit teacher' : 'New teacher'}>
+                <SaField label="Full name" value={teacherName} onChangeText={setTeacherName} />
+                <SaField
+                  label="Email (@abacus.com)"
+                  value={teacherEmail}
+                  onChangeText={setTeacherEmail}
+                  keyboardType="email-address"
+                />
+                <SaField
+                  label={editTeacherId ? 'New password (optional)' : 'Password'}
+                  value={teacherPassword}
+                  onChangeText={setTeacherPassword}
+                  secureTextEntry
+                />
+                <SaField label="Phone" value={teacherPhone} onChangeText={setTeacherPhone} />
+                {categoryChips.length ? (
+                  <>
+                    <Text style={styles.miniLabel}>Category</Text>
+                    <ChipRow items={categoryChips} selected={teacherCategory} onSelect={setTeacherCategory} />
+                    <Text style={styles.miniLabel}>Level</Text>
+                    <ChipRow items={levelChips} selected={teacherLevel} onSelect={setTeacherLevel} />
+                  </>
+                ) : null}
+                <SaButton label="Save" onPress={() => void saveTeacher()} loading={saving} />
+                <SaButton label="Cancel" onPress={resetTeacherForm} variant="outline" />
+              </SaPanel>
+            )}
+            {teachers.map((t) => (
+              <View key={t.id} style={styles.row}>
+                <Text style={styles.title}>{t.fullName}</Text>
+                <Text style={styles.sub}>{t.email}</Text>
+                <Text style={styles.badge}>{t.category} · {t.level}</Text>
+                <View style={styles.rowActions}>
+                  <SaButton label="Assign" onPress={() => void openAssign(t)} variant="outline" />
+                  <SaButton label="Edit" onPress={() => startEditTeacher(t)} variant="outline" />
+                  <SaButton
+                    label="Delete"
+                    variant="danger"
+                    onPress={() =>
+                      Alert.alert('Delete teacher', t.fullName, [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Delete',
+                          style: 'destructive',
+                          onPress: () =>
+                            void deleteAbacusTeacher(t.id).then(() => loadSchoolDetail(selectedSchool)),
+                        },
+                      ])
+                    }
+                  />
+                </View>
+              </View>
+            ))}
+          </>
+        ) : (
+          <>
+            {!showStudentForm ? (
+              <SaButton label="+ Add student" onPress={() => setShowStudentForm(true)} />
+            ) : (
+              <SaPanel title={editStudentId ? 'Edit student' : 'New student'}>
+                <SaField label="Full name" value={studentName} onChangeText={(v) => {
+                  setStudentName(v);
+                  if (!editStudentId && !studentEmail) setStudentEmail(suggestAbacusEmail(v));
+                }} />
+                <SaField label="Email" value={studentEmail} onChangeText={setStudentEmail} keyboardType="email-address" />
+                <SaField label={editStudentId ? 'New password (optional)' : 'Password'} value={studentPassword} onChangeText={setStudentPassword} secureTextEntry />
+                <SaField label="Class" value={studentClass} onChangeText={setStudentClass} />
+                {categoryChips.length ? (
+                  <>
+                    <Text style={styles.miniLabel}>Category</Text>
+                    <ChipRow items={categoryChips} selected={studentCategory} onSelect={setStudentCategory} />
+                    <Text style={styles.miniLabel}>Level</Text>
+                    <ChipRow items={studentLevelChips} selected={studentLevel} onSelect={setStudentLevel} />
+                  </>
+                ) : null}
+                <SaButton label="Save" onPress={() => void saveStudent()} loading={saving} />
+                <SaButton label="Cancel" onPress={resetStudentForm} variant="outline" />
+              </SaPanel>
+            )}
+            {students.map((s) => (
+              <View key={s.id} style={styles.row}>
+                <Text style={styles.title}>{s.fullName}</Text>
+                <Text style={styles.sub}>{s.email}</Text>
+                <Text style={styles.badge}>
+                  {s.className ? `Class ${s.className}` : s.level} · {s.category}
+                  {s.teacherName ? ` · ${s.teacherName}` : ''}
+                </Text>
+                <View style={styles.rowActions}>
+                  <SaButton label="Edit" onPress={() => startEditStudent(s)} variant="outline" />
+                  <SaButton
+                    label="Delete"
+                    variant="danger"
+                    onPress={() =>
+                      Alert.alert('Delete student', s.fullName, [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Delete',
+                          style: 'destructive',
+                          onPress: () =>
+                            void deleteAbacusStudent(s.id).then(() => loadSchoolDetail(selectedSchool)),
+                        },
+                      ])
+                    }
+                  />
+                </View>
+              </View>
+            ))}
+          </>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.wrap}>
+      <SaSegmentTabs
+        tabs={[
+          { id: 'schools', label: 'Schools' },
+          { id: 'catalog', label: 'Catalog' },
+        ]}
+        active={topTab}
+        onChange={(id) => setTopTab(id as TopTab)}
+      />
+      <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
+
+      {topTab === 'schools' ? (
+        <>
+          {!showSchoolForm ? (
+            <SaButton label="+ Add school" onPress={() => setShowSchoolForm(true)} />
+          ) : (
+            <SaPanel title="New Abacus school">
+              <SaField label="School name" value={schoolName} onChangeText={setSchoolName} />
+              <SaField label="School code" value={schoolCode} onChangeText={setSchoolCode} />
+              <SaField label="Contact person" value={contactPerson} onChangeText={setContactPerson} />
+              <SaField label="Place" value={place} onChangeText={setPlace} />
+              <SaButton label="Create school" onPress={() => void saveSchool()} loading={saving} />
+              <SaButton label="Cancel" onPress={() => setShowSchoolForm(false)} variant="outline" />
+            </SaPanel>
+          )}
+          <SectionTitle>Abacus schools ({schools.length})</SectionTitle>
+          {schools.map((s) => (
+            <Pressable key={s.id} style={styles.row} onPress={() => openSchool(s)}>
+              <Text style={styles.title}>{s.name}</Text>
+              <Text style={styles.sub}>{s.schoolCode} · {s.place || '—'}</Text>
+              <Text style={styles.badge}>
+                {s.stats?.teachers ?? 0} teachers · {s.stats?.students ?? 0} students
+              </Text>
+            </Pressable>
+          ))}
+        </>
+      ) : (
+        <>
+          <SaPanel title="Add category">
+            <SaField label="Category name" value={newCategory} onChangeText={setNewCategory} />
+            <SaButton label="Add category" onPress={() => void addCategory()} loading={saving} />
+          </SaPanel>
+          <SaPanel title="Add level">
+            {categoryChips.length ? (
+              <>
+                <Text style={styles.miniLabel}>Category</Text>
+                <ChipRow items={categoryChips} selected={newLevelCat} onSelect={setNewLevelCat} />
+              </>
+            ) : null}
+            <SaField label="Level name" value={newLevelName} onChangeText={setNewLevelName} />
+            <SaButton label="Add level" onPress={() => void addLevel()} loading={saving} />
+          </SaPanel>
+          <SectionTitle>Catalog</SectionTitle>
+          {catalog.map((c) => (
+            <View key={c.name} style={styles.row}>
+              <Text style={styles.title}>{c.name}</Text>
+              <Text style={styles.sub}>{c.levels.join(', ') || 'No levels'}</Text>
+            </View>
+          ))}
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingHorizontal: spacing.md },
+  back: { color: colors.emerald, fontWeight: '700', marginBottom: 8 },
+  schoolTitle: { fontSize: 20, fontWeight: '800', color: colors.navy },
+  schoolSub: { color: colors.textMuted, marginBottom: spacing.sm },
+  miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 4 },
+  row: {
+    marginBottom: 8,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  rowActive: { borderColor: colors.emerald, backgroundColor: colors.surfaceMint },
+  title: { fontWeight: '700', color: colors.text, fontSize: 15 },
+  sub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  badge: { fontSize: 11, color: colors.emerald, fontWeight: '600', marginTop: 4 },
+  rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+});

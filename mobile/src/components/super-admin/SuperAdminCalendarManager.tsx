@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { LoadingView } from '@/src/components/LoadingView';
+import {
+  ChipRow,
+  SaButton,
+  SaField,
+  SaMessage,
+  SectionTitle,
+} from '@/src/components/super-admin/form-ui';
+import { fetchSchoolAdmins, type SchoolAdmin } from '@/src/lib/super-admin/admins';
+import { createCalendarEvent, fetchCalendarEvents } from '@/src/lib/super-admin/calendar';
+import { colors, radius, spacing } from '@/src/theme';
+
+const EVENT_KINDS = [
+  { id: 'holiday', label: 'Holiday' },
+  { id: 'exam', label: 'Exam' },
+  { id: 'event', label: 'Event' },
+  { id: 'other', label: 'Other' },
+];
+
+export function SuperAdminCalendarManager() {
+  const [loading, setLoading] = useState(true);
+  const [schools, setSchools] = useState<SchoolAdmin[]>([]);
+  const [schoolId, setSchoolId] = useState('');
+  const [events, setEvents] = useState<{ id: string; title: string; startDate: string }[]>([]);
+  const [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const [title, setTitle] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [eventKind, setEventKind] = useState('event');
+  const [notes, setNotes] = useState('');
+
+  const month = new Date().toISOString().slice(0, 7);
+
+  const loadEvents = useCallback(async () => {
+    setEvents(await fetchCalendarEvents(month, schoolId || undefined));
+  }, [month, schoolId]);
+
+  useEffect(() => {
+    void (async () => {
+      setLoading(true);
+      const admins = await fetchSchoolAdmins();
+      setSchools(admins);
+      if (admins.length && !schoolId) setSchoolId(admins[0]._id);
+      setLoading(false);
+    })();
+  }, [schoolId]);
+
+  useEffect(() => {
+    if (!loading) void loadEvents();
+  }, [loadEvents, loading]);
+
+  const handleCreate = async () => {
+    if (!title.trim() || !startDate.trim() || !schoolId) {
+      setMsg('Title, start date (YYYY-MM-DD), and school required');
+      return;
+    }
+    const start = new Date(startDate.trim());
+    const end = endDate.trim() ? new Date(endDate.trim()) : start;
+    if (Number.isNaN(start.getTime())) {
+      setMsg('Invalid start date');
+      return;
+    }
+    setSaving(true);
+    const res = await createCalendarEvent({
+      title: title.trim(),
+      schoolId,
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
+      eventKind,
+      description: notes.trim() ? `Priority: normal\n\n${notes.trim()}` : '',
+    });
+    setSaving(false);
+    if (res.ok) {
+      setTitle('');
+      setNotes('');
+      setMsg('Event created');
+      await loadEvents();
+    } else {
+      setMsg(res.message || 'Create failed');
+    }
+  };
+
+  if (loading) return <LoadingView label="Loading calendar…" />;
+
+  const schoolChips = schools.map((s) => ({
+    id: s._id,
+    label: (s.schoolName || s.name || 'School').slice(0, 24),
+  }));
+
+  return (
+    <View style={styles.wrap}>
+      <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
+      {schoolChips.length ? (
+        <>
+          <Text style={styles.miniLabel}>School</Text>
+          <ChipRow items={schoolChips} selected={schoolId} onSelect={setSchoolId} />
+        </>
+      ) : null}
+
+      <View style={styles.panel}>
+        <SectionTitle>Add event ({month})</SectionTitle>
+        <SaField label="Title" value={title} onChangeText={setTitle} />
+        <SaField label="Start (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} />
+        <SaField label="End (optional)" value={endDate} onChangeText={setEndDate} />
+        <ChipRow items={EVENT_KINDS} selected={eventKind} onSelect={setEventKind} />
+        <SaField label="Notes" value={notes} onChangeText={setNotes} multiline />
+        <SaButton label="Create event" onPress={() => void handleCreate()} loading={saving} />
+      </View>
+
+      <SectionTitle>Events this month ({events.length})</SectionTitle>
+      {events.map((e) => (
+        <View key={e.id} style={styles.row}>
+          <Text style={styles.rowTitle}>{e.title}</Text>
+          <Text style={styles.rowSub}>
+            {e.startDate ? new Date(e.startDate).toLocaleDateString() : ''}
+          </Text>
+        </View>
+      ))}
+      {!events.length ? <Text style={styles.empty}>No events this month.</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
+  miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 8 },
+  panel: {
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  row: {
+    marginBottom: 8,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  rowTitle: { fontWeight: '700', color: colors.text },
+  rowSub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.lg },
+});

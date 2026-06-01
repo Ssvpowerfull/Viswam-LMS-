@@ -1,0 +1,56 @@
+import { saFetch } from './fetch';
+
+export type SchoolAdmin = {
+  _id: string;
+  name?: string;
+  email?: string;
+  schoolName?: string;
+  schoolCode?: string;
+  state?: string;
+  status?: string;
+  productCodes?: string[];
+  primaryProductCode?: string;
+};
+
+export async function fetchSchoolAdmins(): Promise<SchoolAdmin[]> {
+  const res = await saFetch<SchoolAdmin[]>('/api/super-admin/admins');
+  if (!res.ok || !Array.isArray(res.data)) return [];
+  return res.data.map((a) => ({
+    ...a,
+    _id: String(a._id || (a as { id?: string }).id || ''),
+  }));
+}
+
+export async function createSchoolAdmin(payload: Record<string, unknown>): Promise<{
+  ok: boolean;
+  message?: string;
+}> {
+  const res = await saFetch('/api/super-admin/admins', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
+export async function updateSchoolAdmin(
+  id: string,
+  payload: Record<string, unknown>,
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`/api/super-admin/admins/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
+export async function deleteSchoolAdmin(id: string): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`/api/super-admin/admins/${id}`, { method: 'DELETE' });
+  return { ok: res.ok, message: res.message };
+}
+
+export async function fetchSchoolDetail(adminId: string): Promise<Record<string, unknown> | null> {
+  const res = await saFetch<Record<string, unknown>>(
+    `/api/super-admin/admins/${adminId}/school-detail`,
+  );
+  return res.ok ? (res.data as Record<string, unknown>) : null;
+}

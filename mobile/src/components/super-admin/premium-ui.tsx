@@ -1,0 +1,320 @@
+import type { ReactNode } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { colors, radius, spacing } from '@/src/theme';
+
+type Accent = 'emerald' | 'navy' | 'gold' | 'sky';
+
+const valueStyle: Record<Accent, { color: string }> = {
+  emerald: { color: colors.emerald },
+  navy: { color: colors.navy },
+  gold: { color: '#b45309' },
+  sky: { color: '#0369a1' },
+};
+
+const iconBgStyle: Record<Accent, { backgroundColor: string }> = {
+  emerald: { backgroundColor: 'rgba(0,168,107,0.12)' },
+  navy: { backgroundColor: 'rgba(11,31,58,0.08)' },
+  gold: { backgroundColor: 'rgba(212,175,55,0.15)' },
+  sky: { backgroundColor: 'rgba(14,165,233,0.12)' },
+};
+
+export function SaPageHeader({
+  eyebrow,
+  title,
+  subtitle,
+  badge,
+}: {
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+}) {
+  return (
+    <View style={styles.pageHeader}>
+      {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
+      {badge ? (
+        <View style={styles.liveBadge}>
+          <View style={styles.liveDot} />
+          <Text style={styles.liveText}>{badge}</Text>
+        </View>
+      ) : null}
+      <Text style={styles.pageTitle}>{title}</Text>
+      {subtitle ? <Text style={styles.pageSub}>{subtitle}</Text> : null}
+    </View>
+  );
+}
+
+export function SaStatCard({
+  label,
+  value,
+  hint,
+  icon,
+  accent = 'navy',
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  accent?: Accent;
+}) {
+  const { width: screenW } = useWindowDimensions();
+  const cardW = Math.floor((screenW - spacing.md * 2 - 10) / 2);
+  const accentColor = valueStyle[accent].color;
+
+  return (
+    <View style={[styles.statCard, { width: cardW }]}>
+      <View style={styles.statTop}>
+        <View style={styles.statText}>
+          <Text style={styles.statLabel}>{label}</Text>
+          <Text style={[styles.statValue, valueStyle[accent]]}>{String(value)}</Text>
+          {hint ? <Text style={styles.statHint}>{hint}</Text> : null}
+        </View>
+        <View style={[styles.statIcon, iconBgStyle[accent]]}>
+          <Ionicons name={icon} size={22} color={accentColor} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function SaActionTile({
+  title,
+  subtitle,
+  icon,
+  accent = 'emerald',
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  accent?: Accent;
+  onPress: () => void;
+}) {
+  const accentColor = valueStyle[accent].color;
+  return (
+    <Pressable style={styles.actionTile} onPress={onPress}>
+      <View style={[styles.actionIcon, iconBgStyle[accent]]}>
+        <Ionicons name={icon} size={24} color={accentColor} />
+      </View>
+      <View style={styles.actionBody}>
+        <Text style={styles.actionTitle}>{title}</Text>
+        <Text style={styles.actionSub}>{subtitle}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+export function SaPanel({
+  title,
+  subtitle,
+  children,
+}: {
+  title?: string;
+  subtitle?: string;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.panel}>
+      {title ? (
+        <View style={styles.panelHead}>
+          <Text style={styles.panelTitle}>{title}</Text>
+          {subtitle ? <Text style={styles.panelSub}>{subtitle}</Text> : null}
+        </View>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+export function SaSegmentTabs({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: { id: string; label: string; icon?: keyof typeof Ionicons.glyphMap }[];
+  active: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <View style={styles.segmentWrap}>
+      {tabs.map((tab) => {
+        const on = active === tab.id;
+        return (
+          <Pressable
+            key={tab.id}
+            style={[styles.segment, on ? styles.segmentOn : null]}
+            onPress={() => onChange(tab.id)}
+          >
+            {tab.icon ? (
+              <Ionicons
+                name={tab.icon}
+                size={16}
+                color={on ? colors.white : colors.textMuted}
+                style={styles.segmentIcon}
+              />
+            ) : null}
+            <Text style={[styles.segmentText, on ? styles.segmentTextOn : null]}>{tab.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function SaEmptyState({ title, description }: { title: string; description: string }) {
+  return (
+    <View style={styles.empty}>
+      <Ionicons name="folder-open-outline" size={40} color={colors.textMuted} />
+      <Text style={styles.emptyTitle}>{title}</Text>
+      <Text style={styles.emptySub}>{description}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  pageHeader: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderMint,
+    backgroundColor: colors.bgGradientTop,
+  },
+  eyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    color: colors.emerald,
+    marginBottom: 6,
+  },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0,168,107,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,168,107,0.35)',
+    marginBottom: 8,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.emerald,
+    marginRight: 6,
+  },
+  liveText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.emerald,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  pageTitle: {
+    fontSize: 26,
+    fontWeight: '700',
+    color: colors.navy,
+  },
+  pageSub: { marginTop: 6, fontSize: 14, color: colors.textMuted, lineHeight: 20 },
+  statCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 8,
+  },
+  statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  statText: { flex: 1, paddingRight: 8 },
+  statLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    color: colors.textMuted,
+  },
+  statValue: { fontSize: 22, fontWeight: '700', marginTop: 4 },
+  statHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  statIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionTile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 10,
+  },
+  actionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  actionBody: { flex: 1 },
+  actionTitle: { fontSize: 16, fontWeight: '700', color: colors.navy },
+  actionSub: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  panel: {
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  panelHead: { marginBottom: spacing.sm },
+  panelTitle: { fontSize: 16, fontWeight: '700', color: colors.navy },
+  panelSub: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  segmentWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.md,
+    padding: 4,
+    backgroundColor: '#f1f5f9',
+    borderRadius: radius.lg,
+  },
+  segment: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    marginRight: 4,
+    marginBottom: 4,
+  },
+  segmentOn: { backgroundColor: colors.emerald },
+  segmentIcon: { marginRight: 6 },
+  segmentText: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
+  segmentTextOn: { color: colors.white },
+  empty: {
+    alignItems: 'center',
+    padding: spacing.xl,
+    marginHorizontal: spacing.md,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.navy, marginTop: 12 },
+  emptySub: {
+    fontSize: 13,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 20,
+  },
+});

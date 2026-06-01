@@ -1,0 +1,85 @@
+import express from 'express';
+import multer from 'multer';
+import User from '../models/User.js';
+import Teacher from '../models/Teacher.js';
+import { verifyDataOwnership } from '../middleware/auth.js';
+import { injectSchoolAdminScope, addSchoolAdminIdToBody } from '../middleware/schoolAdminScope.js';
+import {
+  getStudents,
+  createStudent,
+  updateStudent,
+  deleteStudent,
+  getTeachers,
+  createTeacher,
+  updateTeacher,
+  deleteTeacher,
+  assignSubjects,
+  assignClasses,
+  getStudentAnalytics,
+  assignSubjectsToStudent,
+  assignClassToStudent,
+  assignSubjectsToClass,
+  assignSubjectsToClassById,
+  getClasses,
+  getSubjects,
+  createSubject,
+  updateSubject,
+  deleteSubject,
+  uploadTeachersCsv,
+  uploadStudentsCsv,
+  createClass,
+  deleteClass,
+  deleteAllClasses,
+  promoteClasses,
+} from '../controllers/adminController.js';
+import { adminProductWorkspaceHandler } from '../controllers/productController.js';
+
+const router = express.Router({ mergeParams: true });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+router.use(injectSchoolAdminScope);
+
+router.get('/products/workspace', adminProductWorkspaceHandler);
+
+router.get('/students', getStudents);
+router.get('/students/analytics', getStudentAnalytics);
+router.post('/students', addSchoolAdminIdToBody, createStudent);
+router.put('/students/:id', verifyDataOwnership(User), updateStudent);
+router.delete('/students/:id', verifyDataOwnership(User), deleteStudent);
+router.delete('/students/delete-all', async (req, res) => {
+  try {
+    const result = await User.deleteMany({ role: 'student', assignedAdmin: req.adminId });
+    res.json({ success: true, deletedCount: result.deletedCount });
+  } catch (error) {
+    console.error('Delete all students (school scope):', error);
+    res.status(500).json({ success: false, message: 'Failed to delete students' });
+  }
+});
+router.post('/students/:studentId/assign-subjects', assignSubjectsToStudent);
+router.post('/students/:studentId/assign-class', assignClassToStudent);
+router.post('/students/upload', upload.single('file'), uploadStudentsCsv);
+
+router.get('/classes', getClasses);
+router.get('/subjects', getSubjects);
+router.post('/subjects', createSubject);
+router.put('/subjects/:id', updateSubject);
+router.delete('/subjects/:id', deleteSubject);
+router.post('/classes', createClass);
+router.post('/classes/by-id/:classId/assign-subjects', assignSubjectsToClassById);
+router.delete('/classes/delete-all', deleteAllClasses);
+router.delete('/classes/:id', deleteClass);
+router.post('/classes/promote', promoteClasses);
+router.post('/classes/:classNumber/assign-subjects', assignSubjectsToClass);
+
+router.get('/teachers', getTeachers);
+router.post('/teachers', addSchoolAdminIdToBody, createTeacher);
+router.post('/teachers/upload', upload.single('file'), uploadTeachersCsv);
+router.put('/teachers/:id', verifyDataOwnership(Teacher), updateTeacher);
+router.delete('/teachers/:id', verifyDataOwnership(Teacher), deleteTeacher);
+router.post('/teachers/:teacherId/assign-subjects', assignSubjects);
+router.post('/teachers/:teacherId/assign-classes', assignClasses);
+
+export default router;

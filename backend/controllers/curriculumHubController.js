@@ -1,0 +1,375 @@
+import mongoose from 'mongoose';
+import Content from '../models/Content.js';
+import Subject from '../models/Subject.js';
+import School from '../models/School.js';
+import User from '../models/User.js';
+import { normalizeProductCode, productCodeToLegacyBoard } from '../constants/products.js';
+import { getOttPlanPreset } from '../constants/ottPlans.js';
+import { mergeOttRestrictions } from '../services/ottRestrictionService.js';
+
+function isYoutubeUrl(url) {
+  const u = String(url || '').toLowerCase();
+  return u.includes('youtube.com') || u.includes('youtu.be');
+}
+
+function isUploadUrl(url) {
+  const u = String(url || '');
+  return u.startsWith('/uploads/') || u.includes('/uploads/');
+}
+
+export async function listChannelContentHandler(req, res) {
+  try {
+    const channel = req.query.channel || 'learning_path';
+    if (!['learning_path', 'ott'].includes(channel)) {
+      return res.status(400).json({ success: false, message: 'Invalid channel' });
+    }
+    const q = { contentChannel: channel, isActive: { $ne: false } };
+    if (req.query.productCode) q.productCode = normalizeProductCode(req.query.productCode);
+    let rows = await Content.find(q)
+      .populate('subject', 'name classNumber productCode')
+      .sort({ createdAt: -1 })
+      .lean();
+    const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
+    rows = await enrichContentsWithFileSize(rows, { persist: true });
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to list content' });
+  }
+}
+
+/** School admin: assigned learning-path videos (per class + subject) or OTT for licensed products. */
+export async function listAdminChannelContentHandler(req, res) {
+  try {
+    const channel = req.query.channel || 'learning_path';
+    if (!['learning_path', 'ott'].includes(channel)) {
+      return res.status(400).json({ success: false, message: 'Invalid channel' });
+    }
+
+    const adminId = req.adminId || req.userId;
+    if (!adminId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    if (channel === 'learning_path') {
+      const { loadAdminAssignedLearningPathContents } = await import(
+        '../utils/adminLearningPathContent.js'
+      );
+      let rows = await loadAdminAssignedLearningPathContents(adminId);
+      if (req.query.productCode) {
+        const code = normalizeProductCode(req.query.productCode);
+        rows = rows.filter((r) => normalizeProductCode(r.productCode) === code);
+      }
+      const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
+      rows = await enrichContentsWithFileSize(rows, { persist: false });
+      return res.json({ success: true, data: rows });
+    }
+
+    const admin = await User.findById(adminId)
+      .select('productCodes primaryProductCode')
+      .lean();
+    if (!admin) {
+      return res.status(404).json({ success: false, message: 'Admin not found' });
+    }
+
+    const productCodes = new Set();
+    if (admin.primaryProductCode) {
+      productCodes.add(normalizeProductCode(admin.primaryProductCode));
+    }
+    for (const code of admin.productCodes || []) {
+      if (code) productCodes.add(normalizeProductCode(code));
+    }
+
+    if (productCodes.size === 0) {
+      return res.json({
+        success: true,
+        data: [],
+        message: 'No products assigned to this school. Contact Super Admin.',
+      });
+    }
+
+    const { assertAdminCanUseOtt } = await import('../services/ottRestrictionService.js');
+    try {
+      await assertAdminCanUseOtt(adminId, 'stream');
+    } catch (err) {
+      if (err.code === 'SCHOOL_SUSPENDED') {
+        return res.status(403).json({ success: false, message: err.message });
+      }
+      throw err;
+    }
+
+    const q = { contentChannel: 'ott', isActive: { $ne: false } };
+    if (req.query.productCode) {
+      const code = normalizeProductCode(req.query.productCode);
+      if (!productCodes.has(code)) {
+        return res.json({ success: true, data: [] });
+      }
+      q.productCode = code;
+    } else {
+      q.productCode = { $in: [...productCodes] };
+    }
+
+    let rows = await Content.find(q)
+      .populate('subject', 'name classNumber productCode')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
+    rows = await enrichContentsWithFileSize(rows, { persist: false });
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to list content' });
+  }
+}
+
+export async function createChannelContentHandler(req, res) {
+  try {
+    const channel = req.body.contentChannel || req.body.channel;
+    if (!['learning_path', 'ott'].includes(channel)) {
+      return res.status(400).json({ success: false, message: 'Invalid channel' });
+    }
+
+    const fileUrl = String(req.body.fileUrl || '').trim();
+    if (!fileUrl) {
+      return res.status(400).json({ success: false, message: 'URL or upload path is required' });
+    }
+
+    if (channel === 'learning_path' && !isYoutubeUrl(fileUrl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Learning paths only allow YouTube links (youtube.com or youtu.be).',
+      });
+    }
+
+    if (channel === 'ott') {
+      if (isYoutubeUrl(fileUrl)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Viswam OTT requires uploaded video files — YouTube links belong under Learning Paths.',
+        });
+      }
+      if (!isUploadUrl(fileUrl) && !fileUrl.startsWith('http')) {
+        return res.status(400).json({
+          success: false,
+          message: 'Upload the video file first, then save with the server file path.',
+        });
+      }
+    }
+
+    const productCode = normalizeProductCode(req.body.productCode);
+    const classNumber = String(req.body.classNumber || '').trim();
+    const subjectId = req.body.subjectId;
+
+    if (channel === 'ott' && !classNumber) {
+      return res.status(400).json({
+        success: false,
+        message: 'Class is required for OTT videos so only students in that class can view them.',
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(subjectId)) {
+      return res.status(400).json({ success: false, message: 'Valid subject is required' });
+    }
+
+    const subject = await Subject.findById(subjectId);
+    if (!subject) {
+      return res.status(404).json({ success: false, message: 'Subject not found' });
+    }
+
+    if (channel === 'ott' && classNumber && subject.classNumber) {
+      const { normalizeClassNumberLabel } = await import('../utils/studentClassContent.js');
+      const picked = normalizeClassNumberLabel(classNumber);
+      const subjectClass = normalizeClassNumberLabel(subject.classNumber);
+      if (picked && subjectClass && picked !== subjectClass) {
+        return res.status(400).json({
+          success: false,
+          message: 'Subject does not belong to the selected class. Pick a subject for that class.',
+        });
+      }
+    }
+
+    const doc = await Content.create({
+      title: req.body.title?.trim() || 'Untitled',
+      description: req.body.description?.trim() || '',
+      type: 'Video',
+      contentChannel: channel,
+      board: subject.board || productCodeToLegacyBoard(productCode),
+      productCode: productCode || subject.productCode || '',
+      subject: subject._id,
+      classNumber: classNumber || subject.classNumber || '',
+      date: req.body.date ? new Date(req.body.date) : new Date(),
+      fileUrl,
+      thumbnailUrl: req.body.thumbnailUrl || '',
+      duration: Number(req.body.duration) || 0,
+      size: Math.max(0, Number(req.body.size) || Number(req.body.fileSizeBytes) || 0),
+      maxStreamQuality: req.body.maxStreamQuality || '720p',
+      streamable: channel === 'ott',
+      downloadable: false,
+      createdBy: 'super-admin',
+      isActive: true,
+    });
+
+    res.status(201).json({ success: true, data: doc });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message || 'Failed to create content' });
+  }
+}
+
+export async function updateChannelContentHandler(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid id' });
+    }
+
+    const doc = await Content.findById(id);
+    if (!doc || doc.isActive === false) {
+      return res.status(404).json({ success: false, message: 'Not found' });
+    }
+
+    const channel = doc.contentChannel;
+    if (!['learning_path', 'ott'].includes(channel)) {
+      return res.status(400).json({ success: false, message: 'Cannot edit this content type' });
+    }
+
+    if (req.body.title !== undefined) {
+      const title = String(req.body.title || '').trim();
+      if (title) doc.title = title;
+    }
+
+    if (req.body.fileUrl !== undefined) {
+      const fileUrl = String(req.body.fileUrl || '').trim();
+      if (!fileUrl) {
+        return res.status(400).json({ success: false, message: 'URL is required' });
+      }
+      if (channel === 'learning_path' && !isYoutubeUrl(fileUrl)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Learning paths only allow YouTube links (youtube.com or youtu.be).',
+        });
+      }
+      if (channel === 'ott' && isYoutubeUrl(fileUrl)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Viswam OTT requires uploaded video files, not YouTube links.',
+        });
+      }
+      doc.fileUrl = fileUrl;
+    }
+
+    if (req.body.subjectId && mongoose.Types.ObjectId.isValid(req.body.subjectId)) {
+      const subject = await Subject.findById(req.body.subjectId);
+      if (!subject) {
+        return res.status(404).json({ success: false, message: 'Subject not found' });
+      }
+      doc.subject = subject._id;
+      doc.board = subject.board || doc.board;
+      doc.productCode =
+        normalizeProductCode(req.body.productCode || subject.productCode || doc.productCode) ||
+        doc.productCode;
+      const classNumber = String(req.body.classNumber || subject.classNumber || '').trim();
+      if (classNumber) doc.classNumber = classNumber;
+    } else if (req.body.classNumber !== undefined) {
+      doc.classNumber = String(req.body.classNumber || '').trim();
+    }
+
+    if (req.body.description !== undefined) {
+      doc.description = String(req.body.description || '').trim();
+    }
+
+    await doc.save();
+    const data = await Content.findById(doc._id)
+      .populate('subject', 'name classNumber productCode')
+      .lean();
+    res.json({ success: true, data, message: 'Updated' });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message || 'Failed to update' });
+  }
+}
+
+export async function deleteChannelContentHandler(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid id' });
+    }
+    const doc = await Content.findByIdAndUpdate(
+      id,
+      { $set: { isActive: false } },
+      { new: true },
+    );
+    if (!doc) return res.status(404).json({ success: false, message: 'Not found' });
+    res.json({ success: true, message: 'Removed' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to delete' });
+  }
+}
+
+export async function getSchoolOttRestrictionsHandler(req, res) {
+  try {
+    const school = await School.findById(req.params.schoolId).lean();
+    if (!school) return res.status(404).json({ success: false, message: 'School not found' });
+    res.json({ success: true, data: mergeOttRestrictions(school) });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load restrictions' });
+  }
+}
+
+export async function updateSchoolOttRestrictionsHandler(req, res) {
+  try {
+    const school = await School.findById(req.params.schoolId);
+    if (!school) return res.status(404).json({ success: false, message: 'School not found' });
+
+    const preset = getOttPlanPreset(req.body.plan);
+    school.ottRestrictions = {
+      ...preset,
+      ...school.ottRestrictions,
+      ...req.body,
+      plan: req.body.plan || school.ottRestrictions?.plan || preset.plan,
+      status: req.body.status || school.ottRestrictions?.status || preset.status,
+      limits: { ...preset.limits, ...(school.ottRestrictions?.limits || {}), ...(req.body.limits || {}) },
+      features: {
+        ...preset.features,
+        ...(school.ottRestrictions?.features || {}),
+        ...(req.body.features || {}),
+      },
+      streaming: {
+        ...preset.streaming,
+        ...(school.ottRestrictions?.streaming || {}),
+        ...(req.body.streaming || {}),
+      },
+      contentAccess: {
+        ...preset.contentAccess,
+        ...(school.ottRestrictions?.contentAccess || {}),
+        ...(req.body.contentAccess || {}),
+      },
+      rules: Array.isArray(req.body.rules)
+        ? req.body.rules
+        : school.ottRestrictions?.rules || [],
+    };
+    await school.save();
+    res.json({ success: true, data: mergeOttRestrictions(school.toObject()) });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message || 'Failed to update restrictions' });
+  }
+}
+
+export async function listSchoolsForOttHandler(_req, res) {
+  try {
+    const schools = await School.find({ isActive: { $ne: false } })
+      .select('name adminUserId ottRestrictions primaryProductCode')
+      .populate('adminUserId', 'email fullName schoolName')
+      .sort({ name: 1 })
+      .lean();
+    res.json({
+      success: true,
+      data: schools.map((s) => ({
+        _id: s._id,
+        name: s.name,
+        adminEmail: s.adminUserId?.email,
+        restrictions: mergeOttRestrictions(s),
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to list schools' });
+  }
+}

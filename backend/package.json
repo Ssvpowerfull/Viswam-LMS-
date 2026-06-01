@@ -1,0 +1,55 @@
+{
+  "name": "asli-stud-backend",
+  "version": "1.0.0",
+  "description": "Backend API for VISWAM LMS by VISWAM EDUTECH",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "build": "echo 'No build step required'",
+    "postinstall": "echo 'Dependencies installed successfully'",
+    "super-admin": "node start-super-admin.js",
+    "test-super-admin": "node test-super-admin.js",
+    "server": "node index.js",
+    "dev-server": "nodemon index.js",
+    "server:minimal": "node server.js",
+    "fix-user": "node fix-user-login.js",
+    "seed:core-users": "node scripts/seed-core-users.js",
+    "seed:all": "node scripts/seed-all-test-data.js",
+    "seed:all:fresh": "node scripts/seed-all-test-data.js --fresh",
+    "purge:all": "node scripts/purge-all-except-superadmin.js",
+    "migrate:mongo": "node scripts/migrate-mongo-cluster.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1036.0",
+    "axios": "^1.12.2",
+    "bcryptjs": "^2.4.3",
+    "bullmq": "^5.76.1",
+    "cheerio": "^1.2.0",
+    "cors": "^2.8.5",
+    "csv-parse": "^6.1.0",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-rate-limit": "^8.2.1",
+    "express-session": "^1.17.3",
+    "helmet": "^8.1.0",
+    "iconv-lite": "^0.4.24",
+    "ioredis": "^5.10.1",
+    "joi": "^17.13.3",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^7.5.0",
+    "multer": "^1.4.5-lts.1",
+    "passport": "^0.6.0",
+    "passport-local": "^1.0.0",
+    "pdf-parse": "^2.4.5",
+    "pdfkit": "^0.17.2",
+    "xlsx": "^0.18.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11"
+  }
+}

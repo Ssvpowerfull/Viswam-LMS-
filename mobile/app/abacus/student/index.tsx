@@ -1,0 +1,145 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { PremiumHeader } from '@/src/components/PremiumHeader';
+import { LoadingView } from '@/src/components/LoadingView';
+import { SaStatCard } from '@/src/components/super-admin/premium-ui';
+import { fetchAbacusPracticeResults } from '@/src/lib/abacus/portal';
+import {
+  formatPracticeMode,
+  formatResultDate,
+  scorePercent,
+} from '@/src/lib/abacus/practice-utils';
+import type { AbacusPracticeResult } from '@/src/lib/abacus/types';
+import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
+import { useAuth } from '@/src/lib/auth';
+import { colors, radius, spacing } from '@/src/theme';
+
+export default function AbacusStudentOverview() {
+  const router = useRouter();
+  const { signOut } = useAuth();
+  const { loading, profile, error } = useAbacusPortal();
+  const [results, setResults] = useState<AbacusPracticeResult[]>([]);
+
+  useEffect(() => {
+    if (!profile) return;
+    void fetchAbacusPracticeResults()
+      .then(setResults)
+      .catch(() => setResults([]));
+  }, [profile]);
+
+  const stats = useMemo(() => {
+    const total = results.length;
+    const assessments = results.filter((r) => r.mode === 'assessment').length;
+    const avg = total
+      ? Math.round(results.reduce((s, r) => s + scorePercent(r.score, r.total), 0) / total)
+      : 0;
+    const latest = results[0];
+    return { total, assessments, avg, latest };
+  }, [results]);
+
+  if (loading) return <LoadingView label="Loading dashboard…" />;
+  if (error || !profile) {
+    return (
+      <View style={styles.errorWrap}>
+        <Text style={styles.error}>{error || 'Could not load profile'}</Text>
+      </View>
+    );
+  }
+
+  const handleLogout = async () => {
+    await signOut();
+    router.replace('/login');
+  };
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <PremiumHeader
+        title={`Hello, ${profile.user.fullName.split(' ')[0]}`}
+        subtitle={profile.school?.name || 'Abacus student portal'}
+        badge="Abacus Student"
+        onLogout={() => void handleLogout()}
+      />
+
+      <View style={styles.grid}>
+        <SaStatCard label="Attempts" value={stats.total} icon="bar-chart-outline" accent="emerald" />
+        <SaStatCard label="Assessments" value={stats.assessments} icon="clipboard-outline" accent="navy" />
+        <SaStatCard label="Average" value={`${stats.avg}%`} icon="trending-up-outline" accent="sky" />
+        <SaStatCard
+          label="Level"
+          value={profile.user.level}
+          hint={profile.user.category}
+          icon="layers-outline"
+          accent="gold"
+        />
+      </View>
+
+      <Text style={styles.section}>Quick access</Text>
+      <Pressable style={styles.tile} onPress={() => router.push('/abacus/student/practice')}>
+        <Text style={styles.tileTitle}>Digital practice</Text>
+        <Text style={styles.tileSub}>Solve problems on your phone</Text>
+      </Pressable>
+      <Pressable style={styles.tile} onPress={() => router.push('/abacus/student/physical')}>
+        <Text style={styles.tileTitle}>Physical practice</Text>
+        <Text style={styles.tileSub}>Use your abacus, enter answers</Text>
+      </Pressable>
+      <Pressable style={styles.tile} onPress={() => router.push('/abacus/student/assessment')}>
+        <Text style={styles.tileTitle}>Assessment</Text>
+        <Text style={styles.tileSub}>Timed test at your level</Text>
+      </Pressable>
+
+      {stats.latest ? (
+        <View style={styles.latest}>
+          <Text style={styles.latestLabel}>Latest result</Text>
+          <Text style={styles.latestValue}>
+            {formatPracticeMode(stats.latest.mode)} — {stats.latest.score}/{stats.latest.total}
+          </Text>
+          <Text style={styles.latestDate}>{formatResultDate(stats.latest.created_at)}</Text>
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingBottom: 32 },
+  errorWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
+  error: { color: colors.danger },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
+  },
+  section: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.navy,
+    marginTop: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+  },
+  tile: {
+    marginHorizontal: spacing.md,
+    marginBottom: 10,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  tileTitle: { fontWeight: '700', color: colors.text, fontSize: 16 },
+  tileSub: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
+  latest: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surfaceMint,
+    borderRadius: radius.md,
+  },
+  latestLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase' },
+  latestValue: { fontWeight: '700', color: colors.text, marginTop: 4 },
+  latestDate: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+});

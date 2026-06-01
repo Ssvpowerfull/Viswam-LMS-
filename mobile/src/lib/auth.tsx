@@ -1,0 +1,150 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  abacusLogin,
+  isAbacusEmail,
+  persistAbacusLogin,
+} from './abacus-api';
+import { abacusHomePath, isAbacusUser } from './abacus-auth';
+import {
+  apiFetch,
+  AuthUser,
+  clearAbacusSession,
+  clearStoredUser,
+  clearToken,
+  getProductLine,
+  getStoredUser,
+  getToken,
+  setStoredUser,
+  setToken,
+} from './api';
+
+type AuthState = {
+  user: AuthUser | null;
+  loading: boolean;
+  signIn: (
+    email: string,
+    password: string,
+  ) => Promise<{ ok: boolean; message?: string; user?: AuthUser }>;
+  signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refreshUser = useCallback(async () => {
+    const token = await getToken();
+    if (!token) {
+      setUser(null);
+      return;
+    }
+
+    const stored = await getStoredUser();
+    const productLine = await getProductLine();
+
+    if (productLine === 'ABACUS' || isAbacusUser(stored)) {
+      if (stored) {
+        setUser(stored);
+      }
+      return;
+    }
+
+    const res = await apiFetch<{ success?: boolean; user?: AuthUser }>('/api/auth/me');
+    if (res.ok && res.data?.user) {
+      const u = { ...res.data.user, role: res.data.user.role || stored?.role } as AuthUser;
+      await setStoredUser(u);
+      setUser(u);
+    } else if (stored) {
+      setUser(stored);
+    } else {
+      await clearToken();
+      setUser(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        await refreshUser();
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [refreshUser]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const trimmed = email.trim();
+
+    if (isAbacusEmail(trimmed)) {
+      try {
+        const data = await abacusLogin(trimmed, password);
+        const { user: u } = await persistAbacusLogin({
+          token: data.token,
+          user: data.user,
+        });
+        setUser(u);
+        return { ok: true, user: u };
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Login failed',
+        };
+      }
+    }
+
+    const res = await apiFetch<{ token?: string; user?: AuthUser; message?: string }>(
+      '/api/auth/login',
+      { method: 'POST', body: JSON.stringify({ email: trimmed, password }) },
+    );
+    if (!res.ok || !res.data?.token) {
+      return { ok: false, message: res.message || res.data?.message || 'Login failed' };
+    }
+    await setToken(res.data.token);
+    const u = res.data.user;
+    if (u) {
+      await setStoredUser(u);
+      setUser(u);
+    }
+    return { ok: true, user: u };
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await clearToken();
+    await clearStoredUser();
+    await clearAbacusSession();
+    setUser(null);
+  }, []);
+
+  return (
+    <AuthContext.Provider value={{ user, loading, signIn, signOut, refreshUser }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+}
+
+export function roleHomePath(role: string | undefined, user?: AuthUser | null): string {
+  if (isAbacusUser(user) || user?.productLine === 'ABACUS') {
+    return abacusHomePath(role);
+  }
+  switch (role) {
+    case 'super-admin':
+      return '/super-admin';
+    case 'admin':
+      return '/admin';
+    case 'teacher':
+      return '/teacher';
+    default:
+      return '/student';
+  }
+}
+
+export { abacusHomePath };

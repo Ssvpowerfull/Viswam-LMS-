@@ -1,0 +1,602 @@
+import mongoose from 'mongoose';
+
+import SchoolProductScope from '../models/SchoolProductScope.js';
+
+import School from '../models/School.js';
+
+import User from '../models/User.js';
+
+import Class from '../models/Class.js';
+
+import { normalizeProductCode } from '../constants/products.js';
+
+
+
+export function parseClassNumberValue(classNumber) {
+
+  const n = parseInt(String(classNumber ?? '').replace(/\D/g, ''), 10);
+
+  return Number.isFinite(n) ? n : null;
+
+}
+
+
+
+export function classNumberInAssignmentRange(classNumber, classesFrom, classesTo) {
+
+  const n = parseClassNumberValue(classNumber);
+
+  const from = parseInt(String(classesFrom), 10);
+
+  const to = parseInt(String(classesTo), 10);
+
+  if (n === null || !Number.isFinite(from) || !Number.isFinite(to)) return false;
+
+  return n >= Math.min(from, to) && n <= Math.max(from, to);
+
+}
+
+export function classLicensedInAssignment(assignment, classNumber) {
+  if (!assignment) return false;
+  const cn = String(classNumber ?? '').trim();
+  if (Array.isArray(assignment.classLicenses) && assignment.classLicenses.length) {
+    return assignment.classLicenses.some(
+      (l) =>
+        String(l.classNumber) === cn ||
+        String(l.classNumber).replace(/\D/g, '') === cn.replace(/\D/g, ''),
+    );
+  }
+  return classNumberInAssignmentRange(classNumber, assignment.classesFrom, assignment.classesTo);
+}
+
+export function maxStrengthForClassInAssignment(assignment, classNumber) {
+  if (!assignment) return 0;
+  const cn = String(classNumber ?? '').trim();
+  if (Array.isArray(assignment.classLicenses) && assignment.classLicenses.length) {
+    const slot = assignment.classLicenses.find(
+      (l) =>
+        String(l.classNumber) === cn ||
+        String(l.classNumber).replace(/\D/g, '') === cn.replace(/\D/g, ''),
+    );
+    return slot ? Math.max(1, Math.floor(Number(slot.maxStrength) || 0)) : 0;
+  }
+  return Math.max(1, Math.floor(Number(assignment.maxStrength) || 0));
+}
+
+/** Product (book) for a grade from school license rows. */
+export function resolveProductCodeForClassNumber(classNumber, assignments = []) {
+  const match = assignments.find((a) => classLicensedInAssignment(a, classNumber));
+  return match?.productCode ? normalizeProductCode(match.productCode) : '';
+}
+
+/** How many grade numbers are in a licensed range (e.g. 6–10 → 5). */
+
+export function countClassSlotsInRange(classesFrom, classesTo) {
+
+  const from = parseInt(String(classesFrom), 10);
+
+  const to = parseInt(String(classesTo), 10);
+
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
+
+  return Math.max(0, Math.max(from, to) - Math.min(from, to) + 1);
+
+}
+
+
+
+export async function getProductAssignmentsForAdmin(adminId) {
+
+  const admin = await User.findById(adminId)
+
+    .select('schoolId productAssignments productCodes')
+
+    .lean();
+
+  if (!admin) return [];
+
+
+
+  let assignments = admin.productAssignments || [];
+
+  if (!assignments.length && admin.schoolId) {
+
+    const school = await School.findById(admin.schoolId).select('productAssignments').lean();
+
+    assignments = school?.productAssignments || [];
+
+  }
+
+
+
+  return assignments
+    .map((a) => {
+      const productCode = normalizeProductCode(a.productCode);
+      const classLicenses = Array.isArray(a.classLicenses)
+        ? a.classLicenses.map((l) => {
+            const subjects = Array.isArray(l.subjects)
+              ? l.subjects.map((s) => String(s).trim()).filter(Boolean)
+              : [];
+            const row = {
+              classNumber: String(l.classNumber || '').trim(),
+              maxStrength: Math.max(1, Math.floor(Number(l.maxStrength) || 1)),
+            };
+            if (subjects.length) row.subjects = subjects;
+            return row;
+          })
+        : [];
+      return {
+        productCode,
+        classesFrom: String(a.classesFrom || '').trim(),
+        classesTo: String(a.classesTo || '').trim(),
+        maxStrength: Math.max(1, Math.floor(Number(a.maxStrength) || 1)),
+        classLicenses,
+      };
+    })
+    .filter((a) => a.productCode);
+
+}
+
+
+
+export function findAssignmentForClass(assignments, productCode, classNumber) {
+
+  const code = normalizeProductCode(productCode);
+
+  const matches = assignments.filter(
+    (a) => a.productCode === code && classLicensedInAssignment(a, classNumber),
+  );
+
+  return matches[0] || null;
+
+}
+
+
+
+/** Total students enrolled across all classes in an assignment range (for summary only). */
+
+export async function countStudentsForAssignment(adminId, assignment, classDocs = null) {
+
+  const classes =
+
+    classDocs ||
+
+    (await Class.find({ assignedAdmin: adminId, isActive: { $ne: false } })
+
+      .select('classNumber _id')
+
+      .lean());
+
+  const inRange = classes.filter((c) => classLicensedInAssignment(assignment, c.classNumber));
+
+  if (!inRange.length) return 0;
+
+
+
+  let total = 0;
+
+  for (const c of inRange) {
+
+    total += await countStudentsInClass(adminId, c._id);
+
+  }
+
+  return total;
+
+}
+
+
+
+export async function countStudentsInClass(adminId, classId) {
+
+  if (!mongoose.Types.ObjectId.isValid(classId)) return 0;
+
+  return User.countDocuments({
+
+    assignedAdmin: adminId,
+
+    role: 'student',
+
+    isActive: { $ne: false },
+
+    assignedClass: classId,
+
+  });
+
+}
+
+
+
+/** @deprecated Legacy per-class scope — superseded by school productAssignments */
+
+export async function getLicenseForClass(adminId, productCode, classId) {
+
+  const scope = await SchoolProductScope.findOne({
+
+    adminId,
+
+    productCode: normalizeProductCode(productCode),
+
+  }).lean();
+
+  if (!scope?.classLicenses?.length) return null;
+
+  const cid = String(classId);
+
+  return scope.classLicenses.find((l) => String(l.classId) === cid) || null;
+
+}
+
+
+
+export async function getClassCapacityStatus(adminId, classId, productCode) {
+
+  const code = normalizeProductCode(productCode);
+
+  const classDoc = await Class.findById(classId).select('classNumber section').lean();
+
+  if (!classDoc) {
+
+    return {
+
+      licensed: false,
+
+      maxStrength: 0,
+
+      currentCount: 0,
+
+      remaining: 0,
+
+      isFull: true,
+
+    };
+
+  }
+
+
+
+  const assignments = await getProductAssignmentsForAdmin(adminId);
+
+  const assignment = findAssignmentForClass(assignments, code, classDoc.classNumber);
+
+  if (!assignment) {
+
+    return {
+
+      licensed: false,
+
+      maxStrength: 0,
+
+      currentCount: 0,
+
+      remaining: 0,
+
+      isFull: true,
+
+    };
+
+  }
+
+
+
+  const maxStrengthPerClass = maxStrengthForClassInAssignment(assignment, classDoc.classNumber);
+
+  const currentCount = await countStudentsInClass(adminId, classId);
+
+  const remaining = Math.max(0, maxStrengthPerClass - currentCount);
+
+  const classLabel = classDoc.classNumber
+
+    ? `Class ${classDoc.classNumber}${classDoc.section ? `-${classDoc.section}` : ''}`
+
+    : 'this class';
+
+
+
+  return {
+
+    licensed: true,
+
+    maxStrength: maxStrengthPerClass,
+
+    maxStrengthPerClass,
+
+    currentCount,
+
+    remaining,
+
+    isFull: currentCount >= maxStrengthPerClass,
+
+    isLocked: true,
+
+    assignmentLabel: classLabel,
+
+  };
+
+}
+
+
+
+/**
+
+ * @throws Error with message suitable for API response
+
+ */
+
+export async function assertCanEnrollStudentInClass(adminId, classId, productCode) {
+
+  const code = normalizeProductCode(productCode);
+
+  if (!code) {
+
+    throw new Error('Product is required to enroll a student (book license).');
+
+  }
+
+  if (!classId) {
+
+    throw new Error('Class is required. Assign the student to a licensed class.');
+
+  }
+
+
+
+  const status = await getClassCapacityStatus(adminId, classId, code);
+
+  if (!status.licensed) {
+
+    throw new Error(
+
+      'This class is outside the licensed range for the selected product. Contact your distributor to update the school sale.',
+
+    );
+
+  }
+
+  if (status.isFull) {
+
+    throw new Error(
+
+      `Student limit reached for ${status.assignmentLabel || 'this class'} (${status.currentCount}/${status.maxStrength} students). Contact platform admin to increase copies sold.`,
+
+    );
+
+  }
+
+  return status;
+
+}
+
+
+
+export async function saveProductClassLicenses(adminId, productCode, classLicenses = []) {
+
+  const code = normalizeProductCode(productCode);
+
+  const cleaned = [];
+
+  const seen = new Set();
+
+
+
+  for (const row of classLicenses) {
+
+    const classId = row.classId;
+
+    if (!mongoose.Types.ObjectId.isValid(classId)) continue;
+
+    const key = String(classId);
+
+    if (seen.has(key)) continue;
+
+    seen.add(key);
+
+
+
+    const maxStrength = Math.max(1, Math.floor(Number(row.maxStrength) || 0));
+
+    const existing = await SchoolProductScope.findOne({ adminId, productCode: code }).lean();
+
+    const prev = existing?.classLicenses?.find((l) => String(l.classId) === key);
+
+    const currentCount = await countStudentsInClass(adminId, classId);
+
+
+
+    if (prev?.isLocked !== false && maxStrength < currentCount) {
+
+      throw new Error(
+
+        `Cannot set book count below current students (${currentCount}) for class ${key}. Remove students first or increase copies sold.`,
+
+      );
+
+    }
+
+
+
+    cleaned.push({
+
+      classId,
+
+      maxStrength,
+
+      isLocked: row.isLocked !== false,
+
+    });
+
+  }
+
+
+
+  const scope = await SchoolProductScope.findOneAndUpdate(
+
+    { adminId, productCode: code },
+
+    { $set: { classLicenses: cleaned } },
+
+    { upsert: true, new: true },
+
+  ).lean();
+
+
+
+  return scope;
+
+}
+
+
+
+export async function assignProductsToAdmin(adminId, productCodes = [], primaryProductCode) {
+
+  const codes = [...new Set(productCodes.map(normalizeProductCode).filter(Boolean))];
+
+  const primary = normalizeProductCode(primaryProductCode || codes[0]);
+
+  if (primary && !codes.includes(primary)) codes.unshift(primary);
+
+
+
+  await User.findByIdAndUpdate(adminId, {
+
+    $set: {
+
+      productCodes: codes,
+
+      primaryProductCode: primary || codes[0] || '',
+
+    },
+
+  });
+
+
+
+  return codes;
+
+}
+
+
+
+export async function buildWorkspaceWithCapacity(adminId) {
+
+  const admin = await User.findById(adminId)
+
+    .select('productCodes primaryProductCode schoolName schoolId productAssignments board')
+
+    .lean();
+
+  if (!admin) return null;
+
+
+
+  const assignments = await getProductAssignmentsForAdmin(adminId);
+
+  const productCodes = admin.productCodes?.length
+
+    ? admin.productCodes.map(normalizeProductCode)
+
+    : [...new Set(assignments.map((a) => a.productCode))];
+
+  let school = null;
+  if (admin.schoolId) {
+    const School = (await import('../models/School.js')).default;
+    school = await School.findById(admin.schoolId).lean();
+  }
+  if (assignments.length > 0) {
+    const { provisionClassesForSchoolAdmin } = await import('./schoolClassProvisioning.js');
+    await provisionClassesForSchoolAdmin(adminId, school || admin, assignments);
+  }
+
+  const [products, classes] = await Promise.all([
+
+    (await import('../models/Product.js')).default
+
+      .find({ code: { $in: productCodes.length ? productCodes : ['__none__'] }, isActive: true })
+
+      .lean(),
+
+    Class.find({ assignedAdmin: adminId, isActive: { $ne: false } })
+
+      .select('classNumber section name productCode')
+
+      .sort({ classNumber: 1, section: 1 })
+
+      .lean(),
+
+  ]);
+
+
+
+  const assignmentsWithUsage = await Promise.all(
+
+    assignments.map(async (a) => {
+      const hasPerClass = Array.isArray(a.classLicenses) && a.classLicenses.length > 0;
+      const maxStrengthPerClass = a.maxStrength;
+      const classSlotsInRange = hasPerClass
+        ? a.classLicenses.length
+        : countClassSlotsInRange(a.classesFrom, a.classesTo);
+      const totalMaxStrength = hasPerClass
+        ? a.classLicenses.reduce((sum, l) => sum + Math.max(1, Number(l.maxStrength) || 0), 0)
+        : maxStrengthPerClass * classSlotsInRange;
+
+      const currentCount = await countStudentsForAssignment(adminId, a, classes);
+
+      return {
+
+        ...a,
+
+        maxStrengthPerClass,
+
+        classSlotsInRange,
+
+        totalMaxStrength,
+
+        currentCount,
+
+        remaining: Math.max(0, totalMaxStrength - currentCount),
+
+        isFull: classSlotsInRange > 0 && currentCount >= totalMaxStrength,
+
+      };
+
+    }),
+
+  );
+
+
+
+  return {
+
+    admin: {
+
+      primaryProductCode: admin.primaryProductCode || productCodes[0] || '',
+
+      productCodes,
+
+      productAssignments: assignmentsWithUsage,
+
+    },
+
+    products,
+
+    scopes: [],
+
+    classes: classes.map((c) => ({
+
+      _id: String(c._id),
+
+      classNumber: c.classNumber,
+
+      section: c.section,
+
+      name: c.name,
+
+      productCode: c.productCode || resolveProductCodeForClassNumber(c.classNumber, assignments),
+
+    })),
+
+  };
+
+}
+
+

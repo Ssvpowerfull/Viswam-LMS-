@@ -1,0 +1,591 @@
+import { useEffect, useMemo, useState, useLayoutEffect } from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
+import { useNavigation } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { PremiumHeader } from '@/src/components/PremiumHeader';
+import { LoadingView } from '@/src/components/LoadingView';
+import { AbacusQuestionPanel } from '@/src/components/abacus/AbacusQuestionPanel';
+import { AbacusSessionResultView } from '@/src/components/abacus/AbacusSessionResultView';
+import { InteractiveSoroban } from '@/src/components/abacus/InteractiveSoroban';
+import { ChipRow, SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
+import { useAbacusLandscape } from '@/src/hooks/useAbacusLandscape';
+import {
+  assessmentTimeLimitSec,
+  defaultQuestionCount,
+  formatAbacusQuestion,
+  practiceIntroSubtitle,
+  practiceIntroTitle,
+  practiceModeLabel,
+  type PracticeMode,
+} from '@/src/lib/abacus/practice-utils';
+import {
+  generateAbacusQuestionSet,
+  saveAbacusPracticeResult,
+  fetchAbacusPortalCatalog,
+} from '@/src/lib/abacus/portal';
+import type {
+  AbacusPortalCatalogCategory,
+  AbacusPortalProfile,
+  AbacusQuestionSet,
+} from '@/src/lib/abacus/types';
+import { colors, radius, spacing } from '@/src/theme';
+
+type Props = {
+  mode: PracticeMode;
+  profile: AbacusPortalProfile;
+  badge: string;
+  onComplete?: () => void;
+  onViewAllResults?: () => void;
+};
+
+type Phase = 'intro' | 'active' | 'done';
+
+export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAllResults }: Props) {
+  const navigation = useNavigation();
+  const [phase, setPhase] = useState<Phase>('intro');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [questionSet, setQuestionSet] = useState<AbacusQuestionSet | null>(null);
+  const [index, setIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const [answer, setAnswer] = useState('');
+  const [abacusAnswer, setAbacusAnswer] = useState(0);
+  const [sorobanResetKey, setSorobanResetKey] = useState(0);
+  const [startedAt, setStartedAt] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [paneSize, setPaneSize] = useState({ w: 0, h: 0 });
+  const [catalog, setCatalog] = useState<AbacusPortalCatalogCategory[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [category, setCategory] = useState(profile.user.category);
+  const [level, setLevel] = useState(profile.user.level);
+  const [userAnswers, setUserAnswers] = useState<number[]>([]);
+  const [timeTakenSec, setTimeTakenSec] = useState(0);
+  const [saveError, setSaveError] = useState('');
+
+  const showSoroban = mode === 'practice' || mode === 'assessment';
+  const usesCatalogIntro =
+    mode === 'practice' || mode === 'assessment' || mode === 'physical-practice';
+  const sessionOpen = phase === 'active' && showSoroban;
+  useAbacusLandscape(sessionOpen);
+
+  useLayoutEffect(() => {
+    return () => {
+      navigation.getParent()?.setOptions({
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          height: 60,
+          paddingBottom: 8,
+        },
+      });
+    };
+  }, [navigation]);
+
+  const onSorobanPaneLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width > 0 && height > 0) setPaneSize({ w: width, h: height });
+  };
+
+  useEffect(() => {
+    if (!usesCatalogIntro || phase !== 'intro') return;
+    let cancelled = false;
+    setCatalogLoading(true);
+    void fetchAbacusPortalCatalog()
+      .then((data) => {
+        if (cancelled) return;
+        const cats = data.categories || [];
+        setCatalog(cats);
+        const cat =
+          cats.find((c) => c.category === profile.user.category) || cats[0];
+        if (cat) {
+          setCategory(cat.category);
+          const lvl =
+            cat.levels.find((l) => l.level_name === profile.user.level) ||
+            cat.levels[0];
+          if (lvl) setLevel(lvl.level_name);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setMsg('Could not load catalog');
+      })
+      .finally(() => {
+        if (!cancelled) setCatalogLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [usesCatalogIntro, phase, profile.user.category, profile.user.level]);
+
+  const levelOptions = useMemo(() => {
+    const cat = catalog.find((c) => c.category === category);
+    return (cat?.levels || []).map((l) => ({
+      id: l.level_name,
+      label: l.Dropdown_names || l.level_name,
+    }));
+  }, [catalog, category]);
+
+  const categoryOptions = useMemo(
+    () => catalog.map((c) => ({ id: c.category, label: c.category })),
+    [catalog],
+  );
+
+  const limit = assessmentTimeLimitSec(mode);
+  const questions = questionSet?.questions || [];
+  const current = questions[index];
+  const total = questions.length;
+
+  useEffect(() => {
+    if (phase !== 'active' || !limit) return;
+    const timer = setInterval(() => {
+      const sec = Math.floor((Date.now() - startedAt) / 1000);
+      setElapsed(sec);
+      if (sec >= limit) {
+        void finishSession(questionSet, score, startedAt, userAnswers);
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [phase, limit, startedAt, score, questionSet, userAnswers]);
+
+  const startSession = async () => {
+    setBusy(true);
+    setMsg('');
+    try {
+      const set = await generateAbacusQuestionSet({
+        category,
+        level,
+        mode,
+        count: defaultQuestionCount(mode),
+      });
+      setQuestionSet(set);
+      setIndex(0);
+      setScore(0);
+      setAnswer('');
+      setAbacusAnswer(0);
+      setUserAnswers([]);
+      setSaveError('');
+      setTimeTakenSec(0);
+      setSorobanResetKey((k) => k + 1);
+      setStartedAt(Date.now());
+      setElapsed(0);
+      setPhase('active');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not start session');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const finishSession = async (
+    set: AbacusQuestionSet | null,
+    finalScore: number,
+    startMs: number,
+    answersSnapshot?: number[],
+  ) => {
+    if (!set) return;
+    setBusy(true);
+    setSaveError('');
+    const elapsedSec = Math.floor((Date.now() - startMs) / 1000);
+    try {
+      await saveAbacusPracticeResult({
+        mode,
+        category: set.category,
+        level_name: set.levelName,
+        level_rank: set.levelRank,
+        score: finalScore,
+        total: set.questions.length,
+        time_taken: elapsedSec,
+        question_set_id: set.id,
+      });
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save result');
+    }
+    if (answersSnapshot) setUserAnswers(answersSnapshot);
+    setScore(finalScore);
+    setTimeTakenSec(elapsedSec);
+    setPhase('done');
+    onComplete?.();
+    setBusy(false);
+  };
+
+  const resetSession = () => {
+    setPhase('intro');
+    setQuestionSet(null);
+    setIndex(0);
+    setScore(0);
+    setUserAnswers([]);
+    setAnswer('');
+    setAbacusAnswer(0);
+    setSaveError('');
+    setTimeTakenSec(0);
+    setMsg('');
+  };
+
+  const submitAnswer = () => {
+    if (!current || !questionSet) return;
+    const parsed = showSoroban ? abacusAnswer : Number(answer.trim());
+    const nextAnswers = [...userAnswers, parsed];
+    const correct = !Number.isNaN(parsed) && parsed === Number(current.total);
+    const nextScore = score + (correct ? 1 : 0);
+    setAnswer('');
+    setAbacusAnswer(0);
+
+    if (index + 1 >= total) {
+      void finishSession(questionSet, nextScore, startedAt, nextAnswers);
+      return;
+    }
+    setUserAnswers(nextAnswers);
+    setScore(nextScore);
+    setIndex((i) => i + 1);
+    setSorobanResetKey((k) => k + 1);
+  };
+
+  const canSubmit = showSoroban ? true : Boolean(answer.trim());
+
+  const timerLabel = useMemo(() => {
+    if (!limit) return null;
+    const left = Math.max(limit - elapsed, 0);
+    const m = Math.floor(left / 60);
+    const s = left % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }, [limit, elapsed]);
+
+  if (phase === 'intro' && usesCatalogIntro) {
+    const startLabel =
+      busy ? 'Starting…' : mode === 'assessment' ? 'Start Assessment' : 'Start Practice';
+    const questionCount = defaultQuestionCount(mode);
+    const timeLimit = assessmentTimeLimitSec(mode);
+
+    return (
+      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+        <PremiumHeader
+          title={practiceIntroTitle(mode)}
+          subtitle={practiceIntroSubtitle(mode, category, level)}
+          badge={badge}
+        />
+        <View style={styles.setupBar}>
+          {catalogLoading ? (
+            <Text style={styles.setupHint}>Loading categories…</Text>
+          ) : (
+            <>
+              {categoryOptions.length ? (
+                <>
+                  <Text style={styles.setupLabel}>Category</Text>
+                  <ChipRow
+                    items={categoryOptions}
+                    selected={category}
+                    onSelect={(id) => {
+                      setCategory(id);
+                      const cat = catalog.find((c) => c.category === id);
+                      if (cat?.levels[0]) setLevel(cat.levels[0].level_name);
+                    }}
+                  />
+                </>
+              ) : null}
+              {levelOptions.length ? (
+                <>
+                  <Text style={styles.setupLabel}>Level</Text>
+                  <ChipRow items={levelOptions} selected={level} onSelect={setLevel} />
+                </>
+              ) : null}
+            </>
+          )}
+
+          <View style={styles.introMetaRow}>
+            <View style={styles.introMetaChip}>
+              <Text style={styles.introMetaText}>{questionCount} questions</Text>
+            </View>
+            {timeLimit ? (
+              <View style={[styles.introMetaChip, styles.introMetaTimer]}>
+                <Text style={styles.introMetaTimerText}>
+                  {Math.floor(timeLimit / 60)}:{String(timeLimit % 60).padStart(2, '0')} timer
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {mode === 'physical-practice' ? (
+            <Text style={styles.setupHintText}>Use your real abacus, then type each answer.</Text>
+          ) : mode === 'practice' ? (
+            <Text style={styles.setupHintText}>
+              Screen rotates to landscape with the interactive soroban.
+            </Text>
+          ) : (
+            <Text style={styles.setupHintText}>
+              Complete all questions before time runs out. Screen rotates to landscape.
+            </Text>
+          )}
+
+          <SaButton label={startLabel} onPress={() => void startSession()} loading={busy} />
+        </View>
+        <SaMessage text={msg} type={msg ? 'error' : 'info'} />
+      </ScrollView>
+    );
+  }
+
+  if (phase === 'intro') {
+    return (
+      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+        <PremiumHeader
+          title={practiceModeLabel(mode)}
+          subtitle={`${profile.user.category} · Level ${profile.user.level}`}
+          badge={badge}
+        />
+        <View style={styles.body}>
+          <SaMessage text={msg} type={msg ? 'error' : 'info'} />
+          <Text style={styles.hint}>Use your real abacus, then type each answer.</Text>
+          <SaButton
+            label={busy ? 'Starting…' : 'Start session'}
+            onPress={() => void startSession()}
+            loading={busy}
+          />
+        </View>
+      </ScrollView>
+    );
+  }
+
+  if (phase === 'done' && questionSet) {
+    return (
+      <AbacusSessionResultView
+        mode={mode}
+        badge={badge}
+        score={score}
+        total={total}
+        category={questionSet.category}
+        levelName={questionSet.levelName}
+        timeTakenSec={timeTakenSec}
+        questions={questions}
+        userAnswers={userAnswers}
+        saveError={saveError}
+        onRetry={resetSession}
+        onViewAllResults={onViewAllResults}
+      />
+    );
+  }
+
+  if (!current) return <LoadingView label="Loading questions…" />;
+
+  if (showSoroban) {
+    return (
+      <Modal
+        visible={sessionOpen}
+        animationType="fade"
+        supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+        onRequestClose={() => void finishSession(questionSet, score, startedAt, userAnswers)}
+      >
+        <SafeAreaView style={styles.landscapeRoot} edges={['top', 'bottom', 'left', 'right']}>
+          <View style={styles.landscapeRow}>
+            <View style={styles.mainPanel}>
+              <View style={styles.sorobanPane} onLayout={onSorobanPaneLayout}>
+                <InteractiveSoroban
+                  variant="landscape"
+                  resetKey={sorobanResetKey}
+                  layoutWidth={paneSize.w}
+                  layoutHeight={paneSize.h}
+                  onValueChange={(value) => setAbacusAnswer(value)}
+                />
+              </View>
+            </View>
+
+            <View style={styles.questionPane}>
+              <SaMessage text={msg} type="error" />
+              <AbacusQuestionPanel
+                question={current}
+                questionIndex={index}
+                answer={abacusAnswer}
+                onNext={submitAnswer}
+                isLast={index + 1 >= total}
+                busy={busy}
+                timerLabel={timerLabel}
+              />
+              <Pressable onPress={() => void finishSession(questionSet, score, startedAt, userAnswers)}>
+                <Text style={styles.endEarly}>End early</Text>
+              </Pressable>
+            </View>
+          </View>
+        </SafeAreaView>
+      </Modal>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <PremiumHeader
+        title={practiceModeLabel(mode)}
+        subtitle={`Question ${index + 1} of ${total}`}
+        badge={badge}
+      />
+      <View style={styles.body}>
+        <SaMessage text={msg} type="error" />
+        <View style={styles.questionCard}>
+          <Text style={styles.questionLabel}>Solve</Text>
+          <Text style={styles.question}>{formatAbacusQuestion(current)}</Text>
+        </View>
+        <Text style={styles.inputLabel}>Your answer</Text>
+        <TextInput
+          style={styles.input}
+          value={answer}
+          onChangeText={setAnswer}
+          keyboardType="numeric"
+          placeholder="Enter answer"
+          placeholderTextColor={colors.textMuted}
+        />
+        <SaButton
+          label={index + 1 >= total ? 'Finish' : 'Next question'}
+          onPress={submitAnswer}
+          disabled={!canSubmit || busy}
+          loading={busy}
+        />
+        <Text style={styles.progress}>Score so far: {score}/{index}</Text>
+        <Pressable onPress={() => void finishSession(questionSet, score, startedAt, userAnswers)}>
+          <Text style={styles.endEarly}>End session early</Text>
+        </Pressable>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingBottom: 40 },
+  body: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: spacing.md },
+  hint: { color: colors.textMuted, fontSize: 14, lineHeight: 20, marginBottom: spacing.lg },
+  setupBar: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.sm,
+  },
+  setupLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    marginTop: 4,
+  },
+  setupHint: { color: colors.textMuted, textAlign: 'center', padding: spacing.md },
+  setupHintText: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
+  introMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  introMetaChip: {
+    backgroundColor: colors.surfaceMint,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  introMetaText: { fontSize: 12, fontWeight: '600', color: colors.navy },
+  introMetaTimer: { backgroundColor: '#fef3c7' },
+  introMetaTimerText: { fontSize: 12, fontWeight: '700', color: '#92400e' },
+  landscapeRoot: { flex: 1, backgroundColor: '#f4f7fb' },
+  landscapeRow: { flex: 1, flexDirection: 'row', paddingHorizontal: spacing.xs },
+  mainPanel: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginRight: spacing.xs,
+    overflow: 'hidden',
+  },
+  sorobanPane: {
+    flex: 1,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: spacing.xs,
+  },
+  questionPane: {
+    width: 280,
+    flexShrink: 0,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  questionCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  questionCardLandscape: {
+    backgroundColor: colors.surfaceMint,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  questionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    marginBottom: 8,
+  },
+  question: { fontSize: 32, fontWeight: '800', color: colors.navy, letterSpacing: -0.5 },
+  questionLandscape: { fontSize: 22, fontWeight: '800', color: colors.navy },
+  inputLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginBottom: 6 },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    borderRadius: radius.md,
+    padding: 14,
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+    backgroundColor: colors.surface,
+    marginBottom: spacing.md,
+  },
+  progress: { textAlign: 'center', color: colors.textMuted, marginTop: spacing.md, fontSize: 13 },
+  endEarly: {
+    textAlign: 'center',
+    color: colors.emerald,
+    fontWeight: '600',
+    marginTop: spacing.md,
+    fontSize: 14,
+  },
+  timer: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    marginBottom: spacing.sm,
+  },
+  timerText: { color: '#92400e', fontWeight: '700', fontSize: 15 },
+  doneCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    padding: spacing.xl,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    marginBottom: spacing.lg,
+  },
+  doneScore: { fontSize: 48, fontWeight: '800', color: colors.emerald },
+  doneSub: { fontSize: 16, color: colors.textMuted, marginTop: 4 },
+  abacusAnswerBox: {
+    backgroundColor: '#e8ffe8',
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    alignItems: 'center',
+  },
+  abacusAnswerLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase' },
+  abacusAnswerValue: { fontSize: 24, fontWeight: '800', color: colors.emerald, marginTop: 4 },
+});

@@ -1,0 +1,252 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import * as DocumentPicker from 'expo-document-picker';
+import { LoadingView } from '@/src/components/LoadingView';
+import {
+  ChipRow,
+  SaButton,
+  SaField,
+  SaMessage,
+  SectionTitle,
+} from '@/src/components/super-admin/form-ui';
+import {
+  createChannelContent,
+  deleteChannelContent,
+  fetchChannelContent,
+  uploadContentFile,
+  type ChannelContent,
+} from '@/src/lib/super-admin/content';
+import {
+  fetchProductCurriculum,
+  fetchProducts,
+  getProductClassNumbers,
+  provisionProductCurriculum,
+  type Product,
+} from '@/src/lib/super-admin/products';
+import { buildSubjectSlots, dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
+import { SaPanel } from '@/src/components/super-admin/premium-ui';
+import { colors, spacing } from '@/src/theme';
+
+export function SuperAdminOttStudioManager() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productCode, setProductCode] = useState('');
+  const [videos, setVideos] = useState<ChannelContent[]>([]);
+  const [classes, setClasses] = useState<{ classNumber: string }[]>([]);
+  const [subjects, setSubjects] = useState<{ _id: string; name: string; classNumber?: string }[]>([]);
+  const [classNum, setClassNum] = useState('');
+  const [subjectId, setSubjectId] = useState('');
+  const [title, setTitle] = useState('');
+  const [fileUrl, setFileUrl] = useState('');
+  const [fileSize, setFileSize] = useState(0);
+  const [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.code === productCode),
+    [products, productCode],
+  );
+
+  const chipSubjects = useMemo(
+    () =>
+      dedupeChipItems(
+        buildSubjectSlots(selectedProduct ?? null, classNum, subjects).map((s) => ({
+          id: s.id,
+          label: s.label,
+          key: s.key,
+        })),
+      ),
+    [selectedProduct, classNum, subjects],
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const prods = await fetchProducts();
+    setProducts(prods);
+    if (prods.length && !productCode) setProductCode(prods[0].code);
+    setVideos(await fetchChannelContent('ott'));
+    setLoading(false);
+  }, [productCode]);
+
+  const syncCurriculum = useCallback(async () => {
+    if (!productCode || !selectedProduct) return;
+    const classNums = getProductClassNumbers(selectedProduct);
+    if (classNums.length) {
+      await provisionProductCurriculum(productCode, { classNumbers: classNums });
+    }
+    const data = await fetchProductCurriculum(productCode);
+    setClasses(data.classes.map((c) => ({ classNumber: c.classNumber })));
+    setSubjects(data.subjects);
+  }, [productCode, selectedProduct]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    void syncCurriculum();
+  }, [syncCurriculum]);
+
+  useEffect(() => {
+    if (chipSubjects.length) setSubjectId(chipSubjects[0].id);
+  }, [chipSubjects.length, classNum, productCode]);
+
+  const filtered = videos.filter((v) => !productCode || v.productCode === productCode);
+
+  const pickVideo = async () => {
+    const pick = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+      type: 'video/*',
+    });
+    if (pick.canceled || !pick.assets?.[0]) return;
+    const asset = pick.assets[0];
+    setSaving(true);
+    setMsg('Uploading video…');
+    const up = await uploadContentFile(
+      asset.uri,
+      asset.name || 'video.mp4',
+      asset.mimeType || 'video/mp4',
+      'Video',
+    );
+    setSaving(false);
+    if (up.fileUrl) {
+      setFileUrl(up.fileUrl);
+      setFileSize(asset.size || 0);
+      setMsg('Video uploaded — enter title and save');
+    } else {
+      setMsg(up.message || 'Upload failed');
+    }
+  };
+
+  const saveVideo = async () => {
+    if (!productCode || !subjectId || !classNum || !title.trim() || !fileUrl) {
+      setMsg('Upload video and fill title, class, subject');
+      return;
+    }
+    if (fileUrl.includes('youtube')) {
+      setMsg('OTT requires uploaded files, not YouTube links');
+      return;
+    }
+    setSaving(true);
+    const res = await createChannelContent({
+      contentChannel: 'ott',
+      productCode,
+      subjectId,
+      classNumber: classNum,
+      title: title.trim(),
+      fileUrl,
+      size: fileSize,
+    });
+    setSaving(false);
+    if (res.ok) {
+      setTitle('');
+      setFileUrl('');
+      setFileSize(0);
+      setVideos(await fetchChannelContent('ott'));
+      setMsg('Added to OTT catalog');
+    } else {
+      setMsg(res.message || 'Save failed');
+    }
+  };
+
+  const removeVideo = (id: string) => {
+    Alert.alert('Delete video', 'Remove from OTT catalog?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            const res = await deleteChannelContent(id);
+            if (res.ok) {
+              setVideos(await fetchChannelContent('ott'));
+              setMsg('Deleted');
+            } else {
+              setMsg(res.message || 'Delete failed');
+            }
+          })();
+        },
+      },
+    ]);
+  };
+
+  if (loading) return <LoadingView label="Loading OTT studio…" />;
+
+  return (
+    <View style={styles.wrap}>
+      <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
+      <Pressable style={styles.linkTile} onPress={() => router.push('/super-admin/ott')}>
+        <Text style={styles.linkTitle}>OTT school access</Text>
+        <Text style={styles.linkSub}>Hide classes & videos per school</Text>
+      </Pressable>
+
+      {products.length ? (
+        <>
+          <Text style={styles.miniLabel}>Product filter</Text>
+          <ChipRow
+            items={products.map((p) => ({ id: p.code, label: p.name }))}
+            selected={productCode}
+            onSelect={setProductCode}
+          />
+        </>
+      ) : null}
+
+      <SaPanel title="Upload OTT video" subtitle="Uploaded files only (not YouTube)">
+        {classes.length ? (
+          <ChipRow
+            items={classes.map((c) => ({ id: c.classNumber, label: `Class ${c.classNumber}` }))}
+            selected={classNum}
+            onSelect={setClassNum}
+          />
+        ) : null}
+        {chipSubjects.length ? (
+          <ChipRow items={chipSubjects} selected={subjectId} onSelect={setSubjectId} />
+        ) : null}
+        <SaField label="Title" value={title} onChangeText={setTitle} />
+        <SaButton label="Pick & upload video" onPress={() => void pickVideo()} loading={saving} />
+        <SaButton label="Save to OTT catalog" onPress={() => void saveVideo()} loading={saving} />
+      </SaPanel>
+
+      <SectionTitle>Catalog ({filtered.length})</SectionTitle>
+      {filtered.map((v) => (
+        <View key={v._id} style={styles.row}>
+          <Text style={styles.rowTitle}>{v.title || 'Untitled'}</Text>
+          <Text style={styles.rowSub}>
+            Class {v.classNumber} · {v.productCode}
+          </Text>
+          <SaButton label="Delete" variant="danger" onPress={() => removeVideo(v._id)} />
+        </View>
+      ))}
+      {!filtered.length ? <Text style={styles.empty}>No videos for this product.</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
+  miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 8 },
+  linkTile: {
+    padding: spacing.md,
+    backgroundColor: colors.surfaceMint,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    marginBottom: spacing.md,
+  },
+  linkTitle: { fontWeight: '800', color: colors.navy, fontSize: 15 },
+  linkSub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  panel: {
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  row: { marginBottom: 10, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
+  rowTitle: { fontWeight: '700', color: colors.text },
+  rowSub: { fontSize: 11, color: colors.textMuted },
+  empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.lg },
+});

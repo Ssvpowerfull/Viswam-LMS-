@@ -1,0 +1,67 @@
+/**
+ * Resolve stored media paths to public URLs (Cloudflare CDN / R2 custom domain).
+ * Absolute https URLs (including existing CDN links) are never rewritten.
+ */
+
+const CDN_BASE =
+  process.env.CDN_PUBLIC_BASE_URL ||
+  process.env.S3_PUBLIC_BASE_URL ||
+  process.env.SPACES_PUBLIC_BASE_URL ||
+  '';
+
+const CDN_HOSTS = (process.env.CDN_HOST_ALLOWLIST || '')
+  .split(',')
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+
+const DEFAULT_CDN_HOST_PATTERNS = [
+  'cloudflare.com',
+  'cloudflarestorage.com',
+  'r2.dev',
+  'r2.cloudflarestorage.com',
+];
+
+export function isAbsoluteMediaUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  const t = url.trim();
+  return t.startsWith('http://') || t.startsWith('https://') || t.startsWith('//');
+}
+
+export function isCdnHostedUrl(url) {
+  if (!isAbsoluteMediaUrl(url)) return false;
+  try {
+    const host = new URL(url.startsWith('//') ? `https:${url}` : url).hostname.toLowerCase();
+    if (CDN_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) return true;
+    return DEFAULT_CDN_HOST_PATTERNS.some(
+      (p) => host === p || host.endsWith(`.${p}`),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Prefix /uploads/... with CDN when configured; leave CDN/API absolute URLs unchanged. */
+export function toPublicMediaUrl(url) {
+  if (!url || typeof url !== 'string') return url || '';
+  const raw = url.trim();
+  if (!raw) return '';
+  if (raw.startsWith('//')) return `https:${raw}`;
+  if (isAbsoluteMediaUrl(raw)) return raw;
+
+  const base = CDN_BASE.replace(/\/+$/, '');
+  if (base && raw.startsWith('/uploads/')) {
+    return `${base}${raw}`;
+  }
+  return raw;
+}
+
+export function mapContentMediaUrls(content) {
+  if (!content || typeof content !== 'object') return content;
+  const row = { ...content };
+  if (row.fileUrl) row.fileUrl = toPublicMediaUrl(row.fileUrl);
+  if (row.thumbnailUrl) row.thumbnailUrl = toPublicMediaUrl(row.thumbnailUrl);
+  if (Array.isArray(row.fileUrls)) {
+    row.fileUrls = row.fileUrls.map((u) => toPublicMediaUrl(u));
+  }
+  return row;
+}

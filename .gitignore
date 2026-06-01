@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment — never commit secrets
+.env
+.env.local
+.env.*.local
+.env.backup
+.env*.backup
+!.env.example
+
+# Build / cache
+dist/
+.expo/
+.expo-test-bundle/
+web-build/
+
+# Runtime uploads (local / server)
+backend/uploads/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

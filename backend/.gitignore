@@ -1,0 +1,19 @@
+node_modules/
+**/node_modules/
+
+# Environment — never commit secrets
+.env
+.env.local
+.env.development
+.env.development.local
+.env.test
+.env.test.local
+.env.production
+.env.production.local
+.env.backup
+.env*.backup
+!.env.example
+
+# Runtime uploads & local env backups (production server)
+uploads/
+.env.bak.*

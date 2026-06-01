@@ -1,0 +1,184 @@
+import mongoose from 'mongoose';
+import Content from '../models/Content.js';
+import User from '../models/User.js';
+import {
+  getProductAssignmentsForAdmin,
+  resolveProductCodeForClassNumber,
+} from '../services/productLicenseService.js';
+import {
+  isClassLicensedByAssignments,
+  resolveLicensedClassSubjectIds,
+} from './licensedCatalogSubjects.js';
+import { normalizeProductCode } from '../constants/products.js';
+import {
+  buildActiveSubjectIdSet,
+  filterContentRowsForActiveCatalog,
+  filterToActiveCatalogSubjectIds,
+} from './activeCatalog.js';
+import { resolveSubjectContentIdsMany } from './resolveSubjectContentIds.js';
+import { resolveStudentContentBoard } from './studentLibraryContents.js';
+import {
+  normalizeClassNumberLabel,
+  filterContentsForStudentClass,
+} from './studentClassContent.js';
+import { filterLearningContentsStrict } from './studentOttAccess.js';
+
+function productCodeMatchesRow(productCode, row) {
+  if (!productCode) return true;
+  const code = normalizeProductCode(productCode);
+  const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
+  if (!rowCode) return true;
+  return rowCode === code;
+}
+
+function rowMatchesSubjectFilter(row, subjectIdFilter) {
+  if (!subjectIdFilter) return true;
+  const want = String(subjectIdFilter);
+  const sid = String(row.subject?._id || row.subject || '');
+  return sid === want;
+}
+
+/**
+ * Learning-path content for a school admin (textbooks + learning_path + ott).
+ * Batched DB reads for faster response.
+ */
+export async function loadAdminAssignedLearningPathContents(adminId, options = {}) {
+  const { subjectIdFilter = null } = options;
+
+  if (!adminId || !mongoose.Types.ObjectId.isValid(String(adminId))) {
+    return [];
+  }
+
+  const admin = await User.findById(adminId)
+    .select('board curriculumBoard isAsliPrepExclusive')
+    .lean();
+  if (!admin) return [];
+
+  const Class = (await import('../models/Class.js')).default;
+  const assignments = await getProductAssignmentsForAdmin(adminId);
+  const boardUpper = resolveStudentContentBoard(admin, admin.board);
+
+  let adminClasses = await Class.find({
+    assignedAdmin: adminId,
+    isActive: { $ne: false },
+  })
+    .select('_id classNumber assignedSubjects productCode')
+    .populate('assignedSubjects', '_id name isActive')
+    .lean();
+
+  if (!adminClasses.length && assignments.length > 0) {
+    const { syncLicensedCatalogSubjectsToAdminClasses } = await import(
+      './licensedCatalogSubjects.js'
+    );
+    await syncLicensedCatalogSubjectsToAdminClasses(adminId, assignments);
+    adminClasses = await Class.find({
+      assignedAdmin: adminId,
+      isActive: { $ne: false },
+    })
+      .select('_id classNumber assignedSubjects productCode')
+      .populate('assignedSubjects', '_id name isActive')
+      .lean();
+  }
+
+  const contexts = [];
+
+  for (const classDoc of adminClasses) {
+    const classNum = normalizeClassNumberLabel(classDoc.classNumber);
+    if (!classNum) continue;
+    if (!isClassLicensedByAssignments(classNum, assignments)) continue;
+
+    const productCode =
+      classDoc.productCode ||
+      resolveProductCodeForClassNumber(classNum, assignments);
+    if (assignments.length > 0 && !productCode) continue;
+
+    let librarySubjectIds = await resolveLicensedClassSubjectIds(classDoc, assignments);
+    librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
+    if (librarySubjectIds.length === 0) continue;
+
+    const contentSubjectIds = await resolveSubjectContentIdsMany(librarySubjectIds, {
+      board: boardUpper,
+    });
+    const queryIds = contentSubjectIds.length ? contentSubjectIds : librarySubjectIds;
+    const activeIdSet = buildActiveSubjectIdSet(queryIds);
+
+    if (subjectIdFilter) {
+      const filterOid = String(subjectIdFilter);
+      const inScope =
+        queryIds.some((id) => String(id) === filterOid) ||
+        librarySubjectIds.some((id) => String(id) === filterOid);
+      if (!inScope) continue;
+    }
+
+    contexts.push({
+      classNum,
+      productCode,
+      librarySubjectIds,
+      queryIds,
+      activeIdSet,
+    });
+  }
+
+  if (!contexts.length) return [];
+
+  const allQueryIdStrs = new Set();
+  for (const ctx of contexts) {
+    for (const id of ctx.queryIds) allQueryIdStrs.add(String(id));
+  }
+
+  const allQueryOids = [...allQueryIdStrs]
+    .filter((id) => mongoose.Types.ObjectId.isValid(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
+
+  if (!allQueryOids.length) return [];
+
+  const baseQuery = {
+    subject: { $in: allQueryOids },
+    isActive: true,
+    $or: [
+      { contentChannel: 'learning_path' },
+      { contentChannel: 'curriculum' },
+      { contentChannel: 'ott' },
+      { contentChannel: { $exists: false } },
+      { contentChannel: null },
+    ],
+  };
+
+  let allRows = await Content.find(baseQuery)
+    .populate('subject', 'name isActive classNumber productCode board')
+    .sort({ createdAt: -1 })
+    .limit(800)
+    .lean();
+
+  const seen = new Set();
+  const merged = [];
+
+  for (const ctx of contexts) {
+    const queryIdSet = new Set(ctx.queryIds.map((id) => String(id)));
+    let rows = allRows.filter((r) => {
+      const sid = String(r.subject?._id || r.subject || '');
+      return queryIdSet.has(sid);
+    });
+
+    rows = filterContentRowsForActiveCatalog(rows, ctx.activeIdSet);
+    rows = filterContentsForStudentClass(rows, ctx.classNum, ctx.librarySubjectIds);
+    rows = filterLearningContentsStrict(rows, ctx.classNum, ctx.librarySubjectIds);
+    rows = rows.filter((r) => productCodeMatchesRow(ctx.productCode, r));
+
+    for (const row of rows) {
+      if (!rowMatchesSubjectFilter(row, subjectIdFilter)) continue;
+      const key = String(row._id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(row);
+    }
+  }
+
+  merged.sort((a, b) => {
+    const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return tb - ta;
+  });
+
+  return merged;
+}

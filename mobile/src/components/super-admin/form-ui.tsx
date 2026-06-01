@@ -1,0 +1,188 @@
+import type { ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { colors, radius, spacing } from '@/src/theme';
+
+export function SaField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  secureTextEntry,
+  multiline,
+  keyboardType,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder?: string;
+  secureTextEntry?: boolean;
+  multiline?: boolean;
+  keyboardType?: 'default' | 'email-address' | 'numeric';
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        style={[styles.input, multiline && styles.inputMulti]}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textMuted}
+        secureTextEntry={secureTextEntry}
+        multiline={multiline}
+        keyboardType={keyboardType}
+        autoCapitalize={keyboardType === 'email-address' ? 'none' : 'sentences'}
+      />
+    </View>
+  );
+}
+
+export function SaButton({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled,
+  loading,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: 'primary' | 'outline' | 'danger';
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  const vStyle =
+    variant === 'danger'
+      ? styles.btnDanger
+      : variant === 'outline'
+        ? styles.btnOutline
+        : styles.btnPrimary;
+  const tStyle =
+    variant === 'outline' ? styles.btnTextOutline : styles.btnTextPrimary;
+  return (
+    <Pressable
+      style={[styles.btn, vStyle, (disabled || loading) && styles.btnDisabled]}
+      onPress={onPress}
+      disabled={disabled || loading}
+    >
+      {loading ? (
+        <ActivityIndicator color={variant === 'outline' ? colors.emerald : colors.white} />
+      ) : (
+        <Text style={tStyle}>{label}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+export function ChipRow({
+  items,
+  selected,
+  onSelect,
+}: {
+  items: { id: string; label: string; key?: string }[];
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <View style={styles.chipRow}>
+      {items.map((item, index) => {
+        const active = selected === item.id;
+        const reactKey = item.key ?? `${item.id}__${index}`;
+        return (
+          <Pressable
+            key={reactKey}
+            style={[styles.chip, active && styles.chipActive]}
+            onPress={() => onSelect(item.id)}
+          >
+            <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function SaMessage({ text, type = 'info' }: { text: string; type?: 'info' | 'error' | 'ok' }) {
+  if (!text) return null;
+  const bg =
+    type === 'error' ? '#fef2f2' : type === 'ok' ? '#ecfdf5' : '#eff6ff';
+  const fg =
+    type === 'error' ? colors.danger : type === 'ok' ? colors.emeraldDark : '#1e3a5f';
+  return (
+    <View style={[styles.msg, { backgroundColor: bg }]}>
+      <Text style={{ color: fg, fontSize: 13 }}>{text}</Text>
+    </View>
+  );
+}
+
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return <Text style={styles.section}>{children}</Text>;
+}
+
+const styles = StyleSheet.create({
+  field: { marginBottom: spacing.sm },
+  label: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginBottom: 4, textTransform: 'uppercase' },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: colors.text,
+    backgroundColor: colors.surface,
+  },
+  inputMulti: { minHeight: 72, textAlignVertical: 'top' },
+  btn: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  btnPrimary: { backgroundColor: colors.emerald },
+  btnOutline: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  btnDanger: { backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca' },
+  btnDisabled: { opacity: 0.5 },
+  btnTextPrimary: { color: colors.white, fontWeight: '700', fontSize: 14 },
+  btnTextOutline: { color: colors.navy, fontWeight: '700', fontSize: 14 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    backgroundColor: colors.surface,
+    shadowColor: colors.navy,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  chipActive: {
+    backgroundColor: colors.navy,
+    borderColor: colors.navy,
+    shadowOpacity: 0.12,
+  },
+  chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  chipTextActive: { color: colors.white },
+  msg: {
+    marginVertical: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+  },
+  section: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.navy,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+});

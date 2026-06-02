@@ -1,13 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { API_BASE_URL } from '@/src/lib/api-config';
 
 const TOKEN_KEY = 'authToken';
 const USER_KEY = 'user';
 const PRODUCT_LINE_KEY = 'productLine';
 const ABACUS_STUDENT_KEY = 'abacusStudent';
 
-export { API_BASE_URL, PRODUCTION_API_URL } from '@/src/lib/api-config';
+export const PRODUCTION_API_URL = 'http://206.189.179.75:5000';
+export const API_BASE_URL = PRODUCTION_API_URL;
 
 export type UserRole = 'student' | 'admin' | 'teacher' | 'super-admin';
 

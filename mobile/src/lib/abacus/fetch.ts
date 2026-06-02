@@ -1,4 +1,4 @@
-import { ABACUS_API_BASE_URL } from '@/src/lib/abacus/config';
+import { ABACUS_API_BASE_URL } from '@/src/lib/api';
 import { getToken } from '@/src/lib/api';
 
 export type AbacusFetchResult<T> = {

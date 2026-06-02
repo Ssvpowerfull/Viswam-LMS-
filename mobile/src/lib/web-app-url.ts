@@ -1,4 +1,4 @@
-import { PRODUCTION_URLS, WEB_APP_URL } from './production-env';
+import { PRODUCTION_URLS, WEB_APP_URL } from './api';
 
 export { WEB_APP_URL };
 

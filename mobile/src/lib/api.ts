@@ -1,8 +1,48 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { API_BASE_URL, PRODUCTION_API_URL } from './api-config';
 
-export { API_BASE_URL, PRODUCTION_API_URL };
+// ---------------------------------------------------------------------------
+// API URLs (single source — override locally via mobile/.env EXPO_PUBLIC_*)
+// ---------------------------------------------------------------------------
+
+export const PRODUCTION_URLS = {
+  /** LMS backend (login, periods, super-admin, uploads) */
+  API: 'http://206.189.179.75:5000',
+  /** Web client loaded in WebView */
+  WEB_APP: 'https://viswam-lms-frontend.vercel.app',
+  /** Abacus API (Railway) */
+  ABACUS_API: 'https://viswam-abacus-backend-production.up.railway.app',
+} as const;
+
+function readExpoPublicEnv(
+  key: 'EXPO_PUBLIC_API_URL' | 'EXPO_PUBLIC_WEB_APP_URL' | 'EXPO_PUBLIC_ABACUS_API_URL',
+  fallback: string,
+): string {
+  const raw = process.env[key]?.trim();
+  if (!raw) return fallback.replace(/\/$/, '');
+  return raw.replace(/\/$/, '');
+}
+
+/** Main LMS API — override with EXPO_PUBLIC_API_URL in .env or eas.json */
+export const API_BASE_URL = readExpoPublicEnv('EXPO_PUBLIC_API_URL', PRODUCTION_URLS.API);
+
+/** @deprecated Alias for PRODUCTION_URLS.API */
+export const PRODUCTION_API_URL = PRODUCTION_URLS.API;
+
+/** Web app base URL — override with EXPO_PUBLIC_WEB_APP_URL */
+export const WEB_APP_URL = readExpoPublicEnv('EXPO_PUBLIC_WEB_APP_URL', PRODUCTION_URLS.WEB_APP);
+
+/** Abacus API — override with EXPO_PUBLIC_ABACUS_API_URL */
+export const ABACUS_API_BASE_URL = readExpoPublicEnv(
+  'EXPO_PUBLIC_ABACUS_API_URL',
+  PRODUCTION_URLS.ABACUS_API,
+);
+
+export const INSECURE_HTTP_HOSTS = ['206.189.179.75'] as const;
+
+// ---------------------------------------------------------------------------
+// Auth storage + fetch
+// ---------------------------------------------------------------------------
 
 const TOKEN_KEY = 'authToken';
 const USER_KEY = 'user';

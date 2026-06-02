@@ -1,7 +1,7 @@
 /**
  * Maps mobile module ids → web client paths (parity with `client/src/App.tsx`).
  */
-import { WEB_APP_URL } from './production-env';
+import { WEB_APP_URL } from './api';
 
 export const WEB_APP_DEFAULT = WEB_APP_URL;
 

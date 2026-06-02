@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '@/src/lib/api-config';
+import { API_BASE_URL } from '@/src/lib/api';
 import { getToken } from '@/src/lib/api';
 
 const OUR_HOSTS = new Set(['206.189.179.75', 'localhost', '127.0.0.1']);

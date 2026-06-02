@@ -7,7 +7,7 @@ import {
   setStoredUser,
   setToken,
 } from './api';
-import { ABACUS_API_BASE_URL } from './abacus/config';
+import { ABACUS_API_BASE_URL } from './api';
 
 export { ABACUS_API_BASE_URL };
 

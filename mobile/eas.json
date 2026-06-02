@@ -1,40 +1,38 @@
 {
   "cli": {
     "version": ">= 20.0.0",
+    "requireCommit": false,
     "appVersionSource": "remote"
   },
   "build": {
     "development": {
+      "node": "20.19.4",
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "credentialsSource": "remote",
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
+      }
     },
     "preview": {
+      "node": "20.19.4",
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "http://206.189.179.75:5000",
-        "EXPO_PUBLIC_WEB_APP_URL": "https://viswam-lms-frontend.vercel.app",
-        "EXPO_PUBLIC_ABACUS_API_URL": "https://viswam-abacus-backend-production.up.railway.app"
+      "credentialsSource": "remote",
+      "android": {
+        "buildType": "apk"
       }
     },
     "apk": {
-      "distribution": "internal",
-      "autoIncrement": true,
-      "android": {
-        "buildType": "apk"
-      },
-      "env": {
-        "EAS_BUILD_NO_EXPO_GO_WARNING": "true",
-        "EXPO_PUBLIC_API_URL": "http://206.189.179.75:5000",
-        "EXPO_PUBLIC_WEB_APP_URL": "https://viswam-lms-frontend.vercel.app",
-        "EXPO_PUBLIC_ABACUS_API_URL": "https://viswam-abacus-backend-production.up.railway.app"
-      }
+      "extends": "production"
     },
     "production": {
+      "node": "20.19.4",
+      "credentialsSource": "remote",
       "autoIncrement": true,
-      "env": {
-        "EXPO_PUBLIC_API_URL": "http://206.189.179.75:5000",
-        "EXPO_PUBLIC_WEB_APP_URL": "https://viswam-lms-frontend.vercel.app",
-        "EXPO_PUBLIC_ABACUS_API_URL": "https://viswam-abacus-backend-production.up.railway.app"
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
       }
     }
   },

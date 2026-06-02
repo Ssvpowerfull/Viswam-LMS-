@@ -119,7 +119,7 @@ export function LmsWebView({
       <View style={styles.errorBox}>
         <Text style={styles.errorTitle}>Invalid web app URL</Text>
         <Text style={styles.errorBody}>
-          Set EXPO_PUBLIC_WEB_APP_URL in mobile/.env (e.g. https://viswam-lms-frontend.vercel.app)
+          Set EXPO_PUBLIC_WEB_APP_URL in mobile/.env (e.g. http://YOUR_LAN_IP:5173 on a phone)
         </Text>
       </View>
     );

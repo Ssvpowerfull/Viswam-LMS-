@@ -1,5 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '@/src/theme';
 
@@ -13,8 +14,13 @@ type Props = {
 };
 
 export function PremiumHeader({ title, subtitle, badge, onLogout, onBack }: Props) {
+  const insets = useSafeAreaInsets();
+
   return (
-    <LinearGradient colors={[colors.bgGradientTop, colors.bg, '#f8fafc']} style={styles.gradient}>
+    <LinearGradient
+      colors={[colors.bgGradientTop, colors.bg, '#f8fafc']}
+      style={[styles.gradient, { paddingTop: insets.top + spacing.md }]}
+    >
       <View style={styles.topRow}>
         {badge ? (
           <View style={styles.badge}>
@@ -57,7 +63,6 @@ export function PremiumHeader({ title, subtitle, badge, onLogout, onBack }: Prop
 const styles = StyleSheet.create({
   gradient: {
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.lg,
     paddingBottom: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,

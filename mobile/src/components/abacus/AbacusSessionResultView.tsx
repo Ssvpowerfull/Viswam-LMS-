@@ -78,17 +78,21 @@ export function AbacusSessionResultView({
           const lines = getAbacusQuestionLines(q);
           return (
             <View key={`${q.index}-${i}`} style={styles.card}>
-              <Text style={styles.cardLabel}>Question {i + 1}</Text>
-              {lines.map((line, li) => (
-                <Text key={li} style={styles.cardQuestion}>
-                  {line}
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardLabel}>Question {i + 1}</Text>
+                <Text style={[styles.mark, ok ? styles.markOk : styles.markBad]}>
+                  {user == null ? '—' : ok ? '✔' : '✘'}
                 </Text>
-              ))}
+              </View>
+              <View style={styles.questionLinesRow}>
+                {lines.map((line, li) => (
+                  <Text key={li} style={styles.cardQuestion} numberOfLines={1}>
+                    {line}
+                  </Text>
+                ))}
+              </View>
               <Text style={styles.cardAnswer}>Your: {user ?? '—'}</Text>
               <Text style={styles.cardAnswer}>Ans: {correct}</Text>
-              <Text style={[styles.mark, ok ? styles.markOk : styles.markBad]}>
-                {user == null ? '—' : ok ? '✔' : '✘'}
-              </Text>
             </View>
           );
         })}
@@ -139,21 +143,43 @@ const styles = StyleSheet.create({
   saved: { fontSize: 12, color: colors.emerald, fontWeight: '600', marginTop: 8 },
   saveError: { fontSize: 12, color: colors.danger, marginTop: 8, textAlign: 'center' },
   grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+    columnGap: 10,
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
-    gap: 10,
   },
   card: {
+    width: '48%',
+    minHeight: 108,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.sm,
+    justifyContent: 'space-between',
   },
-  cardLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginBottom: 6 },
-  cardQuestion: { fontSize: 16, fontWeight: '700', color: colors.navy, lineHeight: 24 },
-  cardAnswer: { fontSize: 14, color: colors.text, marginTop: 6 },
-  mark: { fontSize: 16, fontWeight: '800', marginTop: 4 },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  questionLinesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 28,
+    marginBottom: 8,
+  },
+  cardLabel: { fontSize: 10, fontWeight: '700', color: colors.textMuted },
+  cardQuestion: { fontSize: 14, fontWeight: '700', color: colors.navy, lineHeight: 20 },
+  cardAnswer: { fontSize: 12, color: colors.text, lineHeight: 20, marginTop: 4 },
+  mark: { fontSize: 14, fontWeight: '800' },
   markOk: { color: colors.emerald },
   markBad: { color: colors.danger },
   actions: {

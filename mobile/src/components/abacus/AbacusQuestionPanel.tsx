@@ -11,6 +11,8 @@ type Props = {
   isLast: boolean;
   busy?: boolean;
   timerLabel?: string | null;
+  /** Tighter top-aligned layout for landscape practice modal. */
+  variant?: 'default' | 'landscape';
 };
 
 /** Question column — matches web generator.js layout. */
@@ -22,32 +24,53 @@ export function AbacusQuestionPanel({
   isLast,
   busy,
   timerLabel,
+  variant = 'default',
 }: Props) {
   const lines = getAbacusQuestionLines(question);
   const answerText = answer === 0 ? '' : String(answer);
+  const isLandscape = variant === 'landscape';
+
+  const timer = timerLabel ? (
+    <View style={[styles.timer, isLandscape && styles.timerLandscape]}>
+      <Text style={styles.timerText}>{timerLabel}</Text>
+    </View>
+  ) : null;
 
   return (
-    <View style={styles.wrap}>
-      {timerLabel ? (
-        <View style={styles.timer}>
-          <Text style={styles.timerText}>{timerLabel}</Text>
-        </View>
-      ) : null}
+    <View style={[styles.wrap, isLandscape && styles.wrapLandscape]}>
+      {!isLandscape ? timer : null}
 
-      <View style={styles.problem}>
-        <View style={styles.qLeft}>
-          <Text style={styles.qLabel}>Question</Text>
-          <Text style={styles.qNum}>{questionIndex + 1}</Text>
+      {isLandscape ? (
+        <>
+          <View style={styles.headerLandscape}>
+            <Text style={styles.qLabelLandscape}>Question</Text>
+            <Text style={styles.qNumLandscape}>{questionIndex + 1}</Text>
+          </View>
+          <View style={styles.problemBodyLandscape}>
+            {lines.map((line, i) => (
+              <Text key={`${questionIndex}-${i}`} style={styles.qLineLandscape}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        </>
+      ) : (
+        <View style={styles.problem}>
+          <View style={styles.qLeft}>
+            <Text style={styles.qLabel}>Question</Text>
+            <Text style={styles.qNum}>{questionIndex + 1}</Text>
+          </View>
+          <View style={styles.qRight}>
+            {lines.map((line, i) => (
+              <Text key={`${questionIndex}-${i}`} style={styles.qLine}>
+                {line}
+              </Text>
+            ))}
+          </View>
         </View>
+      )}
 
-        <View style={styles.qRight}>
-          {lines.map((line, i) => (
-            <Text key={`${questionIndex}-${i}`} style={styles.qLine}>
-              {line}
-            </Text>
-          ))}
-        </View>
-      </View>
+      {isLandscape ? timer : null}
 
       <TextInput
         style={styles.answerInput}
@@ -71,8 +94,15 @@ export function AbacusQuestionPanel({
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
-    justifyContent: 'center',
-    paddingVertical: spacing.sm,
+    justifyContent: 'flex-start',
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+  },
+  wrapLandscape: {
+    flex: 0,
+    flexGrow: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
   },
   timer: {
     alignSelf: 'flex-start',
@@ -84,6 +114,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     marginBottom: spacing.sm,
   },
+  timerLandscape: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.xs,
+  },
   timerText: { color: colors.abacus.accentDark, fontWeight: '700', fontSize: 14 },
   problem: {
     flexDirection: 'row',
@@ -91,6 +125,30 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.sm,
     minHeight: 72,
+  },
+  headerLandscape: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginBottom: spacing.xs,
+  },
+  qNumLandscape: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.navy,
+  },
+  problemBodyLandscape: {
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+    alignItems: 'flex-end',
+    paddingRight: 4,
+  },
+  qLineLandscape: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.navy,
+    lineHeight: 26,
+    textAlign: 'right',
   },
   qLeft: {
     minWidth: 52,
@@ -101,6 +159,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: colors.navy,
+  },
+  qLabelLandscape: {
+    fontSize: 12,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
   },
   qNum: {
     fontSize: 18,

@@ -382,7 +382,7 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
         supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
         onRequestClose={() => void finishSession(questionSet, score, startedAt, userAnswers)}
       >
-        <SafeAreaView style={styles.landscapeRoot} edges={['bottom', 'left', 'right']}>
+        <SafeAreaView style={styles.landscapeRoot} edges={['top', 'bottom', 'left', 'right']}>
           <View style={styles.landscapeRow}>
             <View style={styles.mainPanel}>
               <View style={styles.sorobanPane} onLayout={onSorobanPaneLayout}>
@@ -398,15 +398,18 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
 
             <View style={styles.questionPane}>
               <SaMessage text={msg} type="error" />
-              <AbacusQuestionPanel
-                question={current}
-                questionIndex={index}
-                answer={abacusAnswer}
-                onNext={submitAnswer}
-                isLast={index + 1 >= total}
-                busy={busy}
-                timerLabel={timerLabel}
-              />
+              <View style={styles.questionPaneBody}>
+                <AbacusQuestionPanel
+                  variant="landscape"
+                  question={current}
+                  questionIndex={index}
+                  answer={abacusAnswer}
+                  onNext={submitAnswer}
+                  isLast={index + 1 >= total}
+                  busy={busy}
+                  timerLabel={timerLabel}
+                />
+              </View>
               <Pressable onPress={() => void finishSession(questionSet, score, startedAt, userAnswers)}>
                 <Text style={styles.endEarly}>End early</Text>
               </Pressable>
@@ -516,7 +519,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.abacus.border,
     paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
+    paddingTop: 4,
+    paddingBottom: spacing.xs,
+    justifyContent: 'flex-start',
+  },
+  questionPaneBody: {
+    flex: 1,
+    minHeight: 0,
+    justifyContent: 'flex-start',
+    alignItems: 'stretch',
   },
   questionCard: {
     backgroundColor: colors.surface,
@@ -558,7 +569,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.abacus.accent,
     fontWeight: '600',
-    marginTop: spacing.md,
+    marginTop: spacing.xs,
+    paddingBottom: spacing.xs,
     fontSize: 14,
   },
   timer: {

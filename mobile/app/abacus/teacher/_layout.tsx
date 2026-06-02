@@ -1,8 +1,13 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/src/theme';
 
 export default function AbacusTeacherLayout() {
+  const insets = useSafeAreaInsets();
+  const tabBarBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
+
   return (
     <Tabs
       screenOptions={{
@@ -10,8 +15,9 @@ export default function AbacusTeacherLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          height: 60,
-          paddingBottom: 8,
+          height: 56 + tabBarBottom,
+          paddingBottom: tabBarBottom,
+          paddingTop: 6,
         },
         tabBarActiveTintColor: colors.emerald,
         tabBarInactiveTintColor: colors.textMuted,

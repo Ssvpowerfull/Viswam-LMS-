@@ -1,17 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
+import { API_BASE_URL, PRODUCTION_API_URL } from './api-config';
+
+export { API_BASE_URL, PRODUCTION_API_URL };
 
 const TOKEN_KEY = 'authToken';
 const USER_KEY = 'user';
 const PRODUCT_LINE_KEY = 'productLine';
 const ABACUS_STUDENT_KEY = 'abacusStudent';
-
-/**
- * Use HTTPS Vercel domain in production.
- * Vercel rewrites `/api/*` and `/uploads/*` to the DigitalOcean backend.
- */
-export const PRODUCTION_API_URL = 'https://viswam-lms-frontend.vercel.app';
-export const API_BASE_URL = PRODUCTION_API_URL;
 
 export type UserRole = 'student' | 'admin' | 'teacher' | 'super-admin';
 
@@ -113,21 +109,34 @@ export async function apiFetch<T = unknown>(
     ? endpoint
     : `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers as Record<string, string>),
-    },
-  });
+  try {
+    const res = await fetch(url, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers as Record<string, string>),
+      },
+    });
 
-  const json = await res.json().catch(() => ({}));
-  return {
-    ok: res.ok,
-    status: res.status,
-    data: json as T,
-    message: (json as { message?: string }).message,
-  };
+    const json = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok,
+      status: res.status,
+      data: json as T,
+      message: (json as { message?: string }).message,
+    };
+  } catch (err) {
+    const hint =
+      API_BASE_URL.includes('localhost') || API_BASE_URL.includes('127.0.0.1')
+        ? ' On a phone, use your PC LAN IP in EXPO_PUBLIC_API_URL (not localhost).'
+        : '';
+    return {
+      ok: false,
+      status: 0,
+      data: {} as T,
+      message:
+        (err instanceof Error ? err.message : 'Network request failed') + hint,
+    };
+  }
 }
-

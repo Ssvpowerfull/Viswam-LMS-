@@ -1,7 +1,9 @@
 /** Web client base URL — must be reachable from the phone (LAN IP for local dev). */
+const DEFAULT_WEB_APP_URL = 'http://localhost:5173';
+
 export const WEB_APP_URL = (
   process.env.EXPO_PUBLIC_WEB_APP_URL?.trim().replace(/\/$/, '') ||
-  'https://viswam-lms-frontend.vercel.app'
+  DEFAULT_WEB_APP_URL
 );
 
 export function buildWebAppUrl(path: string): string {
@@ -10,9 +12,9 @@ export function buildWebAppUrl(path: string): string {
     console.warn(
       '[web-app-url] Invalid EXPO_PUBLIC_WEB_APP_URL:',
       process.env.EXPO_PUBLIC_WEB_APP_URL,
-      '— using production default',
     );
-    return `https://viswam-lms-frontend.vercel.app${path.startsWith('/') ? path : `/${path}`}`;
+    const normalized = path.startsWith('/') ? path : `/${path}`;
+    return `${DEFAULT_WEB_APP_URL}${normalized}`;
   }
   const normalized = path.startsWith('/') ? path : `/${path}`;
   return `${base}${normalized}`;

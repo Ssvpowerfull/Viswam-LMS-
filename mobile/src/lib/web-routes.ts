@@ -3,8 +3,7 @@
  */
 
 export const WEB_APP_DEFAULT =
-  process.env.EXPO_PUBLIC_WEB_APP_URL?.replace(/\/$/, '') ||
-  'https://viswam-lms-frontend.vercel.app';
+  process.env.EXPO_PUBLIC_WEB_APP_URL?.replace(/\/$/, '') || 'http://localhost:5173';
 
 export type SuperAdminWebModule = {
   id: string;

@@ -1,7 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-const EAS_PROJECT_ID = 'a2dd0fd0-9a12-4f1e-9daf-039d9aada1b5';
-
 /** HTTP LMS API host — keep in sync with `src/lib/production-env.ts`. */
 const INSECURE_HTTP_HOSTS = ['206.189.179.75'] as const;
 
@@ -31,7 +29,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.akhilesh26.viswamlms',
-    buildNumber: '1',
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       NSAppTransportSecurity: {
@@ -48,7 +45,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     predictiveBackGestureEnabled: false,
     package: 'com.akhilesh26.viswamlms',
-    versionCode: 1,
   },
   web: {
     bundler: 'metro',
@@ -82,7 +78,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   extra: {
     router: {},
     eas: {
-      projectId: EAS_PROJECT_ID,
+      projectId: 'e0099e96-824f-4cb1-ae4b-7d4f21b0d3c2',
     },
     productionUrls: PRODUCTION_URLS,
   },

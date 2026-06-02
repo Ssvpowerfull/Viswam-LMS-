@@ -7,6 +7,6 @@ export default function Index() {
   const { user, loading } = useAuth();
 
   if (loading) return <LoadingView label="Starting VISWAM LMS…" />;
-  if (!user) return <Redirect href="/login" />;
+  if (!user) return <Redirect href="/home" />;
   return <Redirect href={roleHomePath(user.role, user) as Href} />;
 }

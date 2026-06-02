@@ -1,6 +1,5 @@
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { ADMIN_WEB_ROUTES } from '@/src/lib/web-routes';
+import { AdminPeriodsScreen } from '@/src/components/admin/AdminPeriodsScreen';
 
 export default function AdminPeriods() {
-  return <WebAppScreen webPath={ADMIN_WEB_ROUTES.periods} showBack={false} />;
+  return <AdminPeriodsScreen />;
 }

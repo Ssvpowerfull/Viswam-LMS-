@@ -1,5 +1,7 @@
-import { Redirect } from 'expo-router';
+import { SuperAdminWebModule } from '@/src/components/super-admin/SuperAdminWebModule';
 
-export default function SuperAdminSettings() {
-  return <Redirect href="/super-admin/web/settings" />;
+export default function SuperAdminSettingsScreen() {
+  return (
+    <SuperAdminWebModule viewKey="settings" restoreView="settings" title="System settings" showBack />
+  );
 }

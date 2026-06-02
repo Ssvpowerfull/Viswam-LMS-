@@ -4,18 +4,21 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { roleHomePath, useAuth } from '@/src/lib/auth';
-import { API_BASE_URL } from '@/src/lib/api';
-import { colors, radius, spacing } from '@/src/theme';
+import { Colors } from '@/constants/Colors';
+import { Layout, Styles, Typography } from '@/constants/Styles';
 
+/** LoginScreen — school + super admin (role from API) */
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
@@ -23,6 +26,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [emailFocused, setEmailFocused] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
 
   const onSubmit = async () => {
     setError('');
@@ -37,110 +42,150 @@ export default function LoginScreen() {
   };
 
   return (
-    <LinearGradient colors={[colors.bgGradientTop, colors.bg, '#f8fafc']} style={styles.root}>
+    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <Pressable style={styles.backLink} onPress={() => router.push('/home')}>
+        <Ionicons name="chevron-back" size={20} color={Colors.primary} />
+        <Text style={styles.backText}>Home</Text>
+      </Pressable>
+
       <KeyboardAvoidingView
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.inner}
       >
-        <Text style={styles.brand}>VISWAM LMS</Text>
-        <Text style={styles.tagline}>Premium learning on mobile</Text>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.logoWrap}>
+            <View style={styles.logoCircle}>
+              <Ionicons name="play-circle" size={36} color={Colors.accent} />
+            </View>
+            <Text style={Typography.brand}>Viswam OTT</Text>
+          </View>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Sign in</Text>
-          <Text style={styles.hint}>Same account as the web app</Text>
+          <View style={styles.card}>
+            <View style={styles.accentStripe} />
+            <Text style={Typography.labelUpper}>Log in now</Text>
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? (
+              <View style={[styles.errorBox, { marginTop: 16 }]}>
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
 
-          <Text style={styles.label}>Email</Text>
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            placeholder="you@school.edu"
-            placeholderTextColor={colors.textMuted}
-          />
+            <Text style={styles.fieldLabel}>Email</Text>
+            <TextInput
+              style={[Styles.input, emailFocused && Styles.inputFocused, styles.field]}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              placeholder="you@school.edu"
+              placeholderTextColor={Colors.muted}
+              onFocus={() => setEmailFocused(true)}
+              onBlur={() => setEmailFocused(false)}
+            />
 
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            placeholder="Password"
-            placeholderTextColor={colors.textMuted}
-          />
+            <Text style={styles.fieldLabel}>Password</Text>
+            <TextInput
+              style={[Styles.input, passwordFocused && Styles.inputFocused, styles.field]}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              placeholder="••••••••"
+              placeholderTextColor={Colors.muted}
+              onFocus={() => setPasswordFocused(true)}
+              onBlur={() => setPasswordFocused(false)}
+            />
 
-          <Pressable style={styles.btn} onPress={onSubmit} disabled={loading}>
-            {loading ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={styles.btnText}>Continue</Text>
-            )}
-          </Pressable>
-        </View>
+            <Pressable
+              style={[Styles.btnPrimary, styles.submitBtn]}
+              onPress={() => void onSubmit()}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color={Colors.primaryForeground} />
+              ) : (
+                <Text style={Styles.btnPrimaryText}>Log In</Text>
+              )}
+            </Pressable>
 
-        <Text style={styles.apiHint}>API: {API_BASE_URL}</Text>
-        <Text style={styles.apiSub}>
-          Default: DigitalOcean API. For local dev on a phone, set EXPO_PUBLIC_API_URL to your PC LAN IP.
-        </Text>
+            <Pressable onPress={() => router.push('/login')} style={styles.saLink}>
+              <Text style={styles.saLinkText}>Super Admin Login</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.footer}>
+            Not a subscriber?{' '}
+            <Text style={styles.footerLink} onPress={() => router.push('/login')}>
+              Contact your school
+            </Text>
+          </Text>
+        </ScrollView>
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  inner: { flex: 1, justifyContent: 'center', padding: spacing.lg },
-  brand: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: colors.text,
-    textAlign: 'center',
-    letterSpacing: -1,
+  root: { flex: 1, backgroundColor: Colors.background },
+  flex: { flex: 1 },
+  backLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: Layout.screenPadding,
+    paddingTop: 8,
   },
-  tagline: {
-    textAlign: 'center',
-    color: colors.emerald,
-    fontSize: 13,
-    fontWeight: '600',
-    marginTop: 4,
-    marginBottom: spacing.xl,
+  backText: { color: Colors.primary, fontWeight: '600', fontSize: 15 },
+  scroll: {
+    paddingHorizontal: Layout.screenPadding,
+    paddingBottom: 32,
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  logoWrap: { alignItems: 'center', marginBottom: 28 },
+  logoCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: Colors.accentLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...Styles.card,
+    overflow: 'hidden',
+    paddingTop: 0,
   },
-  cardTitle: { fontSize: 22, fontWeight: '700', color: colors.text },
-  hint: { color: colors.textMuted, fontSize: 13, marginTop: 4, marginBottom: spacing.md },
-  label: { color: colors.textMuted, fontSize: 12, marginBottom: 6, marginTop: 8 },
-  input: {
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.borderMint,
-    borderRadius: radius.md,
-    padding: 14,
-    color: colors.text,
-    fontSize: 16,
+  accentStripe: {
+    height: 4,
+    backgroundColor: Colors.accent,
+    marginHorizontal: -16,
+    marginBottom: 20,
   },
-  error: { color: colors.danger, fontSize: 13, marginBottom: 8 },
-  btn: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.emerald,
-    borderRadius: radius.md,
-    paddingVertical: 16,
-    alignItems: 'center',
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    marginBottom: 6,
+    marginTop: 14,
   },
-  btnText: { color: colors.white, fontWeight: '700', fontSize: 16 },
-  apiHint: {
-    marginTop: spacing.lg,
+  field: { marginTop: 0 },
+  submitBtn: { marginTop: 22 },
+  errorBox: Styles.errorBox,
+  errorText: { color: Colors.error, fontSize: 14 },
+  saLink: { marginTop: 18, alignItems: 'center' },
+  saLinkText: { color: Colors.accent, fontWeight: '600', fontSize: 14 },
+  footer: {
     textAlign: 'center',
-    color: colors.textMuted,
-    fontSize: 11,
+    marginTop: 24,
+    fontSize: 14,
+    color: Colors.textSecondary,
   },
-  apiSub: { textAlign: 'center', color: colors.textMuted, fontSize: 10, marginTop: 4 },
+  footerLink: { color: Colors.primary, fontWeight: '600' },
 });

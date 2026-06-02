@@ -1,6 +1,6 @@
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { STUDENT_WEB_ROUTES } from '@/src/lib/web-routes';
+import { OttNativeApp } from '@/src/components/ott/OttNativeApp';
 
+/** Student OTT — classical light learning library */
 export default function StudentOtt() {
-  return <WebAppScreen webPath={STUDENT_WEB_ROUTES.ott} showBack={false} />;
+  return <OttNativeApp />;
 }

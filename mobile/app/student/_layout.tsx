@@ -1,23 +1,13 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '@/src/theme';
+import { videoPlayerScreenOptions } from '../../App';
+import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 
 export default function StudentLayout() {
+  const screenOptions = useRoleTabBarOptions();
+
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          height: 60,
-          paddingBottom: 8,
-        },
-        tabBarActiveTintColor: colors.emerald,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-      }}
-    >
+    <Tabs screenOptions={screenOptions}>
       <Tabs.Screen
         name="index"
         options={{
@@ -46,7 +36,7 @@ export default function StudentLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="book" size={size} color={color} />,
         }}
       />
-      <Tabs.Screen name="period/[id]" options={{ href: null, tabBarButton: () => null }} />
+      <Tabs.Screen name="period/[id]" options={{ href: null }} />
       <Tabs.Screen
         name="profile"
         options={{
@@ -56,7 +46,11 @@ export default function StudentLayout() {
       />
       <Tabs.Screen
         name="watch/[id]"
-        options={{ href: null, tabBarButton: () => null }}
+        options={{
+          href: null,
+          ...videoPlayerScreenOptions,
+          title: 'Video',
+        }}
       />
     </Tabs>
   );

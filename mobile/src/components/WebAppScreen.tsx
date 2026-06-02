@@ -16,7 +16,7 @@ export function WebAppScreen({ showBack = true, ...webProps }: Props) {
     <View style={styles.root}>
       {showBack ? (
         <Pressable onPress={() => router.back()} style={styles.back} hitSlop={8}>
-          <Ionicons name="arrow-back" size={20} color={colors.emerald} />
+          <Ionicons name="arrow-back" size={20} color={colors.navy} />
           <Text style={styles.backText}>Back</Text>
         </Pressable>
       ) : null}
@@ -39,6 +39,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  backText: { color: colors.emerald, fontWeight: '700', fontSize: 15 },
+  backText: { color: colors.navy, fontWeight: '700', fontSize: 15 },
   webWrap: { flex: 1 },
 });

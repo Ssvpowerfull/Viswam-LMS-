@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
+import { InlineContentPreview } from '@/src/components/InlineContentPreview';
 import { LoadingView } from '@/src/components/LoadingView';
+import { getYouTubeEmbedUrl } from '@/src/lib/learning-path-content';
+import { resolveMediaUrl } from '@/src/lib/media-url';
 import {
   ChipRow,
   SaButton,
@@ -43,6 +46,10 @@ export function SuperAdminOttStudioManager() {
   const [fileSize, setFileSize] = useState(0);
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
+  const [previewTitle, setPreviewTitle] = useState('');
+  const [previewMode, setPreviewMode] = useState<'video' | 'youtube' | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
 
   const selectedProduct = useMemo(
     () => products.find((p) => p.code === productCode),
@@ -95,6 +102,38 @@ export function SuperAdminOttStudioManager() {
 
   const filtered = videos.filter((v) => !productCode || v.productCode === productCode);
 
+  const closePreview = () => {
+    setPreviewTitle('');
+    setPreviewMode(null);
+    setPreviewUrl(null);
+    setPreviewId(null);
+  };
+
+  const openVideoPreview = (item: ChannelContent) => {
+    const file = item.fileUrl?.trim();
+    if (!file) {
+      setMsg('No video file for this item');
+      return;
+    }
+    const resolved = resolveMediaUrl(file);
+    const yt = getYouTubeEmbedUrl(resolved);
+    if (yt) {
+      setPreviewTitle(item.title || 'Video');
+      setPreviewMode('youtube');
+      setPreviewUrl(yt);
+      setPreviewId(item._id);
+      return;
+    }
+    if (file.includes('youtube') || file.includes('youtu.be')) {
+      setMsg('OTT catalog uses uploaded files — YouTube links cannot be previewed here');
+      return;
+    }
+    setPreviewTitle(item.title || 'Video');
+    setPreviewMode('video');
+    setPreviewUrl(resolved);
+    setPreviewId(item._id);
+  };
+
   const pickVideo = async () => {
     const pick = await DocumentPicker.getDocumentAsync({
       copyToCacheDirectory: true,
@@ -114,7 +153,11 @@ export function SuperAdminOttStudioManager() {
     if (up.fileUrl) {
       setFileUrl(up.fileUrl);
       setFileSize(asset.size || 0);
-      setMsg('Video uploaded — enter title and save');
+      setPreviewTitle(title.trim() || asset.name || 'Uploaded video');
+      setPreviewMode('video');
+      setPreviewUrl(resolveMediaUrl(up.fileUrl));
+      setPreviewId(null);
+      setMsg('Video uploaded — preview below, then save to catalog');
     } else {
       setMsg(up.message || 'Upload failed');
     }
@@ -177,7 +220,7 @@ export function SuperAdminOttStudioManager() {
   return (
     <View style={styles.wrap}>
       <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
-      <Pressable style={styles.linkTile} onPress={() => router.push('/super-admin/ott')}>
+      <Pressable style={styles.linkTile} onPress={() => router.push('/super-admin/ott-access')}>
         <Text style={styles.linkTitle}>OTT school access</Text>
         <Text style={styles.linkSub}>Hide classes & videos per school</Text>
       </Pressable>
@@ -206,17 +249,47 @@ export function SuperAdminOttStudioManager() {
         ) : null}
         <SaField label="Title" value={title} onChangeText={setTitle} />
         <SaButton label="Pick & upload video" onPress={() => void pickVideo()} loading={saving} />
+        {fileUrl ? (
+          <SaButton
+            label="View uploaded video"
+            variant="outline"
+            onPress={() => {
+              setPreviewTitle(title.trim() || 'Uploaded video');
+              setPreviewMode('video');
+              setPreviewUrl(resolveMediaUrl(fileUrl));
+              setPreviewId(null);
+            }}
+          />
+        ) : null}
         <SaButton label="Save to OTT catalog" onPress={() => void saveVideo()} loading={saving} />
       </SaPanel>
 
+      {previewMode && previewUrl ? (
+        <InlineContentPreview
+          title={previewTitle}
+          mode={previewMode}
+          url={previewUrl}
+          openExternalUrl={previewUrl}
+          onClose={closePreview}
+        />
+      ) : null}
+
       <SectionTitle>Catalog ({filtered.length})</SectionTitle>
       {filtered.map((v) => (
-        <View key={v._id} style={styles.row}>
+        <View key={v._id} style={[styles.row, previewId === v._id && styles.rowActive]}>
           <Text style={styles.rowTitle}>{v.title || 'Untitled'}</Text>
           <Text style={styles.rowSub}>
             Class {v.classNumber} · {v.productCode}
           </Text>
-          <SaButton label="Delete" variant="danger" onPress={() => removeVideo(v._id)} />
+          <View style={styles.rowActions}>
+            <SaButton
+              label="View video"
+              variant="outline"
+              onPress={() => openVideoPreview(v)}
+              disabled={!v.fileUrl}
+            />
+            <SaButton label="Delete" variant="danger" onPress={() => removeVideo(v._id)} />
+          </View>
         </View>
       ))}
       {!filtered.length ? <Text style={styles.empty}>No videos for this product.</Text> : null}
@@ -245,8 +318,20 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     marginBottom: spacing.md,
   },
-  row: { marginBottom: 10, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
+  row: {
+    marginBottom: 10,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  rowActive: {
+    backgroundColor: colors.surfaceMint,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    marginHorizontal: -8,
+  },
   rowTitle: { fontWeight: '700', color: colors.text },
-  rowSub: { fontSize: 11, color: colors.textMuted },
+  rowSub: { fontSize: 11, color: colors.textMuted, marginBottom: 8 },
+  rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.lg },
 });

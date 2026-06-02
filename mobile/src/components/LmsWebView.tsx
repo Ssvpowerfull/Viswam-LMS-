@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -12,6 +12,10 @@ export type LmsWebViewProps = {
   webPath: string;
   /** Sets `sessionStorage.superAdminRestoreView` before load (super-admin SPA sections). */
   superAdminRestoreView?: string;
+  /** OTT Studio sub-tab: upload | restrictions | catalog */
+  superAdminOttTab?: 'upload' | 'restrictions' | 'catalog';
+  /** Extra query params, e.g. admin `tab=eduott` */
+  queryParams?: Record<string, string>;
   /** Extra sessionStorage keys (string values). */
   sessionStorage?: Record<string, string>;
   /** Extra localStorage keys (merged with auth). */
@@ -25,10 +29,27 @@ export type LmsWebViewProps = {
 export function LmsWebView({
   webPath,
   superAdminRestoreView,
+  superAdminOttTab,
+  queryParams = {},
   sessionStorage = {},
   localStorage: localExtra = {},
 }: LmsWebViewProps) {
-  const uri = useMemo(() => buildWebAppUrl(webPath), [webPath]);
+  const uri = useMemo(() => {
+    const base = buildWebAppUrl(webPath).split('#')[0].split('?')[0];
+    const params = new URLSearchParams(queryParams);
+    if (superAdminRestoreView) {
+      params.set('sa_view', superAdminRestoreView);
+    }
+    if (superAdminOttTab) {
+      params.set('sa_ott_tab', superAdminOttTab);
+    }
+    const qs = params.toString();
+    const hash = superAdminRestoreView
+      ? `#view=${encodeURIComponent(superAdminRestoreView)}`
+      : '';
+    return qs ? `${base}?${qs}${hash}` : `${base}${hash}`;
+  }, [webPath, superAdminRestoreView, superAdminOttTab, queryParams]);
+  const webRef = useRef<WebView>(null);
   const [injectedScript, setInjectedScript] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [webKey, setWebKey] = useState(0);
@@ -51,6 +72,9 @@ export function LmsWebView({
       if (superAdminRestoreView) {
         session.superAdminRestoreView = superAdminRestoreView;
       }
+      if (superAdminOttTab) {
+        session.superAdminOttTab = superAdminOttTab;
+      }
 
       if (!cancelled) {
         setInjectedScript(buildWebStorageInjection(local, session));
@@ -59,7 +83,7 @@ export function LmsWebView({
     return () => {
       cancelled = true;
     };
-  }, [webPath, superAdminRestoreView]);
+  }, [webPath, superAdminRestoreView, superAdminOttTab]);
 
   const retry = useCallback(() => {
     setLoadError(null);
@@ -77,6 +101,18 @@ export function LmsWebView({
         : `${detail}\n\nCould not reach:\n${uri}\n\nCheck internet and EXPO_PUBLIC_WEB_APP_URL in mobile/.env`,
     );
   }, [uri]);
+
+  const pushRestoreToWeb = useCallback(() => {
+    const viewJson = superAdminRestoreView ? JSON.stringify(superAdminRestoreView) : null;
+    const ottTabJson = superAdminOttTab ? JSON.stringify(superAdminOttTab) : null;
+    if (!viewJson && !ottTabJson) return;
+    webRef.current?.injectJavaScript(
+      `(function(){try{
+        ${viewJson ? `var v=${viewJson};sessionStorage.setItem('superAdminRestoreView',v);window.dispatchEvent(new CustomEvent('viswam-sa-restore',{detail:{view:v}}));` : ''}
+        ${ottTabJson ? `sessionStorage.setItem('superAdminOttTab',${ottTabJson});window.dispatchEvent(new CustomEvent('viswam-sa-ott-tab',{detail:{tab:${ottTabJson}}}));` : ''}
+      }catch(e){}})();true;`,
+    );
+  }, [superAdminRestoreView, superAdminOttTab]);
 
   if (!isValidWebAppUrl(uri)) {
     return (
@@ -111,6 +147,7 @@ export function LmsWebView({
 
   return (
     <WebView
+      ref={webRef}
       key={`${uri}-${webKey}`}
       source={{ uri }}
       style={styles.web}
@@ -118,6 +155,7 @@ export function LmsWebView({
       injectedJavaScriptBeforeContentLoadedForMainFrameOnly
       startInLoadingState
       renderLoading={() => <LoadingView label="Loading…" />}
+      onLoadEnd={pushRestoreToWeb}
       onError={onWebError}
       onHttpError={(e) => {
         if (e.nativeEvent.statusCode >= 400) {
@@ -131,6 +169,8 @@ export function LmsWebView({
       thirdPartyCookiesEnabled
       allowsInlineMediaPlayback
       mediaPlaybackRequiresUserAction={false}
+      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustsScrollIndicatorInsets
     />
   );
 }

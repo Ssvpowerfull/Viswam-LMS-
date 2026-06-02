@@ -68,7 +68,11 @@ import {
   getExamPerformanceAnalytics
 } from '../controllers/adminExamViewController.js';
 import { getAdminCalendarEvents } from '../controllers/calendarController.js';
-import { listAdminChannelContentHandler } from '../controllers/curriculumHubController.js';
+import {
+  listAdminChannelContentHandler,
+  getAdminOwnOttRestrictionsHandler,
+  getAdminOttQuotaHandler,
+} from '../controllers/curriculumHubController.js';
 import { getProductCurriculumHandler } from '../controllers/productController.js';
 import {
   listPeriods,
@@ -172,6 +176,8 @@ router.put('/periods/:id/contents', blockSchoolAdminPeriodWrites, setPeriodConte
 router.get('/dashboard/stats', getAdminDashboardStats);
 router.get('/analytics', getAnalytics);
 router.get('/ott/analytics', adminOttAnalyticsHandler);
+router.get('/ott/restrictions', getAdminOwnOttRestrictionsHandler);
+router.get('/ott/quota', getAdminOttQuotaHandler);
 router.get('/risk-summary', async (_req, res) => {
   res.json({ success: true, students: [] });
 });

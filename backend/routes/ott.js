@@ -9,6 +9,13 @@ import {
   getSchoolOttAnalytics,
   getPlatformOttAnalytics,
 } from '../services/ottService.js';
+import {
+  listStudentDownloads,
+  requestDownload,
+  confirmDownload,
+  getQuotaStatusForStudent,
+} from '../services/ottDownloadService.js';
+import User from '../models/User.js';
 
 const router = express.Router();
 
@@ -62,6 +69,66 @@ router.post('/watchlist/toggle', async (req, res) => {
     res.json({ success: true, data: result });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message || 'Failed to update watchlist' });
+  }
+});
+
+/** GET /api/student/ott/downloads — locked offline library */
+router.get('/downloads', async (req, res) => {
+  try {
+    const rows = await listStudentDownloads(req.userId);
+    const data = rows.map((r) => ({
+      ...r,
+      contentId: String(r.contentId),
+    }));
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load downloads' });
+  }
+});
+
+/** GET /api/student/ott/quota — monthly GB remaining */
+router.get('/quota', async (req, res) => {
+  try {
+    const student = await User.findById(req.userId).lean();
+    if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+    const data = await getQuotaStatusForStudent(student);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load quota' });
+  }
+});
+
+/** POST /api/student/ott/downloads/request — start download (returns URL + size) */
+router.post('/downloads/request', async (req, res) => {
+  try {
+    const { contentId } = req.body;
+    const data = await requestDownload(req.userId, contentId);
+    res.json({ success: true, data });
+  } catch (err) {
+    const status = err.status || 400;
+    res.status(status).json({
+      success: false,
+      message: err.message,
+      code: err.code,
+      data: err.data,
+    });
+  }
+});
+
+/** POST /api/student/ott/downloads/confirm — record locked download after file saved on device */
+router.post('/downloads/confirm', async (req, res) => {
+  try {
+    const { contentId, bytes } = req.body;
+    const data = await confirmDownload(req.userId, contentId, bytes);
+    res.json({ success: true, data });
+  } catch (err) {
+    const status = err.status || 400;
+    res.status(status).json({
+      success: false,
+      message: err.message,
+      code: err.code,
+      data: err.data,
+    });
   }
 });
 

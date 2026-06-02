@@ -1,5 +1,14 @@
-import { Redirect } from 'expo-router';
+import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
+import { SuperAdminOttStudioManager } from '@/src/components/super-admin/SuperAdminOttStudioManager';
 
-export default function SuperAdminOttStudio() {
-  return <Redirect href="/super-admin/web/viswam-ott-studio" />;
+export default function SuperAdminOttStudioScreen() {
+  return (
+    <SuperAdminNativeScreen
+      title="Viswam OTT Studio"
+      subtitle="Upload videos and manage the streaming catalog"
+      badge="OTT"
+    >
+      <SuperAdminOttStudioManager />
+    </SuperAdminNativeScreen>
+  );
 }

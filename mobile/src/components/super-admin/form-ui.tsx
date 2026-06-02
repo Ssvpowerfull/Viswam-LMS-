@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
   },
-  btnPrimary: { backgroundColor: colors.emerald },
+  btnPrimary: { backgroundColor: colors.navy },
   btnOutline: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   btnDanger: { backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca' },
   btnDisabled: { opacity: 0.5 },

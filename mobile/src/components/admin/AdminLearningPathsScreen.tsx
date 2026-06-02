@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { LoadingView } from '@/src/components/LoadingView';
+import { DsText, useTheme } from '@/src/design-system';
+import {
+  fetchAdminLearningPaths,
+  fetchAdminProducts,
+  groupLearningPathsByProduct,
+  type AdminLearningPathRow,
+  type AdminProductAssignment,
+} from '@/src/lib/admin-api';
+import { Colors } from '@/constants/Colors';
+import { layout, spacing } from '@/src/design-system/tokens/spacing';
+
+function subjectLabel(row: AdminLearningPathRow): string {
+  if (typeof row.subject === 'object' && row.subject?.name) return row.subject.name;
+  if (typeof row.subject === 'string') return row.subject;
+  return 'Subject';
+}
+
+export function AdminLearningPathsScreen() {
+  const { theme } = useTheme();
+  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<AdminProductAssignment[]>([]);
+  const [items, setItems] = useState<AdminLearningPathRow[]>([]);
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [prods, paths] = await Promise.all([fetchAdminProducts(), fetchAdminLearningPaths()]);
+    setProducts(prods);
+    setItems(paths);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const groups = useMemo(() => groupLearningPathsByProduct(items, products), [items, products]);
+
+  const selected = useMemo(() => {
+    if (selectedCode) return groups.find((g) => g.code === selectedCode) ?? null;
+    return null;
+  }, [groups, selectedCode]);
+
+  if (loading) return <LoadingView label="Loading learning paths…" />;
+
+  if (selected) {
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.background }]} edges={['top']}>
+        <Pressable style={styles.backRow} onPress={() => setSelectedCode(null)}>
+          <Ionicons name="chevron-back" size={22} color={Colors.primary} />
+          <DsText variant="label" style={{ color: Colors.primary }}>
+            Products
+          </DsText>
+        </Pressable>
+        <View style={styles.header}>
+          <DsText variant="h1">{selected.label}</DsText>
+          <DsText variant="body" color="muted">
+            {selected.items.length} assigned item{selected.items.length === 1 ? '' : 's'}
+          </DsText>
+        </View>
+        <FlatList
+          data={selected.items}
+          keyExtractor={(item) => String(item._id)}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <DsText variant="body" color="muted" style={styles.empty}>
+              No content assigned for this product yet.
+            </DsText>
+          }
+          renderItem={({ item }) => (
+            <View
+              style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
+            >
+              <Ionicons
+                name={String(item.type).toLowerCase() === 'video' ? 'play-circle-outline' : 'document-text-outline'}
+                size={22}
+                color={Colors.primary}
+              />
+              <View style={styles.cardBody}>
+                <DsText variant="label" numberOfLines={2}>
+                  {item.title || 'Untitled'}
+                </DsText>
+                <DsText variant="caption" color="muted">
+                  {item.type || 'Content'} · Class {item.classNumber || '—'} · {subjectLabel(item)}
+                </DsText>
+              </View>
+            </View>
+          )}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.background }]} edges={['top']}>
+      <View style={styles.header}>
+        <DsText variant="h1">Learning paths</DsText>
+        <DsText variant="body" color="muted">
+          Choose a product to see assigned content
+        </DsText>
+      </View>
+      <FlatList
+        data={groups}
+        keyExtractor={(g) => g.code}
+        contentContainerStyle={styles.list}
+        ListEmptyComponent={
+          <DsText variant="body" color="muted" style={styles.empty}>
+            No products licensed for your school yet.
+          </DsText>
+        }
+        renderItem={({ item: group }) => (
+          <Pressable
+            style={[styles.productRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
+            onPress={() => setSelectedCode(group.code)}
+          >
+            <View style={styles.productIcon}>
+              <Ionicons name="cube-outline" size={24} color={Colors.accent} />
+            </View>
+            <View style={styles.cardBody}>
+              <DsText variant="label">{group.label}</DsText>
+              <DsText variant="caption" color="muted">
+                {group.items.length} item{group.items.length === 1 ? '' : 's'}
+              </DsText>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />
+          </Pressable>
+        )}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  header: { paddingHorizontal: layout.screenPadding, paddingTop: spacing['4'], gap: 4, marginBottom: 8 },
+  backRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing['2'],
+  },
+  list: { paddingHorizontal: layout.screenPadding, paddingBottom: 48 },
+  productRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: spacing['4'],
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  productIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: Colors.accentLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    flexDirection: 'row',
+    gap: 12,
+    padding: spacing['4'],
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  cardBody: { flex: 1, gap: 4 },
+  empty: { textAlign: 'center', marginTop: 32 },
+});

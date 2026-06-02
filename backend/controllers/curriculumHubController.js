@@ -5,7 +5,15 @@ import School from '../models/School.js';
 import User from '../models/User.js';
 import { normalizeProductCode, productCodeToLegacyBoard } from '../constants/products.js';
 import { getOttPlanPreset } from '../constants/ottPlans.js';
-import { mergeOttRestrictions } from '../services/ottRestrictionService.js';
+import {
+  mergeOttRestrictions,
+  resolveSchoolForAdminId,
+} from '../services/ottRestrictionService.js';
+import { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB } from '../constants/ottDefaults.js';
+import {
+  getQuotaStatusForSchool,
+  resetSchoolOttQuotaForMonth,
+} from '../services/ottDownloadService.js';
 
 function isYoutubeUrl(url) {
   const u = String(url || '').toLowerCase();
@@ -89,7 +97,7 @@ export async function listAdminChannelContentHandler(req, res) {
 
     const { assertAdminCanUseOtt } = await import('../services/ottRestrictionService.js');
     try {
-      await assertAdminCanUseOtt(adminId, 'stream');
+      await assertAdminCanUseOtt(adminId, 'download');
     } catch (err) {
       if (err.code === 'SCHOOL_SUSPENDED') {
         return res.status(403).json({ success: false, message: err.message });
@@ -326,7 +334,12 @@ export async function updateSchoolOttRestrictionsHandler(req, res) {
       ...req.body,
       plan: req.body.plan || school.ottRestrictions?.plan || preset.plan,
       status: req.body.status || school.ottRestrictions?.status || preset.status,
-      limits: { ...preset.limits, ...(school.ottRestrictions?.limits || {}), ...(req.body.limits || {}) },
+      limits: {
+        ...preset.limits,
+        schoolMonthlyDownloadGB: DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
+        ...(school.ottRestrictions?.limits || {}),
+        ...(req.body.limits || {}),
+      },
       features: {
         ...preset.features,
         ...(school.ottRestrictions?.features || {}),
@@ -345,11 +358,78 @@ export async function updateSchoolOttRestrictionsHandler(req, res) {
       rules: Array.isArray(req.body.rules)
         ? req.body.rules
         : school.ottRestrictions?.rules || [],
+      delivery: {
+        webStreaming: false,
+        mobileDownloads: true,
+        ...(school.ottRestrictions?.delivery || {}),
+        ...(req.body.delivery || {}),
+      },
+      studentDownloadQuotas: Array.isArray(req.body.studentDownloadQuotas)
+        ? req.body.studentDownloadQuotas
+        : school.ottRestrictions?.studentDownloadQuotas || [],
     };
     await school.save();
     res.json({ success: true, data: mergeOttRestrictions(school.toObject()) });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message || 'Failed to update restrictions' });
+  }
+}
+
+/** GET /api/admin/ott/restrictions — read-only (limits set by super admin) */
+export async function getAdminOwnOttRestrictionsHandler(req, res) {
+  try {
+    const school = await resolveSchoolForAdminId(req.adminId);
+    if (!school) {
+      return res.status(404).json({ success: false, message: 'School not found for this admin' });
+    }
+    res.json({ success: true, data: mergeOttRestrictions(school) });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load restrictions' });
+  }
+}
+
+/** GET /api/admin/ott/quota — school monthly GB usage (read-only) */
+export async function getAdminOttQuotaHandler(req, res) {
+  try {
+    const school = await resolveSchoolForAdminId(req.adminId);
+    if (!school?._id) {
+      return res.status(404).json({ success: false, message: 'School not found' });
+    }
+    const data = await getQuotaStatusForSchool(school);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load quota' });
+  }
+}
+
+/** GET /api/super-admin/ott/schools/:schoolId/quota */
+export async function getSchoolOttQuotaHandler(req, res) {
+  try {
+    const school = await School.findById(req.params.schoolId).lean();
+    if (!school) return res.status(404).json({ success: false, message: 'School not found' });
+    const data = await getQuotaStatusForSchool(school);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load quota' });
+  }
+}
+
+/** POST /api/super-admin/ott/schools/:schoolId/quota/reset — clears counted downloads this month */
+export async function resetSchoolOttQuotaHandler(req, res) {
+  try {
+    const school = await School.findById(req.params.schoolId).lean();
+    if (!school) return res.status(404).json({ success: false, message: 'School not found' });
+    const monthKey = req.body?.monthKey;
+    const reset = await resetSchoolOttQuotaForMonth(school._id, monthKey);
+    const quota = await getQuotaStatusForSchool(school);
+    res.json({
+      success: true,
+      message: `Reset ${reset.deletedCount} download record(s) for ${reset.monthKey}`,
+      data: { ...reset, quota },
+    });
+  } catch (err) {
+    const status = err.status || 400;
+    res.status(status).json({ success: false, message: err.message || 'Failed to reset quota' });
   }
 }
 

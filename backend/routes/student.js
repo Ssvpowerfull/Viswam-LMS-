@@ -1676,6 +1676,13 @@ router.get('/asli-prep-content', async (req, res) => {
     const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
     contents = contents.map(mapContentMediaUrls);
 
+    if (channel === 'ott') {
+      const { stripOttStreamUrlsForClient } = await import('../services/ottDownloadService.js');
+      const client =
+        String(req.query.client || req.headers['x-viswam-client'] || 'web').toLowerCase();
+      contents = stripOttStreamUrlsForClient(contents, client);
+    }
+
     res.json({
       success: true,
       data: contents

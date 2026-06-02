@@ -1,5 +1,10 @@
-import { Redirect } from 'expo-router';
+import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
+import { SuperAdminCalendarManager } from '@/src/components/super-admin/SuperAdminCalendarManager';
 
-export default function SuperAdminCalendar() {
-  return <Redirect href="/super-admin/web/calendar" />;
+export default function SuperAdminCalendarScreen() {
+  return (
+    <SuperAdminNativeScreen title="School calendar" subtitle="Events and academic milestones">
+      <SuperAdminCalendarManager />
+    </SuperAdminNativeScreen>
+  );
 }

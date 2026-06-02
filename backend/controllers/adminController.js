@@ -2134,6 +2134,7 @@ export const getClasses = async (req, res) => {
         description: classDoc.description || '',
         classNumber: classDoc.classNumber,
         section: classDoc.section,
+        productCode: classDoc.productCode || '',
         assignedSubjects: assignedSubjects,
         subjects: assignedSubjects,
         subject:

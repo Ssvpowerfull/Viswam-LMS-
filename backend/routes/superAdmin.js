@@ -17,6 +17,8 @@ import {
   deleteChannelContentHandler,
   getSchoolOttRestrictionsHandler,
   updateSchoolOttRestrictionsHandler,
+  getSchoolOttQuotaHandler,
+  resetSchoolOttQuotaHandler,
   listSchoolsForOttHandler,
 } from '../controllers/curriculumHubController.js';
 import {
@@ -402,6 +404,8 @@ router.delete('/curriculum/channel-content/:id', deleteChannelContentHandler);
 router.get('/ott/schools', listSchoolsForOttHandler);
 router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandler);
 router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHandler);
+router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
+router.post('/ott/schools/:schoolId/quota/reset', resetSchoolOttQuotaHandler);
 
 // Admin Management
 router.get('/admins', getAllAdmins);

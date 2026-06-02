@@ -1,6 +1,12 @@
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { ADMIN_WEB_ROUTES } from '@/src/lib/web-routes';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AdminHomeHub } from '@/src/components/admin/AdminHomeHub';
+import { Colors } from '@/constants/Colors';
 
-export default function AdminHome() {
-  return <WebAppScreen webPath={ADMIN_WEB_ROUTES.home} showBack={false} />;
+/** Native dashboard — no web hamburger menu */
+export default function AdminDashboard() {
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }} edges={['top']}>
+      <AdminHomeHub />
+    </SafeAreaView>
+  );
 }

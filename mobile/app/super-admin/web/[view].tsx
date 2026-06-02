@@ -1,17 +1,17 @@
-import { useLocalSearchParams } from 'expo-router';
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { resolveSuperAdminWebModule } from '@/src/lib/web-routes';
+import { useEffect } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { LoadingView } from '@/src/components/LoadingView';
+import { openSuperAdminNativeModule } from '@/src/lib/super-admin-navigation';
 
-/** Full web super-admin module (same UI as viswam-lms-frontend.vercel.app). */
-export default function SuperAdminWebModuleScreen() {
-  const { view } = useLocalSearchParams<{ view: string }>();
-  const mod = resolveSuperAdminWebModule(view || 'dashboard');
+/** Legacy deep links → native module screens. */
+export default function SuperAdminWebModuleRedirect() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ view: string }>();
+  const viewKey = params.view || 'dashboard';
 
-  return (
-    <WebAppScreen
-      webPath={mod.webPath}
-      superAdminRestoreView={mod.restoreView}
-      showBack
-    />
-  );
+  useEffect(() => {
+    openSuperAdminNativeModule(router, viewKey);
+  }, [router, viewKey]);
+
+  return <LoadingView label="Opening module…" />;
 }

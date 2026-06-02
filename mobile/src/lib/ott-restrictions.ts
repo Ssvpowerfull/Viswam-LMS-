@@ -23,6 +23,10 @@ export type OttRestrictionsPayload = {
   plan: string;
   status: string;
   features?: { downloads?: boolean; hdStreaming?: boolean };
+  limits?: {
+    schoolMonthlyDownloadGB?: number;
+    defaultStudentMonthlyDownloadGB?: number;
+  };
   contentAccess?: OttContentAccess;
   rules?: OttRestrictionRule[];
 };

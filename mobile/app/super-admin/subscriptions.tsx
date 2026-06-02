@@ -1,5 +1,12 @@
-import { Redirect } from 'expo-router';
+import { SuperAdminWebModule } from '@/src/components/super-admin/SuperAdminWebModule';
 
-export default function SuperAdminSubscriptions() {
-  return <Redirect href="/super-admin/web/subscriptions" />;
+export default function SuperAdminSubscriptionsScreen() {
+  return (
+    <SuperAdminWebModule
+      viewKey="subscriptions"
+      restoreView="subscriptions"
+      title="Subscriptions"
+      showBack
+    />
+  );
 }

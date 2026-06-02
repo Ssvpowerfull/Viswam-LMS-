@@ -1,5 +1,6 @@
 import School from '../models/School.js';
 import User from '../models/User.js';
+import { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB } from '../constants/ottDefaults.js';
 import { getOttPlanPreset } from '../constants/ottPlans.js';
 
 export async function resolveSchoolForAdminId(adminId) {
@@ -23,13 +24,28 @@ export function mergeOttRestrictions(school) {
       hiddenSubjects: [...(stored.contentAccess?.hiddenSubjects || [])],
     },
     rules: Array.isArray(stored.rules) ? stored.rules : [],
-    limits: { ...preset.limits, ...(stored.limits || {}) },
+    limits: {
+      ...preset.limits,
+      schoolMonthlyDownloadGB: DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
+      defaultStudentMonthlyDownloadGB: 0,
+      ...(stored.limits || {}),
+    },
     features: { ...preset.features, ...(stored.features || {}) },
     streaming: { ...preset.streaming, ...(stored.streaming || {}) },
+    delivery: {
+      webStreaming: false,
+      mobileDownloads: true,
+      ...(stored.delivery || {}),
+    },
+    studentDownloadQuotas: Array.isArray(stored.studentDownloadQuotas)
+      ? stored.studentDownloadQuotas
+      : [],
     usage: stored.usage || {
       monthlyBandwidthGBUsed: 0,
       downloadsThisMonth: 0,
       storageGBUsed: 0,
+      schoolBytesDownloadedThisMonth: 0,
+      lastUsageMonthKey: '',
     },
   };
 }

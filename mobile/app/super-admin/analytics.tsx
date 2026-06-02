@@ -1,5 +1,8 @@
-import { Redirect } from 'expo-router';
+import { SuperAdminWebModule } from '@/src/components/super-admin/SuperAdminWebModule';
 
-export default function SuperAdminAnalytics() {
-  return <Redirect href="/super-admin/web/analytics" />;
+/** Analytics — web charts until native charts ship. */
+export default function SuperAdminAnalyticsScreen() {
+  return (
+    <SuperAdminWebModule viewKey="analytics" restoreView="analytics" title="Analytics" showBack />
+  );
 }

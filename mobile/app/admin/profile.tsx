@@ -1,6 +1,5 @@
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { ADMIN_WEB_ROUTES } from '@/src/lib/web-routes';
+import { AdminProfileScreen } from '@/src/components/admin/AdminProfileScreen';
 
 export default function AdminProfile() {
-  return <WebAppScreen webPath={ADMIN_WEB_ROUTES.profile} showBack={false} />;
+  return <AdminProfileScreen />;
 }

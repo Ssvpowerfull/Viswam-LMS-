@@ -1,5 +1,13 @@
-import { Redirect } from 'expo-router';
+import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
+import { SuperAdminProductsManager } from '@/src/components/super-admin/SuperAdminProductsManager';
 
-export default function SuperAdminProducts() {
-  return <Redirect href="/super-admin/web/products" />;
+export default function SuperAdminProductsScreen() {
+  return (
+    <SuperAdminNativeScreen
+      title="Products"
+      subtitle="Learning products schools subscribe to"
+    >
+      <SuperAdminProductsManager />
+    </SuperAdminNativeScreen>
+  );
 }

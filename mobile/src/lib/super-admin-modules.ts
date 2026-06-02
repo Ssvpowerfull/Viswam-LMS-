@@ -8,8 +8,6 @@ export type SuperAdminModule = {
   icon: string;
   /** expo-router path under /super-admin */
   route: string;
-  /** Opens full web client (Vercel) — same UI as browser */
-  useWebClient?: boolean;
 };
 
 export const SUPER_ADMIN_MODULE_GROUPS: { key: SuperAdminModuleGroup; label: string }[] = [
@@ -19,7 +17,7 @@ export const SUPER_ADMIN_MODULE_GROUPS: { key: SuperAdminModuleGroup; label: str
   { key: 'system', label: 'System' },
 ];
 
-/** Mirrors web `SUPER_ADMIN_NAV_ITEMS` (+ OTT school access on mobile). */
+/** Native super-admin modules (classical mobile UI). */
 export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
   {
     id: 'dashboard',
@@ -27,8 +25,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Platform overview and quick stats',
     group: 'core',
     icon: 'grid-outline',
-    route: '/super-admin/web/dashboard',
-    useWebClient: true,
+    route: '/super-admin/(tabs)',
   },
   {
     id: 'products',
@@ -36,8 +33,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Learning products schools subscribe to',
     group: 'core',
     icon: 'layers-outline',
-    route: '/super-admin/web/products',
-    useWebClient: true,
+    route: '/super-admin/products',
   },
   {
     id: 'admins',
@@ -45,8 +41,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Schools, admins, and access',
     group: 'core',
     icon: 'business-outline',
-    route: '/super-admin/web/admins',
-    useWebClient: true,
+    route: '/super-admin/schools',
   },
   {
     id: 'abacus',
@@ -54,8 +49,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Abacus schools, teachers, students, and catalog',
     group: 'core',
     icon: 'calculator-outline',
-    route: '/super-admin/web/abacus',
-    useWebClient: true,
+    route: '/super-admin/abacus',
   },
   {
     id: 'subjects-and-content',
@@ -63,8 +57,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Curriculum, classes, uploads, learning paths',
     group: 'content',
     icon: 'library-outline',
-    route: '/super-admin/web/subjects-and-content',
-    useWebClient: true,
+    route: '/super-admin/content',
   },
   {
     id: 'viswam-ott-studio',
@@ -72,8 +65,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Upload and manage streaming catalog',
     group: 'content',
     icon: 'play-circle-outline',
-    route: '/super-admin/web/viswam-ott-studio',
-    useWebClient: true,
+    route: '/super-admin/ott-studio',
   },
   {
     id: 'viswam-ott-access',
@@ -81,8 +73,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Hide classes & videos per school',
     group: 'content',
     icon: 'shield-outline',
-    route: '/super-admin/web/viswam-ott-access',
-    useWebClient: true,
+    route: '/super-admin/ott-access',
   },
   {
     id: 'periods',
@@ -90,8 +81,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Product-wide period timetable',
     group: 'content',
     icon: 'time-outline',
-    route: '/super-admin/web/periods',
-    useWebClient: true,
+    route: '/super-admin/periods',
   },
   {
     id: 'calendar',
@@ -99,8 +89,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Events and academic milestones',
     group: 'content',
     icon: 'calendar-outline',
-    route: '/super-admin/web/calendar',
-    useWebClient: true,
+    route: '/super-admin/calendar',
   },
   {
     id: 'analytics',
@@ -108,8 +97,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Usage and performance insights',
     group: 'insights',
     icon: 'stats-chart-outline',
-    route: '/super-admin/web/analytics',
-    useWebClient: true,
+    route: '/super-admin/analytics',
   },
   {
     id: 'subscriptions',
@@ -117,8 +105,7 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Plans and billing overview',
     group: 'insights',
     icon: 'card-outline',
-    route: '/super-admin/web/subscriptions',
-    useWebClient: true,
+    route: '/super-admin/subscriptions',
   },
   {
     id: 'settings',
@@ -126,14 +113,20 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     description: 'Platform configuration',
     group: 'system',
     icon: 'settings-outline',
-    route: '/super-admin/web/settings',
-    useWebClient: true,
+    route: '/super-admin/settings',
   },
 ];
 
+export function superAdminModuleIdFromRoute(route: string): string | null {
+  const mod = SUPER_ADMIN_MODULES.find((m) => m.route === route);
+  if (mod) return mod.id;
+  const legacy = route.match(/\/super-admin\/web\/([^/]+)/);
+  return legacy?.[1] ?? null;
+}
+
+/** @deprecated Use superAdminModuleIdFromRoute */
 export function superAdminWebModuleIdFromRoute(route: string): string | null {
-  const m = route.match(/\/super-admin\/web\/([^/]+)/);
-  return m?.[1] ?? null;
+  return superAdminModuleIdFromRoute(route);
 }
 
 export function modulesByGroup(group: SuperAdminModuleGroup): SuperAdminModule[] {

@@ -1,5 +1,10 @@
-import { Redirect } from 'expo-router';
+import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
+import { SuperAdminAbacusManager } from '@/src/components/abacus/SuperAdminAbacusManager';
 
-export default function SuperAdminAbacus() {
-  return <Redirect href="/super-admin/web/abacus" />;
+export default function SuperAdminAbacusScreen() {
+  return (
+    <SuperAdminNativeScreen title="Abacus" subtitle="Schools, teachers, students, and catalog">
+      <SuperAdminAbacusManager />
+    </SuperAdminNativeScreen>
+  );
 }

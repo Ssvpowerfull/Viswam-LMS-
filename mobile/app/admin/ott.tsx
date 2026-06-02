@@ -1,6 +1,6 @@
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { ADMIN_WEB_ROUTES } from '@/src/lib/web-routes';
+import { OttNativeApp } from '@/src/components/ott/OttNativeApp';
 
+/** School admin OTT — download-only, classical UI (no web streaming player). */
 export default function AdminOtt() {
-  return <WebAppScreen webPath={ADMIN_WEB_ROUTES.ott} showBack={false} />;
+  return <OttNativeApp audience="admin" />;
 }

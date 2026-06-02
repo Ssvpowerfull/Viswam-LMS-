@@ -1,0 +1,124 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getToken } from '@/src/lib/api';
+
+const INDEX_KEYS = {
+  student: 'viswam_ott_offline_index_v1',
+  admin: 'viswam_ott_offline_admin_v1',
+} as const;
+
+export type OttOfflineScope = keyof typeof INDEX_KEYS;
+
+function indexKey(scope: OttOfflineScope = 'student') {
+  return INDEX_KEYS[scope];
+}
+
+export type OfflineOttFile = {
+  contentId: string;
+  localUri: string;
+  title: string;
+  bytes: number;
+  downloadedAt: string;
+};
+
+type Index = Record<string, OfflineOttFile>;
+
+async function readIndex(scope: OttOfflineScope = 'student'): Promise<Index> {
+  const raw = await AsyncStorage.getItem(indexKey(scope));
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as Index;
+  } catch {
+    return {};
+  }
+}
+
+async function writeIndex(index: Index, scope: OttOfflineScope = 'student') {
+  await AsyncStorage.setItem(indexKey(scope), JSON.stringify(index));
+}
+
+function ottDir(): string {
+  const base = FileSystem.documentDirectory || FileSystem.cacheDirectory || '';
+  return `${base}viswam-ott-offline/`;
+}
+
+export async function ensureOttOfflineDir(): Promise<string> {
+  const dir = ottDir();
+  const info = await FileSystem.getInfoAsync(dir);
+  if (!info.exists) {
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  }
+  return dir;
+}
+
+export async function getOfflineFile(
+  contentId: string,
+  scope: OttOfflineScope = 'student',
+): Promise<OfflineOttFile | null> {
+  const index = await readIndex(scope);
+  const row = index[contentId];
+  if (!row?.localUri) return null;
+  const info = await FileSystem.getInfoAsync(row.localUri);
+  if (!info.exists) return null;
+  return row;
+}
+
+export async function listOfflineFiles(scope: OttOfflineScope = 'student'): Promise<OfflineOttFile[]> {
+  const index = await readIndex(scope);
+  const rows = Object.values(index);
+  const valid: OfflineOttFile[] = [];
+  for (const row of rows) {
+    const info = await FileSystem.getInfoAsync(row.localUri);
+    if (info.exists) valid.push(row);
+  }
+  return valid.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
+}
+
+/** Save remote URL to app storage — auth header for protected LMS files. */
+export async function downloadOttToDevice(
+  contentId: string,
+  remoteUrl: string,
+  title: string,
+  scope: OttOfflineScope = 'student',
+): Promise<OfflineOttFile> {
+  const dir = await ensureOttOfflineDir();
+  const safeId = contentId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const dest = `${dir}${scope}_${safeId}.mp4`;
+
+  const existing = await getOfflineFile(contentId, scope);
+  if (existing) return existing;
+
+  const token = await getToken();
+  const result = await FileSystem.downloadAsync(remoteUrl, dest, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(`Download failed (HTTP ${result.status})`);
+  }
+
+  const info = await FileSystem.getInfoAsync(result.uri);
+  const bytes = info.exists && 'size' in info && typeof info.size === 'number' ? info.size : 0;
+  if (!bytes) {
+    throw new Error('Downloaded file is empty — check network or storage permissions');
+  }
+
+  const row: OfflineOttFile = {
+    contentId,
+    localUri: result.uri,
+    title,
+    bytes,
+    downloadedAt: new Date().toISOString(),
+  };
+
+  const index = await readIndex(scope);
+  index[contentId] = row;
+  await writeIndex(index, scope);
+  return row;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}

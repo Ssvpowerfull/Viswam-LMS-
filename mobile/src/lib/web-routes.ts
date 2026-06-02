@@ -1,9 +1,9 @@
 /**
  * Maps mobile module ids → web client paths (parity with `client/src/App.tsx`).
  */
+import { WEB_APP_URL } from './production-env';
 
-export const WEB_APP_DEFAULT =
-  process.env.EXPO_PUBLIC_WEB_APP_URL?.replace(/\/$/, '') || 'http://localhost:5173';
+export const WEB_APP_DEFAULT = WEB_APP_URL;
 
 export type SuperAdminWebModule = {
   id: string;

@@ -1,11 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
+  type ViewStyle, 
 } from 'react-native';
+import { AbacusBeadCursor } from '@/src/components/abacus/AbacusBeadCursor';
+import {
+  BEAD_CURSOR_WOOD,
+  beadCursorFill,
+} from '@/src/components/abacus/bead-cursor-colors';
+import { playBeadSound } from '@/src/lib/abacus/bead-sounds';
 import { colors, radius, spacing } from '@/src/theme';
 
 const ROD_COUNT = 13;
@@ -41,6 +49,7 @@ function BiconicalBead({
   top,
   centerX,
   onPress,
+  onPressIn,
 }: {
   width: number;
   height: number;
@@ -48,6 +57,7 @@ function BiconicalBead({
   top: number;
   centerX: number;
   onPress: () => void;
+  onPressIn?: () => void;
 }) {
   const half = height / 2;
   const outerR = width / 2;
@@ -56,8 +66,10 @@ function BiconicalBead({
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={onPressIn}
       style={[
         styles.biconicalBead,
+        Platform.OS === 'web' && styles.biconicalBeadWeb,
         {
           width,
           height,
@@ -155,10 +167,31 @@ export function InteractiveSoroban({
   };
 
   const [containerWidth, setContainerWidth] = useState(0);
+  const [cursorFill, setCursorFill] = useState(BEAD_CURSOR_WOOD);
+  const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 });
+  const [cursorVisible, setCursorVisible] = useState(false);
+  const [cursorPressed, setCursorPressed] = useState(false);
   const onValueChangeRef = useRef(onValueChange);
   onValueChangeRef.current = onValueChange;
 
   const isLandscape = variant === 'landscape';
+  const isWeb = Platform.OS === 'web';
+
+  useEffect(() => {
+    if (!isWeb || typeof window === 'undefined') return;
+    const onMouseUp = () => setCursorPressed(false);
+    window.addEventListener('mouseup', onMouseUp);
+    return () => window.removeEventListener('mouseup', onMouseUp);
+  }, [isWeb]);
+
+  const feedbackBead = useCallback((direction: 'up' | 'down') => {
+    playBeadSound(direction);
+    setCursorFill(beadCursorFill(direction));
+  }, []);
+
+  const onCursorPressIn = useCallback(() => {
+    if (isWeb) setCursorPressed(true);
+  }, [isWeb]);
 
   useEffect(() => {
     if (isControlled) return;
@@ -181,6 +214,27 @@ export function InteractiveSoroban({
       return prev.map((r, i) => (i === rodIndex ? { ...r, earth: nextEarth } : r));
     });
   };
+
+  const pressHeaven = (rodIndex: number) => {
+    const wasActive = rods[rodIndex].heaven;
+    feedbackBead(wasActive ? 'down' : 'up');
+    toggleHeaven(rodIndex);
+  };
+
+  const pressEarth = (rodIndex: number, beadIndex: number) => {
+    const wasActive = beadIndex < rods[rodIndex].earth;
+    feedbackBead(wasActive ? 'down' : 'up');
+    tapEarth(rodIndex, beadIndex);
+  };
+
+  const onBoardMouseMove = useCallback(
+    (e: { nativeEvent: { clientX?: number; clientY?: number } }) => {
+      const { clientX, clientY } = e.nativeEvent;
+      if (clientX == null || clientY == null) return;
+      setCursorPos({ x: clientX, y: clientY });
+    },
+    [],
+  );
 
   const clearBoard = () => {
     setRods(emptyRods());
@@ -265,6 +319,13 @@ export function InteractiveSoroban({
           fitWidth > 0 ? { width: boardWidth, maxWidth: fitWidth } : undefined,
           contentShiftX ? { marginLeft: contentShiftX } : undefined,
         ]}
+        {...(isWeb
+          ? {
+              onMouseMove: onBoardMouseMove,
+              onMouseEnter: () => setCursorVisible(true),
+              onMouseLeave: () => setCursorVisible(false),
+            }
+          : {})}
       >
         {rods.map((rod, rodIndex) => (
           <View
@@ -298,7 +359,8 @@ export function InteractiveSoroban({
               color={colors.abacus.heavenBead}
               centerX={beadCenterX}
               top={rod.heaven ? barTop - beadH : 0}
-              onPress={() => toggleHeaven(rodIndex)}
+              onPress={() => pressHeaven(rodIndex)}
+              onPressIn={onCursorPressIn}
             />
 
             {[0, 1, 2, 3].map((beadIndex) => {
@@ -316,13 +378,24 @@ export function InteractiveSoroban({
                   color={colors.abacus.earthBead}
                   centerX={beadCenterX}
                   top={top}
-                  onPress={() => tapEarth(rodIndex, beadIndex)}
+                  onPress={() => pressEarth(rodIndex, beadIndex)}
+                  onPressIn={onCursorPressIn}
                 />
               );
             })}
           </View>
         ))}
       </View>
+
+      {isWeb ? (
+        <AbacusBeadCursor
+          x={cursorPos.x}
+          y={cursorPos.y}
+          fill={cursorFill}
+          pressed={cursorPressed}
+          visible={cursorVisible}
+        />
+      ) : null}
 
       <View
         style={[
@@ -463,6 +536,9 @@ const styles = StyleSheet.create({
     shadowRadius: 1.5,
     elevation: 2,
   },
+  biconicalBeadWeb: {
+    cursor: 'none',
+  } as unknown as ViewStyle,
   biconicalHalf: {
     overflow: 'hidden',
   },

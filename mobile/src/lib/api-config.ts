@@ -1,11 +1,6 @@
-/** Default LMS API — same as web `VITE_API_URL` / DigitalOcean backend. */
-export const PRODUCTION_API_URL = 'http://206.189.179.75:5000';
+import { API_BASE_URL, PRODUCTION_URLS } from './production-env';
 
-/**
- * Set `EXPO_PUBLIC_API_URL` in `mobile/.env`:
- * - Production: `http://206.189.179.75:5000`
- * - Local backend on simulator: `http://localhost:5000`
- * - Physical device + local backend: `http://YOUR_LAN_IP:5000`
- */
-export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') || PRODUCTION_API_URL;
+/** @deprecated Use `API_BASE_URL` from `production-env` / `api.ts`. */
+export const PRODUCTION_API_URL = PRODUCTION_URLS.API;
+
+export { API_BASE_URL };

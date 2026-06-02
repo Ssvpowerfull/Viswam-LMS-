@@ -320,9 +320,20 @@ position:absolute;
 left:50%;
 transform:translateX(-50%);
 border-radius:50px;
-cursor:pointer;
+cursor:none;
 transition:top 0.15s ease;
 z-index:5;
+}
+
+#abacus-bead-cursor{
+position:fixed;
+width:36px;
+height:36px;
+pointer-events:none;
+z-index:100000;
+opacity:0;
+transform:scale(1);
+transition:transform 0.08s ease, opacity 0.08s ease;
 }
 
 .upper-bead{background:var(--abacus-heaven-bead);}

@@ -1,6 +1,28 @@
-# VISWAM LMS — Mobile (Expo Go)
+# VISWAM LMS — Mobile (Expo)
 
 Premium mobile client for **Vishwam LMS**. Uses the **same backend** as `client/` and `backend/` — no duplicate API.
+
+## APK (install on any Android phone)
+
+Step-by-step: **[DEPLOY-APK.md](./DEPLOY-APK.md)**
+
+```bash
+cd mobile
+eas login
+npm run build:apk
+```
+
+Download the `.apk` from [expo.dev](https://expo.dev) when the build finishes.
+
+## Production builds (App Store / Play Store)
+
+See **[PRODUCTION.md](./PRODUCTION.md)** for EAS build, env vars, and release checklist.
+
+```bash
+cd mobile
+eas login
+npm run build:android   # Google Play AAB (not APK)
+```
 
 ## API URL (aligned with web)
 
@@ -55,7 +77,7 @@ Most LMS screens load the **same web app** as the browser (`EXPO_PUBLIC_WEB_APP_
 EXPO_PUBLIC_WEB_APP_URL=https://viswam-lms-frontend.vercel.app
 ```
 
-Use your PC LAN IP when testing a local Vite dev server: `http://192.168.x.x:5173`.
+Copy from [`.env.example`](./.env.example). Use your PC LAN IP only for **local** dev (`http://192.168.x.x:5173`). Production builds must use the Vercel URL above.
 
 ## Roles (same login as web)
 

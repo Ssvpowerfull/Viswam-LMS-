@@ -1,10 +1,6 @@
-/** Web client base URL — must be reachable from the phone (LAN IP for local dev). */
-const DEFAULT_WEB_APP_URL = 'http://localhost:5173';
+import { PRODUCTION_URLS, WEB_APP_URL } from './production-env';
 
-export const WEB_APP_URL = (
-  process.env.EXPO_PUBLIC_WEB_APP_URL?.trim().replace(/\/$/, '') ||
-  DEFAULT_WEB_APP_URL
-);
+export { WEB_APP_URL };
 
 export function buildWebAppUrl(path: string): string {
   const base = WEB_APP_URL;
@@ -14,7 +10,7 @@ export function buildWebAppUrl(path: string): string {
       process.env.EXPO_PUBLIC_WEB_APP_URL,
     );
     const normalized = path.startsWith('/') ? path : `/${path}`;
-    return `${DEFAULT_WEB_APP_URL}${normalized}`;
+    return `${PRODUCTION_URLS.WEB_APP}${normalized}`;
   }
   const normalized = path.startsWith('/') ? path : `/${path}`;
   return `${base}${normalized}`;

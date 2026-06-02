@@ -6,7 +6,11 @@ const USER_KEY = 'user';
 const PRODUCT_LINE_KEY = 'productLine';
 const ABACUS_STUDENT_KEY = 'abacusStudent';
 
-export const PRODUCTION_API_URL = 'http://206.189.179.75:5000';
+/**
+ * Use HTTPS Vercel domain in production.
+ * Vercel rewrites `/api/*` and `/uploads/*` to the DigitalOcean backend.
+ */
+export const PRODUCTION_API_URL = 'https://viswam-lms-frontend.vercel.app';
 export const API_BASE_URL = PRODUCTION_API_URL;
 
 export type UserRole = 'student' | 'admin' | 'teacher' | 'super-admin';

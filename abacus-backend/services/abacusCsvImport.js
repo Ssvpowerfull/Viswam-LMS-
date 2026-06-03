@@ -9,6 +9,7 @@ import {
   createStudent,
 } from './abacusService.js';
 import { normalizeAbacusEmail, validateCategoryLevel } from '../constants/abacusCatalog.js';
+import { emailToUsername } from './abacusUsername.js';
 
 const HEADER_ALIASES = {
   classname: 'class',
@@ -85,7 +86,7 @@ function parseCsvFile(fileBuffer, originalName) {
 
 export async function importAbacusTeachersCsv(schoolId, fileBuffer, originalName) {
   const { headers, rows } = parseCsvFile(fileBuffer, originalName);
-  const missing = ['name', 'email', 'password', 'category', 'level'].filter((h) => !headers.includes(h));
+  const missing = ['name', 'password', 'category', 'level'].filter((h) => !headers.includes(h));
   if (missing.length) {
     throw new Error(`Missing required headers: ${missing.join(', ')}`);
   }
@@ -98,7 +99,7 @@ export async function importAbacusTeachersCsv(schoolId, fileBuffer, originalName
     try {
       const teacher = await createTeacher(schoolId, {
         name: row.name,
-        email: normalizeAbacusEmail(row.email),
+        email: row.email ? normalizeAbacusEmail(row.email) : '',
         password: row.password,
         phone: row.phone || '',
         category: row.category,
@@ -115,7 +116,7 @@ export async function importAbacusTeachersCsv(schoolId, fileBuffer, originalName
 
 export async function importAbacusStudentsCsv(schoolId, fileBuffer, originalName) {
   const { headers, rows } = parseCsvFile(fileBuffer, originalName);
-  const missing = ['name', 'email', 'password', 'category', 'level'].filter((h) => !headers.includes(h));
+  const missing = ['name', 'password', 'category', 'level'].filter((h) => !headers.includes(h));
   if (missing.length) {
     throw new Error(`Missing required headers: ${missing.join(', ')}`);
   }
@@ -127,7 +128,7 @@ export async function importAbacusStudentsCsv(schoolId, fileBuffer, originalName
     try {
       const student = await createStudent(schoolId, {
         name: row.name,
-        email: normalizeAbacusEmail(row.email),
+        email: row.email ? normalizeAbacusEmail(row.email) : '',
         password: row.password,
         class: row.class || '',
         category: row.category,
@@ -143,10 +144,12 @@ export async function importAbacusStudentsCsv(schoolId, fileBuffer, originalName
 }
 
 /** Used by login — find abacus teacher/student by email */
-export async function findAbacusTeacherForLogin(email, password) {
+export async function findAbacusTeacherForLogin(loginId, password) {
+  const normalized = normalizeAbacusEmail(loginId);
+  const username = emailToUsername(normalized).toUpperCase();
   const teacher = await AbacusTeacher.findOne({
-    email: String(email).toLowerCase().trim(),
     isActive: { $ne: false },
+    $or: [{ email: normalized }, { username }],
   });
   if (!teacher) return null;
   const ok = await bcrypt.compare(password, teacher.password || '');
@@ -156,10 +159,12 @@ export async function findAbacusTeacherForLogin(email, password) {
   return teacher;
 }
 
-export async function findAbacusStudentForLogin(email, password) {
+export async function findAbacusStudentForLogin(loginId, password) {
+  const normalized = normalizeAbacusEmail(loginId);
+  const username = emailToUsername(normalized).toUpperCase();
   const student = await AbacusStudent.findOne({
-    email: String(email).toLowerCase().trim(),
     isActive: { $ne: false },
+    $or: [{ email: normalized }, { username }],
   });
   if (!student) return null;
   const ok = await bcrypt.compare(password, student.password || '');

@@ -12,12 +12,13 @@ function signToken(payload) {
 export async function loginHandler(req, res) {
   try {
     const { email, password } = req.body || {};
-    if (!email || !password) {
-      return res.status(400).json({ success: false, message: 'Email and password are required' });
+    const loginId = req.body?.username || email;
+    if (!loginId || !password) {
+      return res.status(400).json({ success: false, message: 'Username and password are required' });
     }
 
     const superCred = SUPER_ADMIN_CREDENTIALS_LIST.find(
-      (c) => c.email.toLowerCase() === email.toLowerCase() && c.password === password,
+      (c) => c.email.toLowerCase() === String(loginId).toLowerCase() && c.password === password,
     );
     if (superCred) {
       const token = signToken({
@@ -38,7 +39,7 @@ export async function loginHandler(req, res) {
       });
     }
 
-    const teacher = await findAbacusTeacherForLogin(email, password);
+    const teacher = await findAbacusTeacherForLogin(loginId, password);
     if (teacher) {
       const id = teacher._id.toString();
       const token = signToken({
@@ -64,7 +65,7 @@ export async function loginHandler(req, res) {
       });
     }
 
-    const student = await findAbacusStudentForLogin(email, password);
+    const student = await findAbacusStudentForLogin(loginId, password);
     if (student) {
       const id = student._id.toString();
       const token = signToken({

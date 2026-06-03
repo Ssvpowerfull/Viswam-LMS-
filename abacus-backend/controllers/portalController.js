@@ -11,8 +11,13 @@ import {
   catalogForUserRank,
 } from '../constants/abacusCatalog.js';
 
-function legacyUsername(email) {
-  return String(email || '').split('@')[0] || email;
+function legacyUsername(userOrEmail) {
+  if (userOrEmail && typeof userOrEmail === 'object' && userOrEmail.username) {
+    return userOrEmail.username;
+  }
+  const email =
+    typeof userOrEmail === 'string' ? userOrEmail : String(userOrEmail?.email || '');
+  return email.split('@')[0] || email;
 }
 
 async function findPortalUser(userId, role) {
@@ -29,7 +34,7 @@ function toLegacyStudent(user, role) {
   const rank = getGlobalRank(user.category, user.level);
   return {
     id: user._id.toString(),
-    username: legacyUsername(user.email),
+    username: legacyUsername(user),
     name: user.fullName,
     email: user.email,
     category: user.category,

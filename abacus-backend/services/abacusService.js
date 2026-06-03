@@ -9,6 +9,14 @@ import {
   normalizeAbacusEmail,
   validateCategoryLevel,
 } from '../constants/abacusCatalog.js';
+import {
+  allocateStudentUsername,
+  allocateTeacherUsername,
+  emailToUsername,
+  previewStudentUsername,
+  previewTeacherUsername,
+  usernameToEmail,
+} from './abacusUsername.js';
 
 const CATALOG_ID = 'default';
 
@@ -100,9 +108,11 @@ function formatSchool(row) {
 }
 
 function formatTeacher(row) {
+  const username = row.username || emailToUsername(row.email);
   return {
     id: row._id.toString(),
     fullName: row.fullName,
+    username,
     email: row.email,
     phone: row.phone || '',
     category: row.category,
@@ -116,9 +126,11 @@ function formatTeacher(row) {
 function formatStudent(row, teacherMap = {}) {
   const teacherId = row.teacherId?.toString?.() || (row.teacherId ? String(row.teacherId) : null);
   const teacher = teacherId ? teacherMap[teacherId] : null;
+  const username = row.username || emailToUsername(row.email);
   return {
     id: row._id.toString(),
     fullName: row.fullName,
+    username,
     email: row.email,
     className: row.className || '',
     category: row.category,
@@ -219,15 +231,33 @@ async function assertSchoolExists(schoolId) {
   return school;
 }
 
-async function validatePersonFields(body, categories, { requirePassword = true } = {}) {
+async function validatePersonFields(body, categories, { requirePassword = true, isUpdate = false } = {}) {
   const fullName = String(body.fullName || body.name || '').trim();
-  const email = normalizeAbacusEmail(body.email);
   const password = String(body.password || '').trim();
   const category = String(body.category || '').trim();
   const level = String(body.level || '').trim();
 
   if (!fullName) throw new Error('Name is required');
-  if (!isValidAbacusEmail(email)) throw new Error('Email must be a valid @abacus.com address');
+
+  let email = '';
+  if (isUpdate) {
+    const rawLogin = String(body.email || body.username || '').trim();
+    if (rawLogin) {
+      email = normalizeAbacusEmail(rawLogin);
+      if (!isValidAbacusEmail(email)) {
+        throw new Error('Invalid username format');
+      }
+    }
+  } else {
+    const rawEmail = String(body.email || '').trim();
+    if (rawEmail) {
+      email = normalizeAbacusEmail(rawEmail);
+      if (!isValidAbacusEmail(email)) {
+        throw new Error('Invalid email format');
+      }
+    }
+  }
+
   if (requirePassword) {
     if (!password || password.length < 6) throw new Error('Password is required (min 6 characters)');
   } else if (password && password.length < 6) {
@@ -248,6 +278,13 @@ async function validatePersonFields(body, categories, { requirePassword = true }
   };
 }
 
+export async function suggestNextUsername(schoolId, role) {
+  const school = await assertSchoolExists(schoolId);
+  if (role === 'teacher') return previewTeacherUsername(school);
+  if (role === 'student') return previewStudentUsername(school);
+  throw new Error('role must be student or teacher');
+}
+
 export async function listTeachers(schoolId) {
   await assertSchoolExists(schoolId);
   const rows = await AbacusTeacher.find({ schoolId, isActive: { $ne: false } })
@@ -257,20 +294,27 @@ export async function listTeachers(schoolId) {
 }
 
 export async function createTeacher(schoolId, body) {
-  await assertSchoolExists(schoolId);
+  const school = await assertSchoolExists(schoolId);
   const categories = await getCatalogCategories();
   const fields = await validatePersonFields(body, categories);
 
-  const existing = await AbacusTeacher.findOne({ email: fields.email });
-  if (existing) throw new Error('Teacher with this email already exists');
+  const username = await allocateTeacherUsername(school);
+  const email = fields.email || usernameToEmail(username);
 
-  const dupUser = await AbacusStudent.findOne({ email: fields.email });
-  if (dupUser) throw new Error('This email is already used by a student');
+  const existing = await AbacusTeacher.findOne({
+    $or: [{ email }, { username }],
+    isActive: { $ne: false },
+  });
+  if (existing) throw new Error('Teacher with this username already exists');
+
+  const dupUser = await AbacusStudent.findOne({ $or: [{ email }, { username }], isActive: { $ne: false } });
+  if (dupUser) throw new Error('This username is already used by a student');
 
   const hash = await bcrypt.hash(fields.password, 12);
   const teacher = await AbacusTeacher.create({
     fullName: fields.fullName,
-    email: fields.email,
+    username,
+    email,
     password: hash,
     phone: fields.phone,
     category: fields.category,
@@ -286,17 +330,18 @@ export async function updateTeacher(id, body) {
   if (!teacher || teacher.isActive === false) throw new Error('Teacher not found');
 
   const categories = await getCatalogCategories();
-  const fields = await validatePersonFields(body, categories, { requirePassword: false });
+  const fields = await validatePersonFields(body, categories, { requirePassword: false, isUpdate: true });
 
-  if (fields.email !== teacher.email) {
+  if (fields.email && fields.email !== teacher.email) {
     const existing = await AbacusTeacher.findOne({ email: fields.email, _id: { $ne: id } });
-    if (existing) throw new Error('Teacher with this email already exists');
+    if (existing) throw new Error('Teacher with this username already exists');
     const dupUser = await AbacusStudent.findOne({ email: fields.email });
-    if (dupUser) throw new Error('This email is already used by a student');
+    if (dupUser) throw new Error('This username is already used by a student');
+    teacher.email = fields.email;
+    teacher.username = emailToUsername(fields.email).toUpperCase();
   }
 
   teacher.fullName = fields.fullName;
-  teacher.email = fields.email;
   teacher.phone = fields.phone;
   teacher.category = fields.category;
   teacher.level = fields.level;
@@ -329,20 +374,27 @@ export async function listStudents(schoolId) {
 }
 
 export async function createStudent(schoolId, body) {
-  await assertSchoolExists(schoolId);
+  const school = await assertSchoolExists(schoolId);
   const categories = await getCatalogCategories();
   const fields = await validatePersonFields(body, categories);
 
-  const existing = await AbacusStudent.findOne({ email: fields.email });
-  if (existing) throw new Error('Student with this email already exists');
+  const username = await allocateStudentUsername(school);
+  const email = fields.email || usernameToEmail(username);
 
-  const dupTeacher = await AbacusTeacher.findOne({ email: fields.email });
-  if (dupTeacher) throw new Error('This email is already used by a teacher');
+  const existing = await AbacusStudent.findOne({
+    $or: [{ email }, { username }],
+    isActive: { $ne: false },
+  });
+  if (existing) throw new Error('Student with this username already exists');
+
+  const dupTeacher = await AbacusTeacher.findOne({ $or: [{ email }, { username }], isActive: { $ne: false } });
+  if (dupTeacher) throw new Error('This username is already used by a teacher');
 
   const hash = await bcrypt.hash(fields.password, 12);
   const student = await AbacusStudent.create({
     fullName: fields.fullName,
-    email: fields.email,
+    username,
+    email,
     password: hash,
     className: fields.className,
     category: fields.category,
@@ -358,20 +410,21 @@ export async function updateStudent(id, body) {
   if (!student || student.isActive === false) throw new Error('Student not found');
 
   const categories = await getCatalogCategories();
-  const fields = await validatePersonFields(body, categories, { requirePassword: false });
+  const fields = await validatePersonFields(body, categories, { requirePassword: false, isUpdate: true });
 
-  if (fields.email !== student.email) {
+  if (fields.email && fields.email !== student.email) {
     const existing = await AbacusStudent.findOne({ email: fields.email, _id: { $ne: id } });
-    if (existing) throw new Error('Student with this email already exists');
+    if (existing) throw new Error('Student with this username already exists');
     const dupTeacher = await AbacusTeacher.findOne({ email: fields.email });
-    if (dupTeacher) throw new Error('This email is already used by a teacher');
+    if (dupTeacher) throw new Error('This username is already used by a teacher');
+    student.email = fields.email;
+    student.username = emailToUsername(fields.email).toUpperCase();
   }
 
   const categoryOrLevelChanged =
     fields.category !== student.category || fields.level !== student.level;
 
   student.fullName = fields.fullName;
-  student.email = fields.email;
   student.className = fields.className;
   student.category = fields.category;
   student.level = fields.level;

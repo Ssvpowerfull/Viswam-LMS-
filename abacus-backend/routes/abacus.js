@@ -11,6 +11,7 @@ import {
   updateSchoolHandler,
   deleteSchoolHandler,
   listTeachersHandler,
+  suggestUsernameHandler,
   createTeacherHandler,
   updateTeacherHandler,
   deleteTeacherHandler,
@@ -43,6 +44,7 @@ router.put('/schools/:id', updateSchoolHandler);
 router.delete('/schools/:id', deleteSchoolHandler);
 
 router.get('/schools/:schoolId/teachers', listTeachersHandler);
+router.get('/schools/:schoolId/next-username', suggestUsernameHandler);
 router.post('/schools/:schoolId/teachers', createTeacherHandler);
 router.post('/schools/:schoolId/teachers/csv', upload.single('file'), importTeachersCsvHandler);
 router.put('/teachers/:id', updateTeacherHandler);
@@ -55,5 +57,9 @@ router.post('/schools/:schoolId/students', createStudentHandler);
 router.post('/schools/:schoolId/students/csv', upload.single('file'), importStudentsCsvHandler);
 router.put('/students/:id', updateStudentHandler);
 router.delete('/students/:id', deleteStudentHandler);
+
+router.use((_req, res) => {
+  res.status(404).json({ success: false, message: 'Abacus admin route not found' });
+});
 
 export default router;

@@ -20,6 +20,7 @@ export type AbacusSchool = {
 export type AbacusTeacher = {
   id: string;
   fullName: string;
+  username?: string;
   email: string;
   phone: string;
   category: string;
@@ -30,6 +31,7 @@ export type AbacusTeacher = {
 export type AbacusStudent = {
   id: string;
   fullName: string;
+  username?: string;
   email: string;
   className: string;
   category: string;
@@ -42,6 +44,7 @@ export type AbacusStudent = {
 export type AbacusTeacherStudentCandidate = {
   id: string;
   fullName: string;
+  username?: string;
   email: string;
   className: string;
   category: string;

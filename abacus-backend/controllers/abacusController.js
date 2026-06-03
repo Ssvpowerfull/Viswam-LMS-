@@ -17,6 +17,7 @@ import {
   deleteStudent,
   assignStudentsToTeacher,
   listStudentsForTeacher,
+  suggestNextUsername,
 } from '../services/abacusService.js';
 import {
   importAbacusTeachersCsv,
@@ -101,6 +102,16 @@ export async function listTeachersHandler(req, res) {
   try {
     const teachers = await listTeachers(req.params.schoolId);
     res.json({ success: true, data: teachers });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+}
+
+export async function suggestUsernameHandler(req, res) {
+  try {
+    const role = String(req.query.role || '').trim().toLowerCase();
+    const username = await suggestNextUsername(req.params.schoolId, role);
+    res.json({ success: true, data: { username, role } });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }

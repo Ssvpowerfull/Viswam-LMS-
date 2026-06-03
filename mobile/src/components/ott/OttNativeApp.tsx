@@ -12,9 +12,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Video, ResizeMode } from 'expo-av';
 import { Ionicons } from '@expo/vector-icons';
+import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
 import { LoadingView } from '@/src/components/LoadingView';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import {
@@ -32,6 +31,7 @@ import {
   formatBytes,
   getOfflineFile,
   listOfflineFiles,
+  toPlaybackUri,
   type OfflineOttFile,
 } from '@/src/lib/ott-offline';
 import { Colors } from '@/constants/Colors';
@@ -57,17 +57,41 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const [searchFocused, setSearchFocused] = useState(false);
 
   const load = useCallback(async () => {
-    const [items, q, local] = await Promise.all([
-      fetchOttCatalogMobile(audience),
-      fetchOttQuota(audience),
-      listOfflineFiles(offlineScope),
-    ]);
-    setCatalog(items);
-    setQuota(q);
+    const local = await listOfflineFiles(offlineScope);
     setOffline(local);
     setLoading(false);
+
+    try {
+      const [items, q] = await Promise.all([
+        fetchOttCatalogMobile(audience),
+        fetchOttQuota(audience),
+      ]);
+      setCatalog(items);
+      setQuota(q);
+    } catch {
+      // Offline — keep catalog empty; downloads tab still works
+    }
     setRefreshing(false);
   }, [audience, offlineScope]);
+
+  const playOffline = useCallback(
+    async (item: OfflineOttFile) => {
+      const verified = await getOfflineFile(item.contentId, offlineScope);
+      if (!verified) {
+        Alert.alert(
+          'File not found',
+          'This download is missing on the device. Download again when you are online.',
+        );
+        void load();
+        return;
+      }
+      setPlaying({
+        ...verified,
+        localUri: toPlaybackUri(verified.localUri),
+      });
+    },
+    [offlineScope, load],
+  );
 
   useEffect(() => {
     void load();
@@ -89,7 +113,9 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     const id = String(item._id);
     if (offlineIds.has(id)) {
       const local = await getOfflineFile(id, offlineScope);
-      if (local) setPlaying(local);
+      if (local) {
+        await playOffline(local);
+      }
       return;
     }
 
@@ -103,7 +129,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
       try {
         const local = await downloadOttToDevice(id, url, item.title || 'Video', offlineScope);
         await load();
-        setPlaying(local);
+        await playOffline(local);
       } catch (e: unknown) {
         Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
       } finally {
@@ -151,33 +177,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   if (loading) return <LoadingView label="Loading Viswam OTT…" />;
 
   if (playing) {
-    return (
-      <SafeAreaView style={styles.playerRoot} edges={['top', 'bottom']}>
-        <View style={styles.playerHeader}>
-          <Pressable onPress={() => setPlaying(null)} hitSlop={8} style={styles.playerBackBtn}>
-            <Ionicons name="chevron-back" size={22} color={Colors.primaryForeground} />
-          </Pressable>
-          <Text style={styles.playerHeaderTitle} numberOfLines={1}>
-            Now playing
-          </Text>
-        </View>
-        <Video
-          source={{ uri: playing.localUri }}
-          style={styles.player}
-          useNativeControls
-          resizeMode={ResizeMode.CONTAIN}
-        />
-        <View style={styles.playerMeta}>
-          <Text style={styles.playerTitle}>{playing.title}</Text>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>OFFLINE</Text>
-          </View>
-          <Text style={Typography.meta}>
-            Offline only · screenshots & screen recording blocked on this screen
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
+    return <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />;
   }
 
   const listData = tab === 'browse' ? filteredCatalog : offline;
@@ -273,7 +273,10 @@ export function OttNativeApp({ audience = 'student' }: Props) {
                     {off.title}
                   </Text>
                   <Text style={Typography.meta}>{formatBytes(off.bytes)}</Text>
-                  <Pressable style={Styles.btnPrimary} onPress={() => setPlaying(off)}>
+                  <Pressable
+                    style={Styles.btnPrimary}
+                    onPress={() => void playOffline(off)}
+                  >
                     <Text style={Styles.btnPrimaryText}>Play offline</Text>
                   </Pressable>
                 </View>
@@ -407,35 +410,4 @@ const styles = StyleSheet.create({
   },
   policyText: { flex: 1, fontSize: 12, lineHeight: 18, color: Colors.textSecondary },
   empty: { textAlign: 'center', color: Colors.muted, marginTop: 32, fontSize: 14 },
-  playerRoot: { flex: 1, backgroundColor: Colors.background },
-  playerHeader: {
-    backgroundColor: Colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  playerBackBtn: { padding: 4 },
-  playerHeaderTitle: {
-    flex: 1,
-    color: Colors.primaryForeground,
-    fontWeight: '600',
-    fontSize: 17,
-  },
-  player: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    backgroundColor: '#000',
-  },
-  playerMeta: {
-    padding: Layout.screenPadding,
-    gap: 8,
-  },
-  playerTitle: {
-    ...Typography.screenTitle,
-    fontSize: 20,
-  },
-  badge: Styles.badge,
-  badgeText: Styles.badgeText,
 });

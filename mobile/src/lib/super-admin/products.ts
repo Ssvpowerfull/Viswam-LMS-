@@ -1,41 +1,136 @@
 import { saFetch } from './fetch';
 
+export type ProductStructureType = 'class_based' | 'level_based';
+export type SubjectsByClass = Record<string, string[]>;
+
 export type Product = {
   _id?: string;
   code: string;
   name: string;
   description?: string;
-  structureType?: 'class_based' | 'level_based';
+  isPremium?: boolean;
+  structureType?: ProductStructureType;
   catalogClassNumbers?: string[];
-  catalogSubjects?: string[];
-  subjectsByClass?: Record<string, string[]>;
-  catalogCategories?: string[];
   sameSubjectsForAllClasses?: boolean;
+  catalogSubjects?: string[];
+  subjectsByClass?: SubjectsByClass;
+  catalogCategories?: string[];
 };
 
+export type ProductCatalogEdit = {
+  structureType: ProductStructureType;
+  catalogClassNumbers: string[];
+  sameSubjectsForAllClasses: boolean;
+  catalogSubjects: string[];
+  subjectsByClass: SubjectsByClass;
+  catalogCategories: string[];
+};
+
+export function normalizeClassNumber(value: string): string {
+  return String(value).replace(/\D/g, '') || String(value).trim();
+}
+
+function sortNumericStrings(nums: string[]): string[] {
+  return [...new Set(nums)].sort((a, b) => Number(a) - Number(b));
+}
+
+export function isLevelBasedProduct(product?: Product | null): boolean {
+  return product?.structureType === 'level_based';
+}
+
+export function getProductLevelNumbers(product?: Product | null): string[] {
+  if (!product || !isLevelBasedProduct(product)) return [];
+  const nums = (product.catalogClassNumbers || []).map(normalizeClassNumber).filter(Boolean);
+  return sortNumericStrings(nums);
+}
+
+/** Class or level slot numbers from catalog (parity with web). */
 export function getProductClassNumbers(product?: Product | null): string[] {
   if (!product) return [];
-  const nums = (product.catalogClassNumbers || [])
-    .map((n) => String(n).replace(/\D/g, '') || String(n).trim())
-    .filter(Boolean);
-  if (nums.length) return [...new Set(nums)].sort((a, b) => Number(a) - Number(b));
-  if (product.structureType === 'level_based') {
-    const n = Math.max(1, (product.catalogCategories || []).length);
-    return Array.from({ length: Math.min(n, 12) }, (_, i) => String(i + 1));
+  if (isLevelBasedProduct(product)) return getProductLevelNumbers(product);
+  const nums = (product.catalogClassNumbers || []).map(normalizeClassNumber).filter(Boolean);
+  if (nums.length) return sortNumericStrings(nums);
+  if (product.sameSubjectsForAllClasses === false && product.subjectsByClass) {
+    return sortNumericStrings(
+      Object.keys(product.subjectsByClass).map(normalizeClassNumber).filter(Boolean),
+    );
   }
-  const hay = `${product.code} ${product.name}`;
+  const hay = `${product.code || ''} ${product.name || ''}`;
   if (/ABACUS/i.test(hay)) return ['1', '2', '3'];
   return [];
 }
 
 export function getSubjectsForClass(product: Product | null, classNumber: string): string[] {
   if (!product) return [];
-  if (product.structureType === 'level_based') return product.catalogCategories || [];
-  const cn = String(classNumber).replace(/\D/g, '') || classNumber;
+  if (isLevelBasedProduct(product)) return product.catalogCategories || [];
+  const cn = normalizeClassNumber(classNumber);
   if (product.sameSubjectsForAllClasses === false && product.subjectsByClass?.[cn]?.length) {
     return product.subjectsByClass[cn];
   }
   return product.catalogSubjects || [];
+}
+
+export function getProductCatalogTags(product?: Product | null): string[] {
+  if (isLevelBasedProduct(product)) return product?.catalogCategories || [];
+  if (product?.sameSubjectsForAllClasses === false && product.subjectsByClass) {
+    const union = new Set<string>();
+    Object.values(product.subjectsByClass).forEach((list) =>
+      list.forEach((s) => union.add(s)),
+    );
+    if (union.size) return [...union];
+  }
+  return product?.catalogSubjects || [];
+}
+
+export function productToEdit(p: Product): ProductCatalogEdit {
+  const slotNumbers = isLevelBasedProduct(p)
+    ? getProductLevelNumbers(p)
+    : getProductClassNumbers(p);
+  return {
+    structureType: p.structureType || 'class_based',
+    catalogClassNumbers: slotNumbers,
+    sameSubjectsForAllClasses: p.sameSubjectsForAllClasses !== false,
+    catalogSubjects: [...(p.catalogSubjects || [])],
+    subjectsByClass: { ...(p.subjectsByClass || {}) },
+    catalogCategories: [...(p.catalogCategories || [])],
+  };
+}
+
+export function emptyProductCatalogEdit(): ProductCatalogEdit {
+  return {
+    structureType: 'class_based',
+    catalogClassNumbers: [],
+    sameSubjectsForAllClasses: true,
+    catalogSubjects: [],
+    subjectsByClass: {},
+    catalogCategories: [],
+  };
+}
+
+export function validateProductCatalog(edit: ProductCatalogEdit): string | null {
+  if (!edit.catalogClassNumbers.length) {
+    return edit.structureType === 'level_based'
+      ? 'Add at least one level for this product.'
+      : 'Add at least one class for this product.';
+  }
+  return null;
+}
+
+export function buildProductSavePayload(edit: ProductCatalogEdit): Record<string, unknown> {
+  if (edit.structureType === 'level_based') {
+    return {
+      structureType: edit.structureType,
+      catalogClassNumbers: edit.catalogClassNumbers,
+      catalogCategories: edit.catalogCategories,
+    };
+  }
+  return {
+    structureType: edit.structureType,
+    catalogClassNumbers: edit.catalogClassNumbers,
+    sameSubjectsForAllClasses: edit.sameSubjectsForAllClasses,
+    catalogSubjects: edit.sameSubjectsForAllClasses ? edit.catalogSubjects : [],
+    subjectsByClass: edit.sameSubjectsForAllClasses ? {} : edit.subjectsByClass,
+  };
 }
 
 export function productLabel(code: string, products: Product[]): string {
@@ -47,17 +142,13 @@ export async function fetchProducts(): Promise<Product[]> {
   return res.ok && Array.isArray(res.data) ? res.data : [];
 }
 
-export async function createProduct(payload: {
-  code: string;
-  name: string;
-  description?: string;
-  structureType?: string;
-  catalogClassNumbers?: string[];
-  catalogSubjects?: string[];
-}): Promise<{ ok: boolean; message?: string }> {
+export async function createProduct(payload: Record<string, unknown>): Promise<{
+  ok: boolean;
+  message?: string;
+}> {
   const res = await saFetch('/api/super-admin/products', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ isPremium: true, ...payload }),
   });
   return { ok: res.ok, message: res.message };
 }
@@ -112,9 +203,12 @@ export async function provisionProductCurriculum(
   code: string,
   opts?: { classNumbers?: string[] },
 ): Promise<boolean> {
-  const res = await saFetch(`/api/super-admin/products/${encodeURIComponent(code)}/provision-curriculum`, {
-    method: 'POST',
-    body: JSON.stringify(opts || {}),
-  });
+  const res = await saFetch(
+    `/api/super-admin/products/${encodeURIComponent(code)}/provision-curriculum`,
+    {
+      method: 'POST',
+      body: JSON.stringify(opts || {}),
+    },
+  );
   return res.ok;
 }

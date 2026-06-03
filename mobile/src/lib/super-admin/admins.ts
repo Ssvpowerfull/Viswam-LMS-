@@ -7,6 +7,9 @@ export type SchoolAdmin = {
   schoolName?: string;
   schoolCode?: string;
   state?: string;
+  city?: string;
+  district?: string;
+  schoolDetails?: { city?: string; district?: string; state?: string };
   status?: string;
   productCodes?: string[];
   primaryProductCode?: string;

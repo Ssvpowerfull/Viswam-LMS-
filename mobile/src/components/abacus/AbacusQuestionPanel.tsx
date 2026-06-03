@@ -85,7 +85,7 @@ export function AbacusQuestionPanel({
         onPress={onNext}
         disabled={busy}
       >
-        <Text style={styles.nextBtnText}>{isLast ? 'Finish' : 'Next'}</Text>
+        <Text style={styles.nextBtnText}>{isLast ? 'Submit' : 'Next'}</Text>
       </Pressable>
     </View>
   );

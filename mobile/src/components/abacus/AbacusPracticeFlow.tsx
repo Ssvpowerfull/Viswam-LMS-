@@ -443,10 +443,10 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
           placeholderTextColor={colors.textMuted}
         />
         <SaButton
-          label={index + 1 >= total ? 'Finish' : 'Next question'}
+          label={index + 1 >= total ? 'Submit' : 'Next'}
           onPress={submitAnswer}
           disabled={!canSubmit || busy}
-          loading={busy}
+          loading={busy && index + 1 >= total}
         />
         <Text style={styles.progress}>Score so far: {score}/{index}</Text>
         <Pressable onPress={() => void finishSession(questionSet, score, startedAt, userAnswers)}>

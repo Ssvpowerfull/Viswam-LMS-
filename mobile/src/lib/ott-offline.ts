@@ -117,6 +117,15 @@ export async function downloadOttToDevice(
   return row;
 }
 
+/** Normalize local path for expo-av on Android (file:// prefix). */
+export function toPlaybackUri(localUri: string): string {
+  const trimmed = localUri.trim();
+  if (!trimmed) return trimmed;
+  if (trimmed.startsWith('file://')) return trimmed;
+  if (trimmed.startsWith('/')) return `file://${trimmed}`;
+  return trimmed;
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;

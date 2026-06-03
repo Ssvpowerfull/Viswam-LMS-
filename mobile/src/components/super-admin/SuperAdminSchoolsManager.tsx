@@ -36,6 +36,8 @@ export function SuperAdminSchoolsManager() {
   const [password, setPassword] = useState('');
   const [schoolName, setSchoolName] = useState('');
   const [schoolCode, setSchoolCode] = useState('');
+  const [city, setCity] = useState('');
+  const [district, setDistrict] = useState('');
   const [state, setState] = useState('');
   const [primaryProduct, setPrimaryProduct] = useState('');
 
@@ -58,6 +60,8 @@ export function SuperAdminSchoolsManager() {
     setPassword('');
     setSchoolName('');
     setSchoolCode('');
+    setCity('');
+    setDistrict('');
     setState('');
     setEditId(null);
     setShowForm(false);
@@ -71,7 +75,9 @@ export function SuperAdminSchoolsManager() {
     setPassword('');
     setSchoolName(s.schoolName || '');
     setSchoolCode(s.schoolCode || '');
-    setState(s.state || '');
+    setCity(s.city || s.schoolDetails?.city || '');
+    setDistrict(s.district || s.schoolDetails?.district || '');
+    setState(s.state || s.schoolDetails?.state || '');
     setPrimaryProduct(s.primaryProductCode || products[0]?.code || '');
   };
 
@@ -83,9 +89,15 @@ export function SuperAdminSchoolsManager() {
       schoolName: schoolName.trim(),
       schoolCode: schoolCode.trim().toUpperCase(),
       state: state.trim(),
+      city: city.trim(),
+      district: district.trim(),
       primaryProductCode: primaryProduct,
       productCodes,
-      schoolDetails: { state: state.trim() },
+      schoolDetails: {
+        city: city.trim(),
+        district: district.trim(),
+        state: state.trim(),
+      },
     };
     if (password.trim()) base.password = password.trim();
     return base;
@@ -94,6 +106,10 @@ export function SuperAdminSchoolsManager() {
   const handleSave = async () => {
     if (!name.trim() || !email.trim() || !schoolName.trim()) {
       setMsg('Name, email, and school name are required');
+      return;
+    }
+    if (!city.trim() || !district.trim() || !state.trim()) {
+      setMsg('City, district, and state are required');
       return;
     }
     if (!editId && !password.trim()) {
@@ -158,7 +174,9 @@ export function SuperAdminSchoolsManager() {
           />
           <SaField label="School name" value={schoolName} onChangeText={setSchoolName} />
           <SaField label="School code" value={schoolCode} onChangeText={setSchoolCode} />
-          <SaField label="State" value={state} onChangeText={setState} />
+          <SaField label="City *" value={city} onChangeText={setCity} />
+          <SaField label="District *" value={district} onChangeText={setDistrict} />
+          <SaField label="State *" value={state} onChangeText={setState} />
           {productChips.length ? (
             <>
               <Text style={styles.miniLabel}>Primary product</Text>

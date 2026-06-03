@@ -237,16 +237,41 @@ async function abacusFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return json as T;
 }
 
-/** Login via standalone Abacus backend (@abacus.com teachers/students). */
-export async function abacusLogin(email: string, password: string) {
+const ABACUS_STUDENT_LOGIN = /abs\d{5}$/i;
+const ABACUS_TEACHER_LOGIN = /abstech\d{3}$/i;
+
+/** Bare Abacus username (strips legacy @abacus.com). */
+export function normalizeAbacusLoginId(login: string): string {
+  const t = String(login || '').trim().toLowerCase();
+  if (!t) return '';
+  const at = t.indexOf('@');
+  if (at < 0) return t;
+  const local = t.slice(0, at);
+  const domain = t.slice(at + 1);
+  if (domain === 'abacus.com') return local;
+  return t;
+}
+
+/** True for generated Abacus usernames (no school email addresses). */
+export function isAbacusLogin(login: string): boolean {
+  const raw = String(login || '').trim();
+  if (!raw) return false;
+  if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
+  const bare = normalizeAbacusLoginId(raw).replace(/[^a-z0-9]/gi, '');
+  return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
+}
+
+/** Login via standalone Abacus backend. */
+export async function abacusLogin(loginId: string, password: string) {
   if (!ABACUS_API_BASE_URL) {
     throw new Error('Abacus API URL is not configured');
   }
+  const id = normalizeAbacusLoginId(loginId);
   const res = await fetch(`${ABACUS_API_BASE_URL}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ username: id, email: id, password }),
   });
   const data = await res.json();
   if (!res.ok) {
@@ -256,7 +281,7 @@ export async function abacusLogin(email: string, password: string) {
 }
 
 export function isAbacusEmail(email: string): boolean {
-  return /@abacus\.com$/i.test(String(email || '').trim());
+  return isAbacusLogin(email);
 }
 
 export async function fetchAbacusCatalog(): Promise<AbacusCategory[]> {
@@ -403,8 +428,7 @@ export async function deleteAbacusStudent(id: string): Promise<void> {
 
 export function abacusDisplayUsername(person: { username?: string; email?: string }): string {
   if (person.username) return person.username;
-  const email = String(person.email || '').trim();
-  return email.split('@')[0] || email;
+  return normalizeAbacusLoginId(String(person.email || '')) || String(person.email || '').trim();
 }
 
 /** First 4 letters of school name (uppercase). */

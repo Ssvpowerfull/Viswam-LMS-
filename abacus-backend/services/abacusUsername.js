@@ -1,6 +1,6 @@
 import AbacusStudent from '../models/AbacusStudent.js';
 import AbacusTeacher from '../models/AbacusTeacher.js';
-import { ABACUS_EMAIL_DOMAIN } from '../constants/abacusCatalog.js';
+import { legacyAbacusEmail, normalizeAbacusLogin } from '../constants/abacusCatalog.js';
 
 /** First 4 letters of school name (uppercase, letters only). */
 export function getSchoolLetterPrefix(school) {
@@ -23,17 +23,28 @@ export function getTeacherUsernameBase(school) {
   return `${getSchoolLetterPrefix(school)}ABStech`;
 }
 
+/** Stored login id for the email field (bare username, lowercase). */
 export function usernameToEmail(username) {
-  const u = String(username || '').trim().toLowerCase();
-  if (!u) return '';
-  if (u.includes('@')) return u;
-  return `${u}@${ABACUS_EMAIL_DOMAIN}`;
+  return normalizeAbacusLogin(username);
 }
 
 export function emailToUsername(email) {
-  const e = String(email || '').trim().toLowerCase();
-  if (!e) return '';
-  return e.split('@')[0] || e;
+  const login = normalizeAbacusLogin(email);
+  return login ? login.toUpperCase() : '';
+}
+
+export function abacusLoginLookupFilter(loginId) {
+  const login = normalizeAbacusLogin(loginId);
+  if (!login) return null;
+  const legacy = legacyAbacusEmail(login);
+  const escaped = login.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return {
+    $or: [
+      { email: login },
+      { email: legacy },
+      { username: { $regex: new RegExp(`^${escaped}$`, 'i') } },
+    ],
+  };
 }
 
 function parseStudentSuffix(base, value) {
@@ -50,7 +61,7 @@ function parseTeacherSuffix(base, value) {
 
 export async function previewStudentUsername(school) {
   const base = getStudentUsernameBase(school);
-  const rows = await AbacusStudent.find({ isActive: { $ne: false } })
+  const rows = await AbacusStudent.find()
     .select('username email schoolId')
     .lean();
   let max = 0;
@@ -65,7 +76,7 @@ export async function previewStudentUsername(school) {
 
 export async function previewTeacherUsername(school) {
   const base = getTeacherUsernameBase(school);
-  const rows = await AbacusTeacher.find({ isActive: { $ne: false } })
+  const rows = await AbacusTeacher.find()
     .select('username email schoolId')
     .lean();
   let max = 0;
@@ -81,10 +92,7 @@ export async function previewTeacherUsername(school) {
 export async function allocateStudentUsername(school) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const username = await previewStudentUsername(school);
-    const taken = await AbacusStudent.findOne({
-      $or: [{ username }, { email: usernameToEmail(username) }],
-      isActive: { $ne: false },
-    }).lean();
+    const taken = await AbacusStudent.findOne(abacusLoginLookupFilter(username)).lean();
     if (!taken) return username;
   }
   throw new Error('Could not allocate student username');
@@ -93,10 +101,7 @@ export async function allocateStudentUsername(school) {
 export async function allocateTeacherUsername(school) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const username = await previewTeacherUsername(school);
-    const taken = await AbacusTeacher.findOne({
-      $or: [{ username }, { email: usernameToEmail(username) }],
-      isActive: { $ne: false },
-    }).lean();
+    const taken = await AbacusTeacher.findOne(abacusLoginLookupFilter(username)).lean();
     if (!taken) return username;
   }
   throw new Error('Could not allocate teacher username');

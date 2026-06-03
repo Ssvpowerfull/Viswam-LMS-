@@ -376,7 +376,14 @@ export default function AbacusManagement() {
     setSaving(true);
     try {
       if (editingTeacherId) {
-        const updated = await updateAbacusTeacher(editingTeacherId, teacherForm);
+        const payload: Record<string, string> = {
+          fullName: teacherForm.fullName,
+          phone: teacherForm.phone,
+          category: teacherForm.category,
+          level: teacherForm.level,
+        };
+        if (teacherForm.password.trim()) payload.password = teacherForm.password.trim();
+        const updated = await updateAbacusTeacher(editingTeacherId, payload);
         setTeachers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
         toast({ title: 'Teacher updated', description: abacusDisplayUsername(updated) });
       } else {
@@ -408,8 +415,14 @@ export default function AbacusManagement() {
     if (!selectedSchool) return;
     setSaving(true);
     try {
-      const payload = { ...studentForm, class: studentForm.className };
       if (editingStudentId) {
+        const payload: Record<string, string> = {
+          fullName: studentForm.fullName,
+          class: studentForm.className,
+          category: studentForm.category,
+          level: studentForm.level,
+        };
+        if (studentForm.password.trim()) payload.password = studentForm.password.trim();
         const updated = await updateAbacusStudent(editingStudentId, payload);
         setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         toast({ title: 'Student updated', description: abacusDisplayUsername(updated) });

@@ -26,6 +26,14 @@ import {
 import AbacusTeacher from '../models/AbacusTeacher.js';
 import AbacusStudent from '../models/AbacusStudent.js';
 
+function abacusErrorMessage(err) {
+  if (err?.code === 11000) {
+    const m = String(err.message).match(/email: "([^"]+)"/);
+    return m ? `Login ${m[1]} is already in use` : 'This login is already in use';
+  }
+  return err.message;
+}
+
 export async function getCatalogHandler(_req, res) {
   try {
     const categories = await getCatalogCategories();
@@ -122,7 +130,7 @@ export async function createTeacherHandler(req, res) {
     const teacher = await createTeacher(req.params.schoolId, req.body);
     res.status(201).json({ success: true, data: teacher });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(400).json({ success: false, message: abacusErrorMessage(err) });
   }
 }
 
@@ -174,7 +182,7 @@ export async function createStudentHandler(req, res) {
     const student = await createStudent(req.params.schoolId, req.body);
     res.status(201).json({ success: true, data: student });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(400).json({ success: false, message: abacusErrorMessage(err) });
   }
 }
 

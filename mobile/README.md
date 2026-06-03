@@ -87,8 +87,8 @@ Copy from [`.env.example`](./.env.example). Use your PC LAN IP only for **local*
 | **School admin** | Web: full `/admin/dashboard`, OTT, profile |
 | **Teacher** | Web: full `/teacher/dashboard` |
 | **Super admin** | Web: command center + every module (content studio, schools, products, analytics, …) |
-| **Abacus teacher** (`@abacus.com`) | Overview, Students, Teacher Tool, Digital, Physical |
-| **Abacus student** (`@abacus.com`) | Overview, Digital, Physical, Assessment, Results |
+| **Abacus teacher** (school username) | Overview, Students, Teacher Tool, Digital, Physical |
+| **Abacus student** (school username) | Overview, Digital, Physical, Assessment, Results |
 | **Super admin → Abacus** | Full web Abacus management (schools, teachers, students, catalog) |
 
 Auth: `POST /api/auth/login` → token in **expo-secure-store**. Abacus portal users log in via the Abacus API (`EXPO_PUBLIC_ABACUS_API_URL`).

@@ -1,3 +1,4 @@
+import { normalizeAbacusLoginId } from '../abacus-api';
 import { abacusFetch, abacusFetchData } from './fetch';
 import type {
   AbacusCategory,
@@ -12,8 +13,7 @@ export const ABACUS_CSV_STUDENT_HEADERS = 'name,password,class,category,level';
 
 export function abacusDisplayUsername(person: { username?: string; email?: string }): string {
   if (person.username) return person.username;
-  const email = String(person.email || '').trim();
-  return email.split('@')[0] || email;
+  return normalizeAbacusLoginId(String(person.email || '')) || String(person.email || '').trim();
 }
 
 export function getSchoolLetterPrefix(school?: {

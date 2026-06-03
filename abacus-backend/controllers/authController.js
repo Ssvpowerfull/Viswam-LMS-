@@ -1,9 +1,27 @@
 import jwt from 'jsonwebtoken';
+import { normalizeAbacusLogin } from '../constants/abacusCatalog.js';
 import { SUPER_ADMIN_CREDENTIALS_LIST } from '../constants/superAdminConstants.js';
 import {
   findAbacusTeacherForLogin,
   findAbacusStudentForLogin,
 } from '../services/abacusCsvImport.js';
+import { emailToUsername } from '../services/abacusUsername.js';
+
+function publicAbacusUser(doc, role, extra = {}) {
+  const id = doc._id.toString();
+  const login = normalizeAbacusLogin(doc.email);
+  return {
+    id,
+    username: doc.username || emailToUsername(doc.email),
+    email: login,
+    fullName: doc.fullName,
+    role,
+    productLine: 'ABACUS',
+    category: doc.category,
+    level: doc.level,
+    ...extra,
+  };
+}
 
 function signToken(payload) {
   return jwt.sign(payload, process.env.JWT_SECRET || 'your-secret-key', { expiresIn: '24h' });
@@ -42,10 +60,11 @@ export async function loginHandler(req, res) {
     const teacher = await findAbacusTeacherForLogin(loginId, password);
     if (teacher) {
       const id = teacher._id.toString();
+      const login = normalizeAbacusLogin(teacher.email);
       const token = signToken({
         userId: id,
         id,
-        email: teacher.email,
+        email: login,
         role: 'teacher',
         productLine: 'ABACUS',
         abacusSchoolId: teacher.schoolId.toString(),
@@ -53,25 +72,18 @@ export async function loginHandler(req, res) {
       return res.json({
         success: true,
         token,
-        user: {
-          id,
-          email: teacher.email,
-          fullName: teacher.fullName,
-          role: 'teacher',
-          productLine: 'ABACUS',
-          category: teacher.category,
-          level: teacher.level,
-        },
+        user: publicAbacusUser(teacher, 'teacher'),
       });
     }
 
     const student = await findAbacusStudentForLogin(loginId, password);
     if (student) {
       const id = student._id.toString();
+      const login = normalizeAbacusLogin(student.email);
       const token = signToken({
         userId: id,
         id,
-        email: student.email,
+        email: login,
         role: 'student',
         productLine: 'ABACUS',
         abacusSchoolId: student.schoolId.toString(),
@@ -79,20 +91,14 @@ export async function loginHandler(req, res) {
       return res.json({
         success: true,
         token,
-        user: {
-          id,
-          email: student.email,
-          fullName: student.fullName,
-          role: 'student',
-          productLine: 'ABACUS',
-          category: student.category,
-          level: student.level,
-          className: student.className,
-        },
+        user: publicAbacusUser(student, 'student', { className: student.className }),
       });
     }
 
-    return res.status(401).json({ success: false, message: 'Invalid credentials' });
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid username or password. Use the login and password set in Abacus Management.',
+    });
   } catch (err) {
     console.error('Abacus login error:', err);
     res.status(500).json({ success: false, message: err.message || 'Login failed' });

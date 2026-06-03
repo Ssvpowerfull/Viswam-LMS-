@@ -14,20 +14,36 @@ export const DEFAULT_ABACUS_CATEGORIES = [
   },
 ];
 
-export const ABACUS_EMAIL_DOMAIN = 'abacus.com';
-
-export function normalizeAbacusEmail(raw) {
-  const email = String(raw || '')
+/** Bare login id (no domain). Strips legacy `@abacus.com` suffixes. */
+export function normalizeAbacusLogin(raw) {
+  const s = String(raw || '')
     .trim()
     .toLowerCase();
-  if (!email) return '';
-  if (email.includes('@')) return email;
-  return `${email}@${ABACUS_EMAIL_DOMAIN}`;
+  if (!s) return '';
+  const at = s.indexOf('@');
+  if (at < 0) return s;
+  const local = s.slice(0, at);
+  const domain = s.slice(at + 1);
+  if (domain === 'abacus.com') return local;
+  return local || s;
 }
 
-export function isValidAbacusEmail(email) {
-  const normalized = normalizeAbacusEmail(email);
-  return /^[^\s@]+@abacus\.com$/.test(normalized);
+/** @deprecated Use normalizeAbacusLogin */
+export const normalizeAbacusEmail = normalizeAbacusLogin;
+
+export function legacyAbacusEmail(login) {
+  const id = normalizeAbacusLogin(login);
+  return id ? `${id}@abacus.com` : '';
+}
+
+export function isValidAbacusLogin(login) {
+  const u = normalizeAbacusLogin(login);
+  return /^[a-z0-9]{4,40}$/.test(u);
+}
+
+/** @deprecated Use isValidAbacusLogin */
+export function isValidAbacusEmail(login) {
+  return isValidAbacusLogin(login);
 }
 
 export function slugFromName(name) {

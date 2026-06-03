@@ -18,7 +18,7 @@ type Props = {
 
 /**
  * Loads Abacus portal pages from the web client with auth injected into localStorage
- * (same keys as web login for @abacus.com users).
+ * (same keys as web login for Abacus users).
  */
 export function AbacusWebView({ path }: Props) {
   const uri = useMemo(() => buildWebAppUrl(path), [path]);

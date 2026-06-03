@@ -25,7 +25,8 @@ import {
   fetchAbacusTeacherStudents,
   fetchNextAbacusUsername,
   abacusDisplayUsername,
-  getSchoolLetterPrefix,
+  getTeacherUsernameBase,
+  getStudentUsernameBase,
   previewNextAbacusUsernameLocal,
   updateAbacusStudent,
   updateAbacusTeacher,
@@ -428,7 +429,7 @@ export function SuperAdminAbacusManager() {
               <SaPanel title={editTeacherId ? 'Edit teacher' : 'New teacher'}>
                 {selectedSchool && !editTeacherId ? (
                   <Text style={styles.sub}>
-                    {selectedSchool.name} · {getSchoolLetterPrefix(selectedSchool)}ABS…
+                    {selectedSchool.name} · {getTeacherUsernameBase(selectedSchool)}…
                   </Text>
                 ) : null}
                 <SaField label="Full name" value={teacherName} onChangeText={setTeacherName} />
@@ -490,7 +491,7 @@ export function SuperAdminAbacusManager() {
               <SaPanel title={editStudentId ? 'Edit student' : 'New student'}>
                 {selectedSchool && !editStudentId ? (
                   <Text style={styles.sub}>
-                    {selectedSchool.name} · {getSchoolLetterPrefix(selectedSchool)}ABS…
+                    {selectedSchool.name} · {getStudentUsernameBase(selectedSchool)}…
                   </Text>
                 ) : null}
                 <SaField label="Full name" value={studentName} onChangeText={setStudentName} />

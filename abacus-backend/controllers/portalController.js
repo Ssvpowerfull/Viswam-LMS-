@@ -9,15 +9,24 @@ import {
   buildLevelRankIndex,
   getGlobalRank,
   catalogForUserRank,
+  legacyAbacusEmail,
+  normalizeAbacusLogin,
 } from '../constants/abacusCatalog.js';
+import { emailToUsername } from '../services/abacusUsername.js';
 
 function legacyUsername(userOrEmail) {
   if (userOrEmail && typeof userOrEmail === 'object' && userOrEmail.username) {
     return userOrEmail.username;
   }
-  const email =
+  const raw =
     typeof userOrEmail === 'string' ? userOrEmail : String(userOrEmail?.email || '');
-  return email.split('@')[0] || email;
+  return emailToUsername(raw) || normalizeAbacusLogin(raw);
+}
+
+function practiceEmailFilter(user) {
+  const login = normalizeAbacusLogin(user.email);
+  const legacy = legacyAbacusEmail(login);
+  return { $or: [{ email: login }, { email: legacy }, { email: user.email }] };
 }
 
 async function findPortalUser(userId, role) {
@@ -36,7 +45,7 @@ function toLegacyStudent(user, role) {
     id: user._id.toString(),
     username: legacyUsername(user),
     name: user.fullName,
-    email: user.email,
+    email: normalizeAbacusLogin(user.email),
     category: user.category,
     level: user.level,
     rank: rank || 1,
@@ -72,7 +81,7 @@ export async function portalMeHandler(req, res) {
       students = rows.map((s) => ({
         id: s._id.toString(),
         fullName: s.fullName,
-        email: s.email,
+        email: normalizeAbacusLogin(s.email),
         className: s.className || '',
         category: s.category,
         level: s.level,
@@ -86,7 +95,8 @@ export async function portalMeHandler(req, res) {
         user: {
           id: user._id.toString(),
           fullName: user.fullName,
-          email: user.email,
+          email: normalizeAbacusLogin(user.email),
+          username: user.username || emailToUsername(user.email),
           role,
           category: user.category,
           level: user.level,
@@ -134,7 +144,7 @@ export async function listPracticeResultsHandler(req, res) {
     const user = await findPortalUser(req.userId, req.user?.role);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
-    const rows = await AbacusPracticeResult.find({ email: user.email })
+    const rows = await AbacusPracticeResult.find(practiceEmailFilter(user))
       .sort({ createdAt: -1 })
       .limit(100)
       .lean();
@@ -179,7 +189,7 @@ export async function savePracticeResultHandler(req, res) {
     const doc = await AbacusPracticeResult.create({
       userId: user._id,
       userRole: role,
-      email: user.email,
+      email: normalizeAbacusLogin(user.email),
       mode: String(mode || 'practice'),
       category: String(category || user.category || ''),
       levelName: String(levelName || user.level || ''),

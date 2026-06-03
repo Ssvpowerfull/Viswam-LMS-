@@ -8,8 +8,17 @@ import {
   createTeacher,
   createStudent,
 } from './abacusService.js';
-import { normalizeAbacusEmail, validateCategoryLevel } from '../constants/abacusCatalog.js';
-import { emailToUsername } from './abacusUsername.js';
+import { normalizeAbacusLogin } from '../constants/abacusCatalog.js';
+import { abacusLoginLookupFilter } from './abacusUsername.js';
+
+async function finalizeAbacusLogin(user) {
+  const bare = normalizeAbacusLogin(user.email);
+  if (bare && user.email !== bare) {
+    user.email = bare;
+  }
+  user.lastLogin = new Date();
+  await user.save();
+}
 
 const HEADER_ALIASES = {
   classname: 'class',
@@ -99,7 +108,7 @@ export async function importAbacusTeachersCsv(schoolId, fileBuffer, originalName
     try {
       const teacher = await createTeacher(schoolId, {
         name: row.name,
-        email: row.email ? normalizeAbacusEmail(row.email) : '',
+        email: row.email ? normalizeAbacusLogin(row.email) : '',
         password: row.password,
         phone: row.phone || '',
         category: row.category,
@@ -128,7 +137,7 @@ export async function importAbacusStudentsCsv(schoolId, fileBuffer, originalName
     try {
       const student = await createStudent(schoolId, {
         name: row.name,
-        email: row.email ? normalizeAbacusEmail(row.email) : '',
+        email: row.email ? normalizeAbacusLogin(row.email) : '',
         password: row.password,
         class: row.class || '',
         category: row.category,
@@ -143,33 +152,27 @@ export async function importAbacusStudentsCsv(schoolId, fileBuffer, originalName
   return { created: created.length, errors, students: created };
 }
 
-/** Used by login — find abacus teacher/student by email */
+/** Used by login — find abacus teacher/student by username */
 export async function findAbacusTeacherForLogin(loginId, password) {
-  const normalized = normalizeAbacusEmail(loginId);
-  const username = emailToUsername(normalized).toUpperCase();
   const teacher = await AbacusTeacher.findOne({
     isActive: { $ne: false },
-    $or: [{ email: normalized }, { username }],
+    ...abacusLoginLookupFilter(loginId),
   });
   if (!teacher) return null;
-  const ok = await bcrypt.compare(password, teacher.password || '');
+  const ok = await bcrypt.compare(String(password || ''), teacher.password || '');
   if (!ok) return null;
-  teacher.lastLogin = new Date();
-  await teacher.save();
+  await finalizeAbacusLogin(teacher);
   return teacher;
 }
 
 export async function findAbacusStudentForLogin(loginId, password) {
-  const normalized = normalizeAbacusEmail(loginId);
-  const username = emailToUsername(normalized).toUpperCase();
   const student = await AbacusStudent.findOne({
     isActive: { $ne: false },
-    $or: [{ email: normalized }, { username }],
+    ...abacusLoginLookupFilter(loginId),
   });
   if (!student) return null;
-  const ok = await bcrypt.compare(password, student.password || '');
+  const ok = await bcrypt.compare(String(password || ''), student.password || '');
   if (!ok) return null;
-  student.lastLogin = new Date();
-  await student.save();
+  await finalizeAbacusLogin(student);
   return student;
 }

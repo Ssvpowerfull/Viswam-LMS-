@@ -74,14 +74,14 @@ export default function LoginScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.fieldLabel}>Email</Text>
+            <Text style={styles.fieldLabel}>Email or username</Text>
             <TextInput
               style={[Styles.input, emailFocused && Styles.inputFocused, styles.field]}
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
-              keyboardType="email-address"
-              placeholder="you@school.edu"
+              keyboardType="default"
+              placeholder="DEMOABStech002 or DEMOABS00001"
               placeholderTextColor={Colors.muted}
               onFocus={() => setEmailFocused(true)}
               onBlur={() => setEmailFocused(false)}

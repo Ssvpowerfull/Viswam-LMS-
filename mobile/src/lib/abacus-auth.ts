@@ -1,8 +1,9 @@
 import type { AuthUser } from './api';
+import { isAbacusLogin } from './abacus-api';
 
 export function isAbacusUser(user?: AuthUser | null): boolean {
   if (user?.productLine === 'ABACUS') return true;
-  if (/@abacus\.com$/i.test(String(user?.email || '').trim())) return true;
+  if (isAbacusLogin(String(user?.email || ''))) return true;
   return false;
 }
 

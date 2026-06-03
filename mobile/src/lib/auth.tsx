@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   abacusLogin,
-  isAbacusEmail,
+  isAbacusLogin,
   persistAbacusLogin,
 } from './abacus-api';
 import { abacusHomePath, isAbacusUser } from './abacus-auth';
@@ -77,10 +77,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     const trimmed = email.trim();
+    const pwd = password.trim();
 
-    if (isAbacusEmail(trimmed)) {
+    if (!trimmed || !pwd) {
+      return { ok: false, message: 'Username and password are required' };
+    }
+
+    if (isAbacusLogin(trimmed)) {
       try {
-        const data = await abacusLogin(trimmed, password);
+        const data = await abacusLogin(trimmed, pwd);
         const { user: u } = await persistAbacusLogin({
           token: data.token,
           user: data.user,
@@ -97,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const res = await apiFetch<{ token?: string; user?: AuthUser; message?: string }>(
       '/api/auth/login',
-      { method: 'POST', body: JSON.stringify({ email: trimmed, password }) },
+      { method: 'POST', body: JSON.stringify({ email: trimmed, password: pwd }) },
     );
     if (!res.ok || !res.data?.token) {
       return { ok: false, message: res.message || res.data?.message || 'Login failed' };

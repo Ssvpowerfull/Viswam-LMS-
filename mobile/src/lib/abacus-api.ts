@@ -7,26 +7,73 @@ import {
   setStoredUser,
   setToken,
 } from './api';
-import { ABACUS_API_BASE_URL } from './api';
+import { ABACUS_API_BASE_URL, API_BASE_URL } from './api';
 
 export { ABACUS_API_BASE_URL };
 
-export function isAbacusEmail(email: string): boolean {
-  return /@abacus\.com$/i.test(String(email || '').trim());
+const ABACUS_STUDENT_LOGIN = /^([a-z]{4}abs|abs)\d{5}$/i;
+const ABACUS_TEACHER_LOGIN = /^([a-z]{4}abstech|abstech)\d{3}$/i;
+
+export function normalizeAbacusLoginId(login: string): string {
+  const t = String(login || '').trim().toLowerCase();
+  if (!t) return '';
+  const at = t.indexOf('@');
+  if (at < 0) return t;
+  const local = t.slice(0, at);
+  const domain = t.slice(at + 1);
+  if (domain === 'abacus.com') return local;
+  return t;
 }
 
-export async function abacusLogin(email: string, password: string) {
+export function isAbacusLogin(login: string): boolean {
+  const raw = String(login || '').trim();
+  if (!raw) return false;
+  if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
+  const bare = normalizeAbacusLoginId(raw);
+  return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
+}
+
+export function isAbacusEmail(email: string): boolean {
+  return isAbacusLogin(email);
+}
+
+export async function abacusLogin(loginId: string, password: string) {
   if (!ABACUS_API_BASE_URL) {
     throw new Error('Abacus API URL is not configured (EXPO_PUBLIC_ABACUS_API_URL)');
+  }
+  if (ABACUS_API_BASE_URL.replace(/\/$/, '') === API_BASE_URL.replace(/\/$/, '')) {
+    throw new Error(
+      'Abacus API URL must not be the same as the LMS API. Set EXPO_PUBLIC_ABACUS_API_URL to port 5001 (e.g. http://YOUR_PC_IP:5001).',
+    );
+  }
+  const id = normalizeAbacusLoginId(loginId);
+  if (!id || !password) {
+    throw new Error('Username and password are required');
   }
   const res = await fetch(`${ABACUS_API_BASE_URL}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ username: id, email: id, password }),
   });
-  const data = await res.json();
+  const data = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    message?: string;
+    token?: string;
+    user?: Record<string, string>;
+  };
   if (!res.ok) {
-    throw new Error(data.message || 'Login failed');
+    const msg = data.message || 'Login failed';
+    if (msg === 'Email and password are required') {
+      throw new Error(
+        'Abacus login hit the wrong server. Set EXPO_PUBLIC_ABACUS_API_URL to the Abacus API (port 5001), not the LMS API (5000).',
+      );
+    }
+    if (msg === 'Invalid credentials') {
+      throw new Error(
+        'Invalid username or password. Use the exact username from Abacus Management and the password set when the account was created.',
+      );
+    }
+    throw new Error(msg);
   }
   return data as { success: boolean; token: string; user: Record<string, string> };
 }
@@ -38,13 +85,9 @@ export async function persistAbacusLogin(data: {
   const raw = data.user as Record<string, string>;
   const role = (raw.role as UserRole) || 'student';
 
-  await setToken(data.token);
-  await setProductLine('ABACUS');
-
-  const userRecord: AuthUser = {
+  const user: AuthUser = {
     id: raw.id,
-    _id: raw.id,
-    email: raw.email,
+    email: normalizeAbacusLoginId(raw.email || ''),
     fullName: raw.fullName,
     role,
     productLine: 'ABACUS',
@@ -52,19 +95,24 @@ export async function persistAbacusLogin(data: {
     level: raw.level,
     className: raw.className,
   };
-  await setStoredUser(userRecord);
 
-  const studentBlob: AbacusStudentBlob = {
-    id: String(raw.id),
-    username: (raw.email || '').split('@')[0] || '',
-    name: raw.fullName || '',
-    email: raw.email || '',
-    category: raw.category || '',
-    level: raw.level || '',
-    rank: 1,
-    role,
-  };
-  await setAbacusStudentBlob(studentBlob);
+  setToken(data.token);
+  setStoredUser(user);
+  setProductLine('ABACUS');
 
-  return { user: userRecord };
+  if (role === 'student') {
+    const blob: AbacusStudentBlob = {
+      id: raw.id,
+      username: raw.username || normalizeAbacusLoginId(raw.email || ''),
+      name: raw.fullName,
+      email: normalizeAbacusLoginId(raw.email || ''),
+      category: raw.category,
+      level: raw.level,
+      rank: 1,
+      role: 'student',
+    };
+    setAbacusStudentBlob(blob);
+  }
+
+  return { user };
 }

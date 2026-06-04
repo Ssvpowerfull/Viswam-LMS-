@@ -46,6 +46,7 @@ import ProductSubjectPicker, {
 import { OttSchoolAccessEditor } from "@/components/super-admin/OttSchoolAccessEditor";
 import {
   ensureRestrictionsShape,
+  normalizeOttRestrictionsForSave,
   type OttRestrictionsPayload,
 } from "@/lib/ott-restrictions";
 import { isYoutubeContent } from "@/lib/learning-path-content";
@@ -415,7 +416,11 @@ export default function SuperAdminOttStudio() {
     if (!schoolId || !restrictions) return;
     const res = await fetch(
       `${API_BASE_URL}/api/super-admin/ott/schools/${schoolId}/restrictions`,
-      { method: "PUT", headers: jsonHeaders(), body: JSON.stringify(restrictions) },
+      {
+        method: "PUT",
+        headers: jsonHeaders(),
+        body: JSON.stringify(normalizeOttRestrictionsForSave(restrictions)),
+      },
     );
     const json = await res.json().catch(() => ({}));
     if (res.ok) {
@@ -764,54 +769,32 @@ export default function SuperAdminOttStudio() {
                   OTT is mobile download-only on the website (no streaming). Quota resets each calendar
                   month. Downloads cannot be removed by students once saved.
                 </p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label>School monthly download quota (GB)</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step={1}
-                      value={restrictions.limits?.schoolMonthlyDownloadGB ?? 10}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        setRestrictions((r) =>
-                          r
-                            ? {
-                                ...r,
-                                limits: {
-                                  ...r.limits,
-                                  schoolMonthlyDownloadGB: Number.isFinite(v) ? v : 0,
-                                },
-                              }
-                            : r,
-                        );
-                      }}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Default per-student cap (GB, optional)</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step={0.5}
-                      placeholder="No individual cap"
-                      value={restrictions.limits?.defaultStudentMonthlyDownloadGB ?? ""}
-                      onChange={(e) => {
-                        const v = e.target.value === "" ? 0 : Number(e.target.value);
-                        setRestrictions((r) =>
-                          r
-                            ? {
-                                ...r,
-                                limits: {
-                                  ...r.limits,
-                                  defaultStudentMonthlyDownloadGB: Number.isFinite(v) ? v : 0,
-                                },
-                              }
-                            : r,
-                        );
-                      }}
-                    />
-                  </div>
+                <div className="space-y-1">
+                  <Label>School monthly download quota (GB)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={restrictions.limits?.schoolMonthlyDownloadGB ?? 10}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setRestrictions((r) =>
+                        r
+                          ? {
+                              ...r,
+                              limits: {
+                                ...r.limits,
+                                schoolMonthlyDownloadGB: Number.isFinite(v) ? v : 0,
+                                defaultStudentMonthlyDownloadGB: 0,
+                              },
+                            }
+                          : r,
+                      );
+                    }}
+                  />
+                  <p className="text-xs text-slate-500">
+                    One shared pool per school for all student downloads. Resets each calendar month.
+                  </p>
                 </div>
                 <OttSchoolAccessEditor
                   restrictions={restrictions}

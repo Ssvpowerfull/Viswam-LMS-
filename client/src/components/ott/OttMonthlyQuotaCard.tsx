@@ -77,10 +77,8 @@ export function OttMonthlyQuotaCard({
       </div>
 
       <p className="text-xs text-slate-500">
-        Downloads: {quota.downloadsEnabled === false ? "Disabled" : "Enabled"}
-        {quota.defaultStudentMonthlyDownloadGB
-          ? ` · Default per-student cap: ${quota.defaultStudentMonthlyDownloadGB} GB`
-          : ""}
+        Downloads: {quota.downloadsEnabled === false ? "Disabled" : "Enabled"} · Shared school quota
+        (all students)
       </p>
 
       {variant === "super-admin" && onReset ? (

@@ -30,8 +30,18 @@ export function SuperAdminCalendarManager() {
   const [title, setTitle] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [startTime, setStartTime] = useState('09:00');
+  const [endTime, setEndTime] = useState('17:00');
   const [eventKind, setEventKind] = useState('event');
   const [notes, setNotes] = useState('');
+
+  const applyTime = (dateOnly: string, time: string) => {
+    const [h, m] = time.split(':').map((x) => parseInt(x, 10));
+    const d = new Date(`${dateOnly.trim()}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return null;
+    d.setHours(Number.isFinite(h) ? h : 9, Number.isFinite(m) ? m : 0, 0, 0);
+    return d;
+  };
 
   const month = new Date().toISOString().slice(0, 7);
 
@@ -58,10 +68,15 @@ export function SuperAdminCalendarManager() {
       setMsg('Title, start date (YYYY-MM-DD), and school required');
       return;
     }
-    const start = new Date(startDate.trim());
-    const end = endDate.trim() ? new Date(endDate.trim()) : start;
-    if (Number.isNaN(start.getTime())) {
-      setMsg('Invalid start date');
+    const start = applyTime(startDate, startTime);
+    const endBase = endDate.trim() || startDate.trim();
+    const end = applyTime(endBase, endTime);
+    if (!start || !end) {
+      setMsg('Invalid date or time');
+      return;
+    }
+    if (end.getTime() <= start.getTime()) {
+      setMsg('End time must be after start time');
       return;
     }
     setSaving(true);
@@ -104,8 +119,10 @@ export function SuperAdminCalendarManager() {
       <View style={styles.panel}>
         <SectionTitle>Add event ({month})</SectionTitle>
         <SaField label="Title" value={title} onChangeText={setTitle} />
-        <SaField label="Start (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} />
-        <SaField label="End (optional)" value={endDate} onChangeText={setEndDate} />
+        <SaField label="Start date (YYYY-MM-DD)" value={startDate} onChangeText={setStartDate} />
+        <SaField label="Start time (HH:MM)" value={startTime} onChangeText={setStartTime} placeholder="09:00" />
+        <SaField label="End date (optional)" value={endDate} onChangeText={setEndDate} />
+        <SaField label="End time (HH:MM)" value={endTime} onChangeText={setEndTime} placeholder="17:00" />
         <ChipRow items={EVENT_KINDS} selected={eventKind} onSelect={setEventKind} />
         <SaField label="Notes" value={notes} onChangeText={setNotes} multiline />
         <SaButton label="Create event" onPress={() => void handleCreate()} loading={saving} />
@@ -116,7 +133,12 @@ export function SuperAdminCalendarManager() {
         <View key={e.id} style={styles.row}>
           <Text style={styles.rowTitle}>{e.title}</Text>
           <Text style={styles.rowSub}>
-            {e.startDate ? new Date(e.startDate).toLocaleDateString() : ''}
+            {e.startDate
+              ? new Date(e.startDate).toLocaleString(undefined, {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                })
+              : ''}
           </Text>
         </View>
       ))}

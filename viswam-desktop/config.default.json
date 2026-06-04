@@ -1,0 +1,8 @@
+{
+  "appName": "VISWAM LMS",
+  "webAppUrl": "https://viswam-lms-frontend.vercel.app",
+  "startPath": "/",
+  "useBundledWeb": false,
+  "bundledWebPort": 4173,
+  "openDevToolsOnStart": false
+}

@@ -1,0 +1,57 @@
+{
+  "name": "viswam-lms-desktop",
+  "version": "1.0.0",
+  "description": "VISWAM LMS — Windows desktop (same UI as web / mobile WebView)",
+  "private": true,
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "build:client": "node scripts/build-web-bundle.mjs",
+    "build:win": "electron-builder --win portable",
+    "dist": "npm run build:win",
+    "pack": "electron-builder --win --dir"
+  },
+  "build": {
+    "appId": "com.viswam.lms.desktop",
+    "productName": "VISWAM LMS",
+    "copyright": "VISWAM LMS",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "config.default.json",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "VISWAM-LMS-${version}-${arch}.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "VISWAM LMS"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}

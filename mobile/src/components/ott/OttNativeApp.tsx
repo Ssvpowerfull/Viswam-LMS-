@@ -199,11 +199,11 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         <View style={styles.quotaCard}>
           <Text style={styles.quotaTitle}>Monthly download quota</Text>
           <Text style={Typography.meta}>
-            School: {formatBytes(quota.schoolBytesUsed)} / {quota.schoolMonthlyDownloadGB} GB
+            School: {formatBytes(quota.schoolBytesUsed)} / {quota.schoolMonthlyDownloadGB} GB this month
           </Text>
-          {audience === 'student' && quota.studentMonthlyDownloadGB != null ? (
+          {audience === 'student' ? (
             <Text style={[Typography.meta, { marginTop: 4 }]}>
-              You: {formatBytes(quota.studentBytesUsed)} / {quota.studentMonthlyDownloadGB} GB
+              Your downloads count toward the school limit above.
             </Text>
           ) : null}
           {audience === 'admin' ? (

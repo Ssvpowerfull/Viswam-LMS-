@@ -115,6 +115,38 @@ export async function createAbacusSchool(body: Partial<AbacusSchool>): Promise<A
   });
 }
 
+export async function uploadAbacusTeachersCsv(
+  schoolId: string,
+  uri: string,
+  name: string,
+  mimeType: string,
+): Promise<{ created: number; errors: string[] }> {
+  const fd = new FormData();
+  fd.append('file', { uri, name, type: mimeType } as unknown as Blob);
+  const res = await abacusFetch<{ created: number; errors: string[] }>(
+    `/abacus/schools/${schoolId}/teachers/csv`,
+    { method: 'POST', body: fd },
+  );
+  if (!res.ok) throw new Error(res.message || 'CSV upload failed');
+  return res.data || { created: 0, errors: [] };
+}
+
+export async function uploadAbacusStudentsCsv(
+  schoolId: string,
+  uri: string,
+  name: string,
+  mimeType: string,
+): Promise<{ created: number; errors: string[] }> {
+  const fd = new FormData();
+  fd.append('file', { uri, name, type: mimeType } as unknown as Blob);
+  const res = await abacusFetch<{ created: number; errors: string[] }>(
+    `/abacus/schools/${schoolId}/students/csv`,
+    { method: 'POST', body: fd },
+  );
+  if (!res.ok) throw new Error(res.message || 'CSV upload failed');
+  return res.data || { created: 0, errors: [] };
+}
+
 export async function fetchAbacusTeachers(schoolId: string): Promise<AbacusTeacher[]> {
   const rows = await abacusFetchData<AbacusTeacher[]>(`/abacus/schools/${schoolId}/teachers`);
   return rows || [];

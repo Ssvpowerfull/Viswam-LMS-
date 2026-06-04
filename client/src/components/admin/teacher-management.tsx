@@ -497,7 +497,15 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
 
   const handleAddTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (!schoolAdminId) {
+      toast({
+        title: 'Super admin only',
+        description: 'Teachers can only be created from the super admin school workspace.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     // Validate required fields
     if (!newTeacher.fullName || !newTeacher.email || !newTeacher.password || !newTeacher.department || newTeacher.subjects.length === 0) {
       toast({
@@ -693,7 +701,15 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
 
   const handleCSVUpload = async (file: File) => {
     if (isUploading) return;
-    
+    if (!schoolAdminId) {
+      toast({
+        title: 'Super admin only',
+        description: 'Bulk teacher import is only available in the super admin school workspace.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     setIsUploading(true);
     const formData = new FormData();
     formData.append('file', file);
@@ -1191,7 +1207,15 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
             </Button>
           </div>
           
+          <div className="flex flex-col items-end gap-2">
+            {!schoolAdminId ? (
+              <p className="text-xs text-slate-600 max-w-md text-right">
+                Teacher accounts are created by the platform super admin. You can assign subjects and
+                classes to existing teachers.
+              </p>
+            ) : null}
           <div className="flex gap-3">
+            {schoolAdminId ? (
             <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline" className="border-orange-200 text-orange-700 hover:bg-orange-50 rounded-xl">
@@ -1301,6 +1325,8 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                 </div>
               </DialogContent>
             </Dialog>
+            ) : null}
+            {schoolAdminId ? (
             <Dialog
               open={isAddDialogOpen}
               onOpenChange={(open) => {
@@ -1522,6 +1548,8 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
               </div>
             </DialogContent>
           </Dialog>
+            ) : null}
+          </div>
           </div>
         </div>
         </AdminPanel>

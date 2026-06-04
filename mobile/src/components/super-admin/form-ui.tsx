@@ -80,6 +80,35 @@ export function SaButton({
   );
 }
 
+export function MultiChipRow({
+  items,
+  selectedIds,
+  onToggle,
+}: {
+  items: { id: string; label: string; key?: string }[];
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+}) {
+  const set = new Set(selectedIds);
+  return (
+    <View style={styles.chipRow}>
+      {items.map((item, index) => {
+        const active = set.has(item.id);
+        const reactKey = item.key ?? `${item.id}__${index}`;
+        return (
+          <Pressable
+            key={reactKey}
+            style={[styles.chip, active && styles.chipActive]}
+            onPress={() => onToggle(item.id)}
+          >
+            <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function ChipRow({
   items,
   selected,

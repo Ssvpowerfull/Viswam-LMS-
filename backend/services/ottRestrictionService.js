@@ -33,9 +33,9 @@ export function mergeOttRestrictions(school) {
     features: { ...preset.features, ...(stored.features || {}) },
     streaming: { ...preset.streaming, ...(stored.streaming || {}) },
     delivery: {
-      webStreaming: false,
-      mobileDownloads: true,
       ...(stored.delivery || {}),
+      webStreaming: false,
+      mobileDownloads: stored.delivery?.mobileDownloads !== false,
     },
     studentDownloadQuotas: Array.isArray(stored.studentDownloadQuotas)
       ? stored.studentDownloadQuotas

@@ -206,7 +206,12 @@ function CategoryLevelFields({
           <DialogHeader>
             <DialogTitle>Add category</DialogTitle>
           </DialogHeader>
-          <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="e.g. Star Juniors" className={FIELD} />
+          <Input
+            value={newCat}
+            onChange={(e) => setNewCat(e.target.value)}
+            placeholder="e.g. Star Juniors or Volumes (VM)"
+            className={FIELD}
+          />
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddCatOpen(false)}>Cancel</Button>
             <Button className={SA_BTN_PRIMARY} disabled={busy} onClick={() => void saveCategory()}>Save</Button>

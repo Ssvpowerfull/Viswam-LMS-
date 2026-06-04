@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import { LoadingView } from '@/src/components/LoadingView';
 import {
   ChipRow,
@@ -30,6 +31,10 @@ import {
   previewNextAbacusUsernameLocal,
   updateAbacusStudent,
   updateAbacusTeacher,
+  uploadAbacusStudentsCsv,
+  uploadAbacusTeachersCsv,
+  ABACUS_CSV_STUDENT_HEADERS,
+  ABACUS_CSV_TEACHER_HEADERS,
 } from '@/src/lib/abacus/admin';
 import type {
   AbacusCategory,
@@ -59,9 +64,13 @@ export function SuperAdminAbacusManager() {
 
   const [showSchoolForm, setShowSchoolForm] = useState(false);
   const [schoolName, setSchoolName] = useState('');
-  const [schoolCode, setSchoolCode] = useState('');
   const [contactPerson, setContactPerson] = useState('');
+  const [schoolPhone, setSchoolPhone] = useState('');
   const [place, setPlace] = useState('');
+  const [schoolState, setSchoolState] = useState('');
+  const [schoolPin, setSchoolPin] = useState('');
+  const [schoolCity, setSchoolCity] = useState('');
+  const [schoolNotes, setSchoolNotes] = useState('');
 
   const [showTeacherForm, setShowTeacherForm] = useState(false);
   const [editTeacherId, setEditTeacherId] = useState<string | null>(null);
@@ -148,9 +157,68 @@ export function SuperAdminAbacusManager() {
     setMsg('');
   };
 
+  const pickCsv = async (kind: 'teachers' | 'students') => {
+    if (!selectedSchool) return;
+    const headers = kind === 'teachers' ? ABACUS_CSV_TEACHER_HEADERS : ABACUS_CSV_STUDENT_HEADERS;
+    Alert.alert(
+      'CSV upload',
+      `Required columns: ${headers}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Choose file', onPress: () => void pickCsvFile(kind) },
+      ],
+    );
+  };
+
+  const pickCsvFile = async (kind: 'teachers' | 'students') => {
+    if (!selectedSchool) return;
+    const pick = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+      type: [
+        'text/csv',
+        'text/comma-separated-values',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ],
+    });
+    if (pick.canceled || !pick.assets?.[0]) return;
+    const asset = pick.assets[0];
+    setSaving(true);
+    setMsg('');
+    try {
+      const result =
+        kind === 'teachers'
+          ? await uploadAbacusTeachersCsv(
+              selectedSchool.id,
+              asset.uri,
+              asset.name || 'teachers.csv',
+              asset.mimeType || 'text/csv',
+            )
+          : await uploadAbacusStudentsCsv(
+              selectedSchool.id,
+              asset.uri,
+              asset.name || 'students.csv',
+              asset.mimeType || 'text/csv',
+            );
+      await loadSchoolDetail(selectedSchool);
+      const errCount = result.errors?.length || 0;
+      setMsg(
+        `Imported ${result.created} ${kind}${errCount ? ` · ${errCount} row error(s)` : ''}`,
+      );
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'CSV upload failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const saveSchool = async () => {
-    if (!schoolName.trim() || !schoolCode.trim()) {
-      setMsg('School name and code required');
+    if (!schoolName.trim()) {
+      setMsg('School name is required');
+      return;
+    }
+    if (!isValidOptionalPhoneTenDigits(schoolPhone)) {
+      setMsg('Phone must be 10 digits or empty');
       return;
     }
     setSaving(true);
@@ -158,15 +226,22 @@ export function SuperAdminAbacusManager() {
     try {
       await createAbacusSchool({
         name: schoolName.trim(),
-        schoolCode: schoolCode.trim().toUpperCase(),
         contactPerson: contactPerson.trim(),
+        phone: formatPhoneInputValue(schoolPhone),
         place: place.trim(),
-      } as AbacusSchool);
+        pin: schoolPin.trim(),
+        notes: schoolNotes.trim(),
+        schoolDetails: { city: schoolCity.trim(), state: schoolState.trim() },
+      } as Partial<AbacusSchool>);
       setShowSchoolForm(false);
       setSchoolName('');
-      setSchoolCode('');
       setContactPerson('');
+      setSchoolPhone('');
       setPlace('');
+      setSchoolState('');
+      setSchoolPin('');
+      setSchoolCity('');
+      setSchoolNotes('');
       await loadBase();
       setMsg('School created');
     } catch (err) {
@@ -419,8 +494,11 @@ export function SuperAdminAbacusManager() {
               <Text style={styles.sub}>{abacusDisplayUsername(c)}</Text>
               <Text style={styles.badge}>
                 {c.category} · {c.level}
-                {c.className ? ` · Class ${c.className}` : ''} ·{' '}
-                {checked ? 'Assigned' : 'Tap to assign'}
+                {c.className ? ` · Class ${c.className}` : ''}
+                {c.teacherName && c.teacherId !== assignTeacher?.id
+                  ? ` · assigned to ${c.teacherName}`
+                  : ''}{' '}
+                · {checked ? 'Assigned' : 'Tap to assign'}
               </Text>
             </Pressable>
           );
@@ -455,7 +533,15 @@ export function SuperAdminAbacusManager() {
         {schoolTab === 'teachers' ? (
           <>
             {!showTeacherForm ? (
-              <SaButton label="+ Add teacher" onPress={openAddTeacher} />
+              <View style={styles.toolbar}>
+                <SaButton label="+ Add teacher" onPress={openAddTeacher} />
+                <SaButton
+                  label="Upload CSV"
+                  variant="outline"
+                  onPress={() => void pickCsv('teachers')}
+                  loading={saving}
+                />
+              </View>
             ) : (
               <SaPanel title={editTeacherId ? 'Edit teacher' : 'New teacher'}>
                 {selectedSchool && !editTeacherId ? (
@@ -518,7 +604,10 @@ export function SuperAdminAbacusManager() {
               <View key={t.id} style={styles.row}>
                 <Text style={styles.title}>{t.fullName}</Text>
                 <Text style={styles.sub}>{abacusDisplayUsername(t)}</Text>
-                <Text style={styles.badge}>{t.category} · {t.level}</Text>
+                <Text style={styles.badge}>
+                  {t.phone ? `${t.phone} · ` : ''}
+                  {t.category} · {t.level}
+                </Text>
                 <View style={styles.rowActions}>
                   <SaButton label="Assign" onPress={() => void openAssign(t)} variant="outline" />
                   <SaButton label="Edit" onPress={() => startEditTeacher(t)} variant="outline" />
@@ -544,7 +633,15 @@ export function SuperAdminAbacusManager() {
         ) : (
           <>
             {!showStudentForm ? (
-              <SaButton label="+ Add student" onPress={openAddStudent} />
+              <View style={styles.toolbar}>
+                <SaButton label="+ Add student" onPress={openAddStudent} />
+                <SaButton
+                  label="Upload CSV"
+                  variant="outline"
+                  onPress={() => void pickCsv('students')}
+                  loading={saving}
+                />
+              </View>
             ) : (
               <SaPanel title={editStudentId ? 'Edit student' : 'New student'}>
                 {selectedSchool && !editStudentId ? (
@@ -627,10 +724,22 @@ export function SuperAdminAbacusManager() {
             <SaButton label="+ Add school" onPress={() => setShowSchoolForm(true)} />
           ) : (
             <SaPanel title="New Abacus school">
-              <SaField label="School name" value={schoolName} onChangeText={setSchoolName} />
-              <SaField label="School code" value={schoolCode} onChangeText={setSchoolCode} />
+              <Text style={styles.catalogHint}>
+                School code is auto-generated on the server (same as web).
+              </Text>
+              <SaField label="School name *" value={schoolName} onChangeText={setSchoolName} />
               <SaField label="Contact person" value={contactPerson} onChangeText={setContactPerson} />
-              <SaField label="Place" value={place} onChangeText={setPlace} />
+              <SaField
+                label="Phone"
+                value={schoolPhone}
+                onChangeText={(v) => setSchoolPhone(formatPhoneInputValue(v))}
+                keyboardType="numeric"
+              />
+              <SaField label="City / Place" value={place} onChangeText={setPlace} />
+              <SaField label="City (schoolDetails)" value={schoolCity} onChangeText={setSchoolCity} />
+              <SaField label="State" value={schoolState} onChangeText={setSchoolState} />
+              <SaField label="PIN" value={schoolPin} onChangeText={setSchoolPin} keyboardType="numeric" />
+              <SaField label="Notes" value={schoolNotes} onChangeText={setSchoolNotes} multiline />
               <SaButton label="Create school" onPress={() => void saveSchool()} loading={saving} />
               <SaButton label="Cancel" onPress={() => setShowSchoolForm(false)} variant="outline" />
             </SaPanel>
@@ -649,7 +758,12 @@ export function SuperAdminAbacusManager() {
       ) : (
         <>
           <SaPanel title="Add category">
-            <SaField label="Category name" value={newCategory} onChangeText={setNewCategory} />
+            <SaField
+              label="Category name"
+              value={newCategory}
+              onChangeText={setNewCategory}
+              placeholder="e.g. Star Juniors or Volumes (VM)"
+            />
             <SaButton label="Add category" onPress={() => void addCategory()} loading={saving} />
           </SaPanel>
           <SaPanel title="Add level">
@@ -701,4 +815,5 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
   badge: { fontSize: 11, color: colors.emerald, fontWeight: '600', marginTop: 4 },
   rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  toolbar: { gap: 8, marginBottom: 8 },
 });

@@ -20,9 +20,13 @@ import {
   type SchoolOttQuota,
 } from '@/src/lib/super-admin/ott';
 import { fetchChannelContent } from '@/src/lib/super-admin/content';
-import type { OttRestrictionsPayload } from '@/src/lib/ott-restrictions';
-import type { VideoForAccess } from '@/src/lib/ott-restrictions';
+import {
+  normalizeOttRestrictionsForSave,
+  type OttRestrictionsPayload,
+  type VideoForAccess,
+} from '@/src/lib/ott-restrictions';
 import { formatBytes } from '@/src/lib/ott-offline';
+import { OTT_PLAN_OPTIONS, OTT_STATUS_OPTIONS } from '@/src/lib/school-form-options';
 import { colors, spacing } from '@/src/theme';
 
 const DEFAULT_GB = 10;
@@ -105,7 +109,10 @@ export function SuperAdminOttAccessManager() {
       return;
     }
     setSaving(true);
-    const res = await saveSchoolOttRestrictions(schoolId, restrictions);
+    const res = await saveSchoolOttRestrictions(
+      schoolId,
+      normalizeOttRestrictionsForSave(restrictions),
+    );
     setSaving(false);
     if (res.ok) {
       if (res.data) setRestrictions(res.data);
@@ -180,6 +187,19 @@ export function SuperAdminOttAccessManager() {
             </View>
           ) : null}
 
+          <Text style={styles.miniLabel}>Plan</Text>
+          <ChipRow
+            items={OTT_PLAN_OPTIONS.map((p) => ({ id: p, label: p }))}
+            selected={restrictions.plan || 'basic'}
+            onSelect={(plan) => setRestrictions((r) => (r ? { ...r, plan } : r))}
+          />
+          <Text style={styles.miniLabel}>Status</Text>
+          <ChipRow
+            items={OTT_STATUS_OPTIONS.map((s) => ({ id: s.value, label: s.label }))}
+            selected={restrictions.status || 'active'}
+            onSelect={(status) => setRestrictions((r) => (r ? { ...r, status } : r))}
+          />
+
           <View style={styles.switchRow}>
             <Text style={styles.switchLabel}>Downloads enabled</Text>
             <Switch
@@ -190,9 +210,25 @@ export function SuperAdminOttAccessManager() {
               trackColor={{ false: colors.border, true: colors.emerald }}
             />
           </View>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>HD streaming (legacy)</Text>
+            <Switch
+              value={!!restrictions.features?.hdStreaming}
+              onValueChange={(hdStreaming) =>
+                setRestrictions((r) =>
+                  r ? { ...r, features: { ...r.features, hdStreaming } } : r,
+                )
+              }
+              trackColor={{ false: colors.border, true: colors.emerald }}
+            />
+          </View>
+          <Text style={styles.hint}>
+            OTT is mobile download-only on the website. Quota is one shared pool per school each
+            calendar month.
+          </Text>
 
           <SaField
-            label={`School monthly quota (GB) — default ${DEFAULT_GB}`}
+            label={`School monthly download quota (GB) — default ${DEFAULT_GB}`}
             value={String(restrictions.limits?.schoolMonthlyDownloadGB ?? DEFAULT_GB)}
             onChangeText={(t) => {
               const v = Number(t);
@@ -203,30 +239,6 @@ export function SuperAdminOttAccessManager() {
                       limits: {
                         ...r.limits,
                         schoolMonthlyDownloadGB: Number.isFinite(v) ? v : DEFAULT_GB,
-                      },
-                    }
-                  : r,
-              );
-            }}
-            keyboardType="numeric"
-          />
-
-          <SaField
-            label="Default per-student cap (GB, optional)"
-            value={
-              restrictions.limits?.defaultStudentMonthlyDownloadGB
-                ? String(restrictions.limits.defaultStudentMonthlyDownloadGB)
-                : ''
-            }
-            onChangeText={(t) => {
-              const v = t.trim() === '' ? 0 : Number(t);
-              setRestrictions((r) =>
-                r
-                  ? {
-                      ...r,
-                      limits: {
-                        ...r.limits,
-                        defaultStudentMonthlyDownloadGB: Number.isFinite(v) ? v : 0,
                       },
                     }
                   : r,
@@ -279,5 +291,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   switchLabel: { fontSize: 14, fontWeight: '600', color: colors.text },
+  miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 8 },
+  hint: { fontSize: 12, color: colors.textMuted, lineHeight: 17, marginBottom: 8 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.lg },
 });

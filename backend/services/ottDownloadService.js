@@ -131,11 +131,6 @@ export async function getQuotaStatusForStudent(student) {
   const monthKey = currentMonthKey();
   const quota = getQuotaLimits(restrictions);
   const schoolCap = gbToBytes(quota.schoolMonthlyDownloadGB);
-  const overrideGb = getStudentOverrideGB(restrictions, userId);
-  const studentCapGb =
-    overrideGb ?? (quota.defaultStudentMonthlyDownloadGB > 0 ? quota.defaultStudentMonthlyDownloadGB : null);
-  const studentCap = studentCapGb ? gbToBytes(studentCapGb) : null;
-
   const schoolUsed = schoolId ? await sumSchoolBytesThisMonth(schoolId, monthKey) : 0;
   const studentUsed = await sumStudentBytesThisMonth(userId, monthKey);
 
@@ -143,16 +138,13 @@ export async function getQuotaStatusForStudent(student) {
     monthKey,
     delivery: getDeliveryPolicy(restrictions),
     schoolMonthlyDownloadGB: quota.schoolMonthlyDownloadGB,
-    studentMonthlyDownloadGB: studentCapGb,
+    studentMonthlyDownloadGB: null,
     schoolBytesUsed: schoolUsed,
     studentBytesUsed: studentUsed,
     schoolBytesRemaining: Math.max(0, schoolCap - schoolUsed),
-    studentBytesRemaining: studentCap != null ? Math.max(0, studentCap - studentUsed) : null,
+    studentBytesRemaining: null,
     downloadsEnabled: Boolean(restrictions.features?.downloads),
-    canDownloadMore:
-      restrictions.features?.downloads &&
-      schoolUsed < schoolCap &&
-      (studentCap == null || studentUsed < studentCap),
+    canDownloadMore: Boolean(restrictions.features?.downloads) && schoolUsed < schoolCap,
   };
 }
 
@@ -190,14 +182,6 @@ export async function assertCanDownloadContent(student, content) {
     err.data = status;
     throw err;
   }
-  if (status.studentBytesRemaining != null && status.studentBytesRemaining < need) {
-    const err = new Error('Not enough personal download quota remaining for this video.');
-    err.status = 403;
-    err.code = 'STUDENT_QUOTA_EXCEEDED';
-    err.data = status;
-    throw err;
-  }
-
   return { restrictions, status, estimatedBytes: need };
 }
 

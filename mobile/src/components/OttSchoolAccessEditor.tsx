@@ -138,8 +138,9 @@ export function OttSchoolAccessEditor({ restrictions, videos, onChange }: Props)
               trackColor={{ true: colors.emerald }}
             />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {videos.slice(0, 24).map((v) => {
+          <Text style={styles.ruleVideoHint}>Tap videos to hide under this rule:</Text>
+          <View style={styles.pillWrap}>
+            {videos.map((v) => {
               const hid = (rule.hiddenVideoIds || []).includes(String(v._id));
               return (
                 <Pressable
@@ -159,13 +160,13 @@ export function OttSchoolAccessEditor({ restrictions, videos, onChange }: Props)
                     })
                   }
                 >
-                  <Text style={[styles.pillText, hid && styles.pillTextOn]} numberOfLines={1}>
-                    {v.title.slice(0, 20)}
+                  <Text style={[styles.pillText, hid && styles.pillTextOn]} numberOfLines={2}>
+                    {v.title || 'Untitled'}
                   </Text>
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
         </View>
       ))}
     </View>
@@ -253,13 +254,14 @@ const styles = StyleSheet.create({
   },
   ruleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   ruleLabel: { color: colors.textMuted, fontSize: 12 },
+  ruleVideoHint: { fontSize: 11, color: colors.textMuted, marginTop: 4 },
+  pillWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   pill: {
-    marginRight: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radius.pill,
     backgroundColor: '#f1f5f9',
-    maxWidth: 140,
+    maxWidth: '48%',
   },
   pillOn: { backgroundColor: '#fecaca' },
   pillText: { fontSize: 11, color: '#64748b' },

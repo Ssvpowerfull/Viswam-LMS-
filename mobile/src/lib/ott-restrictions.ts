@@ -22,7 +22,8 @@ export type OttRestrictionRule = {
 export type OttRestrictionsPayload = {
   plan: string;
   status: string;
-  features?: { downloads?: boolean; hdStreaming?: boolean };
+  features?: { downloads?: boolean; hdStreaming?: boolean; analytics?: boolean };
+  delivery?: { webStreaming?: boolean; mobileDownloads?: boolean };
   limits?: {
     schoolMonthlyDownloadGB?: number;
     defaultStudentMonthlyDownloadGB?: number;
@@ -50,9 +51,21 @@ export function ensureRestrictionsShape(
   if (!raw) return null;
   return {
     ...raw,
+    delivery: {
+      ...raw.delivery,
+      webStreaming: false,
+      mobileDownloads: raw.delivery?.mobileDownloads !== false,
+    },
     contentAccess: { ...emptyContentAccess(), ...raw.contentAccess },
     rules: Array.isArray(raw.rules) ? raw.rules : [],
+    limits: { ...raw.limits, defaultStudentMonthlyDownloadGB: 0 },
   };
+}
+
+export function normalizeOttRestrictionsForSave(
+  raw: OttRestrictionsPayload,
+): OttRestrictionsPayload {
+  return ensureRestrictionsShape(raw) || raw;
 }
 
 export function normalizeClassKey(c: string): string {

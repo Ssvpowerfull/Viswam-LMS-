@@ -1,3 +1,14 @@
+/** VM product line: Volume 1–6 + Fusion (not class 1–10). */
+export const DEFAULT_ABACUS_VM_VOLUMES = [
+  'Volume 1',
+  'Volume 2',
+  'Volume 3',
+  'Volume 4',
+  'Volume 5',
+  'Volume 6',
+  'Fusion',
+];
+
 /** Default Abacus category → level mapping (Super Admin can extend via API). */
 export const DEFAULT_ABACUS_CATEGORIES = [
   {
@@ -11,6 +22,10 @@ export const DEFAULT_ABACUS_CATEGORIES = [
   {
     name: 'Seniors',
     levels: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10'],
+  },
+  {
+    name: 'Volumes',
+    levels: [...DEFAULT_ABACUS_VM_VOLUMES],
   },
 ];
 

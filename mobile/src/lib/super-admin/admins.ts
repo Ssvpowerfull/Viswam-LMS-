@@ -9,7 +9,24 @@ export type SchoolAdmin = {
   state?: string;
   city?: string;
   district?: string;
-  schoolDetails?: { city?: string; district?: string; state?: string };
+  contactPerson?: string;
+  phone?: string;
+  secondaryContactPerson?: string;
+  secondaryContactPhone?: string;
+  pin?: string;
+  isActive?: boolean;
+  schoolDetails?: {
+    city?: string;
+    district?: string;
+    state?: string;
+    doorNo?: string;
+    street?: string;
+    area?: string;
+    medium?: string;
+    classesFrom?: string;
+    classesTo?: string;
+    schoolType?: string;
+  };
   status?: string;
   productCodes?: string[];
   primaryProductCode?: string;

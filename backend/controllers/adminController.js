@@ -458,8 +458,21 @@ export const getTeachers = async (req, res) => {
   }
 };
 
+const SUPER_ADMIN_ONLY_TEACHER_MESSAGE =
+  'Teachers can only be created by the platform super admin. Contact your super admin to add teacher accounts.';
+
+function assertSuperAdminCanCreateTeachers(req, res) {
+  if (req.user?.role === 'admin') {
+    res.status(403).json({ success: false, message: SUPER_ADMIN_ONLY_TEACHER_MESSAGE });
+    return false;
+  }
+  return true;
+}
+
 export const createTeacher = async (req, res) => {
   try {
+    if (!assertSuperAdminCanCreateTeachers(req, res)) return;
+
     const { email, password, fullName, phone, department, qualifications, subjects } = req.body;
     
     // Get admin ID from request (set by extractAdminId middleware)
@@ -3277,6 +3290,8 @@ export const uploadStudentsCsv = async (req, res) => {
 /** CSV/XLSX bulk upload: creates teachers + auto-creates subjects in DB */
 export const uploadTeachersCsv = async (req, res) => {
   try {
+    if (!assertSuperAdminCanCreateTeachers(req, res)) return;
+
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'No file uploaded' });
     }

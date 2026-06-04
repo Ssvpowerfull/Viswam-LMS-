@@ -40,6 +40,18 @@ export async function ensureAbacusCatalog() {
       levels: [...c.levels],
     }));
     await doc.save();
+  } else {
+    const vmPreset = DEFAULT_ABACUS_CATEGORIES.find((c) => c.name === 'Volumes');
+    const hasVolumes = doc.categories.some(
+      (c) => String(c.name || '').trim().toLowerCase() === 'volumes',
+    );
+    if (vmPreset && !hasVolumes) {
+      doc.categories.push({
+        name: vmPreset.name,
+        levels: [...vmPreset.levels],
+      });
+      await doc.save();
+    }
   }
   return doc;
 }

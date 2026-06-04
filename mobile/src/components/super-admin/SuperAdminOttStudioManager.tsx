@@ -28,6 +28,7 @@ import {
   type Product,
 } from '@/src/lib/super-admin/products';
 import { buildSubjectSlots, dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
+import { OTT_MAX_QUALITY_OPTIONS } from '@/src/lib/school-form-options';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { colors, spacing } from '@/src/theme';
 
@@ -44,6 +45,8 @@ export function SuperAdminOttStudioManager() {
   const [title, setTitle] = useState('');
   const [fileUrl, setFileUrl] = useState('');
   const [fileSize, setFileSize] = useState(0);
+  const [maxStreamQuality, setMaxStreamQuality] = useState('720p');
+  const [catalogClassFilter, setCatalogClassFilter] = useState('all');
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [previewTitle, setPreviewTitle] = useState('');
@@ -100,7 +103,20 @@ export function SuperAdminOttStudioManager() {
     if (chipSubjects.length) setSubjectId(chipSubjects[0].id);
   }, [chipSubjects.length, classNum, productCode]);
 
-  const filtered = videos.filter((v) => !productCode || v.productCode === productCode);
+  const filtered = videos.filter((v) => {
+    if (productCode && v.productCode !== productCode) return false;
+    if (catalogClassFilter !== 'all' && String(v.classNumber) !== catalogClassFilter) return false;
+    return true;
+  });
+
+  const catalogClassChips = useMemo(() => {
+    const nums = new Set<string>();
+    videos.forEach((v) => {
+      if (productCode && v.productCode !== productCode) return;
+      if (v.classNumber != null && v.classNumber !== '') nums.add(String(v.classNumber));
+    });
+    return ['all', ...[...nums].sort((a, b) => parseInt(a, 10) - parseInt(b, 10))];
+  }, [videos, productCode]);
 
   const closePreview = () => {
     setPreviewTitle('');
@@ -182,6 +198,7 @@ export function SuperAdminOttStudioManager() {
       title: title.trim(),
       fileUrl,
       size: fileSize,
+      maxStreamQuality,
     });
     setSaving(false);
     if (res.ok) {
@@ -248,7 +265,13 @@ export function SuperAdminOttStudioManager() {
         {chipSubjects.length ? (
           <ChipRow items={chipSubjects} selected={subjectId} onSelect={setSubjectId} />
         ) : null}
-        <SaField label="Title" value={title} onChangeText={setTitle} />
+        <SaField label="Video title" value={title} onChangeText={setTitle} />
+        <Text style={styles.miniLabel}>Max quality</Text>
+        <ChipRow
+          items={OTT_MAX_QUALITY_OPTIONS.map((q) => ({ id: q, label: q }))}
+          selected={maxStreamQuality}
+          onSelect={setMaxStreamQuality}
+        />
         <SaButton label="Pick & upload video" onPress={() => void pickVideo()} loading={saving} />
         {fileUrl ? (
           <SaButton
@@ -276,11 +299,27 @@ export function SuperAdminOttStudioManager() {
       ) : null}
 
       <SectionTitle>Catalog ({filtered.length})</SectionTitle>
+      {catalogClassChips.length > 1 ? (
+        <>
+          <Text style={styles.miniLabel}>Filter by class</Text>
+          <ChipRow
+            items={catalogClassChips.map((c) => ({
+              id: c,
+              label: c === 'all' ? 'All classes' : `Class ${c}`,
+            }))}
+            selected={catalogClassFilter}
+            onSelect={setCatalogClassFilter}
+          />
+        </>
+      ) : null}
       {filtered.map((v) => (
         <View key={v._id} style={[styles.row, previewId === v._id && styles.rowActive]}>
           <Text style={styles.rowTitle}>{v.title || 'Untitled'}</Text>
           <Text style={styles.rowSub}>
             Class {v.classNumber} · {v.productCode}
+            {(v as { maxStreamQuality?: string }).maxStreamQuality
+              ? ` · ${(v as { maxStreamQuality?: string }).maxStreamQuality}`
+              : ''}
           </Text>
           <View style={styles.rowActions}>
             <SaButton

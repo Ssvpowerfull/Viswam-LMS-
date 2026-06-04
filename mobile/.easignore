@@ -1,0 +1,4 @@
+# Never upload local dev env to EAS (production URLs come from eas.json)
+.env
+.env.local
+.env.*.local

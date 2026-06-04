@@ -31,6 +31,11 @@
       "credentialsSource": "remote",
       "autoIncrement": true,
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://206.189.179.75:5000",
+        "EXPO_PUBLIC_WEB_APP_URL": "https://viswam-lms-frontend.vercel.app",
+        "EXPO_PUBLIC_ABACUS_API_URL": "https://viswam-abacus-backend-production.up.railway.app"
+      },
       "android": {
         "buildType": "apk"
       }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { API_BASE_URL } from '@/lib/api-config';
+import { useToast } from '@/hooks/use-toast';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 import { fetchAdminProductWorkspace } from '@/lib/products';
 import {
@@ -19,6 +20,7 @@ import {
   adminPrimaryBtn,
 } from '@/components/admin/admin-ui';
 import {
+  dedupeSubjectsForPicker,
   formatSubjectDisplayLabel,
   normalizeSubjectDisplayKey,
 } from '@/lib/subject-names';
@@ -43,6 +45,11 @@ import {
   EyeOff
 } from 'lucide-react';
 import { AdminTeacherDailyDialog } from '@/components/admin/AdminTeacherDailyDialog';
+import {
+  formatPhoneInputValue,
+  isValidOptionalPhoneTenDigits,
+  normalizePhoneTenDigits,
+} from '@/lib/phone';
 
 interface Teacher {
   id: string;
@@ -276,6 +283,7 @@ type TeacherManagementProps = {
 };
 
 const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
+  const { toast } = useToast();
   const uiVariant = schoolAdminId ? ('premium' as const) : ('default' as const);
   const adminApi = (path: string) => schoolAdminApiUrl(path, schoolAdminId);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -313,6 +321,8 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
     fetchSubjects();
     fetchClasses();
   }, [schoolAdminId]);
+
+  const subjectsForPicker = useMemo(() => dedupeSubjectsForPicker(subjects), [subjects]);
 
   const fetchTeachers = async () => {
     try {
@@ -415,13 +425,21 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         subjectsArray = [];
       }
       
+      const seenRawIds = new Set<string>();
       const mappedSubjects: Subject[] = [];
       for (const item of subjectsArray) {
+        const raw = item as { id?: string; _id?: string };
+        const rawId = String(raw.id || raw._id || '').trim();
+        if (rawId) {
+          const norm = rawId.length === 24 ? rawId.toLowerCase() : rawId;
+          if (seenRawIds.has(norm)) continue;
+          seenRawIds.add(norm);
+        }
         const mapped = mapSubjectFromApi(item);
         if (mapped) mappedSubjects.push(mapped);
       }
 
-      setSubjects(mappedSubjects);
+      setSubjects(dedupeSubjectsForPicker(mappedSubjects));
     } catch (error) {
       console.error('Failed to fetch subjects:', error);
       setSubjects([
@@ -482,12 +500,29 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
     
     // Validate required fields
     if (!newTeacher.fullName || !newTeacher.email || !newTeacher.password || !newTeacher.department || newTeacher.subjects.length === 0) {
-      alert('Please fill in all required fields: Name, Email, Password, Department, and at least one subject.');
+      toast({
+        title: 'Missing required fields',
+        description: 'Name, email, password, department, and at least one subject are required.',
+        variant: 'destructive',
+      });
       return;
     }
 
     if (newTeacher.password.length < 6) {
-      alert('Password must be at least 6 characters long.');
+      toast({
+        title: 'Password too short',
+        description: 'Password must be at least 6 characters.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (!isValidOptionalPhoneTenDigits(newTeacher.phone)) {
+      toast({
+        title: 'Invalid phone',
+        description: 'Phone must be exactly 10 digits, or leave empty.',
+        variant: 'destructive',
+      });
       return;
     }
     
@@ -499,7 +534,10 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json' 
         },
-        body: JSON.stringify(newTeacher)
+        body: JSON.stringify({
+          ...newTeacher,
+          phone: normalizePhoneTenDigits(newTeacher.phone),
+        }),
       });
 
       let responseData;
@@ -508,25 +546,41 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       } catch (jsonError) {
         const text = await response.text();
         console.error('Failed to parse JSON response:', text);
-        alert(`Failed to add teacher: Server returned invalid response. Status: ${response.status}`);
+        toast({
+          title: 'Could not add teacher',
+          description: `Server returned an invalid response (status ${response.status}).`,
+          variant: 'destructive',
+        });
         return;
       }
       
       if (response.ok && (responseData.success === true || responseData.success === undefined)) {
+        const addedName = newTeacher.fullName.trim();
         setNewTeacher({ fullName: '', email: '', password: '', phone: '', department: '', qualifications: '', subjects: [] });
         setShowNewTeacherPassword(false);
         setIsAddDialogOpen(false);
         fetchTeachers();
-        alert('Teacher added successfully!');
+        toast({
+          title: 'Teacher added',
+          description: `${addedName} was created successfully.`,
+        });
       } else {
         const errorMsg = responseData.message || responseData.error || 'Unknown error occurred';
         console.error('Error response:', responseData);
-        alert(`Failed to add teacher: ${errorMsg}`);
+        toast({
+          title: 'Could not add teacher',
+          description: errorMsg,
+          variant: 'destructive',
+        });
       }
     } catch (error: any) {
       console.error('Failed to add teacher:', error);
       const errorMsg = error.message || 'Network error. Please check your connection and try again.';
-      alert(`Failed to add teacher: ${errorMsg}`);
+      toast({
+        title: 'Could not add teacher',
+        description: errorMsg,
+        variant: 'destructive',
+      });
     }
   };
 
@@ -534,10 +588,23 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
     e.preventDefault();
     if (!editingTeacher) return;
 
+    if (!isValidOptionalPhoneTenDigits(editingTeacher.phone || '')) {
+      toast({
+        title: 'Invalid phone',
+        description: 'Phone must be exactly 10 digits, or leave empty.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     try {
       const token = localStorage.getItem('authToken');
       if (!token) {
-        alert('Authentication token not found. Please log in again.');
+        toast({
+          title: 'Session expired',
+          description: 'Please log in again.',
+          variant: 'destructive',
+        });
         return;
       }
 
@@ -547,21 +614,35 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify(editingTeacher)
+        body: JSON.stringify({
+          ...editingTeacher,
+          phone: normalizePhoneTenDigits(editingTeacher.phone || ''),
+        }),
       });
 
       if (response.ok) {
         setEditingTeacher(null);
         setIsEditDialogOpen(false);
         fetchTeachers();
-        alert('Teacher updated successfully!');
+        toast({
+          title: 'Teacher updated',
+          description: 'Changes were saved successfully.',
+        });
       } else {
         const errorData = await response.json();
-        alert(`Failed to update teacher: ${errorData.message || 'Unknown error'}`);
+        toast({
+          title: 'Could not update teacher',
+          description: errorData.message || 'Unknown error',
+          variant: 'destructive',
+        });
       }
     } catch (error) {
       console.error('Failed to update teacher:', error);
-      alert('Failed to update teacher. Please try again.');
+      toast({
+        title: 'Could not update teacher',
+        description: 'Please try again.',
+        variant: 'destructive',
+      });
     }
   };
 
@@ -570,7 +651,11 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       try {
         const token = localStorage.getItem('authToken');
         if (!token) {
-          alert('Authentication token not found. Please log in again.');
+          toast({
+            title: 'Session expired',
+            description: 'Please log in again.',
+            variant: 'destructive',
+          });
           return;
         }
 
@@ -583,14 +668,25 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
 
         if (response.ok) {
           fetchTeachers();
-          alert(`${teacherName} has been deleted successfully.`);
+          toast({
+            title: 'Teacher deleted',
+            description: `${teacherName} was removed.`,
+          });
         } else {
           const errorData = await response.json();
-          alert(`Failed to delete teacher: ${errorData.message || 'Unknown error'}`);
+          toast({
+            title: 'Could not delete teacher',
+            description: errorData.message || 'Unknown error',
+            variant: 'destructive',
+          });
         }
       } catch (error) {
         console.error('Failed to delete teacher:', error);
-        alert('Failed to delete teacher. Please try again.');
+        toast({
+          title: 'Could not delete teacher',
+          description: 'Please try again.',
+          variant: 'destructive',
+        });
       }
     }
   };
@@ -609,7 +705,11 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
     try {
       const token = localStorage.getItem('authToken');
       if (!token) {
-        alert('You are not authenticated. Please log in again.');
+        toast({
+          title: 'Session expired',
+          description: 'Please log in again.',
+          variant: 'destructive',
+        });
         setIsUploading(false);
         return;
       }
@@ -643,14 +743,19 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
           message += `\n${newSubjects} new subject(s) added to Subject Management.`;
         }
 
+        let description = message.replace(/\n/g, ' ');
         if (result.errors && result.errors.length > 0) {
-          message += `\n\nErrors:\n${result.errors.slice(0, 10).join('\n')}`;
-          if (result.errors.length > 10) {
-            message += `\n... and ${result.errors.length - 10} more errors`;
+          const errPreview = result.errors.slice(0, 3).join(' · ');
+          description += ` Some rows failed: ${errPreview}`;
+          if (result.errors.length > 3) {
+            description += ` (+${result.errors.length - 3} more)`;
           }
         }
-        
-        alert(message);
+
+        toast({
+          title: 'CSV uploaded',
+          description,
+        });
       } else {
         let errorData;
         try {
@@ -667,7 +772,11 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         const errorMessage = errorData.message || 'Unknown error';
         const errorHint = errorData.hint ? `\n\nHint: ${errorData.hint}` : '';
         const fullError = errorData.error ? `${errorMessage}\n\nError details: ${errorData.error}${errorHint}` : `${errorMessage}${errorHint}`;
-        alert(`Failed to upload CSV: ${fullError}`);
+        toast({
+          title: 'CSV upload failed',
+          description: fullError.replace(/\n/g, ' ').slice(0, 280),
+          variant: 'destructive',
+        });
       }
     } catch (error) {
       console.error('Failed to upload CSV:', error);
@@ -679,12 +788,16 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       
       let errorMessage = 'Network error';
       if (error instanceof TypeError && error.message.includes('fetch')) {
-        errorMessage = `Cannot connect to server at ${API_BASE_URL}\n\nPlease check:\n1. The backend server is running\n2. The API_BASE_URL is correct\n3. CORS is properly configured`;
+        errorMessage = `Cannot connect to server at ${API_BASE_URL}. Check that the backend is running.`;
       } else if (error instanceof Error) {
         errorMessage = error.message;
       }
       
-      alert(`Failed to upload CSV: ${errorMessage}\n\nPlease check:\n1. Your admin account has a board assigned\n2. The CSV file format is correct\n3. Your internet connection is stable\n4. The backend server is running at ${API_BASE_URL}`);
+      toast({
+        title: 'CSV upload failed',
+        description: errorMessage,
+        variant: 'destructive',
+      });
     } finally {
       setIsUploading(false);
     }
@@ -706,10 +819,17 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
     document.body.removeChild(link);
   };
 
-  const handleAssignClasses = async (teacherId: string, classIds: string[]) => {
+  const handleAssignClasses = async (
+    teacherId: string,
+    classIds: string[],
+  ): Promise<boolean> => {
     if (!teacherId) {
-      alert('Invalid teacher ID');
-      return;
+      toast({
+        title: 'Invalid teacher',
+        description: 'Could not identify the teacher. Refresh the page and try again.',
+        variant: 'destructive',
+      });
+      return false;
     }
 
     console.log('Assigning classes:', { teacherId, classIds });
@@ -717,8 +837,12 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
     try {
       const token = localStorage.getItem('authToken');
       if (!token) {
-        alert('Authentication token not found. Please log in again.');
-        return;
+        toast({
+          title: 'Session expired',
+          description: 'Please log in again.',
+          variant: 'destructive',
+        });
+        return false;
       }
 
       const response = await fetch(`${adminApi('')}/teachers/${teacherId}/assign-classes`, {
@@ -761,20 +885,44 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
         setIsAssignClassDialogOpen(false);
         setAssigningClassTeacher(null);
         setSelectedClasses([]);
-        alert('Classes assigned successfully!');
-      } else {
-        alert(`Failed to assign classes: ${responseData.message || 'Unknown error'}`);
+        const teacherName = assigningClassTeacher?.fullName || 'Teacher';
+        toast({
+          title: 'Classes assigned',
+          description:
+            classIds.length === 1
+              ? `1 class saved for ${teacherName}.`
+              : `${classIds.length} classes saved for ${teacherName}.`,
+        });
+        return true;
       }
+      toast({
+        title: 'Could not assign classes',
+        description: responseData.message || 'Unknown error',
+        variant: 'destructive',
+      });
+      return false;
     } catch (error) {
       console.error('Failed to assign classes:', error);
-      alert('Failed to assign classes. Please try again.');
+      toast({
+        title: 'Could not assign classes',
+        description: 'Please check your connection and try again.',
+        variant: 'destructive',
+      });
+      return false;
     }
   };
 
-  const handleAssignSubjects = async (teacherId: string, subjectIds: string[]) => {
+  const handleAssignSubjects = async (
+    teacherId: string,
+    subjectIds: string[],
+  ): Promise<boolean> => {
     if (!teacherId) {
-      alert('Invalid teacher ID');
-      return;
+      toast({
+        title: 'Invalid teacher',
+        description: 'Could not identify the teacher. Refresh the page and try again.',
+        variant: 'destructive',
+      });
+      return false;
     }
 
     console.log('Assigning subjects:', { teacherId, subjectIds });
@@ -784,8 +932,12 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
     try {
       const token = localStorage.getItem('authToken');
       if (!token) {
-        alert('Authentication token not found. Please log in again.');
-        return;
+        toast({
+          title: 'Session expired',
+          description: 'Please log in again.',
+          variant: 'destructive',
+        });
+        return false;
       }
 
       const response = await fetch(`${adminApi('')}/teachers/${teacherId}/assign-subjects`, {
@@ -867,14 +1019,32 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
           console.warn('Server did not confirm assignment yet; keeping optimistic UI state.');
         }
 
-        alert('Subjects assigned successfully!');
-      } else {
-        console.error('Assignment failed:', responseData);
-        alert(`Failed to assign subjects: ${responseData.message || 'Unknown error'}`);
+        const teacherName = assigningTeacher?.fullName || 'Teacher';
+        const count = subjectIds.length;
+        toast({
+          title: 'Subjects assigned',
+          description:
+            count === 1
+              ? `1 subject saved for ${teacherName}.`
+              : `${count} subjects saved for ${teacherName}.`,
+        });
+        return true;
       }
+      console.error('Assignment failed:', responseData);
+      toast({
+        title: 'Could not assign subjects',
+        description: responseData.message || 'Unknown error',
+        variant: 'destructive',
+      });
+      return false;
     } catch (error) {
       console.error('Failed to assign subjects:', error);
-      alert('Failed to assign subjects. Please try again.');
+      toast({
+        title: 'Could not assign subjects',
+        description: 'Please check your connection and try again.',
+        variant: 'destructive',
+      });
+      return false;
     }
   };
 
@@ -904,33 +1074,40 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
   const handleAssignClassDialogSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assigningClassTeacher) {
-      alert('Invalid teacher selected');
+      toast({
+        title: 'Invalid teacher',
+        description: 'Select a teacher and try again.',
+        variant: 'destructive',
+      });
       return;
     }
 
     console.log('Dialog submit - assigningClassTeacher:', assigningClassTeacher);
     console.log('Selected classes:', selectedClasses);
 
-    try {
-      const teacherId = assigningClassTeacher.id || (assigningClassTeacher as any)._id;
-      console.log('Teacher ID for assignment:', teacherId);
+    const teacherId = assigningClassTeacher.id || (assigningClassTeacher as any)._id;
+    console.log('Teacher ID for assignment:', teacherId);
 
-      if (!teacherId) {
-        alert('Invalid teacher ID');
-        return;
-      }
-
-      await handleAssignClasses(teacherId, selectedClasses);
-    } catch (error) {
-      console.error('Failed to assign classes:', error);
-      alert('Failed to assign classes. Please try again.');
+    if (!teacherId) {
+      toast({
+        title: 'Invalid teacher',
+        description: 'Could not identify the teacher. Refresh the page and try again.',
+        variant: 'destructive',
+      });
+      return;
     }
+
+    await handleAssignClasses(teacherId, selectedClasses);
   };
 
   const handleAssignDialogSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assigningTeacher) {
-      alert('Invalid teacher selected');
+      toast({
+        title: 'Invalid teacher',
+        description: 'Select a teacher and try again.',
+        variant: 'destructive',
+      });
       return;
     }
 
@@ -940,21 +1117,31 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
     // Use _id if id is not available (backend returns _id)
     const teacherId = assigningTeacher.id || (assigningTeacher as any)._id;
     if (!teacherId) {
-      alert('Invalid teacher ID');
+      toast({
+        title: 'Invalid teacher',
+        description: 'Could not identify the teacher. Refresh the page and try again.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (selectedSubjects.length === 0) {
+      toast({
+        title: 'Select subjects',
+        description: 'Choose at least one subject for this teacher.',
+        variant: 'destructive',
+      });
       return;
     }
 
     console.log('Final teacher ID:', teacherId);
     console.log('Final selected subjects:', selectedSubjects);
 
-    try {
-      await handleAssignSubjects(teacherId, selectedSubjects);
+    const ok = await handleAssignSubjects(teacherId, selectedSubjects);
+    if (ok) {
       setIsAssignDialogOpen(false);
       setAssigningTeacher(null);
       setSelectedSubjects([]);
-    } catch (error) {
-      console.error('Failed to assign subjects:', error);
-      alert('Failed to assign subjects. Please try again.');
     }
   };
 
@@ -1159,11 +1346,23 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                     />
                   </div>
                   <div>
-                    <Label htmlFor="phone" className="text-gray-700 font-medium">Phone</Label>
+                    <Label htmlFor="phone" className="text-gray-700 font-medium">
+                      Phone <span className="text-slate-500 font-normal">(10 digits, optional)</span>
+                    </Label>
                     <Input
                       id="phone"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel"
+                      maxLength={10}
+                      placeholder="10-digit mobile number"
                       value={newTeacher.phone}
-                      onChange={(e) => setNewTeacher({ ...newTeacher, phone: e.target.value })}
+                      onChange={(e) =>
+                        setNewTeacher({
+                          ...newTeacher,
+                          phone: formatPhoneInputValue(e.target.value),
+                        })
+                      }
                       className="border-orange-200 focus:border-orange-400 rounded-xl"
                     />
                   </div>
@@ -1224,18 +1423,18 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                   <Label className="text-gray-700 font-medium mb-3 block">
                     Assign Subjects <span className="text-red-500">*</span>
                   </Label>
-                  {subjects.length === 0 ? (
+                  {subjectsForPicker.length === 0 ? (
                     <div className="text-xs sm:text-sm text-gray-500 p-4 bg-gray-50 rounded-xl border border-gray-200">
                       No subjects available. Please add subjects first.
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-2 border border-orange-200 rounded-xl bg-gray-50">
-                      {subjects.map(subject => {
+                      {subjectsForPicker.map((subject, index) => {
                         const subjectId = getSubjectRecordId(subject);
                         const isSelected = newTeacher.subjects.includes(subjectId);
                         return (
                           <Card
-                            key={subjectId}
+                            key={`${subjectId || subject.name}-${index}`}
                             className={`cursor-pointer transition-all duration-200 hover:shadow-md ${
                               isSelected
                                 ? 'bg-gradient-to-r from-orange-500 to-orange-400 text-white border-orange-500 shadow-lg'
@@ -1284,7 +1483,7 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {newTeacher.subjects.map(subjectId => {
-                          const subject = subjects.find((s) => getSubjectRecordId(s) === subjectId);
+                          const subject = subjectsForPicker.find((s) => getSubjectRecordId(s) === subjectId);
                           return subject ? (
                             <Badge key={subjectId} className="bg-gradient-to-r from-purple-100 to-pink-100 text-purple-800 border-orange-200 rounded-lg px-3 py-1">
                               {subject.name}
@@ -1512,7 +1711,7 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
               <div>
                 <Label className="text-gray-700 font-medium text-base sm:text-lg">Available Subjects</Label>
                 <div className="mt-3 space-y-3 max-h-60 overflow-y-auto">
-                  {subjects.map(subject => {
+                  {subjectsForPicker.map(subject => {
                     const subjectId = getSubjectRecordId(subject);
                     return (
                       <div key={subjectId} className="flex items-center space-x-4 p-4 bg-gradient-to-r from-orange-50 to-orange-100 rounded-xl border border-purple-100 hover:border-orange-200 transition-colors">

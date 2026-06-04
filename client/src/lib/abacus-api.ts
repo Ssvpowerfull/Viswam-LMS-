@@ -252,6 +252,12 @@ export function normalizeAbacusLoginId(login: string): string {
   return t;
 }
 
+/** Empty or bare login id (4–40 letters/numbers); accepts legacy user@abacus.com. */
+export function isValidOptionalAbacusLogin(raw: string): boolean {
+  const id = normalizeAbacusLoginId(raw);
+  return id.length === 0 || /^[a-z0-9]{4,40}$/.test(id);
+}
+
 /** True for generated Abacus usernames (no school email addresses). */
 export function isAbacusLogin(login: string): boolean {
   const raw = String(login || '').trim();

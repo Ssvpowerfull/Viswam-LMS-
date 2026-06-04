@@ -7,6 +7,8 @@ const NATIVE_SHELL_INLINE_CSS = [
   'html.viswam-native-shell nav.fixed.top-0{padding-top:env(safe-area-inset-top,0px)}',
   '.sa-premium-shell .flex.min-h-screen.pb-20{padding-bottom:0!important}',
   'html.viswam-native-shell .sa-premium-shell .flex.min-h-screen.pt-14{padding-top:calc(3.5rem + env(safe-area-inset-top,0px))!important}',
+  'html.viswam-native-shell .viswam-school-workspace-shell .viswam-premium-topnav{display:none!important}',
+  'html.viswam-native-shell .viswam-school-workspace-shell .viswam-premium-main{padding-top:0.5rem!important}',
 ].join('');
 
 /** Marks the page as running inside the VISWAM native app (hides web bottom nav). */

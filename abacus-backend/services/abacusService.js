@@ -270,13 +270,29 @@ async function validatePersonFields(body, categories, { requirePassword = true, 
   const catCheck = validateCategoryLevel(categories, category, level);
   if (!catCheck.ok) throw new Error(catCheck.message);
 
+  const phoneRaw = String(body.phone || '').trim();
+  let phone = '';
+  if (phoneRaw) {
+    const digits = phoneRaw.replace(/\D/g, '');
+    const normalized =
+      digits.length === 12 && digits.startsWith('91')
+        ? digits.slice(2)
+        : digits.length === 11 && digits.startsWith('0')
+          ? digits.slice(1)
+          : digits;
+    if (normalized.length !== 10) {
+      throw new Error('Phone must be exactly 10 digits');
+    }
+    phone = normalized;
+  }
+
   return {
     fullName,
     email,
     password,
     category: catCheck.category,
     level: catCheck.level,
-    phone: String(body.phone || '').trim(),
+    phone,
     className: String(body.className || body.class || '').trim(),
   };
 }

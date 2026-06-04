@@ -43,20 +43,19 @@ export async function getPdfContentPreviewProxyUrl(
   return `${API_BASE_URL}/api/student/content-preview?${q.toString()}`;
 }
 
+function appendPdfViewerHash(src: string): string {
+  if (!src) return '';
+  if (src.includes('#')) return src;
+  return `${src}#toolbar=0&navpanes=0`;
+}
+
 /**
- * URL for in-app PDF WebView.
- * Native apps can load http:// DO /uploads directly; use proxy for external PDFs only.
+ * In-app PDF URL for WebView — always use authenticated content-preview proxy
+ * (direct /uploads links often trigger download on Android instead of inline view).
  */
 export async function resolvePdfPreviewUrl(fileUrl: string, title?: string): Promise<string> {
-  const direct = resolveMediaUrl(fileUrl);
-  if (!direct) return '';
-  if (isOurBackendMediaUrl(direct) && /\/uploads\//i.test(direct)) {
-    return direct;
-  }
-  if (isOurBackendMediaUrl(direct) && /\.pdf(\?|$)/i.test(direct)) {
-    return direct;
-  }
-  return getPdfContentPreviewProxyUrl(fileUrl, title);
+  const proxy = await getPdfContentPreviewProxyUrl(fileUrl, title);
+  return appendPdfViewerHash(proxy);
 }
 
 /** Open in system browser (parity with web “Open in new tab”). */

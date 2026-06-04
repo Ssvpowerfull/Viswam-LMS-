@@ -168,7 +168,8 @@ export function SuperAdminOttStudioManager() {
       setMsg('Upload video and fill title, class, subject');
       return;
     }
-    if (fileUrl.includes('youtube')) {
+    const lower = fileUrl.toLowerCase();
+    if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
       setMsg('OTT requires uploaded files, not YouTube links');
       return;
     }

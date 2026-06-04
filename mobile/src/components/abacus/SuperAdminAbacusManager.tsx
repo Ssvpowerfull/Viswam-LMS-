@@ -38,6 +38,8 @@ import type {
   AbacusTeacher,
   AbacusTeacherStudentCandidate,
 } from '@/src/lib/abacus/types';
+import { isValidOptionalAbacusLogin, normalizeAbacusLoginId } from '@/src/lib/abacus-api';
+import { formatPhoneInputValue, isValidOptionalPhoneTenDigits } from '@/src/lib/phone';
 import { colors, radius, spacing } from '@/src/theme';
 
 type TopTab = 'schools' | 'catalog';
@@ -64,8 +66,10 @@ export function SuperAdminAbacusManager() {
   const [showTeacherForm, setShowTeacherForm] = useState(false);
   const [editTeacherId, setEditTeacherId] = useState<string | null>(null);
   const [teacherName, setTeacherName] = useState('');
+  const [teacherLoginId, setTeacherLoginId] = useState('');
   const [teacherUsername, setTeacherUsername] = useState('');
   const [teacherPassword, setTeacherPassword] = useState('');
+  const [showTeacherPassword, setShowTeacherPassword] = useState(false);
   const [teacherPhone, setTeacherPhone] = useState('');
   const [teacherCategory, setTeacherCategory] = useState('');
   const [teacherLevel, setTeacherLevel] = useState('');
@@ -175,7 +179,9 @@ export function SuperAdminAbacusManager() {
   const openAddTeacher = () => {
     setEditTeacherId(null);
     setTeacherName('');
+    setTeacherLoginId('');
     setTeacherPassword('');
+    setShowTeacherPassword(false);
     setTeacherPhone('');
     setTeacherUsername(previewNextAbacusUsernameLocal('teacher', teachers, selectedSchool));
     setShowTeacherForm(true);
@@ -208,16 +214,20 @@ export function SuperAdminAbacusManager() {
     setShowTeacherForm(false);
     setEditTeacherId(null);
     setTeacherName('');
+    setTeacherLoginId('');
     setTeacherUsername('');
     setTeacherPassword('');
+    setShowTeacherPassword(false);
     setTeacherPhone('');
   };
 
   const startEditTeacher = (t: AbacusTeacher) => {
     setEditTeacherId(t.id);
     setTeacherName(t.fullName);
+    setTeacherLoginId(abacusDisplayUsername(t));
     setTeacherUsername(abacusDisplayUsername(t));
     setTeacherPassword('');
+    setShowTeacherPassword(false);
     setTeacherPhone(t.phone || '');
     setTeacherCategory(t.category);
     setTeacherLevel(t.level);
@@ -225,8 +235,22 @@ export function SuperAdminAbacusManager() {
   };
 
   const saveTeacher = async () => {
-    if (!selectedSchool || !teacherName.trim()) {
+    const name = teacherName.trim();
+    if (!selectedSchool || !name) {
       setMsg('Name is required');
+      return;
+    }
+    if (name.includes('@')) {
+      setMsg('Use Name for full name, not email. Use Login ID if needed.');
+      return;
+    }
+    if (!isValidOptionalPhoneTenDigits(teacherPhone)) {
+      setMsg('Phone must be empty or 10 digits');
+      return;
+    }
+    const loginRaw = teacherLoginId.trim();
+    if (loginRaw && !isValidOptionalAbacusLogin(loginRaw)) {
+      setMsg('Login ID: 4–40 letters/numbers, or leave blank');
       return;
     }
     if (!editTeacherId && !teacherPassword.trim()) {
@@ -236,11 +260,13 @@ export function SuperAdminAbacusManager() {
     setSaving(true);
     setMsg('');
     const body: Record<string, string> = {
-      fullName: teacherName.trim(),
-      phone: teacherPhone.trim(),
+      fullName: name,
+      phone: formatPhoneInputValue(teacherPhone),
       category: teacherCategory,
       level: teacherLevel,
     };
+    const loginId = loginRaw ? normalizeAbacusLoginId(loginRaw) : '';
+    if (loginId) body.email = loginId;
     if (teacherPassword.trim()) body.password = teacherPassword.trim();
     try {
       if (editTeacherId) {
@@ -432,18 +458,41 @@ export function SuperAdminAbacusManager() {
                     {selectedSchool.name} · {getTeacherUsernameBase(selectedSchool)}…
                   </Text>
                 ) : null}
-                <SaField label="Full name" value={teacherName} onChangeText={setTeacherName} />
-                <Text style={styles.miniLabel}>
-                  {editTeacherId ? 'Username' : 'Username (auto-generated)'}
-                </Text>
-                <Text style={styles.sub}>{teacherUsername || '—'}</Text>
+                <SaField
+                  label="Full name"
+                  value={teacherName}
+                  onChangeText={setTeacherName}
+                  placeholder="Not an email address"
+                />
+                <SaField
+                  label={editTeacherId ? 'Login ID' : 'Login ID (optional)'}
+                  value={teacherLoginId}
+                  onChangeText={setTeacherLoginId}
+                  placeholder={teacherUsername || 'Auto if blank'}
+                />
+                {!editTeacherId ? (
+                  <>
+                    <Text style={styles.miniLabel}>Username (auto-generated)</Text>
+                    <Text style={styles.sub}>{teacherUsername || '—'}</Text>
+                  </>
+                ) : null}
                 <SaField
                   label={editTeacherId ? 'New password (optional)' : 'Password'}
                   value={teacherPassword}
                   onChangeText={setTeacherPassword}
-                  secureTextEntry
+                  secureTextEntry={!showTeacherPassword}
                 />
-                <SaField label="Phone" value={teacherPhone} onChangeText={setTeacherPhone} />
+                <SaButton
+                  label={showTeacherPassword ? 'Hide password' : 'Show password'}
+                  onPress={() => setShowTeacherPassword((p) => !p)}
+                  variant="outline"
+                />
+                <SaField
+                  label="Phone (10 digits)"
+                  value={teacherPhone}
+                  onChangeText={(v) => setTeacherPhone(formatPhoneInputValue(v))}
+                  keyboardType="numeric"
+                />
                 {categoryChips.length ? (
                   <>
                     <Text style={styles.miniLabel}>Category</Text>

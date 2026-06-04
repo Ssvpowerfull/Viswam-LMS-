@@ -304,6 +304,12 @@ export default function SuperAdminDashboard() {
     setSelectedBoard(null);
     setCurrentView("analytics");
     clearSuperAdminDashboardQueryFromUrl();
+  };
+
+  const openStudentAnalytics = () => {
+    setSelectedBoard(null);
+    setCurrentView("student-analytics");
+    clearSuperAdminDashboardQueryFromUrl();
     void fetchRealtimeAnalytics();
   };
 
@@ -411,7 +417,7 @@ export default function SuperAdminDashboard() {
 
         <button
           type="button"
-          onClick={() => setCurrentView("analytics")}
+          onClick={openStudentAnalytics}
           className="w-full rounded-2xl border border-slate-200/80 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md sm:p-6"
         >
           <div className="mb-4 flex items-center justify-between">
@@ -739,6 +745,178 @@ export default function SuperAdminDashboard() {
     </Suspense>
   );
 
+  const renderStudentAnalyticsContent = () => (
+    <div className="sa-premium-scope space-y-6 overflow-x-hidden">
+      <SuperAdminPageHeader
+        title="Student analytics"
+        description="Engagement, assessments, and learner activity across all schools."
+        icon={Users}
+        badge="Live"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-xl border-slate-200"
+            onClick={() => void fetchRealtimeAnalytics()}
+            disabled={isLoadingAnalytics}
+          >
+            <RefreshCw className={cn("mr-2 h-4 w-4", isLoadingAnalytics && "animate-spin")} />
+            Sync
+          </Button>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <SuperAdminStatCard
+          label="Total students"
+          value={isLoadingStats ? "…" : (stats.totalStudents || 0).toLocaleString()}
+          icon={GraduationCap}
+          accent="emerald"
+        />
+        <SuperAdminStatCard
+          label="Active students"
+          value={isLoadingStats ? "…" : (stats.activeStudents || 0).toLocaleString()}
+          icon={Activity}
+          accent="sky"
+        />
+        <SuperAdminStatCard
+          label="Avg exams / student"
+          value={isLoadingStats ? "…" : (Number(stats.avgExamsPerStudent) || 0).toFixed(1)}
+          icon={FileTextIcon}
+          accent="gold"
+        />
+        <SuperAdminStatCard
+          label="Content engagement"
+          value={isLoadingStats ? "…" : `${(stats.contentEngagement || 0).toFixed(0)}%`}
+          icon={TrendingUp}
+          accent="navy"
+        />
+      </div>
+
+      {isLoadingAnalytics ? (
+        <div className="sa-premium-loading">
+          <BarChart3Icon className="h-10 w-10 animate-pulse text-[var(--brand-emerald)]" />
+          <p className="text-sm text-slate-600">Loading live analytics…</p>
+        </div>
+      ) : realtimeAnalytics ? (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <SuperAdminStatCard
+              label="Total students"
+              value={stats.totalStudents || realtimeAnalytics.overallMetrics?.totalStudents || 0}
+              icon={GraduationCap}
+              accent="emerald"
+            />
+            <SuperAdminStatCard
+              label="Total exams"
+              value={realtimeAnalytics.overallMetrics?.totalExams || 0}
+              icon={FileTextIcon}
+              accent="sky"
+            />
+            <SuperAdminStatCard
+              label="Exam results"
+              value={realtimeAnalytics.overallMetrics?.totalExamResults || 0}
+              icon={ClipboardCheck}
+              accent="gold"
+            />
+            <SuperAdminStatCard
+              label="Overall average"
+              value={`${realtimeAnalytics.overallMetrics?.overallAverage || 0}%`}
+              icon={TrendingUp}
+              accent="navy"
+            />
+          </div>
+
+          {realtimeAnalytics.topScorersByExam && realtimeAnalytics.topScorersByExam.length > 0 && (
+            <Card className="rounded-2xl border-slate-200/80 shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-lg font-bold text-slate-900">Top scorers by exam</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  {realtimeAnalytics.topScorersByExam.slice(0, 3).map((exam: any, examIdx: number) => {
+                    const colorSchemes = [
+                      { bg: 'from-orange-300 to-orange-400', border: 'border-orange-200' },
+                      { bg: 'from-sky-300 to-sky-400', border: 'border-sky-200' },
+                      { bg: 'from-teal-400 to-teal-500', border: 'border-teal-200' },
+                    ];
+                    const colorScheme = colorSchemes[examIdx % 3];
+
+                    return (
+                      <div
+                        key={`${exam.examId || exam.examTitle || 'exam'}-${examIdx}`}
+                        className={`border-2 ${colorScheme.border} rounded-lg p-4 bg-gradient-to-br ${colorScheme.bg} text-white`}
+                      >
+                        <h4 className="font-semibold text-white mb-3">{exam.examTitle}</h4>
+                        <div className="space-y-2">
+                          {exam.topScorers.slice(0, 5).map((scorer: any, idx: number) => (
+                            <div
+                              key={`${scorer.studentId || scorer.studentEmail || scorer.studentName || 'scorer'}-${idx}`}
+                              className="flex items-center justify-between p-2 bg-white/90 backdrop-blur-sm rounded border border-white/50 shadow-sm"
+                            >
+                              <div>
+                                <p className="font-medium text-gray-900">{scorer.studentName}</p>
+                                <p className="text-xs text-gray-600">{scorer.studentEmail}</p>
+                              </div>
+                              <div className="text-right">
+                                <p className="font-bold text-orange-600">{scorer.percentage?.toFixed(1)}%</p>
+                                <p className="text-xs text-gray-600">
+                                  {scorer.marks}/{scorer.totalMarks} marks
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      ) : (
+        <div className="sa-premium-loading">
+          <BarChart3Icon className="h-10 w-10 text-slate-300" />
+          <p className="text-sm text-slate-600">No student analytics data available yet</p>
+        </div>
+      )}
+
+      {realtimeAnalytics?.insights && realtimeAnalytics.insights.length > 0 ? (
+        <div className="space-y-4">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Platform insights</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {realtimeAnalytics.insights.slice(0, 2).map((insight: any, index: number) => (
+              <Card
+                key={`${insight.id || insight.title || insight.description || 'insight'}-${index}`}
+                className="rounded-2xl border-slate-200/80 shadow-sm"
+              >
+                <CardContent className="p-5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--brand-emerald)]/10">
+                      <BarChart3Icon className="h-5 w-5 text-[var(--brand-emerald)]" />
+                    </div>
+                    <div>
+                      <p className="text-xs sm:text-sm font-medium text-gray-900">
+                        {insight.title || insight.description || 'Insight'}
+                      </p>
+                      <p className="text-xs text-gray-600">
+                        {insight.generatedAt
+                          ? new Date(insight.generatedAt).toLocaleString()
+                          : 'Recently generated'}
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
   const renderBoardComparisonContent = () => (
     <Suspense fallback={lazySectionFallback}>
       <BoardComparisonCharts />
@@ -852,6 +1030,9 @@ export default function SuperAdminDashboard() {
         break;
       case "analytics":
         body = renderAnalyticsContent();
+        break;
+      case "student-analytics":
+        body = renderStudentAnalyticsContent();
         break;
       case "subscriptions":
         body = renderSubscriptionsContent();

@@ -305,6 +305,49 @@ export function dedupeAdminSubjectsByPlainName(formattedRows) {
   return merged.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function subjectListUniqKey(name) {
+  const base = String(name || '')
+    .split('__deleted__')[0]
+    .trim()
+    .toLowerCase();
+  if (!base) return '';
+  const match = base.match(/^(.+?)_(\d+)$/);
+  if (match) return `${match[1]}::${match[2]}`;
+  return base;
+}
+
+/** Collapse duplicate display names (e.g. two Biology_8 rows) after group merge. */
+export function dedupeFormattedSubjectsByExactName(formattedRows) {
+  const seen = new Map();
+  for (const row of formattedRows) {
+    const key = subjectListUniqKey(row.name);
+    if (!key) continue;
+    const existing = seen.get(key);
+    if (!existing) {
+      seen.set(key, {
+        ...row,
+        variantIds: [...new Set(row.variantIds || [row.id].filter(Boolean))],
+      });
+      continue;
+    }
+    const mergedIds = new Set([
+      ...(existing.variantIds || [existing.id]),
+      ...(row.variantIds || [row.id]),
+      row.id,
+      existing.id,
+    ].filter(Boolean).map(String));
+    existing.variantIds = [...mergedIds];
+    if (!existing.teacher && row.teacher) existing.teacher = row.teacher;
+    const classMap = new Map();
+    for (const c of [...(existing.classes || []), ...(row.classes || [])]) {
+      if (c?.id) classMap.set(String(c.id), c);
+    }
+    existing.classes = [...classMap.values()];
+    existing.classIds = existing.classes.map((c) => c.id);
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Subject IDs for a student's class document. */
 export function subjectIdsFromClassDoc(classDoc) {
   if (!classDoc?.assignedSubjects?.length) return [];

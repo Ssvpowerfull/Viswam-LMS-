@@ -1,6 +1,8 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Video, ResizeMode } from 'expo-av';
 import { WebView } from 'react-native-webview';
+import { buildPdfWebViewHtml, pdfWebViewBaseUrl } from '@/src/lib/pdf-webview-html';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -19,6 +21,11 @@ export function InlineContentPreview({
   onClose,
   openExternalUrl,
 }: Props) {
+  const pdfSource = useMemo(() => {
+    if (mode !== 'pdf' || !url) return null;
+    return { html: buildPdfWebViewHtml(url), baseUrl: pdfWebViewBaseUrl() };
+  }, [mode, url]);
+
   if (!mode || !url) return null;
 
   const external = openExternalUrl || url;
@@ -30,13 +37,13 @@ export function InlineContentPreview({
           {title}
         </Text>
         <View style={styles.barActions}>
-          {external ? (
+          {external && external !== url ? (
             <Pressable
               onPress={() => void Linking.openURL(external)}
               hitSlop={8}
               style={styles.barBtn}
             >
-              <Text style={styles.open}>Open</Text>
+              <Text style={styles.open}>Open file</Text>
             </Pressable>
           ) : null}
           <Pressable onPress={onClose} hitSlop={8}>
@@ -51,13 +58,18 @@ export function InlineContentPreview({
           allowsFullscreenVideo
           mediaPlaybackRequiresUserAction={false}
         />
-      ) : mode === 'pdf' ? (
+      ) : mode === 'pdf' && pdfSource ? (
         <WebView
-          source={{ uri: url }}
+          source={pdfSource}
           style={styles.web}
           originWhitelist={['*']}
           allowFileAccess
           allowUniversalAccessFromFileURLs
+          mixedContentMode="always"
+          setSupportMultipleWindows={false}
+          javaScriptEnabled
+          domStorageEnabled
+          {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
         />
       ) : (
         <Video

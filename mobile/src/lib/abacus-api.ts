@@ -25,6 +25,11 @@ export function normalizeAbacusLoginId(login: string): string {
   return t;
 }
 
+export function isValidOptionalAbacusLogin(raw: string): boolean {
+  const id = normalizeAbacusLoginId(raw);
+  return id.length === 0 || /^[a-z0-9]{4,40}$/.test(id);
+}
+
 export function isAbacusLogin(login: string): boolean {
   const raw = String(login || '').trim();
   if (!raw) return false;

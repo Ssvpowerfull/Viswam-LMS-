@@ -48,6 +48,7 @@ import {
   ensureRestrictionsShape,
   type OttRestrictionsPayload,
 } from "@/lib/ott-restrictions";
+import { isYoutubeContent } from "@/lib/learning-path-content";
 
 type SchoolRow = { _id: string; name: string; adminEmail?: string; restrictions: OttRestrictionsPayload };
 type OttRow = {
@@ -274,27 +275,38 @@ export default function SuperAdminOttStudio() {
     return [...nums].sort((a, b) => Number(a) - Number(b));
   }, [videos]);
 
-  const handleUploadFile = async () => {
-    if (!file) return;
-    setUploading(true);
+  const uploadVideoFile = async (selected: File): Promise<{ fileUrl: string; fileSizeBytes: number } | null> => {
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", selected);
     fd.append("contentType", "Video");
     const res = await fetch(
       `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=Video`,
       { method: "POST", headers: headers(), body: fd },
     );
-    setUploading(false);
     const json = await res.json().catch(() => ({}));
     if (res.ok && json.fileUrl) {
-      const bytes = Number(json.size) || file.size || 0;
-      setForm((f) => ({ ...f, fileUrl: json.fileUrl, fileSizeBytes: bytes }));
+      const bytes = Number(json.size) || selected.size || 0;
+      return { fileUrl: String(json.fileUrl), fileSizeBytes: bytes };
+    }
+    toast({
+      title: "Upload failed",
+      description: json.message || "Could not upload video to server",
+      variant: "destructive",
+    });
+    return null;
+  };
+
+  const handleUploadFile = async () => {
+    if (!file) return;
+    setUploading(true);
+    const uploaded = await uploadVideoFile(file);
+    setUploading(false);
+    if (uploaded) {
+      setForm((f) => ({ ...f, fileUrl: uploaded.fileUrl, fileSizeBytes: uploaded.fileSizeBytes }));
       toast({
         title: "Uploaded",
-        description: `Ready to add (${formatFileSize(bytes)})`,
+        description: `Ready to add (${formatFileSize(uploaded.fileSizeBytes)})`,
       });
-    } else {
-      toast({ title: "Upload failed", description: json.message, variant: "destructive" });
     }
   };
 
@@ -312,9 +324,34 @@ export default function SuperAdminOttStudio() {
       });
       return;
     }
-    if (!form.fileUrl || form.fileUrl.includes("youtube")) {
+    let fileUrl = form.fileUrl.trim();
+    let fileSizeBytes = form.fileSizeBytes;
+
+    if (!fileUrl && file) {
+      setSaving(true);
+      setUploading(true);
+      const uploaded = await uploadVideoFile(file);
+      setUploading(false);
+      if (!uploaded) {
+        setSaving(false);
+        return;
+      }
+      fileUrl = uploaded.fileUrl;
+      fileSizeBytes = uploaded.fileSizeBytes;
+      setForm((f) => ({ ...f, fileUrl, fileSizeBytes }));
+    }
+
+    if (!fileUrl) {
       toast({
         title: "Upload required",
+        description: "Choose a video file first. Upload runs automatically when you add to the catalog.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (isYoutubeContent({ fileUrl })) {
+      toast({
+        title: "YouTube not allowed",
         description: "OTT videos must be uploaded files, not YouTube links.",
         variant: "destructive",
       });
@@ -330,8 +367,8 @@ export default function SuperAdminOttStudio() {
         subjectId: contentTarget.subjectId,
         classNumber: contentTarget.classNumber,
         title: form.title,
-        fileUrl: form.fileUrl,
-        size: form.fileSizeBytes,
+        fileUrl,
+        size: fileSizeBytes,
         maxStreamQuality: form.maxStreamQuality,
       }),
     });
@@ -345,7 +382,7 @@ export default function SuperAdminOttStudio() {
         "Product";
       const subjectLabel = contentTarget.catalogSubject || "Subject";
       const classLabel = contentTarget.classNumber || "";
-      const sizeLabel = formatFileSize(form.fileSizeBytes);
+      const sizeLabel = formatFileSize(fileSizeBytes);
 
       setLastAddedMessage({
         title: addedTitle,
@@ -516,6 +553,12 @@ export default function SuperAdminOttStudio() {
                   <p className="text-xs text-slate-600 flex items-center gap-1">
                     <HardDrive className="h-3.5 w-3.5" />
                     Selected: {file.name} · {formatFileSize(file.size)}
+                    {!form.fileUrl ? (
+                      <span className="text-amber-700">
+                        {" "}
+                        · uploads when you add to catalog (or use Upload to server)
+                      </span>
+                    ) : null}
                   </p>
                 ) : null}
                 <Button

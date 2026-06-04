@@ -35,6 +35,11 @@ export const SUPER_ADMIN_WEB_MODULES: Record<string, SuperAdminWebModule> = {
   periods: { id: 'periods', webPath: '/super-admin/dashboard', restoreView: 'periods' },
   calendar: { id: 'calendar', webPath: '/super-admin/dashboard', restoreView: 'calendar' },
   analytics: { id: 'analytics', webPath: '/super-admin/dashboard', restoreView: 'analytics' },
+  'student-analytics': {
+    id: 'student-analytics',
+    webPath: '/super-admin/dashboard',
+    restoreView: 'student-analytics',
+  },
   subscriptions: {
     id: 'subscriptions',
     webPath: '/super-admin/dashboard',

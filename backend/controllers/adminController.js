@@ -20,7 +20,10 @@ import {
   getOrCreateClassForAdmin,
   parseClassAndSection,
 } from '../services/studentCsvImport.js';
-import { normalizePhoneTenDigits } from '../services/schoolService.js';
+import {
+  isValidOptionalPhoneTenDigits,
+  normalizePhoneTenDigits,
+} from '../services/schoolService.js';
 import {
   formatAdminSubject,
   syncSubjectClassIds,
@@ -29,6 +32,7 @@ import {
   isCatalogStyleSubjectName,
   filterCatalogSubjectsWithCleanSibling,
   dedupeAdminSubjectsByPlainName,
+  dedupeFormattedSubjectsByExactName,
 } from '../utils/subjectClassRelations.js';
 import { resolveSubjectContentIds } from '../utils/resolveSubjectContentIds.js';
 import { getClassScheduleAndRoomMap } from '../utils/teacherClassSchedule.js';
@@ -492,6 +496,13 @@ export const createTeacher = async (req, res) => {
         message: 'Password is required (minimum 6 characters)',
       });
     }
+
+    if (!isValidOptionalPhoneTenDigits(phone)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Phone must be exactly 10 digits, or left empty',
+      });
+    }
     
     // Check if teacher already exists
     const existingTeacher = await Teacher.findOne({ email });
@@ -580,7 +591,7 @@ export const createTeacher = async (req, res) => {
       email,
       password: hashedPassword,
       fullName,
-      phone: phone || '',
+      phone: normalizePhoneTenDigits(phone || ''),
       department: department || '',
       school: admin.schoolName || '',
       board: teacherBoard,
@@ -639,6 +650,13 @@ export const updateTeacher = async (req, res) => {
     const { id } = req.params;
     const { fullName, phone, department, qualifications, subjects, isActive } = req.body;
     const adminId = req.adminId;
+
+    if (!isValidOptionalPhoneTenDigits(phone)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Phone must be exactly 10 digits, or left empty',
+      });
+    }
     
     // Build update filter
     const filter = { _id: id };
@@ -648,7 +666,14 @@ export const updateTeacher = async (req, res) => {
     
     const updatedTeacher = await Teacher.findOneAndUpdate(
       filter,
-      { fullName, phone, department, qualifications, subjects, isActive },
+      {
+        fullName,
+        phone: normalizePhoneTenDigits(phone || ''),
+        department,
+        qualifications,
+        subjects,
+        isActive,
+      },
       { new: true }
     ).select('-password');
     
@@ -2190,7 +2215,10 @@ export const getSubjects = async (req, res) => {
       const formatted = await Promise.all(
         subjects.map((s) => formatAdminSubject(s, null))
       );
-      return res.json({ success: true, data: formatted });
+      const data = dedupeFormattedSubjectsByExactName(
+        dedupeAdminSubjectsByPlainName(formatted),
+      );
+      return res.json({ success: true, data });
     }
 
     if (!adminId || !mongoose.Types.ObjectId.isValid(String(adminId))) {
@@ -2221,6 +2249,15 @@ export const getSubjects = async (req, res) => {
     }
 
     let subjects = await Subject.find(subjectQuery).sort({ name: 1 }).lean();
+    {
+      const seen = new Set();
+      subjects = subjects.filter((s) => {
+        const id = String(s._id);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+    }
 
     if (!includeCatalog) {
       subjects = subjects.filter((s) => {
@@ -2240,7 +2277,9 @@ export const getSubjects = async (req, res) => {
       subjects.map((s) => formatAdminSubject(s, adminId, { adminListOnly: false }))
     );
 
-    const data = includeCatalog ? formatted : dedupeAdminSubjectsByPlainName(formatted);
+    const data = includeCatalog
+      ? dedupeFormattedSubjectsByExactName(formatted)
+      : dedupeFormattedSubjectsByExactName(dedupeAdminSubjectsByPlainName(formatted));
 
     res.json({ success: true, data });
   } catch (error) {

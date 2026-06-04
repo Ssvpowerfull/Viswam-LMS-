@@ -1,21 +1,29 @@
 import type { NoiseBurstOptions } from './bead-sound-synthesis';
 
 let audioCtx: AudioContext | null = null;
+let preloadPromise: Promise<void> | null = null;
 
-function getAudioContext(): AudioContext | null {
+async function getAudioContext(): Promise<AudioContext | null> {
   if (typeof window === 'undefined') return null;
   const W = window as Window & { webkitAudioContext?: typeof AudioContext };
   const AudioCtx = window.AudioContext ?? W.webkitAudioContext;
   if (!AudioCtx) return null;
   if (!audioCtx) audioCtx = new AudioCtx();
   if (audioCtx.state === 'suspended') {
-    void audioCtx.resume();
+    await audioCtx.resume();
   }
   return audioCtx;
 }
 
-function playNoiseBurst(opts: NoiseBurstOptions) {
-  const ctx = getAudioContext();
+export function preloadBeadSounds(): Promise<void> {
+  if (!preloadPromise) {
+    preloadPromise = getAudioContext().then(() => {});
+  }
+  return preloadPromise;
+}
+
+async function playNoiseBurst(opts: NoiseBurstOptions) {
+  const ctx = await getAudioContext();
   if (!ctx) return;
 
   const { decay, frequency, gain: peakGain, q } = opts;
@@ -48,11 +56,15 @@ function playNoiseBurst(opts: NoiseBurstOptions) {
 }
 
 export function playWoodenClick() {
-  playNoiseBurst({ frequency: 800, q: 0.8, gain: 0.55, decay: 0.1 });
+  void preloadBeadSounds().then(() =>
+    playNoiseBurst({ frequency: 800, q: 0.8, gain: 0.55, decay: 0.1 }),
+  );
 }
 
 export function playStoneTap() {
-  playNoiseBurst({ frequency: 2000, q: 2.0, gain: 0.45, decay: 0.06 });
+  void preloadBeadSounds().then(() =>
+    playNoiseBurst({ frequency: 2000, q: 2.0, gain: 0.45, decay: 0.06 }),
+  );
 }
 
 export function playBeadSound(direction: 'up' | 'down') {

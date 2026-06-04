@@ -16,5 +16,9 @@ export default function AbacusTeacherTool() {
     );
   }
 
-  return <AbacusTeacherToolPanel profile={profile} />;
+  return (
+    <View style={{ flex: 1 }}>
+      <AbacusTeacherToolPanel profile={profile} />
+    </View>
+  );
 }

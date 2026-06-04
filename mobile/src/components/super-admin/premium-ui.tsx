@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Accent = 'emerald' | 'navy' | 'gold' | 'sky';
@@ -51,27 +51,83 @@ export function SaStatCard({
   hint,
   icon,
   accent = 'navy',
+  valueSingleLine = false,
+  fullWidth = false,
+  largeValue = false,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   icon: keyof typeof Ionicons.glyphMap;
   accent?: Accent;
+  /** Shrink text to stay on one line (mobile stat tiles). */
+  valueSingleLine?: boolean;
+  /** Full-width row (teacher dashboard). */
+  fullWidth?: boolean;
+  /** Bigger value text (Practice access row). */
+  largeValue?: boolean;
 }) {
-  const { width: screenW } = useWindowDimensions();
-  const cardW = Math.floor((screenW - spacing.md * 2 - 10) / 2);
   const accentColor = valueStyle[accent].color;
+  const valueStr = String(value);
+  const isLongValue =
+    !valueSingleLine && (valueStr.length > 12 || valueStr.includes(','));
 
   return (
-    <View style={[styles.statCard, { width: cardW }]}>
+    <View
+      style={[
+        styles.statCard,
+        valueSingleLine ? styles.statCardCompact : null,
+        fullWidth ? styles.statCardFullWidth : null,
+      ]}
+    >
       <View style={styles.statTop}>
         <View style={styles.statText}>
-          <Text style={styles.statLabel}>{label}</Text>
-          <Text style={[styles.statValue, valueStyle[accent]]}>{String(value)}</Text>
-          {hint ? <Text style={styles.statHint}>{hint}</Text> : null}
+          <Text
+            style={[styles.statLabel, valueSingleLine ? styles.statLabelCompact : null]}
+            numberOfLines={1}
+            adjustsFontSizeToFit={valueSingleLine}
+            minimumFontScale={valueSingleLine ? 0.85 : 1}
+            ellipsizeMode={valueSingleLine ? 'tail' : undefined}
+          >
+            {label}
+          </Text>
+          <Text
+            style={[
+              valueSingleLine
+                ? largeValue
+                  ? styles.statValueSingleLineLarge
+                  : styles.statValueSingleLine
+                : styles.statValue,
+              valueStyle[accent],
+              isLongValue ? styles.statValueLong : null,
+            ]}
+            numberOfLines={largeValue ? 2 : valueSingleLine ? 1 : isLongValue ? 4 : 1}
+            adjustsFontSizeToFit={!largeValue && (valueSingleLine || !isLongValue)}
+            minimumFontScale={valueSingleLine && !largeValue ? 0.55 : 0.8}
+            ellipsizeMode={valueSingleLine || !isLongValue ? 'tail' : undefined}
+          >
+            {valueStr}
+          </Text>
+          {hint ? (
+            <Text
+              style={[styles.statHint, valueSingleLine ? styles.statHintSingleLine : null]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              adjustsFontSizeToFit={valueSingleLine}
+              minimumFontScale={valueSingleLine ? 0.85 : 1}
+            >
+              {hint}
+            </Text>
+          ) : null}
         </View>
-        <View style={[styles.statIcon, iconBgStyle[accent]]}>
-          <Ionicons name={icon} size={22} color={accentColor} />
+        <View
+          style={[
+            styles.statIcon,
+            iconBgStyle[accent],
+            valueSingleLine ? styles.statIconCompact : null,
+          ]}
+        >
+          <Ionicons name={icon} size={valueSingleLine ? 22 : 20} color={accentColor} />
         </View>
       </View>
     </View>
@@ -223,30 +279,79 @@ const styles = StyleSheet.create({
   },
   pageSub: { marginTop: 6, fontSize: 14, color: colors.textMuted, lineHeight: 20 },
   statCard: {
+    flexGrow: 1,
+    flexShrink: 0,
+    flexBasis: '47%',
+    minWidth: 0,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: 8,
+    overflow: 'hidden',
   },
-  statTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  statText: { flex: 1, paddingRight: 8 },
+  statCardCompact: {
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.sm,
+  },
+  statCardFullWidth: {
+    flexBasis: '100%',
+    flexGrow: 0,
+    width: '100%',
+  },
+  statTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  statText: { flex: 1, minWidth: 0 },
   statLabel: {
     fontSize: 10,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     color: colors.textMuted,
   },
-  statValue: { fontSize: 22, fontWeight: '700', marginTop: 4 },
-  statHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  statLabelCompact: {
+    fontSize: 11,
+    letterSpacing: 0.3,
+    marginBottom: 4,
+  },
+  statValue: { fontSize: 22, fontWeight: '700', marginTop: 4, lineHeight: 26 },
+  statValueSingleLine: {
+    fontSize: 18,
+    lineHeight: 22,
+    fontWeight: '700',
+    marginTop: 4,
+    width: '100%',
+  },
+  statValueSingleLineLarge: {
+    fontSize: 20,
+    lineHeight: 25,
+    fontWeight: '700',
+    marginTop: 6,
+    width: '100%',
+  },
+  statHintSingleLine: {
+    fontSize: 13,
+    lineHeight: 16,
+    marginTop: 6,
+  },
+  statValueLong: {
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  statHint: { fontSize: 11, color: colors.textMuted, marginTop: 4, lineHeight: 14 },
   statIcon: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
+    flexShrink: 0,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  statIconCompact: {
+    width: 40,
+    height: 40,
   },
   actionTile: {
     flexDirection: 'row',

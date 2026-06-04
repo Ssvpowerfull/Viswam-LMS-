@@ -4,6 +4,7 @@ import { PremiumHeader } from '@/src/components/PremiumHeader';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaStatCard } from '@/src/components/super-admin/premium-ui';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
+import { formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
 import { useAuth } from '@/src/lib/auth';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -39,15 +40,31 @@ export default function AbacusTeacherOverview() {
       />
 
       <View style={styles.grid}>
-        <SaStatCard label="Students" value={studentCount} icon="people-outline" accent="emerald" />
-        <SaStatCard label="Category" value={profile.user.category} icon="layers-outline" accent="navy" />
-        <SaStatCard label="Level" value={profile.user.level} icon="trending-up-outline" accent="sky" />
+        <SaStatCard
+          label="Students"
+          value={studentCount}
+          hint="At or below your level"
+          icon="people-outline"
+          accent="emerald"
+        />
         <SaStatCard
           label="School"
           value={profile.school?.schoolCode || '—'}
           hint={profile.school?.name}
           icon="business-outline"
           accent="gold"
+        />
+      </View>
+
+      <View style={styles.grid}>
+        <SaStatCard
+          label="Up to"
+          value={formatAbacusCeilingLabel(profile.user.category, profile.user.level)}
+          hint="Max assigned level"
+          icon="layers-outline"
+          accent="navy"
+          valueSingleLine
+          fullWidth
         />
       </View>
 

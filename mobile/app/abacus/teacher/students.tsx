@@ -22,7 +22,7 @@ export default function AbacusTeacherStudents() {
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <PremiumHeader
         title="My students"
-        subtitle={`${profile.user.category} · Level ${profile.user.level}`}
+        subtitle={`Up to ${profile.user.category} · ${profile.user.level}`}
         badge="Abacus Teacher"
       />
       <View style={styles.body}>

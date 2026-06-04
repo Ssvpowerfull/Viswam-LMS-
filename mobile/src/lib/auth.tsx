@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   abacusLogin,
+  clearAbacusAuthSession,
   isAbacusLogin,
   persistAbacusLogin,
 } from './abacus-api';
+import { fetchAbacusPortalMe } from './abacus/portal';
 import { abacusHomePath, isAbacusUser } from './abacus-auth';
 import {
   apiFetch,
@@ -46,8 +48,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const productLine = await getProductLine();
 
     if (productLine === 'ABACUS' || isAbacusUser(stored)) {
+      if (!token) {
+        setUser(null);
+        return;
+      }
       if (stored) {
-        setUser(stored);
+        try {
+          await fetchAbacusPortalMe();
+          setUser(stored);
+        } catch {
+          await clearAbacusAuthSession();
+          setUser(null);
+        }
       }
       return;
     }

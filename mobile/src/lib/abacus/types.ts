@@ -80,6 +80,8 @@ export type AbacusPortalProfile = {
     level: string;
     className?: string;
     phone?: string;
+    userRank?: number;
+    accessSummary?: string;
   };
   school: { id: string; name: string; schoolCode: string; place?: string } | null;
   student: {
@@ -90,6 +92,7 @@ export type AbacusPortalProfile = {
     category: string;
     level: string;
     rank: number;
+    accessSummary?: string;
     role: string;
   };
   students?: Array<{

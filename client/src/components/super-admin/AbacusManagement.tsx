@@ -152,6 +152,10 @@ function CategoryLevelFields({
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <p className="text-xs text-slate-500 sm:col-span-2">
+          Assign the highest level reached. Teachers and students automatically get access to all
+          earlier categories and lower levels (e.g. Juniors J4 includes Star Juniors SJ1–SJ4 and J1–J3).
+        </p>
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <Label>Category</Label>
@@ -1025,7 +1029,7 @@ export default function AbacusManagement() {
               <DialogTitle>Assign students</DialogTitle>
               <DialogDescription>
                 {assignTeacher
-                  ? `Select students for ${assignTeacher.fullName} (${assignTeacher.category} · ${assignTeacher.level})`
+                  ? `Select students for ${assignTeacher.fullName} (up to ${assignTeacher.category} · ${assignTeacher.level})`
                   : 'Select students for this teacher'}
               </DialogDescription>
             </DialogHeader>
@@ -1066,7 +1070,7 @@ export default function AbacusManagement() {
               </div>
             ) : (
               <p className="py-8 text-center text-sm text-slate-500">
-                No students in this category and level yet.
+                No students at or below this teacher&apos;s level yet.
               </p>
             )}
             <DialogFooter>

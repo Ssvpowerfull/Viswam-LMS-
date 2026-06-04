@@ -18,7 +18,7 @@ import { colors, radius, spacing } from '@/src/theme';
 export default function AbacusStudentOverview() {
   const router = useRouter();
   const { signOut } = useAuth();
-  const { loading, profile, error } = useAbacusPortal();
+  const { loading, profile, error, authExpired } = useAbacusPortal();
   const [results, setResults] = useState<AbacusPracticeResult[]>([]);
 
   useEffect(() => {
@@ -38,19 +38,24 @@ export default function AbacusStudentOverview() {
     return { total, assessments, avg, latest };
   }, [results]);
 
+  const handleLogout = async () => {
+    await signOut();
+    router.replace('/login');
+  };
+
   if (loading) return <LoadingView label="Loading dashboard…" />;
   if (error || !profile) {
     return (
       <View style={styles.errorWrap}>
         <Text style={styles.error}>{error || 'Could not load profile'}</Text>
+        {authExpired ? (
+          <Pressable style={styles.reloginBtn} onPress={() => void handleLogout()}>
+            <Text style={styles.reloginText}>Log in again</Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }
-
-  const handleLogout = async () => {
-    await signOut();
-    router.replace('/login');
-  };
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
@@ -66,9 +71,9 @@ export default function AbacusStudentOverview() {
         <SaStatCard label="Assessments" value={stats.assessments} icon="clipboard-outline" accent="navy" />
         <SaStatCard label="Average" value={`${stats.avg}%`} icon="trending-up-outline" accent="sky" />
         <SaStatCard
-          label="Level"
-          value={profile.user.level}
-          hint={profile.user.category}
+          label="Up to"
+          value={`${profile.user.category} · ${profile.user.level}`}
+          hint="Maximum category & level"
           icon="layers-outline"
           accent="gold"
         />
@@ -105,7 +110,15 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { paddingBottom: 32 },
   errorWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  error: { color: colors.danger },
+  error: { color: colors.danger, textAlign: 'center', lineHeight: 20 },
+  reloginBtn: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.emerald,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+    borderRadius: radius.pill,
+  },
+  reloginText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

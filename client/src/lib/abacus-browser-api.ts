@@ -2,6 +2,7 @@ import { fetchAbacusPortalMe } from '@/lib/abacus-api';
 
 declare global {
   interface Window {
+    __ABACUS_SPA?: boolean;
     AbacusAPI?: {
       base: () => string;
       token: () => string;
@@ -14,6 +15,7 @@ declare global {
 
 /** Bridge for legacy abacus JS (`/abacus/js/*.js`) inside React pages. */
 export function installAbacusBrowserApi() {
+  window.__ABACUS_SPA = true;
   window.AbacusAPI = {
     base() {
       return `${window.location.origin}/abacus-api`;

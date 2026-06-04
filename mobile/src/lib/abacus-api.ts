@@ -2,6 +2,9 @@ import {
   AbacusStudentBlob,
   AuthUser,
   UserRole,
+  clearAbacusSession,
+  clearStoredUser,
+  clearToken,
   setAbacusStudentBlob,
   setProductLine,
   setStoredUser,
@@ -101,9 +104,9 @@ export async function persistAbacusLogin(data: {
     className: raw.className,
   };
 
-  setToken(data.token);
-  setStoredUser(user);
-  setProductLine('ABACUS');
+  await setToken(data.token);
+  await setStoredUser(user);
+  await setProductLine('ABACUS');
 
   if (role === 'student') {
     const blob: AbacusStudentBlob = {
@@ -113,11 +116,27 @@ export async function persistAbacusLogin(data: {
       email: normalizeAbacusLoginId(raw.email || ''),
       category: raw.category,
       level: raw.level,
-      rank: 1,
+      rank: Number(raw.rank) || 1,
       role: 'student',
     };
-    setAbacusStudentBlob(blob);
+    await setAbacusStudentBlob(blob);
   }
 
   return { user };
+}
+
+export function isAbacusAuthErrorMessage(message?: string): boolean {
+  const m = String(message || '').toLowerCase();
+  return (
+    m.includes('invalid token') ||
+    m.includes('no token provided') ||
+    m.includes('access denied')
+  );
+}
+
+/** Clear stored credentials after Abacus API rejects the JWT. */
+export async function clearAbacusAuthSession(): Promise<void> {
+  await clearToken();
+  await clearStoredUser();
+  await clearAbacusSession();
 }

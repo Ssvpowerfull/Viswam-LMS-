@@ -13,7 +13,7 @@ import {
   BEAD_CURSOR_WOOD,
   beadCursorFill,
 } from '@/src/components/abacus/bead-cursor-colors';
-import { playBeadSound } from '@/src/lib/abacus/bead-sounds';
+import { playBeadSound, preloadBeadSounds } from '@/src/lib/abacus/bead-sounds';
 import { colors, radius, spacing } from '@/src/theme';
 
 const ROD_COUNT = 13;
@@ -178,6 +178,10 @@ export function InteractiveSoroban({
   const isWeb = Platform.OS === 'web';
 
   useEffect(() => {
+    void preloadBeadSounds();
+  }, []);
+
+  useEffect(() => {
     if (!isWeb || typeof window === 'undefined') return;
     const onMouseUp = () => setCursorPressed(false);
     window.addEventListener('mouseup', onMouseUp);
@@ -244,12 +248,17 @@ export function InteractiveSoroban({
 
   const onWrapLayout = (e: { nativeEvent: { layout: { width: number } } }) => {
     const w = e.nativeEvent.layout.width;
-    if (w > 0 && !isLandscape) setContainerWidth(w);
+    if (w > 0 && (!isLandscape || embedded)) setContainerWidth(w);
   };
 
+  const landscapePaneWidth =
+    isLandscape && embedded ? containerWidth || layoutWidth : layoutWidth;
+
   const fitWidth = isLandscape
-    ? layoutWidth > 0
-      ? layoutWidth - spacing.sm
+    ? landscapePaneWidth > 0
+      ? embedded
+        ? landscapePaneWidth
+        : landscapePaneWidth - spacing.sm
       : 0
     : layoutWidth > 0
       ? layoutWidth - (embedded ? 4 : spacing.sm * 2)
@@ -263,12 +272,19 @@ export function InteractiveSoroban({
     }
 
     const boardPadding = embedded ? 8 : 12;
+    const landscapeFrameInset = 24;
+
     let rw = Math.max(embedded ? 16 : 20, Math.floor((fitWidth - boardPadding) / ROD_COUNT));
     let bw = rw * ROD_COUNT + boardPadding;
 
     if (bw > fitWidth && fitWidth > 0) {
       rw = Math.max(embedded ? 14 : 18, Math.floor((fitWidth - boardPadding) / ROD_COUNT));
       bw = rw * ROD_COUNT + boardPadding;
+    }
+
+    if (isLandscape && embedded && fitWidth > 0) {
+      rw = Math.max(14, (fitWidth - landscapeFrameInset) / ROD_COUNT);
+      bw = fitWidth;
     }
 
     const availableH = isLandscape
@@ -298,25 +314,22 @@ export function InteractiveSoroban({
   const boardBorder = 5;
   const boardPadH = 6;
   const rowInset = boardBorder + boardPadH;
-  const contentShiftX = embedded ? -8 : 0;
+  const fillLandscapePane = isLandscape && embedded;
+  const contentShiftX = embedded && !isLandscape ? -8 : 0;
   const beadCenterX = rodWidth / 2;
 
-  return (
-    <View
-      style={[
-        styles.wrap,
-        isLandscape && styles.wrapLandscape,
-        embedded && styles.wrapEmbedded,
-      ]}
-      onLayout={onWrapLayout}
-    >
-      {!isLandscape && !hideTitle ? <Text style={styles.title}>Interactive Soroban</Text> : null}
-
+  const kitContent = (
+    <>
       <View
         style={[
           styles.board,
           isLandscape && styles.boardLandscape,
-          fitWidth > 0 ? { width: boardWidth, maxWidth: fitWidth } : undefined,
+          fillLandscapePane && styles.boardLandscapeEmbedded,
+          fitWidth > 0
+            ? fillLandscapePane
+              ? { width: '100%', maxWidth: fitWidth }
+              : { width: boardWidth, maxWidth: fitWidth }
+            : undefined,
           contentShiftX ? { marginLeft: contentShiftX } : undefined,
         ]}
         {...(isWeb
@@ -332,7 +345,9 @@ export function InteractiveSoroban({
             key={rodIndex}
             style={[
               styles.rod,
-              { width: rodWidth, height: rodHeight },
+              fillLandscapePane
+                ? { flex: 1, minWidth: 0, height: rodHeight }
+                : { width: rodWidth, height: rodHeight },
               highlightRodIndex === rodIndex && styles.rodHighlight,
             ]}
           >
@@ -387,29 +402,28 @@ export function InteractiveSoroban({
         ))}
       </View>
 
-      {isWeb ? (
-        <AbacusBeadCursor
-          x={cursorPos.x}
-          y={cursorPos.y}
-          fill={cursorFill}
-          pressed={cursorPressed}
-          visible={cursorVisible}
-        />
-      ) : null}
-
       <View
         style={[
           styles.valuesRow,
-          {
-            width: boardWidth,
-            maxWidth: fitWidth || undefined,
-            paddingHorizontal: rowInset,
-          },
+          fillLandscapePane && styles.valuesRowLandscapeEmbedded,
+          fillLandscapePane
+            ? { width: '100%', maxWidth: fitWidth || undefined, paddingHorizontal: rowInset }
+            : {
+                width: boardWidth,
+                maxWidth: fitWidth || undefined,
+                paddingHorizontal: rowInset,
+              },
           contentShiftX ? { marginLeft: contentShiftX } : undefined,
         ]}
       >
         {rods.map((rod, i) => (
-          <View key={i} style={[styles.rodValueBox, { width: rodWidth }]}>
+          <View
+            key={i}
+            style={[
+              styles.rodValueBox,
+              fillLandscapePane ? { flex: 1, minWidth: 0 } : { width: rodWidth },
+            ]}
+          >
             <Text
               style={[
                 styles.rodValueText,
@@ -422,6 +436,32 @@ export function InteractiveSoroban({
           </View>
         ))}
       </View>
+    </>
+  );
+
+  return (
+    <View
+      style={[
+        styles.wrap,
+        isLandscape && styles.wrapLandscape,
+        embedded && styles.wrapEmbedded,
+        fillLandscapePane && styles.wrapLandscapeEmbedded,
+      ]}
+      onLayout={onWrapLayout}
+    >
+      {!isLandscape && !hideTitle ? <Text style={styles.title}>Interactive Soroban</Text> : null}
+
+      {fillLandscapePane ? <View style={styles.kitBundle}>{kitContent}</View> : kitContent}
+
+      {isWeb ? (
+        <AbacusBeadCursor
+          x={cursorPos.x}
+          y={cursorPos.y}
+          fill={cursorFill}
+          pressed={cursorPressed}
+          visible={cursorVisible}
+        />
+      ) : null}
 
       {!hideFooter ? (
         <View style={[styles.footer, isLandscape && styles.footerLandscape]}>
@@ -460,6 +500,17 @@ const styles = StyleSheet.create({
     padding: spacing.xs,
     overflow: 'hidden',
   },
+  wrapLandscapeEmbedded: {
+    alignItems: 'flex-start',
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    padding: 0,
+  },
+  kitBundle: {
+    width: '100%',
+    alignSelf: 'flex-start',
+    alignItems: 'flex-start',
+  },
   wrapEmbedded: {
     width: '100%',
     alignSelf: 'stretch',
@@ -492,6 +543,14 @@ const styles = StyleSheet.create({
     borderWidth: 6,
     borderRadius: 20,
     paddingVertical: 6,
+  },
+  boardLandscapeEmbedded: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 4,
+  },
+  valuesRowLandscapeEmbedded: {
+    alignSelf: 'flex-start',
+    width: '100%',
   },
   rod: { position: 'relative' },
   rodHighlight: { backgroundColor: colors.abacus.highlight, borderRadius: 4 },

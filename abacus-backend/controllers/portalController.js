@@ -4,7 +4,11 @@ import AbacusStudent from '../models/AbacusStudent.js';
 import AbacusPracticeResult from '../models/AbacusPracticeResult.js';
 import { linkQuestionSetToResult } from '../controllers/questionController.js';
 import AbacusSchool from '../models/AbacusSchool.js';
-import { getCatalogCategories, listStudentsForTeacher } from '../services/abacusService.js';
+import {
+  getCatalogCategories,
+  getPortalAccessMeta,
+  listStudentsForTeacher,
+} from '../services/abacusService.js';
 import {
   buildLevelRankIndex,
   getGlobalRank,
@@ -73,6 +77,7 @@ export async function portalMeHandler(req, res) {
     }
 
     const student = toLegacyStudent(user, role);
+    const access = await getPortalAccessMeta(user.category, user.level);
 
     let students = [];
     let stats = undefined;
@@ -102,9 +107,11 @@ export async function portalMeHandler(req, res) {
           level: user.level,
           className: user.className || '',
           phone: user.phone || '',
+          userRank: access.userRank,
+          accessSummary: access.accessSummary,
         },
         school,
-        student,
+        student: { ...student, accessSummary: access.accessSummary },
         ...(role === 'teacher' ? { students, stats } : {}),
       },
     });

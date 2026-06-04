@@ -5,7 +5,10 @@ import AbacusStudent from '../models/AbacusStudent.js';
 import AbacusCatalog from '../models/AbacusCatalog.js';
 import {
   DEFAULT_ABACUS_CATEGORIES,
+  formatAllowedAccessSummary,
+  getGlobalRank,
   isValidAbacusLogin,
+  isWithinRankCeiling,
   normalizeAbacusLogin,
   validateCategoryLevel,
 } from '../constants/abacusCatalog.js';
@@ -484,25 +487,52 @@ export async function deleteStudent(id) {
   return { success: true };
 }
 
-/** Students visible to a teacher: explicitly assigned, or unassigned with same category/level. */
+/** Students assignable to a teacher: same school, rank at or below teacher's ceiling. */
+export async function listStudentCandidatesForTeacher(teacher) {
+  const categories = await getCatalogCategories();
+  const rows = await AbacusStudent.find({
+    schoolId: teacher.schoolId,
+    isActive: { $ne: false },
+  })
+    .select('fullName email className category level teacherId')
+    .sort({ fullName: 1 })
+    .lean();
+
+  return rows.filter((s) =>
+    isWithinRankCeiling(s.category, s.level, teacher.category, teacher.level, categories),
+  );
+}
+
+/** Students visible to a teacher: explicitly assigned, or unassigned within rank ceiling. */
 export async function listStudentsForTeacher(teacher) {
-  return AbacusStudent.find({
+  const categories = await getCatalogCategories();
+  const teacherId = teacher._id.toString();
+  const rows = await AbacusStudent.find({
     schoolId: teacher.schoolId,
     isActive: { $ne: false },
     $or: [
       { teacherId: teacher._id },
-      {
-        $and: [
-          { $or: [{ teacherId: null }, { teacherId: { $exists: false } }] },
-          { category: teacher.category },
-          { level: teacher.level },
-        ],
-      },
+      { $or: [{ teacherId: null }, { teacherId: { $exists: false } }] },
     ],
   })
     .select('fullName email className category level teacherId')
     .sort({ fullName: 1 })
     .lean();
+
+  return rows.filter((s) => {
+    if (s.teacherId?.toString() === teacherId) return true;
+    if (s.teacherId) return false;
+    return isWithinRankCeiling(s.category, s.level, teacher.category, teacher.level, categories);
+  });
+}
+
+export async function getPortalAccessMeta(category, level) {
+  const categories = await getCatalogCategories();
+  const userRank = getGlobalRank(category, level, categories) || 1;
+  return {
+    userRank,
+    accessSummary: formatAllowedAccessSummary(userRank, categories),
+  };
 }
 
 export async function assignStudentsToTeacher(teacherId, studentIds = []) {
@@ -516,6 +546,15 @@ export async function assignStudentsToTeacher(teacherId, studentIds = []) {
 
   if (ids.length && students.length !== ids.length) {
     throw new Error('One or more students were not found in this school');
+  }
+
+  const categories = await getCatalogCategories();
+  for (const s of students) {
+    if (!isWithinRankCeiling(s.category, s.level, teacher.category, teacher.level, categories)) {
+      throw new Error(
+        `Student "${s.fullName}" (${s.category} ${s.level}) is above teacher level (${teacher.category} ${teacher.level})`,
+      );
+    }
   }
 
   await AbacusStudent.updateMany(

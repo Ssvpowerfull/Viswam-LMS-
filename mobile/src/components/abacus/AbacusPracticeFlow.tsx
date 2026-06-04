@@ -28,6 +28,11 @@ import {
   type PracticeMode,
 } from '@/src/lib/abacus/practice-utils';
 import {
+  formatAbacusCeilingLabel,
+  uniqueCategoryChipItems,
+  uniqueLevelChipItems,
+} from '@/src/lib/abacus/access';
+import {
   generateAbacusQuestionSet,
   saveAbacusPracticeResult,
   fetchAbacusPortalCatalog,
@@ -127,15 +132,14 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
 
   const levelOptions = useMemo(() => {
     const cat = catalog.find((c) => c.category === category);
-    return (cat?.levels || []).map((l) => ({
-      id: l.level_name,
-      label: l.Dropdown_names || l.level_name,
-    }));
+    return uniqueLevelChipItems(cat?.levels);
   }, [catalog, category]);
 
-  const categoryOptions = useMemo(
-    () => catalog.map((c) => ({ id: c.category, label: c.category })),
-    [catalog],
+  const categoryOptions = useMemo(() => uniqueCategoryChipItems(catalog), [catalog]);
+
+  const ceilingLabel = useMemo(
+    () => formatAbacusCeilingLabel(profile.user.category, profile.user.level),
+    [profile.user.category, profile.user.level],
   );
 
   const limit = assessmentTimeLimitSec(mode);
@@ -272,6 +276,7 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
           badge={badge}
         />
         <View style={styles.setupBar}>
+          <Text style={styles.accessHint}>Assigned up to {ceilingLabel}</Text>
           {catalogLoading ? (
             <Text style={styles.setupHint}>Loading categories…</Text>
           ) : (
@@ -285,7 +290,8 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
                     onSelect={(id) => {
                       setCategory(id);
                       const cat = catalog.find((c) => c.category === id);
-                      if (cat?.levels[0]) setLevel(cat.levels[0].level_name);
+                      const first = uniqueLevelChipItems(cat?.levels)[0];
+                      if (first) setLevel(first.id);
                     }}
                   />
                 </>
@@ -463,6 +469,12 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: spacing.md },
   hint: { color: colors.textMuted, fontSize: 14, lineHeight: 20, marginBottom: spacing.lg },
+  accessHint: {
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: spacing.sm,
+  },
   setupBar: {
     marginHorizontal: spacing.md,
     marginTop: spacing.md,

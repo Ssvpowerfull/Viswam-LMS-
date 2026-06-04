@@ -90,6 +90,8 @@ export type AbacusTeacherDashboard = {
     phone: string;
     category: string;
     level: string;
+    userRank?: number;
+    accessSummary?: string;
   };
   school: { id: string; name: string; schoolCode: string; place: string } | null;
   students: Array<{
@@ -111,6 +113,8 @@ export type AbacusStudentDashboard = {
     className: string;
     category: string;
     level: string;
+    userRank?: number;
+    accessSummary?: string;
   };
   school: { id: string; name: string; schoolCode: string; place: string } | null;
 };
@@ -157,6 +161,8 @@ export type AbacusPortalProfile = {
     level: string;
     className?: string;
     phone?: string;
+    userRank?: number;
+    accessSummary?: string;
   };
   school: { id: string; name: string; schoolCode: string; place?: string } | null;
   student: {

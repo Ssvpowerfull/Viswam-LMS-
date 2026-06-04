@@ -1,35 +1,35 @@
-import { Tabs } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/src/theme';
+import {
+  TEACHER_TAB_ICON_SIZE,
+  teacherTabBarBottomInset,
+  teacherTabBarStyle,
+} from '@/src/lib/abacus/teacher-tab-bar';
 
 export default function AbacusTeacherLayout() {
   const insets = useSafeAreaInsets();
-  const tabBarBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
+  const pathname = usePathname();
+  const tabBarBottom = teacherTabBarBottomInset(insets.bottom);
+  const onToolScreen = /\/tool\/?$/.test(pathname) || pathname.endsWith('/tool');
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          height: 56 + tabBarBottom,
-          paddingBottom: tabBarBottom,
-          paddingTop: 6,
-        },
+        tabBarStyle: teacherTabBarStyle(tabBarBottom, onToolScreen ? 'hidden' : 'default'),
         tabBarActiveTintColor: colors.emerald,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 9, fontWeight: '600', marginBottom: 1 },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Overview',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="grid-outline" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="grid-outline" size={TEACHER_TAB_ICON_SIZE} color={color} />
           ),
         }}
       />
@@ -37,8 +37,8 @@ export default function AbacusTeacherLayout() {
         name="students"
         options={{
           title: 'Students',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people-outline" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="people-outline" size={TEACHER_TAB_ICON_SIZE} color={color} />
           ),
         }}
       />
@@ -46,8 +46,8 @@ export default function AbacusTeacherLayout() {
         name="tool"
         options={{
           title: 'Tool',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="construct-outline" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="construct-outline" size={TEACHER_TAB_ICON_SIZE} color={color} />
           ),
         }}
       />
@@ -55,8 +55,8 @@ export default function AbacusTeacherLayout() {
         name="practice"
         options={{
           title: 'Digital',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calculator-outline" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="calculator-outline" size={TEACHER_TAB_ICON_SIZE} color={color} />
           ),
         }}
       />
@@ -64,8 +64,8 @@ export default function AbacusTeacherLayout() {
         name="physical"
         options={{
           title: 'Physical',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="hand-left-outline" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="hand-left-outline" size={TEACHER_TAB_ICON_SIZE} color={color} />
           ),
         }}
       />
@@ -73,8 +73,8 @@ export default function AbacusTeacherLayout() {
         name="about"
         options={{
           title: 'About',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="book-outline" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="book-outline" size={TEACHER_TAB_ICON_SIZE} color={color} />
           ),
         }}
       />

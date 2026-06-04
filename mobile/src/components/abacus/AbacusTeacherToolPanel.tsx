@@ -1,16 +1,17 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-  useWindowDimensions,
   type LayoutChangeEvent,
 } from 'react-native';
+import { useFocusEffect, useNavigation } from 'expo-router';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { PremiumHeader } from '@/src/components/PremiumHeader';
 import { InteractiveSoroban } from '@/src/components/abacus/InteractiveSoroban';
 import {
   applyTeacherStep,
@@ -20,6 +21,11 @@ import {
   formatBoardValue,
   type TeacherSolveStep,
 } from '@/src/lib/abacus/teacher-tool-solver';
+import { useAbacusLandscape } from '@/src/hooks/useAbacusLandscape';
+import {
+  teacherTabBarBottomInset,
+  teacherTabBarStyle,
+} from '@/src/lib/abacus/teacher-tab-bar';
 import type { AbacusPortalProfile } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -27,13 +33,12 @@ type Props = {
   profile: AbacusPortalProfile;
 };
 
-const EXAMPLE_TIPS = ['125+47', '200-38', '15*4', '84/7'];
-
 export function AbacusTeacherToolPanel({ profile: _profile }: Props) {
-  const { width: screenW } = useWindowDimensions();
-  const [sorobanPaneW, setSorobanPaneW] = useState(0);
-  const sorobanWidth = sorobanPaneW > 0 ? sorobanPaneW : screenW - spacing.md * 2;
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const tabBarBottom = teacherTabBarBottomInset(insets.bottom);
 
+  const [paneSize, setPaneSize] = useState({ w: 0, h: 0 });
   const [question, setQuestion] = useState('');
   const [rods, setRods] = useState(emptyTeacherRods);
   const [steps, setSteps] = useState<TeacherSolveStep[]>([]);
@@ -44,8 +49,35 @@ export function AbacusTeacherToolPanel({ profile: _profile }: Props) {
   const [error, setError] = useState('');
   const [stepLines, setStepLines] = useState<string[]>([]);
   const [highlightRod, setHighlightRod] = useState<number | null>(null);
+  const [classroomOpen, setClassroomOpen] = useState(false);
 
   const boardValue = useMemo(() => formatBoardValue(rods), [rods]);
+
+  const tabBarVisibleStyle = useMemo(
+    () => teacherTabBarStyle(tabBarBottom, 'default'),
+    [tabBarBottom],
+  );
+
+  const leaveClassroom = useCallback(() => {
+    const parent = navigation.getParent();
+    if (parent && 'navigate' in parent) {
+      (parent as { navigate: (name: string) => void }).navigate('index');
+    }
+  }, [navigation]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setClassroomOpen(true);
+      const parent = navigation.getParent();
+      parent?.setOptions({ tabBarStyle: teacherTabBarStyle(tabBarBottom, 'hidden') });
+      return () => {
+        setClassroomOpen(false);
+        parent?.setOptions({ tabBarStyle: tabBarVisibleStyle });
+      };
+    }, [navigation, tabBarBottom, tabBarVisibleStyle]),
+  );
+
+  useAbacusLandscape(classroomOpen);
 
   const beginSession = useCallback(
     (raw: string, showAnswerNow: boolean): TeacherSolveStep[] | null => {
@@ -137,279 +169,307 @@ export function AbacusTeacherToolPanel({ profile: _profile }: Props) {
     setRods(emptyTeacherRods());
   };
 
-  const applyTip = (tip: string) => {
-    setQuestion(tip);
-    setError('');
-    setSteps([]);
-    setStepIndex(0);
-    setSessionReady(false);
-    setStepLines([]);
-    setHighlightRod(null);
-    setTechnique('Ready');
-  };
-
-  const onSorobanWrapLayout = (e: LayoutChangeEvent) => {
-    const { width } = e.nativeEvent.layout;
-    if (width > 0) setSorobanPaneW(width);
+  const onClassroomSorobanLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width > 0 && height > 0) setPaneSize({ w: width, h: height });
   };
 
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <PremiumHeader
-        title="Teacher Tool"
-        subtitle="Demonstrate problems live with the interactive soroban"
-        badge="Classroom demo"
-      />
-
-      <View style={styles.tipsRow}>
-        {EXAMPLE_TIPS.map((tip) => (
-          <Pressable key={tip} style={styles.tipChip} onPress={() => applyTip(tip)}>
-            <Text style={styles.tipText}>{tip}</Text>
-          </Pressable>
-        ))}
+    <>
+      <View style={styles.placeholder}>
+        <Text style={styles.placeholderText}>Teacher classroom opens in landscape…</Text>
       </View>
 
-      <View style={styles.card}>
-        <View style={styles.cardHead}>
-          <View style={styles.cardTitleRow}>
-            <Ionicons name="calculator-outline" size={16} color={colors.navy} />
-            <Text style={styles.cardTitle}>Interactive Soroban</Text>
+      <Modal
+        visible={classroomOpen}
+        animationType="fade"
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        navigationBarTranslucent
+        supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+        onRequestClose={leaveClassroom}
+      >
+        <SafeAreaView style={styles.classroomRoot} edges={['top', 'bottom', 'left', 'right']}>
+          <View style={styles.classroomRow}>
+            <View style={styles.mainPanel}>
+              <View style={styles.mainPanelHead}>
+                <Text style={styles.mainPanelTitle}>Teacher Tool · Soroban</Text>
+                <View style={styles.headActions}>
+                  <Pressable style={styles.ghostBtn} onPress={resetBoard}>
+                    <Ionicons name="refresh-outline" size={14} color={colors.navy} />
+                    <Text style={styles.ghostBtnText}>Reset</Text>
+                  </Pressable>
+                  <Pressable style={styles.closeBtn} onPress={leaveClassroom}>
+                    <Ionicons name="close" size={16} color={colors.navy} />
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={styles.sorobanPane} onLayout={onClassroomSorobanLayout}>
+                {paneSize.w > 0 && paneSize.h > 0 ? (
+                  <InteractiveSoroban
+                    variant="landscape"
+                    embedded
+                    layoutWidth={paneSize.w}
+                    layoutHeight={paneSize.h}
+                    rods={rods}
+                    onRodsChange={setRods}
+                    highlightRodIndex={highlightRod}
+                    hideFooter
+                    hideTitle
+                  />
+                ) : null}
+              </View>
+
+              <Text style={styles.boardValueLandscape}>
+                Board: <Text style={styles.boardValueNum}>{boardValue}</Text>
+              </Text>
+            </View>
+
+            <View style={styles.sideColumn}>
+              <View style={styles.controlsCard}>
+                <Text style={styles.questionFieldLabel}>Type question</Text>
+                {error ? <Text style={styles.errorCompact}>{error}</Text> : null}
+
+                <TextInput
+                  style={styles.textareaCompact}
+                  value={question}
+                  onChangeText={setQuestion}
+                  placeholder="e.g. 125 + 47"
+                  placeholderTextColor={colors.textMuted}
+                  accessibilityLabel="Type question"
+                  multiline
+                  textAlignVertical="top"
+                />
+
+                <View style={styles.actionsCompact}>
+                  <Pressable style={[styles.btn, styles.btnPrimary]} onPress={showAnswer}>
+                    <Text style={styles.btnPrimaryText}>Show answer</Text>
+                  </Pressable>
+                  <Pressable style={[styles.btn, styles.btnSecondary]} onPress={nextStep}>
+                    <Text style={styles.btnSecondaryText}>Next step</Text>
+                  </Pressable>
+                  <Pressable style={[styles.btn, styles.btnOutline]} onPress={clearQuestion}>
+                    <Text style={styles.btnOutlineText}>Clear</Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.statusRowCompact}>
+                  <View style={styles.techniqueBox}>
+                    <Ionicons name="bulb-outline" size={14} color={colors.navy} />
+                    <Text style={styles.techniqueText} numberOfLines={3}>
+                      {technique}
+                    </Text>
+                  </View>
+                  <View style={styles.answerBox}>
+                    <Text style={styles.answerText}>
+                      Answer: <Text style={styles.answerNum}>{answer}</Text>
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.stepsCard}>
+                <View style={styles.stepsGridHead}>
+                  <Text style={styles.stepsGridTitle}>Step-by-step</Text>
+                  <Text style={styles.stepsGridHint}>Show answer, then Next step</Text>
+                </View>
+                <ScrollView
+                  style={styles.stepsScroll}
+                  contentContainerStyle={styles.stepsScrollContent}
+                  showsVerticalScrollIndicator
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {stepLines.length ? (
+                    stepLines.map((line, i) => (
+                      <View key={`${i}-${line.slice(0, 12)}`} style={styles.stepRow}>
+                        <View style={styles.stepBadge}>
+                          <Text style={styles.stepBadgeText}>{i + 1}</Text>
+                        </View>
+                        <Text style={styles.stepLineText}>{line}</Text>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={styles.stepsEmpty}>
+                      Steps appear here after Show answer, then Next step.
+                    </Text>
+                  )}
+                </ScrollView>
+              </View>
+            </View>
           </View>
-          <Pressable style={styles.ghostBtn} onPress={resetBoard}>
-            <Ionicons name="refresh-outline" size={14} color={colors.navy} />
-            <Text style={styles.ghostBtnText}>Reset board</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.sorobanWrap} onLayout={onSorobanWrapLayout}>
-          <InteractiveSoroban
-            variant="portrait"
-            layoutWidth={sorobanWidth}
-            rods={rods}
-            onRodsChange={setRods}
-            highlightRodIndex={highlightRod}
-            hideFooter
-            hideTitle
-            embedded
-          />
-        </View>
-
-        <View style={styles.boardValueBox}>
-          <Text style={styles.boardValueText}>
-            Board value: <Text style={styles.boardValueNum}>{boardValue}</Text>
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.cardHeadRow}>
-          <Text style={styles.cardTitle}>Write your question</Text>
-          <Text style={styles.cardHintInline}>Use + − × ÷ or words</Text>
-        </View>
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        <TextInput
-          style={styles.textarea}
-          value={question}
-          onChangeText={setQuestion}
-          placeholder="e.g. 125 + 47  or  50 times 3"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          textAlignVertical="top"
-        />
-
-        <View style={styles.actions}>
-          <Pressable style={[styles.btn, styles.btnPrimary]} onPress={showAnswer}>
-            <Text style={styles.btnPrimaryText}>Show answer</Text>
-          </Pressable>
-          <Pressable style={[styles.btn, styles.btnSecondary]} onPress={nextStep}>
-            <Text style={styles.btnSecondaryText}>Next step</Text>
-          </Pressable>
-          <Pressable style={[styles.btn, styles.btnOutline]} onPress={clearQuestion}>
-            <Text style={styles.btnOutlineText}>Clear</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.statusRow}>
-          <View style={styles.techniqueBox}>
-            <Ionicons name="bulb-outline" size={14} color={colors.navy} />
-            <Text style={styles.techniqueText}>{technique}</Text>
-          </View>
-          <View style={styles.answerBox}>
-            <Text style={styles.answerText}>
-              Answer: <Text style={styles.answerNum}>{answer}</Text>
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.cardHeadStack}>
-          <Text style={styles.cardTitle}>Step-by-step solution</Text>
-          <Text style={styles.cardHint}>Tap Show answer, then Next step</Text>
-        </View>
-        {stepLines.length ? (
-          stepLines.map((line, i) => (
-            <Text key={`${i}-${line.slice(0, 12)}`} style={styles.stepLine}>
-              {line}
-            </Text>
-          ))
-        ) : (
-          <Text style={styles.stepsEmpty}>Steps will appear here as you tap Next step.</Text>
-        )}
-      </View>
-    </ScrollView>
+        </SafeAreaView>
+      </Modal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingBottom: 40 },
-  tipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
+  placeholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.abacus.pageBg,
+    padding: spacing.lg,
   },
-  tipChip: {
-    backgroundColor: 'rgba(11,31,58,0.06)',
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  tipText: {
-    fontSize: 12,
+  placeholderText: {
+    fontSize: 14,
     fontWeight: '600',
-    color: colors.navy,
-    fontFamily: 'monospace',
+    color: colors.textMuted,
+    textAlign: 'center',
   },
-  card: {
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.md,
-    backgroundColor: colors.surface,
+  classroomRoot: {
+    flex: 1,
+    backgroundColor: colors.abacus.pageBg,
+  },
+  classroomRow: {
+    flex: 1,
+    minHeight: 0,
+    flexDirection: 'row',
+    padding: spacing.xs,
+    gap: spacing.xs,
+  },
+  mainPanel: {
+    flex: 7,
+    minWidth: 0,
+    minHeight: 0,
+    backgroundColor: colors.abacus.panelAbacus,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.abacus.borderLight,
     overflow: 'hidden',
-    paddingBottom: spacing.sm,
   },
-  cardHead: {
+  mainPanelHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    gap: spacing.sm,
+    borderBottomColor: colors.abacus.borderLight,
   },
-  cardHeadRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    gap: spacing.sm,
-  },
-  cardHeadStack: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
-  cardHint: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-  cardHintInline: { fontSize: 11, color: colors.textMuted, flexShrink: 1, textAlign: 'right' },
+  mainPanelTitle: { fontSize: 12, fontWeight: '700', color: colors.navy },
+  headActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   ghostBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 4,
     borderRadius: radius.md,
-    backgroundColor: colors.bg,
+    backgroundColor: 'rgba(255,255,255,0.6)',
   },
-  ghostBtnText: { fontSize: 12, fontWeight: '600', color: colors.navy },
-  sorobanWrap: {
+  ghostBtnText: { fontSize: 11, fontWeight: '600', color: colors.navy },
+  closeBtn: {
+    padding: 6,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(255,255,255,0.6)',
+  },
+  sorobanPane: {
+    flex: 1,
+    minHeight: 0,
     width: '100%',
-    alignSelf: 'stretch',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'flex-start',
   },
-  boardValueBox: {
-    marginHorizontal: spacing.sm,
-    marginTop: spacing.xs,
-    marginLeft: spacing.sm - 2,
-    backgroundColor: colors.abacus.valueBox,
-    borderRadius: radius.lg,
-    paddingVertical: 12,
-    paddingHorizontal: spacing.md,
-    alignItems: 'center',
-    alignSelf: 'stretch',
-  },
-  boardValueText: { fontSize: 15, fontWeight: '600', color: colors.navy },
-  boardValueNum: { fontWeight: '800', color: colors.emerald },
-  error: {
-    color: colors.danger,
+  boardValueLandscape: {
+    textAlign: 'center',
     fontSize: 12,
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
+    fontWeight: '600',
+    color: colors.navy,
+    paddingVertical: 4,
   },
-  textarea: {
-    minHeight: 88,
-    marginHorizontal: spacing.md,
-    marginTop: spacing.md,
+  boardValueNum: { fontWeight: '800', color: colors.emerald },
+  sideColumn: {
+    flex: 3,
+    minWidth: 0,
+    minHeight: 0,
+    flexDirection: 'column',
+    gap: spacing.xs,
+  },
+  controlsCard: {
+    flexShrink: 0,
+    backgroundColor: colors.abacus.panelQuestion,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.abacus.border,
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+  },
+  stepsCard: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: '#fafbfc',
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.abacus.border,
+    borderStyle: 'dashed',
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xs,
+    overflow: 'hidden',
+  },
+  stepsGridHead: {
+    flexShrink: 0,
+    marginBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingBottom: 6,
+  },
+  stepsGridTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.navy,
+  },
+  stepsGridHint: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  questionFieldLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.navy,
+    marginBottom: 6,
+  },
+  errorCompact: { color: colors.danger, fontSize: 11, marginBottom: 4 },
+  textareaCompact: {
+    minHeight: 40,
+    maxHeight: 52,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    backgroundColor: '#f8fafc',
-    padding: 12,
-    fontSize: 15,
-    color: colors.text,
+    backgroundColor: colors.surface,
+    padding: 8,
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.navy,
+    marginBottom: 6,
   },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-  },
+  actionsCompact: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   btn: {
     flexGrow: 1,
     flexBasis: '30%',
-    minWidth: 96,
-    paddingHorizontal: 10,
-    paddingVertical: 11,
+    minWidth: 72,
+    paddingHorizontal: 8,
+    paddingVertical: 9,
     borderRadius: radius.md,
     alignItems: 'center',
   },
   btnPrimary: { backgroundColor: colors.emerald },
-  btnPrimaryText: { color: colors.white, fontWeight: '700', fontSize: 13 },
+  btnPrimaryText: { color: colors.white, fontWeight: '700', fontSize: 12 },
   btnSecondary: { backgroundColor: colors.navy },
-  btnSecondaryText: { color: colors.white, fontWeight: '700', fontSize: 13 },
+  btnSecondaryText: { color: colors.white, fontWeight: '700', fontSize: 12 },
   btnOutline: {
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  btnOutlineText: { color: colors.navy, fontWeight: '700', fontSize: 13 },
-  statusRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-  },
+  btnOutlineText: { color: colors.navy, fontWeight: '700', fontSize: 12 },
+  statusRowCompact: { flexDirection: 'row', gap: 6, marginBottom: 0 },
   techniqueBox: {
     flex: 1,
     flexDirection: 'row',
@@ -417,38 +477,63 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: '#ede9fe',
     borderRadius: radius.md,
-    padding: 10,
-    minHeight: 52,
+    padding: 8,
+    minHeight: 44,
   },
-  techniqueText: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.navy, lineHeight: 16 },
+  techniqueText: { flex: 1, fontSize: 11, fontWeight: '600', color: colors.navy, lineHeight: 14 },
   answerBox: {
     flex: 1,
     backgroundColor: '#dcfce7',
     borderRadius: radius.md,
-    padding: 10,
+    padding: 8,
     justifyContent: 'center',
-    minHeight: 52,
+    minHeight: 44,
   },
-  answerText: { fontSize: 13, fontWeight: '600', color: colors.navy },
+  answerText: { fontSize: 12, fontWeight: '600', color: colors.navy },
   answerNum: { fontWeight: '800', color: colors.emerald },
+  stepsScroll: { flex: 1, minHeight: 0 },
+  stepsScrollContent: { paddingBottom: spacing.sm },
   stepsEmpty: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-    fontSize: 13,
+    fontSize: 11,
     color: colors.textMuted,
     fontStyle: 'italic',
+    textAlign: 'center',
+    paddingVertical: spacing.md,
+    lineHeight: 16,
   },
-  stepLine: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    fontSize: 12,
-    color: colors.text,
-    lineHeight: 18,
-    backgroundColor: '#f8fafc',
-    padding: 10,
-    borderRadius: radius.sm,
+  stepRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginBottom: 8,
+    backgroundColor: colors.surface,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.emerald,
+  },
+  stepBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.white,
+  },
+  stepLineText: {
+    flex: 1,
+    fontSize: 11,
+    color: colors.navy,
+    lineHeight: 15,
+    fontWeight: '500',
   },
 });

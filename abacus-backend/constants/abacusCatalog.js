@@ -105,8 +105,43 @@ export function catalogForUserRank(userRank, categories) {
   const allowed = idx.filter((r) => r.rank <= userRank);
   const byCat = new Map();
   for (const row of allowed) {
-    if (!byCat.has(row.category)) byCat.set(row.category, []);
-    byCat.get(row.category).push({ level_name: row.level, Dropdown_names: row.label, rank: row.rank });
+    if (!byCat.has(row.category)) byCat.set(row.category, new Map());
+    const levelMap = byCat.get(row.category);
+    const key = String(row.level || '').toLowerCase();
+    if (!key || levelMap.has(key)) continue;
+    levelMap.set(key, {
+      level_name: row.level,
+      Dropdown_names: row.label,
+      rank: row.rank,
+    });
   }
-  return [...byCat.entries()].map(([category, levels]) => ({ category, levels }));
+  return [...byCat.entries()].map(([category, levelMap]) => ({
+    category,
+    levels: [...levelMap.values()],
+  }));
+}
+
+/** True when person's assigned level is at or below the ceiling (same or lower global rank). */
+export function isWithinRankCeiling(category, level, ceilingCategory, ceilingLevel, categories) {
+  const personRank = getGlobalRank(category, level, categories);
+  const ceilingRank = getGlobalRank(ceilingCategory, ceilingLevel, categories);
+  if (!ceilingRank) return false;
+  if (!personRank) return false;
+  return personRank <= ceilingRank;
+}
+
+/** Human-readable list of all categories/levels unlocked up to userRank. */
+export function formatAllowedAccessSummary(userRank, categories = DEFAULT_ABACUS_CATEGORIES) {
+  const allowed = catalogForUserRank(userRank, categories);
+  if (!allowed.length) return '';
+  return allowed
+    .map((cat) => {
+      const levels = (cat.levels || []).map((l) => l.level_name);
+      if (!levels.length) return cat.category;
+      const first = levels[0];
+      const last = levels[levels.length - 1];
+      const range = first === last ? first : `${first}–${last}`;
+      return `${cat.category} (${range})`;
+    })
+    .join(', ');
 }

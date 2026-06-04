@@ -4,4 +4,4 @@
  */
 export type BeadSoundDirection = 'up' | 'down';
 
-export { playBeadSound, playStoneTap, playWoodenClick } from './bead-sounds.web';
+export { playBeadSound, playStoneTap, playWoodenClick, preloadBeadSounds } from './bead-sounds.web';

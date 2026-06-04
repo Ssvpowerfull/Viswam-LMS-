@@ -17,6 +17,7 @@ import {
   deleteStudent,
   assignStudentsToTeacher,
   listStudentsForTeacher,
+  listStudentCandidatesForTeacher,
   suggestNextUsername,
 } from '../services/abacusService.js';
 import {
@@ -236,15 +237,7 @@ export async function listTeacherStudentsHandler(req, res) {
     if (!teacher || teacher.isActive === false) {
       return res.status(404).json({ success: false, message: 'Teacher not found' });
     }
-    const rows = await AbacusStudent.find({
-      schoolId: teacher.schoolId,
-      category: teacher.category,
-      level: teacher.level,
-      isActive: { $ne: false },
-    })
-      .select('fullName email className category level teacherId')
-      .sort({ fullName: 1 })
-      .lean();
+    const rows = await listStudentCandidatesForTeacher(teacher);
 
     const teacherIds = [...new Set(rows.map((r) => r.teacherId?.toString()).filter(Boolean))];
     const teachers = teacherIds.length

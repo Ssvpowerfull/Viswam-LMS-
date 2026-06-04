@@ -398,7 +398,10 @@ export function SuperAdminAbacusManager() {
   if (assignTeacher) {
     return (
       <View style={styles.wrap}>
-        <SectionTitle>Assign students — {assignTeacher.fullName}</SectionTitle>
+        <SectionTitle>
+          Assign students — {assignTeacher.fullName} (up to {assignTeacher.category} ·{' '}
+          {assignTeacher.level})
+        </SectionTitle>
         <SaMessage text={msg} type={msg.includes('fail') ? 'error' : 'ok'} />
         {assignCandidates.map((c) => {
           const checked = assignSelected.includes(c.id);
@@ -415,7 +418,9 @@ export function SuperAdminAbacusManager() {
               <Text style={styles.title}>{c.fullName}</Text>
               <Text style={styles.sub}>{abacusDisplayUsername(c)}</Text>
               <Text style={styles.badge}>
-                {c.className ? `Class ${c.className}` : c.level} · {checked ? 'Assigned' : 'Tap to assign'}
+                {c.category} · {c.level}
+                {c.className ? ` · Class ${c.className}` : ''} ·{' '}
+                {checked ? 'Assigned' : 'Tap to assign'}
               </Text>
             </Pressable>
           );
@@ -495,6 +500,10 @@ export function SuperAdminAbacusManager() {
                 />
                 {categoryChips.length ? (
                   <>
+                    <Text style={styles.catalogHint}>
+                      Assign the highest level reached. Earlier categories and lower levels are
+                      included automatically.
+                    </Text>
                     <Text style={styles.miniLabel}>Category</Text>
                     <ChipRow items={categoryChips} selected={teacherCategory} onSelect={setTeacherCategory} />
                     <Text style={styles.miniLabel}>Level</Text>
@@ -552,6 +561,10 @@ export function SuperAdminAbacusManager() {
                 <SaField label="Class" value={studentClass} onChangeText={setStudentClass} />
                 {categoryChips.length ? (
                   <>
+                    <Text style={styles.catalogHint}>
+                      Assign the highest level reached. Earlier categories and lower levels are
+                      included automatically.
+                    </Text>
                     <Text style={styles.miniLabel}>Category</Text>
                     <ChipRow items={categoryChips} selected={studentCategory} onSelect={setStudentCategory} />
                     <Text style={styles.miniLabel}>Level</Text>
@@ -668,6 +681,13 @@ const styles = StyleSheet.create({
   schoolTitle: { fontSize: 20, fontWeight: '800', color: colors.navy },
   schoolSub: { color: colors.textMuted, marginBottom: spacing.sm },
   miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 4 },
+  catalogHint: {
+    fontSize: 12,
+    color: colors.textMuted,
+    lineHeight: 17,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+  },
   row: {
     marginBottom: 8,
     padding: spacing.md,

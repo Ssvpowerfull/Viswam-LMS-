@@ -46,6 +46,7 @@ export function useAbacusPortal({ role, strict = true }: UseAbacusPortalOptions 
             category: data.student.category,
             level: data.student.level,
             rank: data.student.rank,
+            accessSummary: data.student.accessSummary,
             role: data.student.role,
           }),
         );

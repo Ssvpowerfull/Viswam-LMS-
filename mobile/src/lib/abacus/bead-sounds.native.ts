@@ -18,7 +18,10 @@ const STONE_OPTS: NoiseBurstOptions = {
 };
 
 const uriCache: Partial<Record<'wood' | 'stone', string>> = {};
+let woodSound: Audio.Sound | null = null;
+let stoneSound: Audio.Sound | null = null;
 let audioModeReady = false;
+let preloadPromise: Promise<void> | null = null;
 
 async function ensureAudioMode() {
   if (audioModeReady) return;
@@ -52,6 +55,66 @@ async function ensureSoundFile(key: 'wood' | 'stone', opts: NoiseBurstOptions): 
   return dataUri;
 }
 
+async function loadSound(key: 'wood' | 'stone', opts: NoiseBurstOptions): Promise<Audio.Sound> {
+  const uri = await ensureSoundFile(key, opts);
+  const { sound } = await Audio.Sound.createAsync(
+    { uri },
+    { shouldPlay: false, volume: 1, isLooping: false },
+  );
+  return sound;
+}
+
+/** Warm audio route so the first real bead tap is audible (iOS/Android). */
+async function unlockSound(sound: Audio.Sound) {
+  try {
+    await sound.setVolumeAsync(0.01);
+    await sound.playAsync();
+    await sound.stopAsync();
+    await sound.setPositionAsync(0);
+    await sound.setVolumeAsync(1);
+  } catch {
+    // Ignore unlock failures on simulators.
+  }
+}
+
+export function preloadBeadSounds(): Promise<void> {
+  if (!preloadPromise) {
+    preloadPromise = (async () => {
+      await ensureAudioMode();
+      if (!woodSound) {
+        woodSound = await loadSound('wood', WOOD_OPTS);
+        await unlockSound(woodSound);
+      }
+      if (!stoneSound) {
+        stoneSound = await loadSound('stone', STONE_OPTS);
+        await unlockSound(stoneSound);
+      }
+    })().catch(() => {});
+  }
+  return preloadPromise;
+}
+
+async function playCached(key: 'wood' | 'stone', opts: NoiseBurstOptions) {
+  try {
+    await preloadBeadSounds();
+    const sound = key === 'wood' ? woodSound : stoneSound;
+    if (sound) {
+      const status = await sound.getStatusAsync();
+      if (status.isLoaded) {
+        if (status.isPlaying) {
+          await sound.stopAsync();
+        }
+        await sound.setPositionAsync(0);
+        await sound.playAsync();
+        return;
+      }
+    }
+    await playFromFile(key, opts);
+  } catch {
+    await playFromFile(key, opts);
+  }
+}
+
 async function playFromFile(key: 'wood' | 'stone', opts: NoiseBurstOptions) {
   try {
     await ensureAudioMode();
@@ -68,11 +131,11 @@ async function playFromFile(key: 'wood' | 'stone', opts: NoiseBurstOptions) {
 }
 
 export function playWoodenClick() {
-  void playFromFile('wood', WOOD_OPTS);
+  void playCached('wood', WOOD_OPTS);
 }
 
 export function playStoneTap() {
-  void playFromFile('stone', STONE_OPTS);
+  void playCached('stone', STONE_OPTS);
 }
 
 export function playBeadSound(direction: 'up' | 'down') {

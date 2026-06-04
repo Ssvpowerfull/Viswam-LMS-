@@ -1160,9 +1160,6 @@ export default function AbacusManagement() {
     <SuperAdminInnerPage
       toolbar={
         <SuperAdminToolbar>
-          <p className="text-sm text-slate-600">
-            Abacus API: separate backend (port 5001). Same MongoDB — no school admin dashboard.
-          </p>
           <Button className={SA_BTN_PRIMARY} onClick={() => { resetSchoolForm(); setSchoolDialogOpen(true); }}>
             <Plus className="mr-2 h-4 w-4" />
             Add school

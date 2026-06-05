@@ -59,7 +59,7 @@ export async function filterCatalogSubjectIdsByNames(subjectIds, allowedNames = 
     .map((r) => r._id);
 }
 
-function licensedSubjectsForClass(assignments, productCode, classNumber) {
+export function licensedSubjectsForClass(assignments, productCode, classNumber) {
   const code = normalizeProductCode(productCode);
   const cn = normalizeClassNumberLabel(classNumber);
   if (!code || !cn) return null;

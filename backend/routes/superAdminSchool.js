@@ -15,6 +15,7 @@ import {
   deleteTeacher,
   assignSubjects,
   assignClasses,
+  assignTeacherProductAssignments,
   getStudentAnalytics,
   assignSubjectsToStudent,
   assignClassToStudent,
@@ -81,5 +82,6 @@ router.put('/teachers/:id', verifyDataOwnership(Teacher), updateTeacher);
 router.delete('/teachers/:id', verifyDataOwnership(Teacher), deleteTeacher);
 router.post('/teachers/:teacherId/assign-subjects', assignSubjects);
 router.post('/teachers/:teacherId/assign-classes', assignClasses);
+router.put('/teachers/:teacherId/product-assignments', assignTeacherProductAssignments);
 
 export default router;

@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { LmsWebView, type LmsWebViewProps } from '@/src/components/LmsWebView';
 import { SuperAdminBackBar } from '@/src/components/super-admin/SuperAdminBackBar';
 import { goBackOrSuperAdminHome } from '@/src/lib/super-admin-back';
@@ -25,12 +26,12 @@ export function WebAppScreen({
   };
 
   return (
-    <View style={styles.root}>
+    <SafeAreaView style={styles.root} edges={['bottom']}>
       {showBack ? <SuperAdminBackBar onPress={goBack} /> : null}
       <View style={styles.webWrap}>
         <LmsWebView {...webProps} />
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -1,16 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
-import { WebAppScreen } from '@/src/components/WebAppScreen';
+import { SuperAdminSchoolWorkspace } from '@/src/components/super-admin/SuperAdminSchoolWorkspace';
 
-/** Full web school workspace (classes, users, teachers). */
+/** Native school workspace — Classes / Students / Teachers (no WebView). */
 export default function SchoolWorkspaceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const schoolId = encodeURIComponent(String(id || ''));
-
-  return (
-    <WebAppScreen
-      webPath={`/super-admin/schools/${schoolId}`}
-      showBack
-      backFallbackHref="/super-admin/schools"
-    />
-  );
+  return <SuperAdminSchoolWorkspace schoolAdminId={String(id || '')} />;
 }

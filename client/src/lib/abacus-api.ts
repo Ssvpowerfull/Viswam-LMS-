@@ -1,4 +1,5 @@
 import { ABACUS_API_BASE_URL } from '@/lib/api-config';
+import { isAbacusPortalSession } from '@/lib/abacus-auth';
 
 export type AbacusCategory = {
   name: string;
@@ -64,6 +65,9 @@ function authHeaders(): HeadersInit {
 }
 
 async function abacusPortalFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!isAbacusPortalSession()) {
+    throw new Error('Abacus portal session required');
+  }
   if (!ABACUS_API_BASE_URL) {
     throw new Error('Abacus API URL is not configured (VITE_ABACUS_API_URL)');
   }

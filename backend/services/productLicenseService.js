@@ -99,12 +99,17 @@ export async function getProductAssignmentsForAdmin(adminId) {
 
   let assignments = admin.productAssignments || [];
 
-  if (!assignments.length && admin.schoolId) {
-
-    const school = await School.findById(admin.schoolId).select('productAssignments').lean();
-
+  if (!assignments.length) {
+    let school = null;
+    if (admin.schoolId) {
+      school = await School.findById(admin.schoolId).select('productAssignments').lean();
+    }
+    if (!school?.productAssignments?.length) {
+      school = await School.findOne({ adminUserId: adminId })
+        .select('productAssignments')
+        .lean();
+    }
     assignments = school?.productAssignments || [];
-
   }
 
 

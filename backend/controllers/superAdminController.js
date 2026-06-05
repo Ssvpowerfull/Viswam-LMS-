@@ -552,10 +552,16 @@ export const getAdminSchoolDetail = async (req, res) => {
       return res.status(404).json({ success: false, message: 'School not found' });
     }
 
-    const [assignedStudents, examStudentIds, teacherCount] = await Promise.all([
+    const { getProductAssignmentsForAdmin } = await import(
+      '../services/productLicenseService.js'
+    );
+
+    const [assignedStudents, examStudentIds, teacherCount, productAssignments] =
+      await Promise.all([
       User.find({ role: 'student', assignedAdmin: adminId }).select('_id').lean(),
       ExamResult.distinct('userId', { adminId, userId: { $ne: null } }),
       Teacher.countDocuments({ adminId }),
+      getProductAssignmentsForAdmin(adminId),
     ]);
     const studentCount = new Set([
       ...assignedStudents.map((s) => s._id.toString()),
@@ -611,6 +617,7 @@ export const getAdminSchoolDetail = async (req, res) => {
       data: {
         profile,
         stats: { students: studentCount, teachers: teacherCount },
+        productAssignments,
         billing,
       },
     });
@@ -723,34 +730,51 @@ export const createAdmin = async (req, res) => {
     
     const hashedPassword = await bcrypt.hash(plainPassword, 10);
 
-    const school = await School.create({
-      ...schoolFields,
-      contactPerson: schoolFields.contactPerson || name.trim(),
-      isActive: true,
-    });
+    let school = null;
+    let newAdmin = null;
 
-    const newAdmin = new User({
-      fullName: name.trim(),
-      email: email.toLowerCase().trim(),
-      password: hashedPassword,
-      role: 'admin',
-      permissions: permissions || [],
-      isActive: true,
-    });
-    applySchoolToAdminUser(newAdmin, school);
-    await newAdmin.save();
+    try {
+      school = await School.create({
+        ...schoolFields,
+        contactPerson: schoolFields.contactPerson || name.trim(),
+        isActive: true,
+      });
 
-    school.adminUserId = newAdmin._id;
-    await school.save();
+      newAdmin = new User({
+        fullName: name.trim(),
+        email: email.toLowerCase().trim(),
+        password: hashedPassword,
+        role: 'admin',
+        permissions: permissions || [],
+        isActive: true,
+      });
+      applySchoolToAdminUser(newAdmin, school);
+      await newAdmin.save();
 
-    const { provisionClassesForSchoolAdmin } = await import(
-      '../services/schoolClassProvisioning.js'
-    );
-    await provisionClassesForSchoolAdmin(
-      newAdmin._id,
-      school.toObject(),
-      schoolFields.productAssignments,
-    );
+      school.adminUserId = newAdmin._id;
+      await school.save();
+    } catch (createErr) {
+      if (newAdmin?._id) {
+        await User.deleteOne({ _id: newAdmin._id }).catch(() => {});
+      }
+      if (school?._id) {
+        await School.deleteOne({ _id: school._id }).catch(() => {});
+      }
+      throw createErr;
+    }
+
+    try {
+      const { provisionClassesForSchoolAdmin } = await import(
+        '../services/schoolClassProvisioning.js'
+      );
+      await provisionClassesForSchoolAdmin(
+        newAdmin._id,
+        school.toObject(),
+        schoolFields.productAssignments,
+      );
+    } catch (provErr) {
+      console.error('Class provisioning failed after school create (school kept):', provErr);
+    }
 
     console.log('School + admin created:', {
       schoolId: school._id,
@@ -776,17 +800,37 @@ export const createAdmin = async (req, res) => {
     
     // Provide more specific error messages
     let errorMessage = 'Failed to create admin';
+    let status = 500;
     
     if (error.name === 'ValidationError') {
+      status = 400;
       errorMessage = `Validation error: ${Object.values(error.errors).map((e) => e.message).join(', ')}`;
     } else if (error.code === 11000) {
-      // Duplicate key error (MongoDB)
-      errorMessage = 'An admin with this email already exists';
+      status = 400;
+      const dupKey = error.keyPattern || {};
+      if (dupKey.schoolCode) {
+        errorMessage =
+          'A school with this school code already exists. Use a different school code.';
+      } else if (dupKey.email) {
+        errorMessage = 'An admin with this email already exists';
+      } else if (dupKey.adminUserId) {
+        errorMessage = 'This school is already linked to an admin account';
+      } else {
+        errorMessage =
+          'A school with the same school code or contact number already exists';
+      }
     } else if (error.message) {
       errorMessage = error.message;
+      if (
+        error.message.includes('School code') ||
+        error.message.includes('already used') ||
+        error.message.includes('already exists')
+      ) {
+        status = 400;
+      }
     }
     
-    res.status(500).json({ 
+    res.status(status).json({ 
       success: false, 
       message: errorMessage,
       error: process.env.NODE_ENV === 'development' ? error.message : undefined
@@ -862,6 +906,7 @@ export const updateAdmin = async (req, res) => {
       board !== undefined ||
       req.body.primaryProductCode !== undefined ||
       req.body.productCodes !== undefined ||
+      req.body.productAssignments !== undefined ||
       isAsliPrepExclusive !== undefined;
 
     let updatedSchool = school;

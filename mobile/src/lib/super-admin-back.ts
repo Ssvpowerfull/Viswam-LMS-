@@ -4,6 +4,7 @@ type NavRouter = {
   canGoBack: () => boolean;
   back: () => void;
   replace: (href: Href) => void;
+  navigate?: (href: Href) => void;
 };
 
 export const SUPER_ADMIN_HOME_HREF = '/super-admin/(tabs)' as Href;
@@ -13,9 +14,21 @@ export function goBackOrSuperAdminHome(
   router: NavRouter,
   fallbackHref: Href = SUPER_ADMIN_HOME_HREF,
 ) {
-  if (router.canGoBack()) {
-    router.back();
-    return;
+  try {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+  } catch {
+    /* fall through to home */
   }
-  router.replace(fallbackHref);
+
+  try {
+    router.replace(fallbackHref);
+    return;
+  } catch {
+    /* try navigate on older expo-router builds */
+  }
+
+  router.navigate?.(fallbackHref);
 }

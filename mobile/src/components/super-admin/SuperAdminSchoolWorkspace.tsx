@@ -1,0 +1,357 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { LoadingView } from '@/src/components/LoadingView';
+import { SuperAdminBackBar } from '@/src/components/super-admin/SuperAdminBackBar';
+import { SaPanel, SaStatCard, SaPageHeader } from '@/src/components/super-admin/premium-ui';
+import { SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
+import {
+  fetchSchoolClasses,
+  fetchSchoolLicenseAssignments,
+  fetchSchoolStudents,
+  fetchSchoolTeachers,
+  fetchSchoolWorkspaceDetail,
+  saveTeacherProductAssignments,
+  type SchoolClassRow,
+  type SchoolProductAssignment,
+  type SchoolStudent,
+  type SchoolTeacher,
+} from '@/src/lib/school-workspace-api';
+import { AddTeacherModalNative } from '@/src/components/super-admin/AddTeacherModalNative';
+import { productLabel } from '@/src/lib/super-admin/products';
+import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
+import {
+  TeacherProductAssignmentNative,
+  rowsFromTeacherApi,
+  rowsToApiPayload,
+  type TeacherProductRow,
+} from '@/src/components/super-admin/TeacherProductAssignmentNative';
+import { colors, radius, spacing } from '@/src/theme';
+
+type TabId = 'classes' | 'students' | 'teachers';
+
+const TABS: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'classes', label: 'Classes', icon: 'school-outline' },
+  { id: 'students', label: 'Students', icon: 'people-outline' },
+  { id: 'teachers', label: 'Teachers', icon: 'person-add-outline' },
+];
+
+type Props = { schoolAdminId: string };
+
+export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
+  const router = useRouter();
+  const [tab, setTab] = useState<TabId>('classes');
+  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<{ schoolName?: string; name?: string; email?: string; schoolCode?: string; status?: string } | null>(null);
+  const [stats, setStats] = useState({ students: 0, teachers: 0 });
+  const [classes, setClasses] = useState<SchoolClassRow[]>([]);
+  const [students, setStudents] = useState<SchoolStudent[]>([]);
+  const [teachers, setTeachers] = useState<SchoolTeacher[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [schoolAssignments, setSchoolAssignments] = useState<SchoolProductAssignment[]>([]);
+  const [assignTeacher, setAssignTeacher] = useState<SchoolTeacher | null>(null);
+  const [assignRows, setAssignRows] = useState<TeacherProductRow[]>([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [addTeacherOpen, setAddTeacherOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [detail, classRows, studentRows, teacherRows, licenses, catalog] = await Promise.all([
+      fetchSchoolWorkspaceDetail(schoolAdminId),
+      fetchSchoolClasses(schoolAdminId),
+      fetchSchoolStudents(schoolAdminId),
+      fetchSchoolTeachers(schoolAdminId),
+      fetchSchoolLicenseAssignments(schoolAdminId),
+      fetchProducts(),
+    ]);
+    setProfile(detail.profile);
+    setStats(detail.stats);
+    setClasses(classRows);
+    setStudents(studentRows);
+    setTeachers(teacherRows);
+    setProducts(catalog);
+    setSchoolAssignments(
+      licenses.length ? licenses : detail.productAssignments || [],
+    );
+    setLoading(false);
+  }, [schoolAdminId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const schoolTitle = profile?.schoolName || profile?.name || 'School workspace';
+
+  const openAssign = (teacher: SchoolTeacher) => {
+    setAssignTeacher(teacher);
+    setAssignRows(
+      rowsFromTeacherApi(teacher.productAssignments, schoolAssignments, products),
+    );
+    setAssignOpen(true);
+    setMsg('');
+  };
+
+  const saveAssign = async () => {
+    if (!assignTeacher) return;
+    const payload = rowsToApiPayload(assignRows);
+    if (!payload.length) {
+      setMsg('Enable at least one class/level and pick subjects or categories.');
+      return;
+    }
+    setSaving(true);
+    const res = await saveTeacherProductAssignments(schoolAdminId, assignTeacher.id, payload);
+    setSaving(false);
+    if (!res.ok) {
+      setMsg(res.message || 'Save failed');
+      return;
+    }
+    setAssignOpen(false);
+    setAssignTeacher(null);
+    await load();
+    setMsg('Products assigned');
+  };
+
+  if (loading) return <LoadingView label="Opening school workspace…" />;
+
+  return (
+    <SafeAreaView style={styles.root} edges={['top']}>
+      <SuperAdminBackBar
+        label="Schools"
+        onPress={() => router.replace('/super-admin/schools' as '/super-admin/schools')}
+      />
+
+      <ScrollView contentContainerStyle={styles.content}>
+        <SaPageHeader
+          eyebrow="Premium school hub"
+          title={schoolTitle}
+          subtitle="Classes, students, teachers, and product assignments — native app (same as web)."
+          badge={profile?.status || 'Active'}
+        />
+
+        <View style={styles.statRow}>
+          <SaStatCard label="Students" value={stats.students} icon="people-outline" accent="emerald" />
+          <SaStatCard label="Teachers" value={stats.teachers} icon="school-outline" accent="sky" />
+          {profile?.schoolCode ? (
+            <SaStatCard label="Code" value={profile.schoolCode} icon="barcode-outline" accent="navy" valueSingleLine />
+          ) : null}
+        </View>
+
+        {profile?.email ? (
+          <Text style={styles.adminLine}>Admin login · {profile.email}</Text>
+        ) : null}
+
+        <SaMessage text={msg} type={msg.includes('fail') || msg.includes('Enable') ? 'error' : msg ? 'ok' : 'info'} />
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
+          <View style={styles.tabRow}>
+            {TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  style={[styles.tab, active && styles.tabActive]}
+                  onPress={() => setTab(t.id)}
+                >
+                  <Ionicons name={t.icon} size={16} color={active ? '#fff' : colors.textMuted} />
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
+
+        {tab === 'classes' ? (
+          <SaPanel title="Classes">
+            {classes.length === 0 ? (
+              <Text style={styles.empty}>No classes yet.</Text>
+            ) : (
+              classes.map((c) => (
+                <View key={c.id} style={styles.rowCard}>
+                  <Text style={styles.rowTitle}>{c.name || `Class ${c.classNumber}${c.section || ''}`}</Text>
+                  <Text style={styles.rowMeta}>
+                    Product: {c.productCode || '—'} · {c.studentCount ?? 0} students
+                  </Text>
+                  {c.subject ? <Text style={styles.rowMeta}>{c.subject}</Text> : null}
+                </View>
+              ))
+            )}
+          </SaPanel>
+        ) : null}
+
+        {tab === 'students' ? (
+          <SaPanel title="Students">
+            {students.length === 0 ? (
+              <Text style={styles.empty}>No students yet.</Text>
+            ) : (
+              students.map((s) => (
+                <View key={s.id} style={styles.rowCard}>
+                  <Text style={styles.rowTitle}>{s.name || s.fullName}</Text>
+                  <Text style={styles.rowMeta}>{s.email}</Text>
+                  <Text style={styles.rowMeta}>
+                    Class {s.classNumber || '—'} · {s.isActive === false ? 'Inactive' : 'Active'}
+                  </Text>
+                </View>
+              ))
+            )}
+          </SaPanel>
+        ) : null}
+
+        {tab === 'teachers' ? (
+          <SaPanel title="Teachers" subtitle="Add teachers with product assignments — same flow as web">
+            <SaButton
+              label="+ Add Teacher"
+              onPress={() => {
+                setAddTeacherOpen(true);
+                setMsg('');
+              }}
+            />
+            {teachers.length === 0 ? (
+              <Text style={styles.empty}>No teachers yet. Tap Add Teacher above.</Text>
+            ) : (
+              teachers.map((t) => (
+                <View key={t.id} style={styles.rowCard}>
+                  <View style={styles.teacherHead}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>{t.fullName}</Text>
+                      <Text style={styles.rowMeta}>{t.email}</Text>
+                    </View>
+                    <Pressable style={styles.assignBtn} onPress={() => openAssign(t)}>
+                      <Ionicons name="layers-outline" size={18} color={colors.emerald} />
+                      <Text style={styles.assignBtnText}>Products</Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.productChips}>
+                    {(t.productAssignments || []).map((row) => (
+                      <View key={row.productCode} style={styles.productChip}>
+                        <Text style={styles.productChipText}>
+                          {productLabel(row.productCode, products)}
+                          {row.classLicenses?.length ? ` · ${row.classLicenses.length} slots` : ''}
+                        </Text>
+                      </View>
+                    ))}
+                    {t.department ? (
+                      <Text style={styles.rowMeta}>Product: {t.department}</Text>
+                    ) : null}
+                    {!(t.productAssignments || []).length ? (
+                      <Text style={styles.rowMeta}>No products assigned</Text>
+                    ) : null}
+                  </View>
+                </View>
+              ))
+            )}
+          </SaPanel>
+        ) : null}
+      </ScrollView>
+
+      <AddTeacherModalNative
+        visible={addTeacherOpen}
+        schoolAdminId={schoolAdminId}
+        products={products}
+        schoolAssignments={schoolAssignments}
+        onClose={() => setAddTeacherOpen(false)}
+        onCreated={async () => {
+          await load();
+          setMsg('Teacher added — classes are ready for students.');
+        }}
+      />
+
+      <Modal visible={assignOpen} animationType="slide" onRequestClose={() => setAssignOpen(false)}>
+        <SafeAreaView style={styles.modalRoot}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Assign products</Text>
+            <Text style={styles.modalSub}>{assignTeacher?.fullName}</Text>
+          </View>
+          <View style={styles.modalBody}>
+            <TeacherProductAssignmentNative
+              rows={assignRows}
+              onChange={setAssignRows}
+              schoolAssignments={schoolAssignments}
+              products={products}
+            />
+          </View>
+          <View style={styles.modalFooter}>
+            <SaButton label="Cancel" variant="outline" onPress={() => setAssignOpen(false)} />
+            <SaButton label="Save assignments" onPress={() => void saveAssign()} loading={saving} />
+          </View>
+        </SafeAreaView>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: spacing.lg, paddingBottom: 48, gap: spacing.md },
+  statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  adminLine: { fontSize: 12, color: colors.textMuted },
+  tabScroll: { maxHeight: 48 },
+  tabRow: { flexDirection: 'row', gap: 8 },
+  tab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  tabActive: { backgroundColor: colors.emerald, borderColor: colors.emerald },
+  tabText: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
+  tabTextActive: { color: '#fff' },
+  empty: { textAlign: 'center', color: colors.textMuted, paddingVertical: 20 },
+  rowCard: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    backgroundColor: colors.white,
+  },
+  rowTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
+  rowMeta: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  teacherHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  assignBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(0,168,107,0.35)',
+    backgroundColor: 'rgba(0,168,107,0.08)',
+  },
+  assignBtnText: { fontSize: 12, fontWeight: '700', color: colors.emerald },
+  productChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  productChip: {
+    backgroundColor: colors.navy,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  productChipText: { fontSize: 11, fontWeight: '700', color: '#fff' },
+  modalRoot: { flex: 1, backgroundColor: colors.bg },
+  modalHeader: {
+    padding: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: colors.navy },
+  modalSub: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
+  modalBody: { flex: 1, padding: spacing.lg },
+  modalFooter: { padding: spacing.lg, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+});

@@ -50,6 +50,14 @@ const teacherSchema = new mongoose.Schema({
     classId: { type: mongoose.Schema.Types.ObjectId, ref: 'Class' },
     subjectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Subject' },
   }],
+  /** Product licenses for this teacher (subset of school license). */
+  productAssignments: [{
+    productCode: { type: String, uppercase: true, trim: true, required: true },
+    classLicenses: [{
+      classNumber: { type: String, trim: true, required: true },
+      subjects: { type: [String], default: [] },
+    }],
+  }],
   role: {
     type: String,
     default: 'teacher'

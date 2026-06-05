@@ -154,7 +154,7 @@ export function roleHomePath(role: string | undefined, user?: AuthUser | null): 
   }
   switch (role) {
     case 'super-admin':
-      return '/super-admin';
+      return '/super-admin/(tabs)';
     case 'admin':
       return '/admin';
     case 'teacher':

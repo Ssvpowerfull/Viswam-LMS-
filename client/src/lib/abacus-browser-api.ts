@@ -1,4 +1,5 @@
 import { fetchAbacusPortalMe } from '@/lib/abacus-api';
+import { isAbacusPortalSession } from '@/lib/abacus-auth';
 
 declare global {
   interface Window {
@@ -46,7 +47,7 @@ export function installAbacusBrowserApi() {
       return json;
     },
     async ensureSession() {
-      if (!this.token()) {
+      if (!this.token() || !isAbacusPortalSession()) {
         window.location.href = '/auth/login';
         return false;
       }

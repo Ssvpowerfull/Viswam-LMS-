@@ -1,6 +1,6 @@
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { TEACHER_WEB_ROUTES } from '@/src/lib/web-routes';
+import { TeacherPortalScreen } from '@/src/components/teacher/TeacherPortalScreen';
 
+/** Native teacher portal — same UI/logic as web TeacherPortalHome (no WebView). */
 export default function TeacherHome() {
-  return <WebAppScreen webPath={TEACHER_WEB_ROUTES.home} showBack={false} />;
+  return <TeacherPortalScreen />;
 }

@@ -25,10 +25,14 @@ import {
   normalizePhoneTenDigits,
 } from '../services/schoolService.js';
 import School from '../models/School.js';
+import {
+  NO_SCHOOL_PRODUCTS_MESSAGE,
+  resolveAdminLicensedProductCode,
+} from '../services/adminProductLicense.js';
 
 /** Fields required when resolving school product for student/teacher creation */
 const ADMIN_SCHOOL_CONTEXT_SELECT =
-  'board schoolName role fullName email primaryProductCode productCodes schoolId';
+  'board schoolName role fullName email primaryProductCode productCodes productAssignments schoolId';
 import {
   formatAdminSubject,
   syncSubjectClassIds,
@@ -259,24 +263,12 @@ export const createStudent = async (req, res) => {
       });
     }
 
-    let productCode =
-      rawProductCode ||
-      admin.primaryProductCode ||
-      (admin.productCodes?.length ? admin.productCodes[0] : null);
-
-    if (!productCode && admin.schoolId) {
-      const school = await School.findById(admin.schoolId)
-        .select('primaryProductCode productCodes')
-        .lean();
-      productCode =
-        school?.primaryProductCode ||
-        (school?.productCodes?.length ? school.productCodes[0] : null);
-    }
+    const productCode = await resolveAdminLicensedProductCode(admin, rawProductCode);
 
     if (!productCode) {
       return res.status(400).json({
         success: false,
-        message: 'School has no products assigned. Contact your distributor to add book products first.',
+        message: NO_SCHOOL_PRODUCTS_MESSAGE,
       });
     }
 
@@ -459,6 +451,8 @@ export const getTeachers = async (req, res) => {
         (s) => s != null && s._id && s.isActive !== false
       ),
       assignedClassIds: (teacher.assignedClassIds || []).map(String),
+      productAssignments: teacher.productAssignments || [],
+      assignments: teacher.assignments || [],
       role: teacher.role,
       isActive: teacher.isActive,
       createdAt: teacher.createdAt,
@@ -487,7 +481,16 @@ export const createTeacher = async (req, res) => {
   try {
     if (!assertSuperAdminCanCreateTeachers(req, res)) return;
 
-    const { email, password, fullName, phone, department, qualifications, subjects } = req.body;
+    const {
+      email,
+      password,
+      fullName,
+      phone,
+      department,
+      qualifications,
+      subjects,
+      productAssignments: rawProductAssignments,
+    } = req.body;
     
     // Get admin ID from request (set by extractAdminId middleware)
     // Try multiple sources: req.adminId, req.userId, req.user.id, req.user._id
@@ -508,11 +511,46 @@ export const createTeacher = async (req, res) => {
       });
     }
     
-    // Validate required fields
-    if (!fullName || !email || !department || !subjects || subjects.length === 0) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Name, email, department, and at least one subject are required' 
+    const {
+      normalizeTeacherProductAssignments,
+      validateTeacherProductAssignments,
+      provisionClassesForTeacherProducts,
+      syncTeacherLegacyFieldsFromProducts,
+    } = await import('../services/teacherProductScope.js');
+
+    const productRows = normalizeTeacherProductAssignments(rawProductAssignments);
+    const hasSubjects = Array.isArray(subjects) && subjects.length > 0;
+    const hasProducts = productRows.length > 0;
+    const productNameField = String(
+      department || req.body.productName || req.body.product_name || '',
+    ).trim();
+
+    console.log('createTeacher - productAssignments:', {
+      rawCount: Array.isArray(rawProductAssignments) ? rawProductAssignments.length : 0,
+      normalizedCount: productRows.length,
+      productNameField,
+    });
+
+    // Validate required fields (product name optional when product rows are sent)
+    if (!fullName || !email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name and email are required',
+      });
+    }
+
+    if (!hasSubjects && !hasProducts) {
+      return res.status(400).json({
+        success: false,
+        message:
+          'Assign at least one product: enable a class/level and pick subjects or categories.',
+      });
+    }
+
+    if (!productNameField && !hasProducts) {
+      return res.status(400).json({
+        success: false,
+        message: 'Product name is required when no product assignment is provided.',
       });
     }
 
@@ -613,13 +651,28 @@ export const createTeacher = async (req, res) => {
       subjectsCount: subjects?.length
     });
     
+    let resolvedDepartment = productNameField;
+    if (!resolvedDepartment && hasProducts) {
+      try {
+        const Product = (await import('../models/Product.js')).default;
+        const { normalizeProductCode } = await import('../constants/products.js');
+        const code = normalizeProductCode(productRows[0]?.productCode);
+        const productDoc = code
+          ? await Product.findOne({ code }).select('name').lean()
+          : null;
+        resolvedDepartment = productDoc?.name || code || '';
+      } catch {
+        resolvedDepartment = productRows[0]?.productCode || '';
+      }
+    }
+
     // Create new teacher
     const newTeacher = new Teacher({
       email,
       password: hashedPassword,
       fullName,
       phone: normalizePhoneTenDigits(phone || ''),
-      department: department || '',
+      department: resolvedDepartment,
       school: admin.schoolName || '',
       board: teacherBoard,
       qualifications: qualifications || '',
@@ -631,10 +684,23 @@ export const createTeacher = async (req, res) => {
     
     await newTeacher.save();
     console.log('createTeacher - Teacher saved successfully:', newTeacher._id);
-    
+
+    if (hasProducts) {
+      await validateTeacherProductAssignments(validAdminId, productRows);
+      await provisionClassesForTeacherProducts(validAdminId, productRows);
+      await syncTeacherLegacyFieldsFromProducts(newTeacher, productRows);
+      await newTeacher.save();
+
+      for (const subjectId of newTeacher.subjects || []) {
+        await syncSubjectTeacher(subjectId, newTeacher._id, validAdminId);
+      }
+    }
+
     res.status(201).json({
       success: true,
-      message: 'Teacher created successfully',
+      message: hasProducts
+        ? 'Teacher created with product assignments; classes are ready for students.'
+        : 'Teacher created successfully',
       data: {
         id: newTeacher._id,
         email: newTeacher.email,
@@ -645,8 +711,10 @@ export const createTeacher = async (req, res) => {
         board: newTeacher.board,
         qualifications: newTeacher.qualifications,
         subjects: newTeacher.subjects,
-        isActive: newTeacher.isActive
-      }
+        productAssignments: newTeacher.productAssignments || [],
+        assignedClassIds: (newTeacher.assignedClassIds || []).map(String),
+        isActive: newTeacher.isActive,
+      },
     });
   } catch (error) {
     console.error('Create teacher error:', error);
@@ -1782,6 +1850,11 @@ export const getTeacherDashboardStats = async (req, res) => {
       })
     );
 
+    const { formatTeacherProductScopeForApi } = await import(
+      '../services/teacherProductScope.js'
+    );
+    const productScope = await formatTeacherProductScopeForApi(teacher._id);
+
     res.json({
       success: true,
       data: {
@@ -1795,6 +1868,7 @@ export const getTeacherDashboardStats = async (req, res) => {
         },
         teacherId: teacher._id.toString(),
         teacherEmail: teacher.email,
+        productScope,
         teacherSubjects: teacherSubjectsWithCounts,
         assignedClasses: assignedClassesDetails,
         students: students.map(student => ({
@@ -1982,6 +2056,117 @@ export const assignSubjects = async (req, res) => {
       success: false, 
       message: 'Failed to assign subjects' 
     });
+  }
+};
+
+// Assign book products (class/level + subjects/categories) to teacher
+export const assignTeacherProductAssignments = async (req, res) => {
+  try {
+    const { teacherId } = req.params;
+    const adminId = req.adminId;
+    const { productAssignments: rawRows } = req.body;
+
+    if (!teacherId) {
+      return res.status(400).json({ success: false, message: 'Teacher ID is required' });
+    }
+
+    const teacher = await Teacher.findOne({
+      _id: teacherId,
+      ...(adminId ? { adminId } : {}),
+    });
+    if (!teacher) {
+      return res.status(404).json({ success: false, message: 'Teacher not found' });
+    }
+
+    const {
+      normalizeTeacherProductAssignments,
+      validateTeacherProductAssignments,
+      provisionClassesForTeacherProducts,
+      syncTeacherLegacyFieldsFromProducts,
+    } = await import('../services/teacherProductScope.js');
+
+    const rows = normalizeTeacherProductAssignments(rawRows);
+    if (!rows.length) {
+      return res.status(400).json({
+        success: false,
+        message: 'Add at least one product with class/level and subjects or categories.',
+      });
+    }
+
+    await validateTeacherProductAssignments(teacher.adminId, rows);
+    await provisionClassesForTeacherProducts(teacher.adminId, rows);
+    await syncTeacherLegacyFieldsFromProducts(teacher, rows);
+    await teacher.save();
+
+    for (const subjectId of teacher.subjects || []) {
+      await syncSubjectTeacher(subjectId, teacher._id, teacher.adminId);
+    }
+
+    const updated = await Teacher.findById(teacher._id)
+      .select('-password')
+      .populate({
+        path: 'subjects',
+        match: { isActive: true },
+        select: 'name description isActive',
+      })
+      .lean();
+
+    res.json({
+      success: true,
+      message: 'Teacher product assignments saved',
+      data: {
+        ...updated,
+        id: updated._id,
+        assignedClassIds: (updated.assignedClassIds || []).map(String),
+      },
+    });
+  } catch (error) {
+    console.error('assignTeacherProductAssignments:', error);
+    res.status(400).json({
+      success: false,
+      message: error.message || 'Failed to assign products to teacher',
+    });
+  }
+};
+
+export const getTeacherLearningPathsContent = async (req, res) => {
+  try {
+    const teacherId = req.teacherId;
+    if (!teacherId) {
+      return res.status(400).json({ success: false, message: 'Teacher ID not found' });
+    }
+
+    const { loadTeacherAssignedLearningPathContents } = await import(
+      '../utils/teacherLearningPathContent.js'
+    );
+    const subjectQ = req.query.subject;
+    const subjectIdFilter =
+      subjectQ && subjectQ !== 'all' && mongoose.Types.ObjectId.isValid(String(subjectQ))
+        ? String(subjectQ)
+        : null;
+
+    const data = await loadTeacherAssignedLearningPathContents(teacherId, { subjectIdFilter });
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('getTeacherLearningPathsContent:', error);
+    res.status(500).json({ success: false, message: 'Failed to load teacher content' });
+  }
+};
+
+export const getTeacherProductScope = async (req, res) => {
+  try {
+    const teacherId = req.teacherId;
+    if (!teacherId) {
+      return res.status(400).json({ success: false, message: 'Teacher ID not found' });
+    }
+    const { formatTeacherProductScopeForApi } = await import(
+      '../services/teacherProductScope.js'
+    );
+    const scope = await formatTeacherProductScopeForApi(teacherId);
+    res.json({ success: true, data: scope });
+  } catch (error) {
+    console.error('getTeacherProductScope:', error);
+    res.status(500).json({ success: false, message: 'Failed to load product scope' });
   }
 };
 
@@ -2937,7 +3122,7 @@ export const createClass = async (req, res) => {
     try {
       // Try as ObjectId first
       if (mongoose.Types.ObjectId.isValid(adminId)) {
-        admin = await User.findById(adminId).select('board schoolName role fullName email');
+        admin = await User.findById(adminId).select(ADMIN_SCHOOL_CONTEXT_SELECT);
       } else {
         // If not valid ObjectId, try finding by email or other field
         console.log('adminId is not a valid ObjectId, trying alternative lookup');
@@ -2946,7 +3131,7 @@ export const createClass = async (req, res) => {
             { _id: adminId },
             { email: req.user?.email }
           ]
-        }).select('board schoolName role fullName email');
+        }).select(ADMIN_SCHOOL_CONTEXT_SELECT);
       }
     } catch (dbError) {
       console.error('Database error finding admin:', dbError);
@@ -2978,10 +3163,11 @@ export const createClass = async (req, res) => {
       });
     }
 
-    if (!admin.productCodes?.length && !admin.primaryProductCode) {
+    const classProductCode = await resolveAdminLicensedProductCode(admin, req.body.productCode);
+    if (!classProductCode) {
       return res.status(400).json({
         success: false,
-        message: 'School has no book products assigned yet.',
+        message: NO_SCHOOL_PRODUCTS_MESSAGE,
       });
     }
 

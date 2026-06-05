@@ -7,7 +7,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Eye, EyeOff, Mail, Lock, Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { abacusLogin, isAbacusLogin } from '@/lib/abacus-api';
-import { abacusDashboardPath, isAbacusUser } from '@/lib/abacus-auth';
+import {
+  abacusDashboardPath,
+  clearAbacusPortalStorage,
+  isAbacusUser,
+} from '@/lib/abacus-auth';
 import { setAuthToken, setUser } from '@/lib/auth-utils';
 import { invalidateAuthSessionCache } from '@/lib/auth-session';
 import { invalidateDashboardBootstrapCache, fetchDashboardBootstrap } from '@/lib/dashboard-bootstrap';
@@ -75,6 +79,9 @@ const Login = () => {
       const userRecord = useAbacusApi
         ? { ...data.user, productLine: 'ABACUS' as const }
         : data.user;
+      if (!useAbacusApi) {
+        clearAbacusPortalStorage();
+      }
       setUser(userRecord);
       localStorage.setItem('userRole', userRecord.role);
       if (userRecord.email) localStorage.setItem('userEmail', userRecord.email);

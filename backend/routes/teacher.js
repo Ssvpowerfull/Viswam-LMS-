@@ -14,6 +14,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 import {
   getTeacherDashboardStats,
+  getTeacherLearningPathsContent,
+  getTeacherProductScope,
   testTeacherData
 } from '../controllers/adminController.js';
 import Video from '../models/Video.js';
@@ -119,6 +121,8 @@ router.use(extractTeacherId);
 
 // Teacher Dashboard Routes
 router.get('/dashboard', getTeacherDashboardStats);
+router.get('/product-scope', getTeacherProductScope);
+router.get('/learning-paths/content', getTeacherLearningPathsContent);
 
 /** GET /api/teacher/calendar/events?month=yyyy-mm */
 router.get('/calendar/events', async (req, res) => {

@@ -1,0 +1,389 @@
+import mongoose from 'mongoose';
+import Class from '../models/Class.js';
+import Subject from '../models/Subject.js';
+import Teacher from '../models/Teacher.js';
+import User from '../models/User.js';
+import Product from '../models/Product.js';
+import { normalizeProductCode } from '../constants/products.js';
+import {
+  getProductAssignmentsForAdmin,
+  classNumberInAssignmentRange,
+} from './productLicenseService.js';
+import { licensedSubjectsForClass } from '../utils/licensedCatalogSubjects.js';
+import {
+  productCodeToLegacyBoard,
+  resolvePrimaryProductCode,
+} from '../constants/products.js';
+
+function normalizeClassNumber(value) {
+  return String(value || '').replace(/\D/g, '') || String(value || '').trim();
+}
+
+function normalizeSubjectNames(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
+}
+
+function subjectNameMatches(available, picked) {
+  const want = String(picked || '').trim().toLowerCase();
+  return available.some((a) => String(a).trim().toLowerCase() === want);
+}
+
+/**
+ * Normalize teacher product assignment rows from API body.
+ */
+export function normalizeTeacherProductAssignments(raw) {
+  const rows = Array.isArray(raw) ? raw : [];
+  const out = [];
+
+  for (const row of rows) {
+    const productCode = normalizeProductCode(row?.productCode);
+    if (!productCode) continue;
+
+    const licenses = Array.isArray(row.classLicenses) ? row.classLicenses : [];
+    const classLicenses = licenses
+      .map((slot) => {
+        const classNumber = normalizeClassNumber(slot?.classNumber);
+        const subjects = normalizeSubjectNames(slot?.subjects);
+        if (!classNumber) return null;
+        return { classNumber, subjects };
+      })
+      .filter(Boolean);
+
+    if (!classLicenses.length) continue;
+    out.push({ productCode, classLicenses });
+  }
+
+  return out;
+}
+
+function schoolSlotSubjects(schoolAssignment, classNumber) {
+  if (!schoolAssignment) return [];
+  const licenses = Array.isArray(schoolAssignment.classLicenses)
+    ? schoolAssignment.classLicenses
+    : [];
+  const slot = licenses.find(
+    (l) => normalizeClassNumber(l.classNumber) === normalizeClassNumber(classNumber),
+  );
+  if (slot?.subjects?.length) return normalizeSubjectNames(slot.subjects);
+  if (
+    classNumberInAssignmentRange(
+      classNumber,
+      schoolAssignment.classesFrom,
+      schoolAssignment.classesTo,
+    )
+  ) {
+    return licensedSubjectsForClass([schoolAssignment], schoolAssignment.productCode, classNumber) || [];
+  }
+  return [];
+}
+
+function teacherSlotAllowedBySchool(schoolAssignment, classNumber, subjects) {
+  if (!schoolAssignment) return false;
+  const licenses = Array.isArray(schoolAssignment.classLicenses)
+    ? schoolAssignment.classLicenses
+    : [];
+  const cn = normalizeClassNumber(classNumber);
+  const inLicense = licenses.some(
+    (l) => normalizeClassNumber(l.classNumber) === cn,
+  );
+  const inRange =
+    !licenses.length &&
+    classNumberInAssignmentRange(
+      classNumber,
+      schoolAssignment.classesFrom,
+      schoolAssignment.classesTo,
+    );
+  if (!inLicense && !inRange) return false;
+
+  const allowed = schoolSlotSubjects(schoolAssignment, classNumber);
+  if (!allowed.length) return true;
+  return subjects.every((s) => subjectNameMatches(allowed, s));
+}
+
+/**
+ * Ensure teacher assignments are a subset of the school's licensed products.
+ */
+export async function validateTeacherProductAssignments(adminId, rows) {
+  const schoolAssignments = await getProductAssignmentsForAdmin(adminId);
+  if (!schoolAssignments.length) {
+    throw new Error(
+      'School has no licensed book products. Assign products to the school in School Management first.',
+    );
+  }
+
+  const schoolByCode = new Map(
+    schoolAssignments.map((a) => [normalizeProductCode(a.productCode), a]),
+  );
+
+  for (const row of rows) {
+    const schoolRow = schoolByCode.get(normalizeProductCode(row.productCode));
+    if (!schoolRow) {
+      throw new Error(
+        `Product ${row.productCode} is not licensed for this school.`,
+      );
+    }
+    for (const slot of row.classLicenses) {
+      if (!teacherSlotAllowedBySchool(schoolRow, slot.classNumber, slot.subjects)) {
+        throw new Error(
+          `Class/level ${slot.classNumber} or selected subjects are outside the school license for ${row.productCode}.`,
+        );
+      }
+      if (!slot.subjects.length) {
+        throw new Error(
+          `Pick at least one subject or category for ${row.productCode} — class/level ${slot.classNumber}.`,
+        );
+      }
+    }
+  }
+
+  return rows;
+}
+
+async function findSubjectsForTeacherSlot(adminId, productCode, classNumber, subjectNames) {
+  const cn = normalizeClassNumber(classNumber);
+  const classDoc = await Class.findOne({
+    assignedAdmin: adminId,
+    classNumber: cn,
+    isActive: { $ne: false },
+  })
+    .select('_id assignedSubjects')
+    .populate('assignedSubjects', '_id name code isActive productCode classNumber')
+    .lean();
+
+  const wantNames = new Set(subjectNames.map((s) => s.toLowerCase()));
+  const found = [];
+
+  const pool = [];
+  if (classDoc?.assignedSubjects?.length) {
+    pool.push(...classDoc.assignedSubjects);
+  }
+
+  const catalogSubjects = await Subject.find({
+    adminId,
+    isActive: { $ne: false },
+    $or: [
+      { classNumber: cn },
+      { classNumber: String(classNumber) },
+      { productCode: normalizeProductCode(productCode) },
+    ],
+  })
+    .select('_id name code classNumber productCode isActive')
+    .lean();
+  pool.push(...catalogSubjects);
+
+  const seen = new Set();
+  for (const subj of pool) {
+    if (!subj?._id || subj.isActive === false) continue;
+    const name = String(subj.name || subj.code || '').trim();
+    if (!name) continue;
+    const key = String(subj._id);
+    if (seen.has(key)) continue;
+    if (!wantNames.has(name.toLowerCase())) continue;
+    seen.add(key);
+    found.push(subj);
+  }
+
+  return { classDoc, subjects: found };
+}
+
+/**
+ * Create class sections for each class/level in a teacher's product assignments.
+ */
+export async function provisionClassesForTeacherProducts(adminId, productAssignments) {
+  if (!adminId || !productAssignments?.length) return { created: 0 };
+
+  const admin = await User.findById(adminId)
+    .select('board schoolName primaryProductCode')
+    .lean();
+  if (!admin) return { created: 0 };
+
+  const validAdminId = new mongoose.Types.ObjectId(String(adminId));
+  const legacyBoard =
+    admin.board || productCodeToLegacyBoard(resolvePrimaryProductCode(admin));
+  const schoolName = admin.schoolName || '';
+  const section = 'A';
+  let created = 0;
+
+  for (const row of productAssignments) {
+    const productCode = normalizeProductCode(row.productCode);
+    for (const slot of row.classLicenses || []) {
+      const classNum = normalizeClassNumber(slot.classNumber);
+      if (!classNum) continue;
+
+      const exists = await Class.findOne({
+        assignedAdmin: validAdminId,
+        classNumber: classNum,
+        section,
+      });
+
+      if (exists) {
+        if (productCode && exists.productCode !== productCode) {
+          exists.productCode = productCode;
+          await exists.save();
+        } else if (productCode && !exists.productCode) {
+          exists.productCode = productCode;
+          await exists.save();
+        }
+        continue;
+      }
+
+      await Class.create({
+        classNumber: classNum,
+        section,
+        name: `Class ${classNum}`,
+        description: 'Auto-created from teacher product assignment',
+        school: schoolName,
+        board: legacyBoard,
+        productCode: productCode || '',
+        assignedAdmin: validAdminId,
+        isActive: true,
+        assignedSubjects: [],
+      });
+      created += 1;
+    }
+  }
+
+  const schoolAssignments = await getProductAssignmentsForAdmin(adminId);
+  const relevantSchool = schoolAssignments.filter((sa) =>
+    productAssignments.some(
+      (ta) =>
+        normalizeProductCode(ta.productCode) === normalizeProductCode(sa.productCode),
+    ),
+  );
+  if (relevantSchool.length) {
+    const { syncLicensedCatalogSubjectsToAdminClasses } = await import(
+      '../utils/licensedCatalogSubjects.js'
+    );
+    await syncLicensedCatalogSubjectsToAdminClasses(adminId, relevantSchool);
+  }
+
+  return { created };
+}
+
+/**
+ * Derive legacy teacher fields (classes, subjects, assignments) from product rows.
+ */
+export async function syncTeacherLegacyFieldsFromProducts(teacher, productAssignments) {
+  if (!teacher?.adminId) return teacher;
+
+  const adminId = teacher.adminId;
+  const classIdSet = new Set();
+  const subjectIdSet = new Set();
+  const assignmentRows = [];
+
+  for (const row of productAssignments) {
+    const productCode = normalizeProductCode(row.productCode);
+    for (const slot of row.classLicenses) {
+      const { classDoc, subjects } = await findSubjectsForTeacherSlot(
+        adminId,
+        productCode,
+        slot.classNumber,
+        slot.subjects,
+      );
+
+      if (classDoc?._id) {
+        classIdSet.add(String(classDoc._id));
+      } else {
+        classIdSet.add(normalizeClassNumber(slot.classNumber));
+      }
+
+      for (const subj of subjects) {
+        subjectIdSet.add(String(subj._id));
+        if (classDoc?._id) {
+          assignmentRows.push({
+            classId: classDoc._id,
+            subjectId: subj._id,
+          });
+        }
+      }
+    }
+  }
+
+  teacher.productAssignments = productAssignments;
+  teacher.assignedClassIds = [...classIdSet];
+  teacher.subjects = [...subjectIdSet].map(
+    (id) => new mongoose.Types.ObjectId(String(id)),
+  );
+  teacher.assignments = assignmentRows.map((a) => ({
+    classId: a.classId,
+    subjectId: a.subjectId,
+  }));
+  teacher.updatedAt = new Date();
+  return teacher;
+}
+
+/**
+ * Teacher's effective product rows (explicit or full school license fallback).
+ */
+export async function getTeacherProductAssignments(teacher) {
+  if (!teacher) return [];
+  const explicit = normalizeTeacherProductAssignments(teacher.productAssignments);
+  if (explicit.length) return explicit;
+  if (teacher.adminId) {
+    return (await getProductAssignmentsForAdmin(teacher.adminId)).map((a) => ({
+      productCode: normalizeProductCode(a.productCode),
+      classLicenses: (Array.isArray(a.classLicenses) && a.classLicenses.length
+        ? a.classLicenses
+        : []
+      ).map((l) => ({
+        classNumber: normalizeClassNumber(l.classNumber),
+        subjects: normalizeSubjectNames(l.subjects),
+      })).filter((l) => l.classNumber),
+    })).filter((r) => r.classLicenses.length);
+  }
+  return [];
+}
+
+export function teacherSlotIncludesSubject(slot, subjectName) {
+  const names = normalizeSubjectNames(slot?.subjects);
+  if (!names.length) return true;
+  return subjectNameMatches(names, subjectName);
+}
+
+export function isClassLicensedForTeacher(classNumber, productCode, teacherAssignments) {
+  const cn = normalizeClassNumber(classNumber);
+  const code = normalizeProductCode(productCode);
+  for (const row of teacherAssignments) {
+    if (code && normalizeProductCode(row.productCode) !== code) continue;
+    for (const slot of row.classLicenses || []) {
+      if (normalizeClassNumber(slot.classNumber) === cn) return slot;
+    }
+  }
+  return null;
+}
+
+export async function formatTeacherProductScopeForApi(teacherId) {
+  const teacher = await Teacher.findById(teacherId).select('productAssignments adminId fullName').lean();
+  if (!teacher) return null;
+
+  const rows = await getTeacherProductAssignments(teacher);
+  const products = await Product.find({
+    code: { $in: rows.map((r) => r.productCode) },
+    isActive: { $ne: false },
+  })
+    .select('code name structureType catalogCategories catalogSubjects')
+    .lean();
+
+  const productMap = new Map(products.map((p) => [normalizeProductCode(p.code), p]));
+
+  return {
+    teacherId: String(teacherId),
+    products: rows.map((row) => {
+      const product = productMap.get(normalizeProductCode(row.productCode));
+      const isLevel = product?.structureType === 'level_based';
+      return {
+        productCode: row.productCode,
+        productName: product?.name || row.productCode,
+        structureType: product?.structureType || 'class_based',
+        slots: (row.classLicenses || []).map((slot) => ({
+          classNumber: slot.classNumber,
+          label: isLevel ? `Level ${slot.classNumber}` : `Class ${slot.classNumber}`,
+          subjects: slot.subjects || [],
+          tag: isLevel ? 'categories' : 'subjects',
+        })),
+      };
+    }),
+  };
+}

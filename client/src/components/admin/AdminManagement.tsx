@@ -734,12 +734,6 @@ export default function AdminManagement() {
           description: "Cannot connect to the server. Please check your internet connection and ensure the backend is running.",
           variant: "destructive",
         });
-      } else if (errorMessage.includes('already exists')) {
-        toast({
-          title: "Admin Already Exists",
-          description: "A school with this email already exists. Please use a different email.",
-          variant: "destructive",
-        });
       } else {
         toast({
           title: "Error",

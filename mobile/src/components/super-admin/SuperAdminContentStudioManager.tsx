@@ -246,19 +246,30 @@ export function SuperAdminContentStudioManager() {
     const asset = pick.assets[0];
     setSaving(true);
     setMsg('Uploading…');
-    const up = await uploadContentFile(
-      asset.uri,
-      asset.name || 'file',
-      asset.mimeType ||
-        (contentType === 'Video'
-          ? 'video/mp4'
-          : contentType === 'Audio'
-            ? 'audio/mpeg'
-            : 'application/pdf'),
-      contentType,
-    );
-    setSaving(false);
-    if (up.fileUrl) {
+    try {
+      const up = await uploadContentFile(
+        asset.uri,
+        asset.name || 'file',
+        asset.mimeType ||
+          (contentType === 'Video'
+            ? 'video/mp4'
+            : contentType === 'Audio'
+              ? 'audio/mpeg'
+              : 'application/pdf'),
+        contentType,
+        {
+          onProgress: ({ totalBytes, sentBytes }) => {
+            if (totalBytes > 0) {
+              const pct = Math.min(100, Math.round((sentBytes / totalBytes) * 100));
+              setMsg(`Uploading… ${pct}%`);
+            }
+          },
+        },
+      );
+      if (!up.fileUrl) {
+        setMsg(up.message || 'Upload failed');
+        return;
+      }
       setFileUrl(up.fileUrl);
       setMsg('File ready — save to subject or tap Preview');
       if (isPdfContent(up.fileUrl, contentType)) {
@@ -272,8 +283,8 @@ export function SuperAdminContentStudioManager() {
           });
         })();
       }
-    } else {
-      setMsg(up.message || 'Upload failed');
+    } finally {
+      setSaving(false);
     }
   };
 

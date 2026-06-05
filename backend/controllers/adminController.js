@@ -24,6 +24,11 @@ import {
   isValidOptionalPhoneTenDigits,
   normalizePhoneTenDigits,
 } from '../services/schoolService.js';
+import School from '../models/School.js';
+
+/** Fields required when resolving school product for student/teacher creation */
+const ADMIN_SCHOOL_CONTEXT_SELECT =
+  'board schoolName role fullName email primaryProductCode productCodes schoolId';
 import {
   formatAdminSubject,
   syncSubjectClassIds,
@@ -213,7 +218,7 @@ export const createStudent = async (req, res) => {
     try {
       // Try as ObjectId first
       if (mongoose.Types.ObjectId.isValid(adminId)) {
-        admin = await User.findById(adminId).select('board schoolName role fullName email');
+        admin = await User.findById(adminId).select(ADMIN_SCHOOL_CONTEXT_SELECT);
       } else {
         // If not valid ObjectId, try finding by email or other field
         console.log('adminId is not a valid ObjectId, trying alternative lookup');
@@ -222,7 +227,7 @@ export const createStudent = async (req, res) => {
             { _id: adminId },
             { email: req.user?.email }
           ]
-        }).select('board schoolName role fullName email');
+        }).select(ADMIN_SCHOOL_CONTEXT_SELECT);
       }
     } catch (dbError) {
       console.error('Database error finding admin:', dbError);
@@ -254,10 +259,19 @@ export const createStudent = async (req, res) => {
       });
     }
 
-    const productCode =
+    let productCode =
       rawProductCode ||
       admin.primaryProductCode ||
       (admin.productCodes?.length ? admin.productCodes[0] : null);
+
+    if (!productCode && admin.schoolId) {
+      const school = await School.findById(admin.schoolId)
+        .select('primaryProductCode productCodes')
+        .lean();
+      productCode =
+        school?.primaryProductCode ||
+        (school?.productCodes?.length ? school.productCodes[0] : null);
+    }
 
     if (!productCode) {
       return res.status(400).json({

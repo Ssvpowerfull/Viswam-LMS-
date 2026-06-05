@@ -4039,6 +4039,41 @@ router.get('/content-download', async (req, res) => {
       return res.redirect(302, bypassDl);
     }
 
+    const { readLocalUploadBuffer, localPathFromFileUrl } = await import(
+      '../utils/contentFileSize.js'
+    );
+    const localFile = await readLocalUploadBuffer(url);
+    if (localFile) {
+      const safeFilename = typeof filename === 'string' && filename.trim()
+        ? filename.trim()
+        : decodeURIComponent(parsedUrl.pathname.split('/').pop() || 'download');
+      const isPdf =
+        localFile.upstreamType.toLowerCase().includes('application/pdf') ||
+        (localFile.buffer.length >= 4 &&
+          localFile.buffer.subarray(0, 4).toString('ascii') === '%PDF');
+      res.setHeader('Content-Type', isPdf ? 'application/pdf' : localFile.upstreamType);
+      res.setHeader(
+        'Content-Disposition',
+        `${isPdf ? 'inline' : 'attachment'}; filename="${safeFilename.replace(/"/g, '')}"`,
+      );
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.removeHeader('X-Frame-Options');
+      console.log('[PDF_PROXY] /content-download local file', {
+        bytes: localFile.buffer.length,
+        upstreamType: localFile.upstreamType,
+        filename: safeFilename,
+      });
+      return res.send(localFile.buffer);
+    }
+    if (localPathFromFileUrl(url)) {
+      return res.status(404).json({
+        success: false,
+        code: 'FILE_NOT_FOUND',
+        message:
+          'Video file is missing on the server. Re-upload it in Super Admin → Viswam OTT Studio.',
+      });
+    }
+
     const { buffer, upstreamType } = await fetchRemoteFileWithRetry(url, 'download file');
     const looksLikePdf = buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === '%PDF';
     const isPdf = looksLikePdf || upstreamType.toLowerCase().includes('application/pdf');

@@ -62,3 +62,21 @@ export async function resolvePdfPreviewUrl(fileUrl: string, title?: string): Pro
 export function getPdfOpenUrl(fileUrl: string): string {
   return resolveMediaUrl(fileUrl);
 }
+
+/** Authenticated LMS proxy for OTT video downloads (admin + student mobile). */
+export async function getOttContentDownloadProxyUrl(
+  fileUrl: string,
+  title?: string,
+): Promise<string> {
+  const raw = fileUrl?.trim() || '';
+  if (!raw) return '';
+  const absolute =
+    raw.startsWith('http://') || raw.startsWith('https://') ? raw : resolveMediaUrl(raw);
+  const token = await getToken();
+  const q = new URLSearchParams({
+    url: absolute,
+    filename: title || 'video.mp4',
+  });
+  if (token) q.set('token', token);
+  return `${API_BASE_URL}/api/student/content-download?${q.toString()}`;
+}

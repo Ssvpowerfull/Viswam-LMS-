@@ -182,7 +182,7 @@ const AdminDashboard = () => {
       contentMaxWidth={activeTab === 'periods' || activeTab === 'eduott' ? 'wide' : 'centered'}
       mainClassName={
         activeTab === 'eduott'
-          ? '!max-w-none !px-0'
+          ? 'viswam-premium-main-cinema'
           : activeTab === 'periods'
             ? '!max-w-none'
             : undefined

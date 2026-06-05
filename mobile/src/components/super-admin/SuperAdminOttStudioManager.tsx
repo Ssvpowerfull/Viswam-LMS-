@@ -158,24 +158,35 @@ export function SuperAdminOttStudioManager() {
     if (pick.canceled || !pick.assets?.[0]) return;
     const asset = pick.assets[0];
     setSaving(true);
-    setMsg('Uploading video…');
-    const up = await uploadContentFile(
-      asset.uri,
-      asset.name || 'video.mp4',
-      asset.mimeType || 'video/mp4',
-      'Video',
-    );
-    setSaving(false);
-    if (up.fileUrl) {
-      setFileUrl(up.fileUrl);
-      setFileSize(asset.size || 0);
-      setPreviewTitle(title.trim() || asset.name || 'Uploaded video');
-      setPreviewMode('video');
-      setPreviewUrl(resolveMediaUrl(up.fileUrl));
-      setPreviewId(null);
-      setMsg('Video uploaded — preview below, then save to catalog');
-    } else {
-      setMsg(up.message || 'Upload failed');
+    setMsg('Uploading video… 0%');
+    try {
+      const up = await uploadContentFile(
+        asset.uri,
+        asset.name || 'video.mp4',
+        asset.mimeType || 'video/mp4',
+        'Video',
+        {
+          onProgress: ({ totalBytes, sentBytes }) => {
+            if (totalBytes > 0) {
+              const pct = Math.min(100, Math.round((sentBytes / totalBytes) * 100));
+              setMsg(`Uploading video… ${pct}%`);
+            }
+          },
+        },
+      );
+      if (up.fileUrl) {
+        setFileUrl(up.fileUrl);
+        setFileSize(asset.size || 0);
+        setPreviewTitle(title.trim() || asset.name || 'Uploaded video');
+        setPreviewMode('video');
+        setPreviewUrl(resolveMediaUrl(up.fileUrl));
+        setPreviewId(null);
+        setMsg('Video uploaded — preview below, then save to catalog');
+      } else {
+        setMsg(up.message || 'Upload failed');
+      }
+    } finally {
+      setSaving(false);
     }
   };
 

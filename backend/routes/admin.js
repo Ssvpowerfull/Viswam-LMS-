@@ -178,6 +178,22 @@ router.get('/analytics', getAnalytics);
 router.get('/ott/analytics', adminOttAnalyticsHandler);
 router.get('/ott/restrictions', getAdminOwnOttRestrictionsHandler);
 router.get('/ott/quota', getAdminOttQuotaHandler);
+router.post('/ott/downloads/request', async (req, res) => {
+  try {
+    const { requestAdminDownload } = await import('../services/ottDownloadService.js');
+    const adminId = req.adminId || req.userId;
+    const { contentId } = req.body;
+    const data = await requestAdminDownload(adminId, contentId);
+    res.json({ success: true, data });
+  } catch (err) {
+    const status = err.status || 400;
+    res.status(status).json({
+      success: false,
+      message: err.message,
+      code: err.code,
+    });
+  }
+});
 router.get('/risk-summary', async (_req, res) => {
   res.json({ success: true, students: [] });
 });

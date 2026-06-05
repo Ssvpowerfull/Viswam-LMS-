@@ -278,6 +278,15 @@ export default function SuperAdminOttStudio() {
   }, [videos]);
 
   const uploadVideoFile = async (selected: File): Promise<{ fileUrl: string; fileSizeBytes: number } | null> => {
+    const maxBytes = 100 * 1024 * 1024;
+    if (selected.size > maxBytes) {
+      toast({
+        title: "File too large",
+        description: `Maximum upload size is 100 MB (${formatFileSize(selected.size)} selected).`,
+        variant: "destructive",
+      });
+      return null;
+    }
     const fd = new FormData();
     fd.append("file", selected);
     fd.append("contentType", "Video");
@@ -302,14 +311,20 @@ export default function SuperAdminOttStudio() {
       };
       xhr.onerror = () => reject(new Error("Network error during upload"));
       xhr.send(fd);
-    }).catch(() => null);
-
-    if (!json) {
+    }).catch((err: unknown) => {
       toast({
         title: "Upload failed",
-        description: "Could not reach the upload server",
+        description:
+          (err instanceof Error ? err.message : "Network error") +
+          (import.meta.env.MODE === "production"
+            ? " Large videos can time out through the web proxy — try the desktop app or upload from a machine on the same network as the API server."
+            : ""),
         variant: "destructive",
       });
+      return null;
+    });
+
+    if (!json) {
       return null;
     }
 

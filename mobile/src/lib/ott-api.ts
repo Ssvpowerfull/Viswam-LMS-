@@ -1,5 +1,4 @@
 import { apiFetch } from '@/src/lib/api';
-import { resolveMediaUrl } from '@/src/lib/media-url';
 
 const CLIENT = 'mobile';
 
@@ -64,9 +63,17 @@ export async function fetchOttCatalogMobile(
     }));
 }
 
-/** School admin: direct file download URL (no streaming; local offline only). */
-export function getAdminOttDirectDownloadUrl(item: OttCatalogItem): string {
-  return resolveMediaUrl(String(item.fileUrl || ''));
+/** School admin: resolve download via API (validates file exists, maps CDN URLs). */
+export async function requestAdminOttDownload(contentId: string) {
+  return apiFetch<{
+    success?: boolean;
+    data?: { downloadUrl?: string; bytes?: number; title?: string };
+    message?: string;
+    code?: string;
+  }>('/api/admin/ott/downloads/request', {
+    method: 'POST',
+    body: JSON.stringify({ contentId }),
+  });
 }
 export async function fetchOttQuota(
   audience: OttAudience = 'student',

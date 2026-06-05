@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewProps } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DsText, useTheme } from '@/src/design-system';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
+import { SuperAdminBackBar } from '@/src/components/super-admin/SuperAdminBackBar';
+import { goBackOrSuperAdminHome } from '@/src/lib/super-admin-back';
 
 type Props = {
   title: string;
@@ -11,6 +14,7 @@ type Props = {
   children: ReactNode;
   headerExtra?: ReactNode;
   scrollProps?: ScrollViewProps;
+  showBack?: boolean;
 };
 
 /** Consistent super-admin native page chrome (light, structured). */
@@ -21,13 +25,21 @@ export function SuperAdminPageShell({
   children,
   headerExtra,
   scrollProps,
+  showBack = false,
 }: Props) {
   const { theme } = useTheme();
+  const router = useRouter();
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.background }]} edges={['top']}>
+    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+      {showBack ? (
+        <SuperAdminBackBar onPress={() => goBackOrSuperAdminHome(router)} label="Back" />
+      ) : (
+        <SafeAreaView edges={['top']} style={styles.safeTop} />
+      )}
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         {...scrollProps}
@@ -50,13 +62,15 @@ export function SuperAdminPageShell({
         </View>
         {children}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: {
+  safeTop: { backgroundColor: 'transparent' },
+  scroll: { flex: 1 },
+  scrollContent: {
     paddingBottom: spacing['10'],
     maxWidth: layout.maxContentWidth,
     width: '100%',

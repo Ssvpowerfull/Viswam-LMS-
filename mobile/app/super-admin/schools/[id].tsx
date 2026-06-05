@@ -10,6 +10,7 @@ export default function SchoolWorkspaceScreen() {
     <WebAppScreen
       webPath={`/super-admin/schools/${schoolId}`}
       showBack
+      backFallbackHref="/super-admin/schools"
     />
   );
 }

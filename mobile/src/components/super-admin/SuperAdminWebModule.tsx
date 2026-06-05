@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { LmsWebView } from '@/src/components/LmsWebView';
+import { SuperAdminBackBar } from '@/src/components/super-admin/SuperAdminBackBar';
 import { resolveSuperAdminWebModule } from '@/src/lib/web-routes';
 import type { SuperAdminOttTab } from '@/src/lib/super-admin-navigation';
-import { DsText } from '@/src/design-system';
+import { goBackOrSuperAdminHome } from '@/src/lib/super-admin-back';
 import { Colors } from '@/constants/Colors';
 
 type Props = {
@@ -22,27 +21,16 @@ export function SuperAdminWebModule({
   viewKey,
   restoreView,
   ottTab,
-  title,
   showBack = false,
 }: Props) {
   const router = useRouter();
   const mod = useMemo(() => resolveSuperAdminWebModule(viewKey), [viewKey]);
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: Colors.background }]} edges={['top']}>
-      <View style={[styles.topBar, { borderBottomColor: Colors.border, backgroundColor: Colors.surface }]}>
-        {showBack ? (
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Ionicons name="chevron-back" size={22} color={Colors.primary} />
-          </Pressable>
-        ) : (
-          <View style={styles.backPlaceholder} />
-        )}
-        <DsText variant="h3" style={styles.topTitle} numberOfLines={1}>
-          {title}
-        </DsText>
-        <View style={styles.backPlaceholder} />
-      </View>
+    <View style={styles.root}>
+      {showBack ? (
+        <SuperAdminBackBar onPress={() => goBackOrSuperAdminHome(router)} />
+      ) : null}
       <View style={styles.web}>
         <LmsWebView
           webPath={mod.webPath}
@@ -50,26 +38,11 @@ export function SuperAdminWebModule({
           superAdminOttTab={ottTab}
         />
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backPlaceholder: { width: 40 },
-  topTitle: { flex: 1, textAlign: 'center' },
+  root: { flex: 1, backgroundColor: Colors.background },
   web: { flex: 1 },
 });

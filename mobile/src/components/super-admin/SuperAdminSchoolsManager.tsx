@@ -148,6 +148,14 @@ export function SuperAdminSchoolsManager() {
   const buildPayload = (): Record<string, unknown> => {
     const codes = productCodes.length ? productCodes : primaryProduct ? [primaryProduct] : [];
     const primary = primaryProduct && codes.includes(primaryProduct) ? primaryProduct : codes[0] || '';
+    const classFrom = classesFrom.trim() || '1';
+    const classTo = classesTo.trim() || '12';
+    const productAssignments = codes.map((code) => ({
+      productCode: code,
+      classesFrom: classFrom,
+      classesTo: classTo,
+      maxStrength: 30,
+    }));
     return {
       name: name.trim(),
       email: email.trim(),
@@ -163,6 +171,7 @@ export function SuperAdminSchoolsManager() {
       pin: pin.trim(),
       primaryProductCode: primary,
       productCodes: codes,
+      productAssignments,
       isActive,
       status: isActive ? 'active' : 'inactive',
       schoolDetails: {
@@ -187,7 +196,7 @@ export function SuperAdminSchoolsManager() {
       return;
     }
     if (!city.trim() || !district.trim() || !state.trim()) {
-      setMsg('City, district, and state are required');
+      setMsg('Fill in City, District, and State under Location (required)');
       return;
     }
     if (!editId && !password.trim()) {
@@ -246,7 +255,7 @@ export function SuperAdminSchoolsManager() {
       ) : (
         <SaPanel title={editId ? 'Edit school' : 'New school'}>
           <Text style={styles.sectionHead}>Administrator</Text>
-          <SaField label="Full name *" value={name} onChangeText={setName} />
+          <SaField label="Admin name *" value={name} onChangeText={setName} />
           <SaField
             label="Email *"
             value={email}
@@ -293,17 +302,26 @@ export function SuperAdminSchoolsManager() {
             onChangeText={setSchoolCode}
             placeholder="e.g. ABC_HIGH_SCHOOL"
           />
-          <SaField label="Door / plot no." value={doorNo} onChangeText={setDoorNo} />
-          <SaField label="Street" value={street} onChangeText={setStreet} />
-          <SaField label="Area / locality" value={area} onChangeText={setArea} />
-          <SaField label="City *" value={city} onChangeText={setCity} />
-          <SaField label="District *" value={district} onChangeText={setDistrict} />
+
+          <Text style={styles.sectionHead}>Location (required)</Text>
+          <SaField label="City *" value={city} onChangeText={setCity} placeholder="e.g. Hyderabad" />
+          <SaField
+            label="District *"
+            value={district}
+            onChangeText={setDistrict}
+            placeholder="e.g. Rangareddy"
+          />
           <Text style={styles.miniLabel}>State *</Text>
           <ChipRow
             items={STATE_OPTIONS.map((s) => ({ id: s, label: s }))}
             selected={state}
             onSelect={setState}
           />
+
+          <Text style={styles.sectionHead}>Address (optional)</Text>
+          <SaField label="Door / plot no." value={doorNo} onChangeText={setDoorNo} />
+          <SaField label="Street" value={street} onChangeText={setStreet} />
+          <SaField label="Area / locality" value={area} onChangeText={setArea} />
           <SaField label="Pincode" value={pin} onChangeText={setPin} keyboardType="numeric" />
           <Text style={styles.miniLabel}>Medium</Text>
           <ChipRow

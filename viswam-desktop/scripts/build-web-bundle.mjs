@@ -15,6 +15,7 @@ const outDir = path.join(desktopRoot, 'web-dist');
 const env = {
   ...process.env,
   NODE_ENV: 'production',
+  VITE_DESKTOP_BUILD: 'true',
   // Override in .env or shell before running if your APIs differ
   VITE_API_URL_PROD:
     process.env.VITE_API_URL_PROD || 'http://206.189.179.75:5000',

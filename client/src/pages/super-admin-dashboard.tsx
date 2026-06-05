@@ -104,10 +104,6 @@ export default function SuperAdminDashboard() {
   const [isLoadingStats, setIsLoadingStats] = useState(true);
   const [realtimeAnalytics, setRealtimeAnalytics] = useState<any>(null);
   const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
-  const [selectedBoard, setSelectedBoard] = useState<string | null>(null);
-  const [boardData, setBoardData] = useState<any>(null);
-  const [isLoadingBoard, setIsLoadingBoard] = useState(false);
-  const [boardError, setBoardError] = useState<string | null>(null);
   const [systemSettingsOpen, setSystemSettingsOpen] = useState(false);
   useEffect(() => {
     const restore =
@@ -219,102 +215,21 @@ export default function SuperAdminDashboard() {
     }
   };
 
-  const fetchBoardDashboard = async (
-    boardCode: string,
-    showToast = true,
-    switchView: boolean = true
-  ) => {
-    setIsLoadingBoard(true);
-    setBoardError(null);
-    try {
-      const token = localStorage.getItem('authToken');
-      console.log('📊 Fetching board dashboard for:', boardCode);
-      const response = await fetch(`${API_BASE_URL}/api/super-admin/boards/${boardCode}/dashboard`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      console.log('Board dashboard response status:', response.status);
-
-      if (response.ok) {
-        const data = await response.json();
-        console.log('Board dashboard data received:', data);
-        if (data.success) {
-          console.log('Setting board data:', data.data);
-          console.log('Schools found:', data.data.schoolParticipation?.length || 0);
-          setBoardData(data.data);
-          setSelectedBoard(boardCode);
-          if (switchView) {
-            setCurrentView('board');
-          }
-        } else {
-          console.error('API returned success: false:', data.message);
-          setBoardData(null);
-          setSelectedBoard(boardCode);
-          setBoardError(data.message || 'Failed to fetch board data');
-          if (showToast) {
-            toast({
-              title: 'Error',
-              description: data.message || 'Failed to fetch board data',
-              variant: 'destructive'
-            });
-          }
-        }
-      } else {
-        const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
-        console.error('API error response:', errorData);
-        setBoardData(null);
-        setSelectedBoard(boardCode);
-        setBoardError(errorData.message || `Failed to fetch board dashboard (${response.status})`);
-        if (showToast) {
-          toast({
-            title: 'Error',
-            description: errorData.message || `Failed to fetch board dashboard (${response.status})`,
-            variant: 'destructive'
-          });
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching board dashboard:', error);
-      setBoardData(null);
-      setSelectedBoard(boardCode);
-      setBoardError('Failed to fetch board dashboard. Please check your connection.');
-      if (showToast) {
-        toast({
-          title: 'Error',
-          description: 'Failed to fetch board dashboard. Please check your connection.',
-          variant: 'destructive'
-        });
-      }
-    } finally {
-      setIsLoadingBoard(false);
-    }
-  };
-
   /** Same page as sidebar “Subject & Content” (current design). */
   const openSubjectAndContent = () => {
-    setSelectedBoard(null);
     setCurrentView("subjects-and-content");
     clearSuperAdminDashboardQueryFromUrl();
   };
 
   const openAnalytics = () => {
-    setSelectedBoard(null);
     setCurrentView("analytics");
     clearSuperAdminDashboardQueryFromUrl();
   };
 
   const openStudentAnalytics = () => {
-    setSelectedBoard(null);
     setCurrentView("student-analytics");
     clearSuperAdminDashboardQueryFromUrl();
     void fetchRealtimeAnalytics();
-  };
-
-  const openAsliExclusiveBoard = () => {
-    void fetchBoardDashboard("ASLI_EXCLUSIVE_SCHOOLS");
   };
 
   // Chart data - will be populated from real analytics when available
@@ -326,10 +241,6 @@ export default function SuperAdminDashboard() {
   const [studentsPerAdminData, setStudentsPerAdminData] = useState<Array<{[key: string]: string | number}>>([]);
 
   const renderDashboardContent = () => {
-    if (selectedBoard && currentView === 'board') {
-      return renderBoardDashboard();
-    }
-
     return (
     <div className="sa-premium-scope space-y-6 overflow-x-hidden">
         <SuperAdminPageHeader
@@ -392,7 +303,6 @@ export default function SuperAdminDashboard() {
             icon={Users2}
             variant="navy"
             onClick={() => {
-              setSelectedBoard(null);
               setCurrentView("products");
               clearSuperAdminDashboardQueryFromUrl();
             }}
@@ -655,84 +565,6 @@ export default function SuperAdminDashboard() {
     );
   };
 
-  // Auto-load board data when entering Board Management
-  useEffect(() => {
-    if (currentView !== 'board') return;
-    if (isLoadingBoard) return;
-    if (boardData) return;
-    if (boardError) return;
-
-    const boardCode = selectedBoard || 'ASLI_EXCLUSIVE_SCHOOLS';
-    console.log('🔄 Auto-loading board dashboard for:', boardCode);
-    fetchBoardDashboard(boardCode, false); // Don't show toast on auto-load
-    // Intentionally include dependencies so it runs on mount/view change and doesn't rely on manual refresh.
-  }, [currentView, selectedBoard, isLoadingBoard, boardData, boardError]);
-
-  const renderBoardDashboard = () => {
-    if (boardError) {
-      return (
-        <div className="text-center py-12">
-          <p className="text-gray-600">{boardError}</p>
-          <Button onClick={() => fetchBoardDashboard(selectedBoard || 'ASLI_EXCLUSIVE_SCHOOLS')} className="mt-4">
-            Retry
-          </Button>
-        </div>
-      );
-    }
-
-    // Use cached data when available; otherwise fall back to safe defaults
-    const stats = boardData?.stats || {};
-    let boardName = boardData?.board?.name || selectedBoard || 'Board';
-    // Format board name to title case
-    if (boardName === 'ASLI EXCLUSIVE SCHOOLS' || boardName === 'ASLI_EXCLUSIVE_SCHOOLS') {
-      boardName = 'VISWAM Exclusive Schools';
-    }
-    
-    return (
-      <div className="sa-premium-scope space-y-6">
-        <SuperAdminPageHeader
-          title={boardName}
-          description="Manage content, exams, subjects, and board-level analytics."
-          icon={Users2}
-          actions={
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-xl"
-              onClick={() => {
-                setSelectedBoard(null);
-                setCurrentView("dashboard");
-              }}
-            >
-              ← Command center
-            </Button>
-          }
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <SuperAdminStatCard label="Students" value={typeof stats.students === "number" ? stats.students : 0} icon={GraduationCap} accent="emerald" />
-          <SuperAdminStatCard label="Teachers" value={typeof stats.teachers === "number" ? stats.teachers : 0} icon={Users} accent="sky" />
-          <SuperAdminStatCard label="Exams" value={typeof stats.exams === "number" ? stats.exams : 0} icon={FileTextIcon} accent="gold" />
-          <SuperAdminStatCard
-            label="Avg score"
-            value={
-              typeof stats.averageScore === "number" || typeof stats.averageScore === "string"
-                ? `${stats.averageScore}%`
-                : "0%"
-            }
-            icon={TrendingUp}
-            accent="navy"
-          />
-        </div>
-        <div className="sa-premium-panel">
-          <h2 className="mb-4 text-lg font-bold text-slate-900">Board performance comparison</h2>
-          <Suspense fallback={lazySectionFallback}>
-            <BoardComparisonCharts />
-          </Suspense>
-        </div>
-      </div>
-    );
-  };
-
   const renderAdminsContent = () => (
     <Suspense fallback={lazySectionFallback}>
       <AdminManagement />
@@ -915,12 +747,6 @@ export default function SuperAdminDashboard() {
         </div>
       ) : null}
     </div>
-  );
-
-  const renderBoardComparisonContent = () => (
-    <Suspense fallback={lazySectionFallback}>
-      <BoardComparisonCharts />
-    </Suspense>
   );
 
   const renderSubscriptionsContent = () => (

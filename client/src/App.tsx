@@ -49,6 +49,17 @@ const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
 
 function RouteFallback() {
   const [location] = useLocation();
+  const isStaffRoute =
+    location.startsWith("/admin") ||
+    location.startsWith("/super-admin") ||
+    location.startsWith("/teacher");
+  if (isStaffRoute) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="h-8 w-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
+      </div>
+    );
+  }
   const isAbacus = location.startsWith("/abacus");
   return <StudentPageLoader showNavigation={!isAbacus} message="Loading page..." />;
 }
@@ -58,6 +69,7 @@ function Router() {
     <Suspense fallback={<RouteFallback />}>
       <Switch>
       <Route path="/" component={Login} />
+      <Route path="/login" component={Login} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/learning-paths" component={LearningPaths} />
       <Route path="/tests" component={PracticeTests} />

@@ -25,6 +25,13 @@
       "config.default.json",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "web-dist",
+        "to": "web-dist",
+        "filter": ["**/*"]
+      }
+    ],
     "win": {
       "target": [
         {

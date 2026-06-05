@@ -7,6 +7,9 @@ $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 Write-Host 'Installing dependencies…' -ForegroundColor Cyan
 npm install
 
+Write-Host 'Building web bundle for desktop (direct API, same as mobile)…' -ForegroundColor Cyan
+npm run build:client
+
 Write-Host 'Building portable EXE…' -ForegroundColor Cyan
 npx electron-builder --win portable
 

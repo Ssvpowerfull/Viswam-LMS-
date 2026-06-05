@@ -13,7 +13,11 @@ function loadConfig() {
     process.env.VISWAM_WEB_APP_URL?.trim() ||
     defaults.webAppUrl ||
     'https://viswam-lms-frontend.vercel.app';
-  const startPath = process.env.VISWAM_START_PATH?.trim() || defaults.startPath || '/';
+  let startPath = process.env.VISWAM_START_PATH?.trim() || defaults.startPath || '/';
+  // Legacy desktop builds used /login; the SPA login route is / (also /auth/login, /signin).
+  if (startPath === '/login') {
+    startPath = '/';
+  }
   const useBundledWeb =
     process.env.VISWAM_USE_BUNDLED_WEB === '1' ||
     process.env.VISWAM_USE_BUNDLED_WEB === 'true' ||
@@ -33,6 +37,8 @@ function loadConfig() {
     useBundledWeb,
     bundledWebPort,
     openDevToolsOnStart,
+    /** Live Vercel UI + direct API (preload); needs webSecurity off for http API from https page. */
+    useLiveWebWithDirectApi: !useBundledWeb,
   };
 }
 
@@ -82,6 +88,17 @@ function resolveStartUrl(cfg) {
   return `${cfg.webAppUrl}${cfg.startPath}`;
 }
 
+function resolveWindowIcon() {
+  const candidates = [
+    path.join(__dirname, '..', 'build', 'icon.png'),
+    path.join(process.resourcesPath, 'build', 'icon.png'),
+  ];
+  for (const iconPath of candidates) {
+    if (fs.existsSync(iconPath)) return iconPath;
+  }
+  return undefined;
+}
+
 function createWindow(cfg) {
   mainWindow = new BrowserWindow({
     width: 1366,
@@ -90,15 +107,21 @@ function createWindow(cfg) {
     minHeight: 640,
     show: false,
     title: cfg.appName,
+    icon: resolveWindowIcon(),
     autoHideMenuBar: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      webSecurity: true,
+      // HTTPS Vercel page must call http://206.189.179.75:5000 (same as mobile app).
+      webSecurity: !cfg.useLiveWebWithDirectApi,
     },
   });
+
+  mainWindow.webContents.setUserAgent(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 VISWAM-LMS-Desktop/1.0',
+  );
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
@@ -211,6 +234,7 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     const cfg = loadConfig();
 
+    await session.defaultSession.clearCache();
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) => {
       callback(true);
     });

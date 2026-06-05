@@ -11,7 +11,24 @@ import { isCdnHostedUrl, resolveMediaUrl } from "./media-url";
 const PRODUCTION_API_PROXY = "";
 const PRODUCTION_ABACUS_PROXY = "/abacus-api";
 
+declare global {
+  interface Window {
+    viswamDesktop?: { apiBaseUrl?: string; isDesktopApp?: boolean };
+  }
+}
+
+/** Desktop EXE: same direct API as mobile (http://206.189.179.75:5000). */
+const DESKTOP_DEFAULT_API = "http://206.189.179.75:5000";
+
 function resolveProductionApiBaseUrl(): string {
+  if (typeof window !== "undefined" && window.viswamDesktop?.apiBaseUrl) {
+    return window.viswamDesktop.apiBaseUrl.replace(/\/$/, "");
+  }
+  if (import.meta.env.VITE_DESKTOP_BUILD === "true") {
+    const desktop =
+      import.meta.env.VITE_API_URL_PROD?.trim() || DESKTOP_DEFAULT_API;
+    return desktop.replace(/\/$/, "");
+  }
   const fromEnv = import.meta.env.VITE_API_URL_PROD?.trim() ?? "";
   if (fromEnv.startsWith("https://")) return fromEnv.replace(/\/$/, "");
   return PRODUCTION_API_PROXY;

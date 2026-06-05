@@ -83,6 +83,7 @@ export default function SuperAdminOttStudio() {
   const [restrictions, setRestrictions] = useState<OttRestrictions | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [saving, setSaving] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [catalogClassFilter, setCatalogClassFilter] = useState("all");
@@ -280,18 +281,46 @@ export default function SuperAdminOttStudio() {
     const fd = new FormData();
     fd.append("file", selected);
     fd.append("contentType", "Video");
-    const res = await fetch(
-      `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=Video`,
-      { method: "POST", headers: headers(), body: fd },
-    );
-    const json = await res.json().catch(() => ({}));
-    if (res.ok && json.fileUrl) {
+    const url = `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=Video`;
+    const authHeaders = headers();
+
+    const json = await new Promise<Record<string, unknown>>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      Object.entries(authHeaders).forEach(([key, value]) => xhr.setRequestHeader(key, value));
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          setUploadProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+      xhr.onload = () => {
+        try {
+          resolve(JSON.parse(xhr.responseText || "{}"));
+        } catch {
+          resolve({});
+        }
+      };
+      xhr.onerror = () => reject(new Error("Network error during upload"));
+      xhr.send(fd);
+    }).catch(() => null);
+
+    if (!json) {
+      toast({
+        title: "Upload failed",
+        description: "Could not reach the upload server",
+        variant: "destructive",
+      });
+      return null;
+    }
+
+    if (json.fileUrl) {
       const bytes = Number(json.size) || selected.size || 0;
+      setUploadProgress(100);
       return { fileUrl: String(json.fileUrl), fileSizeBytes: bytes };
     }
     toast({
       title: "Upload failed",
-      description: json.message || "Could not upload video to server",
+      description: String(json.message || "Could not upload video to server"),
       variant: "destructive",
     });
     return null;
@@ -300,8 +329,10 @@ export default function SuperAdminOttStudio() {
   const handleUploadFile = async () => {
     if (!file) return;
     setUploading(true);
+    setUploadProgress(0);
     const uploaded = await uploadVideoFile(file);
     setUploading(false);
+    setUploadProgress(0);
     if (uploaded) {
       setForm((f) => ({ ...f, fileUrl: uploaded.fileUrl, fileSizeBytes: uploaded.fileSizeBytes }));
       toast({
@@ -331,8 +362,10 @@ export default function SuperAdminOttStudio() {
     if (!fileUrl && file) {
       setSaving(true);
       setUploading(true);
+      setUploadProgress(0);
       const uploaded = await uploadVideoFile(file);
       setUploading(false);
+      setUploadProgress(0);
       if (!uploaded) {
         setSaving(false);
         return;
@@ -579,8 +612,21 @@ export default function SuperAdminOttStudio() {
                   ) : (
                     <Upload className="h-4 w-4 mr-2" />
                   )}
-                  Upload to server
+                  {uploading ? `Uploading ${uploadProgress}%` : "Upload to server"}
                 </Button>
+                {uploading ? (
+                  <div className="space-y-1">
+                    <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all duration-200"
+                        style={{ width: `${uploadProgress}%` }}
+                      />
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      Sending {formatFileSize(file?.size || 0)} to server…
+                    </p>
+                  </div>
+                ) : null}
                 {form.fileUrl ? (
                   <p className="text-xs text-emerald-700 flex flex-wrap items-center gap-2">
                     <span className="truncate">Ready to publish</span>

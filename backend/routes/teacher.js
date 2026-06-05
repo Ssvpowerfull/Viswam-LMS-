@@ -1266,13 +1266,16 @@ router.get('/asli-prep-content', async (req, res) => {
       });
     }
     
-    let librarySubjectIds = getExplicitTeacherSubjectObjectIds(teacher);
+    const { getTeacherLicensedLibrarySubjectIds } = await import(
+      '../utils/teacherLearningPathContent.js'
+    );
+    let librarySubjectIds = await getTeacherLicensedLibrarySubjectIds(teacherId);
     const { filterToActiveCatalogSubjectIds, buildActiveSubjectIdSet, filterContentRowsForActiveCatalog } =
       await import('../utils/activeCatalog.js');
     librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
 
     if (librarySubjectIds.length === 0) {
-      console.log('❌ Teacher has no active catalog subjects on profile');
+      console.log('❌ Teacher has no licensed catalog subjects (profile, classes, or product assignments)');
       return res.json({
         success: true,
         data: []
@@ -1318,13 +1321,24 @@ router.get('/asli-prep-content', async (req, res) => {
     console.log('📋 Content query:', JSON.stringify(query, null, 2));
     
     let contents = await Content.find(query)
-      .populate('subject', 'name isActive board')
+      .populate('subject', 'name isActive board classNumber productCode')
       .sort({ createdAt: -1 })
       .lean();
 
     contents = filterContentRowsForActiveCatalog(contents, activeIdSet);
 
-    contents = applySchoolProgramContentFilters(contents, programCtx);
+    // Learning-path / curriculum / OTT catalog — same visibility as My Content tab
+    const catalogChannels = new Set(['learning_path', 'curriculum', 'ott']);
+    const catalogRows = contents.filter((row) =>
+      catalogChannels.has(String(row?.contentChannel || '')),
+    );
+    const otherRows = contents.filter(
+      (row) => !catalogChannels.has(String(row?.contentChannel || '')),
+    );
+    contents = [
+      ...catalogRows,
+      ...applySchoolProgramContentFilters(otherRows, programCtx),
+    ];
 
     console.log(`✅ Found ${contents.length} active catalog contents for teacher`);
 

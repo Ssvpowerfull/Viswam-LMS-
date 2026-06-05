@@ -26,6 +26,7 @@ import {
   teacherTabBarBottomInset,
   teacherTabBarStyle,
 } from '@/src/lib/abacus/teacher-tab-bar';
+import { validateTeacherQuestionForLevel } from '@/src/lib/abacus/teacher-question-level';
 import type { AbacusPortalProfile } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -33,7 +34,7 @@ type Props = {
   profile: AbacusPortalProfile;
 };
 
-export function AbacusTeacherToolPanel({ profile: _profile }: Props) {
+export function AbacusTeacherToolPanel({ profile }: Props) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const tabBarBottom = teacherTabBarBottomInset(insets.bottom);
@@ -87,6 +88,16 @@ export function AbacusTeacherToolPanel({ profile: _profile }: Props) {
         return null;
       }
 
+      const levelCheck = validateTeacherQuestionForLevel(
+        trimmed,
+        profile.user.category,
+        profile.user.level,
+      );
+      if (!levelCheck.ok) {
+        setError(levelCheck.message);
+        return null;
+      }
+
       const { steps: built, answer: computed, error: buildError, warning } = buildTeacherSteps(trimmed);
       if (buildError) {
         setError(buildError);
@@ -104,7 +115,7 @@ export function AbacusTeacherToolPanel({ profile: _profile }: Props) {
       if (showAnswerNow && computed != null) setAnswer(String(computed));
       return built;
     },
-    [],
+    [profile.user.category, profile.user.level],
   );
 
   const showAnswer = () => {
@@ -229,6 +240,9 @@ export function AbacusTeacherToolPanel({ profile: _profile }: Props) {
             <View style={styles.sideColumn}>
               <View style={styles.controlsCard}>
                 <Text style={styles.questionFieldLabel}>Type question</Text>
+                <Text style={styles.levelHint}>
+                  Level: {profile.user.category} · {profile.user.level}
+                </Text>
                 {error ? <Text style={styles.errorCompact}>{error}</Text> : null}
 
                 <TextInput
@@ -433,6 +447,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: colors.navy,
+    marginBottom: 6,
+  },
+  levelHint: {
+    fontSize: 11,
+    color: colors.textMuted,
     marginBottom: 6,
   },
   errorCompact: { color: colors.danger, fontSize: 11, marginBottom: 4 },

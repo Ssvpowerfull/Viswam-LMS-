@@ -14,6 +14,7 @@ import {
   productCodeToLegacyBoard,
   resolvePrimaryProductCode,
 } from '../constants/products.js';
+import { subjectGroupKey } from '../utils/resolveSubjectContentIds.js';
 
 function normalizeClassNumber(value) {
   return String(value || '').replace(/\D/g, '') || String(value || '').trim();
@@ -26,8 +27,9 @@ function normalizeSubjectNames(list) {
 }
 
 function subjectNameMatches(available, picked) {
-  const want = String(picked || '').trim().toLowerCase();
-  return available.some((a) => String(a).trim().toLowerCase() === want);
+  const want = subjectGroupKey(picked);
+  if (!want) return false;
+  return available.some((a) => subjectGroupKey(a) === want);
 }
 
 /**
@@ -152,7 +154,7 @@ async function findSubjectsForTeacherSlot(adminId, productCode, classNumber, sub
     .populate('assignedSubjects', '_id name code isActive productCode classNumber')
     .lean();
 
-  const wantNames = new Set(subjectNames.map((s) => s.toLowerCase()));
+  const wantKeys = new Set(subjectNames.map((s) => subjectGroupKey(s)).filter(Boolean));
   const found = [];
 
   const pool = [];
@@ -180,7 +182,7 @@ async function findSubjectsForTeacherSlot(adminId, productCode, classNumber, sub
     if (!name) continue;
     const key = String(subj._id);
     if (seen.has(key)) continue;
-    if (!wantNames.has(name.toLowerCase())) continue;
+    if (wantKeys.size && !wantKeys.has(subjectGroupKey(name))) continue;
     seen.add(key);
     found.push(subj);
   }

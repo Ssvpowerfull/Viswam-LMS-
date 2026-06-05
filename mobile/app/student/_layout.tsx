@@ -1,10 +1,21 @@
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { videoPlayerScreenOptions } from '../../App';
+import { LoadingView } from '@/src/components/LoadingView';
+import { useAuth } from '@/src/lib/auth';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 
 export default function StudentLayout() {
+  const { user, loading } = useAuth();
   const screenOptions = useRoleTabBarOptions();
+
+  if (loading) {
+    return <LoadingView label="Checking session…" />;
+  }
+
+  if (!user || user.role !== 'student') {
+    return <Redirect href="/login" />;
+  }
 
   return (
     <Tabs screenOptions={screenOptions}>

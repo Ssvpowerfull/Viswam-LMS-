@@ -25,14 +25,18 @@ let preloadPromise: Promise<void> | null = null;
 
 async function ensureAudioMode() {
   if (audioModeReady) return;
-  await Audio.setAudioModeAsync({
-    playsInSilentModeIOS: true,
-    interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-    interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-    shouldDuckAndroid: true,
-    playThroughEarpieceAndroid: false,
-  });
-  audioModeReady = true;
+  try {
+    await Audio.setAudioModeAsync({
+      playsInSilentModeIOS: true,
+      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    });
+    audioModeReady = true;
+  } catch {
+    // Expo Go / simulators may fail audio mode or keep-awake setup.
+  }
 }
 
 async function ensureSoundFile(key: 'wood' | 'stone', opts: NoiseBurstOptions): Promise<string> {

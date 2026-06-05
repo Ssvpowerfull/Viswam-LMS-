@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { LoadingView } from '@/src/components/LoadingView';
 import { getProductLine, getStoredUser, getToken } from '@/src/lib/api';
+import { isWebAuthUrl } from '@/src/lib/web-auth-url';
 import { buildWebAppUrl, isValidWebAppUrl, WEB_APP_URL } from '@/src/lib/web-app-url';
 import { buildWebStorageInjection } from '@/src/lib/webview-storage';
 import { colors, radius, spacing } from '@/src/theme';
@@ -34,6 +36,7 @@ export function LmsWebView({
   sessionStorage = {},
   localStorage: localExtra = {},
 }: LmsWebViewProps) {
+  const router = useRouter();
   const uri = useMemo(() => {
     const base = buildWebAppUrl(webPath).split('#')[0].split('?')[0];
     const params = new URLSearchParams(queryParams);
@@ -50,14 +53,37 @@ export function LmsWebView({
     return qs ? `${base}?${qs}${hash}` : `${base}${hash}`;
   }, [webPath, superAdminRestoreView, superAdminOttTab, queryParams]);
   const webRef = useRef<WebView>(null);
+  const authRedirectRef = useRef(false);
   const [injectedScript, setInjectedScript] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [webKey, setWebKey] = useState(0);
+  const [needsNativeLogin, setNeedsNativeLogin] = useState(false);
+
+  const goNativeLogin = useCallback(() => {
+    if (authRedirectRef.current) return;
+    authRedirectRef.current = true;
+    router.replace('/login');
+  }, [router]);
+
+  useEffect(() => {
+    if (needsNativeLogin) {
+      goNativeLogin();
+    }
+  }, [needsNativeLogin, goNativeLogin]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const token = await getToken();
+      if (!token) {
+        if (!cancelled) {
+          setNeedsNativeLogin(true);
+          setInjectedScript(null);
+        }
+        return;
+      }
+      setNeedsNativeLogin(false);
+
       const user = await getStoredUser();
       const productLine = await getProductLine();
 
@@ -83,7 +109,16 @@ export function LmsWebView({
     return () => {
       cancelled = true;
     };
-  }, [webPath, superAdminRestoreView, superAdminOttTab]);
+  }, [webPath, superAdminRestoreView, superAdminOttTab, webKey]);
+
+  const onWebNavigationChange = useCallback(
+    (navState: { url: string }) => {
+      if (isWebAuthUrl(navState.url)) {
+        goNativeLogin();
+      }
+    },
+    [goNativeLogin],
+  );
 
   const retry = useCallback(() => {
     setLoadError(null);
@@ -125,6 +160,10 @@ export function LmsWebView({
     );
   }
 
+  if (needsNativeLogin) {
+    return <LoadingView label="Opening login…" />;
+  }
+
   if (!injectedScript) {
     return <LoadingView label="Opening web app…" />;
   }
@@ -156,6 +195,7 @@ export function LmsWebView({
       startInLoadingState
       renderLoading={() => <LoadingView label="Loading…" />}
       onLoadEnd={pushRestoreToWeb}
+      onNavigationStateChange={onWebNavigationChange}
       onError={onWebError}
       onHttpError={(e) => {
         if (e.nativeEvent.statusCode >= 400) {

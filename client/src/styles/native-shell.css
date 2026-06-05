@@ -42,3 +42,9 @@ html.viswam-native-shell .sa-premium-shell .flex.min-h-screen.pb-20 {
 html.viswam-native-shell .sa-premium-shell .flex.min-h-screen.pt-14 {
   padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
 }
+
+/* Student top nav — hidden in app; native tabs own navigation */
+html.viswam-native-shell header.sticky.top-0,
+html.viswam-native-shell nav.fixed.top-0.z-50 {
+  display: none !important;
+}

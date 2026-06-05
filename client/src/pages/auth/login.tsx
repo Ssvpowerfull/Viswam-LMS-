@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation, Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,7 @@ import { invalidateDashboardBootstrapCache, fetchDashboardBootstrap } from '@/li
 import { AuthSplitLayout } from '@/components/layout/AuthSplitLayout';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { PRODUCT_NAME } from '@/lib/brand';
+import { isViswamNativeShell } from '@/lib/native-shell';
 
 const Login = () => {
   usePageTitle('Login');
@@ -26,6 +27,16 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [nativeShell] = useState(() => isViswamNativeShell());
+
+  if (nativeShell) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--background)] px-6">
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)] mb-3" />
+        <p className="text-sm text-[var(--text-secondary)]">Opening app login…</p>
+      </div>
+    );
+  }
 
   const redirectAfterLogin = (user: { role: string; productLine?: string }, usedAbacusApi = false) => {
     if (user.role === 'super-admin') {

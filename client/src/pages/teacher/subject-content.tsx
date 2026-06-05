@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import CalendarView from '@/components/student/calendar-view';
 import { API_BASE_URL } from '@/lib/api-config';
+import { fetchTeacherLearningPaths } from '@/lib/teacher-api';
 import { normalizeClassNumber } from '@/lib/exam-classes';
 
 interface ContentItem {
@@ -125,18 +126,35 @@ export default function TeacherSubjectContent() {
 
       if (fetchId !== fetchGenRef.current) return;
 
-      if (contentsResponse.ok) {
+      let contentsList: ContentItem[] = [];
+
+      const learningRows = await fetchTeacherLearningPaths(subjectId);
+      for (const row of learningRows) {
+        for (const item of row.asliPrepContent || []) {
+          contentsList.push({
+            _id: item._id,
+            title: item.title || 'Untitled',
+            description: (item as { description?: string }).description,
+            type: ((item.contentType || item.type || 'Video') as ContentItem['type']),
+            fileUrl: item.fileUrl || '',
+            date: (item as { date?: string }).date || item.createdAt || '',
+            createdAt: (item as { createdAt?: string }).createdAt || '',
+            deadline: (item as { deadline?: string }).deadline,
+            classNumber: item.classNumber || row.classNumber,
+          });
+        }
+      }
+
+      if (!contentsList.length && contentsResponse.ok) {
         const contentType = contentsResponse.headers.get('content-type');
         if (contentType && contentType.includes('application/json')) {
           const contentsData = await contentsResponse.json();
-          const contentsList = contentsData.data || contentsData || [];
-          setContents(Array.isArray(contentsList) ? contentsList : []);
-        } else {
-          setContents([]);
+          const fallback = contentsData.data || contentsData || [];
+          contentsList = Array.isArray(fallback) ? fallback : [];
         }
-      } else {
-        setContents([]);
       }
+
+      setContents(contentsList);
     } catch (error) {
       console.error('Failed to fetch subject content:', error);
       if (fetchId === fetchGenRef.current) {

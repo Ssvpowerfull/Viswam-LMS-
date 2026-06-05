@@ -1,0 +1,23 @@
+import { LogBox } from 'react-native';
+
+const KEEP_AWAKE_RE = /Unable to activate keep awake/i;
+const EXPO_AV_DEPRECATION = /\[expo-av\]: Expo AV has been deprecated/i;
+
+/** Dev-only: expo-av / Expo Go may reject keep-awake — harmless for playback. */
+export function installExpoGoNoiseFilters() {
+  LogBox.ignoreLogs([
+    /\[expo-av\]: Expo AV has been deprecated/,
+    KEEP_AWAKE_RE,
+  ]);
+
+  if (!__DEV__) return;
+
+  const origConsoleError = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    const text = args.map((a) => String(a)).join(' ');
+    if (KEEP_AWAKE_RE.test(text) || EXPO_AV_DEPRECATION.test(text)) return;
+    origConsoleError(...args);
+  };
+}
+
+installExpoGoNoiseFilters();

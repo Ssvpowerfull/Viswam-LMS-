@@ -61,7 +61,17 @@ function RouteFallback() {
     );
   }
   const isAbacus = location.startsWith("/abacus");
-  return <StudentPageLoader showNavigation={!isAbacus} message="Loading page..." />;
+  const isAuthRoute =
+    location === "/" ||
+    location === "/signin" ||
+    location === "/login" ||
+    location.startsWith("/auth/");
+  return (
+    <StudentPageLoader
+      showNavigation={!isAbacus && !isAuthRoute}
+      message="Loading page..."
+    />
+  );
 }
 
 function Router() {

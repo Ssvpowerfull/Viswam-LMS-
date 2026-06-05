@@ -192,6 +192,79 @@ export async function listStudentDownloads(userId) {
   return rows;
 }
 
+/** School admin — resolve a verified download URL for OTT verification downloads. */
+export async function requestAdminDownload(adminId, contentId) {
+  if (!mongoose.Types.ObjectId.isValid(contentId)) {
+    throw Object.assign(new Error('Invalid content id'), { status: 400 });
+  }
+
+  const { normalizeProductCode } = await import('../constants/products.js');
+  const admin = await User.findById(adminId)
+    .select('productCodes primaryProductCode role')
+    .lean();
+  if (!admin || admin.role !== 'admin') {
+    throw Object.assign(new Error('Admin only'), { status: 403 });
+  }
+
+  const productCodes = new Set();
+  if (admin.primaryProductCode) {
+    productCodes.add(normalizeProductCode(admin.primaryProductCode));
+  }
+  for (const code of admin.productCodes || []) {
+    if (code) productCodes.add(normalizeProductCode(code));
+  }
+  if (productCodes.size === 0) {
+    throw Object.assign(
+      new Error('No products assigned to this school. Contact Super Admin.'),
+      { status: 403 },
+    );
+  }
+
+  const { assertAdminCanUseOtt } = await import('./ottRestrictionService.js');
+  await assertAdminCanUseOtt(adminId, 'download');
+
+  const content = await Content.findOne({
+    _id: contentId,
+    contentChannel: 'ott',
+    isActive: { $ne: false },
+  }).lean();
+
+  if (!content) {
+    throw Object.assign(new Error('Video not found'), { status: 404 });
+  }
+
+  const contentProduct = normalizeProductCode(content.productCode);
+  if (contentProduct && !productCodes.has(contentProduct)) {
+    throw Object.assign(new Error('Video not available for your school products'), {
+      status: 403,
+    });
+  }
+
+  const rawUrl = String(content.fileUrl || '');
+  if (!rawUrl || rawUrl.includes('youtube.com') || rawUrl.includes('youtu.be')) {
+    throw Object.assign(new Error('No downloadable file for this video'), { status: 400 });
+  }
+
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const { resolveContentFileSizeBytes } = await import('../utils/contentFileSize.js');
+  const mapped = mapContentMediaUrls(content);
+  const bytes = await resolveContentFileSizeBytes(mapped.fileUrl);
+  if (!bytes) {
+    throw Object.assign(
+      new Error(
+        'Video file is missing on the server. Re-upload it in Super Admin → Viswam OTT Studio.',
+      ),
+      { status: 404, code: 'FILE_NOT_FOUND' },
+    );
+  }
+
+  return {
+    downloadUrl: mapped.fileUrl,
+    bytes,
+    title: mapped.title || 'Video',
+  };
+}
+
 export async function requestDownload(userId, contentId) {
   if (!mongoose.Types.ObjectId.isValid(contentId)) {
     throw Object.assign(new Error('Invalid content id'), { status: 400 });
@@ -249,19 +322,32 @@ export async function requestDownload(userId, contentId) {
     throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
   }
 
-  const { estimatedBytes } = await assertCanDownloadContent(student, content);
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const { resolveContentFileSizeBytes } = await import('../utils/contentFileSize.js');
+  const mapped = mapContentMediaUrls(content);
+  const actualBytes = await resolveContentFileSizeBytes(mapped.fileUrl);
+  if (!actualBytes) {
+    throw Object.assign(
+      new Error(
+        'Video file is missing on the server. Re-upload it in Super Admin → Viswam OTT Studio.',
+      ),
+      { status: 404, code: 'FILE_NOT_FOUND' },
+    );
+  }
+
+  const { estimatedBytes } = await assertCanDownloadContent(student, {
+    ...content,
+    size: actualBytes,
+  });
   const school = await resolveSchoolForStudent(student);
   if (!school?._id) {
     throw Object.assign(new Error('School not linked to your account'), { status: 403 });
   }
 
-  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-  const mapped = mapContentMediaUrls(content);
-
   return {
     alreadyDownloaded: false,
     downloadUrl: mapped.fileUrl,
-    bytes: estimatedBytes,
+    bytes: actualBytes || estimatedBytes,
     content: {
       _id: mapped._id,
       title: mapped.title,

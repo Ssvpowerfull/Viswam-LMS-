@@ -122,7 +122,9 @@ export async function listAdminChannelContentHandler(req, res) {
       .lean();
 
     const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
+    const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
     rows = await enrichContentsWithFileSize(rows, { persist: false });
+    rows = rows.map((row) => mapContentMediaUrls(row));
     res.json({ success: true, data: rows });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to list content' });

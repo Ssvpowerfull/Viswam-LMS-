@@ -277,23 +277,44 @@ export default function SuperAdminOttStudio() {
   }, [videos]);
 
   const uploadVideoFile = async (selected: File): Promise<{ fileUrl: string; fileSizeBytes: number } | null> => {
+    const maxBytes = 100 * 1024 * 1024;
+    if (selected.size > maxBytes) {
+      toast({
+        title: "File too large",
+        description: `Maximum upload size is 100 MB (${formatFileSize(selected.size)} selected).`,
+        variant: "destructive",
+      });
+      return null;
+    }
     const fd = new FormData();
     fd.append("file", selected);
     fd.append("contentType", "Video");
-    const res = await fetch(
-      `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=Video`,
-      { method: "POST", headers: headers(), body: fd },
-    );
-    const json = await res.json().catch(() => ({}));
-    if (res.ok && json.fileUrl) {
-      const bytes = Number(json.size) || selected.size || 0;
-      return { fileUrl: String(json.fileUrl), fileSizeBytes: bytes };
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=Video`,
+        { method: "POST", headers: headers(), body: fd },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.fileUrl) {
+        const bytes = Number(json.size) || selected.size || 0;
+        return { fileUrl: String(json.fileUrl), fileSizeBytes: bytes };
+      }
+      toast({
+        title: "Upload failed",
+        description: json.message || "Could not upload video to server",
+        variant: "destructive",
+      });
+    } catch (err) {
+      toast({
+        title: "Upload failed",
+        description:
+          (err instanceof Error ? err.message : "Network error") +
+          (import.meta.env.MODE === "production"
+            ? " Large videos can time out through the web proxy — try the mobile app or upload from a machine on the same network as the API server."
+            : ""),
+        variant: "destructive",
+      });
     }
-    toast({
-      title: "Upload failed",
-      description: json.message || "Could not upload video to server",
-      variant: "destructive",
-    });
     return null;
   };
 

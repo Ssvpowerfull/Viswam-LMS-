@@ -5,7 +5,17 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_ROOT = path.join(__dirname, '..', 'uploads');
 
-function localPathFromFileUrl(fileUrl) {
+const UPLOAD_MIME = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.pdf': 'application/pdf',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
+
+export function localPathFromFileUrl(fileUrl) {
   const raw = String(fileUrl || '').trim();
   if (!raw) return null;
   let pathname = raw;
@@ -50,6 +60,22 @@ export async function resolveContentFileSizeBytes(fileUrl) {
   }
 
   return 0;
+}
+
+/** Read a file from backend/uploads when url points at /uploads/... */
+export async function readLocalUploadBuffer(fileUrl) {
+  const localPath = localPathFromFileUrl(fileUrl);
+  if (!localPath) return null;
+  try {
+    const stat = await fs.stat(localPath);
+    if (!stat.isFile()) return null;
+    const buffer = await fs.readFile(localPath);
+    const ext = path.extname(localPath).toLowerCase();
+    const upstreamType = UPLOAD_MIME[ext] || 'application/octet-stream';
+    return { buffer, upstreamType };
+  } catch {
+    return null;
+  }
 }
 
 /** Fill missing `size` on content rows; optionally persist to MongoDB. */

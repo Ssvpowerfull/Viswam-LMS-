@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -20,12 +21,13 @@ import {
   confirmOttDownload,
   fetchOttCatalogMobile,
   fetchOttQuota,
-  getAdminOttDirectDownloadUrl,
+  requestAdminOttDownload,
   requestOttDownload,
   type OttAudience,
   type OttCatalogItem,
   type OttQuotaStatus,
 } from '@/src/lib/ott-api';
+import { getOttContentDownloadProxyUrl } from '@/src/lib/media-url';
 import {
   downloadOttToDevice,
   formatBytes,
@@ -44,6 +46,7 @@ type Props = { audience?: OttAudience };
 /** Download-only OTT — classical light UI, no streaming from the network. */
 export function OttNativeApp({ audience = 'student' }: Props) {
   const offlineScope = audience === 'admin' ? 'admin' : 'student';
+  const insets = useSafeAreaInsets();
   useOttScreenProtection(true);
   const [tab, setTab] = useState<Tab>('browse');
   const [loading, setLoading] = useState(true);
@@ -120,14 +123,33 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     }
 
     if (audience === 'admin') {
-      const url = getAdminOttDirectDownloadUrl(item);
-      if (!url) {
-        Alert.alert('Unavailable', 'This video has no file URL.');
-        return;
-      }
       setBusyId(id);
       try {
-        const local = await downloadOttToDevice(id, url, item.title || 'Video', offlineScope);
+        const res = await requestAdminOttDownload(id);
+        const body = res.data as {
+          success?: boolean;
+          data?: { downloadUrl?: string; title?: string };
+          message?: string;
+        };
+        const payload = body?.data ?? body;
+        const downloadUrl = payload?.downloadUrl;
+        if (!res.ok || !downloadUrl) {
+          Alert.alert(
+            'Download blocked',
+            res.message || body?.message || 'Video file unavailable — re-upload in OTT Studio',
+          );
+          return;
+        }
+        const proxyUrl = await getOttContentDownloadProxyUrl(
+          downloadUrl,
+          payload?.title || item.title || 'Video',
+        );
+        const local = await downloadOttToDevice(
+          id,
+          proxyUrl,
+          item.title || 'Video',
+          offlineScope,
+        );
         await load();
         await playOffline(local);
       } catch (e: unknown) {
@@ -156,9 +178,9 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         Alert.alert('Download blocked', res.message || body?.message || 'Not allowed');
         return;
       }
-      const url = downloadUrl;
       const title = item.title || 'Video';
-      const local = await downloadOttToDevice(id, url, title, offlineScope);
+      const proxyUrl = await getOttContentDownloadProxyUrl(downloadUrl, title);
+      const local = await downloadOttToDevice(id, proxyUrl, title, offlineScope);
       const info = await FileSystem.getInfoAsync(local.localUri);
       const bytes =
         info.exists && 'size' in info && typeof info.size === 'number'
@@ -174,77 +196,82 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     }
   };
 
+  const listData = tab === 'browse' ? filteredCatalog : offline;
+  const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
+
+  const listHeader = useMemo(
+    () => (
+      <View>
+        <View style={styles.headerBar}>
+          <Text style={Typography.brand}>Viswam OTT</Text>
+          <Text style={Typography.meta}>
+            {audience === 'admin'
+              ? 'Download to verify — no online streaming'
+              : 'Download to watch offline — streaming not available'}
+          </Text>
+        </View>
+
+        {audience === 'admin' ? (
+          <AdminOttGbPanel />
+        ) : quota ? (
+          <View style={styles.quotaCard}>
+            <Text style={styles.quotaTitle}>Monthly download quota</Text>
+            <Text style={Typography.meta}>
+              School: {formatBytes(quota.schoolBytesUsed)} / {quota.schoolMonthlyDownloadGB} GB this
+              month
+            </Text>
+            <Text style={[Typography.meta, styles.quotaHint]}>
+              Your downloads count toward the school limit above.
+            </Text>
+          </View>
+        ) : null}
+
+        <TextInput
+          style={[Styles.input, searchFocused && Styles.inputFocused, styles.search]}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search videos…"
+          placeholderTextColor={Colors.muted}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
+        />
+
+        <View style={styles.tabs}>
+          <Pressable
+            style={[styles.tab, tab === 'browse' && styles.tabActive]}
+            onPress={() => setTab('browse')}
+          >
+            <Text style={[styles.tabText, tab === 'browse' && styles.tabTextActive]}>Browse</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.tab, tab === 'downloads' && styles.tabActive]}
+            onPress={() => setTab('downloads')}
+          >
+            <Text style={[styles.tabText, tab === 'downloads' && styles.tabTextActive]}>
+              Downloads ({offline.length})
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    ),
+    [audience, offline.length, query, quota, searchFocused, tab],
+  );
+
   if (loading) return <LoadingView label="Loading Viswam OTT…" />;
 
   if (playing) {
     return <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />;
   }
 
-  const listData = tab === 'browse' ? filteredCatalog : offline;
-
   return (
     <View style={styles.root}>
-      <View style={styles.headerBar}>
-        <Text style={Typography.brand}>Viswam OTT</Text>
-        <Text style={Typography.meta}>
-          {audience === 'admin'
-            ? 'Download to verify — no online streaming'
-            : 'Download to watch offline — streaming not available'}
-        </Text>
-      </View>
-
-      {audience === 'admin' ? <AdminOttGbPanel /> : null}
-
-      {quota ? (
-        <View style={styles.quotaCard}>
-          <Text style={styles.quotaTitle}>Monthly download quota</Text>
-          <Text style={Typography.meta}>
-            School: {formatBytes(quota.schoolBytesUsed)} / {quota.schoolMonthlyDownloadGB} GB this month
-          </Text>
-          {audience === 'student' ? (
-            <Text style={[Typography.meta, { marginTop: 4 }]}>
-              Your downloads count toward the school limit above.
-            </Text>
-          ) : null}
-          {audience === 'admin' ? (
-            <Text style={[Typography.meta, { marginTop: 4 }]}>
-              Quota is set by super admin · contact platform to change limit
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-
-      <TextInput
-        style={[Styles.input, searchFocused && Styles.inputFocused, styles.search]}
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Search videos…"
-        placeholderTextColor={Colors.muted}
-        onFocus={() => setSearchFocused(true)}
-        onBlur={() => setSearchFocused(false)}
-      />
-
-      <View style={styles.tabs}>
-        <Pressable
-          style={[styles.tab, tab === 'browse' && styles.tabActive]}
-          onPress={() => setTab('browse')}
-        >
-          <Text style={[styles.tabText, tab === 'browse' && styles.tabTextActive]}>Browse</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.tab, tab === 'downloads' && styles.tabActive]}
-          onPress={() => setTab('downloads')}
-        >
-          <Text style={[styles.tabText, tab === 'downloads' && styles.tabTextActive]}>
-            Downloads ({offline.length})
-          </Text>
-        </Pressable>
-      </View>
-
       <FlatList
+        style={styles.listFlex}
         data={listData as OttCatalogItem[] | OfflineOttFile[]}
         keyExtractor={(item) => ('contentId' in item ? item.contentId : String(item._id))}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={listHeader}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -326,6 +353,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
+  listFlex: { flex: 1 },
   headerBar: {
     ...Styles.headerBar,
     paddingBottom: 12,
@@ -340,6 +368,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 6,
   },
+  quotaHint: { marginTop: 4 },
   search: {
     marginHorizontal: Layout.screenPadding,
     marginBottom: 12,
@@ -365,7 +394,7 @@ const styles = StyleSheet.create({
   },
   tabText: { fontWeight: '600', fontSize: 13, color: Colors.textSecondary },
   tabTextActive: { color: Colors.primaryForeground },
-  list: { paddingHorizontal: Layout.screenPadding, paddingBottom: 48 },
+  list: { paddingHorizontal: Layout.screenPadding, flexGrow: 1 },
   videoCard: {
     ...Styles.card,
     flexDirection: 'row',

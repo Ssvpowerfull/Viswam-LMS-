@@ -74,13 +74,28 @@ export async function listOfflineFiles(scope: OttOfflineScope = 'student'): Prom
   return valid.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
 }
 
-/** Save remote URL to app storage — auth header for protected LMS files. */
+/** Save remote URL to app storage — use absolute http(s) URLs (often LMS content-download proxy). */
 export async function downloadOttToDevice(
   contentId: string,
   remoteUrl: string,
   title: string,
   scope: OttOfflineScope = 'student',
 ): Promise<OfflineOttFile> {
+  const trimmed = remoteUrl?.trim();
+  if (!trimmed) {
+    throw new Error('Invalid download URL — video may need to be re-uploaded in OTT Studio');
+  }
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+    throw new Error(
+      'Invalid download URL — video file is not reachable. Try again after re-uploading in OTT Studio.',
+    );
+  }
+
+  const base = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+  if (!base) {
+    throw new Error('Device storage is not available');
+  }
+
   const dir = await ensureOttOfflineDir();
   const safeId = contentId.replace(/[^a-zA-Z0-9_-]/g, '_');
   const dest = `${dir}${scope}_${safeId}.mp4`;
@@ -89,11 +104,17 @@ export async function downloadOttToDevice(
   if (existing) return existing;
 
   const token = await getToken();
-  const result = await FileSystem.downloadAsync(remoteUrl, dest, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  const proxyHasToken = trimmed.includes('token=');
+  const result = await FileSystem.downloadAsync(trimmed, dest, {
+    headers: token && !proxyHasToken ? { Authorization: `Bearer ${token}` } : {},
   });
 
   if (result.status < 200 || result.status >= 300) {
+    if (result.status === 404) {
+      throw new Error(
+        'Video file is missing on the server. Ask your admin to re-upload it in OTT Studio.',
+      );
+    }
     throw new Error(`Download failed (HTTP ${result.status})`);
   }
 

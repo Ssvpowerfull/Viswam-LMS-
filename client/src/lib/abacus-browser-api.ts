@@ -1,5 +1,15 @@
 import { fetchAbacusPortalMe } from '@/lib/abacus-api';
+import { ABACUS_API_BASE_URL } from '@/lib/api-config';
 import { isAbacusPortalSession } from '@/lib/abacus-auth';
+
+function resolveAbacusApiBase(): string {
+  const configured = ABACUS_API_BASE_URL.replace(/\/$/, '');
+  if (configured.startsWith('http://') || configured.startsWith('https://')) {
+    return configured;
+  }
+  const prefix = configured.startsWith('/') ? configured : `/${configured}`;
+  return `${window.location.origin}${prefix}`;
+}
 
 declare global {
   interface Window {
@@ -19,7 +29,7 @@ export function installAbacusBrowserApi() {
   window.__ABACUS_SPA = true;
   window.AbacusAPI = {
     base() {
-      return `${window.location.origin}/abacus-api`;
+      return resolveAbacusApiBase();
     },
     token() {
       return localStorage.getItem('authToken') || '';

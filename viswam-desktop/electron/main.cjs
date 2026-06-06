@@ -56,6 +56,10 @@ function loadConfig() {
       process.env.VISWAM_API_URL?.trim() ||
       defaults.apiProxyTarget ||
       'http://206.189.179.75:5000',
+    abacusProxyTarget:
+      process.env.VISWAM_ABACUS_API_URL?.trim() ||
+      defaults.abacusProxyTarget ||
+      'https://viswam-abacus-backend-production.up.railway.app',
     useLiveWebWithDirectApi: false,
   };
 }
@@ -71,7 +75,7 @@ function bundledDistDir() {
   return path.join(__dirname, '..', 'web-dist');
 }
 
-async function startBundledStaticServer(port, apiProxyTarget) {
+async function startBundledStaticServer(port, apiProxyTarget, abacusProxyTarget) {
   const distDir = bundledDistDir();
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     throw new Error(
@@ -88,63 +92,76 @@ async function startBundledStaticServer(port, apiProxyTarget) {
     '',
   );
 
-  function proxyToApi(req, res) {
-    let target;
-    try {
-      target = new URL(proxyTarget);
-    } catch {
-      res.statusCode = 502;
-      res.end('Invalid API URL');
-      return;
-    }
+  function createProxyHandler(targetBase, rewritePath) {
+    return (req, res) => {
+      let target;
+      try {
+        target = new URL(targetBase);
+      } catch {
+        res.statusCode = 502;
+        res.end('Invalid API URL');
+        return;
+      }
 
-    const lib = target.protocol === 'https:' ? https : http;
-    const chunks = [];
+      const lib = target.protocol === 'https:' ? https : http;
+      const chunks = [];
 
-    req.on('data', (chunk) => chunks.push(chunk));
-    req.on('end', () => {
-      const body = Buffer.concat(chunks);
-      const headers = { ...req.headers, host: target.host, 'content-length': body.length };
-      delete headers.origin;
-      delete headers.referer;
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        const body = Buffer.concat(chunks);
+        const headers = { ...req.headers, host: target.host, 'content-length': body.length };
+        delete headers.origin;
+        delete headers.referer;
 
-      const proxyReq = lib.request(
-        {
-          hostname: target.hostname,
-          port: target.port || (target.protocol === 'https:' ? 443 : 80),
-          path: req.originalUrl,
-          method: req.method,
-          headers,
-        },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-          proxyRes.pipe(res);
-        },
-      );
+        const proxyReq = lib.request(
+          {
+            hostname: target.hostname,
+            port: target.port || (target.protocol === 'https:' ? 443 : 80),
+            path: rewritePath(req.originalUrl || req.url),
+            method: req.method,
+            headers,
+          },
+          (proxyRes) => {
+            res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+            proxyRes.pipe(res);
+          },
+        );
 
-      proxyReq.on('error', () => {
-        if (!res.headersSent) {
-          res.statusCode = 502;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(
-            JSON.stringify({
-              message:
-                'Cannot reach LMS API. Open TCP port 5000 on DigitalOcean firewall, then redeploy backend.',
-            }),
-          );
-        }
+        proxyReq.on('error', () => {
+          if (!res.headersSent) {
+            res.statusCode = 502;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(
+              JSON.stringify({
+                message: 'Cannot reach API server. Check network and firewall settings.',
+              }),
+            );
+          }
+        });
+
+        if (body.length) proxyReq.write(body);
+        proxyReq.end();
       });
-
-      if (body.length) proxyReq.write(body);
-      proxyReq.end();
-    });
+    };
   }
+
+  const proxyToApi = createProxyHandler(proxyTarget, (url) => url);
+  const proxyToAbacusApi = createProxyHandler(
+    (abacusProxyTarget || 'https://viswam-abacus-backend-production.up.railway.app').replace(
+      /\/$/,
+      '',
+    ),
+    (url) => {
+      const rest = String(url || '').replace(/^\/abacus-api/, '');
+      return rest.startsWith('/api/') ? rest : `/api${rest}`;
+    },
+  );
 
   const express = require('express');
   const serverApp = express();
   serverApp.use('/api', proxyToApi);
   serverApp.use('/uploads', proxyToApi);
-  serverApp.use('/abacus-api', proxyToApi);
+  serverApp.use('/abacus-api', proxyToAbacusApi);
   serverApp.use(express.static(distDir, { index: 'index.html' }));
   serverApp.get('*', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
@@ -399,7 +416,11 @@ if (!gotLock) {
 
     if (cfg.useBundledWeb) {
       try {
-        await startBundledStaticServer(cfg.bundledWebPort, cfg.apiProxyTarget);
+        await startBundledStaticServer(
+          cfg.bundledWebPort,
+          cfg.apiProxyTarget,
+          cfg.abacusProxyTarget,
+        );
       } catch (err) {
         await dialog.showErrorBox(
           'VISWAM LMS — bundled web missing',

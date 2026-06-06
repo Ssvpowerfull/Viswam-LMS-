@@ -283,15 +283,30 @@ export async function abacusLogin(loginId: string, password: string) {
     throw new Error('Abacus API URL is not configured');
   }
   const id = normalizeAbacusLoginId(loginId);
+  const pwd = String(password || '').trim();
+  if (!id || !pwd) {
+    throw new Error('Username and password are required');
+  }
   const res = await fetch(`${ABACUS_API_BASE_URL}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ username: id, email: id, password }),
+    body: JSON.stringify({ username: id, email: id, password: pwd }),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({} as { message?: string }));
   if (!res.ok) {
-    throw new Error(data.message || 'Login failed');
+    const msg = data.message || 'Login failed';
+    if (msg === 'Email and password are required' || msg === 'User not found') {
+      throw new Error(
+        'Abacus login reached the LMS server instead of the Abacus API. Rebuild the desktop app (npm run build:client in viswam-desktop) or contact your administrator.',
+      );
+    }
+    if (msg === 'Invalid credentials') {
+      throw new Error(
+        'Invalid username or password. Use the exact Abacus username from Abacus Management and the password set when the account was created.',
+      );
+    }
+    throw new Error(msg);
   }
   return data as { success: boolean; token: string; user: Record<string, unknown> };
 }

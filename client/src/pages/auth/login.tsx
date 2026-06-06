@@ -59,21 +59,22 @@ const Login = () => {
     setError('');
 
     try {
-      const useAbacusApi = isAbacusLogin(formData.email);
+      const email = formData.email.trim();
+      const password = formData.password.trim();
+      let useAbacusApi = isAbacusLogin(email);
       let data: { token?: string; user?: { role: string; email?: string } };
 
-      if (useAbacusApi) {
-        data = await abacusLogin(formData.email, formData.password);
-      } else {
+      const completeLmsLogin = async () => {
         const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify(formData),
+          body: JSON.stringify({ email, password }),
         });
         const raw = await response.text();
+        let parsed: { message?: string; token?: string; user?: { role: string; email?: string } };
         try {
-          data = raw ? JSON.parse(raw) : {};
+          parsed = raw ? JSON.parse(raw) : {};
         } catch {
           const serverDown =
             response.status === 502 ||
@@ -85,12 +86,26 @@ const Login = () => {
               ? 'Server is temporarily unavailable. The production API backend is not reachable — try again shortly or contact your administrator.'
               : raw.slice(0, 160) || 'Login failed — invalid server response.',
           );
-          return;
+          return null;
         }
         if (!response.ok) {
-          setError((data as { message?: string }).message || 'Login failed');
-          return;
+          const msg = parsed.message || 'Login failed';
+          if (response.status === 401 && isAbacusLogin(email)) {
+            useAbacusApi = true;
+            return abacusLogin(email, password);
+          }
+          setError(msg);
+          return null;
         }
+        return parsed;
+      };
+
+      if (useAbacusApi) {
+        data = await abacusLogin(email, password);
+      } else {
+        const lmsData = await completeLmsLogin();
+        if (!lmsData) return;
+        data = lmsData;
       }
 
       invalidateAuthSessionCache();

@@ -35,9 +35,14 @@ function resolveProductionApiBaseUrl(): string {
 }
 
 function resolveProductionAbacusBaseUrl(): string {
+  // Bundled desktop EXE: same-origin /abacus-api → Electron proxy (avoids CORS / direct Railway calls).
+  if (import.meta.env.VITE_DESKTOP_BUILD === "true") {
+    return PRODUCTION_ABACUS_PROXY;
+  }
   const fromEnv = import.meta.env.VITE_ABACUS_API_URL_PROD?.trim() ?? "";
   if (fromEnv.startsWith("https://")) return fromEnv.replace(/\/$/, "");
   if (fromEnv.startsWith("http://")) return PRODUCTION_ABACUS_PROXY;
+  if (fromEnv.startsWith("/")) return fromEnv.replace(/\/$/, "");
   return PRODUCTION_ABACUS_PROXY;
 }
 

@@ -18,9 +18,8 @@ const env = {
   VITE_DESKTOP_BUILD: 'true',
   // Override in .env or shell before running if your APIs differ
   VITE_API_URL_PROD: process.env.VITE_API_URL_PROD || '',
-  VITE_ABACUS_API_URL_PROD:
-    process.env.VITE_ABACUS_API_URL_PROD ||
-    'https://viswam-abacus-backend-production.up.railway.app',
+  // Empty → client uses same-origin /abacus-api (Electron main.cjs proxy → abacusProxyTarget).
+  VITE_ABACUS_API_URL_PROD: process.env.VITE_ABACUS_API_URL_PROD || '',
   VITE_MEDIA_BASE_URL:
     process.env.VITE_MEDIA_BASE_URL || 'http://206.189.179.75:5000',
 };

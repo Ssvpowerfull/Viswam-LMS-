@@ -37,6 +37,7 @@ function clearResultStorage() {
 export default function AbacusPracticeResultsPage() {
   usePageTitle('Practice Results');
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const problems = useMemo(() => JSON.parse(localStorage.getItem('problems') || '[]') as Problem[], []);
   const answers = useMemo(() => JSON.parse(localStorage.getItem('answers') || '[]') as number[], []);
@@ -50,24 +51,36 @@ export default function AbacusPracticeResultsPage() {
   useEffect(() => {
     installAbacusBrowserApi();
     if (localStorage.getItem('resultSaved') === 'true' || mode === 'assessment') return;
-    const student = JSON.parse(localStorage.getItem('student') || 'null');
-    if (!student) return;
-    void window.AbacusAPI?.fetch('/portal/results', {
-      method: 'POST',
-      body: JSON.stringify({
-        mode,
-        category: category || student.category,
-        level_rank: Number(localStorage.getItem('levelRank')) || 0,
-        level_name: levelName || student.level,
-        score: Number(score),
-        total: answers.length,
-        time_taken: timeTaken || null,
-        question_set_id: localStorage.getItem('questionSetId') || null,
-      }),
-    }).then(() => {
-      localStorage.setItem('resultSaved', 'true');
-      setSaved(true);
-    }).catch(() => {});
+    if (!answers.length) return;
+
+    void (async () => {
+      try {
+        await window.AbacusAPI?.ensureSession();
+        const student = JSON.parse(localStorage.getItem('student') || 'null');
+        if (!student) {
+          setSaveError('Sign in again to save this result.');
+          return;
+        }
+        await window.AbacusAPI?.fetch('/portal/results', {
+          method: 'POST',
+          body: JSON.stringify({
+            mode,
+            category: category || student.category,
+            level_rank: Number(localStorage.getItem('levelRank')) || 0,
+            level_name: levelName !== 'N/A' ? levelName : student.level,
+            score: Number(score),
+            total: answers.length,
+            time_taken: timeTaken || null,
+            question_set_id: localStorage.getItem('questionSetId') || null,
+          }),
+        });
+        localStorage.setItem('resultSaved', 'true');
+        setSaved(true);
+        setSaveError(null);
+      } catch (err) {
+        setSaveError(err instanceof Error ? err.message : 'Could not save result');
+      }
+    })();
   }, [answers.length, category, levelName, mode, score, timeTaken]);
 
   return (
@@ -76,7 +89,8 @@ export default function AbacusPracticeResultsPage() {
         <p className="text-sm font-semibold uppercase text-emerald-700">{mode === 'physical-practice' ? 'Physical Practice' : 'Practice Session'}</p>
         <h1 className="text-2xl font-bold text-[#0b1f3a]">Total Marks: {score} / {answers.length}</h1>
         <p className="text-slate-600">Category: {category} · Level: {levelName}</p>
-        {saved ? <p className="mt-1 text-xs text-green-700">Result saved</p> : null}
+        {saved ? <p className="mt-1 text-xs text-green-700">Result saved to My Results</p> : null}
+        {saveError ? <p className="mt-1 text-xs text-red-600">{saveError}</p> : null}
       </div>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -939,6 +939,7 @@ let start = Number(localStorage.getItem("startTime"));
 let timeTaken = Math.floor((Date.now() - start) / 1000);
 
 localStorage.setItem("timeTaken", timeTaken);
+localStorage.removeItem("resultSaved");
 // Redirect
 window.location.href = "/abacus/practice/results";
 
@@ -975,6 +976,7 @@ let start = Number(localStorage.getItem("startTime"));
 let timeTaken = Math.floor((Date.now() - start) / 1000);
 
 localStorage.setItem("timeTaken", timeTaken);
+localStorage.removeItem("resultSaved");
 // Redirect
 window.location.href = "/abacus/assessment/results";
 

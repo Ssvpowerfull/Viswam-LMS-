@@ -607,6 +607,7 @@ function generateQuestions(){
     localStorage.removeItem("answers");
     localStorage.removeItem("userAnswers");
     localStorage.removeItem("score");
+    localStorage.removeItem("resultSaved");
 
     let category = document.getElementById("category").value;
     let levelName = document.getElementById("level").value;
@@ -662,13 +663,19 @@ function checkAnswers(){
     }
 
     // STORE
+    localStorage.removeItem("resultSaved");
     localStorage.setItem("userAnswers", JSON.stringify(userAnswers));
     localStorage.setItem("score", score);
 
-    localStorage.setItem("category", document.getElementById("category").value);
-    localStorage.setItem("level", document.getElementById("level").value);
+    const categoryEl = document.getElementById("category");
+    const levelEl = document.getElementById("level");
+    const selectedLevel = levelEl?.selectedOptions?.[0];
 
-    // ðŸ”¥ MODE HANDLING (IMPORTANT)
+    localStorage.setItem("category", categoryEl?.value || "");
+    localStorage.setItem("level", levelEl?.value || "");
+    localStorage.setItem("levelName", selectedLevel?.textContent || levelEl?.value || "");
+    localStorage.setItem("levelRank", selectedLevel?.dataset?.rank || levelEl?.value || "0");
+
     localStorage.setItem("mode", "physical-practice");
 
     // REDIRECT

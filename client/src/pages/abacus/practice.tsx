@@ -45,6 +45,7 @@ function AbacusPracticeContent() {
             type="button"
             className="start-btn"
             onClick={() => {
+              localStorage.removeItem('resultSaved');
               localStorage.setItem('startTime', String(Date.now()));
               (window as any).startPractice?.();
             }}

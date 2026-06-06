@@ -13,10 +13,7 @@ function AbacusPhysicalPracticeContent() {
   useEffect(() => {
     installAbacusBrowserApi();
     void window.AbacusAPI?.ensureSession();
-    if (!localStorage.getItem('testStarted')) {
-      localStorage.removeItem('resultSaved');
-      localStorage.setItem('testStarted', 'true');
-    }
+    localStorage.removeItem('resultSaved');
   }, []);
 
   const { loaded, error } = useAbacusLegacyScripts({

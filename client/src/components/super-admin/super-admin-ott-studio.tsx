@@ -31,6 +31,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { formatFileSize } from "@/lib/format-bytes";
+import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from "@/lib/ott/upload-limits";
 import { API_BASE_URL } from "@/lib/api-config";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
@@ -278,11 +279,11 @@ export default function SuperAdminOttStudio() {
   }, [videos]);
 
   const uploadVideoFile = async (selected: File): Promise<{ fileUrl: string; fileSizeBytes: number } | null> => {
-    const maxBytes = 100 * 1024 * 1024;
+    const maxBytes = MAX_OTT_VIDEO_UPLOAD_BYTES;
     if (selected.size > maxBytes) {
       toast({
         title: "File too large",
-        description: `Maximum upload size is 100 MB (${formatFileSize(selected.size)} selected).`,
+        description: `Maximum upload size is ${MAX_OTT_VIDEO_UPLOAD_GB} GB (${formatFileSize(selected.size)} selected).`,
         variant: "destructive",
       });
       return null;
@@ -831,7 +832,7 @@ export default function SuperAdminOttStudio() {
                   month. Downloads cannot be removed by students once saved.
                 </p>
                 <div className="space-y-1">
-                  <Label>School monthly download quota (GB)</Label>
+                  <Label>Per-user monthly download quota (GB)</Label>
                   <Input
                     type="number"
                     min={0}
@@ -854,7 +855,8 @@ export default function SuperAdminOttStudio() {
                     }}
                   />
                   <p className="text-xs text-slate-500">
-                    One shared pool per school for all student downloads. Resets each calendar month.
+                    Each student, teacher, and admin gets this many GB per month. Resets each calendar
+                    month.
                   </p>
                 </div>
                 <OttSchoolAccessEditor

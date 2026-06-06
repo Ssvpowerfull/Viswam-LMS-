@@ -20,14 +20,18 @@ import {
   type TeacherLearningSubject,
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
+import { TeacherPeriodsPanelNative } from '@/src/components/teacher/TeacherPeriodsPanelNative';
+import { OttNativeApp } from '@/src/components/ott/OttNativeApp';
 import { clearToken, clearStoredUser } from '@/src/lib/api';
 import { colors, radius, spacing } from '@/src/theme';
 
-type TabId = 'overview' | 'content' | 'classes' | 'schedule';
+type TabId = 'overview' | 'content' | 'ott' | 'periods' | 'classes' | 'schedule';
 
 const TABS: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'overview', label: 'Overview', icon: 'grid-outline' },
   { id: 'content', label: 'My Content', icon: 'book-outline' },
+  { id: 'ott', label: 'Viswam OTT', icon: 'tv-outline' },
+  { id: 'periods', label: 'Periods', icon: 'time-outline' },
   { id: 'classes', label: 'Classes', icon: 'layers-outline' },
   { id: 'schedule', label: 'Schedule', icon: 'calendar-outline' },
 ];
@@ -78,7 +82,8 @@ export function TeacherPortalScreen() {
 
   const loadContent = useCallback(async () => {
     setContentLoading(true);
-    setContentSubjects(await fetchTeacherLearningPaths());
+    const rows = await fetchTeacherLearningPaths();
+    setContentSubjects(rows.filter((s) => (s.asliPrepContent?.length || 0) > 0));
     setContentLoading(false);
   }, []);
 
@@ -160,6 +165,11 @@ export function TeacherPortalScreen() {
         })}
       </ScrollView>
 
+      {tab === 'ott' ? (
+        <View style={styles.ottPane}>
+          <OttNativeApp audience="teacher" />
+        </View>
+      ) : (
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
         <View style={styles.statGrid}>
           <SaStatCard label="Students" value={stats.totalStudents} icon="people-outline" accent="emerald" />
@@ -290,6 +300,42 @@ export function TeacherPortalScreen() {
           </View>
         ) : null}
 
+        {tab === 'periods' ? (
+          <View style={styles.section}>
+            <Text style={styles.filterLabel}>Filter by product</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow}>
+              <Pressable
+                style={[styles.filterChip, selectedProduct === 'all' && styles.filterChipOn]}
+                onPress={() => setSelectedProduct('all')}
+              >
+                <Text style={[styles.filterChipText, selectedProduct === 'all' && styles.filterChipTextOn]}>
+                  All
+                </Text>
+              </Pressable>
+              {(productScope?.products || []).map((p) => (
+                <Pressable
+                  key={p.productCode}
+                  style={[styles.filterChip, selectedProduct === p.productCode && styles.filterChipOn]}
+                  onPress={() => setSelectedProduct(p.productCode)}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      selectedProduct === p.productCode && styles.filterChipTextOn,
+                    ]}
+                  >
+                    {p.productName}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <TeacherPeriodsPanelNative
+              productScope={productScope}
+              selectedProduct={selectedProduct}
+            />
+          </View>
+        ) : null}
+
         {tab === 'classes' ? (
           assignedClasses.length === 0 ? (
             <Text style={styles.empty}>No classes assigned yet.</Text>
@@ -325,6 +371,7 @@ export function TeacherPortalScreen() {
           </SaPanel>
         ) : null}
       </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
@@ -381,6 +428,7 @@ const styles = StyleSheet.create({
   tabLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
   tabLabelActive: { color: '#fff' },
   body: { flex: 1 },
+  ottPane: { flex: 1 },
   bodyContent: { padding: spacing.lg, paddingBottom: 48, gap: spacing.md },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   section: { gap: spacing.sm },

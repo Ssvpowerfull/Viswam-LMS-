@@ -21,6 +21,7 @@ import {
   resetSchoolOttQuotaHandler,
   listSchoolsForOttHandler,
 } from '../controllers/curriculumHubController.js';
+import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from '../constants/uploadLimits.js';
 import {
   superAdminListProductPeriods,
   superAdminSearchProductPeriodContent,
@@ -216,8 +217,8 @@ const contentFileFilter = (req, file, cb) => {
 
 const contentUpload = multer({
   storage: contentStorage,
-  limits: { fileSize: 100 * 1024 * 1024 }, // 100MB limit
-  fileFilter: contentFileFilter
+  limits: { fileSize: MAX_OTT_VIDEO_UPLOAD_BYTES },
+  fileFilter: contentFileFilter,
 });
 
 // Configure multer for thumbnail image uploads
@@ -572,7 +573,7 @@ router.post('/content/upload-file', (req, res, next) => {
       if (err.code === 'LIMIT_FILE_SIZE') {
         return res.status(400).json({ 
           success: false,
-          message: 'File too large. Maximum size is 100MB.' 
+          message: `File too large. Maximum size is ${MAX_OTT_VIDEO_UPLOAD_GB} GB.`, 
         });
       }
       return res.status(400).json({ 

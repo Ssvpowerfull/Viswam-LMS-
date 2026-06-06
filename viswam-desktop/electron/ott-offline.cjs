@@ -1,0 +1,151 @@
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const https = require('https');
+
+function scopeDir(userDataPath, scope) {
+  const dir = path.join(userDataPath, 'ott-offline', scope || 'teacher');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+function indexPath(userDataPath, scope) {
+  return path.join(scopeDir(userDataPath, scope), 'index.json');
+}
+
+function readIndex(userDataPath, scope) {
+  const file = indexPath(userDataPath, scope);
+  if (!fs.existsSync(file)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function writeIndex(userDataPath, scope, index) {
+  fs.writeFileSync(indexPath(userDataPath, scope), JSON.stringify(index, null, 2), 'utf8');
+}
+
+function listOffline(userDataPath, scope) {
+  const index = readIndex(userDataPath, scope);
+  return Object.values(index)
+    .filter((row) => row?.localPath && fs.existsSync(row.localPath))
+    .sort((a, b) => String(b.downloadedAt).localeCompare(String(a.downloadedAt)));
+}
+
+function getOffline(userDataPath, scope, contentId) {
+  const index = readIndex(userDataPath, scope);
+  const row = index[String(contentId)];
+  if (!row?.localPath || !fs.existsSync(row.localPath)) return null;
+  return row;
+}
+
+function downloadRemote(url, destPath, headers, onProgress) {
+  return new Promise((resolve, reject) => {
+    let absoluteUrl = url;
+    try {
+      if (!/^https?:\/\//i.test(url)) {
+        absoluteUrl = new URL(url, 'http://206.189.179.75:5000').href;
+      }
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
+    let target;
+    try {
+      target = new URL(absoluteUrl);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
+    const lib = target.protocol === 'https:' ? https : http;
+    const req = lib.get(
+      absoluteUrl,
+      { headers: headers || {}, timeout: 600000 },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          downloadRemote(res.headers.location, destPath, headers, onProgress)
+            .then(resolve)
+            .catch(reject);
+          return;
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          reject(new Error(`Download failed (HTTP ${res.statusCode})`));
+          return;
+        }
+
+        const total = Number(res.headers['content-length'] || 0);
+        let received = 0;
+        const file = fs.createWriteStream(destPath);
+
+        res.on('data', (chunk) => {
+          received += chunk.length;
+          if (onProgress && total > 0) {
+            onProgress({ received, total, percent: Math.round((received / total) * 100) });
+          }
+        });
+
+        res.pipe(file);
+        file.on('finish', () => {
+          file.close(() => {
+            const stat = fs.statSync(destPath);
+            if (!stat.size) {
+              reject(new Error('Downloaded file is empty'));
+              return;
+            }
+            if (onProgress) onProgress({ received: stat.size, total: stat.size, percent: 100 });
+            resolve(stat.size);
+          });
+        });
+        file.on('error', reject);
+      },
+    );
+    req.on('error', reject);
+  });
+}
+
+async function downloadToDevice(userDataPath, scope, contentId, remoteUrl, title, authToken, onProgress) {
+  const id = String(contentId);
+  const existing = getOffline(userDataPath, scope, id);
+  if (existing) return existing;
+
+  const dir = scopeDir(userDataPath, scope);
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const destPath = path.join(dir, `${safeId}.mp4`);
+
+  const headers = {};
+  if (authToken && !remoteUrl.includes('token=')) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+
+  const bytes = await downloadRemote(remoteUrl, destPath, headers, onProgress);
+
+  const row = {
+    contentId: id,
+    localPath: destPath,
+    title: title || 'Video',
+    bytes,
+    downloadedAt: new Date().toISOString(),
+  };
+
+  const index = readIndex(userDataPath, scope);
+  index[id] = row;
+  writeIndex(userDataPath, scope, index);
+  return row;
+}
+
+module.exports = {
+  listOffline,
+  getOffline,
+  downloadToDevice,
+  getStorageStats(userDataPath, scope) {
+    const rows = listOffline(userDataPath, scope);
+    const bytes = rows.reduce((sum, row) => sum + (Number(row.bytes) || 0), 0);
+    return { count: rows.length, bytes };
+  },
+};

@@ -5,8 +5,11 @@ import User from '../models/User.js';
 import { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB } from '../constants/ottDefaults.js';
 import {
   assertSchoolOttAccess,
+  getOttRestrictionsForAdmin,
   mergeOttRestrictions,
+  resolveSchoolForAdminId,
 } from './ottRestrictionService.js';
+import Teacher from '../models/Teacher.js';
 
 export { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB };
 import {
@@ -70,6 +73,39 @@ export function getStudentOverrideGB(restrictions, userId) {
   return Number.isFinite(gb) && gb > 0 ? gb : null;
 }
 
+/** Monthly GB cap for one user (students may have per-user overrides). */
+export function resolveUserMonthlyDownloadGB(restrictions, userId, { isStudent = false } = {}) {
+  const quota = getQuotaLimits(restrictions);
+  const override = getStudentOverrideGB(restrictions, userId);
+  if (override !== null) return override;
+  if (isStudent && quota.defaultStudentMonthlyDownloadGB > 0) {
+    return quota.defaultStudentMonthlyDownloadGB;
+  }
+  return quota.schoolMonthlyDownloadGB;
+}
+
+async function buildPerUserQuotaStatus(restrictions, userId, { isStudent = false } = {}) {
+  const monthKey = currentMonthKey();
+  const userGB = resolveUserMonthlyDownloadGB(restrictions, userId, { isStudent });
+  const userCap = gbToBytes(userGB);
+  const userUsed = userId ? await sumStudentBytesThisMonth(userId, monthKey) : 0;
+
+  return {
+    monthKey,
+    delivery: getDeliveryPolicy(restrictions),
+    schoolMonthlyDownloadGB: userGB,
+    userMonthlyDownloadGB: userGB,
+    studentMonthlyDownloadGB: isStudent ? userGB : null,
+    schoolBytesUsed: userUsed,
+    schoolBytesCap: userCap,
+    schoolBytesRemaining: Math.max(0, userCap - userUsed),
+    studentBytesUsed: userUsed,
+    studentBytesRemaining: Math.max(0, userCap - userUsed),
+    downloadsEnabled: Boolean(restrictions.features?.downloads),
+    canDownloadMore: Boolean(restrictions.features?.downloads) && userUsed < userCap,
+  };
+}
+
 export async function sumSchoolBytesThisMonth(schoolId, monthKey = currentMonthKey()) {
   const agg = await OttDownload.aggregate([
     { $match: { schoolId: new mongoose.Types.ObjectId(schoolId), monthKey } },
@@ -86,28 +122,30 @@ export async function sumStudentBytesThisMonth(userId, monthKey = currentMonthKe
   return agg[0]?.total || 0;
 }
 
-/** School-wide quota meter (admin dashboard + super-admin OTT access). */
+/** Super-admin school overview — per-user limit + aggregate usage across all users. */
 export async function getQuotaStatusForSchool(school) {
   const restrictions = mergeOttRestrictions(school);
   const schoolId = school?._id;
   const monthKey = currentMonthKey();
   const quota = getQuotaLimits(restrictions);
-  const schoolCap = gbToBytes(quota.schoolMonthlyDownloadGB);
-  const schoolUsed = schoolId ? await sumSchoolBytesThisMonth(schoolId, monthKey) : 0;
+  const perUserGB = quota.schoolMonthlyDownloadGB;
+  const schoolAggregateUsed = schoolId ? await sumSchoolBytesThisMonth(schoolId, monthKey) : 0;
 
   return {
     monthKey,
-    schoolMonthlyDownloadGB: quota.schoolMonthlyDownloadGB,
+    schoolMonthlyDownloadGB: perUserGB,
+    userMonthlyDownloadGB: perUserGB,
+    perUserMonthlyDownloadGB: perUserGB,
     defaultStudentMonthlyDownloadGB:
       quota.defaultStudentMonthlyDownloadGB > 0 ? quota.defaultStudentMonthlyDownloadGB : null,
-    schoolBytesUsed: schoolUsed,
-    schoolBytesCap: schoolCap,
-    schoolBytesRemaining: Math.max(0, schoolCap - schoolUsed),
+    schoolAggregateBytesUsed: schoolAggregateUsed,
+    schoolBytesUsed: schoolAggregateUsed,
+    schoolBytesCap: null,
+    schoolBytesRemaining: null,
     studentBytesUsed: 0,
     studentBytesRemaining: null,
     downloadsEnabled: Boolean(restrictions.features?.downloads),
-    canDownloadMore:
-      Boolean(restrictions.features?.downloads) && schoolUsed < schoolCap,
+    canDownloadMore: Boolean(restrictions.features?.downloads),
   };
 }
 
@@ -125,27 +163,7 @@ export async function resetSchoolOttQuotaForMonth(schoolId, monthKey = currentMo
 
 export async function getQuotaStatusForStudent(student) {
   const restrictions = await getOttRestrictionsForStudent(student);
-  const school = await resolveSchoolForStudent(student);
-  const schoolId = school?._id;
-  const userId = student._id;
-  const monthKey = currentMonthKey();
-  const quota = getQuotaLimits(restrictions);
-  const schoolCap = gbToBytes(quota.schoolMonthlyDownloadGB);
-  const schoolUsed = schoolId ? await sumSchoolBytesThisMonth(schoolId, monthKey) : 0;
-  const studentUsed = await sumStudentBytesThisMonth(userId, monthKey);
-
-  return {
-    monthKey,
-    delivery: getDeliveryPolicy(restrictions),
-    schoolMonthlyDownloadGB: quota.schoolMonthlyDownloadGB,
-    studentMonthlyDownloadGB: null,
-    schoolBytesUsed: schoolUsed,
-    studentBytesUsed: studentUsed,
-    schoolBytesRemaining: Math.max(0, schoolCap - schoolUsed),
-    studentBytesRemaining: null,
-    downloadsEnabled: Boolean(restrictions.features?.downloads),
-    canDownloadMore: Boolean(restrictions.features?.downloads) && schoolUsed < schoolCap,
-  };
+  return buildPerUserQuotaStatus(restrictions, student._id, { isStudent: true });
 }
 
 function estimateContentBytes(content) {
@@ -169,16 +187,16 @@ export async function assertCanDownloadContent(student, content) {
   const need = estimateContentBytes(content);
 
   if (!status.canDownloadMore) {
-    const err = new Error('Monthly download quota exceeded. Quota resets next calendar month.');
+    const err = new Error('Your monthly download quota is used. Quota resets next calendar month.');
     err.status = 403;
     err.code = 'QUOTA_EXCEEDED';
     err.data = status;
     throw err;
   }
   if (status.schoolBytesRemaining < need) {
-    const err = new Error('Not enough school download quota remaining for this video.');
+    const err = new Error('Not enough monthly download quota remaining for this video.');
     err.status = 403;
-    err.code = 'SCHOOL_QUOTA_EXCEEDED';
+    err.code = 'USER_QUOTA_EXCEEDED';
     err.data = status;
     throw err;
   }
@@ -192,7 +210,54 @@ export async function listStudentDownloads(userId) {
   return rows;
 }
 
-/** School admin — resolve a verified download URL for OTT verification downloads. */
+/** School admin — personal monthly quota (each user gets their own GB cap). */
+export async function getQuotaStatusForAdmin(adminId) {
+  const restrictions = await getOttRestrictionsForAdmin(adminId);
+  const base = await buildPerUserQuotaStatus(restrictions, adminId);
+  return {
+    ...base,
+    adminBytesUsed: base.schoolBytesUsed,
+  };
+}
+
+export async function assertCanDownloadContentForAdmin(adminId, content) {
+  const { getOttRestrictionsForAdmin } = await import('./ottRestrictionService.js');
+  const restrictions = await getOttRestrictionsForAdmin(adminId);
+  assertSchoolOttAccess(restrictions, 'download');
+  const delivery = getDeliveryPolicy(restrictions);
+  if (!delivery.mobileDownloads) {
+    const err = new Error('Downloads are disabled for your school. Contact your super admin.');
+    err.status = 403;
+    err.code = 'MOBILE_DOWNLOADS_DISABLED';
+    throw err;
+  }
+
+  const status = await getQuotaStatusForAdmin(adminId);
+  const need = estimateContentBytes(content);
+
+  if (!status.canDownloadMore) {
+    const err = new Error(
+      'Your monthly download quota is used. Quota resets next calendar month.',
+    );
+    err.status = 403;
+    err.code = 'QUOTA_EXCEEDED';
+    err.data = status;
+    throw err;
+  }
+  if (status.schoolBytesRemaining < need) {
+    const err = new Error('Not enough monthly download quota remaining for this video.');
+    err.status = 403;
+    err.code = 'USER_QUOTA_EXCEEDED';
+    err.data = status;
+    throw err;
+  }
+  return { restrictions, status, estimatedBytes: need };
+}
+
+export async function listAdminDownloads(adminId) {
+  return OttDownload.find({ userId: adminId }).sort({ createdAt: -1 }).lean();
+}
+
 export async function requestAdminDownload(adminId, contentId) {
   if (!mongoose.Types.ObjectId.isValid(contentId)) {
     throw Object.assign(new Error('Invalid content id'), { status: 400 });
@@ -222,6 +287,17 @@ export async function requestAdminDownload(adminId, contentId) {
 
   const { assertAdminCanUseOtt } = await import('./ottRestrictionService.js');
   await assertAdminCanUseOtt(adminId, 'download');
+
+  const existing = await OttDownload.findOne({ userId: adminId, contentId }).lean();
+  if (existing?.fileUrl) {
+    return {
+      alreadyDownloaded: true,
+      download: existing,
+      downloadUrl: existing.fileUrl,
+      bytes: existing.bytes,
+      title: existing.title || 'Video',
+    };
+  }
 
   const content = await Content.findOne({
     _id: contentId,
@@ -258,11 +334,58 @@ export async function requestAdminDownload(adminId, contentId) {
     );
   }
 
+  await assertCanDownloadContentForAdmin(adminId, { ...content, size: bytes });
+
   return {
+    alreadyDownloaded: false,
     downloadUrl: mapped.fileUrl,
     bytes,
     title: mapped.title || 'Video',
   };
+}
+
+export async function confirmAdminDownload(adminId, contentId, bytesFromClient) {
+  const admin = await User.findById(adminId);
+  if (!admin || admin.role !== 'admin') {
+    throw Object.assign(new Error('Admin only'), { status: 403 });
+  }
+
+  const existing = await OttDownload.findOne({ userId: adminId, contentId });
+  if (existing) {
+    return { download: existing.toObject(), created: false };
+  }
+
+  const content = await Content.findById(contentId).lean();
+  if (!content) throw Object.assign(new Error('Video not found'), { status: 404 });
+
+  await assertCanDownloadContentForAdmin(adminId, content);
+
+  const school = await resolveSchoolForAdminId(adminId);
+  if (!school?._id) {
+    throw Object.assign(new Error('School not linked to your account'), { status: 403 });
+  }
+
+  const bytes = Math.max(Number(bytesFromClient) || 0, estimateContentBytes(content));
+  const monthKey = currentMonthKey();
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const mapped = mapContentMediaUrls(content);
+
+  const doc = await OttDownload.create({
+    userId: adminId,
+    schoolId: school._id,
+    contentId,
+    bytes,
+    monthKey,
+    title: mapped.title || 'Video',
+    fileUrl: mapped.fileUrl,
+    thumbnailUrl: mapped.thumbnailUrl || '',
+    duration: mapped.duration || 0,
+    locked: true,
+  });
+
+  await Content.updateOne({ _id: contentId }, { $inc: { downloadCount: 1 } });
+
+  return { download: doc.toObject(), created: true };
 }
 
 export async function requestDownload(userId, contentId) {
@@ -425,4 +548,221 @@ export function assertWebOttStreamingDisabled(restrictions) {
     err.code = 'WEB_STREAMING_DISABLED';
     throw err;
   }
+}
+
+export async function resolveSchoolForTeacher(teacherId) {
+  if (!teacherId || !mongoose.Types.ObjectId.isValid(String(teacherId))) return null;
+  const teacher = await Teacher.findById(teacherId).select('adminId').lean();
+  if (!teacher?.adminId) return null;
+  return resolveSchoolForAdminId(teacher.adminId);
+}
+
+export async function getOttRestrictionsForTeacher(teacherId) {
+  const teacher = await Teacher.findById(teacherId).select('adminId').lean();
+  if (!teacher?.adminId) return mergeOttRestrictions(null);
+  return getOttRestrictionsForAdmin(teacher.adminId);
+}
+
+/** Teacher portal — personal monthly quota (each user gets their own GB cap). */
+export async function getQuotaStatusForTeacher(teacherId) {
+  const restrictions = await getOttRestrictionsForTeacher(teacherId);
+  const base = await buildPerUserQuotaStatus(restrictions, teacherId);
+  return {
+    ...base,
+    teacherBytesUsed: base.schoolBytesUsed,
+  };
+}
+
+export async function assertCanDownloadContentForTeacher(teacherId, content) {
+  const restrictions = await getOttRestrictionsForTeacher(teacherId);
+  assertSchoolOttAccess(restrictions, 'download');
+  const delivery = getDeliveryPolicy(restrictions);
+  if (!delivery.mobileDownloads) {
+    const err = new Error('Downloads are disabled for your school. Contact your super admin.');
+    err.status = 403;
+    err.code = 'MOBILE_DOWNLOADS_DISABLED';
+    throw err;
+  }
+
+  const status = await getQuotaStatusForTeacher(teacherId);
+  const need = estimateContentBytes(content);
+
+  if (!status.canDownloadMore) {
+    const err = new Error(
+      'Your monthly download quota is used. Quota resets next calendar month.',
+    );
+    err.status = 403;
+    err.code = 'QUOTA_EXCEEDED';
+    err.data = status;
+    throw err;
+  }
+  if (status.schoolBytesRemaining < need) {
+    const err = new Error('Not enough monthly download quota remaining for this video.');
+    err.status = 403;
+    err.code = 'USER_QUOTA_EXCEEDED';
+    err.data = status;
+    throw err;
+  }
+  return { restrictions, status, estimatedBytes: need };
+}
+
+async function teacherCanAccessOttContent(teacherId, contentId) {
+  const { loadTeacherAssignedLearningPathContents } = await import(
+    '../utils/teacherLearningPathContent.js'
+  );
+  const rows = await loadTeacherAssignedLearningPathContents(teacherId);
+  for (const subj of rows) {
+    for (const item of subj.asliPrepContent || []) {
+      if (String(item._id) === String(contentId) && item.contentChannel === 'ott') {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export async function loadTeacherOttCatalog(teacherId) {
+  const { loadTeacherAssignedLearningPathContents } = await import(
+    '../utils/teacherLearningPathContent.js'
+  );
+  const rows = await loadTeacherAssignedLearningPathContents(teacherId);
+  const items = [];
+  const seen = new Set();
+  for (const subj of rows) {
+    for (const item of subj.asliPrepContent || []) {
+      if (item.contentChannel !== 'ott') continue;
+      const id = String(item._id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      items.push({
+        _id: id,
+        title: item.title || 'Untitled',
+        description: item.description || '',
+        size: Number(item.size) || 0,
+        classNumber: item.classNumber || subj.classNumber,
+        subjectName: subj.name || item.subject?.name || '',
+        productCode: item.productCode || subj.productCode,
+        thumbnailUrl: item.thumbnailUrl || '',
+        duration: item.duration || 0,
+        contentChannel: 'ott',
+      });
+    }
+  }
+  return items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+}
+
+export async function listTeacherDownloads(teacherId) {
+  return OttDownload.find({ userId: teacherId }).sort({ createdAt: -1 }).lean();
+}
+
+export async function requestTeacherDownload(teacherId, contentId) {
+  if (!mongoose.Types.ObjectId.isValid(contentId)) {
+    throw Object.assign(new Error('Invalid content id'), { status: 400 });
+  }
+
+  const teacher = await Teacher.findById(teacherId).select('adminId email').lean();
+  if (!teacher) {
+    throw Object.assign(new Error('Teacher not found'), { status: 404 });
+  }
+
+  const existing = await OttDownload.findOne({ userId: teacherId, contentId }).lean();
+  if (existing?.fileUrl) {
+    return {
+      alreadyDownloaded: true,
+      download: existing,
+      downloadUrl: existing.fileUrl,
+      bytes: existing.bytes,
+    };
+  }
+
+  const allowed = await teacherCanAccessOttContent(teacherId, contentId);
+  if (!allowed) {
+    throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
+  }
+
+  const content = await Content.findOne({
+    _id: contentId,
+    contentChannel: 'ott',
+    isActive: { $ne: false },
+  }).lean();
+
+  if (!content) {
+    throw Object.assign(new Error('Video not found'), { status: 404 });
+  }
+
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const { resolveContentFileSizeBytes } = await import('../utils/contentFileSize.js');
+  const mapped = mapContentMediaUrls(content);
+  const actualBytes = await resolveContentFileSizeBytes(mapped.fileUrl);
+  if (!actualBytes) {
+    throw Object.assign(
+      new Error(
+        'Video file is missing on the server. Re-upload it in Super Admin → Viswam OTT Studio.',
+      ),
+      { status: 404, code: 'FILE_NOT_FOUND' },
+    );
+  }
+
+  await assertCanDownloadContentForTeacher(teacherId, { ...content, size: actualBytes });
+
+  return {
+    alreadyDownloaded: false,
+    downloadUrl: mapped.fileUrl,
+    bytes: actualBytes,
+    content: {
+      _id: mapped._id,
+      title: mapped.title,
+      fileUrl: mapped.fileUrl,
+      thumbnailUrl: mapped.thumbnailUrl,
+      duration: mapped.duration,
+      size: actualBytes,
+    },
+  };
+}
+
+export async function confirmTeacherDownload(teacherId, contentId, bytesFromClient) {
+  const teacher = await Teacher.findById(teacherId);
+  if (!teacher) throw Object.assign(new Error('Teacher not found'), { status: 404 });
+
+  const existing = await OttDownload.findOne({ userId: teacherId, contentId });
+  if (existing) {
+    return { download: existing.toObject(), created: false };
+  }
+
+  const content = await Content.findById(contentId).lean();
+  if (!content) throw Object.assign(new Error('Video not found'), { status: 404 });
+
+  const allowed = await teacherCanAccessOttContent(teacherId, contentId);
+  if (!allowed) {
+    throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
+  }
+
+  await assertCanDownloadContentForTeacher(teacherId, content);
+
+  const school = await resolveSchoolForTeacher(teacherId);
+  if (!school?._id) {
+    throw Object.assign(new Error('School not linked to your account'), { status: 403 });
+  }
+
+  const bytes = Math.max(Number(bytesFromClient) || 0, estimateContentBytes(content));
+  const monthKey = currentMonthKey();
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const mapped = mapContentMediaUrls(content);
+
+  const doc = await OttDownload.create({
+    userId: teacherId,
+    schoolId: school._id,
+    contentId,
+    bytes,
+    monthKey,
+    title: mapped.title || 'Video',
+    fileUrl: mapped.fileUrl,
+    thumbnailUrl: mapped.thumbnailUrl || '',
+    duration: mapped.duration || 0,
+    locked: true,
+  });
+
+  await Content.updateOne({ _id: contentId }, { $inc: { downloadCount: 1 } });
+
+  return { download: doc.toObject(), created: true };
 }

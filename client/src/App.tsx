@@ -17,6 +17,7 @@ const AdminPeriodDetailPage = lazy(() => import("./pages/admin/period-detail"));
 const TimetableManagementPage = lazy(() => import("./pages/admin/timetable"));
 const TeacherDashboard = lazy(() => import("./pages/teacher/dashboard"));
 const TeacherTimetablePage = lazy(() => import("./pages/teacher/timetable"));
+const TeacherPeriodDetailPage = lazy(() => import("./pages/teacher/period-detail"));
 const TeacherSubjectContent = lazy(() => import("./pages/teacher/subject-content"));
 const AsliPrepContentPage = lazy(() => import("./pages/asli-prep-content"));
 const SubjectContent = lazy(() => import("./pages/subject-content"));
@@ -101,6 +102,7 @@ function Router() {
       <Route path="/admin/subject/:id" component={AdminSubjectContent} />
       <Route path="/admin/timetable" component={TimetableManagementPage} />
       <Route path="/teacher/dashboard" component={TeacherDashboard} />
+      <Route path="/teacher/period/:id" component={TeacherPeriodDetailPage} />
       <Route path="/teacher/timetable" component={TeacherTimetablePage} />
       <Route path="/teacher/subject/:id" component={TeacherSubjectContent} />
       <Route path="/abacus/teacher" component={AbacusTeacherDashboard} />

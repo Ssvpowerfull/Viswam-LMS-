@@ -96,13 +96,6 @@ export function SuperAdminOttAccessManager() {
     [schools],
   );
 
-  const usedPct = useMemo(() => {
-    if (!quota) return 0;
-    const cap = quota.schoolBytesCap ?? quota.schoolMonthlyDownloadGB * 1024 ** 3;
-    if (!cap) return 0;
-    return Math.min(100, (quota.schoolBytesUsed / cap) * 100);
-  }, [quota]);
-
   const save = async () => {
     if (!schoolId || !restrictions) {
       setMsg('Select a school first');
@@ -127,7 +120,7 @@ export function SuperAdminOttAccessManager() {
     if (!schoolId) return;
     Alert.alert(
       'Reset monthly quota?',
-      'Clears all counted OTT downloads for this school for the current calendar month. Students can download again within the GB limit.',
+      'Clears all counted OTT downloads for this school for the current calendar month. Each user can download again within their personal GB limit.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -171,12 +164,9 @@ export function SuperAdminOttAccessManager() {
           {quota ? (
             <View style={styles.quotaCard}>
               <Text style={styles.quotaTitle}>This month ({quota.monthKey})</Text>
-              <View style={styles.meterTrack}>
-                <View style={[styles.meterFill, { width: `${usedPct}%` }]} />
-              </View>
               <Text style={styles.quotaLine}>
-                Downloaded: {formatBytes(quota.schoolBytesUsed)} · Left:{' '}
-                {formatBytes(quota.schoolBytesRemaining)} · Total: {quota.schoolMonthlyDownloadGB} GB
+                Per user: {quota.schoolMonthlyDownloadGB} GB/month · School total downloaded:{' '}
+                {formatBytes(quota.schoolAggregateBytesUsed ?? quota.schoolBytesUsed)}
               </Text>
               <SaButton
                 label="Reset quota for this month"
@@ -223,12 +213,11 @@ export function SuperAdminOttAccessManager() {
             />
           </View>
           <Text style={styles.hint}>
-            OTT is mobile download-only on the website. Quota is one shared pool per school each
-            calendar month.
+            OTT is mobile download-only on the website. Each user gets their own monthly GB allowance.
           </Text>
 
           <SaField
-            label={`School monthly download quota (GB) — default ${DEFAULT_GB}`}
+            label={`Per-user monthly download quota (GB) — default ${DEFAULT_GB}`}
             value={String(restrictions.limits?.schoolMonthlyDownloadGB ?? DEFAULT_GB)}
             onChangeText={(t) => {
               const v = Number(t);

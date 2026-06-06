@@ -37,6 +37,13 @@ export async function fetchStudentPeriods(): Promise<SchoolPeriod[]> {
   return res.data?.data || [];
 }
 
+export async function fetchTeacherPeriods(productCode?: string): Promise<SchoolPeriod[]> {
+  const q = productCode && productCode !== 'all' ? `?productCode=${encodeURIComponent(productCode)}` : '';
+  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods${q}`);
+  if (!res.ok) return [];
+  return res.data?.data || [];
+}
+
 export async function toggleAdminPeriodContent(
   periodId: string,
   contentId: string,

@@ -1,8 +1,9 @@
 {
   "appName": "VISWAM LMS",
   "webAppUrl": "https://viswam-lms-frontend.vercel.app",
-  "startPath": "/auth/login",
+  "startPath": "/",
   "useBundledWeb": true,
   "bundledWebPort": 4173,
-  "openDevToolsOnStart": false
+  "openDevToolsOnStart": false,
+  "apiProxyTarget": "http://206.189.179.75:5000"
 }

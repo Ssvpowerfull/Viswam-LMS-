@@ -8,7 +8,10 @@ import {
 } from '../services/productLicenseService.js';
 import { syncSubjectClassIds } from './subjectClassRelations.js';
 import { normalizeClassNumberLabel } from './studentClassContent.js';
-import { extractPlainSubjectNameForContent } from './resolveSubjectContentIds.js';
+import {
+  extractPlainSubjectNameForContent,
+  subjectGroupKey,
+} from './resolveSubjectContentIds.js';
 
 function classNumberVariants(classNumber) {
   const raw = String(classNumber ?? '').trim();
@@ -48,14 +51,16 @@ function normalizeSubjectNameKey(name) {
 /** Filter catalog subject ids to only those whose plain name is in allowedNames. */
 export async function filterCatalogSubjectIdsByNames(subjectIds, allowedNames = []) {
   if (!allowedNames?.length || !subjectIds?.length) return subjectIds || [];
-  const allowed = new Set(allowedNames.map((n) => String(n).toLowerCase().trim()).filter(Boolean));
-  if (!allowed.size) return subjectIds;
+  const allowedKeys = new Set(
+    allowedNames.map((n) => subjectGroupKey(String(n || ''))).filter(Boolean),
+  );
+  if (!allowedKeys.size) return subjectIds;
 
   const rows = await Subject.find({ _id: { $in: subjectIds } })
     .select('_id name')
     .lean();
   return rows
-    .filter((r) => allowed.has(normalizeSubjectNameKey(r.name)))
+    .filter((r) => allowedKeys.has(subjectGroupKey(r.name)))
     .map((r) => r._id);
 }
 

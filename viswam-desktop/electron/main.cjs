@@ -1,8 +1,22 @@
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, Menu, shell, dialog, session } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain, protocol } = require('electron');
+const ottOffline = require('./ott-offline.cjs');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'viswam-ott',
+    privileges: {
+      secure: true,
+      standard: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 const isDev = process.argv.includes('--dev');
 const configPath = path.join(__dirname, '..', 'config.default.json');
@@ -19,6 +33,7 @@ function loadConfig() {
     startPath = '/';
   }
   const useBundledWeb =
+    app.isPackaged ||
     process.env.VISWAM_USE_BUNDLED_WEB === '1' ||
     process.env.VISWAM_USE_BUNDLED_WEB === 'true' ||
     defaults.useBundledWeb === true;
@@ -37,8 +52,11 @@ function loadConfig() {
     useBundledWeb,
     bundledWebPort,
     openDevToolsOnStart,
-    /** Live Vercel UI + direct API (preload); needs webSecurity off for http API from https page. */
-    useLiveWebWithDirectApi: !useBundledWeb,
+    apiProxyTarget:
+      process.env.VISWAM_API_URL?.trim() ||
+      defaults.apiProxyTarget ||
+      'http://206.189.179.75:5000',
+    useLiveWebWithDirectApi: false,
   };
 }
 
@@ -53,7 +71,7 @@ function bundledDistDir() {
   return path.join(__dirname, '..', 'web-dist');
 }
 
-async function startBundledStaticServer(port) {
+async function startBundledStaticServer(port, apiProxyTarget) {
   const distDir = bundledDistDir();
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     throw new Error(
@@ -61,8 +79,72 @@ async function startBundledStaticServer(port) {
     );
   }
 
+  const http = require('http');
+  const https = require('https');
+  const { URL } = require('url');
+
+  const proxyTarget = (apiProxyTarget || 'https://viswam-lms-frontend.vercel.app').replace(
+    /\/$/,
+    '',
+  );
+
+  function proxyToApi(req, res) {
+    let target;
+    try {
+      target = new URL(proxyTarget);
+    } catch {
+      res.statusCode = 502;
+      res.end('Invalid API URL');
+      return;
+    }
+
+    const lib = target.protocol === 'https:' ? https : http;
+    const chunks = [];
+
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const headers = { ...req.headers, host: target.host, 'content-length': body.length };
+      delete headers.origin;
+      delete headers.referer;
+
+      const proxyReq = lib.request(
+        {
+          hostname: target.hostname,
+          port: target.port || (target.protocol === 'https:' ? 443 : 80),
+          path: req.originalUrl,
+          method: req.method,
+          headers,
+        },
+        (proxyRes) => {
+          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+          proxyRes.pipe(res);
+        },
+      );
+
+      proxyReq.on('error', () => {
+        if (!res.headersSent) {
+          res.statusCode = 502;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              message:
+                'Cannot reach LMS API. Open TCP port 5000 on DigitalOcean firewall, then redeploy backend.',
+            }),
+          );
+        }
+      });
+
+      if (body.length) proxyReq.write(body);
+      proxyReq.end();
+    });
+  }
+
   const express = require('express');
   const serverApp = express();
+  serverApp.use('/api', proxyToApi);
+  serverApp.use('/uploads', proxyToApi);
+  serverApp.use('/abacus-api', proxyToApi);
   serverApp.use(express.static(distDir, { index: 'index.html' }));
   serverApp.get('*', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
@@ -114,13 +196,13 @@ function createWindow(cfg) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      // HTTPS Vercel page must call http://206.189.179.75:5000 (same as mobile app).
-      webSecurity: !cfg.useLiveWebWithDirectApi,
+      // Live Vercel UI uses same-origin /api (identical to browser).
+      webSecurity: true,
     },
   });
 
   mainWindow.webContents.setUserAgent(
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 VISWAM-LMS-Desktop/1.0',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   );
 
   mainWindow.once('ready-to-show', () => {
@@ -220,6 +302,79 @@ function buildMenu(cfg) {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+function registerOttOfflineIpc() {
+  const userData = () => app.getPath('userData');
+
+  ipcMain.handle('viswam-ott:list', (_event, scope) =>
+    ottOffline.listOffline(userData(), scope || 'teacher'),
+  );
+
+  ipcMain.handle('viswam-ott:get', (_event, scope, contentId) =>
+    ottOffline.getOffline(userData(), scope || 'teacher', contentId),
+  );
+
+  ipcMain.handle('viswam-ott:storage-stats', (_event, scope) =>
+    ottOffline.getStorageStats(userData(), scope || 'teacher'),
+  );
+
+  ipcMain.handle('viswam-ott:playback-url', (_event, scope, contentId) => {
+    const row = ottOffline.getOffline(userData(), scope || 'teacher', contentId);
+    if (!row) return null;
+    const id = encodeURIComponent(String(contentId));
+    return `viswam-ott://offline/${scope || 'teacher'}/${id}`;
+  });
+
+  ipcMain.handle(
+    'viswam-ott:download',
+    async (event, scope, contentId, remoteUrl, title, authToken) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      return ottOffline.downloadToDevice(
+        userData(),
+        scope || 'teacher',
+        contentId,
+        remoteUrl,
+        title,
+        authToken,
+        (progress) => {
+          win?.webContents.send('viswam-ott:progress', {
+            contentId: String(contentId),
+            ...progress,
+          });
+        },
+      );
+    },
+  );
+}
+
+function registerOttPlaybackProtocol() {
+  protocol.registerFileProtocol('viswam-ott', (request, callback) => {
+    try {
+      const url = new URL(request.url);
+      let scope = 'teacher';
+      let contentId = '';
+      const pathParts = url.pathname.split('/').filter(Boolean);
+      if (url.hostname === 'offline') {
+        scope = pathParts[0] || 'teacher';
+        contentId = decodeURIComponent(pathParts[1] || '');
+      } else if (pathParts[0] === 'offline') {
+        scope = pathParts[1] || 'teacher';
+        contentId = decodeURIComponent(pathParts[2] || '');
+      } else {
+        scope = pathParts[0] || 'teacher';
+        contentId = decodeURIComponent(pathParts[1] || '');
+      }
+      const row = ottOffline.getOffline(app.getPath('userData'), scope, contentId);
+      if (!row?.localPath) {
+        callback({ error: -2 });
+        return;
+      }
+      callback({ path: row.localPath });
+    } catch {
+      callback({ error: -2 });
+    }
+  });
+}
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -234,6 +389,9 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     const cfg = loadConfig();
 
+    registerOttPlaybackProtocol();
+    registerOttOfflineIpc();
+
     await session.defaultSession.clearCache();
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) => {
       callback(true);
@@ -241,7 +399,7 @@ if (!gotLock) {
 
     if (cfg.useBundledWeb) {
       try {
-        await startBundledStaticServer(cfg.bundledWebPort);
+        await startBundledStaticServer(cfg.bundledWebPort, cfg.apiProxyTarget);
       } catch (err) {
         await dialog.showErrorBox(
           'VISWAM LMS — bundled web missing',

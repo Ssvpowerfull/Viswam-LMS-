@@ -2170,6 +2170,27 @@ export const getTeacherProductScope = async (req, res) => {
   }
 };
 
+export const getTeacherPeriods = async (req, res) => {
+  try {
+    const teacherId = req.teacherId;
+    if (!teacherId) {
+      return res.status(400).json({ success: false, message: 'Teacher ID not found' });
+    }
+
+    const { loadTeacherAssignedPeriods } = await import(
+      '../utils/teacherLearningPathContent.js'
+    );
+    const productCode = req.query.productCode ? String(req.query.productCode) : null;
+    const data = await loadTeacherAssignedPeriods(teacherId, {
+      productCodeFilter: productCode,
+    });
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('getTeacherPeriods:', error);
+    res.status(500).json({ success: false, message: 'Failed to load periods' });
+  }
+};
+
 // Assign subjects to student
 export const assignSubjectsToStudent = async (req, res) => {
   try {

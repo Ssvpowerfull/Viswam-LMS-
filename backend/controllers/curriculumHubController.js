@@ -393,11 +393,8 @@ export async function getAdminOwnOttRestrictionsHandler(req, res) {
 /** GET /api/admin/ott/quota — school monthly GB usage (read-only) */
 export async function getAdminOttQuotaHandler(req, res) {
   try {
-    const school = await resolveSchoolForAdminId(req.adminId);
-    if (!school?._id) {
-      return res.status(404).json({ success: false, message: 'School not found' });
-    }
-    const data = await getQuotaStatusForSchool(school);
+    const { getQuotaStatusForAdmin } = await import('../services/ottDownloadService.js');
+    const data = await getQuotaStatusForAdmin(req.adminId);
     res.json({ success: true, data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to load quota' });

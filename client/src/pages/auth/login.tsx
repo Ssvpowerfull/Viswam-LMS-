@@ -71,9 +71,24 @@ const Login = () => {
           credentials: 'include',
           body: JSON.stringify(formData),
         });
-        data = await response.json();
+        const raw = await response.text();
+        try {
+          data = raw ? JSON.parse(raw) : {};
+        } catch {
+          const serverDown =
+            response.status === 502 ||
+            response.status === 503 ||
+            response.status === 504 ||
+            /ROUTER_EXTERNAL_TARGET|An error occurred/i.test(raw);
+          setError(
+            serverDown
+              ? 'Server is temporarily unavailable. The production API backend is not reachable — try again shortly or contact your administrator.'
+              : raw.slice(0, 160) || 'Login failed — invalid server response.',
+          );
+          return;
+        }
         if (!response.ok) {
-          setError(data.message || 'Login failed');
+          setError((data as { message?: string }).message || 'Login failed');
           return;
         }
       }

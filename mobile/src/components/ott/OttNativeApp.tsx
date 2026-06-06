@@ -18,11 +18,14 @@ import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlaye
 import { LoadingView } from '@/src/components/LoadingView';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import {
+  confirmAdminOttDownload,
   confirmOttDownload,
+  confirmTeacherOttDownload,
   fetchOttCatalogMobile,
   fetchOttQuota,
   requestAdminOttDownload,
   requestOttDownload,
+  requestTeacherOttDownload,
   type OttAudience,
   type OttCatalogItem,
   type OttQuotaStatus,
@@ -45,7 +48,8 @@ type Props = { audience?: OttAudience };
 
 /** Download-only OTT — classical light UI, no streaming from the network. */
 export function OttNativeApp({ audience = 'student' }: Props) {
-  const offlineScope = audience === 'admin' ? 'admin' : 'student';
+  const offlineScope: 'student' | 'admin' | 'teacher' =
+    audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
   const insets = useSafeAreaInsets();
   useOttScreenProtection(true);
   const [tab, setTab] = useState<Tab>('browse');
@@ -122,73 +126,76 @@ export function OttNativeApp({ audience = 'student' }: Props) {
       return;
     }
 
-    if (audience === 'admin') {
-      setBusyId(id);
-      try {
-        const res = await requestAdminOttDownload(id);
-        const body = res.data as {
-          success?: boolean;
-          data?: { downloadUrl?: string; title?: string };
-          message?: string;
-        };
-        const payload = body?.data ?? body;
-        const downloadUrl = payload?.downloadUrl;
-        if (!res.ok || !downloadUrl) {
-          Alert.alert(
-            'Download blocked',
-            res.message || body?.message || 'Video file unavailable — re-upload in OTT Studio',
-          );
-          return;
-        }
-        const proxyUrl = await getOttContentDownloadProxyUrl(
-          downloadUrl,
-          payload?.title || item.title || 'Video',
-        );
-        const local = await downloadOttToDevice(
-          id,
-          proxyUrl,
-          item.title || 'Video',
-          offlineScope,
-        );
-        await load();
-        await playOffline(local);
-      } catch (e: unknown) {
-        Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
-      } finally {
-        setBusyId(null);
-      }
+    if (quota?.downloadsEnabled === false) {
+      Alert.alert('Downloads disabled', 'Contact super admin to enable OTT downloads for your school.');
+      return;
+    }
+    if (quota && quota.canDownloadMore === false) {
+      Alert.alert(
+        'Quota reached',
+        `Your monthly limit of ${quota.schoolMonthlyDownloadGB} GB is used. Try again next month.`,
+      );
       return;
     }
 
-    if (!quota?.canDownloadMore) {
-      Alert.alert('Quota reached', 'Monthly download limit reached. Try again next month.');
-      return;
-    }
     setBusyId(id);
     try {
-      const res = await requestOttDownload(id);
+      const res =
+        audience === 'admin'
+          ? await requestAdminOttDownload(id)
+          : audience === 'teacher'
+            ? await requestTeacherOttDownload(id)
+            : await requestOttDownload(id);
+
       const body = res.data as {
         success?: boolean;
-        data?: { downloadUrl?: string; bytes?: number };
+        data?: {
+          alreadyDownloaded?: boolean;
+          downloadUrl?: string;
+          bytes?: number;
+          title?: string;
+        };
         message?: string;
       };
       const payload = body?.data ?? body;
       const downloadUrl = payload?.downloadUrl;
       if (!res.ok || !downloadUrl) {
-        Alert.alert('Download blocked', res.message || body?.message || 'Not allowed');
+        Alert.alert(
+          'Download blocked',
+          res.message || body?.message || 'Video file unavailable — re-upload in OTT Studio',
+        );
         return;
       }
-      const title = item.title || 'Video';
+
+      const title = payload?.title || item.title || 'Video';
       const proxyUrl = await getOttContentDownloadProxyUrl(downloadUrl, title);
       const local = await downloadOttToDevice(id, proxyUrl, title, offlineScope);
       const info = await FileSystem.getInfoAsync(local.localUri);
       const bytes =
         info.exists && 'size' in info && typeof info.size === 'number'
           ? info.size
-          : payload?.bytes || 0;
-      await confirmOttDownload(id, bytes);
+          : payload?.bytes || item.size || 0;
+
+      if (!payload?.alreadyDownloaded) {
+        if (audience === 'admin') {
+          const confirm = await confirmAdminOttDownload(id, bytes);
+          const q = (confirm.data as { data?: { quota?: OttQuotaStatus } })?.data?.quota;
+          if (q) setQuota(q);
+        } else if (audience === 'teacher') {
+          const confirm = await confirmTeacherOttDownload(id, bytes);
+          const q = (confirm.data as { data?: { quota?: OttQuotaStatus } })?.data?.quota;
+          if (q) setQuota(q);
+        } else {
+          await confirmOttDownload(id, bytes);
+        }
+      }
+
       await load();
-      Alert.alert('Downloaded', 'Saved for offline viewing. This download cannot be removed.');
+      if (audience === 'student') {
+        Alert.alert('Downloaded', 'Saved for offline viewing. This download cannot be removed.');
+      } else {
+        await playOffline(local);
+      }
     } catch (e: unknown) {
       Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
@@ -206,8 +213,10 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           <Text style={Typography.brand}>Viswam OTT</Text>
           <Text style={Typography.meta}>
             {audience === 'admin'
-              ? 'Download to verify — no online streaming'
-              : 'Download to watch offline — streaming not available'}
+              ? 'Download to device — counts toward your personal monthly GB quota'
+              : audience === 'teacher'
+                ? 'Download scoped videos for offline viewing on this device'
+                : 'Download to watch offline — streaming not available'}
           </Text>
         </View>
 
@@ -217,12 +226,27 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           <View style={styles.quotaCard}>
             <Text style={styles.quotaTitle}>Monthly download quota</Text>
             <Text style={Typography.meta}>
-              School: {formatBytes(quota.schoolBytesUsed)} / {quota.schoolMonthlyDownloadGB} GB this
-              month
+              You: {formatBytes(quota.schoolBytesUsed)} / {quota.schoolMonthlyDownloadGB} GB (
+              {quota.monthKey})
             </Text>
-            <Text style={[Typography.meta, styles.quotaHint]}>
-              Your downloads count toward the school limit above.
+            <Text style={Typography.meta}>
+              Remaining: {formatBytes(quota.schoolBytesRemaining)}
             </Text>
+            {audience === 'teacher' && typeof quota.teacherBytesUsed === 'number' ? (
+              <Text style={[Typography.meta, styles.quotaHint]}>
+                Your downloads this month: {formatBytes(quota.teacherBytesUsed)}
+              </Text>
+            ) : null}
+            {!quota.canDownloadMore && quota.downloadsEnabled !== false ? (
+              <Text style={[Typography.meta, styles.quotaWarn]}>
+                Your quota is full — new downloads blocked until next month.
+              </Text>
+            ) : null}
+            {audience === 'student' ? (
+              <Text style={[Typography.meta, styles.quotaHint]}>
+                Each student gets their own monthly GB allowance.
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -328,9 +352,18 @@ export function OttNativeApp({ audience = 'student' }: Props) {
                 <Text style={styles.videoTitle} numberOfLines={2}>
                   {vid.title || 'Untitled'}
                 </Text>
-                <Text style={Typography.meta}>Class {vid.classNumber || '—'}</Text>
+                <Text style={Typography.meta}>
+                  {vid.subjectName ? `${vid.subjectName} · ` : ''}Class {vid.classNumber || '—'}
+                  {vid.size ? ` · ${formatBytes(vid.size)}` : ''}
+                </Text>
                 <Pressable
-                  style={[Styles.btnPrimary, saved && styles.btnSaved]}
+                  style={[
+                    Styles.btnPrimary,
+                    saved && styles.btnSaved,
+                    (quota?.downloadsEnabled === false || quota?.canDownloadMore === false) &&
+                      !saved &&
+                      styles.btnDisabled,
+                  ]}
                   disabled={busyId === id}
                   onPress={() => void startDownload(vid)}
                 >
@@ -338,7 +371,11 @@ export function OttNativeApp({ audience = 'student' }: Props) {
                     <ActivityIndicator color={Colors.primaryForeground} />
                   ) : (
                     <Text style={Styles.btnPrimaryText}>
-                      {saved ? 'Watch offline' : 'Download'}
+                      {saved
+                        ? 'Watch offline'
+                        : quota?.canDownloadMore === false
+                          ? 'Quota full'
+                          : 'Download'}
                     </Text>
                   )}
                 </Pressable>
@@ -369,6 +406,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   quotaHint: { marginTop: 4 },
+  quotaWarn: { marginTop: 6, color: '#b91c1c', fontWeight: '600' },
   search: {
     marginHorizontal: Layout.screenPadding,
     marginBottom: 12,
@@ -425,6 +463,7 @@ const styles = StyleSheet.create({
   videoBody: { flex: 1, gap: 6 },
   videoTitle: { fontWeight: '700', fontSize: 15, color: Colors.text },
   btnSaved: { backgroundColor: Colors.primary },
+  btnDisabled: { opacity: 0.55 },
   policyBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

@@ -64,8 +64,14 @@ export async function fetchTeacherDashboard(): Promise<TeacherDashboardData | nu
   return unwrapData<TeacherDashboardData>(res.data);
 }
 
-export async function fetchTeacherLearningPaths(): Promise<TeacherLearningSubject[]> {
-  const res = await apiFetch('/api/teacher/learning-paths/content');
+export async function fetchTeacherLearningPaths(
+  subjectId?: string,
+): Promise<TeacherLearningSubject[]> {
+  const q =
+    subjectId && subjectId !== 'all'
+      ? `?subject=${encodeURIComponent(subjectId)}`
+      : '';
+  const res = await apiFetch(`/api/teacher/learning-paths/content${q}`);
   if (!res.ok) return [];
   const rows = unwrapData<TeacherLearningSubject[]>(res.data);
   return Array.isArray(rows) ? rows : [];

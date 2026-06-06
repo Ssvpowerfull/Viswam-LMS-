@@ -15,6 +15,8 @@ export function AdminOttGbPanel() {
     schoolBytesUsed: number;
     schoolBytesRemaining: number;
     downloadsEnabled: boolean;
+    canDownloadMore?: boolean;
+    adminBytesUsed?: number;
   } | null>(null);
 
   const load = useCallback(async () => {
@@ -54,7 +56,8 @@ export function AdminOttGbPanel() {
     <View style={styles.panel}>
       <DsText variant="h3">Monthly download quota</DsText>
       <DsText variant="caption" color="muted" style={styles.hint}>
-        Limit is set by super admin (platform default 10 GB). Resets each calendar month.
+        You get {quota.schoolMonthlyDownloadGB} GB per month (set by super admin). Resets each calendar
+        month.
       </DsText>
 
       <View style={styles.meter}>
@@ -65,7 +68,7 @@ export function AdminOttGbPanel() {
       </View>
 
       <View style={styles.statRow}>
-        <Text style={styles.statLabel}>Total this month</Text>
+        <Text style={styles.statLabel}>Your limit</Text>
         <Text style={styles.statValue}>{quota.schoolMonthlyDownloadGB} GB</Text>
       </View>
       <View style={styles.statRow}>
@@ -86,6 +89,16 @@ export function AdminOttGbPanel() {
         <Text style={styles.statLabel}>Downloads</Text>
         <Text style={styles.statValue}>{quota.downloadsEnabled ? 'Enabled' : 'Disabled'}</Text>
       </View>
+      {typeof quota.adminBytesUsed === 'number' &&
+      quota.adminBytesUsed !== quota.schoolBytesUsed ? (
+        <View style={styles.statRow}>
+          <Text style={styles.statLabel}>Your downloads</Text>
+          <Text style={styles.statValue}>{formatBytes(quota.adminBytesUsed)}</Text>
+        </View>
+      ) : null}
+      {quota.canDownloadMore === false && quota.downloadsEnabled !== false ? (
+        <Text style={styles.warn}>Your quota is full — new downloads blocked until next month.</Text>
+      ) : null}
     </View>
   );
 }
@@ -119,4 +132,5 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 13, color: Colors.textSecondary },
   statValue: { fontSize: 14, fontWeight: '700', color: Colors.text },
   statHighlight: { color: Colors.success },
+  warn: { fontSize: 12, color: '#b91c1c', fontWeight: '600', marginTop: 4 },
 });

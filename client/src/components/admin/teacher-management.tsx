@@ -662,7 +662,7 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         toast({
           title: 'Could not add teacher',
           description: legacyApi
-            ? 'The API server is running old backend code. Use VITE_API_URL=http://localhost:5000 in client/.env and run the latest backend locally, or deploy the updated backend to production.'
+            ? `The server at ${API_BASE_URL} is running old backend code. Restart the backend after pulling latest code, or redeploy to production (206.189.179.75).`
             : errorMsg,
           variant: 'destructive',
         });
@@ -1461,7 +1461,16 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
 
                   {/* Assigned classes — equal scroll area on all cards */}
                   <div className="mb-4 flex flex-col flex-1 min-h-[8rem]">
-                    <h4 className="font-bold text-gray-900 text-xs sm:text-sm mb-2">Assigned Classes:</h4>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <h4 className="font-bold text-gray-900 text-xs sm:text-sm">Assigned Classes:</h4>
+                      <button
+                        type="button"
+                        className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 underline-offset-2 hover:underline shrink-0"
+                        onClick={() => openProductAssignDialog(teacher)}
+                      >
+                        Edit subjects
+                      </button>
+                    </div>
                     <div className="space-y-2 flex-1 overflow-y-auto max-h-48 pr-0.5">
                       {assignedClassIds.length > 0 ? (
                         assignedClassIds.map((classId) => {
@@ -1500,17 +1509,17 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-4 border-t border-gray-200 mt-auto">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-4 border-t border-gray-200 mt-auto">
+                    <Button
+                      size="sm"
+                      className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl px-4"
+                      onClick={() => openProductAssignDialog(teacher)}
+                      title="Edit classes, levels, and subjects for this teacher"
+                    >
+                      <Layers className="w-4 h-4 mr-2" />
+                      Edit subjects &amp; products
+                    </Button>
                     <div className="flex items-center space-x-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 rounded-xl"
-                        onClick={() => openProductAssignDialog(teacher)}
-                        title="Assign products (classes/levels + subjects)"
-                      >
-                        <Layers className="w-3 h-3 sm:w-4 sm:h-4" />
-                      </Button>
                       <Button
                         size="sm"
                         variant="outline"
@@ -1525,6 +1534,7 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                         variant="outline" 
                         className="border-red-200 text-red-700 hover:bg-red-50 rounded-xl"
                         onClick={() => handleDeleteTeacher(teacher.id, teacher.fullName)}
+                        title="Delete teacher"
                       >
                         <Trash2 className="w-3 h-3 sm:w-4 sm:h-4" />
                       </Button>
@@ -1550,11 +1560,11 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
           <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-gradient-to-b from-white to-slate-50/80 border-slate-200 rounded-2xl">
             <DialogHeader className="border-b border-slate-100 pb-3">
               <DialogTitle className="text-xl font-bold bg-gradient-to-r from-emerald-700 to-teal-600 bg-clip-text text-transparent">
-                Assign products — {assigningProductsTeacher?.fullName}
+                Edit subjects &amp; products — {assigningProductsTeacher?.fullName}
               </DialogTitle>
               <DialogDescription className="text-slate-600">
-                Choose classes or levels from the school license and pick which subjects
-                (class-based) or categories (level-based) this teacher handles.
+                Enable each class or level, then pick which subjects (class-based) or categories
+                (level-based) this teacher teaches. Save to update their portal content and classes.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSaveProductAssignments} className="space-y-4">

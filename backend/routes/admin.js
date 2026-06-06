@@ -179,6 +179,19 @@ router.get('/analytics', getAnalytics);
 router.get('/ott/analytics', adminOttAnalyticsHandler);
 router.get('/ott/restrictions', getAdminOwnOttRestrictionsHandler);
 router.get('/ott/quota', getAdminOttQuotaHandler);
+router.get('/ott/downloads', async (req, res) => {
+  try {
+    const { listAdminDownloads } = await import('../services/ottDownloadService.js');
+    const adminId = req.adminId || req.userId;
+    const rows = await listAdminDownloads(adminId);
+    res.json({
+      success: true,
+      data: rows.map((r) => ({ ...r, contentId: String(r.contentId) })),
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load downloads' });
+  }
+});
 router.post('/ott/downloads/request', async (req, res) => {
   try {
     const { requestAdminDownload } = await import('../services/ottDownloadService.js');
@@ -192,8 +205,33 @@ router.post('/ott/downloads/request', async (req, res) => {
       success: false,
       message: err.message,
       code: err.code,
+      data: err.data,
     });
   }
+});
+router.post('/ott/downloads/confirm', async (req, res) => {
+  try {
+    const { confirmAdminDownload, getQuotaStatusForAdmin } = await import(
+      '../services/ottDownloadService.js'
+    );
+    const adminId = req.adminId || req.userId;
+    const { contentId, bytes } = req.body;
+    const result = await confirmAdminDownload(adminId, contentId, bytes);
+    const quota = await getQuotaStatusForAdmin(adminId);
+    res.json({ success: true, data: { ...result, quota } });
+  } catch (err) {
+    const status = err.status || 400;
+    res.status(status).json({
+      success: false,
+      message: err.message,
+      code: err.code,
+      data: err.data,
+    });
+  }
+});
+router.get('/ott/desktop-app', async (req, res) => {
+  const { getDesktopAppDownloadHandler } = await import('../controllers/teacherOttController.js');
+  return getDesktopAppDownloadHandler(req, res);
 });
 router.get('/risk-summary', async (_req, res) => {
   res.json({ success: true, students: [] });

@@ -16,8 +16,17 @@ import {
   getTeacherDashboardStats,
   getTeacherLearningPathsContent,
   getTeacherProductScope,
+  getTeacherPeriods,
   testTeacherData
 } from '../controllers/adminController.js';
+import {
+  confirmTeacherOttDownloadHandler,
+  getDesktopAppDownloadHandler,
+  getTeacherOttCatalogHandler,
+  getTeacherOttDownloadsHandler,
+  getTeacherOttQuotaHandler,
+  requestTeacherOttDownloadHandler,
+} from '../controllers/teacherOttController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
 import Exam from '../models/Exam.js';
@@ -123,6 +132,15 @@ router.use(extractTeacherId);
 router.get('/dashboard', getTeacherDashboardStats);
 router.get('/product-scope', getTeacherProductScope);
 router.get('/learning-paths/content', getTeacherLearningPathsContent);
+router.get('/periods', getTeacherPeriods);
+
+// Viswam OTT — catalog, quota, offline downloads (school GB limit from super admin)
+router.get('/ott/quota', getTeacherOttQuotaHandler);
+router.get('/ott/catalog', getTeacherOttCatalogHandler);
+router.get('/ott/downloads', getTeacherOttDownloadsHandler);
+router.get('/ott/desktop-app', getDesktopAppDownloadHandler);
+router.post('/ott/downloads/request', requestTeacherOttDownloadHandler);
+router.post('/ott/downloads/confirm', confirmTeacherOttDownloadHandler);
 
 /** GET /api/teacher/calendar/events?month=yyyy-mm */
 router.get('/calendar/events', async (req, res) => {

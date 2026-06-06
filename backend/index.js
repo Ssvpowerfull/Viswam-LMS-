@@ -300,12 +300,13 @@ app.use(cors({
   optionsSuccessStatus: 204,
   maxAge: 86400
 }));
-// Match nginx client_max_body_size / multer content uploads (100MB)
-app.use(express.json({ limit: '100mb' }));
-app.use(express.urlencoded({ extended: true, limit: '100mb' }));
+// Match nginx client_max_body_size / multer OTT uploads (10GB)
+app.use(express.json({ limit: '10gb' }));
+app.use(express.urlencoded({ extended: true, limit: '10gb' }));
 
 // Serve uploaded files directly from disk
 app.use('/uploads', express.static(join(__dirname, 'uploads')));
+app.use('/downloads', express.static(join(__dirname, 'public/downloads')));
 
 // Request logging middleware (after body parser)
 app.use((req, res, next) => {

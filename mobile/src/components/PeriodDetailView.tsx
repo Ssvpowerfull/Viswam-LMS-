@@ -15,6 +15,7 @@ import { InlineContentPreview } from '@/src/components/InlineContentPreview';
 import {
   fetchAdminPeriods,
   fetchStudentPeriods,
+  fetchTeacherPeriods,
   markAdminPeriodComplete,
   restudyAdminPeriod,
   toggleAdminPeriodContent,
@@ -43,8 +44,8 @@ type PreviewState = {
 type Props = {
   periodId: string;
   readOnly?: boolean;
-  /** admin uses admin API; student uses student periods */
-  mode?: 'admin' | 'student';
+  /** admin uses admin API; student uses student periods; teacher read-only */
+  mode?: 'admin' | 'student' | 'teacher';
 };
 
 function toItem(c: PeriodContentItem): LearningPathItem {
@@ -59,6 +60,7 @@ function toItem(c: PeriodContentItem): LearningPathItem {
 
 export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }: Props) {
   const router = useRouter();
+  const isReadOnly = readOnly || mode === 'teacher';
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -66,7 +68,12 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
 
   const load = useCallback(async () => {
     setLoading(true);
-    const list = mode === 'student' ? await fetchStudentPeriods() : await fetchAdminPeriods();
+    const list =
+      mode === 'student'
+        ? await fetchStudentPeriods()
+        : mode === 'teacher'
+          ? await fetchTeacherPeriods()
+          : await fetchAdminPeriods();
     setPeriods(list);
     setLoading(false);
   }, [mode]);
@@ -111,7 +118,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
   };
 
   const handleToggle = async (contentId: string, completed: boolean) => {
-    if (!period || readOnly) return;
+    if (!period || isReadOnly) return;
     setBusyId(contentId);
     try {
       const data = await toggleAdminPeriodContent(period.id, contentId, completed);
@@ -124,7 +131,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
   };
 
   const handleMarkPeriod = async () => {
-    if (!period || readOnly) return;
+    if (!period || isReadOnly) return;
     setBusyId('period-done');
     try {
       const data = await markAdminPeriodComplete(period.id);
@@ -138,7 +145,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
   };
 
   const handleRestudy = async () => {
-    if (!period || readOnly) return;
+    if (!period || isReadOnly) return;
     setBusyId('restudy');
     try {
       const data = await restudyAdminPeriod(period.id);
@@ -175,13 +182,13 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
       <PremiumHeader
         title={period.label}
         subtitle={period.productCode ? `${period.productCode} · ${doneCount}/${total} done` : `${doneCount}/${total} done`}
-        badge={mode === 'student' ? 'Period' : 'Admin'}
+        badge={mode === 'student' ? 'Period' : mode === 'teacher' ? 'Teacher' : 'Admin'}
       />
       <Pressable onPress={() => router.back()} style={styles.back}>
-        <Text style={styles.backText}>← Back to timetable</Text>
+        <Text style={styles.backText}>← Back</Text>
       </Pressable>
 
-      {!readOnly && (
+      {!isReadOnly && (
         <View style={styles.actions}>
           {period.canMarkPeriodComplete ? (
             <Pressable
@@ -215,7 +222,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
               key={c.id}
               item={c}
               done={doneSet.has(String(c.id))}
-              readOnly={readOnly || isComplete}
+              readOnly={isReadOnly || isComplete}
               busy={busyId === c.id}
               onOpen={() => openContent(c)}
               onToggle={(v) => void handleToggle(c.id, v)}
@@ -235,7 +242,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
               key={c.id}
               item={c}
               done={doneSet.has(String(c.id))}
-              readOnly={readOnly || isComplete}
+              readOnly={isReadOnly || isComplete}
               busy={busyId === c.id}
               onOpen={() => openContent(c)}
               onToggle={(v) => void handleToggle(c.id, v)}

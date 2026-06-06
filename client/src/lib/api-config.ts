@@ -17,17 +17,17 @@ declare global {
   }
 }
 
-/** Desktop EXE: same direct API as mobile (http://206.189.179.75:5000). */
-const DESKTOP_DEFAULT_API = "http://206.189.179.75:5000";
+/** Desktop bundled shell: same-origin /api via Electron proxy (see viswam-desktop main.cjs). */
+const DESKTOP_DEFAULT_API = "";
 
 function resolveProductionApiBaseUrl(): string {
   if (typeof window !== "undefined" && window.viswamDesktop?.apiBaseUrl) {
     return window.viswamDesktop.apiBaseUrl.replace(/\/$/, "");
   }
   if (import.meta.env.VITE_DESKTOP_BUILD === "true") {
-    const desktop =
-      import.meta.env.VITE_API_URL_PROD?.trim() || DESKTOP_DEFAULT_API;
-    return desktop.replace(/\/$/, "");
+    const desktop = import.meta.env.VITE_API_URL_PROD?.trim();
+    if (desktop) return desktop.replace(/\/$/, "");
+    return PRODUCTION_API_PROXY;
   }
   const fromEnv = import.meta.env.VITE_API_URL_PROD?.trim() ?? "";
   if (fromEnv.startsWith("https://")) return fromEnv.replace(/\/$/, "");

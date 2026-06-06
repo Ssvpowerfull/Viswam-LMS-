@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { API_BASE_URL, getToken } from '@/src/lib/api';
 import { saFetch } from './fetch';
 
-export const MAX_CONTENT_UPLOAD_BYTES = 100 * 1024 * 1024;
+export const MAX_CONTENT_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024;
 
 export type UploadProgress = {
   totalBytes: number;
@@ -86,7 +86,7 @@ export async function uploadContentFile(
     const bytes = 'size' in info && typeof info.size === 'number' ? info.size : 0;
     if (bytes > MAX_CONTENT_UPLOAD_BYTES) {
       return {
-        message: `File is too large (${Math.round(bytes / (1024 * 1024))} MB). Maximum is 100 MB.`,
+        message: `File is too large (${Math.round(bytes / (1024 * 1024))} MB). Maximum is 10 GB.`,
       };
     }
 

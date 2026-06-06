@@ -77,6 +77,18 @@ export async function fetchTeacherLearningPaths(
   return Array.isArray(json.data) ? json.data : [];
 }
 
+export async function fetchTeacherPeriods(productCode?: string) {
+  const params = new URLSearchParams();
+  if (productCode && productCode !== "all") params.set("productCode", productCode);
+  const qs = params.toString();
+  const res = await fetch(`${API_BASE_URL}/api/teacher/periods${qs ? `?${qs}` : ""}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) return [];
+  const json = await res.json();
+  return json.data || [];
+}
+
 export async function saveTeacherProductAssignments(
   teacherId: string,
   productAssignments: { productCode: string; classLicenses: { classNumber: string; subjects: string[] }[] }[],

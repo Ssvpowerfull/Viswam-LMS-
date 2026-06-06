@@ -1,7 +1,5 @@
 import mongoose from 'mongoose';
-import Content from '../models/Content.js';
 import Teacher from '../models/Teacher.js';
-import User from '../models/User.js';
 import { normalizeProductCode } from '../constants/products.js';
 import {
   getProductAssignmentsForAdmin,
@@ -17,19 +15,13 @@ import {
   resolveLicensedClassSubjectIds,
   syncLicensedCatalogSubjectsToAdminClasses,
   filterCatalogSubjectIdsByNames,
+  findCatalogSubjectIdsForClass,
 } from './licensedCatalogSubjects.js';
 import {
   normalizeClassNumberLabel,
-  filterContentsForStudentClass,
+  classLabelFromContent,
 } from './studentClassContent.js';
-import { resolveStudentContentBoard } from './studentLibraryContents.js';
-import {
-  buildActiveSubjectIdSet,
-  filterContentRowsForActiveCatalog,
-  filterToActiveCatalogSubjectIds,
-} from './activeCatalog.js';
-import { resolveSubjectContentIdsMany } from './resolveSubjectContentIds.js';
-import { filterLearningContentsStrict } from './studentOttAccess.js';
+import { filterToActiveCatalogSubjectIds } from './activeCatalog.js';
 
 function productCodeMatchesRow(productCode, row) {
   if (!productCode) return true;
@@ -101,6 +93,28 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
         librarySubjectIds = await filterCatalogSubjectIdsByNames(librarySubjectIds, slotSubjects);
       }
 
+      if (!librarySubjectIds.length && slotSubjects.length && productCode) {
+        const catalogIds = await findCatalogSubjectIdsForClass(productCode, classNum);
+        let fallbackIds = await filterToActiveCatalogSubjectIds(catalogIds);
+        fallbackIds = await filterCatalogSubjectIdsByNames(fallbackIds, slotSubjects);
+        librarySubjectIds = fallbackIds;
+      }
+
+      if (!librarySubjectIds.length && slotSubjects.length) {
+        const Subject = (await import('../models/Subject.js')).default;
+        const poolIds = await resolveLicensedClassSubjectIds(
+          classDoc,
+          schoolAssignments.length ? schoolAssignments : teacherAssignments,
+        );
+        const activePool = await filterToActiveCatalogSubjectIds(poolIds);
+        const named = await Subject.find({ _id: { $in: activePool } })
+          .select('_id name')
+          .lean();
+        librarySubjectIds = named
+          .filter((row) => teacherSlotIncludesSubject(teacherSlot, row.name))
+          .map((row) => row._id);
+      }
+
       if (!librarySubjectIds.length) continue;
 
       if (subjectIdFilter) {
@@ -130,9 +144,6 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
   return contexts;
 }
 
-/**
- * Learning-path + textbook content visible to a teacher based on product assignments.
- */
 export async function loadTeacherAssignedLearningPathContents(teacherId, options = {}) {
   const { subjectIdFilter = null } = options;
 
@@ -145,93 +156,53 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
     .lean();
   if (!teacher?.adminId) return [];
 
-  const admin = await User.findById(teacher.adminId)
-    .select('board curriculumBoard isAsliPrepExclusive')
-    .lean();
-  if (!admin) return [];
-
   const teacherAssignments = await getTeacherProductAssignments(teacher);
   if (!teacherAssignments.length) return [];
 
   const schoolAssignments = await getProductAssignmentsForAdmin(teacher.adminId);
-  const boardUpper = resolveStudentContentBoard(admin, teacher.board || admin.board);
-
-  const contexts = await buildTeacherContentContexts(
-    teacher.adminId,
-    teacherAssignments,
-    schoolAssignments,
-    subjectIdFilter,
-  );
-
-  if (!contexts.length) return [];
-
-  const enrichedContexts = [];
-
-  for (const ctx of contexts) {
-    const contentSubjectIds = await resolveSubjectContentIdsMany(ctx.librarySubjectIds, {
-      board: boardUpper,
-    });
-    const queryIds = contentSubjectIds.length ? contentSubjectIds : ctx.librarySubjectIds;
-    const activeIdSet = buildActiveSubjectIdSet(queryIds);
-
-    enrichedContexts.push({
-      ...ctx,
-      queryIds,
-      activeIdSet,
-    });
+  if (schoolAssignments.length) {
+    await syncLicensedCatalogSubjectsToAdminClasses(teacher.adminId, schoolAssignments);
   }
 
-  const allQueryOids = [
-    ...new Set(
-      enrichedContexts.flatMap((ctx) => ctx.queryIds.map((id) => String(id))),
-    ),
-  ]
-    .filter((id) => mongoose.Types.ObjectId.isValid(id))
-    .map((id) => new mongoose.Types.ObjectId(id));
+  const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
+  const adminRows = await loadAdminAssignedLearningPathContents(teacher.adminId, {
+    subjectIdFilter,
+  });
 
-  if (!allQueryOids.length) return [];
-
-  const allRows = await Content.find({
-    subject: { $in: allQueryOids },
-    isActive: true,
-    $or: [
-      { contentChannel: 'learning_path' },
-      { contentChannel: 'curriculum' },
-      { contentChannel: 'ott' },
-      { contentChannel: { $exists: false } },
-      { contentChannel: null },
-    ],
-  })
-    .populate('subject', '_id name code classNumber productCode isActive')
-    .sort({ order: 1, createdAt: -1 })
-    .limit(800)
-    .lean();
+  if (!adminRows.length) return [];
 
   const merged = [];
 
-  for (const ctx of enrichedContexts) {
-    const queryIdSet = new Set(ctx.queryIds.map((id) => String(id)));
-    let rows = allRows.filter((row) => {
-      const sid = String(row.subject?._id || row.subject || '');
-      return queryIdSet.has(sid);
-    });
-
-    rows = filterContentRowsForActiveCatalog(rows, ctx.activeIdSet);
-    rows = filterContentsForStudentClass(rows, ctx.classNum, ctx.librarySubjectIds);
-    rows = filterLearningContentsStrict(rows, ctx.classNum, ctx.librarySubjectIds);
-    rows = rows.filter((row) => productCodeMatchesRow(ctx.productCode, row));
-    rows = rows.filter((row) =>
-      teacherSlotIncludesSubject(ctx.teacherSlot, subjectNameFromRow(row)),
+  for (const row of adminRows) {
+    const classNum = normalizeClassNumberLabel(
+      row.classNumber || row.subject?.classNumber || classLabelFromContent(row),
     );
+    if (!classNum) continue;
 
-    for (const row of rows) {
-      merged.push({
-        ...row,
-        classNumber: ctx.classNum,
-        productCode: ctx.productCode,
-        teacherClassLabel: `Class ${ctx.classNum}`,
-      });
+    let matchedSlot = null;
+    let matchedProductCode = '';
+    for (const assignment of teacherAssignments) {
+      const slot = isClassLicensedForTeacher(
+        classNum,
+        assignment.productCode,
+        teacherAssignments,
+      );
+      if (slot) {
+        matchedSlot = slot;
+        matchedProductCode = assignment.productCode;
+        break;
+      }
     }
+    if (!matchedSlot) continue;
+    if (!teacherSlotIncludesSubject(matchedSlot, subjectNameFromRow(row))) continue;
+    if (!productCodeMatchesRow(matchedProductCode, row)) continue;
+
+    merged.push({
+      ...row,
+      classNumber: classNum,
+      productCode: normalizeProductCode(matchedProductCode) || row.productCode,
+      teacherClassLabel: `Class ${classNum}`,
+    });
   }
 
   const bySubject = new Map();
@@ -251,6 +222,55 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
   }
 
   return [...bySubject.values()];
+}
+
+/** Product periods visible to a teacher (scoped to assigned products + content access). */
+export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
+  const { productCodeFilter = null } = options;
+
+  if (!teacherId || !mongoose.Types.ObjectId.isValid(String(teacherId))) {
+    return [];
+  }
+
+  const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
+  if (!teacher?.adminId) return [];
+
+  const teacherAssignments = await getTeacherProductAssignments(teacher);
+  if (!teacherAssignments.length) return [];
+
+  const licensedCodes = [
+    ...new Set(teacherAssignments.map((row) => normalizeProductCode(row.productCode)).filter(Boolean)),
+  ];
+  if (!licensedCodes.length) return [];
+
+  let codes = licensedCodes;
+  if (productCodeFilter) {
+    const want = normalizeProductCode(productCodeFilter);
+    if (!licensedCodes.includes(want)) return [];
+    codes = [want];
+  }
+
+  const { listProductPeriodsForProductCodes } = await import('../services/productPeriodService.js');
+  const periods = await listProductPeriodsForProductCodes(codes);
+
+  const learningRows = await loadTeacherAssignedLearningPathContents(teacherId);
+  const allowedContentIds = new Set();
+  for (const subj of learningRows) {
+    for (const item of subj.asliPrepContent || []) {
+      allowedContentIds.add(String(item._id));
+    }
+  }
+
+  return periods.map((period) => {
+    const contents = (period.contents || []).filter((item) =>
+      allowedContentIds.has(String(item.id)),
+    );
+    return {
+      ...period,
+      contents,
+      contentCount: contents.length,
+    };
+  });
 }
 
 /** Subject ids a teacher may access (profile, classes, and product assignments). */

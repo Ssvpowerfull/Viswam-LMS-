@@ -7,27 +7,24 @@ import {
   Layers,
   Loader2,
   LogOut,
-  Play,
   Sparkles,
   Users,
-  Calendar,
-  ChevronRight,
+  Clock,
   BookMarked,
+  Tv,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
 import { ClassCard } from "@/components/teacher/ClassCard";
-import { TeacherDashboardSchedule } from "@/components/teacher/TeacherDashboardSchedule";
+import { TeacherLearningPathsPanel } from "@/components/teacher/TeacherLearningPathsPanel";
+import { TeacherPeriodsPanel } from "@/components/teacher/TeacherPeriodsPanel";
+import { TeacherOttPanel } from "@/components/teacher/TeacherOttPanel";
 import {
   fetchTeacherDashboard,
-  fetchTeacherLearningPaths,
-  type TeacherLearningSubject,
   type TeacherProductScope,
 } from "@/lib/teacher-api";
-import { extractPlainSubjectName } from "@/lib/subject-names";
 
 type AssignedClass = {
   id: string;
@@ -55,8 +52,6 @@ export function TeacherPortalHome() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
   const [assignedClasses, setAssignedClasses] = useState<AssignedClass[]>([]);
-  const [contentSubjects, setContentSubjects] = useState<TeacherLearningSubject[]>([]);
-  const [contentLoading, setContentLoading] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<string>("all");
   const [expandedClassId, setExpandedClassId] = useState<string | null>(null);
 
@@ -73,33 +68,39 @@ export function TeacherPortalHome() {
     setLoading(false);
   }, []);
 
-  const loadContent = useCallback(async () => {
-    setContentLoading(true);
-    const rows = await fetchTeacherLearningPaths();
-    setContentSubjects(rows);
-    setContentLoading(false);
-  }, []);
-
   useEffect(() => {
     void loadDashboard();
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    if (tabParam === "content" || tabParam === "periods" || tabParam === "classes" || tabParam === "overview" || tabParam === "ott") {
+      setTab(tabParam);
+    }
   }, [loadDashboard]);
 
-  useEffect(() => {
-    if (tab === "content") void loadContent();
-  }, [tab, loadContent]);
-
-  const filteredContent = useMemo(() => {
-    if (selectedProduct === "all") return contentSubjects;
-    return contentSubjects.filter((s) => s.productCode === selectedProduct);
-  }, [contentSubjects, selectedProduct]);
-
-  const totalContentItems = useMemo(
-    () =>
-      filteredContent.reduce(
-        (sum, s) => sum + (s.asliPrepContent?.length || 0),
-        0,
-      ),
-    [filteredContent],
+  const productFilterBar = useMemo(
+    () => (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-slate-600">Filter by product:</span>
+        <Button
+          size="sm"
+          variant={selectedProduct === "all" ? "default" : "outline"}
+          onClick={() => setSelectedProduct("all")}
+        >
+          All
+        </Button>
+        {(productScope?.products || []).map((p) => (
+          <Button
+            key={p.productCode}
+            size="sm"
+            variant={selectedProduct === p.productCode ? "default" : "outline"}
+            onClick={() => setSelectedProduct(p.productCode)}
+          >
+            {p.productName}
+          </Button>
+        ))}
+      </div>
+    ),
+    [productScope?.products, selectedProduct],
   );
 
   const handleLogout = () => {
@@ -163,8 +164,12 @@ export function TeacherPortalHome() {
           <TabsList className="bg-white border border-slate-200 p-1 h-auto flex-wrap justify-start">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="content">My Content</TabsTrigger>
+            <TabsTrigger value="ott" className="gap-1.5">
+              <Tv className="h-3.5 w-3.5" />
+              Viswam OTT
+            </TabsTrigger>
+            <TabsTrigger value="periods">Periods</TabsTrigger>
             <TabsTrigger value="classes">Classes</TabsTrigger>
-            <TabsTrigger value="schedule">Schedule</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4 mt-0">
@@ -218,85 +223,33 @@ export function TeacherPortalHome() {
           </TabsContent>
 
           <TabsContent value="content" className="space-y-4 mt-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-slate-600">Filter by product:</span>
-              <Button
-                size="sm"
-                variant={selectedProduct === "all" ? "default" : "outline"}
-                onClick={() => setSelectedProduct("all")}
-              >
-                All
-              </Button>
-              {(productScope?.products || []).map((p) => (
-                <Button
-                  key={p.productCode}
-                  size="sm"
-                  variant={selectedProduct === p.productCode ? "default" : "outline"}
-                  onClick={() => setSelectedProduct(p.productCode)}
-                >
-                  {p.productName}
-                </Button>
-              ))}
-            </div>
+            {productFilterBar}
+            <TeacherLearningPathsPanel
+              productScope={productScope}
+              selectedProduct={selectedProduct}
+            />
+          </TabsContent>
 
-            {contentLoading ? (
-              <div className="flex justify-center py-16">
-                <Loader2 className="h-7 w-7 animate-spin text-emerald-600" />
-              </div>
-            ) : filteredContent.length === 0 ? (
-              <Card className="border-dashed">
-                <CardContent className="py-12 text-center text-slate-500 text-sm">
-                  No learning content for your assigned products yet.
-                </CardContent>
-              </Card>
-            ) : (
-              <>
-                <p className="text-sm text-slate-600">
-                  {totalContentItems} items across {filteredContent.length} subjects
-                </p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {filteredContent.map((subject) => {
-                    const items = subject.asliPrepContent || [];
-                    const plain = extractPlainSubjectName(subject.name || "");
-                    return (
-                      <Card
-                        key={subject._id}
-                        className="border-slate-200/80 hover:border-emerald-200 transition-colors cursor-pointer group"
-                        onClick={() => setLocation(`/teacher/subject/${subject._id}`)}
-                      >
-                        <CardContent className="p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="font-semibold text-slate-900 group-hover:text-emerald-700">
-                                {plain || subject.name}
-                              </p>
-                              <p className="text-xs text-slate-500 mt-0.5">
-                                Class {subject.classNumber || "—"}
-                                {subject.productCode ? ` · ${subject.productCode}` : ""}
-                              </p>
-                            </div>
-                            <Badge variant="outline">{items.length} items</Badge>
-                          </div>
-                          {items.slice(0, 3).map((item) => (
-                            <div
-                              key={item._id}
-                              className="mt-2 flex items-center gap-2 text-xs text-slate-600"
-                            >
-                              <Play className="h-3 w-3 text-emerald-600 shrink-0" />
-                              <span className="truncate">{item.title || "Untitled"}</span>
-                            </div>
-                          ))}
-                          <div className="mt-3 flex items-center text-xs font-medium text-emerald-700">
-                            Open subject
-                            <ChevronRight className="h-3.5 w-3.5 ml-0.5" />
-                          </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+          <TabsContent value="ott" className="space-y-4 mt-0">
+            <TeacherOttPanel />
+          </TabsContent>
+
+          <TabsContent value="periods" className="space-y-4 mt-0">
+            <Card className="border-slate-200/80">
+              <CardHeader className="pb-2 border-b bg-slate-50/50">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-emerald-600" />
+                  Assigned product periods
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-4">
+                {productFilterBar}
+                <TeacherPeriodsPanel
+                  productScope={productScope}
+                  selectedProduct={selectedProduct}
+                />
+              </CardContent>
+            </Card>
           </TabsContent>
 
           <TabsContent value="classes" className="mt-0">
@@ -325,20 +278,6 @@ export function TeacherPortalHome() {
                 ))}
               </div>
             )}
-          </TabsContent>
-
-          <TabsContent value="schedule" className="mt-0">
-            <Card className={cn("border-slate-200/80 overflow-hidden")}>
-              <CardHeader className="pb-2 border-b bg-slate-50/50">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-emerald-600" />
-                  Timetable & events
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                <TeacherDashboardSchedule />
-              </CardContent>
-            </Card>
           </TabsContent>
         </Tabs>
       </main>

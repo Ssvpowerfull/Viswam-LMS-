@@ -5,6 +5,7 @@ import { getToken } from '@/src/lib/api';
 const INDEX_KEYS = {
   student: 'viswam_ott_offline_index_v1',
   admin: 'viswam_ott_offline_admin_v1',
+  teacher: 'viswam_ott_offline_teacher_v1',
 } as const;
 
 export type OttOfflineScope = keyof typeof INDEX_KEYS;

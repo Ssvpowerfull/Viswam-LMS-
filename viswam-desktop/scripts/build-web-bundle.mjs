@@ -1,6 +1,6 @@
 /**
  * Builds ../client into viswam-desktop/web-dist for offline/bundled EXE mode.
- * Uses production API URLs (not Vercel /api proxy) so the desktop shell can call backends directly.
+ * Bundled EXE mode: use Vercel /api proxy (same as production web) unless overridden.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,8 +17,7 @@ const env = {
   NODE_ENV: 'production',
   VITE_DESKTOP_BUILD: 'true',
   // Override in .env or shell before running if your APIs differ
-  VITE_API_URL_PROD:
-    process.env.VITE_API_URL_PROD || 'http://206.189.179.75:5000',
+  VITE_API_URL_PROD: process.env.VITE_API_URL_PROD || '',
   VITE_ABACUS_API_URL_PROD:
     process.env.VITE_ABACUS_API_URL_PROD ||
     'https://viswam-abacus-backend-production.up.railway.app',

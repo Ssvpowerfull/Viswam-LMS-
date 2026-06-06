@@ -37,6 +37,7 @@ import Event from './models/Event.js';
 
 // Import routes
 import superAdminRoutes from './routes/superAdmin.js';
+import internalRoutes from './routes/internal.js';
 import adminRoutes from './routes/admin.js';
 import teacherRoutes from './routes/teacher.js';
 import studentRoutes from './routes/student.js';
@@ -842,6 +843,7 @@ app.get('/api/super-admin/calendar/events', verifyToken, verifySuperAdmin, getCa
 app.post('/api/super-admin/calendar/events', verifyToken, verifySuperAdmin, createCalendarEvent);
 
 // Mount routes
+app.use('/api/internal', internalRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/teacher', teacherRoutes);

@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { isOttVideoUploadPath, resolveOttVideoPublicUrl } from '../services/ottVideoStorage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_ROOT = path.join(__dirname, '..', 'uploads');
@@ -44,18 +45,28 @@ export async function resolveContentFileSizeBytes(fileUrl) {
     }
   }
 
+  const candidates = [];
   const raw = String(fileUrl || '').trim();
   if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    candidates.push(raw);
+  } else if (isOttVideoUploadPath(raw)) {
+    const shared = resolveOttVideoPublicUrl(raw);
+    if (shared.startsWith('http://') || shared.startsWith('https://')) {
+      candidates.push(shared);
+    }
+  }
+
+  for (const url of candidates) {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(raw, { method: 'HEAD', signal: controller.signal });
+      const res = await fetch(url, { method: 'HEAD', signal: controller.signal });
       clearTimeout(timer);
       const cl = res.headers.get('content-length');
       const n = cl ? parseInt(cl, 10) : 0;
-      return Number.isFinite(n) && n > 0 ? n : 0;
+      if (Number.isFinite(n) && n > 0) return n;
     } catch {
-      return 0;
+      /* try next */
     }
   }
 
@@ -65,17 +76,26 @@ export async function resolveContentFileSizeBytes(fileUrl) {
 /** Read a file from backend/uploads when url points at /uploads/... */
 export async function readLocalUploadBuffer(fileUrl) {
   const localPath = localPathFromFileUrl(fileUrl);
-  if (!localPath) return null;
-  try {
-    const stat = await fs.stat(localPath);
-    if (!stat.isFile()) return null;
-    const buffer = await fs.readFile(localPath);
-    const ext = path.extname(localPath).toLowerCase();
-    const upstreamType = UPLOAD_MIME[ext] || 'application/octet-stream';
-    return { buffer, upstreamType };
-  } catch {
-    return null;
+  if (localPath) {
+    try {
+      const stat = await fs.stat(localPath);
+      if (stat.isFile()) {
+        const buffer = await fs.readFile(localPath);
+        const ext = path.extname(localPath).toLowerCase();
+        const upstreamType = UPLOAD_MIME[ext] || 'application/octet-stream';
+        return { buffer, upstreamType };
+      }
+    } catch {
+      /* fall through for OTT video remote fetch */
+    }
   }
+
+  if (isOttVideoUploadPath(fileUrl)) {
+    const { readOttVideoBuffer } = await import('../services/ottVideoStorage.js');
+    return readOttVideoBuffer(fileUrl);
+  }
+
+  return null;
 }
 
 /** Fill missing `size` on content rows; optionally persist to MongoDB. */

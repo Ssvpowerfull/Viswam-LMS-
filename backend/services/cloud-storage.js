@@ -84,8 +84,17 @@ export async function uploadContentFileToConfiguredStorage({
     safeFolder === 'content'
       ? `content/${path.basename(localPath)}`
       : `${safeFolder}/${path.basename(localPath)}`;
+  const fileUrl = `/uploads/${subPath}`;
+
+  if (safeFolder === 'content') {
+    const { isVideoMimeType, mirrorOttVideoToRemote } = await import('./ottVideoStorage.js');
+    if (isVideoMimeType(mimeType)) {
+      await mirrorOttVideoToRemote(localPath, fileUrl);
+    }
+  }
+
   return {
-    fileUrl: `/uploads/${subPath}`,
+    fileUrl,
     storageProvider: 'local',
     storageKey: '',
     shouldDeleteLocal: false,

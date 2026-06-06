@@ -3,6 +3,20 @@ import { getToken } from '@/src/lib/api';
 
 const OUR_HOSTS = new Set(['206.189.179.75', 'localhost', '127.0.0.1']);
 
+const OTT_VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv)$/i;
+
+/** Shared OTT video origin (production) — local Expo can play prod-uploaded videos. */
+const OTT_VIDEO_PUBLIC_BASE = (
+  process.env.EXPO_PUBLIC_OTT_VIDEO_PUBLIC_BASE_URL || ''
+).replace(/\/$/, '');
+
+function isOttVideoUploadPath(fileUrl: string): boolean {
+  const raw = fileUrl?.trim() || '';
+  if (!raw.includes('/uploads/content/')) return false;
+  const pathOnly = raw.startsWith('http') ? (() => { try { return new URL(raw).pathname; } catch { return raw; } })() : raw;
+  return OTT_VIDEO_EXT.test(pathOnly);
+}
+
 export function isOurBackendMediaUrl(url: string): boolean {
   if (!url?.trim()) return false;
   if (url.startsWith('/uploads/')) return true;
@@ -20,6 +34,9 @@ export function resolveMediaUrl(fileUrl: string): string {
   if (!fileUrl?.trim()) return '';
   const raw = fileUrl.trim();
   if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+  if (OTT_VIDEO_PUBLIC_BASE && isOttVideoUploadPath(raw)) {
+    return `${OTT_VIDEO_PUBLIC_BASE}${raw.startsWith('/') ? raw : `/${raw}`}`;
+  }
   return raw.startsWith('/') ? `${API_BASE_URL}${raw}` : `${API_BASE_URL}/${raw}`;
 }
 

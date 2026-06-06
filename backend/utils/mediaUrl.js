@@ -3,6 +3,8 @@
  * Absolute https URLs (including existing CDN links) are never rewritten.
  */
 
+import { isOttVideoUploadPath, ottVideoPublicBase } from '../services/ottVideoStorage.js';
+
 const CDN_BASE =
   process.env.CDN_PUBLIC_BASE_URL ||
   process.env.S3_PUBLIC_BASE_URL ||
@@ -52,6 +54,12 @@ export function toPublicMediaUrl(url) {
   if (base && raw.startsWith('/uploads/')) {
     return `${base}${raw}`;
   }
+
+  const videoBase = ottVideoPublicBase();
+  if (videoBase && isOttVideoUploadPath(raw)) {
+    return `${videoBase}${raw}`;
+  }
+
   return raw;
 }
 

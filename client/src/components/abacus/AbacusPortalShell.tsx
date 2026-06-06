@@ -81,7 +81,7 @@ export function AbacusWelcomeBanner({
   const ceiling = formatAbacusCeilingLabel(profile.user.category, profile.user.level);
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-emerald-200/60 bg-gradient-to-br from-[#0B1F3A] via-[#123456] to-emerald-900 p-6 sm:p-8 text-white shadow-lg">
+    <div className="abacus-hero-banner relative overflow-hidden rounded-2xl border border-emerald-200/60 bg-gradient-to-br from-[#0B1F3A] via-[#123456] to-emerald-900 p-6 sm:p-8 text-white shadow-lg">
       <div className="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-amber-400/10 blur-2xl" />
       <div className="absolute -bottom-10 left-1/3 h-32 w-32 rounded-full bg-emerald-400/10 blur-2xl" />
       <div className="relative">

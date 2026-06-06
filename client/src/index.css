@@ -187,6 +187,11 @@
     letter-spacing: -0.02em;
     color: var(--text-primary);
   }
+
+  /* Abacus navy/emerald gradient heroes — global heading color would hide titles */
+  .abacus-hero-banner :where(h1, h2, h3, h4) {
+    color: #ffffff;
+  }
 }
 
 .instrument {

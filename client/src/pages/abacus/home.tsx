@@ -8,7 +8,7 @@ export default function AbacusHomePage() {
 
   return (
     <AbacusModuleLayout page="home" title="Abacus Home" wide>
-      <section className="relative overflow-hidden rounded-2xl border border-emerald-200/60 bg-gradient-to-br from-[#0B1F3A] via-[#123456] to-emerald-900 p-8 text-center text-white shadow-lg">
+      <section className="abacus-hero-banner relative overflow-hidden rounded-2xl border border-emerald-200/60 bg-gradient-to-br from-[#0B1F3A] via-[#123456] to-emerald-900 p-8 text-center text-white shadow-lg">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-200/90">Viswam Abacus Program</p>
         <h1 className="mt-2 text-3xl font-bold sm:text-4xl">Master Abacus &amp; Mental Math</h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm text-white/80 sm:text-base">

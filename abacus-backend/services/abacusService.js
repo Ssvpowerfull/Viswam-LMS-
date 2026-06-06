@@ -327,13 +327,32 @@ export async function listTeachers(schoolId) {
   return rows.map(formatTeacher);
 }
 
+async function resolveNewTeacherIdentity(school, fields, body) {
+  if (fields.email) {
+    const login = normalizeAbacusLogin(fields.email);
+    const username = String(body.username || body.email || login).trim() || emailToUsername(login);
+    return { username, email: login };
+  }
+  const username = await allocateTeacherUsername(school);
+  return { username, email: usernameToEmail(username) };
+}
+
+async function resolveNewStudentIdentity(school, fields, body) {
+  if (fields.email) {
+    const login = normalizeAbacusLogin(fields.email);
+    const username = String(body.username || body.email || login).trim() || emailToUsername(login);
+    return { username, email: login };
+  }
+  const username = await allocateStudentUsername(school);
+  return { username, email: usernameToEmail(username) };
+}
+
 export async function createTeacher(schoolId, body) {
   const school = await assertSchoolExists(schoolId);
   const categories = await getCatalogCategories();
   const fields = await validatePersonFields(body, categories);
 
-  const username = await allocateTeacherUsername(school);
-  const email = fields.email || usernameToEmail(username);
+  const { username, email } = await resolveNewTeacherIdentity(school, fields, body);
 
   const existing = await AbacusTeacher.findOne(abacusLoginLookupFilter(email));
   if (existing) throw new Error('Teacher with this username already exists');
@@ -413,8 +432,7 @@ export async function createStudent(schoolId, body) {
   const categories = await getCatalogCategories();
   const fields = await validatePersonFields(body, categories);
 
-  const username = await allocateStudentUsername(school);
-  const email = fields.email || usernameToEmail(username);
+  const { username, email } = await resolveNewStudentIdentity(school, fields, body);
 
   const existing = await AbacusStudent.findOne(abacusLoginLookupFilter(email));
   if (existing) throw new Error('Student with this username already exists');

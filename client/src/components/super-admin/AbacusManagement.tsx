@@ -419,6 +419,10 @@ export default function AbacusManagement() {
     try {
       const phone = formatPhoneInputValue(teacherForm.phone);
       const loginId = loginRaw ? normalizeAbacusLoginId(loginRaw) : '';
+      const autoLoginId = normalizeAbacusLoginId(teacherForm.username);
+      // Only send a custom login when the user typed something different from auto-generated username.
+      const customLoginId =
+        loginId && (!autoLoginId || loginId !== autoLoginId) ? loginId : '';
       if (editingTeacherId) {
         const payload: Record<string, string> = {
           fullName: name,
@@ -426,7 +430,7 @@ export default function AbacusManagement() {
           category: teacherForm.category,
           level: teacherForm.level,
         };
-        if (loginId) payload.email = loginId;
+        if (customLoginId) payload.email = customLoginId;
         if (teacherForm.password.trim()) payload.password = teacherForm.password.trim();
         const updated = await updateAbacusTeacher(editingTeacherId, payload);
         setTeachers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
@@ -439,7 +443,7 @@ export default function AbacusManagement() {
           category: teacherForm.category,
           level: teacherForm.level,
         };
-        if (loginId) body.email = loginId;
+        if (customLoginId) body.email = customLoginId;
         const created = await createAbacusTeacher(selectedSchool.id, body);
         setTeachers((prev) => [...prev, created]);
         toast({ title: 'Teacher saved', description: abacusDisplayUsername(created) });

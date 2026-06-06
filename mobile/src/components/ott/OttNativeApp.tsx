@@ -46,6 +46,15 @@ type Tab = 'browse' | 'downloads';
 
 type Props = { audience?: OttAudience };
 
+type OttDownloadPayload = {
+  alreadyDownloaded?: boolean;
+  downloadUrl?: string;
+  bytes?: number;
+  title?: string;
+};
+
+type OttListItem = OttCatalogItem | OfflineOttFile;
+
 /** Download-only OTT — classical light UI, no streaming from the network. */
 export function OttNativeApp({ audience = 'student' }: Props) {
   const offlineScope: 'student' | 'admin' | 'teacher' =
@@ -154,15 +163,10 @@ export function OttNativeApp({ audience = 'student' }: Props) {
 
       const body = res.data as {
         success?: boolean;
-        data?: {
-          alreadyDownloaded?: boolean;
-          downloadUrl?: string;
-          bytes?: number;
-          title?: string;
-        };
+        data?: OttDownloadPayload;
         message?: string;
       };
-      const payload = body?.data ?? body;
+      const payload: OttDownloadPayload = body?.data ?? {};
       const downloadUrl = payload?.downloadUrl;
       if (!res.ok || !downloadUrl) {
         Alert.alert(
@@ -208,7 +212,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     }
   };
 
-  const listData = tab === 'browse' ? filteredCatalog : offline;
+  const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : offline;
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
 
   const listHeader = useMemo(
@@ -303,9 +307,9 @@ export function OttNativeApp({ audience = 'student' }: Props) {
 
   return (
     <View style={styles.root}>
-      <FlatList
+      <FlatList<OttListItem>
         style={styles.listFlex}
-        data={listData as OttCatalogItem[] | OfflineOttFile[]}
+        data={listData}
         keyExtractor={(item) => ('contentId' in item ? item.contentId : String(item._id))}
         contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
         keyboardShouldPersistTaps="handled"
@@ -334,8 +338,8 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           </Text>
         }
         renderItem={({ item }) => {
-          if (tab === 'downloads' && 'localUri' in item) {
-            const off = item as OfflineOttFile;
+          if (tab === 'downloads' && 'contentId' in item) {
+            const off = item;
             return (
               <View style={styles.videoCard}>
                 <View style={styles.thumb}>

@@ -59,26 +59,31 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const [catalog, setCatalog] = useState<OttCatalogItem[]>([]);
   const [offline, setOffline] = useState<OfflineOttFile[]>([]);
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (options?: { refresh?: boolean }) => {
+    const isRefresh = options?.refresh === true;
     const local = await listOfflineFiles(offlineScope);
     setOffline(local);
-    setLoading(false);
 
     try {
-      const [items, q] = await Promise.all([
+      const [catalogRes, q] = await Promise.all([
         fetchOttCatalogMobile(audience),
         fetchOttQuota(audience),
       ]);
-      setCatalog(items);
+      setCatalog(catalogRes.items);
+      setCatalogError(catalogRes.items.length ? null : catalogRes.error || null);
       setQuota(q);
     } catch {
-      // Offline — keep catalog empty; downloads tab still works
+      setCatalog([]);
+      setCatalogError('Could not load videos. Pull down to refresh.');
+    } finally {
+      if (!isRefresh) setLoading(false);
+      setRefreshing(false);
     }
-    setRefreshing(false);
   }, [audience, offlineScope]);
 
   const playOffline = useCallback(
@@ -250,6 +255,13 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           </View>
         ) : null}
 
+        {catalogError ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="cloud-offline-outline" size={18} color="#b91c1c" />
+            <Text style={styles.errorBannerText}>{catalogError}</Text>
+          </View>
+        ) : null}
+
         <TextInput
           style={[Styles.input, searchFocused && Styles.inputFocused, styles.search]}
           value={query}
@@ -278,10 +290,12 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         </View>
       </View>
     ),
-    [audience, offline.length, query, quota, searchFocused, tab],
+    [audience, catalogError, offline.length, query, quota, searchFocused, tab],
   );
 
-  if (loading) return <LoadingView label="Loading Viswam OTT…" />;
+  if (loading) {
+    return <LoadingView label="Loading Viswam OTT…" icon="tv-outline" />;
+  }
 
   if (playing) {
     return <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />;
@@ -301,14 +315,22 @@ export function OttNativeApp({ audience = 'student' }: Props) {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void load();
+              void load({ refresh: true });
             }}
             tintColor={Colors.primary}
           />
         }
         ListEmptyComponent={
           <Text style={styles.empty}>
-            {tab === 'browse' ? 'No videos for your class yet.' : 'No downloads yet.'}
+            {tab === 'browse'
+              ? audience === 'teacher'
+                ? catalogError
+                  ? 'Videos could not be loaded. Pull down to refresh.'
+                  : 'No OTT videos for your assigned classes yet. Ask your school admin to upload videos in OTT Studio.'
+                : catalogError
+                  ? 'Videos could not be loaded. Pull down to refresh.'
+                  : 'No videos for your class yet.'
+              : 'No downloads yet.'}
           </Text>
         }
         renderItem={({ item }) => {
@@ -389,7 +411,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.background },
+  root: { flex: 1, minHeight: 0, backgroundColor: Colors.background },
   listFlex: { flex: 1 },
   headerBar: {
     ...Styles.headerBar,
@@ -407,6 +429,19 @@ const styles = StyleSheet.create({
   },
   quotaHint: { marginTop: 4 },
   quotaWarn: { marginTop: 6, color: '#b91c1c', fontWeight: '600' },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginHorizontal: Layout.screenPadding,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+  },
+  errorBannerText: { flex: 1, fontSize: 13, lineHeight: 18, color: '#b91c1c' },
   search: {
     marginHorizontal: Layout.screenPadding,
     marginBottom: 12,

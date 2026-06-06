@@ -1,4 +1,5 @@
-import { apiFetch } from '@/src/lib/api';
+import { apiFetch, unwrapApiData } from '@/src/lib/api';
+import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 
 const CLIENT = 'mobile';
 
@@ -56,28 +57,92 @@ function catalogPath(audience: OttAudience): string {
   return `/api/student/asli-prep-content?type=Video&channel=ott&client=${CLIENT}`;
 }
 
+function isDownloadableOttRow(row: { fileUrl?: string }): boolean {
+  const url = String(row.fileUrl || '').toLowerCase();
+  if (!url) return true;
+  return !url.includes('youtube.com') && !url.includes('youtu.be');
+}
+
+function mapOttCatalogRow(row: OttCatalogItem & { _id: string }): OttCatalogItem {
+  return {
+    _id: String(row._id),
+    title: row.title,
+    fileUrl: row.fileUrl,
+    thumbnailUrl: row.thumbnailUrl,
+    duration: row.duration,
+    size: row.size,
+    classNumber: row.classNumber,
+    subjectName: row.subjectName,
+    productCode: row.productCode,
+  };
+}
+
+async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem[]> {
+  const subjects = await fetchTeacherLearningPaths();
+  const items: OttCatalogItem[] = [];
+  const seen = new Set<string>();
+  for (const subject of subjects) {
+    for (const row of subject.asliPrepContent || []) {
+      if (String((row as { contentChannel?: string }).contentChannel || '').toLowerCase() !== 'ott') {
+        continue;
+      }
+      const id = String(row._id || '');
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const item: OttCatalogItem = {
+        _id: id,
+        title: row.title,
+        fileUrl: row.fileUrl,
+        classNumber: subject.classNumber,
+        subjectName: subject.name,
+        productCode: subject.productCode,
+        size: Number((row as { size?: number }).size) || 0,
+        duration: Number((row as { duration?: number }).duration) || 0,
+        thumbnailUrl: String((row as { thumbnailUrl?: string }).thumbnailUrl || ''),
+      };
+      if (isDownloadableOttRow(item)) items.push(mapOttCatalogRow(item as OttCatalogItem & { _id: string }));
+    }
+  }
+  return items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+}
+
+export type OttCatalogFetchResult = {
+  items: OttCatalogItem[];
+  error?: string;
+};
+
 export async function fetchOttCatalogMobile(
   audience: OttAudience = 'student',
-): Promise<OttCatalogItem[]> {
-  const res = await apiFetch<{ success?: boolean; data?: OttCatalogItem[] }>(catalogPath(audience));
-  const body = res.data as { data?: OttCatalogItem[] };
-  if (!res.ok || !Array.isArray(body?.data)) return [];
-  return body.data
-    .filter((row) => {
-      const url = String(row.fileUrl || '');
-      return !url.includes('youtube.com') && !url.includes('youtu.be');
-    })
-    .map((row) => ({
-      _id: String(row._id),
-      title: row.title,
-      fileUrl: row.fileUrl,
-      thumbnailUrl: row.thumbnailUrl,
-      duration: row.duration,
-      size: row.size,
-      classNumber: row.classNumber,
-      subjectName: row.subjectName,
-      productCode: row.productCode,
-    }));
+): Promise<OttCatalogFetchResult> {
+  const res = await apiFetch(catalogPath(audience));
+  if (!res.ok) {
+    if (audience === 'teacher') {
+      const fallback = await fetchTeacherOttCatalogFromLearningPaths();
+      if (fallback.length) return { items: fallback };
+    }
+    return {
+      items: [],
+      error: res.message || `Could not load OTT catalog (HTTP ${res.status || 'network'})`,
+    };
+  }
+
+  const rows = unwrapApiData<OttCatalogItem[]>(res.data);
+  if (!Array.isArray(rows)) {
+    if (audience === 'teacher') {
+      const fallback = await fetchTeacherOttCatalogFromLearningPaths();
+      if (fallback.length) return { items: fallback };
+    }
+    return { items: [], error: 'OTT catalog response was invalid' };
+  }
+
+  let items = rows.filter(isDownloadableOttRow).map((row) => mapOttCatalogRow(row as OttCatalogItem & { _id: string }));
+
+  if (!items.length && audience === 'teacher') {
+    const fallback = await fetchTeacherOttCatalogFromLearningPaths();
+    if (fallback.length) items = fallback;
+  }
+
+  return { items };
 }
 
 export async function fetchOttQuota(

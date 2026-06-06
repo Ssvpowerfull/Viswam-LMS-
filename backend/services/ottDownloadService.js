@@ -638,6 +638,7 @@ export async function loadTeacherOttCatalog(teacherId) {
         _id: id,
         title: item.title || 'Untitled',
         description: item.description || '',
+        fileUrl: item.fileUrl || '',
         size: Number(item.size) || 0,
         classNumber: item.classNumber || subj.classNumber,
         subjectName: subj.name || item.subject?.name || '',

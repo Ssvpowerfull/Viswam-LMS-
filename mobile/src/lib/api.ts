@@ -140,6 +140,14 @@ export async function clearAbacusSession(): Promise<void> {
   await clearAbacusStudentBlob();
 }
 
+/** Unwrap `{ success, data }` envelopes from LMS API responses. */
+export function unwrapApiData<T>(payload: unknown): T | null {
+  if (payload && typeof payload === 'object' && 'data' in payload) {
+    return (payload as { data?: T }).data ?? null;
+  }
+  return (payload as T) ?? null;
+}
+
 export async function apiFetch<T = unknown>(
   endpoint: string,
   options: RequestInit = {},

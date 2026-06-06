@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
   tabLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
   tabLabelActive: { color: '#fff' },
   body: { flex: 1 },
-  ottPane: { flex: 1 },
+  ottPane: { flex: 1, minHeight: 0 },
   bodyContent: { padding: spacing.lg, paddingBottom: 48, gap: spacing.md },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   section: { gap: spacing.sm },

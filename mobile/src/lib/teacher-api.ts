@@ -27,6 +27,10 @@ export type TeacherLearningSubject = {
     title?: string;
     fileUrl?: string;
     contentType?: string;
+    contentChannel?: string;
+    size?: number;
+    duration?: number;
+    thumbnailUrl?: string;
   }>;
 };
 

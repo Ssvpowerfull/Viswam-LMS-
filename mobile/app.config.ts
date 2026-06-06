@@ -32,6 +32,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       NSAppTransportSecurity: {
+        NSAllowsLocalNetworking: true,
         NSExceptionDomains: atsExceptionDomains(),
       },
     },

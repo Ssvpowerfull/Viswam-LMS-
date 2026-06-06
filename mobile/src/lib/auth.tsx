@@ -7,6 +7,7 @@ import {
 } from './abacus-api';
 import { fetchAbacusPortalMe } from './abacus/portal';
 import { abacusHomePath, isAbacusUser } from './abacus-auth';
+import { clearDashboardBootstrapCache } from './student';
 import {
   apiFetch,
   AuthUser,
@@ -129,6 +130,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    try {
+      await clearDashboardBootstrapCache();
+    } catch {
+      // Cache clear is best-effort; logout must still proceed.
+    }
     await clearToken();
     await clearStoredUser();
     await clearAbacusSession();

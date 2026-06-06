@@ -84,7 +84,7 @@ export function TeacherPeriodsPanelNative({ productScope, selectedProduct }: Pro
               <Pressable
                 key={period.id}
                 style={styles.card}
-                onPress={() => router.push(`/teacher/period/${period.id}` as '/teacher/period')}
+                onPress={() => router.push(`/teacher/period/${period.id}` as '/teacher/period/1')}
               >
                 <Text style={styles.cardLabel}>{period.label}</Text>
                 {period.description ? (

@@ -420,9 +420,8 @@ export default function AbacusManagement() {
       const phone = formatPhoneInputValue(teacherForm.phone);
       const loginId = loginRaw ? normalizeAbacusLoginId(loginRaw) : '';
       const autoLoginId = normalizeAbacusLoginId(teacherForm.username);
-      // Only send a custom login when the user typed something different from auto-generated username.
-      const customLoginId =
-        loginId && (!autoLoginId || loginId !== autoLoginId) ? loginId : '';
+      // Always send login id — custom entry or auto-generated preview (required by Abacus API).
+      const resolvedLoginId = loginId || autoLoginId;
       if (editingTeacherId) {
         const payload: Record<string, string> = {
           fullName: name,
@@ -430,7 +429,7 @@ export default function AbacusManagement() {
           category: teacherForm.category,
           level: teacherForm.level,
         };
-        if (customLoginId) payload.email = customLoginId;
+        if (loginId && (!autoLoginId || loginId !== autoLoginId)) payload.email = loginId;
         if (teacherForm.password.trim()) payload.password = teacherForm.password.trim();
         const updated = await updateAbacusTeacher(editingTeacherId, payload);
         setTeachers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
@@ -443,7 +442,7 @@ export default function AbacusManagement() {
           category: teacherForm.category,
           level: teacherForm.level,
         };
-        if (customLoginId) body.email = customLoginId;
+        if (resolvedLoginId) body.email = resolvedLoginId;
         const created = await createAbacusTeacher(selectedSchool.id, body);
         setTeachers((prev) => [...prev, created]);
         toast({ title: 'Teacher saved', description: abacusDisplayUsername(created) });
@@ -479,13 +478,16 @@ export default function AbacusManagement() {
         setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         toast({ title: 'Student updated', description: abacusDisplayUsername(updated) });
       } else {
-        const created = await createAbacusStudent(selectedSchool.id, {
+        const resolvedLoginId = normalizeAbacusLoginId(studentForm.username);
+        const body: Record<string, string> = {
           fullName: studentForm.fullName,
           password: studentForm.password,
           class: studentForm.className,
           category: studentForm.category,
           level: studentForm.level,
-        });
+        };
+        if (resolvedLoginId) body.email = resolvedLoginId;
+        const created = await createAbacusStudent(selectedSchool.id, body);
         setStudents((prev) => [...prev, created]);
         toast({ title: 'Student saved', description: abacusDisplayUsername(created) });
       }

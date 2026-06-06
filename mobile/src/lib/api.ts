@@ -175,16 +175,19 @@ export async function apiFetch<T = unknown>(
       message: (json as { message?: string }).message,
     };
   } catch (err) {
-    const hint =
-      API_BASE_URL.includes('localhost') || API_BASE_URL.includes('127.0.0.1')
-        ? ' On a phone, use your PC LAN IP in EXPO_PUBLIC_API_URL (not localhost).'
-        : '';
+    const base = err instanceof Error ? err.message : 'Network request failed';
+    const isLocal =
+      API_BASE_URL.includes('localhost') ||
+      API_BASE_URL.includes('127.0.0.1') ||
+      /192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\./.test(API_BASE_URL);
+    const hint = isLocal
+      ? `\n\nCannot reach ${API_BASE_URL}. On your PC run ipconfig, update EXPO_PUBLIC_API_URL in mobile/.env with the IPv4 address, ensure backend is running (cd backend && npm start), then restart Expo: npx expo start -c.`
+      : `\n\nCannot reach ${API_BASE_URL}. Check your internet connection or try again later.`;
     return {
       ok: false,
       status: 0,
       data: {} as T,
-      message:
-        (err instanceof Error ? err.message : 'Network request failed') + hint,
+      message: base + hint,
     };
   }
 }

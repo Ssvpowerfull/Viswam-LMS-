@@ -1,6 +1,5 @@
-import { TeacherPortalScreen } from '@/src/components/teacher/TeacherPortalScreen';
+import { TeacherDashboardScreen } from '@/src/components/teacher/TeacherDashboardScreen';
 
-/** Native teacher portal — same UI/logic as web TeacherPortalHome (no WebView). */
 export default function TeacherHome() {
-  return <TeacherPortalScreen />;
+  return <TeacherDashboardScreen tab="home" />;
 }

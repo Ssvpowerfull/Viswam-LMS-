@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { roleHomePath, useAuth } from '@/src/lib/auth';
+import { API_BASE_URL } from '@/src/lib/api';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 
@@ -122,6 +123,12 @@ export default function LoginScreen() {
               Contact your school
             </Text>
           </Text>
+
+          {__DEV__ ? (
+            <Text style={styles.devApiHint} selectable>
+              API: {API_BASE_URL}
+            </Text>
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -188,4 +195,11 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   footerLink: { color: Colors.primary, fontWeight: '600' },
+  devApiHint: {
+    textAlign: 'center',
+    marginTop: 16,
+    fontSize: 11,
+    color: Colors.muted,
+    paddingHorizontal: 8,
+  },
 });

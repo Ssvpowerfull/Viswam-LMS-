@@ -153,6 +153,37 @@ export type TeacherQuestionLevelResult =
   | { ok: true }
   | { ok: false; message: string };
 
+/** Matches backend `buildLevelRankIndex` order (Star Juniors → Juniors → Seniors). */
+const ABACUS_LEVEL_ORDER: Array<{ category: string; level: string }> = [
+  { category: 'Star Juniors', level: 'SJ1' },
+  { category: 'Star Juniors', level: 'SJ2' },
+  { category: 'Star Juniors', level: 'SJ3' },
+  { category: 'Star Juniors', level: 'SJ4' },
+  { category: 'Juniors', level: 'J1' },
+  { category: 'Juniors', level: 'J2' },
+  { category: 'Juniors', level: 'J3' },
+  { category: 'Juniors', level: 'J4' },
+  { category: 'Seniors', level: 'S1' },
+  { category: 'Seniors', level: 'S2' },
+  { category: 'Seniors', level: 'S3' },
+  { category: 'Seniors', level: 'S4' },
+  { category: 'Seniors', level: 'S5' },
+  { category: 'Seniors', level: 'S6' },
+  { category: 'Seniors', level: 'S7' },
+  { category: 'Seniors', level: 'S8' },
+  { category: 'Seniors', level: 'S9' },
+  { category: 'Seniors', level: 'S10' },
+];
+
+function levelRank(category: string, levelName: string): number {
+  const cat = category.trim().toLowerCase();
+  const lvl = levelName.trim().toLowerCase();
+  const idx = ABACUS_LEVEL_ORDER.findIndex(
+    (row) => row.category.toLowerCase() === cat && row.level.toLowerCase() === lvl,
+  );
+  return idx >= 0 ? idx + 1 : 0;
+}
+
 function levelTopics(category: string, levelName: string): OpTopic[] {
   if (category === 'Star Juniors') {
     if (levelName === 'SJ1') return [OPERATIONS.DIRECT_ADD];
@@ -222,6 +253,24 @@ function levelTopics(category: string, levelName: string): OpTopic[] {
   return [OPERATIONS.DIRECT_ADD];
 }
 
+/** Union topics from every level at or below the assigned ceiling (teacher tool). */
+function cumulativeLevelTopics(category: string, levelName: string): OpTopic[] {
+  const targetRank = levelRank(category, levelName);
+  if (!targetRank) return levelTopics(category, levelName);
+
+  const seen = new Set<OpTopic>();
+  const topics: OpTopic[] = [];
+  for (let i = 0; i < targetRank; i++) {
+    const row = ABACUS_LEVEL_ORDER[i];
+    for (const topic of levelTopics(row.category, row.level)) {
+      if (seen.has(topic)) continue;
+      seen.add(topic);
+      topics.push(topic);
+    }
+  }
+  return topics.length ? topics : levelTopics(category, levelName);
+}
+
 function topicOperation(topic: OpTopic): '+' | '-' {
   if (
     topic === OPERATIONS.DIRECT_ADD ||
@@ -285,7 +334,9 @@ function digitTopicsForLevel(topics: OpTopic[]): OpTopic[] {
   if (topics.includes(OPERATIONS.RANDOM)) return COMPLEMENT_TOPICS;
   if (topics.includes(OPERATIONS.MASTERING) && topics.length === 1) return COMPLEMENT_TOPICS;
   if (topics.includes(OPERATIONS.MASTERING)) {
-    return [...new Set([...topics.filter((t) => COMPLEMENT_TOPICS.includes(t)), ...COMPLEMENT_TOPICS])];
+    return Array.from(
+      new Set([...topics.filter((t) => COMPLEMENT_TOPICS.includes(t)), ...COMPLEMENT_TOPICS]),
+    );
   }
   return topics.filter((t) => COMPLEMENT_TOPICS.includes(t));
 }
@@ -399,16 +450,26 @@ function allowedExpressionOps(topics: OpTopic[]): Set<string> {
   return ops;
 }
 
+const DECIMAL_TOPICS: readonly OpTopic[] = [
+  OPERATIONS.DECIMAL,
+  OPERATIONS.DECIMALMUL,
+  OPERATIONS.DECIMALDIVI,
+  OPERATIONS.RANDOM,
+];
+
+const ADVANCED_SYMBOL_TOPICS: readonly OpTopic[] = [
+  OPERATIONS.BODMAS,
+  OPERATIONS.SQRT,
+  OPERATIONS.PERCENT,
+  OPERATIONS.RANDOM,
+];
+
 function allowsDecimals(topics: OpTopic[]): boolean {
-  return topics.some((t) =>
-    [OPERATIONS.DECIMAL, OPERATIONS.DECIMALMUL, OPERATIONS.DECIMALDIVI, OPERATIONS.RANDOM].includes(t),
-  );
+  return topics.some((t) => DECIMAL_TOPICS.includes(t));
 }
 
 function allowsAdvancedSymbols(topics: OpTopic[]): boolean {
-  return topics.some((t) =>
-    [OPERATIONS.BODMAS, OPERATIONS.SQRT, OPERATIONS.PERCENT, OPERATIONS.RANDOM].includes(t),
-  );
+  return topics.some((t) => ADVANCED_SYMBOL_TOPICS.includes(t));
 }
 
 const ROD_COUNT = 13;
@@ -427,7 +488,7 @@ export function validateTeacherQuestionForLevel(
     return { ok: false, message: 'Your category and level are not set. Contact your administrator.' };
   }
 
-  const topics = levelTopics(category, level);
+  const topics = cumulativeLevelTopics(category, level);
   const digitTopics = digitTopicsForLevel(topics);
   const allowedOps = allowedExpressionOps(topics);
 

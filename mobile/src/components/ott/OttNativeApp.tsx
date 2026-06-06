@@ -214,11 +214,12 @@ export function OttNativeApp({ audience = 'student' }: Props) {
 
   const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : offline;
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
+  const listTopPad = Math.max(insets.top, 8);
 
   const listHeader = useMemo(
     () => (
       <View>
-        <View style={styles.headerBar}>
+        <View style={[styles.headerBar, { paddingTop: listTopPad + 14 }]}>
           <Text style={Typography.brand}>Viswam OTT</Text>
           <Text style={Typography.meta}>
             {audience === 'admin'
@@ -294,7 +295,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         </View>
       </View>
     ),
-    [audience, catalogError, offline.length, query, quota, searchFocused, tab],
+    [audience, catalogError, listTopPad, offline.length, query, quota, searchFocused, tab],
   );
 
   if (loading) {

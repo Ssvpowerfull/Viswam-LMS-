@@ -190,6 +190,8 @@ mongoose.connect(MONGO_URI, {
   console.log('📊 Database Name:', connectedDb);
   console.log('🔗 Connection State:', mongoose.connection.readyState === 1 ? 'Connected' : 'Not Connected');
   // Initialize boards (creates board structure only, no seed data)
+  const { repairLegacyClassIndexes } = await import('./utils/repairLegacyClassIndexes.js');
+  await repairLegacyClassIndexes();
   const { initializeBoards } = await import('./controllers/boardController.js');
   await initializeBoards();
   if (process.env.SEED_DEFAULT_PRODUCTS === 'true') {

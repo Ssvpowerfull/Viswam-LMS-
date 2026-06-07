@@ -6,12 +6,19 @@ import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { LoadingView } from '@/src/components/LoadingView';
 import {
   ChipRow,
-  MultiChipRow,
   SaButton,
   SaField,
   SaMessage,
   SectionTitle,
 } from '@/src/components/super-admin/form-ui';
+import { SchoolProductAssignmentNative } from '@/src/components/super-admin/SchoolProductAssignmentNative';
+import {
+  applyDefaultStrengthToRows,
+  deriveProductsFromAssignments,
+  newProductAssignmentRow,
+  normalizeAssignmentsFromApi,
+  type ProductAssignmentRow,
+} from '@/src/lib/school-product-assignments';
 import {
   createSchoolAdmin,
   deleteSchoolAdmin,
@@ -58,9 +65,11 @@ export function SuperAdminSchoolsManager() {
   const [medium, setMedium] = useState('');
   const [classesFrom, setClassesFrom] = useState('');
   const [classesTo, setClassesTo] = useState('');
+  const [totalStrength, setTotalStrength] = useState('');
   const [schoolType, setSchoolType] = useState('');
-  const [productCodes, setProductCodes] = useState<string[]>([]);
-  const [primaryProduct, setPrimaryProduct] = useState('');
+  const [productAssignmentRows, setProductAssignmentRows] = useState<ProductAssignmentRow[]>([
+    newProductAssignmentRow(),
+  ]);
   const [isActive, setIsActive] = useState(true);
 
   const load = useCallback(async () => {
@@ -68,7 +77,6 @@ export function SuperAdminSchoolsManager() {
     const [admins, prods] = await Promise.all([fetchSchoolAdmins(), fetchProducts()]);
     setSchools(admins);
     setProducts(prods);
-    setPrimaryProduct((prev) => prev || prods[0]?.code || '');
     setLoading(false);
   }, []);
 
@@ -96,9 +104,9 @@ export function SuperAdminSchoolsManager() {
     setMedium('');
     setClassesFrom('');
     setClassesTo('');
+    setTotalStrength('');
     setSchoolType('');
-    setProductCodes([]);
-    setPrimaryProduct(products[0]?.code || '');
+    setProductAssignmentRows([newProductAssignmentRow()]);
     setIsActive(true);
     setShowPassword(false);
     setEditId(null);
@@ -128,34 +136,22 @@ export function SuperAdminSchoolsManager() {
     setMedium(sd.medium || '');
     setClassesFrom(sd.classesFrom || '');
     setClassesTo(sd.classesTo || '');
+    setTotalStrength(sd.totalStrength || '');
     setSchoolType(sd.schoolType || '');
-    const codes = s.productCodes?.length ? [...s.productCodes] : s.primaryProductCode ? [s.primaryProductCode] : [];
-    setProductCodes(codes);
-    setPrimaryProduct(s.primaryProductCode || codes[0] || products[0]?.code || '');
+    setProductAssignmentRows(
+      normalizeAssignmentsFromApi(
+        s.productAssignments as ProductAssignmentRow[] | undefined,
+        s.productCodes,
+        products,
+      ),
+    );
     setIsActive(s.status !== 'inactive' && s.isActive !== false);
   };
 
-  const toggleProduct = (code: string) => {
-    setProductCodes((prev) => {
-      const has = prev.includes(code);
-      const next = has ? prev.filter((c) => c !== code) : [...prev, code];
-      if (!has && !primaryProduct) setPrimaryProduct(code);
-      if (has && primaryProduct === code) setPrimaryProduct(next[0] || '');
-      return next;
-    });
-  };
-
   const buildPayload = (): Record<string, unknown> => {
-    const codes = productCodes.length ? productCodes : primaryProduct ? [primaryProduct] : [];
-    const primary = primaryProduct && codes.includes(primaryProduct) ? primaryProduct : codes[0] || '';
-    const classFrom = classesFrom.trim() || '1';
-    const classTo = classesTo.trim() || '12';
-    const productAssignments = codes.map((code) => ({
-      productCode: code,
-      classesFrom: classFrom,
-      classesTo: classTo,
-      maxStrength: 30,
-    }));
+    const rowsWithDefaults = applyDefaultStrengthToRows(productAssignmentRows, totalStrength);
+    const { productCodes, primaryProductCode, validAssignments } =
+      deriveProductsFromAssignments(rowsWithDefaults);
     return {
       name: name.trim(),
       email: email.trim(),
@@ -169,9 +165,9 @@ export function SuperAdminSchoolsManager() {
       secondaryContactPerson: secondaryContactPerson.trim(),
       secondaryContactPhone: secondaryContactPhone.trim(),
       pin: pin.trim(),
-      primaryProductCode: primary,
-      productCodes: codes,
-      productAssignments,
+      primaryProductCode: primaryProductCode,
+      productCodes,
+      productAssignments: validAssignments,
       isActive,
       status: isActive ? 'active' : 'inactive',
       schoolDetails: {
@@ -184,6 +180,7 @@ export function SuperAdminSchoolsManager() {
         medium: medium.trim(),
         classesFrom: classesFrom.trim(),
         classesTo: classesTo.trim(),
+        totalStrength: totalStrength.trim(),
         schoolType: schoolType.trim(),
       },
       ...(password.trim() ? { password: password.trim() } : {}),
@@ -207,8 +204,10 @@ export function SuperAdminSchoolsManager() {
       setMsg('Phone numbers must be 10 digits or empty');
       return;
     }
-    if (!productCodes.length && !primaryProduct) {
-      setMsg('Select at least one product');
+    const rowsWithDefaults = applyDefaultStrengthToRows(productAssignmentRows, totalStrength);
+    const { validAssignments } = deriveProductsFromAssignments(rowsWithDefaults);
+    if (!validAssignments.length) {
+      setMsg('Select at least one product and enter max students per class');
       return;
     }
     setSaving(true);
@@ -244,8 +243,6 @@ export function SuperAdminSchoolsManager() {
   };
 
   if (loading) return <LoadingView label="Loading schools…" />;
-
-  const productChips = products.map((p) => ({ id: p.code, label: p.name }));
 
   return (
     <View style={styles.wrap}>
@@ -331,6 +328,13 @@ export function SuperAdminSchoolsManager() {
           />
           <SaField label="Classes from" value={classesFrom} onChangeText={setClassesFrom} placeholder="e.g. 6" />
           <SaField label="Classes to" value={classesTo} onChangeText={setClassesTo} placeholder="e.g. 10" />
+          <SaField
+            label="Default max students (optional)"
+            value={totalStrength}
+            onChangeText={setTotalStrength}
+            keyboardType="numeric"
+            placeholder="Applied to empty class slots below"
+          />
           <Text style={styles.miniLabel}>School type</Text>
           <ChipRow
             items={SCHOOL_TYPE_OPTIONS.map((t) => ({ id: t, label: t }))}
@@ -338,16 +342,13 @@ export function SuperAdminSchoolsManager() {
             onSelect={setSchoolType}
           />
 
-          {productChips.length ? (
+          {products.length ? (
             <>
-              <Text style={styles.sectionHead}>Products</Text>
-              <Text style={styles.hint}>Tap to assign multiple products; set primary below.</Text>
-              <MultiChipRow items={productChips} selectedIds={productCodes} onToggle={toggleProduct} />
-              <Text style={styles.miniLabel}>Primary product</Text>
-              <ChipRow
-                items={productChips.filter((p) => productCodes.includes(p.id) || productCodes.length === 0)}
-                selected={primaryProduct}
-                onSelect={setPrimaryProduct}
+              <Text style={styles.sectionHead}>Products & student strength *</Text>
+              <SchoolProductAssignmentNative
+                rows={productAssignmentRows}
+                onChange={setProductAssignmentRows}
+                catalogProducts={products}
               />
             </>
           ) : (

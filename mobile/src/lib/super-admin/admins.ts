@@ -25,11 +25,19 @@ export type SchoolAdmin = {
     medium?: string;
     classesFrom?: string;
     classesTo?: string;
+    totalStrength?: string;
     schoolType?: string;
   };
   status?: string;
   productCodes?: string[];
   primaryProductCode?: string;
+  productAssignments?: {
+    productCode?: string;
+    classesFrom?: string;
+    classesTo?: string;
+    maxStrength?: number;
+    classLicenses?: { classNumber: string; maxStrength: number; subjects?: string[] }[];
+  }[];
 };
 
 export async function fetchSchoolAdmins(): Promise<SchoolAdmin[]> {

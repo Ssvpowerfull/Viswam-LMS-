@@ -39,6 +39,13 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "instrumentation": {
+      "extends": "production",
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease :app:assembleReleaseAndroidTest"
+      }
     }
   },
   "submit": {

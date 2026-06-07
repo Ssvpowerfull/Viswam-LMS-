@@ -29,6 +29,7 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const onSubmit = async () => {
     setError('');
@@ -103,18 +104,38 @@ export default function LoginScreen() {
             />
 
             <Text style={styles.fieldLabel}>Password</Text>
-            <TextInput
-              testID="password_input"
-              accessibilityLabel="password_input"
-              style={[Styles.input, passwordFocused && Styles.inputFocused, styles.field]}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              placeholder="••••••••"
-              placeholderTextColor={Colors.muted}
-              onFocus={() => setPasswordFocused(true)}
-              onBlur={() => setPasswordFocused(false)}
-            />
+            <View style={styles.passwordWrap}>
+              <TextInput
+                testID="password_input"
+                accessibilityLabel="password_input"
+                style={[
+                  Styles.input,
+                  passwordFocused && Styles.inputFocused,
+                  styles.field,
+                  styles.passwordInput,
+                ]}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                placeholder="••••••••"
+                placeholderTextColor={Colors.muted}
+                onFocus={() => setPasswordFocused(true)}
+                onBlur={() => setPasswordFocused(false)}
+              />
+              <Pressable
+                testID="login_toggle_password"
+                accessibilityLabel={showPassword ? 'hide_password' : 'show_password'}
+                accessibilityRole="button"
+                style={styles.passwordToggle}
+                onPress={() => setShowPassword((v) => !v)}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={22}
+                  color={Colors.muted}
+                />
+              </Pressable>
+            </View>
 
             <Pressable
               testID="login_button"
@@ -202,6 +223,16 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   field: { marginTop: 0 },
+  passwordWrap: { position: 'relative' },
+  passwordInput: { paddingRight: 44 },
+  passwordToggle: {
+    position: 'absolute',
+    right: 12,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
   submitBtn: { marginTop: 22 },
   errorBox: Styles.errorBox,
   errorText: { color: Colors.error, fontSize: 14 },

@@ -15,6 +15,7 @@ import {
   resolvePrimaryProductCode,
 } from '../constants/products.js';
 import { subjectGroupKey } from '../utils/resolveSubjectContentIds.js';
+import { classDisplayName } from '../utils/classDisplayName.js';
 
 function normalizeClassNumber(value) {
   return String(value || '').replace(/\D/g, '') || String(value || '').trim();
@@ -234,7 +235,7 @@ export async function provisionClassesForTeacherProducts(adminId, productAssignm
       await Class.create({
         classNumber: classNum,
         section,
-        name: `Class ${classNum}`,
+        name: classDisplayName(classNum, section, schoolName),
         description: 'Auto-created from teacher product assignment',
         school: schoolName,
         board: legacyBoard,

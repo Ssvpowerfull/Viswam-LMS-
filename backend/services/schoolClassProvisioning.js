@@ -3,6 +3,7 @@ import Class from '../models/Class.js';
 import User from '../models/User.js';
 import { productCodeToLegacyBoard, resolvePrimaryProductCode } from '../constants/products.js';
 import { classNumberInAssignmentRange } from './productLicenseService.js';
+import { classDisplayName } from '../utils/classDisplayName.js';
 
 function classNumbersInRange(classesFrom, classesTo) {
   const from = parseInt(String(classesFrom), 10);
@@ -81,7 +82,7 @@ export async function provisionClassesForSchoolAdmin(adminId, school, productAss
       await Class.create({
         classNumber: classNum,
         section,
-        name: `Class ${classNum}`,
+        name: classDisplayName(classNum, section, schoolName),
         description: 'Auto-created from licensed product range',
         school: schoolName,
         board: legacyBoard,

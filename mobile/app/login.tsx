@@ -44,7 +44,13 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <Pressable style={styles.backLink} onPress={() => router.push('/home')}>
+      <Pressable
+        testID="login_back_home"
+        accessibilityLabel="login_back_home"
+        accessibilityRole="button"
+        style={styles.backLink}
+        onPress={() => router.push('/home')}
+      >
         <Ionicons name="chevron-back" size={20} color={Colors.primary} />
         <Text style={styles.backText}>Home</Text>
       </Pressable>
@@ -67,16 +73,24 @@ export default function LoginScreen() {
 
           <View style={styles.card}>
             <View style={styles.accentStripe} />
-            <Text style={Typography.labelUpper}>Log in now</Text>
+            <Text testID="login_screen_title" style={Typography.labelUpper}>
+              Log in now
+            </Text>
 
             {error ? (
-              <View style={[styles.errorBox, { marginTop: 16 }]}>
+              <View
+                testID="login_error_message"
+                accessibilityLabel="login_error_message"
+                style={[styles.errorBox, { marginTop: 16 }]}
+              >
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             ) : null}
 
             <Text style={styles.fieldLabel}>Email or username</Text>
             <TextInput
+              testID="email_input"
+              accessibilityLabel="email_input"
               style={[Styles.input, emailFocused && Styles.inputFocused, styles.field]}
               value={email}
               onChangeText={setEmail}
@@ -90,6 +104,8 @@ export default function LoginScreen() {
 
             <Text style={styles.fieldLabel}>Password</Text>
             <TextInput
+              testID="password_input"
+              accessibilityLabel="password_input"
               style={[Styles.input, passwordFocused && Styles.inputFocused, styles.field]}
               value={password}
               onChangeText={setPassword}
@@ -101,6 +117,9 @@ export default function LoginScreen() {
             />
 
             <Pressable
+              testID="login_button"
+              accessibilityLabel="login_button"
+              accessibilityRole="button"
               style={[Styles.btnPrimary, styles.submitBtn]}
               onPress={() => void onSubmit()}
               disabled={loading}

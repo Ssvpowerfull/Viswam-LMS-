@@ -20,10 +20,22 @@ export default function HomeScreen() {
       <View style={styles.headerBar}>
         <Text style={Typography.brand}>Viswam OTT</Text>
         <View style={styles.headerActions}>
-          <Pressable style={Styles.btnGhost} onPress={() => router.push('/login')}>
+          <Pressable
+            testID="home_login_button"
+            accessibilityLabel="home_login_button"
+            accessibilityRole="button"
+            style={Styles.btnGhost}
+            onPress={() => router.push('/login')}
+          >
             <Text style={Styles.btnGhostText}>Log In</Text>
           </Pressable>
-          <Pressable style={[Styles.btnPrimary, styles.getStarted]} onPress={() => router.push('/login')}>
+          <Pressable
+            testID="home_get_started_button"
+            accessibilityLabel="home_get_started_button"
+            accessibilityRole="button"
+            style={[Styles.btnPrimary, styles.getStarted]}
+            onPress={() => router.push('/login')}
+          >
             <Text style={Styles.btnPrimaryText}>Get Started</Text>
           </Pressable>
         </View>

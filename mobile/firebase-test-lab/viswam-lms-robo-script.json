@@ -1,0 +1,352 @@
+[
+  {
+    "id": 1000,
+    "description": "VISWAM LMS — Super Admin login, tab smoke test, logout",
+    "maxNumberOfRuns": 1,
+    "contextDescriptor": {
+      "condition": "app_under_test_shown"
+    },
+    "actions": [
+      { "eventType": "WAIT", "delayTime": 5000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/home_login_button" }
+        ]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "ASSERTION",
+        "contextDescriptor": {
+          "condition": "element_present",
+          "elementDescriptors": [
+            { "resourceId": "com.akhilesh26.viswamlms:id/login_screen_title" }
+          ]
+        }
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/email_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "replacementText": "amenityforge@gmail.com",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/email_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/password_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "replacementText": "Amenity",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/password_input" }
+        ]
+      },
+      { "eventType": "DISABLE_KEYBOARD" },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/login_button" }
+        ]
+      },
+      { "eventType": "WAIT", "delayTime": 10000 },
+      {
+        "eventType": "ASSERTION",
+        "optional": true,
+        "contextDescriptor": {
+          "condition": "element_present",
+          "elementDescriptors": [{ "contentDescription": "Dashboard" }]
+        }
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "contentDescription": "Modules" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "contentDescription": "Account" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [{ "contentDescription": "Sign out" }]
+      },
+      { "eventType": "WAIT", "delayTime": 4000 },
+      {
+        "eventType": "ASSERTION",
+        "contextDescriptor": {
+          "condition": "element_present",
+          "elementDescriptors": [
+            { "resourceId": "com.akhilesh26.viswamlms:id/login_screen_title" }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": 1001,
+    "description": "VISWAM LMS — School Admin login, tab smoke test, logout",
+    "maxNumberOfRuns": 1,
+    "contextDescriptor": {
+      "condition": "element_present",
+      "elementDescriptors": [
+        { "resourceId": "com.akhilesh26.viswamlms:id/login_screen_title" }
+      ]
+    },
+    "actions": [
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/email_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "replacementText": "akhileshsamayamanthula@gmail.com",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/email_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/password_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "replacementText": "Password123",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/password_input" }
+        ]
+      },
+      { "eventType": "DISABLE_KEYBOARD" },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/login_button" }
+        ]
+      },
+      { "eventType": "WAIT", "delayTime": 10000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Periods" }]
+      },
+      { "eventType": "WAIT", "delayTime": 1500 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Paths" }]
+      },
+      { "eventType": "WAIT", "delayTime": 1500 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Classes" }]
+      },
+      { "eventType": "WAIT", "delayTime": 1500 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "OTT" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [{ "text": "Account" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [{ "contentDescription": "Sign out" }]
+      },
+      { "eventType": "WAIT", "delayTime": 4000 }
+    ]
+  },
+  {
+    "id": 1002,
+    "description": "VISWAM LMS — Student login, native tab smoke test",
+    "maxNumberOfRuns": 1,
+    "contextDescriptor": {
+      "condition": "element_present",
+      "elementDescriptors": [
+        { "resourceId": "com.akhilesh26.viswamlms:id/login_screen_title" }
+      ]
+    },
+    "actions": [
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/email_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "replacementText": "student@abacus.com",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/email_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/password_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "replacementText": "123456789",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/password_input" }
+        ]
+      },
+      { "eventType": "DISABLE_KEYBOARD" },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/login_button" }
+        ]
+      },
+      { "eventType": "WAIT", "delayTime": 10000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "OTT" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Periods" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Learn" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Home" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      { "eventType": "GO_HOME" },
+      { "eventType": "WAIT", "delayTime": 1000 },
+      {
+        "eventType": "ADB_SHELL_COMMAND",
+        "command": "am force-stop com.akhilesh26.viswamlms"
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "ADB_SHELL_COMMAND",
+        "command": "monkey -p com.akhilesh26.viswamlms -c android.intent.category.LAUNCHER 1"
+      },
+      { "eventType": "WAIT", "delayTime": 5000 }
+    ]
+  },
+  {
+    "id": 1003,
+    "description": "VISWAM LMS — Teacher login, portal chips, logout",
+    "maxNumberOfRuns": 1,
+    "contextDescriptor": {
+      "condition": "element_present",
+      "elementDescriptors": [
+        { "resourceId": "com.akhilesh26.viswamlms:id/login_screen_title" }
+      ]
+    },
+    "actions": [
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/email_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "replacementText": "teacher@abacus.com",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/email_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/password_input" }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "replacementText": "123456789",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/password_input" }
+        ]
+      },
+      { "eventType": "DISABLE_KEYBOARD" },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [
+          { "resourceId": "com.akhilesh26.viswamlms:id/login_button" }
+        ]
+      },
+      { "eventType": "WAIT", "delayTime": 10000 },
+      {
+        "eventType": "ASSERTION",
+        "optional": true,
+        "contextDescriptor": {
+          "condition": "element_present",
+          "elementDescriptors": [{ "text": "Teacher Portal" }]
+        }
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "My Content" }]
+      },
+      { "eventType": "WAIT", "delayTime": 1500 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Viswam OTT" }]
+      },
+      { "eventType": "WAIT", "delayTime": 2000 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Periods" }]
+      },
+      { "eventType": "WAIT", "delayTime": 1500 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Classes" }]
+      },
+      { "eventType": "WAIT", "delayTime": 1500 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "optional": true,
+        "elementDescriptors": [{ "text": "Schedule" }]
+      },
+      { "eventType": "WAIT", "delayTime": 1500 },
+      {
+        "eventType": "VIEW_CLICKED",
+        "elementDescriptors": [{ "text": "Sign out" }]
+      },
+      { "eventType": "WAIT", "delayTime": 4000 }
+    ]
+  }
+]

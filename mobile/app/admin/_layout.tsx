@@ -50,6 +50,7 @@ export default function AdminLayout() {
         }}
       />
       <Tabs.Screen name="period/[id]" options={{ href: null }} />
+      <Tabs.Screen name="teachers" options={{ href: null }} />
     </Tabs>
   );
 }

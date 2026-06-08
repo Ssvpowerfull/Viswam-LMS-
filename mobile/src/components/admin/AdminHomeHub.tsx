@@ -37,6 +37,7 @@ export function AdminHomeHub() {
   const [stats, setStats] = useState<DashboardStats>({});
   const [events, setEvents] = useState<AdminCalendarEvent[]>([]);
   const [teachers, setTeachers] = useState<AdminTeacherRow[]>([]);
+  const [teachersMenuOpen, setTeachersMenuOpen] = useState(false);
 
   const load = useCallback(async () => {
     const [statsRes, calendarRows, teacherRows] = await Promise.all([
@@ -95,10 +96,45 @@ export function AdminHomeHub() {
       </View>
 
       <View style={styles.sectionHead}>
-        <DsText variant="h3">Teachers</DsText>
-        <DsText variant="caption" color="muted">
-          {teachers.length} assigned to your school
-        </DsText>
+        <View style={styles.sectionHeadText}>
+          <DsText variant="h3">Teachers</DsText>
+          <DsText variant="caption" color="muted">
+            {teachers.length} assigned to your school
+          </DsText>
+        </View>
+        {teachers.length > 0 ? (
+          <View style={styles.menuWrap}>
+            <Pressable
+              style={[styles.menuBtn, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
+              onPress={() => setTeachersMenuOpen((open) => !open)}
+              hitSlop={8}
+              accessibilityLabel="Teachers menu"
+            >
+              <DsText variant="caption" color="primary" style={styles.menuBtnLabel}>
+                View all
+              </DsText>
+              <Ionicons
+                name={teachersMenuOpen ? 'chevron-up' : 'chevron-down'}
+                size={14}
+                color={Colors.primary}
+              />
+            </Pressable>
+            {teachersMenuOpen ? (
+              <View style={[styles.menuDropdown, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+                <Pressable
+                  style={styles.menuItem}
+                  onPress={() => {
+                    setTeachersMenuOpen(false);
+                    router.push('/admin/teachers');
+                  }}
+                >
+                  <Ionicons name="people-outline" size={18} color={Colors.primary} />
+                  <DsText variant="label">View all teachers</DsText>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       {teachers.length === 0 ? (
@@ -228,7 +264,47 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statValue: { fontWeight: '800' },
-  sectionHead: { marginBottom: spacing['3'], gap: 2 },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: spacing['3'],
+    gap: 12,
+  },
+  sectionHeadText: { flex: 1, gap: 2 },
+  menuWrap: { position: 'relative', zIndex: 10 },
+  menuBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  menuBtnLabel: { fontWeight: '700' },
+  menuDropdown: {
+    position: 'absolute',
+    top: '100%',
+    right: 0,
+    marginTop: 6,
+    minWidth: 200,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: spacing['4'],
+    paddingVertical: spacing['3'],
+  },
   emptyEvents: {
     alignItems: 'center',
     padding: spacing['6'],

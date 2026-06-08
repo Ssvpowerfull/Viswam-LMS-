@@ -295,7 +295,9 @@ export default function Profile() {
   const displayBoard =
     user?.curriculumBoard && String(user.curriculumBoard).trim() !== ""
       ? String(user.curriculumBoard).toUpperCase()
-      : user?.board && String(user.board).toUpperCase() !== "ASLI_EXCLUSIVE_SCHOOLS"
+      : user?.board &&
+          String(user.board).toUpperCase() !== "ASLI_EXCLUSIVE_SCHOOLS" &&
+          String(user.board).toUpperCase() !== "VISHWAM_EDU"
         ? String(user.board).toUpperCase()
         : user?.board || "";
 

@@ -33,10 +33,25 @@ import type { OttVideo } from '@/lib/ott/types';
 import { AdminOttFeaturedHero } from '@/components/admin/AdminOttFeaturedHero';
 import { OttContentRow } from '@/components/viswam-ott/OttContentRow';
 import { OttEmptyState } from '@/components/viswam-ott/OttEmptyState';
+import { Progress } from '@/components/ui/progress';
 import { OttMonthlyQuotaCard } from '@/components/ott/OttMonthlyQuotaCard';
 import { OttMobileDownloadBanner } from '@/components/ott/OttMobileDownloadBanner';
+import { OttOfflinePlayerModal } from '@/components/ott/OttOfflinePlayerModal';
 import { fetchAdminSchoolOttQuota, fetchAdminOttDownloads, fetchAdminDesktopAppInfo, requestAdminOttDownload, confirmAdminOttDownload, formatOttBytes, resolveOttDownloadHref, type DesktopAppInfo, type OttDownloadRecord, type SchoolOttQuota } from '@/lib/ott/quota-api';
+import {
+  downloadDesktopOfflineOtt,
+  getDesktopOttPlaybackUrl,
+  getDesktopOttStorageStats,
+  isDesktopOttAvailable,
+  listDesktopOfflineOtt,
+  promptOttInAppOnly,
+  refreshDesktopOfflineOtt,
+  subscribeDesktopOttProgress,
+  type DesktopOfflineOttFile,
+} from '@/lib/desktop-ott-offline';
 import { useToast } from '@/hooks/use-toast';
+
+const ADMIN_OTT_SCOPE = 'admin' as const;
 
 interface LiveSession {
   _id: string;
@@ -104,7 +119,9 @@ function mapOttRowToVideo(content: Record<string, unknown>): AdminOttSourceRow |
 export default function AdminEduOTT() {
   const search = useSearch();
   const { toast } = useToast();
+  const isDesktopApp = isDesktopOttAvailable();
   const [mode, setMode] = useState<'videos' | 'live'>('videos');
+  const [videoSubview, setVideoSubview] = useState<'browse' | 'library'>('browse');
   const [schoolQuota, setSchoolQuota] = useState<SchoolOttQuota | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(true);
   const [rawVideos, setRawVideos] = useState<AdminOttSourceRow[]>([]);
@@ -117,13 +134,22 @@ export default function AdminEduOTT() {
   const [sessionSearchTerm, setSessionSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [downloads, setDownloads] = useState<OttDownloadRecord[]>([]);
-  const [desktopApp, setDesktopApp] = useState<DesktopAppInfo | null>(null);
+  const [localFiles, setLocalFiles] = useState<DesktopOfflineOttFile[]>([]);
+  const [desktopInstaller, setDesktopInstaller] = useState<DesktopAppInfo | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
+  const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
+  const [appStorage, setAppStorage] = useState({ count: 0, bytes: 0 });
   const ottVideos = useMemo(() => rawVideos.map(mapAdminRowToOttVideo), [rawVideos]);
 
   const downloadedIds = useMemo(
     () => new Set(downloads.map((d) => String(d.contentId))),
     [downloads],
+  );
+
+  const localIds = useMemo(
+    () => new Set(localFiles.map((f) => String(f.contentId))),
+    [localFiles],
   );
 
   const videoSizeById = useMemo(() => {
@@ -136,33 +162,140 @@ export default function AdminEduOTT() {
     setVideoSubjectFilter('all');
   }, [videoClassFilter]);
 
+  const refreshAppStorage = useCallback(async () => {
+    if (!isDesktopApp) return;
+    const [local, stats] = await Promise.all([
+      refreshDesktopOfflineOtt(ADMIN_OTT_SCOPE),
+      getDesktopOttStorageStats(ADMIN_OTT_SCOPE),
+    ]);
+    setLocalFiles(local);
+    setAppStorage(stats);
+  }, [isDesktopApp]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setQuotaLoading(true);
-      const [q, saved, desktop] = await Promise.all([
+      const [q, saved, desktop, local] = await Promise.all([
         fetchAdminSchoolOttQuota(),
         fetchAdminOttDownloads(),
-        fetchAdminDesktopAppInfo(),
+        isDesktopApp ? Promise.resolve(null) : fetchAdminDesktopAppInfo(),
+        isDesktopApp ? listDesktopOfflineOtt(ADMIN_OTT_SCOPE) : Promise.resolve([]),
       ]);
       if (!cancelled) {
         setSchoolQuota(q);
         setDownloads(saved);
-        setDesktopApp(desktop);
+        setDesktopInstaller(desktop);
+        setLocalFiles(local);
+        if (isDesktopApp) {
+          const stats = await getDesktopOttStorageStats(ADMIN_OTT_SCOPE);
+          setAppStorage(stats);
+        }
         setQuotaLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isDesktopApp]);
+
+  useEffect(() => {
+    if (!isDesktopApp) return;
+    return subscribeDesktopOttProgress(({ contentId, percent }) => {
+      setDownloadProgress((prev) => ({ ...prev, [contentId]: percent }));
+    });
+  }, [isDesktopApp]);
+
+  useEffect(() => {
+    if (videoSubview === 'library' && isDesktopApp) {
+      void refreshAppStorage();
+    }
+  }, [videoSubview, isDesktopApp, refreshAppStorage]);
+
+  const playLocal = useCallback(
+    async (videoId: string, title: string) => {
+      if (!isDesktopApp) {
+        promptOttInAppOnly(toast);
+        return;
+      }
+      const url = await getDesktopOttPlaybackUrl(videoId, ADMIN_OTT_SCOPE);
+      if (!url) {
+        toast({
+          title: 'File not found in app',
+          description: 'Tap Save & watch to store the video inside this app.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      setPlayer({ title, url });
+    },
+    [isDesktopApp, toast],
+  );
+
+  const saveVideoToApp = useCallback(
+    async (videoId: string, title?: string, autoPlay = true) => {
+      setDownloadingId(videoId);
+      try {
+        const req = await requestAdminOttDownload(videoId);
+        if (!req.ok || !req.data?.downloadUrl) {
+          toast({
+            title: 'Cannot save video',
+            description: req.message || 'Download URL unavailable',
+            variant: 'destructive',
+          });
+          return false;
+        }
+
+        const bytes = req.data.bytes || videoSizeById.get(videoId) || 0;
+        const href = resolveOttDownloadHref(req.data.downloadUrl);
+        setDownloadProgress((prev) => ({ ...prev, [videoId]: 0 }));
+        await downloadDesktopOfflineOtt(
+          videoId,
+          href,
+          title || req.data.title || 'Video',
+          ADMIN_OTT_SCOPE,
+        );
+
+        if (!req.data.alreadyDownloaded) {
+          const confirm = await confirmAdminOttDownload(videoId, bytes);
+          if (confirm.quota) setSchoolQuota(confirm.quota);
+        }
+
+        await refreshAppStorage();
+        const [saved, q] = await Promise.all([fetchAdminOttDownloads(), fetchAdminSchoolOttQuota()]);
+        setDownloads(saved);
+        setSchoolQuota(q);
+        setVideoSubview('library');
+
+        if (autoPlay) {
+          await playLocal(videoId, title || req.data.title || 'Video');
+        }
+        toast({
+          title: 'Saved in app',
+          description: `${formatFileSize(bytes)} stored on this device for offline viewing.`,
+        });
+        return true;
+      } catch (err) {
+        toast({
+          title: 'Save failed',
+          description: err instanceof Error ? err.message : 'Try again on Wi‑Fi',
+          variant: 'destructive',
+        });
+        return false;
+      } finally {
+        setDownloadingId(null);
+        setDownloadProgress((prev) => {
+          const next = { ...prev };
+          delete next[videoId];
+          return next;
+        });
+      }
+    },
+    [playLocal, refreshAppStorage, toast, videoSizeById],
+  );
 
   const blockWebPlayback = useCallback(() => {
-    toast({
-      title: 'Download to view offline',
-      description:
-        'Click a video poster or use Download below each lesson. Streaming is not available on the website.',
-    });
+    promptOttInAppOnly(toast);
   }, [toast]);
 
   const handleVideoDownload = useCallback(
@@ -175,7 +308,11 @@ export default function AdminEduOTT() {
         });
         return;
       }
-      if (schoolQuota && schoolQuota.canDownloadMore === false) {
+      if (
+        schoolQuota &&
+        schoolQuota.canDownloadMore === false &&
+        !downloadedIds.has(videoId)
+      ) {
         toast({
           title: 'Quota exceeded',
           description: `Your monthly limit of ${schoolQuota.schoolMonthlyDownloadGB} GB is used.`,
@@ -184,47 +321,18 @@ export default function AdminEduOTT() {
         return;
       }
 
-      setDownloadingId(videoId);
-      try {
-        const req = await requestAdminOttDownload(videoId);
-        if (!req.ok || !req.data?.downloadUrl) {
-          toast({
-            title: 'Download blocked',
-            description: req.message || 'Could not start download',
-            variant: 'destructive',
-          });
+      if (isDesktopApp) {
+        if (localIds.has(videoId)) {
+          await playLocal(videoId, title || 'Video');
           return;
         }
-
-        const bytes = req.data.bytes || videoSizeById.get(videoId) || 0;
-        const href = resolveOttDownloadHref(req.data.downloadUrl);
-        const anchor = document.createElement('a');
-        anchor.href = href;
-        anchor.download = `${title || req.data.title || 'video'}.mp4`;
-        anchor.rel = 'noopener';
-        anchor.target = '_blank';
-        document.body.appendChild(anchor);
-        anchor.click();
-        document.body.removeChild(anchor);
-
-        if (!req.data.alreadyDownloaded) {
-          const confirm = await confirmAdminOttDownload(videoId, bytes);
-          if (confirm.quota) setSchoolQuota(confirm.quota);
-        }
-
-        const [saved, q] = await Promise.all([fetchAdminOttDownloads(), fetchAdminSchoolOttQuota()]);
-        setDownloads(saved);
-        setSchoolQuota(q);
-
-        toast({
-          title: req.data.alreadyDownloaded ? 'Already downloaded' : 'Download started',
-          description: `${title || 'Video'} · ${formatFileSize(bytes)} counted toward your monthly quota`,
-        });
-      } finally {
-        setDownloadingId(null);
+        await saveVideoToApp(videoId, title, true);
+        return;
       }
+
+      promptOttInAppOnly(toast);
     },
-    [schoolQuota, toast, videoSizeById],
+    [downloadedIds, isDesktopApp, localIds, playLocal, saveVideoToApp, schoolQuota, toast],
   );
 
   useEffect(() => {
@@ -357,9 +465,15 @@ export default function AdminEduOTT() {
     });
   }, [liveSessions, sessionSearchTerm, filterStatus]);
 
-  const desktopHref = desktopApp?.downloadUrl
-    ? resolveOttDownloadHref(desktopApp.downloadUrl)
+  const desktopHref = desktopInstaller?.downloadUrl
+    ? resolveOttDownloadHref(desktopInstaller.downloadUrl)
     : '';
+
+  const filteredLibrary = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return localFiles;
+    return localFiles.filter((row) => row.title?.toLowerCase().includes(term));
+  }, [localFiles, searchTerm]);
 
   const downloadBlocked =
     schoolQuota?.downloadsEnabled === false || schoolQuota?.canDownloadMore === false;
@@ -369,7 +483,7 @@ export default function AdminEduOTT() {
       <header className="ott-admin-topbar">
         <div className="ott-admin-topbar-brand">
           <span className="ott-admin-topbar-logo">Viswam OTT</span>
-          <span className="ott-admin-topbar-tag">Catalog &amp; download quota</span>
+          <span className="ott-admin-topbar-tag">In-app catalog &amp; offline library</span>
         </div>
         <div className="ott-admin-mode-tabs">
           <button
@@ -394,34 +508,72 @@ export default function AdminEduOTT() {
       <div className="ott-admin-main px-4 sm:px-6 max-w-5xl mx-auto w-full space-y-4 pb-2">
         <OttMonthlyQuotaCard quota={schoolQuota} loading={quotaLoading} variant="admin" />
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100">
-                <Monitor className="h-5 w-5 text-slate-700" />
-              </div>
+        {isDesktopApp ? (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <HardDrive className="h-5 w-5 text-emerald-700" />
               <div>
-                <h3 className="font-semibold text-slate-900">VISWAM LMS Desktop (.exe)</h3>
-                <p className="text-xs text-slate-600 mt-1 max-w-lg">
-                  {desktopApp?.description ||
-                    'Install the Windows desktop app to browse OTT and save videos for offline viewing.'}
+                <p className="font-semibold text-emerald-900">App storage (this device)</p>
+                <p className="text-sm text-emerald-800">
+                  {appStorage.count} video{appStorage.count === 1 ? '' : 's'} ·{' '}
+                  {formatOttBytes(appStorage.bytes)} saved · unlimited replays
                 </p>
               </div>
             </div>
-            {desktopApp?.available && desktopHref ? (
-              <Button asChild className="bg-[#1A3557] hover:bg-[#152a45]">
-                <a href={desktopHref} download={desktopApp.fileName}>
-                  <Download className="h-4 w-4 mr-2" />
-                  Download desktop app
-                </a>
-              </Button>
-            ) : (
-              <Badge variant="outline" className="text-amber-800 border-amber-300 bg-amber-50">
-                Desktop installer not hosted yet
-              </Badge>
-            )}
+            <Badge className="bg-emerald-600 text-white">{appStorage.count} in library</Badge>
           </div>
-        </div>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100">
+                  <Monitor className="h-5 w-5 text-slate-700" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-slate-900">VISWAM LMS Desktop (.exe)</h3>
+                  <p className="text-xs text-slate-600 mt-1 max-w-lg">
+                    {desktopInstaller?.description ||
+                      'Install the Windows desktop app to save and play OTT videos inside the app.'}
+                  </p>
+                </div>
+              </div>
+              {desktopInstaller?.available && desktopHref ? (
+                <Button asChild className="bg-[#1A3557] hover:bg-[#152a45]">
+                  <a href={desktopHref} download={desktopInstaller.fileName}>
+                    <Download className="h-4 w-4 mr-2" />
+                    Download desktop app
+                  </a>
+                </Button>
+              ) : (
+                <Badge variant="outline" className="text-amber-800 border-amber-300 bg-amber-50">
+                  Desktop installer not hosted yet
+                </Badge>
+              )}
+            </div>
+          </div>
+        )}
+
+        {isDesktopApp ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant={videoSubview === 'browse' ? 'default' : 'outline'}
+              className={videoSubview === 'browse' ? 'bg-[#1A3557]' : ''}
+              onClick={() => setVideoSubview('browse')}
+            >
+              Browse
+            </Button>
+            <Button
+              type="button"
+              variant={videoSubview === 'library' ? 'default' : 'outline'}
+              className={videoSubview === 'library' ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+              onClick={() => setVideoSubview('library')}
+            >
+              <HardDrive className="h-4 w-4 mr-2" />
+              My Library ({appStorage.count || localFiles.length})
+            </Button>
+          </div>
+        ) : null}
 
         {downloads.length > 0 ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
@@ -456,6 +608,39 @@ export default function AdminEduOTT() {
           {loading ? (
             <div className="flex min-h-[40vh] items-center justify-center">
               <Loader2 className="h-10 w-10 animate-spin text-emerald-500" />
+            </div>
+          ) : isDesktopApp && videoSubview === 'library' ? (
+            <div className="ott-admin-main px-4 sm:px-6 max-w-5xl mx-auto w-full pb-8">
+              {filteredLibrary.length === 0 ? (
+                <OttEmptyState
+                  message="No videos saved in this app yet. Go to Browse and tap Save & watch."
+                  hasFilters={!!searchTerm}
+                  onClearFilters={() => setSearchTerm('')}
+                />
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredLibrary.map((item) => {
+                    const id = String(item.contentId);
+                    return (
+                      <button
+                        type="button"
+                        key={id}
+                        className="group relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-white shadow-lg aspect-video flex flex-col justify-end p-4 text-left"
+                        onClick={() => void playLocal(id, item.title || 'Video')}
+                      >
+                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(16,185,129,0.25),transparent_50%)]" />
+                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/30">
+                          <Play className="h-14 w-14 fill-white text-white" />
+                        </div>
+                        <div className="relative z-10">
+                          <p className="font-semibold line-clamp-2">{item.title || 'Video'}</p>
+                          <p className="text-xs text-white/70 mt-1">{formatOttBytes(item.bytes)}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ) : (
             <div className="ott-admin-main">
@@ -549,27 +734,46 @@ export default function AdminEduOTT() {
                       />
                       <div className="flex flex-wrap gap-2 px-1">
                         {rows.map((v) => {
-                          const saved = downloadedIds.has(v.id);
+                          const onDevice = localIds.has(v.id);
+                          const onServer = downloadedIds.has(v.id);
                           const busy = downloadingId === v.id;
+                          const progress = downloadProgress[v.id];
+                          const blocked =
+                            downloadBlocked && !onServer;
                           return (
-                            <Button
-                              key={v.id}
-                              type="button"
-                              size="sm"
-                              variant={saved ? 'outline' : 'default'}
-                              className={saved ? '' : 'bg-emerald-600 hover:bg-emerald-700'}
-                              disabled={busy || downloadBlocked}
-                              onClick={() => void handleVideoDownload(v.id, v.title)}
-                            >
-                              {busy ? (
-                                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                              ) : saved ? (
-                                <CheckCircle2 className="h-4 w-4 mr-1.5" />
-                              ) : (
-                                <Download className="h-4 w-4 mr-1.5" />
-                              )}
-                              {downloadBlocked ? 'Quota full' : saved ? 'Download again' : 'Download'}
-                            </Button>
+                            <div key={v.id} className="flex flex-col gap-1 min-w-[140px]">
+                              {busy && typeof progress === 'number' ? (
+                                <Progress value={progress} className="h-1.5" />
+                              ) : null}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={onDevice ? 'outline' : 'default'}
+                                className={onDevice ? '' : 'bg-emerald-600 hover:bg-emerald-700'}
+                                disabled={busy || blocked}
+                                onClick={() => void handleVideoDownload(v.id, v.title)}
+                              >
+                                {busy ? (
+                                  <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                                ) : onDevice ? (
+                                  <Play className="h-4 w-4 mr-1.5 fill-current" />
+                                ) : (
+                                  <Download className="h-4 w-4 mr-1.5" />
+                                )}
+                                {blocked
+                                  ? 'Quota full'
+                                  : onDevice
+                                    ? 'Play'
+                                    : onServer
+                                      ? 'Save & watch'
+                                      : 'Save & watch'}
+                              </Button>
+                              {onDevice ? (
+                                <span className="text-[10px] text-emerald-700 flex items-center gap-1 px-1">
+                                  <CheckCircle2 className="h-3 w-3" /> In app
+                                </span>
+                              ) : null}
+                            </div>
                           );
                         })}
                       </div>
@@ -664,6 +868,13 @@ export default function AdminEduOTT() {
           )}
         </div>
       )}
+
+      <OttOfflinePlayerModal
+        open={Boolean(player)}
+        title={player?.title || ''}
+        playbackUrl={player?.url || null}
+        onClose={() => setPlayer(null)}
+      />
     </div>
   );
 }

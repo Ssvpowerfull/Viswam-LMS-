@@ -75,7 +75,7 @@ export type OttCatalogResult = {
 
 export async function fetchOttCatalog(): Promise<OttCatalogResult> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/student/asli-prep-content?type=Video&channel=ott`, {
+    const res = await fetch(`${API_BASE_URL}/api/student/vishwam-edu-content?type=Video&channel=ott`, {
       headers: authHeaders(),
     });
     const json = await res.json().catch(() => ({}));

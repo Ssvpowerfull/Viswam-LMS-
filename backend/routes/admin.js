@@ -294,13 +294,13 @@ router.get('/exams/:examId/view', getExamDetails); // View exam details
 router.get('/exam-results', getStudentExamResults); // View student exam results with filters
 router.get('/exams/:examId/analytics', getExamPerformanceAnalytics); // View exam performance analytics
 
-// Get Asli Prep content for admin's board
-router.get('/asli-prep-content', async (req, res) => {
+// Get Vishwam Edu content for admin's board
+router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
   try {
     const { subject, type, topic } = req.query;
     const adminId = req.adminId;
     
-    console.log('📚 Fetching Asli Prep content for admin:', adminId);
+    console.log('📚 Fetching Vishwam Edu content for admin:', adminId);
     console.log('Query params:', { subject, type, topic });
     
     // Remove board restrictions - show all content to all admins
@@ -311,7 +311,7 @@ router.get('/asli-prep-content', async (req, res) => {
       await import('../utils/schoolProgram.js');
     const programCtx = await getAdminSchoolProgramContext(adminId);
 
-    if (type && type !== 'all' && !isAllowedContentType(type, programCtx.isAsliPrepExclusive)) {
+    if (type && type !== 'all' && !isAllowedContentType(type, programCtx.isVishwamEduExclusive)) {
       return res.json({ success: true, data: [] });
     }
     
@@ -374,7 +374,7 @@ router.get('/asli-prep-content', async (req, res) => {
       data: contents,
     });
   } catch (error) {
-    console.error('❌ Error fetching Asli Prep content for admin:', error);
+    console.error('❌ Error fetching Vishwam Edu content for admin:', error);
     console.error('Error stack:', error.stack);
     res.status(500).json({ success: false, message: 'Failed to fetch content', error: error.message });
   }

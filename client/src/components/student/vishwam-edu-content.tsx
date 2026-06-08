@@ -11,7 +11,7 @@ import PdfPreviewPanel from '@/components/shared/PdfPreviewPanel';
 import {
   filterContentsBySchoolProgram,
   getAllowedContentTypes,
-  resolveIsAsliPrepExclusive,
+  resolveIsVishwamEduExclusive,
 } from '@/lib/school-program';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -34,7 +34,7 @@ interface Content {
   createdAt: string;
 }
 
-export default function AsliPrepContent() {
+export default function VishwamEduContent() {
   const [contents, setContents] = useState<Content[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filters, setFilters] = useState({
@@ -45,8 +45,8 @@ export default function AsliPrepContent() {
   const [subjects, setSubjects] = useState<any[]>([]);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [previewContent, setPreviewContent] = useState<Content | null>(null);
-  const [isAsliPrepExclusive, setIsAsliPrepExclusive] = useState(false);
-  const allowedTypes = getAllowedContentTypes(isAsliPrepExclusive);
+  const [isVishwamEduExclusive, setIsVishwamEduExclusive] = useState(false);
+  const allowedTypes = getAllowedContentTypes(isVishwamEduExclusive);
 
   useEffect(() => {
     void fetchSubjects();
@@ -64,7 +64,7 @@ export default function AsliPrepContent() {
 
       if (userResponse.ok) {
         const userData = await userResponse.json();
-        setIsAsliPrepExclusive(resolveIsAsliPrepExclusive(userData.user));
+        setIsVishwamEduExclusive(resolveIsVishwamEduExclusive(userData.user));
       }
 
       const subjectsResponse = await fetch(`${API_BASE_URL}/api/student/subjects`, {
@@ -94,7 +94,7 @@ export default function AsliPrepContent() {
       if (filters.type && filters.type !== 'all') queryParams.append('type', filters.type);
       if (filters.topic && filters.topic.trim()) queryParams.append('topic', filters.topic.trim());
 
-      const response = await fetch(`${API_BASE_URL}/api/student/asli-prep-content?${queryParams}`, {
+      const response = await fetch(`${API_BASE_URL}/api/student/vishwam-edu-content?${queryParams}`, {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -105,7 +105,7 @@ export default function AsliPrepContent() {
         const data = await response.json();
         if (data.success) {
           const rows = Array.isArray(data.data) ? data.data : [];
-          setContents(filterContentsBySchoolProgram(rows, isAsliPrepExclusive));
+          setContents(filterContentsBySchoolProgram(rows, isVishwamEduExclusive));
         }
       }
     } catch (error) {
@@ -117,7 +117,7 @@ export default function AsliPrepContent() {
 
   useEffect(() => {
     void fetchContents();
-  }, [filters.subject, filters.type, filters.topic, isAsliPrepExclusive]);
+  }, [filters.subject, filters.type, filters.topic, isVishwamEduExclusive]);
 
   const getTypeIcon = (type: string) => {
     switch (type) {

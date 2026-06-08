@@ -1460,19 +1460,19 @@ router.get('/exams/:examId', async (req, res) => {
   }
 });
 
-// Get Asli Prep Exclusive Content (filtered by board and class assigned subjects)
-router.get('/asli-prep-content', async (req, res) => {
+// Get Vishwam Edu Content (filtered by board and class assigned subjects)
+router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
   try {
     const { subject, type, topic, class: classParam, channel } = req.query;
     
-    console.log('📚 Fetching Asli Prep content for student:', req.userId);
+    console.log('📚 Fetching Vishwam Edu content for student:', req.userId);
     console.log('Query params:', { subject, type, topic });
 
     const { getStudentSchoolProgramContext, applySchoolProgramContentFilters, isAllowedContentType } =
       await import('../utils/schoolProgram.js');
     const programCtx = await getStudentSchoolProgramContext(req.userId);
 
-    if (type && type !== 'all' && !isAllowedContentType(type, programCtx.isAsliPrepExclusive)) {
+    if (type && type !== 'all' && !isAllowedContentType(type, programCtx.isVishwamEduExclusive)) {
       return res.json({ success: true, data: [] });
     }
     
@@ -1488,7 +1488,7 @@ router.get('/asli-prep-content', async (req, res) => {
       });
     }
     
-    console.log('📚 Resolving subjects: class assignedSubjects ∪ board+class matches (incl. ASLI exclusive)');
+    console.log('📚 Resolving subjects: class assignedSubjects ∪ board+class matches (incl. Vishwam Edu)');
 
     const studentClassDoc = await resolveStudentClassDoc(student);
     const adminBoard =
@@ -1688,7 +1688,7 @@ router.get('/asli-prep-content', async (req, res) => {
       data: contents
     });
   } catch (error) {
-    console.error('❌ Error fetching Asli Prep content:', error);
+    console.error('❌ Error fetching Vishwam Edu content:', error);
     console.error('Error stack:', error.stack);
     res.status(500).json({ success: false, message: 'Failed to fetch content', error: error.message });
   }

@@ -293,8 +293,11 @@ export function formatSchoolListItem(school, admin, stats = {}) {
     curriculumBoard:
       school?.curriculumBoard ||
       (isStoredCurriculumBoard(school?.board) ? String(school.board).toUpperCase().trim() : 'CBSE'),
-    isAsliPrepExclusive:
-      school?.isAsliPrepExclusive === true || school?.board === 'ASLI_EXCLUSIVE_SCHOOLS',
+    isVishwamEduExclusive:
+      school?.isAsliPrepExclusive === true ||
+      school?.isVishwamEduExclusive === true ||
+      school?.board === 'ASLI_EXCLUSIVE_SCHOOLS' ||
+      school?.board === 'VISHWAM_EDU',
     status: (admin?.isActive !== false && school?.isActive !== false) ? 'Active' : 'Inactive',
     joinDate: school?.createdAt || admin?.createdAt,
     stats: {

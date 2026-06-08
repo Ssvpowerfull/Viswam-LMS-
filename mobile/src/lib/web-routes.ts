@@ -58,7 +58,7 @@ export const STUDENT_WEB_ROUTES = {
   ott: '/edu-ott',
   profile: '/profile',
   tests: '/tests',
-  asliPrep: '/asli-prep-content',
+  vishwamEdu: '/vishwam-edu-content',
 } as const;
 
 export const ADMIN_WEB_ROUTES = {

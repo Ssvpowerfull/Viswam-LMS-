@@ -93,7 +93,7 @@ const contentSchema = new mongoose.Schema({
   },
   isExclusive: {
     type: Boolean,
-    default: true // All Asli Prep content is exclusive
+    default: true // All Vishwam Edu content is exclusive
   },
   createdBy: {
     type: String,

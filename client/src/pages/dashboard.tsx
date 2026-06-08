@@ -16,7 +16,7 @@ import { StudentEcosystemHeader, StudentBottomNav } from "@/components/learning-
 import { usePageTitle } from "@/hooks/use-page-title";
 import {
   filterContentsBySchoolProgram,
-  resolveIsAsliPrepExclusive,
+  resolveIsVishwamEduExclusive,
 } from "@/lib/school-program";
 import {
   buildTodaysTasksContentList,
@@ -428,7 +428,7 @@ export default function Dashboard() {
 
         const filtered = filterContentsBySchoolProgram(
           bootstrap.contents || [],
-          resolveIsAsliPrepExclusive(bootstrap.user),
+          resolveIsVishwamEduExclusive(bootstrap.user),
         );
         setAllContent(filtered);
 
@@ -669,7 +669,7 @@ export default function Dashboard() {
         const token = localStorage.getItem('authToken');
         if (!token) return;
 
-        const response = await fetch(`${API_BASE_URL}/api/student/asli-prep-content`, {
+        const response = await fetch(`${API_BASE_URL}/api/student/vishwam-edu-content`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
@@ -681,7 +681,7 @@ export default function Dashboard() {
         const data = await response.json();
         const fetchedContent = data.data || data || [];
 
-        const homeworkResponse = await fetch(`${API_BASE_URL}/api/student/asli-prep-content?type=Homework`, {
+        const homeworkResponse = await fetch(`${API_BASE_URL}/api/student/vishwam-edu-content?type=Homework`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
@@ -707,7 +707,7 @@ export default function Dashboard() {
         setAllContent(
           filterContentsBySchoolProgram(
             Array.from(contentMap.values()),
-            resolveIsAsliPrepExclusive(user),
+            resolveIsVishwamEduExclusive(user),
           ),
         );
       } catch (error) {
@@ -715,7 +715,7 @@ export default function Dashboard() {
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [user?.isAsliPrepExclusive, user?.assignedAdmin?.isAsliPrepExclusive]);
+  }, [user?.isVishwamEduExclusive, user?.assignedAdmin?.isVishwamEduExclusive]);
 
   // Track study time using timestamp module (ignores background time)
   useEffect(() => {
@@ -939,7 +939,7 @@ export default function Dashboard() {
         }
 
         // Fetch all content
-        const contentResponse = await fetch(`${API_BASE_URL}/api/student/asli-prep-content`, {
+        const contentResponse = await fetch(`${API_BASE_URL}/api/student/vishwam-edu-content`, {
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json',
@@ -1007,7 +1007,7 @@ export default function Dashboard() {
 
         const programFiltered = filterContentsBySchoolProgram(
           allContent,
-          resolveIsAsliPrepExclusive(user)
+          resolveIsVishwamEduExclusive(user)
         );
         setScheduleAllContent(programFiltered);
 
@@ -1062,7 +1062,7 @@ export default function Dashboard() {
     };
 
     fetchScheduleItems();
-  }, [user?.isAsliPrepExclusive, user?.assignedAdmin?.isAsliPrepExclusive, user?._id]);
+  }, [user?.isVishwamEduExclusive, user?.assignedAdmin?.isVishwamEduExclusive, user?._id]);
 
   // When library content loads, refresh Today's Tasks so non-video types appear
   useEffect(() => {
@@ -1072,7 +1072,7 @@ export default function Dashboard() {
 
     const programFiltered = filterContentsBySchoolProgram(
       raw,
-      resolveIsAsliPrepExclusive(user)
+      resolveIsVishwamEduExclusive(user)
     );
     setScheduleAllContent(programFiltered);
 

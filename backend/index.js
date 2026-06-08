@@ -672,7 +672,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
       });
     }
     const authId = req.user.userId || req.user.id;
-    const { resolveIsAsliPrepExclusive } = await import('./utils/schoolProgram.js');
+    const { resolveIsVishwamEduExclusive } = await import('./utils/schoolProgram.js');
 
     // Teachers authenticate against the Teacher collection (JWT id = Teacher._id), not User.
     if (req.user.role === 'teacher') {
@@ -684,8 +684,8 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
             .select('board curriculumBoard isAsliPrepExclusive schoolName')
             .lean();
         }
-        const teacherCtx = { board: teacher.board, isAsliPrepExclusive: false };
-        const isAsliPrepExclusive = resolveIsAsliPrepExclusive(teacherCtx, teacherAdmin);
+        const teacherCtx = { board: teacher.board, isVishwamEduExclusive: false };
+        const isVishwamEduExclusive = resolveIsVishwamEduExclusive(teacherCtx, teacherAdmin);
         const displayBoard = resolveUserDisplayBoard(teacherCtx, teacherAdmin);
         const curriculumBoard =
           teacherAdmin?.curriculumBoard ||
@@ -712,14 +712,16 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
           assignedSubjects: [],
           assignedClass: null,
           studyStreak: { current: 0, longest: 0, lastActiveDate: '' },
-          isAsliPrepExclusive,
+          isVishwamEduExclusive,
           subjects: teacher.subjects || [],
         };
         if (teacherAdmin) {
           teacherUserData.assignedAdmin = {
             board: teacherAdmin.board,
             curriculumBoard: teacherAdmin.curriculumBoard,
-            isAsliPrepExclusive: teacherAdmin.isAsliPrepExclusive === true,
+            isVishwamEduExclusive:
+              teacherAdmin.isAsliPrepExclusive === true ||
+              teacherAdmin.isVishwamEduExclusive === true,
             schoolName: teacherAdmin.schoolName || '',
           };
         }
@@ -746,7 +748,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
       }
     }
     const displayBoard = resolveUserDisplayBoard(user, user.assignedAdmin || teacherAdmin);
-    const isAsliPrepExclusive = resolveIsAsliPrepExclusive(
+    const isVishwamEduExclusive = resolveIsVishwamEduExclusive(
       user,
       user.role === 'student' ? user.assignedAdmin : teacherAdmin,
     );
@@ -781,7 +783,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
       assignedSubjects: user.assignedSubjects || [],
       assignedClass: user.assignedClass || null,
       studyStreak: user.studyStreak || { current: 0, longest: 0, lastActiveDate: '' },
-      isAsliPrepExclusive,
+      isVishwamEduExclusive,
     };
     if (req.user.role === 'admin') userData.schoolName = user.schoolName || '';
     if (req.user.role === 'teacher') {
@@ -791,7 +793,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
         userData.assignedAdmin = {
           board: teacherAdmin.board,
           curriculumBoard: teacherAdmin.curriculumBoard,
-          isAsliPrepExclusive: teacherAdmin.isAsliPrepExclusive === true,
+          isVishwamEduExclusive: teacherAdmin.isVishwamEduExclusive === true,
           schoolName: teacherAdmin.schoolName || '',
         };
       }

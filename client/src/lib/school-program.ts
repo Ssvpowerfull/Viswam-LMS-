@@ -19,46 +19,61 @@ export const ALL_CONTENT_TYPES: ContentTypeName[] = [
   'Homework',
 ];
 
-/** Curriculum / normal schools (when isAsliPrepExclusive is false). */
+/** Curriculum / normal schools (when isVishwamEduExclusive is false). */
 export const NORMAL_SCHOOL_CONTENT_TYPES: ContentTypeName[] = [
   'Audio',
   'TextBook',
   'Homework',
 ];
 
-export function resolveIsAsliPrepExclusive(user?: {
+function isVishwamEduBoardCode(board?: string): boolean {
+  const b = String(board || '').toUpperCase();
+  return b === 'VISHWAM_EDU' || b === 'ASLI_EXCLUSIVE_SCHOOLS';
+}
+
+export function resolveIsVishwamEduExclusive(user?: {
+  isVishwamEduExclusive?: boolean;
+  /** @deprecated legacy API field */
   isAsliPrepExclusive?: boolean;
   board?: string;
-  assignedAdmin?: { isAsliPrepExclusive?: boolean; board?: string };
+  assignedAdmin?: {
+    isVishwamEduExclusive?: boolean;
+    isAsliPrepExclusive?: boolean;
+    board?: string;
+  };
 } | null): boolean {
   if (!user) return false;
-  if (user.isAsliPrepExclusive === true) return true;
+  if (user.isVishwamEduExclusive === true || user.isAsliPrepExclusive === true) return true;
+  if (user.assignedAdmin?.isVishwamEduExclusive === true) return true;
   if (user.assignedAdmin?.isAsliPrepExclusive === true) return true;
-  if (user.board === 'ASLI_EXCLUSIVE_SCHOOLS') return true;
-  if (user.assignedAdmin?.board === 'ASLI_EXCLUSIVE_SCHOOLS') return true;
+  if (isVishwamEduBoardCode(user.board)) return true;
+  if (isVishwamEduBoardCode(user.assignedAdmin?.board)) return true;
   return false;
 }
 
+/** @deprecated Use resolveIsVishwamEduExclusive */
+export const resolveIsAsliPrepExclusive = resolveIsVishwamEduExclusive;
+
 /** Types a student/teacher/school admin may browse — based on school program, not subject board. */
-export function getAllowedContentTypes(isAsliPrepExclusive: boolean): ContentTypeName[] {
-  return isAsliPrepExclusive ? [...ALL_CONTENT_TYPES] : [...NORMAL_SCHOOL_CONTENT_TYPES];
+export function getAllowedContentTypes(isVishwamEduExclusive: boolean): ContentTypeName[] {
+  return isVishwamEduExclusive ? [...ALL_CONTENT_TYPES] : [...NORMAL_SCHOOL_CONTENT_TYPES];
 }
 
 export function isAllowedContentType(
   type: string | undefined,
-  isAsliPrepExclusive: boolean,
+  isVishwamEduExclusive: boolean,
 ): boolean {
-  return getAllowedContentTypes(isAsliPrepExclusive).includes(
+  return getAllowedContentTypes(isVishwamEduExclusive).includes(
     String(type || '').trim() as ContentTypeName,
   );
 }
 
 export function filterContentsBySchoolProgram<T extends { type?: string }>(
   contents: T[],
-  isAsliPrepExclusive: boolean,
+  isVishwamEduExclusive: boolean,
 ): T[] {
   if (!Array.isArray(contents)) return [];
-  return contents.filter((row) => isAllowedContentType(row?.type, isAsliPrepExclusive));
+  return contents.filter((row) => isAllowedContentType(row?.type, isVishwamEduExclusive));
 }
 
 const CURRICULUM_BOARDS = ['CBSE', 'STATE', 'SSC', 'ICSE', 'IB', 'CAMBRIDGE'] as const;

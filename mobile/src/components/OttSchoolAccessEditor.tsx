@@ -67,7 +67,8 @@ export function OttSchoolAccessEditor({ restrictions, videos, onChange }: Props)
       <View style={styles.hint}>
         <Text style={styles.hintTitle}>Hide content from this school</Text>
         <Text style={styles.hintSub}>
-          Hide entire class sections or individual videos. Add multiple rules for extra policies.
+          Only videos for this school&apos;s licensed products and classes are listed. Hide a class or
+          video to block students from seeing it.
         </Text>
       </View>
 

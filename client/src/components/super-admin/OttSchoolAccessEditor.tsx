@@ -102,8 +102,8 @@ export function OttSchoolAccessEditor({ restrictions, videos, onChange }: Props)
       <div className="rounded-xl border border-emerald-200/60 bg-emerald-50/40 px-4 py-3">
         <p className="text-sm font-semibold text-emerald-900">Hide content from this school</p>
         <p className="text-xs text-emerald-800/80 mt-1">
-          Tap <strong>Hide</strong> on a class section or individual video. Students at this school will not
-          see hidden items. Add multiple named rules for different policies.
+          Only videos for this school&apos;s <strong>licensed products and classes</strong> are listed.
+          Tap <strong>Hide</strong> on a class or video — students at this school will not see hidden items.
         </p>
         <p className="text-xs text-slate-600 mt-2">
           {hiddenCount} hidden video slot(s) across global + active rules
@@ -111,7 +111,10 @@ export function OttSchoolAccessEditor({ restrictions, videos, onChange }: Props)
       </div>
 
       {sections.length === 0 ? (
-        <p className="text-sm text-slate-500 text-center py-6">Upload OTT videos first to configure hiding.</p>
+        <p className="text-sm text-slate-500 text-center py-6">
+          No OTT videos match this school&apos;s licensed products and classes. Assign products in School
+          management or upload matching OTT content in the Catalog tab.
+        </p>
       ) : (
         <div className="space-y-4">
           {sections.map((section) => {

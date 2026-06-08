@@ -36,6 +36,7 @@ import {
   getDesktopOttStorageStats,
   isDesktopOttAvailable,
   listDesktopOfflineOtt,
+  promptOttInAppOnly,
   refreshDesktopOfflineOtt,
   subscribeDesktopOttProgress,
   type DesktopOfflineOttFile,
@@ -252,51 +253,7 @@ export function TeacherOttPanel() {
       return;
     }
 
-    setDownloadingId(video._id);
-    try {
-      const req = await requestTeacherOttDownload(video._id);
-      if (!req.ok || !req.data?.downloadUrl) {
-        toast({
-          title: "Download blocked",
-          description: req.message || "Could not start download",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const bytes = req.data.bytes || video.size || 0;
-      const href = resolveDownloadHref(req.data.downloadUrl);
-      const anchor = document.createElement("a");
-      anchor.href = href;
-      anchor.download = `${video.title || "video"}.mp4`;
-      anchor.rel = "noopener";
-      anchor.target = "_blank";
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-
-      if (!req.data.alreadyDownloaded) {
-        const confirm = await confirmTeacherOttDownload(video._id, bytes);
-        if (confirm.quota) setQuota(confirm.quota);
-      }
-      toast({
-        title: req.data.alreadyDownloaded ? "Already downloaded" : "Download started",
-        description: `${video.title} · ${formatFileSize(bytes)} counted toward your monthly quota`,
-      });
-
-      const saved = await fetchTeacherOttDownloads();
-      setDownloads(saved);
-      const q = await fetchTeacherOttQuota();
-      setQuota(q);
-    } catch (err) {
-      toast({
-        title: "Download failed",
-        description: err instanceof Error ? err.message : "Try again on Wi‑Fi",
-        variant: "destructive",
-      });
-    } finally {
-      setDownloadingId(null);
-    }
+    promptOttInAppOnly(toast);
   };
 
   const desktopHref = desktopInstaller?.downloadUrl

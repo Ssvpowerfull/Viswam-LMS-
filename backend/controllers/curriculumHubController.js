@@ -324,50 +324,103 @@ export async function getSchoolOttRestrictionsHandler(req, res) {
   }
 }
 
+export async function listSchoolOttAccessVideosHandler(req, res) {
+  try {
+    const school = await School.findById(req.params.schoolId)
+      .select('name productCodes primaryProductCode productAssignments schoolDetails')
+      .lean();
+    if (!school) return res.status(404).json({ success: false, message: 'School not found' });
+
+    const { getSchoolProductAssignments, filterOttContentsForSchoolLicense } = await import(
+      '../utils/schoolOttCatalog.js'
+    );
+    const assignments = getSchoolProductAssignments(school);
+    if (!assignments.length) {
+      return res.json({
+        success: true,
+        data: [],
+        message:
+          'No products assigned to this school. Assign products in School management first.',
+      });
+    }
+
+    let rows = await Content.find({ contentChannel: 'ott', isActive: { $ne: false } })
+      .populate('subject', 'name classNumber productCode')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    rows = filterOttContentsForSchoolLicense(rows, school);
+    const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
+    const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+    rows = await enrichContentsWithFileSize(rows, { persist: false });
+    rows = rows.map((row) => mapContentMediaUrls(row));
+
+    res.json({
+      success: true,
+      data: rows,
+      meta: {
+        assignmentCount: assignments.length,
+        videoCount: rows.length,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to list access videos' });
+  }
+}
+
 export async function updateSchoolOttRestrictionsHandler(req, res) {
   try {
     const school = await School.findById(req.params.schoolId);
     if (!school) return res.status(404).json({ success: false, message: 'School not found' });
 
-    const preset = getOttPlanPreset(req.body.plan);
+    const { filterOttContentsForSchoolLicense, pruneOttRestrictionsToLicensedCatalog } =
+      await import('../utils/schoolOttCatalog.js');
+    const licensedRows = filterOttContentsForSchoolLicense(
+      await Content.find({ contentChannel: 'ott', isActive: { $ne: false } })
+        .select('_id classNumber productCode subject contentChannel isActive')
+        .populate('subject', 'name classNumber productCode')
+        .lean(),
+      school.toObject(),
+    );
+    const body = pruneOttRestrictionsToLicensedCatalog(req.body, licensedRows);
+
+    const preset = getOttPlanPreset(body.plan);
     school.ottRestrictions = {
       ...preset,
       ...school.ottRestrictions,
-      ...req.body,
-      plan: req.body.plan || school.ottRestrictions?.plan || preset.plan,
-      status: req.body.status || school.ottRestrictions?.status || preset.status,
+      ...body,
+      plan: body.plan || school.ottRestrictions?.plan || preset.plan,
+      status: body.status || school.ottRestrictions?.status || preset.status,
       limits: {
         ...preset.limits,
         schoolMonthlyDownloadGB: DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
         ...(school.ottRestrictions?.limits || {}),
-        ...(req.body.limits || {}),
+        ...(body.limits || {}),
       },
       features: {
         ...preset.features,
         ...(school.ottRestrictions?.features || {}),
-        ...(req.body.features || {}),
+        ...(body.features || {}),
       },
       streaming: {
         ...preset.streaming,
         ...(school.ottRestrictions?.streaming || {}),
-        ...(req.body.streaming || {}),
+        ...(body.streaming || {}),
       },
       contentAccess: {
         ...preset.contentAccess,
         ...(school.ottRestrictions?.contentAccess || {}),
-        ...(req.body.contentAccess || {}),
+        ...(body.contentAccess || {}),
       },
-      rules: Array.isArray(req.body.rules)
-        ? req.body.rules
-        : school.ottRestrictions?.rules || [],
+      rules: Array.isArray(body.rules) ? body.rules : school.ottRestrictions?.rules || [],
       delivery: {
         webStreaming: false,
         mobileDownloads: true,
         ...(school.ottRestrictions?.delivery || {}),
-        ...(req.body.delivery || {}),
+        ...(body.delivery || {}),
       },
-      studentDownloadQuotas: Array.isArray(req.body.studentDownloadQuotas)
-        ? req.body.studentDownloadQuotas
+      studentDownloadQuotas: Array.isArray(body.studentDownloadQuotas)
+        ? body.studentDownloadQuotas
         : school.ottRestrictions?.studentDownloadQuotas || [],
     };
     await school.save();
@@ -435,7 +488,9 @@ export async function resetSchoolOttQuotaHandler(req, res) {
 export async function listSchoolsForOttHandler(_req, res) {
   try {
     const schools = await School.find({ isActive: { $ne: false } })
-      .select('name adminUserId ottRestrictions primaryProductCode')
+      .select(
+        'name adminUserId ottRestrictions primaryProductCode productCodes productAssignments schoolDetails',
+      )
       .populate('adminUserId', 'email fullName schoolName')
       .sort({ name: 1 })
       .lean();
@@ -445,6 +500,9 @@ export async function listSchoolsForOttHandler(_req, res) {
         _id: s._id,
         name: s.name,
         adminEmail: s.adminUserId?.email,
+        primaryProductCode: s.primaryProductCode,
+        productCodes: s.productCodes || [],
+        productAssignments: s.productAssignments || [],
         restrictions: mergeOttRestrictions(s),
       })),
     });

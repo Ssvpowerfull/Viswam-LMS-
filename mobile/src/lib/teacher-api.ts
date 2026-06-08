@@ -22,7 +22,7 @@ export type TeacherLearningSubject = {
   name: string;
   classNumber?: string;
   productCode?: string;
-  asliPrepContent?: Array<{
+  vishwamEduContent?: Array<{
     _id: string;
     title?: string;
     fileUrl?: string;

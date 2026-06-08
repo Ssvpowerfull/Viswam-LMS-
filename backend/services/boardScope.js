@@ -23,7 +23,7 @@ export const BOARD_DISPLAY_NAMES = {
 
 /**
  * Analytics board for comparison charts: always the school's curriculum (CBSE, STATE, …).
- * Asli Prep schools are bucketed by curriculumBoard, not the ASLI_EXCLUSIVE_SCHOOLS hub code.
+ * Vishwam Edu schools are bucketed by curriculumBoard, not the ASLI_EXCLUSIVE_SCHOOLS hub code.
  */
 export function resolveAdminEffectiveBoard(admin) {
   if (!admin) return 'CBSE';
@@ -49,7 +49,7 @@ export function resolveStudentEffectiveBoard(student, adminById) {
 /** Mongo filter: admins in exactly one analytics board bucket */
 export function buildAdminBoardQuery(boardCode) {
   const code = String(boardCode).toUpperCase().trim();
-  if (code === 'ASLI_EXCLUSIVE_SCHOOLS') {
+  if (code === 'ASLI_EXCLUSIVE_SCHOOLS' || code === 'VISHWAM_EDU') {
     return { role: 'admin', isAsliPrepExclusive: true };
   }
   return {

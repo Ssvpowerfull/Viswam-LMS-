@@ -54,7 +54,7 @@ function quotaPath(audience: OttAudience): string {
 function catalogPath(audience: OttAudience): string {
   if (audience === 'admin') return '/api/admin/curriculum/channel-content?channel=ott';
   if (audience === 'teacher') return '/api/teacher/ott/catalog';
-  return `/api/student/asli-prep-content?type=Video&channel=ott&client=${CLIENT}`;
+  return `/api/student/vishwam-edu-content?type=Video&channel=ott&client=${CLIENT}`;
 }
 
 function isDownloadableOttRow(row: { fileUrl?: string }): boolean {
@@ -82,7 +82,7 @@ async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem
   const items: OttCatalogItem[] = [];
   const seen = new Set<string>();
   for (const subject of subjects) {
-    for (const row of subject.asliPrepContent || []) {
+    for (const row of subject.vishwamEduContent || []) {
       if (String((row as { contentChannel?: string }).contentChannel || '').toLowerCase() !== 'ott') {
         continue;
       }

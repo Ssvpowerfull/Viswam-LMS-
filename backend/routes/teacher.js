@@ -1256,20 +1256,20 @@ router.get('/students/:studentId/performance', async (req, res) => {
   }
 });
 
-// Get Asli Prep content for teacher's assigned subjects
-router.get('/asli-prep-content', async (req, res) => {
+// Get Vishwam Edu content for teacher's assigned subjects
+router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
   try {
     const { subject, type, topic } = req.query;
     const teacherId = req.teacherId;
     
-    console.log('📚 Fetching Asli Prep content for teacher:', teacherId);
+    console.log('📚 Fetching Vishwam Edu content for teacher:', teacherId);
     console.log('Query params:', { subject, type, topic });
 
     const { getTeacherSchoolProgramContext, applySchoolProgramContentFilters, isAllowedContentType } =
       await import('../utils/schoolProgram.js');
     const programCtx = await getTeacherSchoolProgramContext(teacherId);
 
-    if (type && type !== 'all' && !isAllowedContentType(type, programCtx.isAsliPrepExclusive)) {
+    if (type && type !== 'all' && !isAllowedContentType(type, programCtx.isVishwamEduExclusive)) {
       return res.json({ success: true, data: [] });
     }
     
@@ -1368,7 +1368,7 @@ router.get('/asli-prep-content', async (req, res) => {
       data: contents,
     });
   } catch (error) {
-    console.error('❌ Error fetching Asli Prep content for teacher:', error);
+    console.error('❌ Error fetching Vishwam Edu content for teacher:', error);
     console.error('Error stack:', error.stack);
     res.status(500).json({ success: false, message: 'Failed to fetch content', error: error.message });
   }

@@ -978,7 +978,7 @@ function isAllowedContentFileUrl(url, contentType) {
   return false;
 }
 
-// Upload Content (Super Admin only - Asli Prep Exclusive)
+// Upload Content (Super Admin only - Vishwam Edu)
 export const uploadContent = async (req, res) => {
   try {
     const {

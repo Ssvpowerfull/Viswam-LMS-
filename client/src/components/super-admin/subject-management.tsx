@@ -23,12 +23,13 @@ interface Subject {
 }
 
 const BOARDS = [
-  { value: 'ASLI_EXCLUSIVE_SCHOOLS', label: 'VISWAM Exclusive Schools' }
+  { value: 'VISHWAM_EDU', label: 'Vishwam Edu' },
+  { value: 'ASLI_EXCLUSIVE_SCHOOLS', label: 'Vishwam Edu (legacy)' }
 ];
 
 export default function SubjectManagement() {
   const { toast } = useToast();
-  const [selectedBoard, setSelectedBoard] = useState<string>('ASLI_EXCLUSIVE_SCHOOLS');
+  const [selectedBoard, setSelectedBoard] = useState<string>('VISHWAM_EDU');
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -40,7 +41,7 @@ export default function SubjectManagement() {
     name: '',
     code: '',
     description: '',
-    board: 'ASLI_EXCLUSIVE_SCHOOLS'
+    board: 'VISHWAM_EDU'
   });
 
   useEffect(() => {

@@ -22,7 +22,7 @@ interface Subject {
 function flattenTeacherContentRows(
   rows: Awaited<ReturnType<typeof fetchTeacherLearningPaths>>,
 ): LearningPathItem[] {
-  const lists = rows.map((row) => (row.asliPrepContent || []) as LearningPathItem[]);
+  const lists = rows.map((row) => (row.vishwamEduContent || []) as LearningPathItem[]);
   return mergeLearningPathItems(...lists);
 }
 

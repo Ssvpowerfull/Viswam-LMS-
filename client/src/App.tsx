@@ -19,7 +19,7 @@ const TeacherDashboard = lazy(() => import("./pages/teacher/dashboard"));
 const TeacherTimetablePage = lazy(() => import("./pages/teacher/timetable"));
 const TeacherPeriodDetailPage = lazy(() => import("./pages/teacher/period-detail"));
 const TeacherSubjectContent = lazy(() => import("./pages/teacher/subject-content"));
-const AsliPrepContentPage = lazy(() => import("./pages/asli-prep-content"));
+const VishwamEduContentPage = lazy(() => import("./pages/vishwam-edu-content"));
 const SubjectContent = lazy(() => import("./pages/subject-content"));
 const EduOTT = lazy(() => import("./pages/edu-ott"));
 const EduOTTWatch = lazy(() => import("./pages/edu-ott-watch"));
@@ -84,7 +84,8 @@ function Router() {
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/learning-paths" component={LearningPaths} />
       <Route path="/tests" component={PracticeTests} />
-      <Route path="/asli-prep-content" component={AsliPrepContentPage} />
+      <Route path="/vishwam-edu-content" component={VishwamEduContentPage} />
+      <Route path="/asli-prep-content" component={VishwamEduContentPage} />
       <Route path="/edu-ott" component={EduOTT} />
       <Route path="/edu-ott/watch/:id" component={EduOTTWatch} />
       <Route path="/edu-ott/search" component={EduOTTSearch} />

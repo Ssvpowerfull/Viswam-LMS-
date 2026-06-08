@@ -35,7 +35,7 @@ declare global {
   }
 }
 
-const SCOPE = 'teacher';
+export type OttOfflineScope = 'admin' | 'teacher' | 'student';
 
 export function isDesktopOttAvailable(): boolean {
   return Boolean(
@@ -43,37 +43,50 @@ export function isDesktopOttAvailable(): boolean {
   );
 }
 
-export async function listDesktopOfflineOtt(): Promise<DesktopOfflineOttFile[]> {
+export async function listDesktopOfflineOtt(
+  scope: OttOfflineScope = 'teacher',
+): Promise<DesktopOfflineOttFile[]> {
   if (!isDesktopOttAvailable()) return [];
-  return window.viswamDesktop!.ottOffline!.list(SCOPE);
+  return window.viswamDesktop!.ottOffline!.list(scope);
 }
 
-export async function getDesktopOfflineOtt(contentId: string): Promise<DesktopOfflineOttFile | null> {
+export async function getDesktopOfflineOtt(
+  contentId: string,
+  scope: OttOfflineScope = 'teacher',
+): Promise<DesktopOfflineOttFile | null> {
   if (!isDesktopOttAvailable()) return null;
-  return window.viswamDesktop!.ottOffline!.get(SCOPE, contentId);
+  return window.viswamDesktop!.ottOffline!.get(scope, contentId);
 }
 
 export async function downloadDesktopOfflineOtt(
   contentId: string,
   remoteUrl: string,
   title: string,
+  scope: OttOfflineScope = 'teacher',
 ): Promise<DesktopOfflineOttFile> {
   const token = localStorage.getItem('authToken') || '';
-  return window.viswamDesktop!.ottOffline!.download(SCOPE, contentId, remoteUrl, title, token);
+  return window.viswamDesktop!.ottOffline!.download(scope, contentId, remoteUrl, title, token);
 }
 
-export async function getDesktopOttPlaybackUrl(contentId: string): Promise<string | null> {
+export async function getDesktopOttPlaybackUrl(
+  contentId: string,
+  scope: OttOfflineScope = 'teacher',
+): Promise<string | null> {
   if (!isDesktopOttAvailable()) return null;
-  return window.viswamDesktop!.ottOffline!.getPlaybackUrl(SCOPE, contentId);
+  return window.viswamDesktop!.ottOffline!.getPlaybackUrl(scope, contentId);
 }
 
-export async function getDesktopOttStorageStats(): Promise<{ count: number; bytes: number }> {
+export async function getDesktopOttStorageStats(
+  scope: OttOfflineScope = 'teacher',
+): Promise<{ count: number; bytes: number }> {
   if (!isDesktopOttAvailable()) return { count: 0, bytes: 0 };
-  return window.viswamDesktop!.ottOffline!.getStorageStats(SCOPE);
+  return window.viswamDesktop!.ottOffline!.getStorageStats(scope);
 }
 
-export async function refreshDesktopOfflineOtt(): Promise<DesktopOfflineOttFile[]> {
-  return listDesktopOfflineOtt();
+export async function refreshDesktopOfflineOtt(
+  scope: OttOfflineScope = 'teacher',
+): Promise<DesktopOfflineOttFile[]> {
+  return listDesktopOfflineOtt(scope);
 }
 
 export function subscribeDesktopOttProgress(

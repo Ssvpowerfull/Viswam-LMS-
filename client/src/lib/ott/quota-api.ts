@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/lib/api-config";
+import type { VideoForAccess } from "@/lib/ott-restrictions";
 
 export const DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB = 10;
 
@@ -100,6 +101,43 @@ export async function confirmAdminOttDownload(
   const json = await res.json().catch(() => ({}));
   if (!res.ok) return { ok: false, message: json.message || "Could not confirm download" };
   return { ok: true, quota: json.data?.quota || null };
+}
+
+export function mapOttRowsToAccessVideos(rows: unknown[]): VideoForAccess[] {
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    const v = row as {
+      _id?: string;
+      title?: string;
+      classNumber?: string;
+      subject?: { name?: string; classNumber?: string };
+    };
+    return {
+      _id: String(v._id || ""),
+      title: v.title || "Untitled",
+      classNumber:
+        v.classNumber != null && String(v.classNumber).trim() !== ""
+          ? String(v.classNumber).trim()
+          : v.subject?.classNumber,
+      subject: v.subject,
+    };
+  });
+}
+
+/** Super admin — OTT videos licensed for a school (product + class scope). */
+export async function fetchSchoolOttAccessVideos(
+  schoolId: string,
+): Promise<{ videos: VideoForAccess[]; message?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/super-admin/ott/schools/${schoolId}/access-videos`, {
+    headers: authHeaders(),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { videos: [], message: json.message || "Failed to load school OTT videos" };
+  }
+  return {
+    videos: mapOttRowsToAccessVideos(json.data || []),
+    message: json.message,
+  };
 }
 
 /** Super admin — per-school usage. */

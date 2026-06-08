@@ -175,7 +175,7 @@ function ContentSubjectCard({
   subject: TeacherLearningSubject;
   onPress: () => void;
 }) {
-  const items = subject.asliPrepContent || [];
+  const items = subject.vishwamEduContent || [];
   const gradient = subjectGradient(subject.name || 'General');
   return (
     <Pressable style={styles.contentCard} onPress={onPress}>
@@ -330,7 +330,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const loadContent = useCallback(async () => {
     setContentLoading(true);
     const rows = await fetchTeacherLearningPaths();
-    setContentSubjects(rows.filter((s) => (s.asliPrepContent?.length || 0) > 0));
+    setContentSubjects(rows.filter((s) => (s.vishwamEduContent?.length || 0) > 0));
     setContentLoading(false);
   }, []);
 
@@ -348,7 +348,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   }, [contentSubjects, selectedProduct]);
 
   const totalItems = useMemo(
-    () => filteredContent.reduce((n, s) => n + (s.asliPrepContent?.length || 0), 0),
+    () => filteredContent.reduce((n, s) => n + (s.vishwamEduContent?.length || 0), 0),
     [filteredContent],
   );
 

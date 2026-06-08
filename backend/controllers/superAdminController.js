@@ -150,7 +150,7 @@ export const getAllSchools = async (req, res) => {
         name: s.name,
         board: s.board,
         curriculumBoard: s.curriculumBoard,
-        isAsliPrepExclusive: s.isAsliPrepExclusive,
+        isVishwamEduExclusive: s.isVishwamEduExclusive,
         isActive: s.isActive,
         place: s.place,
         schoolDetails: s.schoolDetails,
@@ -594,7 +594,7 @@ export const getAdminSchoolDetail = async (req, res) => {
       curriculumBoard:
         admin.curriculumBoard ||
         (isStoredCurriculumBoard(admin.board) ? String(admin.board).toUpperCase().trim() : 'CBSE'),
-      isAsliPrepExclusive:
+      isVishwamEduExclusive:
         admin.isAsliPrepExclusive === true || admin.board === 'ASLI_EXCLUSIVE_SCHOOLS',
       status: admin.isActive ? 'Active' : 'Inactive',
       joinDate: admin.createdAt,
@@ -848,7 +848,7 @@ export const updateAdmin = async (req, res) => {
       permissions,
       isActive,
       board,
-      isAsliPrepExclusive,
+      isVishwamEduExclusive,
       schoolName,
       schoolDetails: rawSchoolDetails,
     } = req.body;
@@ -907,7 +907,7 @@ export const updateAdmin = async (req, res) => {
       req.body.primaryProductCode !== undefined ||
       req.body.productCodes !== undefined ||
       req.body.productAssignments !== undefined ||
-      isAsliPrepExclusive !== undefined;
+      isVishwamEduExclusive !== undefined;
 
     let updatedSchool = school;
 

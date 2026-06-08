@@ -69,7 +69,7 @@ interface Admin {
   productCodes?: string[];
   productAssignments?: ProductAssignmentRow[];
   curriculumBoard?: string;
-  isAsliPrepExclusive?: boolean;
+  isVishwamEduExclusive?: boolean;
   state?: string;
   place?: string;
   schoolName?: string;
@@ -239,13 +239,14 @@ function isCurriculumBoardCode(b?: string): boolean {
   return (CURRICULUM_BOARD_CODES as readonly string[]).includes(u);
 }
 
-function isAsliExclusiveBoardCode(b?: string): boolean {
-  return String(b || "").toUpperCase().trim() === "ASLI_EXCLUSIVE_SCHOOLS";
+function isVishwamEduBoardCode(b?: string): boolean {
+  const code = String(b || "").toUpperCase().trim();
+  return code === "VISHWAM_EDU" || code === "ASLI_EXCLUSIVE_SCHOOLS";
 }
 
-/** Curriculum dropdown value only — never the Asli Exclusive hub code. */
+/** Curriculum dropdown value only — never the Vishwam Edu hub board code. */
 function normalizeCurriculumSelection(b?: string): string {
-  if (isAsliExclusiveBoardCode(b) || !isCurriculumBoardCode(b)) {
+  if (isVishwamEduBoardCode(b) || !isCurriculumBoardCode(b)) {
     return "CBSE";
   }
   return String(b).toUpperCase().trim();
@@ -301,7 +302,7 @@ export default function AdminManagement() {
     password: '',
     primaryProductCode: '',
     productCodes: [] as string[],
-    isAsliPrepExclusive: false,
+    isVishwamEduExclusive: false,
     state: '',
     schoolName: '',
     schoolCode: '',
@@ -338,7 +339,7 @@ export default function AdminManagement() {
     email: '',
     primaryProductCode: '',
     productCodes: [] as string[],
-    isAsliPrepExclusive: false,
+    isVishwamEduExclusive: false,
     state: '',
     schoolName: '',
     schoolCode: '',
@@ -393,7 +394,7 @@ export default function AdminManagement() {
       password: '',
       primaryProductCode: '',
       productCodes: [],
-      isAsliPrepExclusive: false,
+      isVishwamEduExclusive: false,
       state: '',
       schoolName: '',
       schoolCode: '',
@@ -465,7 +466,7 @@ export default function AdminManagement() {
 
   /** Curriculum boards for the dropdown (VISWAM Exclusive Schools is not a curriculum option). */
   const curriculumBoardOptions = boardOptions.filter(
-    (o) => !isAsliExclusiveBoardCode(o.value)
+    (o) => !isVishwamEduBoardCode(o.value)
   );
 
   const mediumOptions = [
@@ -701,7 +702,7 @@ export default function AdminManagement() {
         productAssignments: validAssignments
           .map(assignmentToApiPayload)
           .filter((r): r is NonNullable<ReturnType<typeof assignmentToApiPayload>> => !!r),
-        isAsliPrepExclusive: newAdmin.isAsliPrepExclusive,
+        isVishwamEduExclusive: newAdmin.isVishwamEduExclusive,
         state: newAdmin.state,
         schoolName: newAdmin.schoolName,
         schoolCode: sanitizeSchoolCodeInput(newAdmin.schoolCode),
@@ -854,15 +855,15 @@ export default function AdminManagement() {
     );
     setEditProductAssignments(assignmentRows);
     const exclusive =
-      admin.isAsliPrepExclusive === true ||
-      String(admin.board || "").toUpperCase() === "ASLI_EXCLUSIVE_SCHOOLS" ||
+      admin.isVishwamEduExclusive === true ||
+      isVishwamEduBoardCode(admin.board) ||
       primary === "VISWAM_PREP";
     setEditAdmin({
       name: admin.name || '',
       email: admin.email || '',
       primaryProductCode: primary,
       productCodes: codes,
-      isAsliPrepExclusive: exclusive,
+      isVishwamEduExclusive: exclusive,
       state: normalizeStateValue(admin.state || admin.place || sd.state),
       schoolName: admin.schoolName || '',
       schoolCode: admin.schoolCode || '',
@@ -958,7 +959,7 @@ export default function AdminManagement() {
           productAssignments: validEditAssignments
             .map(assignmentToApiPayload)
             .filter((r): r is NonNullable<ReturnType<typeof assignmentToApiPayload>> => !!r),
-          isAsliPrepExclusive: editAdmin.isAsliPrepExclusive,
+          isVishwamEduExclusive: editAdmin.isVishwamEduExclusive,
           state: editAdmin.state,
           schoolName: editAdmin.schoolName,
           schoolCode: sanitizeSchoolCodeInput(editAdmin.schoolCode),
@@ -1007,7 +1008,7 @@ export default function AdminManagement() {
           email: '',
           primaryProductCode: 'VISWAM_PREP',
           productCodes: ['VISWAM_PREP'],
-          isAsliPrepExclusive: true,
+          isVishwamEduExclusive: true,
           state: '',
           schoolName: '',
           schoolCode: '',
@@ -1438,7 +1439,7 @@ export default function AdminManagement() {
                         ...prev,
                         productCodes,
                         primaryProductCode,
-                        isAsliPrepExclusive: !!p?.isPremium,
+                        isVishwamEduExclusive: !!p?.isPremium,
                       }));
                     }}
                     catalogProducts={catalogProducts}
@@ -2028,7 +2029,7 @@ export default function AdminManagement() {
                         ...prev,
                         productCodes,
                         primaryProductCode,
-                        isAsliPrepExclusive: !!p?.isPremium,
+                        isVishwamEduExclusive: !!p?.isPremium,
                       }));
                     }}
                     catalogProducts={catalogProducts}
@@ -2333,7 +2334,7 @@ export default function AdminManagement() {
             admin.board,
             admin.curriculumBoard,
             curriculumDisplayLabel(admin.curriculumBoard),
-            admin.isAsliPrepExclusive ? "asli prep exclusive" : "",
+            admin.isVishwamEduExclusive ? "vishwam edu" : "",
           ]
             .filter(Boolean)
             .join(" ")

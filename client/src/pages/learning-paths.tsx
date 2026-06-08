@@ -230,7 +230,7 @@ export default function LearningPaths() {
                   // Content Studio uploads (curriculum PDFs / files) for licensed product + class
                   try {
                     const curriculumResponse = await fetch(
-                      `${API_BASE_URL}/api/student/asli-prep-content?subject=${encodeURIComponent(subjectId)}`,
+                      `${API_BASE_URL}/api/student/vishwam-edu-content?subject=${encodeURIComponent(subjectId)}`,
                       { headers: authHeaders },
                     );
                     if (curriculumResponse.ok) {
@@ -244,7 +244,7 @@ export default function LearningPaths() {
                   // Super-admin learning path YouTube videos
                   try {
                     const lpResponse = await fetch(
-                      `${API_BASE_URL}/api/student/asli-prep-content?subject=${encodeURIComponent(subjectId)}&type=Video&channel=learning_path`,
+                      `${API_BASE_URL}/api/student/vishwam-edu-content?subject=${encodeURIComponent(subjectId)}&type=Video&channel=learning_path`,
                       { headers: authHeaders },
                     );
                     if (lpResponse.ok) {

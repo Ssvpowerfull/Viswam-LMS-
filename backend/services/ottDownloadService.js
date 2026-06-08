@@ -612,7 +612,7 @@ async function teacherCanAccessOttContent(teacherId, contentId) {
   );
   const rows = await loadTeacherAssignedLearningPathContents(teacherId);
   for (const subj of rows) {
-    for (const item of subj.asliPrepContent || []) {
+    for (const item of subj.vishwamEduContent || []) {
       if (String(item._id) === String(contentId) && item.contentChannel === 'ott') {
         return true;
       }
@@ -629,7 +629,7 @@ export async function loadTeacherOttCatalog(teacherId) {
   const items = [];
   const seen = new Set();
   for (const subj of rows) {
-    for (const item of subj.asliPrepContent || []) {
+    for (const item of subj.vishwamEduContent || []) {
       if (item.contentChannel !== 'ott') continue;
       const id = String(item._id);
       if (seen.has(id)) continue;

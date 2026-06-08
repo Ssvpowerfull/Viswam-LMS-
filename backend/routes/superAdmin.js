@@ -20,6 +20,7 @@ import {
   getSchoolOttQuotaHandler,
   resetSchoolOttQuotaHandler,
   listSchoolsForOttHandler,
+  listSchoolOttAccessVideosHandler,
 } from '../controllers/curriculumHubController.js';
 import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from '../constants/uploadLimits.js';
 import {
@@ -403,6 +404,7 @@ router.post('/curriculum/channel-content', createChannelContentHandler);
 router.put('/curriculum/channel-content/:id', updateChannelContentHandler);
 router.delete('/curriculum/channel-content/:id', deleteChannelContentHandler);
 router.get('/ott/schools', listSchoolsForOttHandler);
+router.get('/ott/schools/:schoolId/access-videos', listSchoolOttAccessVideosHandler);
 router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandler);
 router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHandler);
 router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
@@ -564,7 +566,7 @@ router.delete('/subjects/:subjectId', deleteSubject);
 // Class Management (Super Admin only)
 router.get('/classes', getAllClasses);
 
-// Content Management (Super Admin only - Asli Prep Exclusive)
+// Content Management (Super Admin only - Vishwam Edu)
 // File upload endpoint for content
 router.post('/content/upload-file', (req, res, next) => {
   contentUpload.single('file')(req, res, (err) => {

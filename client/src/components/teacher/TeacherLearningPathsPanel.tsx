@@ -50,7 +50,7 @@ export function TeacherLearningPathsPanel({ productScope, selectedProduct }: Pro
   const load = useCallback(async () => {
     setLoading(true);
     const rows = await fetchTeacherLearningPaths();
-    setSubjects(rows.filter((s) => (s.asliPrepContent?.length || 0) > 0));
+    setSubjects(rows.filter((s) => (s.vishwamEduContent?.length || 0) > 0));
     setLoading(false);
   }, []);
 
@@ -110,7 +110,7 @@ export function TeacherLearningPathsPanel({ productScope, selectedProduct }: Pro
             classLabel,
             displayName,
             productName,
-            itemCount: subj.asliPrepContent?.length || 0,
+            itemCount: subj.vishwamEduContent?.length || 0,
             viewHref: `/teacher/subject/${subj._id}`,
           };
         })
@@ -128,7 +128,7 @@ export function TeacherLearningPathsPanel({ productScope, selectedProduct }: Pro
   );
 
   const totalItems = useMemo(
-    () => filtered.reduce((sum, s) => sum + (s.asliPrepContent?.length || 0), 0),
+    () => filtered.reduce((sum, s) => sum + (s.vishwamEduContent?.length || 0), 0),
     [filtered],
   );
 

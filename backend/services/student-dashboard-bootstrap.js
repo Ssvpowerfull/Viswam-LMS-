@@ -19,7 +19,7 @@ import {
   resolveStudentSubjectIdsForLibrary,
   resolveStudentContentBoard,
 } from '../utils/studentLibraryContents.js';
-import { resolveIsAsliPrepExclusive } from '../utils/schoolProgram.js';
+import { resolveIsVishwamEduExclusive } from '../utils/schoolProgram.js';
 import { resolveStudentClassNumber } from '../utils/studentClassContent.js';
 import { enrichSubjectsWithMedia } from './student-subject-media.js';
 
@@ -45,7 +45,7 @@ async function resolveStudentClassDoc(student) {
   return null;
 }
 
-function serializeStudentUser(user, displayBoard, isAsliPrepExclusive) {
+function serializeStudentUser(user, displayBoard, isVishwamEduExclusive) {
   return {
     id: user._id,
     _id: user._id,
@@ -63,13 +63,15 @@ function serializeStudentUser(user, displayBoard, isAsliPrepExclusive) {
     board: displayBoard,
     overallProgress: user.overallProgress ?? null,
     studyStreak: user.studyStreak || { current: 0, longest: 0, lastActiveDate: '' },
-    isAsliPrepExclusive,
+    isVishwamEduExclusive,
     assignedAdmin: user.assignedAdmin
       ? {
           _id: user.assignedAdmin._id,
           board: user.assignedAdmin.board,
           schoolName: user.assignedAdmin.schoolName,
-          isAsliPrepExclusive: user.assignedAdmin.isAsliPrepExclusive,
+          isVishwamEduExclusive:
+            user.assignedAdmin.isAsliPrepExclusive === true ||
+            user.assignedAdmin.isVishwamEduExclusive === true,
         }
       : null,
   };
@@ -223,8 +225,8 @@ export async function buildStudentDashboardBootstrap(userId) {
     student.board;
 
   const displayBoard = resolveUserDisplayBoard(student, student.assignedAdmin);
-  const isAsliPrepExclusive = resolveIsAsliPrepExclusive(student, student.assignedAdmin);
-  const user = serializeStudentUser(student, displayBoard, isAsliPrepExclusive);
+  const isVishwamEduExclusive = resolveIsVishwamEduExclusive(student, student.assignedAdmin);
+  const user = serializeStudentUser(student, displayBoard, isVishwamEduExclusive);
 
   const [libraryBundle, subjectRows, quizzes, examCount, examResultCount] = await Promise.all([
     loadStudentLibraryContents(userId, student, studentClassDoc, adminBoard),

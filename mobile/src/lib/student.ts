@@ -61,7 +61,7 @@ export async function pingStudyStreak(): Promise<{ current: number; longest: num
 
 export async function fetchLearningPathVideos(): Promise<unknown[]> {
   const res = await apiFetch<{ data?: unknown[] }>(
-    '/api/student/asli-prep-content?type=Video&channel=learning_path',
+    '/api/student/vishwam-edu-content?type=Video&channel=learning_path',
   );
   if (!res.ok) return [];
   return Array.isArray(res.data?.data) ? res.data.data : [];

@@ -43,7 +43,7 @@ function mapContent(c: Record<string, unknown>): OttVideo {
 
 export async function fetchOttCatalog(): Promise<{ videos: OttVideo[]; message?: string }> {
   const res = await apiFetch<{ success?: boolean; data?: unknown[]; message?: string }>(
-    '/api/student/asli-prep-content?type=Video&channel=ott',
+    '/api/student/vishwam-edu-content?type=Video&channel=ott',
   );
   if (!res.ok) {
     return { videos: [], message: res.message || 'Could not load videos' };

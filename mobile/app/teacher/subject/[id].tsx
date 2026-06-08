@@ -67,10 +67,10 @@ export default function TeacherSubjectScreen() {
     const match = rows.find((r) => String(r._id) === String(id));
     if (match) {
       setTitle(match.name || 'Subject');
-      setItems(match.asliPrepContent || []);
+      setItems(match.vishwamEduContent || []);
     } else if (rows.length === 1) {
       setTitle(rows[0].name || 'Subject');
-      setItems(rows[0].asliPrepContent || []);
+      setItems(rows[0].vishwamEduContent || []);
     }
     setLoading(false);
   }, [id]);

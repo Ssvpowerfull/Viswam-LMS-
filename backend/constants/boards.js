@@ -1,8 +1,14 @@
-/** Curriculum alignment (non–Asli Prep stored `board` and `curriculumBoard`). */
+import {
+  isVishwamEduBoard,
+  LEGACY_VISHWAM_EDU_BOARD,
+  VISHWAM_EDU_BOARD,
+} from './vishwamEdu.js';
+
+/** Curriculum alignment (non–Vishwam Edu stored `board` and `curriculumBoard`). */
 export const CURRICULUM_BOARDS = ['CBSE', 'STATE', 'SSC', 'ICSE', 'IB', 'CAMBRIDGE'];
 
 /** Canonical school board codes (admin / teacher / content / exams). */
-export const VALID_SCHOOL_BOARDS = ['ASLI_EXCLUSIVE_SCHOOLS', ...CURRICULUM_BOARDS];
+export const VALID_SCHOOL_BOARDS = [VISHWAM_EDU_BOARD, LEGACY_VISHWAM_EDU_BOARD, ...CURRICULUM_BOARDS];
 
 export function isValidSchoolBoard(code) {
   if (code === undefined || code === null || code === '') return false;
@@ -14,26 +20,27 @@ export function isValidCurriculumBoard(code) {
   return CURRICULUM_BOARDS.includes(String(code).toUpperCase().trim());
 }
 
-/** True if `code` is a curriculum board stored on User.board (not Asli Prep). */
+/** True if `code` is a curriculum board stored on User.board (not Vishwam Edu). */
 export function isStoredCurriculumBoard(code) {
   if (code === undefined || code === null || code === '') return false;
   return CURRICULUM_BOARDS.includes(String(code).toUpperCase().trim());
 }
 
 /**
- * Stored User.board: ASLI_EXCLUSIVE_SCHOOLS when Asli Prep; otherwise curriculum code.
+ * Stored User.board: ASLI_EXCLUSIVE_SCHOOLS when Vishwam Edu; otherwise curriculum code.
  */
-export function resolveAdminStoredBoard(isAsliPrepExclusive, curriculumBoard) {
+export function resolveAdminStoredBoard(isVishwamEduExclusive, curriculumBoard) {
   const c = String(curriculumBoard || '').toUpperCase().trim();
   const curriculum = isValidCurriculumBoard(c) ? c : 'CBSE';
-  return isAsliPrepExclusive ? 'ASLI_EXCLUSIVE_SCHOOLS' : curriculum;
+  return isVishwamEduExclusive ? VISHWAM_EDU_BOARD : curriculum;
 }
 
 /** Uppercase board if valid, otherwise ASLI_EXCLUSIVE_SCHOOLS */
 export function normalizeSchoolBoard(code) {
   let u = String(code ?? '').toUpperCase().trim();
   if (u === 'CBSC') u = 'CBSE';
-  return VALID_SCHOOL_BOARDS.includes(u) ? u : 'ASLI_EXCLUSIVE_SCHOOLS';
+  if (isVishwamEduBoard(u)) return VISHWAM_EDU_BOARD;
+  return VALID_SCHOOL_BOARDS.includes(u) ? u : VISHWAM_EDU_BOARD;
 }
 
 /**
@@ -57,7 +64,7 @@ export function resolveUserDisplayBoard(user, assignedAdmin) {
   if (isStoredCurriculumBoard(a?.board)) {
     return String(a.board).toUpperCase().trim();
   }
-  if (String(u.board || '').toUpperCase() === 'ASLI_EXCLUSIVE_SCHOOLS') {
+  if (isVishwamEduBoard(u.board)) {
     return (
       (a?.curriculumBoard && isValidCurriculumBoard(a.curriculumBoard)
         ? String(a.curriculumBoard).toUpperCase().trim()

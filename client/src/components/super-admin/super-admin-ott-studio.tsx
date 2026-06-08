@@ -40,7 +40,7 @@ import { fetchProducts, productLabel, type Product } from "@/lib/products";
 import { extractPlainSubjectName } from "@/lib/subject-names";
 import { useToast } from "@/hooks/use-toast";
 import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
-import type { SchoolOttQuota } from "@/lib/ott/quota-api";
+import { fetchSchoolOttAccessVideos, type SchoolOttQuota } from "@/lib/ott/quota-api";
 import ProductSubjectPicker, {
   type ProductSubjectSelection,
 } from "@/components/super-admin/ProductSubjectPicker";
@@ -49,6 +49,7 @@ import {
   ensureRestrictionsShape,
   normalizeOttRestrictionsForSave,
   type OttRestrictionsPayload,
+  type VideoForAccess,
 } from "@/lib/ott-restrictions";
 import { isYoutubeContent } from "@/lib/learning-path-content";
 
@@ -192,6 +193,9 @@ export default function SuperAdminOttStudio() {
 
   const [schoolQuota, setSchoolQuota] = useState<SchoolOttQuota | null>(null);
   const [quotaResetting, setQuotaResetting] = useState(false);
+  const [accessVideos, setAccessVideos] = useState<VideoForAccess[]>([]);
+  const [accessVideosMessage, setAccessVideosMessage] = useState("");
+  const [accessVideosLoading, setAccessVideosLoading] = useState(false);
 
   const loadSchoolQuota = async (sid: string) => {
     const { fetchSuperAdminSchoolOttQuota } = await import("@/lib/ott/quota-api");
@@ -202,6 +206,8 @@ export default function SuperAdminOttStudio() {
     if (!schoolId) {
       setRestrictions(null);
       setSchoolQuota(null);
+      setAccessVideos([]);
+      setAccessVideosMessage("");
       return;
     }
     fetch(`${API_BASE_URL}/api/super-admin/ott/schools/${schoolId}/restrictions`, {
@@ -210,6 +216,12 @@ export default function SuperAdminOttStudio() {
       .then((r) => r.json())
       .then((j) => setRestrictions(ensureRestrictionsShape(j.data || null)));
     void loadSchoolQuota(schoolId);
+    setAccessVideosLoading(true);
+    void fetchSchoolOttAccessVideos(schoolId).then(({ videos: rows, message }) => {
+      setAccessVideos(rows);
+      setAccessVideosMessage(message || "");
+      setAccessVideosLoading(false);
+    });
   }, [schoolId]);
 
   const filteredVideos = useMemo(() => {
@@ -828,9 +840,14 @@ export default function SuperAdminOttStudio() {
                   />
                 </div>
                 <p className="text-xs text-slate-500">
-                  OTT is mobile download-only on the website (no streaming). Quota resets each calendar
-                  month. Downloads cannot be removed by students once saved.
+                  Hide/unhide lists only videos licensed for this school (assigned product + class).
+                  OTT is in-app download only. Quota resets each calendar month.
                 </p>
+                {accessVideosLoading ? (
+                  <p className="text-xs text-slate-500">Loading licensed OTT videos…</p>
+                ) : accessVideosMessage && accessVideos.length === 0 ? (
+                  <p className="text-xs text-amber-700">{accessVideosMessage}</p>
+                ) : null}
                 <div className="space-y-1">
                   <Label>Per-user monthly download quota (GB)</Label>
                   <Input
@@ -861,7 +878,7 @@ export default function SuperAdminOttStudio() {
                 </div>
                 <OttSchoolAccessEditor
                   restrictions={restrictions}
-                  videos={videos}
+                  videos={accessVideos}
                   onChange={setRestrictions}
                 />
 

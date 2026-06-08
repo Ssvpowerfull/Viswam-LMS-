@@ -1,4 +1,8 @@
-import { ensureRestrictionsShape, type OttRestrictionsPayload } from '@/src/lib/ott-restrictions';
+import {
+  ensureRestrictionsShape,
+  type OttRestrictionsPayload,
+  type VideoForAccess,
+} from '@/src/lib/ott-restrictions';
 import { saFetch } from './fetch';
 
 export type OttSchoolRow = {
@@ -19,6 +23,33 @@ export type OttVideoRow = {
 export async function fetchOttSchools(): Promise<OttSchoolRow[]> {
   const res = await saFetch<OttSchoolRow[]>('/api/super-admin/ott/schools');
   return res.ok && Array.isArray(res.data) ? res.data : [];
+}
+
+export function mapOttRowsToAccessVideos(rows: OttVideoRow[]): VideoForAccess[] {
+  return rows.map((v) => ({
+    _id: v._id,
+    title: v.title || 'Untitled',
+    classNumber: v.classNumber,
+    subject:
+      typeof v.subject === 'object' && v.subject?.name
+        ? { name: v.subject.name }
+        : typeof v.subject === 'string'
+          ? { name: v.subject }
+          : undefined,
+  }));
+}
+
+export async function fetchSchoolOttAccessVideos(
+  schoolId: string,
+): Promise<{ videos: VideoForAccess[]; message?: string }> {
+  const res = await saFetch<OttVideoRow[]>(`/api/super-admin/ott/schools/${schoolId}/access-videos`);
+  if (!res.ok) {
+    return { videos: [], message: res.message || 'Failed to load school OTT videos' };
+  }
+  return {
+    videos: mapOttRowsToAccessVideos(Array.isArray(res.data) ? res.data : []),
+    message: res.message,
+  };
 }
 
 export async function fetchSchoolOttRestrictions(

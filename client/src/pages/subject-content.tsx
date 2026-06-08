@@ -255,9 +255,9 @@ export default function SubjectContent() {
             'Content-Type': 'application/json',
           }
         }),
-        fetch(`${API_BASE_URL}/api/student/asli-prep-content?subject=${encodeURIComponent(subjectId)}`, { headers }),
+        fetch(`${API_BASE_URL}/api/student/vishwam-edu-content?subject=${encodeURIComponent(subjectId)}`, { headers }),
         fetch(
-          `${API_BASE_URL}/api/student/asli-prep-content?subject=${encodeURIComponent(subjectId)}&channel=learning_path`,
+          `${API_BASE_URL}/api/student/vishwam-edu-content?subject=${encodeURIComponent(subjectId)}&channel=learning_path`,
           { headers },
         ),
         fetch(`${API_BASE_URL}/api/student/quizzes`, { headers }),

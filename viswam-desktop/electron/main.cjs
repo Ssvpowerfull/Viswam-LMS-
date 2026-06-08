@@ -309,7 +309,7 @@ function buildMenu(cfg) {
               detail:
                 'This app loads the same web application as the browser and mobile WebView.\n\n' +
                 `URL: ${cfg.useBundledWeb ? staticServerUrl : cfg.webAppUrl}\n\n` +
-                'OTT videos: download in the mobile Android app for offline playback.',
+                'OTT videos: save and play inside this desktop app or the mobile app only.',
             });
           },
         },

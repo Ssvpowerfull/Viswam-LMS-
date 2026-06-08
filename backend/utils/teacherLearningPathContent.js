@@ -215,10 +215,10 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
         name: subj?.name || subj?.code || 'Subject',
         classNumber: row.classNumber,
         productCode: row.productCode,
-        asliPrepContent: [],
+        vishwamEduContent: [],
       });
     }
-    bySubject.get(sid).asliPrepContent.push(row);
+    bySubject.get(sid).vishwamEduContent.push(row);
   }
 
   return [...bySubject.values()];
@@ -256,7 +256,7 @@ export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
   const learningRows = await loadTeacherAssignedLearningPathContents(teacherId);
   const allowedContentIds = new Set();
   for (const subj of learningRows) {
-    for (const item of subj.asliPrepContent || []) {
+    for (const item of subj.vishwamEduContent || []) {
       allowedContentIds.add(String(item._id));
     }
   }

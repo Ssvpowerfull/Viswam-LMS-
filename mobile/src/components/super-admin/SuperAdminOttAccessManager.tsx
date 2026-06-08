@@ -11,15 +11,14 @@ import {
 } from '@/src/components/super-admin/form-ui';
 import {
   fetchOttSchools,
+  fetchSchoolOttAccessVideos,
   fetchSchoolOttQuota,
   fetchSchoolOttRestrictions,
   resetSchoolOttQuota,
   saveSchoolOttRestrictions,
   type OttSchoolRow,
-  type OttVideoRow,
   type SchoolOttQuota,
 } from '@/src/lib/super-admin/ott';
-import { fetchChannelContent } from '@/src/lib/super-admin/content';
 import {
   normalizeOttRestrictionsForSave,
   type OttRestrictionsPayload,
@@ -35,21 +34,6 @@ function schoolLabel(s: OttSchoolRow) {
   return s.schoolName || s.name || s.email || 'School';
 }
 
-function toAccessVideos(rows: OttVideoRow[]): VideoForAccess[] {
-  return rows.map((v) => ({
-    _id: v._id,
-    title: v.title || 'Untitled',
-    classNumber: v.classNumber,
-    productCode: v.productCode,
-    subject:
-      typeof v.subject === 'object' && v.subject?.name
-        ? { name: v.subject.name }
-        : typeof v.subject === 'string'
-          ? { name: v.subject }
-          : undefined,
-  }));
-}
-
 export function SuperAdminOttAccessManager() {
   const [loading, setLoading] = useState(true);
   const [schools, setSchools] = useState<OttSchoolRow[]>([]);
@@ -57,15 +41,16 @@ export function SuperAdminOttAccessManager() {
   const [restrictions, setRestrictions] = useState<OttRestrictionsPayload | null>(null);
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
   const [videos, setVideos] = useState<VideoForAccess[]>([]);
+  const [videosMessage, setVideosMessage] = useState('');
+  const [videosLoading, setVideosLoading] = useState(false);
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
 
   const loadBase = useCallback(async () => {
     setLoading(true);
-    const [sch, ottVideos] = await Promise.all([fetchOttSchools(), fetchChannelContent('ott')]);
+    const sch = await fetchOttSchools();
     setSchools(sch);
-    setVideos(toAccessVideos(ottVideos));
     setSchoolId((prev) => prev || sch[0]?._id || '');
     setLoading(false);
   }, []);
@@ -78,16 +63,23 @@ export function SuperAdminOttAccessManager() {
     if (!schoolId) {
       setRestrictions(null);
       setQuota(null);
+      setVideos([]);
+      setVideosMessage('');
       return;
     }
     void (async () => {
       setMsg('');
-      const [data, q] = await Promise.all([
+      setVideosLoading(true);
+      const [data, q, access] = await Promise.all([
         fetchSchoolOttRestrictions(schoolId),
         fetchSchoolOttQuota(schoolId),
+        fetchSchoolOttAccessVideos(schoolId),
       ]);
       setRestrictions(data);
       setQuota(q);
+      setVideos(access.videos);
+      setVideosMessage(access.message || '');
+      setVideosLoading(false);
     })();
   }, [schoolId]);
 
@@ -213,8 +205,15 @@ export function SuperAdminOttAccessManager() {
             />
           </View>
           <Text style={styles.hint}>
-            OTT is mobile download-only on the website. Each user gets their own monthly GB allowance.
+            Hide/unhide only shows videos for this school&apos;s licensed products and classes. OTT is
+            in-app download only.
           </Text>
+
+          {videosLoading ? (
+            <Text style={styles.hint}>Loading licensed OTT videos…</Text>
+          ) : videosMessage && videos.length === 0 ? (
+            <Text style={styles.hint}>{videosMessage}</Text>
+          ) : null}
 
           <SaField
             label={`Per-user monthly download quota (GB) — default ${DEFAULT_GB}`}

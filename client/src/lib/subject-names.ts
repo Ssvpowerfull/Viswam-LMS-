@@ -135,9 +135,9 @@ export function inferClassNumberFromPrepContent(
 export function getLearningPathClassLabel(subject: {
   name?: string;
   classNumber?: string;
-  asliPrepContent?: Array<{ classNumber?: string }>;
+  vishwamEduContent?: Array<{ classNumber?: string }>;
 }): string | null {
   const fromSubject = getSubjectClassLabel(subject);
   if (fromSubject) return fromSubject;
-  return inferClassNumberFromPrepContent(subject.asliPrepContent);
+  return inferClassNumberFromPrepContent(subject.vishwamEduContent);
 }

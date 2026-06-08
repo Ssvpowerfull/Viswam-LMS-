@@ -7,8 +7,12 @@ export type LearningPathItem = {
   type?: string;
   contentType?: string;
   fileUrl?: string;
+  fileUrls?: string[];
+  youtubeUrl?: string;
   contentChannel?: string;
 };
+
+const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|mp3|wav|m4a|aac|ogg)(\?|$)/i;
 
 export function normalizeLearningPathItem(
   row: LearningPathItem & { contentType?: string },
@@ -20,7 +24,16 @@ export function normalizeLearningPathItem(
 }
 
 export function contentPlaybackUrl(item: LearningPathItem): string {
-  return String(item.fileUrl || '').trim();
+  const direct = String(item.fileUrl || item.youtubeUrl || '').trim();
+  if (direct) return direct;
+  const urls = item.fileUrls;
+  if (Array.isArray(urls)) {
+    for (const entry of urls) {
+      const u = String(entry || '').trim();
+      if (u) return u;
+    }
+  }
+  return '';
 }
 
 export function isYoutubeContent(item: LearningPathItem): boolean {
@@ -44,29 +57,44 @@ export function getYouTubeEmbedUrl(rawUrl: string): string | null {
   }
 }
 
-export function isDocumentContent(item: LearningPathItem): boolean {
-  const normalized = normalizeLearningPathItem(item);
-  const t = String(normalized.type || '').toLowerCase();
-  if (['textbook', 'workbook', 'material', 'homework'].includes(t)) return true;
-  const url = contentPlaybackUrl(normalized).toLowerCase();
-  if (url.endsWith('.pdf')) return true;
-  if (normalized.contentChannel === 'curriculum' && !isYoutubeContent(normalized)) return true;
-  return false;
+function looksLikeMediaFile(url: string): boolean {
+  return VIDEO_EXT.test(String(url || '').toLowerCase());
 }
 
+/** Uploaded stream files for Viswam OTT (not YouTube learning paths). */
 export function isOttVideoContent(item: LearningPathItem): boolean {
   if (item.contentChannel !== 'ott') return false;
   if (isYoutubeContent(item)) return false;
   const t = String(item.type || '').toLowerCase();
   const url = contentPlaybackUrl(item).toLowerCase();
-  return t === 'video' || t === 'audio' || url.includes('/uploads/') || url.startsWith('http');
+  if (url.includes('youtube.com') || url.includes('youtu.be')) return false;
+  return t === 'video' || t === 'audio' || looksLikeMediaFile(url) || url.includes('/uploads/') || url.startsWith('http');
+}
+
+export function isVideoContent(item: LearningPathItem): boolean {
+  if (isOttVideoContent(item)) return true;
+  const t = String(item.type || '').toLowerCase();
+  if (t === 'video' || t === 'audio') return true;
+  const url = contentPlaybackUrl(item);
+  if (looksLikeMediaFile(url)) return true;
+  if (item.contentChannel === 'learning_path') return isYoutubeContent(item) || t === 'video' || t === 'audio';
+  return isYoutubeContent(item);
 }
 
 export function isLearningPathVideoContent(item: LearningPathItem): boolean {
   if (isDocumentContent(item)) return false;
   if (isOttVideoContent(item)) return false;
-  const t = String(item.type || '').toLowerCase();
-  if (t === 'video' || t === 'audio') return true;
-  if (item.contentChannel === 'learning_path') return isYoutubeContent(item) || t === 'video';
-  return isYoutubeContent(item);
+  return isVideoContent(item);
+}
+
+export function isDocumentContent(item: LearningPathItem): boolean {
+  const normalized = normalizeLearningPathItem(item);
+  const t = String(normalized.type || '').toLowerCase();
+  if (t === 'video' || t === 'audio') return false;
+  const url = contentPlaybackUrl(normalized).toLowerCase();
+  if (looksLikeMediaFile(url)) return false;
+  if (['textbook', 'workbook', 'material', 'homework'].includes(t)) return true;
+  if (url.endsWith('.pdf')) return true;
+  if (normalized.contentChannel === 'curriculum' && !isYoutubeContent(normalized)) return true;
+  return false;
 }

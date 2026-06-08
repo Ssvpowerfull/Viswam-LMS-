@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { LoadingView } from '@/src/components/LoadingView';
 import { InlineContentPreview } from '@/src/components/InlineContentPreview';
@@ -16,11 +16,11 @@ import {
   SaSegmentTabs,
 } from '@/src/components/super-admin/premium-ui';
 import {
-  CONTENT_STUDIO_TYPES,
+  CURRICULUM_CONTENT_TYPES,
   getPreviewModeForItem,
   isPdfContent,
   pickerMimeForType,
-  type ContentStudioType,
+  type CurriculumContentType,
 } from '@/src/lib/content-preview';
 import {
   getYouTubeEmbedUrl,
@@ -43,14 +43,23 @@ import {
 import {
   fetchProductCurriculum,
   fetchProducts,
+  getProductCatalogTags,
   getProductClassNumbers,
+  isLevelBasedProduct,
+  normalizeClassNumber,
+  productLabel,
   provisionProductCurriculum,
   type Product,
 } from '@/src/lib/super-admin/products';
-import { buildSubjectSlots, dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
+import {
+  buildSubjectCurriculumSlots,
+  catalogSubjectMatches,
+  dedupeChipItems,
+  extractPlainSubjectName,
+} from '@/src/lib/super-admin/subject-slots';
 import { colors, spacing } from '@/src/theme';
 
-type HubTab = 'curriculum' | 'uploads' | 'learning';
+type HubTab = 'curriculum' | 'learning';
 
 type PreviewState = {
   title: string;
@@ -59,15 +68,72 @@ type PreviewState = {
   openExternalUrl: string;
 } | null;
 
+function StepLabel({ n, label }: { n: number; label: string }) {
+  return (
+    <View style={styles.stepRow}>
+      <View style={styles.stepBadge}>
+        <Text style={styles.stepBadgeText}>{n}</Text>
+      </View>
+      <Text style={styles.stepLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function SubjectSlotChips({
+  slots,
+  selectedSubjectId,
+  settingUpSubject,
+  onSelect,
+}: {
+  slots: ReturnType<typeof buildSubjectCurriculumSlots>;
+  selectedSubjectId: string;
+  settingUpSubject: string | null;
+  onSelect: (slot: ReturnType<typeof buildSubjectCurriculumSlots>[number]) => void;
+}) {
+  return (
+    <View style={styles.chipRow}>
+      {slots.map((slot) => {
+        const active = !!selectedSubjectId && slot.provisioned && slot.subjectId === selectedSubjectId;
+        const settingUp = settingUpSubject === slot.name;
+        return (
+          <Pressable
+            key={slot.key}
+            style={[
+              styles.chip,
+              active && styles.chipActive,
+              !slot.provisioned && styles.chipPending,
+              settingUp && styles.chipDisabled,
+            ]}
+            onPress={() => onSelect(slot)}
+            disabled={!!settingUpSubject}
+          >
+            {settingUp ? (
+              <ActivityIndicator size="small" color={colors.navy} style={styles.chipSpinner} />
+            ) : null}
+            <Text style={[styles.chipText, active && styles.chipTextActive, !slot.provisioned && styles.chipTextPending]}>
+              {slot.name}
+              {!slot.provisioned && !settingUp ? ' · tap to set up' : ''}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function SuperAdminContentStudioManager() {
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [productCode, setProductCode] = useState('');
-  const [hubTab, setHubTab] = useState<HubTab>('uploads');
-  const [classes, setClasses] = useState<{ classNumber: string }[]>([]);
-  const [subjects, setSubjects] = useState<{ _id: string; name: string; classNumber?: string }[]>([]);
+  const [hubTab, setHubTab] = useState<HubTab>('curriculum');
+  const [classes, setClasses] = useState<{ _id?: string; classNumber: string; label?: string }[]>([]);
+  const [subjects, setSubjects] = useState<
+    { _id: string; name: string; classNumber?: string; board?: string }[]
+  >([]);
   const [classNum, setClassNum] = useState('');
   const [subjectId, setSubjectId] = useState('');
+  const [curriculumLoading, setCurriculumLoading] = useState(false);
+  const [settingUpSubject, setSettingUpSubject] = useState<string | null>(null);
   const [items, setItems] = useState<ChannelContent[]>([]);
   const [learningItems, setLearningItems] = useState<ChannelContent[]>([]);
   const [msg, setMsg] = useState('');
@@ -78,7 +144,7 @@ export function SuperAdminContentStudioManager() {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [contentType, setContentType] = useState<ContentStudioType>('TextBook');
+  const [contentType, setContentType] = useState<CurriculumContentType>('TextBook');
   const [fileUrl, setFileUrl] = useState('');
   const [localDraftPdfUri, setLocalDraftPdfUri] = useState<string | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState('');
@@ -91,14 +157,24 @@ export function SuperAdminContentStudioManager() {
   );
 
   const subjectSlots = useMemo(
-    () => buildSubjectSlots(selectedProduct ?? null, classNum, subjects),
+    () => buildSubjectCurriculumSlots(selectedProduct ?? null, classNum, subjects),
     [selectedProduct, classNum, subjects],
   );
 
   const chipSubjects = useMemo(
-    () => dedupeChipItems(subjectSlots.map((s) => ({ id: s.id, label: s.label, key: s.key }))),
+    () =>
+      dedupeChipItems(
+        subjectSlots
+          .filter((s) => s.provisioned && s.subjectId)
+          .map((s) => ({ id: s.subjectId!, label: s.name, key: s.key })),
+      ),
     [subjectSlots],
   );
+
+  const classNums = selectedProduct ? getProductClassNumbers(selectedProduct) : [];
+  const catalogSubjectCount = selectedProduct ? getProductCatalogTags(selectedProduct).length : 0;
+  const levelBased = isLevelBasedProduct(selectedProduct);
+  const classUnit = levelBased ? 'level' : 'class';
 
   const previewContent = useMemo(
     () => items.find((c) => c._id === previewContentId) || null,
@@ -114,20 +190,62 @@ export function SuperAdminContentStudioManager() {
     setLoading(false);
   }, [productCode]);
 
-  const syncCurriculum = useCallback(async () => {
-    if (!productCode || !selectedProduct) return;
-    const data = await fetchProductCurriculum(productCode);
-    setClasses(data.classes.map((c) => ({ classNumber: c.classNumber })));
-    setSubjects(data.subjects);
-    if (!classNum && data.classes[0]) setClassNum(data.classes[0].classNumber);
-  }, [productCode, selectedProduct, classNum]);
+  const syncCurriculumForProduct = useCallback(async () => {
+    if (!productCode || !selectedProduct) {
+      setClasses([]);
+      setSubjects([]);
+      setCurriculumLoading(false);
+      setProvisioning(false);
+      return;
+    }
+    const classNumbers = getProductClassNumbers(selectedProduct);
+    setCurriculumLoading(true);
+    let data = await fetchProductCurriculum(productCode);
+
+    const existingClassNums = new Set(
+      (data?.classes || []).map((c) => normalizeClassNumber(String(c.classNumber))),
+    );
+    const needsProvision =
+      classNumbers.length > 0 &&
+      classNumbers.some((n) => !existingClassNums.has(normalizeClassNumber(n)));
+
+    if (needsProvision) {
+      setProvisioning(true);
+      const result = await provisionProductCurriculum(productCode, { classNumbers });
+      setProvisioning(false);
+      if (!result.ok) {
+        setMsg(result.message || 'Could not sync curriculum');
+      } else {
+        data = await fetchProductCurriculum(productCode);
+      }
+    }
+
+    if (data) {
+      setClasses(data.classes);
+      setSubjects(data.subjects);
+      setClassNum((prev) => {
+        if (prev && data.classes.some((c) => String(c.classNumber) === prev)) return prev;
+        if (classNumbers.length) return classNumbers[0];
+        return data.classes[0]?.classNumber || '';
+      });
+    } else {
+      setClasses([]);
+      setSubjects([]);
+    }
+    setCurriculumLoading(false);
+  }, [productCode, selectedProduct]);
 
   const loadSubjectContent = useCallback(async () => {
     if (!subjectId) {
       setItems([]);
       return;
     }
-    setItems(await fetchSubjectContent(subjectId));
+    const rows = await fetchSubjectContent(subjectId);
+    setItems(
+      rows.filter(
+        (c) => !c.contentChannel || c.contentChannel === 'curriculum',
+      ),
+    );
   }, [subjectId]);
 
   useEffect(() => {
@@ -135,16 +253,13 @@ export function SuperAdminContentStudioManager() {
   }, [loadBase]);
 
   useEffect(() => {
-    void syncCurriculum();
-  }, [syncCurriculum]);
+    if (!productCode || !products.length) return;
+    void syncCurriculumForProduct();
+  }, [productCode, products.length, syncCurriculumForProduct]);
 
   useEffect(() => {
     void loadSubjectContent();
   }, [loadSubjectContent]);
-
-  useEffect(() => {
-    if (chipSubjects.length) setSubjectId(chipSubjects[0].id);
-  }, [chipSubjects.length, classNum, productCode]);
 
   const resetForm = () => {
     setTitle('');
@@ -223,13 +338,53 @@ export function SuperAdminContentStudioManager() {
     setPreviewLoading(false);
   };
 
+  useEffect(() => {
+    if (!subjectId) {
+      setPreview(null);
+      setPreviewContentId(null);
+      setEditingId(null);
+      setTitle('');
+      setDescription('');
+      setFileUrl('');
+      setLocalDraftPdfUri(null);
+      setContentType('TextBook');
+      return;
+    }
+    setEditingId(null);
+    setTitle('');
+    setDescription('');
+    setFileUrl('');
+    setLocalDraftPdfUri(null);
+    setContentType('TextBook');
+    setPreview(null);
+    setPreviewContentId(null);
+  }, [subjectId]);
+
+  useEffect(() => {
+    if (!items.length) {
+      setPreviewContentId(null);
+      return;
+    }
+    setPreviewContentId((prev) => {
+      if (prev && items.some((c) => c._id === prev)) return prev;
+      return items[0]._id;
+    });
+  }, [items]);
+
+  useEffect(() => {
+    if (!previewContentId) return;
+    const row = items.find((c) => c._id === previewContentId);
+    if (row) void openPreviewForItem(row);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- auto-preview first chapter like web
+  }, [previewContentId, items.length]);
+
   const openDraftPreview = async () => {
     if (!fileUrl.trim()) {
       setMsg('Upload a file first');
       return;
     }
-    if (!isPdfContent(fileUrl, contentType) && contentType !== 'Video' && contentType !== 'Audio') {
-      setMsg('Preview works for PDF and media files');
+    if (!isPdfContent(fileUrl, contentType) && contentType !== 'Audio') {
+      setMsg('Preview works for PDF and audio files');
       return;
     }
     if (isPdfContent(fileUrl, contentType)) {
@@ -251,18 +406,48 @@ export function SuperAdminContentStudioManager() {
     });
   };
 
-  const runProvision = async () => {
-    if (!productCode || !selectedProduct) return;
-    setProvisioning(true);
+  const handleProductChange = (code: string) => {
+    setProductCode(code);
+    setClassNum('');
+    setSubjectId('');
+  };
+
+  const handleClassChange = (nextClass: string) => {
+    setClassNum(nextClass);
+    setSubjectId('');
+  };
+
+  const handleSubjectClick = async (
+    slot: ReturnType<typeof buildSubjectCurriculumSlots>[number],
+  ) => {
+    if (slot.provisioned && slot.subjectId) {
+      setSubjectId(slot.subjectId);
+      return;
+    }
+    if (!productCode || !classNum) return;
+    setSettingUpSubject(slot.name);
     setMsg('');
-    const classNums = getProductClassNumbers(selectedProduct);
-    const ok = await provisionProductCurriculum(productCode, { classNumbers: classNums });
-    setProvisioning(false);
-    if (ok) {
-      setMsg('Curriculum classes & subjects provisioned');
-      await syncCurriculum();
+    const result = await provisionProductCurriculum(productCode, {
+      classNumbers: [classNum],
+    });
+    setSettingUpSubject(null);
+    if (!result.ok) {
+      setMsg(result.message || 'Could not set up subject');
+      return;
+    }
+    const data = await fetchProductCurriculum(productCode);
+    setClasses(data.classes);
+    setSubjects(data.subjects);
+    const row = data.subjects.find(
+      (s) =>
+        String(s.classNumber) === classNum &&
+        catalogSubjectMatches(extractPlainSubjectName(s.name), slot.name),
+    );
+    if (row) {
+      setSubjectId(row._id);
+      setMsg(`${slot.name} is set up for ${levelBased ? 'Level' : 'Class'} ${classNum}.`);
     } else {
-      setMsg('Provision failed — check product catalog');
+      setMsg(`Provision ${classUnit} ${classNum} first, then select ${slot.name} again.`);
     }
   };
 
@@ -279,12 +464,7 @@ export function SuperAdminContentStudioManager() {
       const up = await uploadContentFile(
         asset.uri,
         asset.name || 'file',
-        asset.mimeType ||
-          (contentType === 'Video'
-            ? 'video/mp4'
-            : contentType === 'Audio'
-              ? 'audio/mpeg'
-              : 'application/pdf'),
+        asset.mimeType || (contentType === 'Audio' ? 'audio/mpeg' : 'application/pdf'),
         contentType,
         {
           onProgress: ({ totalBytes, sentBytes }) => {
@@ -321,8 +501,8 @@ export function SuperAdminContentStudioManager() {
     setDescription(String((item as { description?: string }).description || ''));
     setFileUrl(item.fileUrl || '');
     setLocalDraftPdfUri(null);
-    const t = String(item.type || 'TextBook') as ContentStudioType;
-    setContentType(CONTENT_STUDIO_TYPES.includes(t) ? t : 'TextBook');
+    const t = String(item.type || 'TextBook') as CurriculumContentType;
+    setContentType(CURRICULUM_CONTENT_TYPES.includes(t) ? t : 'TextBook');
     setPreviewContentId(item._id);
     void openPreviewForItem(item);
   };
@@ -333,6 +513,7 @@ export function SuperAdminContentStudioManager() {
       return;
     }
     setSaving(true);
+    const subjectRow = subjects.find((s) => s._id === subjectId);
     const payload = {
       title: title.trim(),
       description: description.trim(),
@@ -347,7 +528,7 @@ export function SuperAdminContentStudioManager() {
           subject: subjectId,
           productCode,
           contentChannel: 'curriculum',
-          board: productCode.toUpperCase(),
+          board: subjectRow?.board || productCode.toUpperCase(),
           date: new Date().toISOString().slice(0, 10),
         });
     setSaving(false);
@@ -425,7 +606,9 @@ export function SuperAdminContentStudioManager() {
   const classChips = dedupeChipItems(
     classes.map((c) => ({
       id: c.classNumber,
-      label: `Class ${c.classNumber}`,
+      label:
+        c.label ||
+        (levelBased ? `Level ${c.classNumber}` : `Class ${c.classNumber}`),
       key: `cls-${c.classNumber}`,
     })),
   );
@@ -433,8 +616,14 @@ export function SuperAdminContentStudioManager() {
     (i) => !productCode || i.productCode === productCode,
   );
   const typeChips = dedupeChipItems(
-    CONTENT_STUDIO_TYPES.map((t) => ({ id: t, label: t, key: `type-${t}` })),
+    CURRICULUM_CONTENT_TYPES.map((t) => ({ id: t, label: t, key: `type-${t}` })),
   );
+  const selectedSlot = subjectSlots.find((s) => s.subjectId === subjectId);
+  const showPreview =
+    (previewContent?.fileUrl && isPdfContent(previewContent.fileUrl, previewContent.type)) ||
+    (fileUrl && isPdfContent(fileUrl, contentType)) ||
+    preview ||
+    previewLoading;
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.wrap}>
@@ -443,164 +632,197 @@ export function SuperAdminContentStudioManager() {
       <SaSegmentTabs
         tabs={[
           { id: 'curriculum', label: 'Curriculum', icon: 'book-outline' },
-          { id: 'uploads', label: 'Upload & preview', icon: 'cloud-upload-outline' },
-          { id: 'learning', label: 'Learning paths', icon: 'logo-youtube' },
+          { id: 'learning', label: 'Learning path', icon: 'logo-youtube' },
         ]}
         active={hubTab}
         onChange={(id) => setHubTab(id as HubTab)}
       />
 
-      <SaPanel title="Product" subtitle="Select product for curriculum & content">
-        <ChipRow items={productChips} selected={productCode} onSelect={setProductCode} />
+      <SaPanel title="Product line" subtitle="Choose a product to upload curriculum">
+        <ChipRow items={productChips} selected={productCode} onSelect={handleProductChange} />
+        {productCode && selectedProduct ? (
+          curriculumLoading || provisioning ? (
+            <Text style={styles.meta}>Syncing catalog…</Text>
+          ) : (
+            <Text style={styles.meta}>
+              {classNums.length > 0 ? `${classNums.length} ${classUnit}${classNums.length === 1 ? '' : 's'}` : ''}
+              {classNums.length > 0 && catalogSubjectCount > 0 ? ' · ' : ''}
+              {catalogSubjectCount > 0 ? `${catalogSubjectCount} subjects` : ''}
+            </Text>
+          )
+        ) : null}
       </SaPanel>
 
       {hubTab === 'curriculum' ? (
-        <SaPanel
-          title="Curriculum setup"
-          subtitle="Provision classes and subjects from the product catalog (same as web)"
-        >
-          <Text style={styles.meta}>
-            {classes.length} classes · {subjects.length} subject rows
-          </Text>
-          <SaButton
-            label={provisioning ? 'Provisioning…' : 'Provision curriculum'}
-            onPress={() => void runProvision()}
-            loading={provisioning}
-          />
-          {classChips.length ? (
-            <>
-              <SectionTitle>Classes</SectionTitle>
-              <ChipRow items={classChips} selected={classNum} onSelect={setClassNum} />
-            </>
-          ) : (
-            <SaEmptyState
-              title="No curriculum yet"
-              description="Tap Provision curriculum to create classes and subjects for this product."
-            />
-          )}
-        </SaPanel>
-      ) : null}
-
-      {hubTab === 'uploads' ? (
         <>
-          {classChips.length ? (
-            <SaPanel title="Class & subject">
-              <ChipRow items={classChips} selected={classNum} onSelect={setClassNum} />
-              {chipSubjects.length ? (
-                <ChipRow items={chipSubjects} selected={subjectId} onSelect={setSubjectId} />
-              ) : (
+          {!productCode ? (
+            <SaEmptyState
+              title="Choose a product"
+              description="Select a product line above to start uploading curriculum."
+            />
+          ) : (
+            <>
+              <SaPanel>
+                <StepLabel
+                  n={1}
+                  label={levelBased ? 'Pick a level' : 'Pick a class'}
+                />
+                {curriculumLoading || provisioning ? (
+                  <Text style={styles.meta}>Loading classes…</Text>
+                ) : classChips.length === 0 ? (
+                  <Text style={styles.meta}>
+                    {classNums.length === 0
+                      ? 'Add classes on the Products page first.'
+                      : 'Save catalog on the Products page, then re-select this product.'}
+                  </Text>
+                ) : (
+                  <ChipRow items={classChips} selected={classNum} onSelect={handleClassChange} />
+                )}
+              </SaPanel>
+
+              {classNum ? (
+                <SaPanel>
+                  <StepLabel
+                    n={2}
+                    label={`Pick a subject · ${levelBased ? 'Level' : 'Class'} ${classNum}`}
+                  />
+                  {subjectSlots.length === 0 ? (
+                    <Text style={styles.meta}>No subjects for this {classUnit} yet.</Text>
+                  ) : (
+                    <SubjectSlotChips
+                      slots={subjectSlots}
+                      selectedSubjectId={subjectId}
+                      settingUpSubject={settingUpSubject}
+                      onSelect={(slot) => void handleSubjectClick(slot)}
+                    />
+                  )}
+                </SaPanel>
+              ) : null}
+
+              {subjectId ? (
+                <>
+                  <SaPanel
+                    subtitle={`${selectedSlot?.name || productLabel(productCode, products)} · ${levelBased ? 'Level' : 'Class'} ${classNum}`}
+                  >
+                    <StepLabel n={3} label="Upload & preview" />
+                    <ChipRow
+                      items={typeChips}
+                      selected={contentType}
+                      onSelect={(id) => setContentType(id as CurriculumContentType)}
+                    />
+                    <SaField label="Title" value={title} onChangeText={setTitle} placeholder="Chapter 1" />
+                    <SaField
+                      label="Description (optional)"
+                      value={description}
+                      onChangeText={setDescription}
+                      multiline
+                    />
+                    <SaButton
+                      label="Pick & upload file"
+                      onPress={() => void pickAndUpload()}
+                      loading={saving}
+                    />
+                    {fileUrl ? <Text style={styles.fileOk}>✓ File ready to save</Text> : null}
+                    <View style={styles.rowBtns}>
+                      {fileUrl ? (
+                        <SaButton
+                          label="Preview draft"
+                          variant="outline"
+                          onPress={() => void openDraftPreview()}
+                        />
+                      ) : null}
+                      <SaButton
+                        label={editingId ? 'Save changes' : 'Add to curriculum'}
+                        onPress={() => void saveSubjectContent()}
+                        loading={saving}
+                      />
+                      {editingId ? (
+                        <SaButton label="Cancel" variant="outline" onPress={resetForm} />
+                      ) : null}
+                    </View>
+
+                    {items.length > 0 ? (
+                      <>
+                        <SectionTitle>Chapters in this subject</SectionTitle>
+                        {items.map((c) => (
+                          <View
+                            key={c._id}
+                            style={[
+                              styles.listRow,
+                              previewContentId === c._id && styles.listRowActive,
+                            ]}
+                          >
+                            <Text style={styles.listTitle}>{c.title || 'Untitled'}</Text>
+                            <Text style={styles.listSub}>
+                              {c.type}
+                              {isDocumentContent(c as LearningPathItem) ? ' · PDF' : ''}
+                            </Text>
+                            <View style={styles.rowBtns}>
+                              <SaButton
+                                label="Preview"
+                                variant="outline"
+                                onPress={() => void openPreviewForItem(c)}
+                              />
+                              <SaButton label="Edit" variant="outline" onPress={() => startEdit(c)} />
+                              <SaButton
+                                label="Delete"
+                                variant="danger"
+                                onPress={() => removeItem(c._id, 'subject')}
+                              />
+                            </View>
+                          </View>
+                        ))}
+                      </>
+                    ) : (
+                      <SaEmptyState
+                        title="No chapters"
+                        description="Upload a PDF or audio file and add it to curriculum."
+                      />
+                    )}
+                  </SaPanel>
+
+                  {showPreview ? (
+                    <SaPanel
+                      title={previewContent?.title || title || 'Preview'}
+                      subtitle={
+                        previewContent
+                          ? `${previewContent.type || contentType} · ${levelBased ? 'Level' : 'Class'} ${classNum}`
+                          : 'Unsaved draft'
+                      }
+                    >
+                      {previewLoading ? (
+                        <Text style={styles.meta}>Loading preview…</Text>
+                      ) : (
+                        <InlineContentPreview
+                          title={preview?.title || ''}
+                          mode={preview?.mode ?? null}
+                          url={preview?.url ?? null}
+                          openExternalUrl={preview?.openExternalUrl}
+                          onClose={() => {
+                            setPreview(null);
+                            if (!editingId) setPreviewContentId(null);
+                          }}
+                        />
+                      )}
+                    </SaPanel>
+                  ) : null}
+                </>
+              ) : classNum ? (
                 <SaEmptyState
-                  title="No linked subjects"
-                  description="Provision curriculum first, then pick a class."
-                />
-              )}
-            </SaPanel>
-          ) : null}
-
-          <SaPanel
-            title={editingId ? 'Edit chapter' : 'Add chapter'}
-            subtitle="TextBook, Workbook, Material, Audio, or Video — same types as web"
-          >
-            <ChipRow
-              items={typeChips}
-              selected={contentType}
-              onSelect={(id) => setContentType(id as ContentStudioType)}
-            />
-            <SaField label="Title" value={title} onChangeText={setTitle} />
-            <SaField
-              label="Description"
-              value={description}
-              onChangeText={setDescription}
-              multiline
-            />
-            <SaButton label="Pick & upload file" onPress={() => void pickAndUpload()} loading={saving} />
-            {fileUrl ? <Text style={styles.fileOk}>✓ File uploaded</Text> : null}
-            <View style={styles.rowBtns}>
-              {fileUrl ? (
-                <SaButton
-                  label="Preview"
-                  variant="outline"
-                  onPress={() => void openDraftPreview()}
+                  title="Select a subject"
+                  description="Choose a subject above to upload and preview content."
                 />
               ) : null}
-              <SaButton
-                label={editingId ? 'Update chapter' : 'Add to curriculum'}
-                onPress={() => void saveSubjectContent()}
-                loading={saving}
-              />
-              {editingId ? (
-                <SaButton label="Cancel edit" variant="outline" onPress={resetForm} />
-              ) : null}
-            </View>
-          </SaPanel>
-
-          {(preview || previewLoading) && (
-            <SaPanel
-              title={previewContent?.title || title || 'Preview'}
-              subtitle={
-                previewContent
-                  ? `${previewContent.type || contentType} · Class ${classNum}`
-                  : 'Draft preview'
-              }
-            >
-              {previewLoading ? (
-                <Text style={styles.meta}>Loading preview…</Text>
-              ) : (
-                <InlineContentPreview
-                  title={preview?.title || ''}
-                  mode={preview?.mode ?? null}
-                  url={preview?.url ?? null}
-                  openExternalUrl={preview?.openExternalUrl}
-                  onClose={() => {
-                    setPreview(null);
-                    setPreviewContentId(null);
-                  }}
-                />
-              )}
-            </SaPanel>
+            </>
           )}
-
-          <SaPanel title={`Chapters (${items.length})`}>
-            {items.map((c) => (
-              <View
-                key={c._id}
-                style={[
-                  styles.listRow,
-                  previewContentId === c._id && styles.listRowActive,
-                ]}
-              >
-                <Text style={styles.listTitle}>{c.title || 'Untitled'}</Text>
-                <Text style={styles.listSub}>
-                  {c.type}
-                  {isDocumentContent(c as LearningPathItem) ? ' · PDF' : ''}
-                </Text>
-                <View style={styles.rowBtns}>
-                  <SaButton
-                    label="Preview"
-                    variant="outline"
-                    onPress={() => void openPreviewForItem(c)}
-                  />
-                  <SaButton label="Edit" variant="outline" onPress={() => startEdit(c)} />
-                  <SaButton
-                    label="Delete"
-                    variant="danger"
-                    onPress={() => removeItem(c._id, 'subject')}
-                  />
-                </View>
-              </View>
-            ))}
-            {!items.length ? (
-              <SaEmptyState title="No chapters" description="Upload PDFs or media for this subject." />
-            ) : null}
-          </SaPanel>
         </>
       ) : null}
 
       {hubTab === 'learning' ? (
         <>
           {classChips.length && chipSubjects.length ? (
-            <SaPanel title="Class & subject">
-              <ChipRow items={classChips} selected={classNum} onSelect={setClassNum} />
+            <SaPanel title={levelBased ? 'Level & subject' : 'Class & subject'}>
+              <ChipRow items={classChips} selected={classNum} onSelect={handleClassChange} />
               <ChipRow items={chipSubjects} selected={subjectId} onSelect={setSubjectId} />
             </SaPanel>
           ) : null}
@@ -609,7 +831,7 @@ export function SuperAdminContentStudioManager() {
             <SaField label="YouTube URL" value={youtubeUrl} onChangeText={setYoutubeUrl} />
             <SaButton label="Add learning path" onPress={() => void saveLearningPath()} loading={saving} />
           </SaPanel>
-          <SaPanel title={`Learning paths (${filteredLearning.length})`}>
+          <SaPanel title={`Learning path (${filteredLearning.length})`}>
             {filteredLearning.map((c) => (
               <View key={c._id} style={styles.listRow}>
                 <Text style={styles.listTitle}>{c.title || 'Untitled'}</Text>
@@ -636,6 +858,35 @@ const styles = StyleSheet.create({
   wrap: { paddingBottom: spacing.xl },
   meta: { fontSize: 13, color: colors.textMuted, marginBottom: spacing.sm },
   fileOk: { color: colors.emerald, fontWeight: '700', marginBottom: 8 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.sm },
+  stepBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBadgeText: { color: colors.white, fontSize: 12, fontWeight: '700' },
+  stepLabel: { fontSize: 14, fontWeight: '600', color: colors.navy },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.sm },
+  chip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  chipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  chipPending: { backgroundColor: '#fffbeb', borderColor: '#fcd34d' },
+  chipDisabled: { opacity: 0.6 },
+  chipSpinner: { marginRight: 6 },
+  chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  chipTextActive: { color: colors.white },
+  chipTextPending: { color: '#92400e' },
   listRow: {
     paddingVertical: 10,
     borderBottomWidth: 1,

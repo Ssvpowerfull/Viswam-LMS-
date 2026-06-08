@@ -92,7 +92,11 @@ async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem
       const item: OttCatalogItem = {
         _id: id,
         title: row.title,
-        fileUrl: row.fileUrl,
+        fileUrl:
+          row.fileUrl ||
+          (Array.isArray((row as { fileUrls?: string[] }).fileUrls)
+            ? (row as { fileUrls?: string[] }).fileUrls?.find((u) => String(u || '').trim())
+            : undefined),
         classNumber: subject.classNumber,
         subjectName: subject.name,
         productCode: subject.productCode,

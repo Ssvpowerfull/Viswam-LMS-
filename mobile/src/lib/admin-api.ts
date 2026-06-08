@@ -26,8 +26,10 @@ export type AdminLearningPathRow = {
   title?: string;
   type?: string;
   fileUrl?: string;
+  fileUrls?: string[];
   classNumber?: string;
   productCode?: string;
+  contentChannel?: string;
   subject?: { name?: string } | string;
 };
 

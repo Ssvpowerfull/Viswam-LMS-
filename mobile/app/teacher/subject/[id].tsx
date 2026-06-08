@@ -3,28 +3,19 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { InlineContentPreview } from '@/src/components/InlineContentPreview';
+import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { LoadingView } from '@/src/components/LoadingView';
+import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 import {
-  contentPlaybackUrl,
-  getYouTubeEmbedUrl,
   isDocumentContent,
   isLearningPathVideoContent,
   isOttVideoContent,
+  isVideoContent,
   normalizeLearningPathItem,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
-import { getPreviewModeForItem } from '@/src/lib/content-preview';
-import { getPdfOpenUrl, resolveMediaUrl, resolvePdfPreviewUrl } from '@/src/lib/media-url';
 import { colors, radius, spacing } from '@/src/theme';
-
-type PreviewState = {
-  title: string;
-  mode: 'pdf' | 'youtube' | 'video';
-  url: string;
-  openExternalUrl?: string;
-} | null;
 
 function toItem(row: {
   _id: string;
@@ -32,6 +23,8 @@ function toItem(row: {
   contentType?: string;
   type?: string;
   fileUrl?: string;
+  fileUrls?: string[];
+  youtubeUrl?: string;
   contentChannel?: string;
 }): LearningPathItem {
   return normalizeLearningPathItem({
@@ -40,6 +33,8 @@ function toItem(row: {
     type: row.type,
     contentType: row.contentType,
     fileUrl: row.fileUrl,
+    fileUrls: row.fileUrls,
+    youtubeUrl: row.youtubeUrl,
     contentChannel: row.contentChannel,
   });
 }
@@ -56,10 +51,12 @@ export default function TeacherSubjectScreen() {
       contentType?: string;
       type?: string;
       fileUrl?: string;
+      fileUrls?: string[];
+      youtubeUrl?: string;
       contentChannel?: string;
     }>
   >([]);
-  const [preview, setPreview] = useState<PreviewState>(null);
+  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -87,36 +84,6 @@ export default function TeacherSubjectScreen() {
     return { docs, videos };
   }, [items]);
 
-  const openItem = (row: (typeof items)[0]) => {
-    const item = toItem(row);
-    if (isOttVideoContent(item)) {
-      router.push('/teacher/ott');
-      return;
-    }
-    const url = contentPlaybackUrl(item);
-    if (!url) return;
-    if (isDocumentContent(item)) {
-      void (async () => {
-        const resolved = await resolvePdfPreviewUrl(url, row.title || 'preview.pdf');
-        setPreview({
-          title: row.title || 'Textbook',
-          mode: 'pdf',
-          url: resolved,
-          openExternalUrl: getPdfOpenUrl(url),
-        });
-      })();
-      return;
-    }
-    const mode = getPreviewModeForItem(item);
-    const embed = getYouTubeEmbedUrl(url);
-    setPreview({
-      title: row.title || 'Video',
-      mode: mode === 'pdf' ? 'pdf' : embed ? 'youtube' : 'video',
-      url: embed || resolveMediaUrl(url),
-      openExternalUrl: url.startsWith('http') ? url : resolveMediaUrl(url),
-    });
-  };
-
   if (loading) return <LoadingView label="Loading subject…" />;
 
   return (
@@ -140,7 +107,7 @@ export default function TeacherSubjectScreen() {
         ListHeaderComponent={
           items.length ? (
             <Text style={styles.sectionHint}>
-              Textbooks open here. OTT videos are in the Viswam OTT tab.
+              Tap a textbook for PDF preview. OTT videos are in the Viswam OTT tab.
             </Text>
           ) : null
         }
@@ -149,8 +116,16 @@ export default function TeacherSubjectScreen() {
           const learningItem = toItem(item);
           const isDoc = isDocumentContent(learningItem);
           const isOtt = isOttVideoContent(learningItem);
+          const isVideo =
+            !isDoc &&
+            (isLearningPathVideoContent(learningItem) ||
+              isOttVideoContent(learningItem) ||
+              isVideoContent(learningItem));
           return (
-            <Pressable style={styles.card} onPress={() => openItem(item)}>
+            <Pressable
+              style={styles.card}
+              onPress={() => openLearningPathItem(toItem(item))}
+            >
               <View style={styles.iconWrap}>
                 <Ionicons
                   name={isDoc ? 'document-text-outline' : isOtt ? 'tv-outline' : 'play-circle-outline'}
@@ -161,7 +136,13 @@ export default function TeacherSubjectScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.cardTitle}>{item.title || 'Untitled'}</Text>
                 <Text style={styles.cardMeta}>
-                  {isOtt ? 'Viswam OTT · open OTT tab' : isDoc ? 'Textbook' : 'Video'}
+                  {isOtt
+                    ? 'Uploaded video · tap to preview'
+                    : isDoc
+                      ? 'Textbook · tap to preview'
+                      : isVideo
+                        ? 'Video · tap to play'
+                        : 'Content · tap to open'}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -170,12 +151,10 @@ export default function TeacherSubjectScreen() {
         }}
       />
 
-      <InlineContentPreview
-        title={preview?.title || ''}
-        mode={preview?.mode ?? null}
-        url={preview?.url ?? null}
-        openExternalUrl={preview?.openExternalUrl}
-        onClose={() => setPreview(null)}
+      <LearningPathPreviewModal
+        preview={preview}
+        loading={previewLoading}
+        onClose={closePreview}
       />
     </SafeAreaView>
   );

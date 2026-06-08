@@ -1,3 +1,5 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 import { API_BASE_URL } from '@/src/lib/api';
 import { getToken } from '@/src/lib/api';
 
@@ -67,12 +69,64 @@ function appendPdfViewerHash(src: string): string {
 }
 
 /**
- * In-app PDF URL for WebView — always use authenticated content-preview proxy
- * (direct /uploads links often trigger download on Android instead of inline view).
+ * Fetch PDF bytes via authenticated proxy and return a data URL for pdf.js in WebView.
+ * Direct proxy URLs often fail inside RN WebView (CORS / credentialed fetch).
+ */
+export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string): Promise<string> {
+  const trimmed = fileUrl.trim();
+  if (trimmed.startsWith('data:application/pdf')) return trimmed;
+
+  const proxyUrl = (await getPdfContentPreviewProxyUrl(fileUrl, title)).split('#')[0];
+  if (!proxyUrl) return '';
+
+  if (Platform.OS === 'web') {
+    return appendPdfViewerHash(proxyUrl);
+  }
+
+  const cacheDir = FileSystem.cacheDirectory;
+  if (!cacheDir) return appendPdfViewerHash(proxyUrl);
+
+  const token = await getToken();
+  const dest = `${cacheDir}lms-pdf-preview-${Date.now()}.pdf`;
+  try {
+    const { status, uri } = await FileSystem.downloadAsync(proxyUrl, dest, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (status < 200 || status >= 300) {
+      return appendPdfViewerHash(proxyUrl);
+    }
+    const base64 = await FileSystem.readAsStringAsync(uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+    return `data:application/pdf;base64,${base64}`;
+  } catch {
+    return appendPdfViewerHash(proxyUrl);
+  }
+}
+
+/**
+ * In-app PDF URL for WebView — authenticated fetch → base64 on native; proxy on web.
  */
 export async function resolvePdfPreviewUrl(fileUrl: string, title?: string): Promise<string> {
-  const proxy = await getPdfContentPreviewProxyUrl(fileUrl, title);
-  return appendPdfViewerHash(proxy);
+  return fetchPdfPreviewAsDataUrl(fileUrl, title);
+}
+
+/** Authenticated download/open link for PDFs (works for admin, teacher, student tokens). */
+export async function getPdfContentDownloadProxyUrl(
+  fileUrl: string,
+  title?: string,
+): Promise<string> {
+  const raw = fileUrl?.trim() || '';
+  if (!raw) return '';
+  const absolute =
+    raw.startsWith('http://') || raw.startsWith('https://') ? raw : resolveMediaUrl(raw);
+  const token = await getToken();
+  const safeTitle = title?.trim() || 'document';
+  const filename = safeTitle.toLowerCase().endsWith('.pdf') ? safeTitle : `${safeTitle}.pdf`;
+  const q = new URLSearchParams({ url: absolute, filename });
+  if (token) q.set('token', token);
+  return `${API_BASE_URL}/api/student/content-download?${q.toString()}`;
 }
 
 /** Open in system browser (parity with web “Open in new tab”). */

@@ -214,7 +214,7 @@ export async function fetchProductCurriculum(code: string): Promise<{
 export async function provisionProductCurriculum(
   code: string,
   opts?: { classNumbers?: string[] },
-): Promise<boolean> {
+): Promise<{ ok: boolean; message?: string }> {
   const res = await saFetch(
     `/api/super-admin/products/${encodeURIComponent(code)}/provision-curriculum`,
     {
@@ -222,5 +222,5 @@ export async function provisionProductCurriculum(
       body: JSON.stringify(opts || {}),
     },
   );
-  return res.ok;
+  return { ok: res.ok, message: res.message };
 }

@@ -12,6 +12,8 @@ type Props = {
   onClose: () => void;
   /** System browser / PDF app (parity with web “Open in new tab”). */
   openExternalUrl?: string | null;
+  /** Fill available height (e.g. full-screen modal). */
+  expanded?: boolean;
 };
 
 export function InlineContentPreview({
@@ -20,6 +22,7 @@ export function InlineContentPreview({
   url,
   onClose,
   openExternalUrl,
+  expanded = false,
 }: Props) {
   const pdfSource = useMemo(() => {
     if (mode !== 'pdf' || !url) return null;
@@ -31,19 +34,19 @@ export function InlineContentPreview({
   const external = openExternalUrl || url;
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, expanded && styles.wrapExpanded]}>
       <View style={styles.bar}>
         <Text style={styles.barTitle} numberOfLines={1}>
           {title}
         </Text>
         <View style={styles.barActions}>
-          {external && external !== url ? (
+          {external ? (
             <Pressable
               onPress={() => void Linking.openURL(external)}
               hitSlop={8}
               style={styles.barBtn}
             >
-              <Text style={styles.open}>Open file</Text>
+              <Text style={styles.open}>{mode === 'pdf' ? 'Open file' : 'Open'}</Text>
             </Pressable>
           ) : null}
           <Pressable onPress={onClose} hitSlop={8}>
@@ -51,34 +54,39 @@ export function InlineContentPreview({
           </Pressable>
         </View>
       </View>
-      {mode === 'youtube' ? (
-        <WebView
-          source={{ uri: url }}
-          style={styles.web}
-          allowsFullscreenVideo
-          mediaPlaybackRequiresUserAction={false}
-        />
-      ) : mode === 'pdf' && pdfSource ? (
-        <WebView
-          source={pdfSource}
-          style={styles.web}
-          originWhitelist={['*']}
-          allowFileAccess
-          allowUniversalAccessFromFileURLs
-          mixedContentMode="always"
-          setSupportMultipleWindows={false}
-          javaScriptEnabled
-          domStorageEnabled
-          {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
-        />
-      ) : (
-        <Video
-          source={{ uri: url }}
-          style={styles.video}
-          useNativeControls
-          resizeMode={ResizeMode.CONTAIN}
-        />
-      )}
+      <View style={[styles.mediaStage, expanded && styles.mediaStageExpanded]}>
+        {mode === 'youtube' ? (
+          <WebView
+            source={{ uri: url }}
+            style={styles.mediaFill}
+            allowsFullscreenVideo
+            mediaPlaybackRequiresUserAction={false}
+            scrollEnabled={false}
+            bounces={false}
+          />
+        ) : mode === 'pdf' && pdfSource ? (
+          <WebView
+            source={pdfSource}
+            style={styles.mediaFill}
+            originWhitelist={['*']}
+            allowFileAccess
+            allowUniversalAccessFromFileURLs
+            mixedContentMode="always"
+            setSupportMultipleWindows={false}
+            javaScriptEnabled
+            domStorageEnabled
+            scrollEnabled
+            {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
+          />
+        ) : (
+          <Video
+            source={{ uri: url }}
+            style={styles.mediaFill}
+            useNativeControls
+            resizeMode={ResizeMode.CONTAIN}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -91,6 +99,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
+  },
+  wrapExpanded: {
+    flex: 1,
+    marginTop: 0,
+    minHeight: 0,
+    borderRadius: radius.lg,
   },
   bar: {
     flexDirection: 'row',
@@ -107,6 +121,21 @@ const styles = StyleSheet.create({
   barBtn: {},
   open: { color: colors.navy, fontWeight: '700', fontSize: 14 },
   close: { color: colors.emerald, fontWeight: '700', fontSize: 14 },
-  web: { height: 420, backgroundColor: '#000' },
-  video: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000' },
+  mediaStage: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: '#000',
+    overflow: 'hidden',
+  },
+  mediaStageExpanded: {
+    flex: 1,
+    aspectRatio: undefined,
+    minHeight: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  mediaFill: {
+    width: '100%',
+    height: '100%',
+  },
 });

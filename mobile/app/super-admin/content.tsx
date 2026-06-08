@@ -5,7 +5,7 @@ export default function SuperAdminContentStudioScreen() {
   return (
     <SuperAdminNativeScreen
       title="Content studio"
-      subtitle="Curriculum, classes, uploads, and learning paths"
+      subtitle="Curriculum uploads and learning paths"
     >
       <SuperAdminContentStudioManager />
     </SuperAdminNativeScreen>

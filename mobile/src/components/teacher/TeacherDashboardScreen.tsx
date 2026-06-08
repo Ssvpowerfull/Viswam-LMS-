@@ -13,13 +13,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { LoadingView } from '@/src/components/LoadingView';
+import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { TeacherPeriodsPanelNative } from '@/src/components/teacher/TeacherPeriodsPanelNative';
+import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import { useAuth } from '@/src/lib/auth';
 import { subjectGradient } from '@/src/lib/gamification';
 import {
   isDocumentContent,
   isLearningPathVideoContent,
   isOttVideoContent,
+  isVideoContent,
   normalizeLearningPathItem,
 } from '@/src/lib/learning-path-content';
 import {
@@ -171,14 +174,16 @@ function ProductCard({
 function ContentSubjectCard({
   subject,
   onPress,
+  onOpenItem,
 }: {
   subject: TeacherLearningSubject;
   onPress: () => void;
+  onOpenItem: (item: NonNullable<TeacherLearningSubject['vishwamEduContent']>[number]) => void;
 }) {
   const items = subject.vishwamEduContent || [];
   const gradient = subjectGradient(subject.name || 'General');
   return (
-    <Pressable style={styles.contentCard} onPress={onPress}>
+    <View style={styles.contentCard}>
       <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.contentGradient}>
         <View style={styles.contentHead}>
           <View style={styles.contentIconWrap}>
@@ -195,14 +200,20 @@ function ContentSubjectCard({
           Class {subject.classNumber || '—'}
           {subject.productCode ? ` · ${subject.productCode}` : ''}
         </Text>
-        {items.slice(0, 2).map((item) => {
+        {items.map((item) => {
           const learningItem = normalizeLearningPathItem(item);
           const isDoc = isDocumentContent(learningItem);
           const isVideo =
             !isDoc &&
-            (isLearningPathVideoContent(learningItem) || isOttVideoContent(learningItem));
+            (isLearningPathVideoContent(learningItem) ||
+              isOttVideoContent(learningItem) ||
+              isVideoContent(learningItem));
           return (
-            <View key={item._id} style={styles.contentLine}>
+            <Pressable
+              key={item._id}
+              style={styles.contentLine}
+              onPress={() => onOpenItem(item)}
+            >
               <Ionicons
                 name={isDoc ? 'document-text-outline' : isVideo ? 'play-circle' : 'book-outline'}
                 size={12}
@@ -211,15 +222,16 @@ function ContentSubjectCard({
               <Text style={styles.contentLineText} numberOfLines={1}>
                 {item.title || 'Untitled'}
               </Text>
-            </View>
+              <Ionicons name="chevron-forward" size={12} color="rgba(255,255,255,0.7)" />
+            </Pressable>
           );
         })}
-        <View style={styles.contentCta}>
-          <Text style={styles.contentCtaText}>Open subject</Text>
+        <Pressable style={styles.contentCta} onPress={onPress}>
+          <Text style={styles.contentCtaText}>View all in subject</Text>
           <Ionicons name="arrow-forward" size={14} color="rgba(255,255,255,0.9)" />
-        </View>
+        </Pressable>
       </LinearGradient>
-    </Pressable>
+    </View>
   );
 }
 
@@ -305,6 +317,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const [contentSubjects, setContentSubjects] = useState<TeacherLearningSubject[]>([]);
   const [contentLoading, setContentLoading] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState('all');
+  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview();
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -479,6 +492,20 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
                     key={subject._id}
                     subject={subject}
                     onPress={() => openSubject(subject._id)}
+                    onOpenItem={(item) =>
+                      openLearningPathItem(
+                        normalizeLearningPathItem({
+                          _id: item._id,
+                          title: item.title,
+                          fileUrl: item.fileUrl,
+                          fileUrls: item.fileUrls,
+                          youtubeUrl: item.youtubeUrl,
+                          contentChannel: item.contentChannel,
+                          type: item.type,
+                          contentType: item.contentType,
+                        }),
+                      )
+                    }
                   />
                 ))}
               </>
@@ -517,6 +544,11 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
           </View>
         ) : null}
       </ScrollView>
+      <LearningPathPreviewModal
+        preview={preview}
+        loading={previewLoading}
+        onClose={closePreview}
+      />
     </SafeAreaView>
   );
 }
@@ -714,7 +746,7 @@ const styles = StyleSheet.create({
   countBadgeText: { fontSize: 12, fontWeight: '700', color: '#fff' },
   contentTitle: { marginTop: spacing.sm, fontSize: 17, fontWeight: '800', color: '#fff' },
   contentMeta: { marginTop: 4, fontSize: 12, color: 'rgba(255,255,255,0.75)' },
-  contentLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  contentLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, paddingVertical: 4 },
   contentLineText: { flex: 1, fontSize: 12, color: 'rgba(255,255,255,0.85)' },
   contentCta: { marginTop: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 4 },
   contentCtaText: { color: 'rgba(255,255,255,0.9)', fontWeight: '600', fontSize: 13 },

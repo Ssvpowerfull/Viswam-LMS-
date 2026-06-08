@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Video, ResizeMode, type AVPlaybackStatus } from 'expo-av';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
@@ -11,18 +12,20 @@ type Props = {
   onClose: () => void;
 };
 
-/** Full-screen offline player — landscape on TV/monitor, video fills the display. */
+/** Full-screen offline player — landscape only while playing. */
 export function OttOfflineVideoPlayer({ file, onClose }: Props) {
   useOttLandscape(true);
   const videoRef = useRef<Video>(null);
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showChrome, setShowChrome] = useState(true);
+  const [shouldPlay, setShouldPlay] = useState(true);
   const playbackUri = toPlaybackUri(file.localUri);
 
   useEffect(() => {
     setEnded(false);
     setLoadError(null);
+    setShouldPlay(true);
   }, [file.contentId, playbackUri]);
 
   const startPlayback = useCallback(async () => {
@@ -37,6 +40,7 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
 
   const onPlaybackStatusUpdate = useCallback((status: AVPlaybackStatus) => {
     if (!status.isLoaded) return;
+    setShouldPlay(status.isPlaying);
     if (status.didJustFinish) {
       setEnded(true);
     } else if (status.isPlaying) {
@@ -46,6 +50,7 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
 
   const replay = useCallback(async () => {
     setEnded(false);
+    setShouldPlay(true);
     const ref = videoRef.current;
     if (!ref) return;
     try {
@@ -57,15 +62,15 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
   }, []);
 
   return (
-    <View style={styles.root}>
-      <Pressable style={styles.stage} onPress={() => setShowChrome((v) => !v)}>
+    <SafeAreaView style={styles.root} edges={[]}>
+      <View style={styles.stage}>
         <Video
           ref={videoRef}
           source={{ uri: playbackUri }}
           style={styles.video}
           useNativeControls
-          resizeMode={ResizeMode.COVER}
-          shouldPlay
+          resizeMode={ResizeMode.CONTAIN}
+          shouldPlay={shouldPlay}
           onLoad={() => void startPlayback()}
           onPlaybackStatusUpdate={onPlaybackStatusUpdate}
           onError={() =>
@@ -108,10 +113,10 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
             </Pressable>
           </View>
         ) : null}
-      </Pressable>
+      </View>
 
       {showChrome ? (
-        <View style={styles.chromeOverlay} pointerEvents="box-none">
+        <View style={styles.headerOverlay} pointerEvents="box-none">
           <View style={styles.header}>
             <Pressable onPress={onClose} hitSlop={12} style={styles.backBtn} accessibilityRole="button">
               <Ionicons name="chevron-back" size={24} color="#fff" />
@@ -119,18 +124,19 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
             <Text style={styles.headerTitle} numberOfLines={1}>
               {file.title}
             </Text>
+            <Pressable
+              onPress={() => setShowChrome((v) => !v)}
+              hitSlop={12}
+              style={styles.backBtn}
+              accessibilityRole="button"
+              accessibilityLabel={showChrome ? 'Hide overlay' : 'Show overlay'}
+            >
+              <Ionicons name={showChrome ? 'eye-off-outline' : 'eye-outline'} size={22} color="#fff" />
+            </Pressable>
           </View>
-          {!ended && !loadError ? (
-            <View style={styles.footer}>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>OFFLINE</Text>
-              </View>
-              <Text style={styles.footerHint}>Tap video to hide controls · fullscreen on TV</Text>
-            </View>
-          ) : null}
         </View>
       ) : null}
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -138,10 +144,14 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: '#000',
+    minHeight: 0,
   },
-  chromeOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'space-between',
+  headerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 3,
   },
   header: {
     backgroundColor: 'rgba(0,0,0,0.55)',
@@ -160,12 +170,14 @@ const styles = StyleSheet.create({
   },
   stage: {
     flex: 1,
+    minHeight: 0,
     backgroundColor: '#000',
     overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   video: {
-    width: '100%',
-    height: '100%',
+    ...StyleSheet.absoluteFillObject,
   },
   endOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -174,6 +186,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
     paddingHorizontal: 24,
+    zIndex: 2,
   },
   endTitle: {
     color: '#fff',
@@ -205,26 +218,5 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.85)',
     fontSize: 15,
     fontWeight: '600',
-  },
-  footer: {
-    padding: 16,
-    gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  footerHint: {
-    color: 'rgba(255,255,255,0.75)',
-    fontSize: 12,
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    backgroundColor: Colors.accentLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.accent,
   },
 });

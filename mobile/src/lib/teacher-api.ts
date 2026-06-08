@@ -26,6 +26,9 @@ export type TeacherLearningSubject = {
     _id: string;
     title?: string;
     fileUrl?: string;
+    fileUrls?: string[];
+    youtubeUrl?: string;
+    type?: string;
     contentType?: string;
     contentChannel?: string;
     size?: number;

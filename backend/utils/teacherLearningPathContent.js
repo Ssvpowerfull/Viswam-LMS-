@@ -8,7 +8,6 @@ import {
 import {
   getTeacherProductAssignments,
   isClassLicensedForTeacher,
-  teacherSlotIncludesSubject,
 } from '../services/teacherProductScope.js';
 import {
   isClassLicensedByAssignments,
@@ -22,6 +21,10 @@ import {
   classLabelFromContent,
 } from './studentClassContent.js';
 import { filterToActiveCatalogSubjectIds } from './activeCatalog.js';
+import {
+  extractPlainSubjectNameForContent,
+  subjectGroupKey,
+} from './resolveSubjectContentIds.js';
 
 function productCodeMatchesRow(productCode, row) {
   if (!productCode) return true;
@@ -34,8 +37,33 @@ function productCodeMatchesRow(productCode, row) {
 function subjectNameFromRow(row) {
   const subj = row?.subject;
   if (!subj) return '';
-  if (typeof subj === 'object') return String(subj.name || subj.code || '').trim();
+  if (typeof subj === 'object') {
+    return extractPlainSubjectNameForContent(String(subj.name || subj.code || ''));
+  }
   return '';
+}
+
+function contentFileUrl(row) {
+  const direct = String(row?.fileUrl || '').trim();
+  if (direct) return direct;
+  const urls = row?.fileUrls;
+  if (Array.isArray(urls)) {
+    for (const entry of urls) {
+      const u = String(entry || '').trim();
+      if (u) return u;
+    }
+  }
+  return '';
+}
+
+function teacherSlotIncludesSubjectName(slot, subjectName) {
+  const names = (slot?.subjects || [])
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
+  if (!names.length) return true;
+  const want = subjectGroupKey(subjectName);
+  if (!want) return false;
+  return names.some((n) => subjectGroupKey(n) === want);
 }
 
 async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAssignments, subjectIdFilter) {
@@ -194,7 +222,7 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
       }
     }
     if (!matchedSlot) continue;
-    if (!teacherSlotIncludesSubject(matchedSlot, subjectNameFromRow(row))) continue;
+    if (!teacherSlotIncludesSubjectName(matchedSlot, subjectNameFromRow(row))) continue;
     if (!productCodeMatchesRow(matchedProductCode, row)) continue;
 
     merged.push({

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigation } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import { AdminOttGbPanel } from '@/src/components/admin/AdminOttGbPanel';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
 import { LoadingView } from '@/src/components/LoadingView';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
+import { useHideRoleTabBar } from '@/src/navigation/tabBarVisibility';
 import {
   confirmAdminOttDownload,
   confirmOttDownload,
@@ -58,7 +59,6 @@ type OttListItem = OttCatalogItem | OfflineOttFile;
 
 /** Download-only OTT — classical light UI, no streaming from the network. */
 export function OttNativeApp({ audience = 'student' }: Props) {
-  const navigation = useNavigation();
   const offlineScope: 'student' | 'admin' | 'teacher' =
     audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
   const insets = useSafeAreaInsets();
@@ -74,6 +74,8 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
+
+  useHideRoleTabBar(!!playing);
 
   const load = useCallback(async (options?: { refresh?: boolean }) => {
     const isRefresh = options?.refresh === true;
@@ -119,15 +121,6 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  useEffect(() => {
-    const tabNav = navigation.getParent();
-    if (!tabNav || !playing) return;
-    tabNav.setOptions({ tabBarStyle: { display: 'none' } });
-    return () => {
-      tabNav.setOptions({ tabBarStyle: undefined });
-    };
-  }, [navigation, playing]);
 
   const offlineIds = useMemo(() => new Set(offline.map((o) => o.contentId)), [offline]);
 
@@ -313,12 +306,20 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     return <LoadingView label="Loading Viswam OTT…" icon="tv-outline" />;
   }
 
-  if (playing) {
-    return <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />;
-  }
-
   return (
     <View style={styles.root}>
+      <Modal
+        visible={!!playing}
+        animationType="fade"
+        presentationStyle="fullScreen"
+        supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+        statusBarTranslucent
+        onRequestClose={() => setPlaying(null)}
+      >
+        {playing ? (
+          <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />
+        ) : null}
+      </Modal>
       <FlatList<OttListItem>
         style={styles.listFlex}
         data={listData}

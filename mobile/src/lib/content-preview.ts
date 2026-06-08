@@ -3,17 +3,23 @@ import {
   getYouTubeEmbedUrl,
   isDocumentContent,
   isLearningPathVideoContent,
+  isOttVideoContent,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
 
-export const CONTENT_STUDIO_TYPES = [
+export const CURRICULUM_CONTENT_TYPES = [
   'TextBook',
   'Workbook',
   'Material',
   'Audio',
+] as const;
+
+export const CONTENT_STUDIO_TYPES = [
+  ...CURRICULUM_CONTENT_TYPES,
   'Video',
 ] as const;
 
+export type CurriculumContentType = (typeof CURRICULUM_CONTENT_TYPES)[number];
 export type ContentStudioType = (typeof CONTENT_STUDIO_TYPES)[number];
 
 export function isPdfContent(fileUrl?: string, type?: string): boolean {
@@ -27,7 +33,7 @@ export type PreviewMode = 'pdf' | 'youtube' | 'video';
 
 export function getPreviewModeForItem(item: LearningPathItem): PreviewMode | null {
   if (isDocumentContent(item)) return 'pdf';
-  if (isLearningPathVideoContent(item)) {
+  if (isLearningPathVideoContent(item) || isOttVideoContent(item)) {
     const url = contentPlaybackUrl(item);
     return getYouTubeEmbedUrl(url) ? 'youtube' : 'video';
   }

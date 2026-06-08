@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { LoadingView } from '@/src/components/LoadingView';
+import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import { DsText, useTheme } from '@/src/design-system';
 import {
   fetchAdminLearningPaths,
@@ -12,7 +15,13 @@ import {
   type AdminLearningPathRow,
   type AdminProductAssignment,
 } from '@/src/lib/admin-api';
-import { isDocumentContent, normalizeLearningPathItem } from '@/src/lib/learning-path-content';
+import {
+  isDocumentContent,
+  isLearningPathVideoContent,
+  isOttVideoContent,
+  normalizeLearningPathItem,
+  type LearningPathItem,
+} from '@/src/lib/learning-path-content';
 import { Colors } from '@/constants/Colors';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -22,12 +31,27 @@ function subjectLabel(row: AdminLearningPathRow): string {
   return 'Subject';
 }
 
+function toLearningItem(row: AdminLearningPathRow): LearningPathItem {
+  return normalizeLearningPathItem({
+    _id: row._id,
+    title: row.title,
+    type: row.type,
+    fileUrl: row.fileUrl,
+    fileUrls: row.fileUrls,
+    contentChannel: row.contentChannel,
+  });
+}
+
 export function AdminLearningPathsScreen() {
   const { theme } = useTheme();
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<AdminProductAssignment[]>([]);
   const [items, setItems] = useState<AdminLearningPathRow[]>([]);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+    onOtt: () => router.push('/admin/ott'),
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,6 +71,10 @@ export function AdminLearningPathsScreen() {
     if (selectedCode) return groups.find((g) => g.code === selectedCode) ?? null;
     return null;
   }, [groups, selectedCode]);
+
+  const openItem = (row: AdminLearningPathRow) => {
+    openLearningPathItem(toLearningItem(row));
+  };
 
   if (loading) return <LoadingView label="Loading learning paths…" />;
 
@@ -75,28 +103,47 @@ export function AdminLearningPathsScreen() {
             </DsText>
           }
           renderItem={({ item }) => {
-            const learningItem = normalizeLearningPathItem(item);
+            const learningItem = toLearningItem(item);
             const isDoc = isDocumentContent(learningItem);
+            const isOtt = isOttVideoContent(learningItem);
+            const isVideo = isLearningPathVideoContent(learningItem);
+            const canOpen = isDoc || isVideo || isOtt;
             return (
-            <View
-              style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
-            >
-              <Ionicons
-                name={isDoc ? 'document-text-outline' : 'play-circle-outline'}
-                size={22}
-                color={Colors.primary}
-              />
-              <View style={styles.cardBody}>
-                <DsText variant="label" numberOfLines={2}>
-                  {item.title || 'Untitled'}
-                </DsText>
-                <DsText variant="caption" color="muted">
-                  {item.type || 'Content'} · Class {item.classNumber || '—'} · {subjectLabel(item)}
-                </DsText>
-              </View>
-            </View>
-          );
+              <Pressable
+                style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
+                onPress={() => openItem(item)}
+                disabled={!canOpen}
+              >
+                <Ionicons
+                  name={isDoc ? 'document-text-outline' : isOtt ? 'tv-outline' : 'play-circle-outline'}
+                  size={22}
+                  color={Colors.primary}
+                />
+                <View style={styles.cardBody}>
+                  <DsText variant="label" numberOfLines={2}>
+                    {item.title || 'Untitled'}
+                  </DsText>
+                  <DsText variant="caption" color="muted">
+                    {isOtt
+                      ? 'Viswam OTT · open OTT tab'
+                      : isDoc
+                        ? 'Textbook · tap to open'
+                        : isVideo
+                          ? 'Video · tap to play'
+                          : `${item.type || 'Content'} · Class ${item.classNumber || '—'} · ${subjectLabel(item)}`}
+                  </DsText>
+                </View>
+                {canOpen ? (
+                  <Ionicons name="chevron-forward" size={20} color={theme.colors.textMuted} />
+                ) : null}
+              </Pressable>
+            );
           }}
+        />
+        <LearningPathPreviewModal
+          preview={preview}
+          loading={previewLoading}
+          onClose={closePreview}
         />
       </SafeAreaView>
     );

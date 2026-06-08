@@ -5,9 +5,19 @@ export type LearningPathItem = {
   id?: string;
   title?: string;
   type?: string;
+  contentType?: string;
   fileUrl?: string;
   contentChannel?: string;
 };
+
+export function normalizeLearningPathItem(
+  row: LearningPathItem & { contentType?: string },
+): LearningPathItem {
+  return {
+    ...row,
+    type: row.type || row.contentType,
+  };
+}
 
 export function contentPlaybackUrl(item: LearningPathItem): string {
   return String(item.fileUrl || '').trim();
@@ -35,11 +45,12 @@ export function getYouTubeEmbedUrl(rawUrl: string): string | null {
 }
 
 export function isDocumentContent(item: LearningPathItem): boolean {
-  const t = String(item.type || '').toLowerCase();
+  const normalized = normalizeLearningPathItem(item);
+  const t = String(normalized.type || '').toLowerCase();
   if (['textbook', 'workbook', 'material', 'homework'].includes(t)) return true;
-  const url = contentPlaybackUrl(item).toLowerCase();
+  const url = contentPlaybackUrl(normalized).toLowerCase();
   if (url.endsWith('.pdf')) return true;
-  if (item.contentChannel === 'curriculum' && !isYoutubeContent(item)) return true;
+  if (normalized.contentChannel === 'curriculum' && !isYoutubeContent(normalized)) return true;
   return false;
 }
 

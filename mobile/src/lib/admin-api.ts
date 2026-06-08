@@ -79,6 +79,31 @@ export async function fetchAdminClasses(): Promise<AdminClassRow[]> {
   return [];
 }
 
+export type AdminTeacherRow = {
+  id: string;
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  department?: string;
+  qualifications?: string;
+  isActive?: boolean;
+};
+
+export async function fetchAdminTeachers(): Promise<AdminTeacherRow[]> {
+  const res = await apiFetch<AdminTeacherRow[] | { data?: AdminTeacherRow[] }>('/api/admin/teachers');
+  const raw = res.data;
+  const arr = Array.isArray(raw)
+    ? raw
+    : Array.isArray((raw as { data?: AdminTeacherRow[] })?.data)
+      ? (raw as { data: AdminTeacherRow[] }).data
+      : [];
+  if (!res.ok) return [];
+  return arr.map((t) => ({
+    ...t,
+    id: String(t.id || (t as { _id?: string })._id || ''),
+  }));
+}
+
 export async function fetchAdminLearningPaths(): Promise<AdminLearningPathRow[]> {
   const res = await apiFetch<{ data?: AdminLearningPathRow[] }>('/api/admin/learning-paths/content');
   const body = res.data as { data?: AdminLearningPathRow[] };
@@ -116,21 +141,28 @@ export async function fetchAdminProducts(): Promise<AdminProductAssignment[]> {
   }));
 }
 
+export function filterLearningPathsToLicensedProducts(
+  items: AdminLearningPathRow[],
+  products: AdminProductAssignment[],
+): AdminLearningPathRow[] {
+  const licensed = new Set(products.map((p) => p.productCode).filter(Boolean));
+  if (!licensed.size) return [];
+  return items.filter((row) => {
+    const code = String((row as { productCode?: string }).productCode || '').trim();
+    return code && licensed.has(code);
+  });
+}
+
 export function groupLearningPathsByProduct(
   items: AdminLearningPathRow[],
   products: AdminProductAssignment[],
 ): { code: string; label: string; items: AdminLearningPathRow[] }[] {
-  const codes = new Set<string>();
-  products.forEach((p) => codes.add(p.productCode));
-  items.forEach((row) => {
-    const c = String((row as { productCode?: string }).productCode || '').trim();
-    if (c) codes.add(c);
-  });
-  const list = [...codes].filter(Boolean);
-  if (!list.length) return [{ code: 'all', label: 'All content', items }];
+  const licensedItems = filterLearningPathsToLicensedProducts(items, products);
+  const list = products.map((p) => p.productCode).filter(Boolean);
+  if (!list.length) return [];
   return list.map((code) => {
     const label = products.find((p) => p.productCode === code)?.productName || code;
-    const filtered = items.filter(
+    const filtered = licensedItems.filter(
       (row) => String((row as { productCode?: string }).productCode || '') === code,
     );
     return { code, label, items: filtered };

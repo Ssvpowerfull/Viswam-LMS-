@@ -1,0 +1,264 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { SaButton, SaField, ChipRow, SaMessage } from '@/src/components/super-admin/form-ui';
+import {
+  createSchoolStudent,
+  fetchSchoolClasses,
+  type SchoolClassRow,
+  type SchoolProductAssignment,
+} from '@/src/lib/school-workspace-api';
+import { productLabel, type Product } from '@/src/lib/super-admin/products';
+import { colors, radius, spacing } from '@/src/theme';
+
+type Props = {
+  visible: boolean;
+  schoolAdminId: string;
+  products: Product[];
+  schoolAssignments: SchoolProductAssignment[];
+  onClose: () => void;
+  onCreated: () => void;
+};
+
+const emptyForm = () => ({
+  fullName: '',
+  email: '',
+  classNumber: '',
+  section: 'A',
+  phone: '',
+  password: '',
+  productCode: '',
+});
+
+function classLabel(row: SchoolClassRow): string {
+  const num = String(row.classNumber || '').trim();
+  const section = String(row.section || '').trim();
+  if (num && section) return `${num}${section}`;
+  if (num) return num;
+  return row.name || 'Class';
+}
+
+export function AddStudentModalNative({
+  visible,
+  schoolAdminId,
+  products,
+  schoolAssignments,
+  onClose,
+  onCreated,
+}: Props) {
+  const [form, setForm] = useState(emptyForm);
+  const [classes, setClasses] = useState<SchoolClassRow[]>([]);
+  const [loadingClasses, setLoadingClasses] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const productOptions = useMemo(
+    () =>
+      schoolAssignments.map((row) => ({
+        id: row.productCode,
+        label: productLabel(row.productCode, products),
+        key: row.productCode,
+      })),
+    [schoolAssignments, products],
+  );
+
+  const classOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const opts: { id: string; label: string; key: string }[] = [];
+    for (const row of classes) {
+      const num = String(row.classNumber || '').trim();
+      if (!num || seen.has(num)) continue;
+      seen.add(num);
+      opts.push({
+        id: num,
+        label: classLabel(row),
+        key: `${num}-${row.id}`,
+      });
+    }
+    return opts.sort((a, b) =>
+      a.id.localeCompare(b.id, undefined, { numeric: true }),
+    );
+  }, [classes]);
+
+  useEffect(() => {
+    if (!visible) return;
+    setForm(emptyForm());
+    setShowPassword(false);
+    setMsg('');
+    void (async () => {
+      setLoadingClasses(true);
+      const rows = await fetchSchoolClasses(schoolAdminId);
+      setClasses(rows);
+      setLoadingClasses(false);
+      const defaultProduct = schoolAssignments[0]?.productCode || '';
+      const defaultClass = rows.find((c) => c.classNumber)?.classNumber || '';
+      setForm((f) => ({
+        ...f,
+        productCode: defaultProduct,
+        classNumber: String(defaultClass || ''),
+      }));
+    })();
+  }, [visible, schoolAdminId, schoolAssignments]);
+
+  const submit = async () => {
+    if (!form.fullName.trim() || !form.email.trim() || !form.classNumber.trim()) {
+      setMsg('Name, email, and class are required.');
+      return;
+    }
+    if (!form.password.trim() || form.password.length < 6) {
+      setMsg('Password is required (minimum 6 characters).');
+      return;
+    }
+    if (!form.productCode.trim()) {
+      setMsg('Select a licensed book product for this student.');
+      return;
+    }
+
+    setSaving(true);
+    const res = await createSchoolStudent(schoolAdminId, {
+      fullName: form.fullName.trim(),
+      email: form.email.trim().toLowerCase(),
+      password: form.password,
+      classNumber: form.classNumber.trim(),
+      section: form.section.trim() || 'A',
+      phone: form.phone.trim(),
+      productCode: form.productCode.trim(),
+    });
+    setSaving(false);
+
+    if (!res.ok) {
+      setMsg(res.message || 'Could not add student.');
+      return;
+    }
+
+    onCreated();
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView style={styles.root}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Add New Student</Text>
+          <Text style={styles.sub}>
+            Student gets their own login. Class must match a licensed class for the school.
+          </Text>
+        </View>
+
+        <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+          <SaMessage text={msg} type={msg ? 'error' : 'info'} />
+
+          <SaField
+            label="Full name *"
+            value={form.fullName}
+            onChangeText={(v) => setForm((f) => ({ ...f, fullName: v }))}
+          />
+          <SaField
+            label="Email *"
+            value={form.email}
+            onChangeText={(v) => setForm((f) => ({ ...f, email: v }))}
+            keyboardType="email-address"
+          />
+          <SaField
+            label="Phone (10 digits, optional)"
+            value={form.phone}
+            onChangeText={(v) => setForm((f) => ({ ...f, phone: v.replace(/\D/g, '').slice(0, 10) }))}
+            keyboardType="numeric"
+          />
+
+          {loadingClasses ? (
+            <Text style={styles.loading}>Loading classes…</Text>
+          ) : classOptions.length > 0 ? (
+            <View style={styles.fieldBlock}>
+              <Text style={styles.fieldLabel}>Class *</Text>
+              <ChipRow
+                items={classOptions}
+                selected={form.classNumber}
+                onSelect={(v) => setForm((f) => ({ ...f, classNumber: v }))}
+              />
+            </View>
+          ) : (
+            <SaField
+              label="Class number *"
+              value={form.classNumber}
+              onChangeText={(v) => setForm((f) => ({ ...f, classNumber: v }))}
+              placeholder="e.g. 7, 8, 10"
+            />
+          )}
+
+          {productOptions.length > 0 ? (
+            <View style={styles.fieldBlock}>
+              <Text style={styles.fieldLabel}>Book product *</Text>
+              <ChipRow
+                items={productOptions}
+                selected={form.productCode}
+                onSelect={(v) => setForm((f) => ({ ...f, productCode: v }))}
+              />
+            </View>
+          ) : (
+            <Text style={styles.warn}>
+              No licensed products. Assign products in School Management first.
+            </Text>
+          )}
+
+          <SaField
+            label="Password *"
+            value={form.password}
+            onChangeText={(v) => setForm((f) => ({ ...f, password: v }))}
+            secureTextEntry={!showPassword}
+            placeholder="Minimum 6 characters"
+          />
+          <SaButton
+            label={showPassword ? 'Hide password' : 'Show password'}
+            onPress={() => setShowPassword((p) => !p)}
+            variant="outline"
+          />
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <SaButton label="Cancel" variant="outline" onPress={onClose} />
+          <SaButton label="Add Student" onPress={() => void submit()} loading={saving} />
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  header: {
+    padding: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  title: { fontSize: 20, fontWeight: '800', color: colors.emeraldDark },
+  sub: { fontSize: 13, color: colors.textMuted, marginTop: 6, lineHeight: 18 },
+  body: { flex: 1 },
+  bodyContent: { padding: spacing.lg, paddingBottom: 32 },
+  footer: {
+    padding: spacing.lg,
+    gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  fieldBlock: { marginBottom: spacing.sm },
+  fieldLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textMuted,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+  },
+  loading: { fontSize: 13, color: colors.textMuted, paddingVertical: 8 },
+  warn: {
+    fontSize: 13,
+    color: '#6d28d9',
+    backgroundColor: '#f5f3ff',
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    marginBottom: spacing.sm,
+  },
+});

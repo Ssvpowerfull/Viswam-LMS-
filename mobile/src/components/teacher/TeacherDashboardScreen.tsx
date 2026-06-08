@@ -17,6 +17,12 @@ import { TeacherPeriodsPanelNative } from '@/src/components/teacher/TeacherPerio
 import { useAuth } from '@/src/lib/auth';
 import { subjectGradient } from '@/src/lib/gamification';
 import {
+  isDocumentContent,
+  isLearningPathVideoContent,
+  isOttVideoContent,
+  normalizeLearningPathItem,
+} from '@/src/lib/learning-path-content';
+import {
   fetchTeacherDashboard,
   fetchTeacherLearningPaths,
   type TeacherLearningSubject,
@@ -189,14 +195,25 @@ function ContentSubjectCard({
           Class {subject.classNumber || '—'}
           {subject.productCode ? ` · ${subject.productCode}` : ''}
         </Text>
-        {items.slice(0, 2).map((item) => (
-          <View key={item._id} style={styles.contentLine}>
-            <Ionicons name="play-circle" size={12} color="rgba(255,255,255,0.85)" />
-            <Text style={styles.contentLineText} numberOfLines={1}>
-              {item.title || 'Untitled'}
-            </Text>
-          </View>
-        ))}
+        {items.slice(0, 2).map((item) => {
+          const learningItem = normalizeLearningPathItem(item);
+          const isDoc = isDocumentContent(learningItem);
+          const isVideo =
+            !isDoc &&
+            (isLearningPathVideoContent(learningItem) || isOttVideoContent(learningItem));
+          return (
+            <View key={item._id} style={styles.contentLine}>
+              <Ionicons
+                name={isDoc ? 'document-text-outline' : isVideo ? 'play-circle' : 'book-outline'}
+                size={12}
+                color="rgba(255,255,255,0.85)"
+              />
+              <Text style={styles.contentLineText} numberOfLines={1}>
+                {item.title || 'Untitled'}
+              </Text>
+            </View>
+          );
+        })}
         <View style={styles.contentCta}>
           <Text style={styles.contentCtaText}>Open subject</Text>
           <Ionicons name="arrow-forward" size={14} color="rgba(255,255,255,0.9)" />

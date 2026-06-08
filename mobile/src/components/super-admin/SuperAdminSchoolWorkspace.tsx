@@ -26,6 +26,7 @@ import {
   type SchoolStudent,
   type SchoolTeacher,
 } from '@/src/lib/school-workspace-api';
+import { AddStudentModalNative } from '@/src/components/super-admin/AddStudentModalNative';
 import { AddTeacherModalNative } from '@/src/components/super-admin/AddTeacherModalNative';
 import { productLabel } from '@/src/lib/super-admin/products';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
@@ -62,6 +63,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [assignRows, setAssignRows] = useState<TeacherProductRow[]>([]);
   const [assignOpen, setAssignOpen] = useState(false);
   const [addTeacherOpen, setAddTeacherOpen] = useState(false);
+  const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -190,9 +192,16 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         ) : null}
 
         {tab === 'students' ? (
-          <SaPanel title="Students">
+          <SaPanel title="Students" subtitle="Add students with class and login — same as web">
+            <SaButton
+              label="+ Add Student"
+              onPress={() => {
+                setAddStudentOpen(true);
+                setMsg('');
+              }}
+            />
             {students.length === 0 ? (
-              <Text style={styles.empty}>No students yet.</Text>
+              <Text style={styles.empty}>No students yet. Tap Add Student above.</Text>
             ) : (
               students.map((s) => (
                 <View key={s.id} style={styles.rowCard}>
@@ -263,6 +272,18 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         onCreated={async () => {
           await load();
           setMsg('Teacher added — classes are ready for students.');
+        }}
+      />
+
+      <AddStudentModalNative
+        visible={addStudentOpen}
+        schoolAdminId={schoolAdminId}
+        products={products}
+        schoolAssignments={schoolAssignments}
+        onClose={() => setAddStudentOpen(false)}
+        onCreated={async () => {
+          await load();
+          setMsg('Student added successfully.');
         }}
       />
 

@@ -46,6 +46,7 @@ export function AddTeacherModalNative({
   const [licenses, setLicenses] = useState<SchoolProductAssignment[]>(initialAssignments);
   const [assignRows, setAssignRows] = useState<TeacherProductRow[]>([]);
   const [loadingLicenses, setLoadingLicenses] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -62,6 +63,7 @@ export function AddTeacherModalNative({
   useEffect(() => {
     if (!visible) return;
     setForm(emptyForm());
+    setShowPassword(false);
     setMsg('');
     void (async () => {
       setLoadingLicenses(true);
@@ -191,8 +193,13 @@ export function AddTeacherModalNative({
             label="Password *"
             value={form.password}
             onChangeText={(v) => setForm((f) => ({ ...f, password: v }))}
-            secureTextEntry
+            secureTextEntry={!showPassword}
             placeholder="Minimum 6 characters"
+          />
+          <SaButton
+            label={showPassword ? 'Hide password' : 'Show password'}
+            onPress={() => setShowPassword((p) => !p)}
+            variant="outline"
           />
           <SaField
             label="Qualifications"

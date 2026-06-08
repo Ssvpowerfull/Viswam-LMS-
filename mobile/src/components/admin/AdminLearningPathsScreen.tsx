@@ -7,10 +7,12 @@ import { DsText, useTheme } from '@/src/design-system';
 import {
   fetchAdminLearningPaths,
   fetchAdminProducts,
+  filterLearningPathsToLicensedProducts,
   groupLearningPathsByProduct,
   type AdminLearningPathRow,
   type AdminProductAssignment,
 } from '@/src/lib/admin-api';
+import { isDocumentContent, normalizeLearningPathItem } from '@/src/lib/learning-path-content';
 import { Colors } from '@/constants/Colors';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -31,7 +33,7 @@ export function AdminLearningPathsScreen() {
     setLoading(true);
     const [prods, paths] = await Promise.all([fetchAdminProducts(), fetchAdminLearningPaths()]);
     setProducts(prods);
-    setItems(paths);
+    setItems(filterLearningPathsToLicensedProducts(paths, prods));
     setLoading(false);
   }, []);
 
@@ -72,12 +74,15 @@ export function AdminLearningPathsScreen() {
               No content assigned for this product yet.
             </DsText>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item }) => {
+            const learningItem = normalizeLearningPathItem(item);
+            const isDoc = isDocumentContent(learningItem);
+            return (
             <View
               style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
             >
               <Ionicons
-                name={String(item.type).toLowerCase() === 'video' ? 'play-circle-outline' : 'document-text-outline'}
+                name={isDoc ? 'document-text-outline' : 'play-circle-outline'}
                 size={22}
                 color={Colors.primary}
               />
@@ -90,7 +95,8 @@ export function AdminLearningPathsScreen() {
                 </DsText>
               </View>
             </View>
-          )}
+          );
+          }}
         />
       </SafeAreaView>
     );

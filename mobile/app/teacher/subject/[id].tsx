@@ -12,6 +12,7 @@ import {
   isDocumentContent,
   isLearningPathVideoContent,
   isOttVideoContent,
+  normalizeLearningPathItem,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
 import { getPreviewModeForItem } from '@/src/lib/content-preview';
@@ -33,13 +34,14 @@ function toItem(row: {
   fileUrl?: string;
   contentChannel?: string;
 }): LearningPathItem {
-  return {
+  return normalizeLearningPathItem({
     _id: row._id,
     title: row.title,
-    type: row.contentType || row.type,
+    type: row.type,
+    contentType: row.contentType,
     fileUrl: row.fileUrl,
     contentChannel: row.contentChannel,
-  };
+  });
 }
 
 export default function TeacherSubjectScreen() {

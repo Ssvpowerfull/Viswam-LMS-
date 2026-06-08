@@ -7,9 +7,11 @@ import { DsText, useTheme } from '@/src/design-system';
 import { apiFetch } from '@/src/lib/api';
 import {
   fetchAdminCalendarEvents,
+  fetchAdminTeachers,
   formatEventDate,
   upcomingAdminEvents,
   type AdminCalendarEvent,
+  type AdminTeacherRow,
 } from '@/src/lib/admin-api';
 import { Colors } from '@/constants/Colors';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
@@ -34,15 +36,18 @@ export function AdminHomeHub() {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DashboardStats>({});
   const [events, setEvents] = useState<AdminCalendarEvent[]>([]);
+  const [teachers, setTeachers] = useState<AdminTeacherRow[]>([]);
 
   const load = useCallback(async () => {
-    const [statsRes, calendarRows] = await Promise.all([
+    const [statsRes, calendarRows, teacherRows] = await Promise.all([
       apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats'),
       fetchAdminCalendarEvents(),
+      fetchAdminTeachers(),
     ]);
     const body = statsRes.data as { data?: DashboardStats };
     setStats(body?.data ?? {});
     setEvents(upcomingAdminEvents(calendarRows));
+    setTeachers(teacherRows);
     setLoading(false);
   }, []);
 
@@ -88,6 +93,42 @@ export function AdminHomeHub() {
           </View>
         ))}
       </View>
+
+      <View style={styles.sectionHead}>
+        <DsText variant="h3">Teachers</DsText>
+        <DsText variant="caption" color="muted">
+          {teachers.length} assigned to your school
+        </DsText>
+      </View>
+
+      {teachers.length === 0 ? (
+        <View style={[styles.emptyEvents, { borderColor: theme.colors.border }]}>
+          <Ionicons name="school-outline" size={28} color={theme.colors.textMuted} />
+          <DsText variant="body" color="muted" style={styles.emptyText}>
+            No teachers yet. Add teachers from the web dashboard or ask super admin.
+          </DsText>
+        </View>
+      ) : (
+        teachers.slice(0, 8).map((t) => (
+          <View
+            key={t.id}
+            style={[styles.eventRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
+          >
+            <View style={styles.eventIcon}>
+              <Ionicons name="person-outline" size={20} color={Colors.primary} />
+            </View>
+            <View style={styles.eventBody}>
+              <DsText variant="label" numberOfLines={2}>
+                {t.fullName || 'Teacher'}
+              </DsText>
+              <DsText variant="caption" color="muted" numberOfLines={1}>
+                {t.email || '—'}
+                {t.department ? ` · ${t.department}` : ''}
+              </DsText>
+            </View>
+          </View>
+        ))
+      )}
 
       <View style={styles.sectionHead}>
         <DsText variant="h3">Upcoming events</DsText>

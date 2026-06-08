@@ -129,6 +129,25 @@ export async function fetchSchoolLicenseAssignments(
   return [];
 }
 
+export async function createSchoolStudent(
+  schoolAdminId: string,
+  payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    classNumber: string;
+    section?: string;
+    phone?: string;
+    productCode: string;
+  },
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`${schoolBase(schoolAdminId)}/students`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
 export async function createSchoolTeacher(
   schoolAdminId: string,
   payload: {

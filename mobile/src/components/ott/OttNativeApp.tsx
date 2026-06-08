@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigation } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import { AdminOttGbPanel } from '@/src/components/admin/AdminOttGbPanel';
 import {
@@ -57,6 +58,7 @@ type OttListItem = OttCatalogItem | OfflineOttFile;
 
 /** Download-only OTT — classical light UI, no streaming from the network. */
 export function OttNativeApp({ audience = 'student' }: Props) {
+  const navigation = useNavigation();
   const offlineScope: 'student' | 'admin' | 'teacher' =
     audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
   const insets = useSafeAreaInsets();
@@ -117,6 +119,15 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const tabNav = navigation.getParent();
+    if (!tabNav || !playing) return;
+    tabNav.setOptions({ tabBarStyle: { display: 'none' } });
+    return () => {
+      tabNav.setOptions({ tabBarStyle: undefined });
+    };
+  }, [navigation, playing]);
 
   const offlineIds = useMemo(() => new Set(offline.map((o) => o.contentId)), [offline]);
 

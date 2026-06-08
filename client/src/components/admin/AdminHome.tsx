@@ -28,10 +28,19 @@ type Props = {
 
 type StudentRow = { assignedClass?: string; id?: string; _id?: string };
 
+type TeacherRow = {
+  id?: string;
+  _id?: string;
+  fullName?: string;
+  email?: string;
+  department?: string;
+};
+
 export default function AdminHome({ schoolName, onNavigate }: Props) {
   const [workspace, setWorkspace] = useState<ProductWorkspace | null>(null);
   const [stats, setStats] = useState({ students: 0, teachers: 0, classes: 0 });
   const [classCounts, setClassCounts] = useState<Record<string, number>>({});
+  const [teachers, setTeachers] = useState<TeacherRow[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -43,10 +52,11 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
         "Content-Type": "application/json",
       };
 
-      const [w, statsRes, studentsRes] = await Promise.all([
+      const [w, statsRes, studentsRes, teachersRes] = await Promise.all([
         fetchAdminProductWorkspace(),
         fetch(`${API_BASE_URL}/api/admin/dashboard/stats`, { headers }).catch(() => null),
         fetch(`${API_BASE_URL}/api/admin/students`, { headers }).catch(() => null),
+        fetch(`${API_BASE_URL}/api/admin/teachers`, { headers }).catch(() => null),
       ]);
 
       setWorkspace(w);
@@ -71,6 +81,20 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
           counts[cid] = (counts[cid] || 0) + 1;
         }
         setClassCounts(counts);
+      }
+
+      if (teachersRes?.ok) {
+        const j = await teachersRes.json();
+        const raw = Array.isArray(j) ? j : j.data || j.teachers || [];
+        const rows = Array.isArray(raw) ? raw : [];
+        setTeachers(
+          rows.map((t: TeacherRow) => ({
+            ...t,
+            id: String(t.id || t._id || ""),
+          })),
+        );
+      } else {
+        setTeachers([]);
       }
 
       setLoading(false);
@@ -169,6 +193,60 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-medium text-slate-500 uppercase tracking-wide flex items-center gap-2">
+            <UserPlus className="h-4 w-4" />
+            Teachers
+            <span className="normal-case text-slate-400 font-normal">
+              ({teachers.length || stats.teachers} assigned)
+            </span>
+          </h2>
+          {teachers.length > 0 ? (
+            <Button variant="outline" size="sm" onClick={() => onNavigate("teachers")}>
+              Manage teachers
+            </Button>
+          ) : null}
+        </div>
+
+        {teachers.length === 0 ? (
+          <Card className="border-slate-200 shadow-sm">
+            <CardContent className="py-8 text-center text-sm text-slate-500">
+              No teachers yet. Open <strong>Teachers</strong> in the sidebar to add staff, or ask
+              your platform administrator.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {teachers.slice(0, 8).map((t) => (
+              <Card key={t.id} className="border-slate-200 shadow-sm">
+                <CardContent className="py-3 px-4 flex items-start gap-3">
+                  <div className="h-9 w-9 shrink-0 rounded-lg bg-emerald-50 flex items-center justify-center">
+                    <GraduationCap className="h-4 w-4 text-emerald-700" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900 truncate">
+                      {t.fullName || "Teacher"}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate">{t.email || "—"}</p>
+                    {t.department ? (
+                      <p className="text-xs text-slate-400 mt-0.5 truncate">{t.department}</p>
+                    ) : null}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        {teachers.length > 8 ? (
+          <p className="text-xs text-slate-500">
+            Showing 8 of {teachers.length}. Use <strong>Teachers</strong> in the sidebar for the full
+            list.
+          </p>
+        ) : null}
       </div>
 
       <div className="space-y-4">

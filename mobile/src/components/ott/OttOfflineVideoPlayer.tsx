@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Video, ResizeMode, type AVPlaybackStatus } from 'expo-av';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
-import { Layout, Typography } from '@/constants/Styles';
+import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { toPlaybackUri, type OfflineOttFile } from '@/src/lib/ott-offline';
 
 type Props = {
@@ -12,11 +11,13 @@ type Props = {
   onClose: () => void;
 };
 
-/** Full-screen offline player with correct aspect ratio on TV/monitor and replay after end. */
+/** Full-screen offline player — landscape on TV/monitor, video fills the display. */
 export function OttOfflineVideoPlayer({ file, onClose }: Props) {
+  useOttLandscape(true);
   const videoRef = useRef<Video>(null);
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [showChrome, setShowChrome] = useState(true);
   const playbackUri = toPlaybackUri(file.localUri);
 
   useEffect(() => {
@@ -56,23 +57,14 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
   }, []);
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <Pressable onPress={onClose} hitSlop={12} style={styles.backBtn} accessibilityRole="button">
-          <Ionicons name="chevron-back" size={24} color={Colors.primaryForeground} />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {file.title}
-        </Text>
-      </View>
-
-      <View style={styles.stage}>
+    <View style={styles.root}>
+      <Pressable style={styles.stage} onPress={() => setShowChrome((v) => !v)}>
         <Video
           ref={videoRef}
           source={{ uri: playbackUri }}
           style={styles.video}
           useNativeControls
-          resizeMode={ResizeMode.CONTAIN}
+          resizeMode={ResizeMode.COVER}
           shouldPlay
           onLoad={() => void startPlayback()}
           onPlaybackStatusUpdate={onPlaybackStatusUpdate}
@@ -116,19 +108,29 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
             </Pressable>
           </View>
         ) : null}
-      </View>
+      </Pressable>
 
-      {!ended ? (
-        <View style={styles.footer}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>OFFLINE</Text>
+      {showChrome ? (
+        <View style={styles.chromeOverlay} pointerEvents="box-none">
+          <View style={styles.header}>
+            <Pressable onPress={onClose} hitSlop={12} style={styles.backBtn} accessibilityRole="button">
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </Pressable>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {file.title}
+            </Text>
           </View>
-          <Text style={Typography.meta}>
-            Offline only · screenshots & screen recording blocked on this screen
-          </Text>
+          {!ended && !loadError ? (
+            <View style={styles.footer}>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>OFFLINE</Text>
+              </View>
+              <Text style={styles.footerHint}>Tap video to hide controls · fullscreen on TV</Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -137,8 +139,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000',
   },
+  chromeOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'space-between',
+  },
   header: {
-    backgroundColor: Colors.primary,
+    backgroundColor: 'rgba(0,0,0,0.55)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
@@ -148,16 +154,13 @@ const styles = StyleSheet.create({
   backBtn: { padding: 4 },
   headerTitle: {
     flex: 1,
-    color: Colors.primaryForeground,
+    color: '#fff',
     fontWeight: '600',
     fontSize: 17,
   },
-  /** Fills space between header and footer — video scales with CONTAIN inside. */
   stage: {
     flex: 1,
     backgroundColor: '#000',
-    justifyContent: 'center',
-    alignItems: 'center',
     overflow: 'hidden',
   },
   video: {
@@ -204,9 +207,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   footer: {
-    padding: Layout.screenPadding,
-    gap: 8,
-    backgroundColor: Colors.background,
+    padding: 16,
+    gap: 6,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  footerHint: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 12,
   },
   badge: {
     alignSelf: 'flex-start',

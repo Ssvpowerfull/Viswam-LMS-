@@ -20,10 +20,12 @@ import {
   fetchProducts,
   isLevelBasedProduct,
   productToEdit,
+  productToMetaEdit,
   updateProduct,
   validateProductCatalog,
   type Product,
   type ProductCatalogEdit,
+  type ProductMetaEdit,
 } from '@/src/lib/super-admin/products';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
@@ -33,6 +35,8 @@ export function SuperAdminProductsManager() {
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [editCatalog, setEditCatalog] = useState<Record<string, ProductCatalogEdit>>({});
+  const [editMeta, setEditMeta] = useState<Record<string, ProductMetaEdit>>({});
+  const [editingCode, setEditingCode] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [savingCatalogCode, setSavingCatalogCode] = useState<string | null>(null);
@@ -47,11 +51,14 @@ export function SuperAdminProductsManager() {
     setLoading(true);
     const list = await fetchProducts();
     setProducts(list);
-    const map: Record<string, ProductCatalogEdit> = {};
+    const catalogMap: Record<string, ProductCatalogEdit> = {};
+    const metaMap: Record<string, ProductMetaEdit> = {};
     list.forEach((p) => {
-      map[p.code] = productToEdit(p);
+      catalogMap[p.code] = productToEdit(p);
+      metaMap[p.code] = productToMetaEdit(p);
     });
-    setEditCatalog(map);
+    setEditCatalog(catalogMap);
+    setEditMeta(metaMap);
     setLoading(false);
   }, []);
 
@@ -95,9 +102,26 @@ export function SuperAdminProductsManager() {
     }
   };
 
-  const saveProductCatalog = async (p: Product) => {
+  const startEdit = (p: Product) => {
+    setEditingCode(p.code);
+    setEditCatalog((m) => ({ ...m, [p.code]: productToEdit(p) }));
+    setEditMeta((m) => ({ ...m, [p.code]: productToMetaEdit(p) }));
+  };
+
+  const cancelEdit = (p: Product) => {
+    setEditingCode((code) => (code === p.code ? null : code));
+    setEditCatalog((m) => ({ ...m, [p.code]: productToEdit(p) }));
+    setEditMeta((m) => ({ ...m, [p.code]: productToMetaEdit(p) }));
+  };
+
+  const saveProduct = async (p: Product) => {
     const edit = editCatalog[p.code];
-    if (!edit) return;
+    const meta = editMeta[p.code];
+    if (!edit || !meta) return;
+    if (!meta.name.trim()) {
+      setMsg('Product name is required');
+      return;
+    }
     const catalogErr = validateProductCatalog(edit);
     if (catalogErr) {
       setMsg(catalogErr);
@@ -105,10 +129,15 @@ export function SuperAdminProductsManager() {
     }
     setSavingCatalogCode(p.code);
     setMsg('');
-    const res = await updateProduct(p.code, buildProductSavePayload(edit));
+    const res = await updateProduct(p.code, {
+      name: meta.name.trim(),
+      description: meta.description.trim(),
+      ...buildProductSavePayload(edit),
+    });
     setSavingCatalogCode(null);
     if (res.ok) {
-      setMsg(`${p.name} catalog saved`);
+      setEditingCode((code) => (code === p.code ? null : code));
+      setMsg(`${meta.name.trim()} updated`);
       await load();
     } else {
       setMsg(res.message || 'Save failed');
@@ -192,12 +221,37 @@ export function SuperAdminProductsManager() {
       {products.map((p) => {
         const levelBased = isLevelBasedProduct(p);
         const edit = editCatalog[p.code] || productToEdit(p);
+        const meta = editMeta[p.code] || productToMetaEdit(p);
+        const isEditing = editingCode === p.code;
         const slotLabel = levelBased ? 'Levels' : 'Classes';
         return (
           <View key={p.code} style={styles.productCard}>
             <View style={styles.cardHead}>
               <View style={styles.cardHeadText}>
-                <Text style={styles.title}>{p.name}</Text>
+                {isEditing ? (
+                  <>
+                    <SaField
+                      label="Name"
+                      value={meta.name}
+                      onChangeText={(name) =>
+                        setEditMeta((m) => ({ ...m, [p.code]: { ...meta, name } }))
+                      }
+                    />
+                    <SaField
+                      label="Description"
+                      value={meta.description}
+                      onChangeText={(description) =>
+                        setEditMeta((m) => ({ ...m, [p.code]: { ...meta, description } }))
+                      }
+                      multiline
+                    />
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.title}>{p.name}</Text>
+                    {p.description ? <Text style={styles.sub}>{p.description}</Text> : null}
+                  </>
+                )}
                 <Text style={styles.code}>{p.code}</Text>
                 <View style={styles.badgeRow}>
                   <Text style={styles.badge}>{levelBased ? 'Level based' : 'Class based'}</Text>
@@ -205,7 +259,7 @@ export function SuperAdminProductsManager() {
                     <Text style={[styles.badge, styles.badgePremium]}>Premium</Text>
                   ) : null}
                 </View>
-                {edit.catalogClassNumbers.length > 0 ? (
+                {!isEditing && edit.catalogClassNumbers.length > 0 ? (
                   <Text style={styles.slots}>
                     {slotLabel}:{' '}
                     {edit.catalogClassNumbers
@@ -213,28 +267,44 @@ export function SuperAdminProductsManager() {
                       .join(', ')}
                   </Text>
                 ) : null}
-                {p.description ? <Text style={styles.sub}>{p.description}</Text> : null}
               </View>
-              <SaButton label="Delete" onPress={() => handleDelete(p)} variant="danger" />
+              <View style={styles.cardActions}>
+                {!isEditing ? (
+                  <SaButton label="Edit" onPress={() => startEdit(p)} variant="outline" />
+                ) : null}
+                <SaButton label="Delete" onPress={() => handleDelete(p)} variant="danger" />
+              </View>
             </View>
 
-            {levelBased ? (
-              <LevelBasedCatalogBlock
-                edit={edit}
-                onChange={(next) => setEditCatalog((m) => ({ ...m, [p.code]: next }))}
-                showSave
-                onSave={() => void saveProductCatalog(p)}
-                saving={savingCatalogCode === p.code}
-              />
-            ) : (
-              <ClassBasedCatalogBlock
-                edit={edit}
-                onChange={(next) => setEditCatalog((m) => ({ ...m, [p.code]: next }))}
-                showSave
-                onSave={() => void saveProductCatalog(p)}
-                saving={savingCatalogCode === p.code}
-              />
-            )}
+            {isEditing ? (
+              <>
+                {levelBased ? (
+                  <LevelBasedCatalogBlock
+                    edit={edit}
+                    onChange={(next) => setEditCatalog((m) => ({ ...m, [p.code]: next }))}
+                  />
+                ) : (
+                  <ClassBasedCatalogBlock
+                    edit={edit}
+                    onChange={(next) => setEditCatalog((m) => ({ ...m, [p.code]: next }))}
+                  />
+                )}
+                <View style={styles.editActions}>
+                  <SaButton
+                    label="Save changes"
+                    onPress={() => void saveProduct(p)}
+                    loading={savingCatalogCode === p.code}
+                    disabled={edit.catalogClassNumbers.length === 0}
+                  />
+                  <SaButton
+                    label="Cancel"
+                    onPress={() => cancelEdit(p)}
+                    variant="outline"
+                    disabled={savingCatalogCode === p.code}
+                  />
+                </View>
+              </>
+            ) : null}
           </View>
         );
       })}
@@ -263,6 +333,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   cardHeadText: { flex: 1 },
+  cardActions: { gap: 8, alignItems: 'flex-end' },
+  editActions: { gap: 8, marginTop: 8 },
   code: { fontSize: 11, fontWeight: '700', color: colors.emerald, fontFamily: 'monospace' },
   title: { fontSize: 16, fontWeight: '700', color: colors.navy, marginTop: 2 },
   sub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },

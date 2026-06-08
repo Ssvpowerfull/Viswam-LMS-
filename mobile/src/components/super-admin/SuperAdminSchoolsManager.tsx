@@ -148,10 +148,21 @@ export function SuperAdminSchoolsManager() {
     setIsActive(s.status !== 'inactive' && s.isActive !== false);
   };
 
-  const buildPayload = (): Record<string, unknown> => {
-    const rowsWithDefaults = applyDefaultStrengthToRows(productAssignmentRows, totalStrength);
+  const resolveAssignmentRows = (): ProductAssignmentRow[] => {
+    let rows = applyDefaultStrengthToRows(productAssignmentRows, totalStrength, 'empty');
+    if (
+      !deriveProductsFromAssignments(rows).validAssignments.length &&
+      totalStrength.trim() &&
+      Number(totalStrength) > 0
+    ) {
+      rows = applyDefaultStrengthToRows(productAssignmentRows, totalStrength, 'all');
+    }
+    return rows;
+  };
+
+  const buildPayload = (rows = resolveAssignmentRows()): Record<string, unknown> => {
     const { productCodes, primaryProductCode, validAssignments } =
-      deriveProductsFromAssignments(rowsWithDefaults);
+      deriveProductsFromAssignments(rows);
     return {
       name: name.trim(),
       email: email.trim(),
@@ -204,17 +215,20 @@ export function SuperAdminSchoolsManager() {
       setMsg('Phone numbers must be 10 digits or empty');
       return;
     }
-    const rowsWithDefaults = applyDefaultStrengthToRows(productAssignmentRows, totalStrength);
-    const { validAssignments } = deriveProductsFromAssignments(rowsWithDefaults);
-    if (!validAssignments.length) {
-      setMsg('Select at least one product and enter max students per class');
+    let rowsWithDefaults = resolveAssignmentRows();
+    if (!deriveProductsFromAssignments(rowsWithDefaults).validAssignments.length) {
+      setMsg(
+        'Select at least one product and enter max students per class (or set default max students)',
+      );
       return;
     }
+    setProductAssignmentRows(rowsWithDefaults);
     setSaving(true);
     setMsg('');
+    const payload = buildPayload(rowsWithDefaults);
     const res = editId
-      ? await updateSchoolAdmin(editId, buildPayload())
-      : await createSchoolAdmin(buildPayload());
+      ? await updateSchoolAdmin(editId, payload)
+      : await createSchoolAdmin(payload);
     setSaving(false);
     if (res.ok) {
       setMsg(editId ? 'School updated' : 'School created');
@@ -328,13 +342,6 @@ export function SuperAdminSchoolsManager() {
           />
           <SaField label="Classes from" value={classesFrom} onChangeText={setClassesFrom} placeholder="e.g. 6" />
           <SaField label="Classes to" value={classesTo} onChangeText={setClassesTo} placeholder="e.g. 10" />
-          <SaField
-            label="Default max students (optional)"
-            value={totalStrength}
-            onChangeText={setTotalStrength}
-            keyboardType="numeric"
-            placeholder="Applied to empty class slots below"
-          />
           <Text style={styles.miniLabel}>School type</Text>
           <ChipRow
             items={SCHOOL_TYPE_OPTIONS.map((t) => ({ id: t, label: t }))}
@@ -345,10 +352,40 @@ export function SuperAdminSchoolsManager() {
           {products.length ? (
             <>
               <Text style={styles.sectionHead}>Products & student strength *</Text>
+              <SaField
+                label="Default max students (optional)"
+                value={totalStrength}
+                onChangeText={(v) => {
+                  const digits = v.replace(/\D/g, '');
+                  setTotalStrength(digits);
+                  if (digits && Number(digits) > 0) {
+                    setProductAssignmentRows((rows) =>
+                      applyDefaultStrengthToRows(rows, digits, 'empty'),
+                    );
+                  }
+                }}
+                keyboardType="numeric"
+                placeholder="e.g. 40 — fills empty class slots"
+              />
+              <SaButton
+                label="Apply to all class slots"
+                variant="outline"
+                disabled={!totalStrength.trim() || Number(totalStrength) <= 0}
+                onPress={() =>
+                  setProductAssignmentRows((rows) =>
+                    applyDefaultStrengthToRows(rows, totalStrength, 'all'),
+                  )
+                }
+              />
+              <Text style={styles.hint}>
+                Enter a default count, then pick products — or tap Apply to fill every class/level
+                slot at once.
+              </Text>
               <SchoolProductAssignmentNative
                 rows={productAssignmentRows}
                 onChange={setProductAssignmentRows}
                 catalogProducts={products}
+                defaultMaxStrength={totalStrength}
               />
             </>
           ) : (

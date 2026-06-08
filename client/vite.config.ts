@@ -55,6 +55,11 @@ export default defineConfig({
           });
         },
       },
+      '/uploads': {
+        target: process.env.VITE_BACKEND_URL || 'http://localhost:5000',
+        changeOrigin: true,
+        secure: false,
+      },
       '/abacus-api': {
         target: process.env.VITE_ABACUS_BACKEND_URL || 'http://localhost:5001',
         changeOrigin: true,

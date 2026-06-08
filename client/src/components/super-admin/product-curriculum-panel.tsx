@@ -123,6 +123,7 @@ export default function ProductCurriculumPanel() {
   const [uploading, setUploading] = useState(false);
   const [savingContent, setSavingContent] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [draftPreviewBlobUrl, setDraftPreviewBlobUrl] = useState<string | null>(null);
   const [contentForm, setContentForm] = useState({
     title: "",
     type: "TextBook" as (typeof CONTENT_TYPES)[number],
@@ -135,6 +136,19 @@ export default function ProductCurriculumPanel() {
     Authorization: `Bearer ${token()}`,
     "Content-Type": "application/json",
   });
+
+  const revokeDraftPreviewBlob = () => {
+    setDraftPreviewBlobUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (draftPreviewBlobUrl) URL.revokeObjectURL(draftPreviewBlobUrl);
+    };
+  }, [draftPreviewBlobUrl]);
 
   useEffect(() => {
     fetchProducts().then((list) => {
@@ -233,6 +247,7 @@ export default function ProductCurriculumPanel() {
     setEditingContentId(null);
     setContentForm({ title: "", type: "TextBook", description: "", fileUrl: "" });
     setUploadFile(null);
+    revokeDraftPreviewBlob();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when subject changes
   }, [selectedSubjectId]);
 
@@ -253,9 +268,10 @@ export default function ProductCurriculumPanel() {
   );
 
   const draftPreviewUrl =
-    contentForm.fileUrl && isPdfContent(contentForm.fileUrl, contentForm.type)
+    draftPreviewBlobUrl ||
+    (contentForm.fileUrl && isPdfContent(contentForm.fileUrl, contentForm.type)
       ? contentForm.fileUrl
-      : "";
+      : "");
 
   const selectedProduct = products.find((p) => p.code === productCode);
 
@@ -352,6 +368,10 @@ export default function ProductCurriculumPanel() {
     const json = await res.json().catch(() => ({}));
     if (res.ok && json.fileUrl) {
       setContentForm((f) => ({ ...f, fileUrl: json.fileUrl }));
+      if (uploadFile && isPdfContent(json.fileUrl, contentForm.type)) {
+        revokeDraftPreviewBlob();
+        setDraftPreviewBlobUrl(URL.createObjectURL(uploadFile));
+      }
       toast({ title: "File uploaded", description: "Save content to attach to this subject." });
     } else {
       toast({ title: "Upload failed", description: json.message, variant: "destructive" });
@@ -362,6 +382,7 @@ export default function ProductCurriculumPanel() {
     setEditingContentId(null);
     setContentForm({ title: "", type: "TextBook", description: "", fileUrl: "" });
     setUploadFile(null);
+    revokeDraftPreviewBlob();
   };
 
   const startEditContent = (row: ContentRow) => {
@@ -377,6 +398,7 @@ export default function ProductCurriculumPanel() {
       fileUrl: row.fileUrl || "",
     });
     setUploadFile(null);
+    revokeDraftPreviewBlob();
   };
 
   const handleDeleteContent = async (contentId: string) => {
@@ -658,7 +680,17 @@ export default function ProductCurriculumPanel() {
                             type="file"
                             accept=".pdf,.mp3,.wav,application/pdf,audio/*"
                             className="h-11 flex-1"
-                            onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                            onChange={(e) => {
+                              revokeDraftPreviewBlob();
+                              const file = e.target.files?.[0] || null;
+                              setUploadFile(file);
+                              if (
+                                file &&
+                                (file.type === "application/pdf" || /\.pdf$/i.test(file.name))
+                              ) {
+                                setDraftPreviewBlobUrl(URL.createObjectURL(file));
+                              }
+                            }}
                           />
                           <Button
                             type="button"

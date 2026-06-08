@@ -48,11 +48,10 @@ export function resolveMediaUrl(url?: string | null): string {
   if (cdn && raw.startsWith("/uploads/")) {
     return `${cdn}${raw}`;
   }
-  // Vercel HTTPS: load /uploads via same-origin (vercel.json → DigitalOcean), not http:// IP
+  // Same-origin /uploads (Vercel rewrite or Vite dev proxy) — avoids cross-origin PDF downloads.
   if (
     raw.startsWith("/uploads/") &&
     typeof window !== "undefined" &&
-    window.location.protocol === "https:" &&
     !API_BASE_URL
   ) {
     return raw;

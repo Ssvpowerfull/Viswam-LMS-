@@ -14,9 +14,16 @@ type Props = {
   rows: ProductAssignmentRow[];
   onChange: (rows: ProductAssignmentRow[]) => void;
   catalogProducts: Product[];
+  /** Default max students — applied to new product slots when a product is selected. */
+  defaultMaxStrength?: string;
 };
 
-export function SchoolProductAssignmentNative({ rows, onChange, catalogProducts }: Props) {
+export function SchoolProductAssignmentNative({
+  rows,
+  onChange,
+  catalogProducts,
+  defaultMaxStrength = '',
+}: Props) {
   const productChips = catalogProducts.map((p) => ({ id: p.code, label: p.name }));
 
   const updateRow = (id: string, patch: Partial<ProductAssignmentRow>) => {
@@ -25,9 +32,16 @@ export function SchoolProductAssignmentNative({ rows, onChange, catalogProducts 
 
   const onProductSelect = (rowId: string, code: string) => {
     const product = catalogProducts.find((p) => p.code === code);
+    let classSlots = product ? newProductAssignmentRow(code, product).classSlots : [];
+    const defaultN = String(defaultMaxStrength || '').trim();
+    if (defaultN && Number(defaultN) > 0) {
+      classSlots = classSlots.map((slot) =>
+        slot.enabled ? { ...slot, maxStrength: defaultN } : slot,
+      );
+    }
     updateRow(rowId, {
       productCode: code,
-      classSlots: product ? newProductAssignmentRow(code, product).classSlots : [],
+      classSlots,
     });
   };
 

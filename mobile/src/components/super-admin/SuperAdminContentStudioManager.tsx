@@ -27,7 +27,8 @@ import {
   isDocumentContent,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
-import { getPdfOpenUrl, resolvePdfPreviewUrl, resolveMediaUrl } from '@/src/lib/media-url';
+import { resolveDraftPdfPreviewUrl } from '@/src/lib/pdf-draft-preview';
+import { resolvePdfPreviewUrl, resolveMediaUrl } from '@/src/lib/media-url';
 import {
   addLearningPathYoutube,
   createContent,
@@ -79,6 +80,7 @@ export function SuperAdminContentStudioManager() {
   const [description, setDescription] = useState('');
   const [contentType, setContentType] = useState<ContentStudioType>('TextBook');
   const [fileUrl, setFileUrl] = useState('');
+  const [localDraftPdfUri, setLocalDraftPdfUri] = useState<string | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [previewContentId, setPreviewContentId] = useState<string | null>(null);
@@ -148,8 +150,33 @@ export function SuperAdminContentStudioManager() {
     setTitle('');
     setDescription('');
     setFileUrl('');
+    setLocalDraftPdfUri(null);
     setContentType('TextBook');
     setEditingId(null);
+  };
+
+  const setPdfPreview = async (opts: {
+    previewTitle: string;
+    localUri?: string | null;
+    serverFileUrl?: string;
+    isDraft?: boolean;
+  }) => {
+    const url = await resolveDraftPdfPreviewUrl({
+      localUri: opts.localUri,
+      serverFileUrl: opts.serverFileUrl,
+      title: opts.previewTitle || 'preview.pdf',
+    });
+    if (!url) {
+      setMsg('Could not load PDF preview');
+      return;
+    }
+    setPreview({
+      title: opts.previewTitle,
+      mode: 'pdf',
+      url,
+      // Draft: same URL — avoids "Open file" using direct /uploads (downloads on Android).
+      openExternalUrl: opts.isDraft ? url : await resolvePdfPreviewUrl(opts.serverFileUrl || '', opts.previewTitle),
+    });
   };
 
   const openPreviewForItem = async (item: ChannelContent) => {
@@ -169,12 +196,13 @@ export function SuperAdminContentStudioManager() {
       return;
     }
     if (mode === 'pdf') {
-      const url = await resolvePdfPreviewUrl(file, item.title || 'preview.pdf');
+      const previewTitle = item.title || 'preview.pdf';
+      const url = await resolvePdfPreviewUrl(file, previewTitle);
       setPreview({
         title: item.title || 'Chapter',
         mode: 'pdf',
         url,
-        openExternalUrl: getPdfOpenUrl(file),
+        openExternalUrl: url,
       });
     } else if (mode === 'youtube') {
       const embed = getYouTubeEmbedUrl(file);
@@ -205,13 +233,14 @@ export function SuperAdminContentStudioManager() {
       return;
     }
     if (isPdfContent(fileUrl, contentType)) {
-      const url = await resolvePdfPreviewUrl(fileUrl, title || 'preview.pdf');
-      setPreview({
-        title: title || 'Draft',
-        mode: 'pdf',
-        url,
-        openExternalUrl: getPdfOpenUrl(fileUrl),
+      setPreviewLoading(true);
+      await setPdfPreview({
+        previewTitle: title || 'Draft',
+        localUri: localDraftPdfUri,
+        serverFileUrl: fileUrl,
+        isDraft: true,
       });
+      setPreviewLoading(false);
       return;
     }
     setPreview({
@@ -271,17 +300,15 @@ export function SuperAdminContentStudioManager() {
         return;
       }
       setFileUrl(up.fileUrl);
+      setLocalDraftPdfUri(asset.uri);
       setMsg('File ready — save to subject or tap Preview');
       if (isPdfContent(up.fileUrl, contentType)) {
-        void (async () => {
-          const url = await resolvePdfPreviewUrl(up.fileUrl!, title || 'preview.pdf');
-          setPreview({
-            title: title || 'Draft',
-            mode: 'pdf',
-            url,
-            openExternalUrl: getPdfOpenUrl(up.fileUrl!),
-          });
-        })();
+        await setPdfPreview({
+          previewTitle: title || 'Draft',
+          localUri: asset.uri,
+          serverFileUrl: up.fileUrl,
+          isDraft: true,
+        });
       }
     } finally {
       setSaving(false);
@@ -293,6 +320,7 @@ export function SuperAdminContentStudioManager() {
     setTitle(item.title || '');
     setDescription(String((item as { description?: string }).description || ''));
     setFileUrl(item.fileUrl || '');
+    setLocalDraftPdfUri(null);
     const t = String(item.type || 'TextBook') as ContentStudioType;
     setContentType(CONTENT_STUDIO_TYPES.includes(t) ? t : 'TextBook');
     setPreviewContentId(item._id);

@@ -202,20 +202,40 @@ export function getPdfContentPreviewProxyUrl(fileUrl: string, title?: string): s
   );
 }
 
+function isSameOriginMediaUrl(url: string): boolean {
+  if (typeof window === "undefined") return true;
+  if (url.startsWith("/") || url.startsWith("blob:") || url.startsWith("data:")) {
+    return true;
+  }
+  try {
+    return new URL(url).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 function resolvePdfPreviewBaseUrl(fileUrl: string, title?: string): string {
   const absolute = normalizeContentFileUrl(fileUrl);
   if (!absolute) return "";
+
+  if (absolute.startsWith("blob:") || absolute.startsWith("data:")) {
+    return absolute;
+  }
 
   if (shouldFetchDirectly(absolute)) {
     return absolute;
   }
 
-  // Vercel HTTPS: /uploads is same-origin (vercel.json → DO); no student proxy/JWT needed.
+  // Same-origin /uploads (Vercel rewrite or Vite proxy) — inline iframe, no download popup.
   if (absolute.startsWith("/uploads/")) {
     return absolute;
   }
 
-  if (isOurBackendPdfUrl(absolute) && !mustProxyPdfOnClient(fileUrl)) {
+  if (
+    isOurBackendPdfUrl(absolute) &&
+    !mustProxyPdfOnClient(fileUrl) &&
+    isSameOriginMediaUrl(absolute)
+  ) {
     return absolute;
   }
 

@@ -124,19 +124,23 @@ export function normalizeAssignmentsFromApi(
   });
 }
 
+/** Fill enabled class slots with the default max-students value. */
 export function applyDefaultStrengthToRows(
   rows: ProductAssignmentRow[],
   defaultStrength: string,
+  mode: 'empty' | 'all' = 'empty',
 ): ProductAssignmentRow[] {
   const n = String(defaultStrength || '').trim();
   if (!n || Number(n) <= 0) return rows;
   return rows.map((row) => ({
     ...row,
-    classSlots: row.classSlots.map((slot) =>
-      slot.enabled && !String(slot.maxStrength).trim()
-        ? { ...slot, maxStrength: n }
-        : slot,
-    ),
+    classSlots: row.classSlots.map((slot) => {
+      if (!slot.enabled) return slot;
+      if (mode === 'all' || !String(slot.maxStrength).trim()) {
+        return { ...slot, maxStrength: n };
+      }
+      return slot;
+    }),
   }));
 }
 

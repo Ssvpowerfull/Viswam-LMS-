@@ -4,13 +4,11 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
-  getEmbeddedPdfIframeSrc,
   getPdfContentPreviewProxyUrl,
   getPdfOpenInNewTabUrl,
   mustProxyPdfOnClient,
   normalizeContentFileUrl,
 } from '@/lib/api-config';
-import { detectDigitalBoard } from '@/hooks/use-digital-board';
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -32,16 +30,27 @@ function isPdfBuffer(buffer: ArrayBuffer): boolean {
   );
 }
 
+function isLocalPdfUrl(fileUrl: string): boolean {
+  const raw = fileUrl?.trim() || '';
+  return raw.startsWith('blob:') || raw.startsWith('data:');
+}
+
 /** Same fetch strategy as working PDF thumbnails in subject-content-management. */
 async function fetchPdfBytes(fileUrl: string, title?: string): Promise<ArrayBuffer> {
+  if (isLocalPdfUrl(fileUrl)) {
+    const res = await fetch(fileUrl);
+    if (!res.ok) throw new Error('PDF_FETCH_FAILED');
+    const buf = await res.arrayBuffer();
+    if (isPdfBuffer(buf)) return buf;
+    throw new Error('PDF_FETCH_FAILED');
+  }
+
   const absolute = normalizeContentFileUrl(fileUrl);
   const proxy = getPdfContentPreviewProxyUrl(fileUrl, title);
   const sameOriginUploads = absolute.startsWith('/uploads/');
   const candidates = (
-    mustProxyPdfOnClient(fileUrl)
-      ? sameOriginUploads
-        ? [absolute, proxy]
-        : [proxy, absolute]
+    mustProxyPdfOnClient(fileUrl) || !sameOriginUploads
+      ? [proxy, absolute]
       : [absolute, proxy]
   ).filter(Boolean);
   const seen = new Set<string>();
@@ -73,35 +82,8 @@ async function fetchPdfBytes(fileUrl: string, title?: string): Promise<ArrayBuff
   throw new Error('PDF_FETCH_FAILED');
 }
 
-const COMPACT_VIEWPORT_MAX_PX = 1023;
-
-/** Mobile/tablet browsers often show only filename + "Open" inside PDF iframes. */
-function shouldUseCanvasPdfPreview(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (detectDigitalBoard()) return true;
-  return window.innerWidth <= COMPACT_VIEWPORT_MAX_PX;
-}
-
-function useCanvasPdfPreview(): boolean {
-  const [useCanvas, setUseCanvas] = useState(shouldUseCanvasPdfPreview);
-
-  useEffect(() => {
-    const update = () => setUseCanvas(shouldUseCanvasPdfPreview());
-    update();
-    window.addEventListener('resize', update);
-    const mq = window.matchMedia(`(max-width: ${COMPACT_VIEWPORT_MAX_PX}px)`);
-    mq.addEventListener('change', update);
-    return () => {
-      window.removeEventListener('resize', update);
-      mq.removeEventListener('change', update);
-    };
-  }, []);
-
-  return useCanvas;
-}
 
 export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfPreviewPanelProps) {
-  const useCanvasPreview = useCanvasPdfPreview();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const [pageWidth, setPageWidth] = useState(720);
@@ -109,9 +91,8 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(false);
 
-  const absoluteUrl = normalizeContentFileUrl(fileUrl);
-  const proxyUrl = getPdfContentPreviewProxyUrl(fileUrl, title);
-  const iframeSrc = getEmbeddedPdfIframeSrc(absoluteUrl || fileUrl, title);
+  const localPdf = isLocalPdfUrl(fileUrl);
+  const absoluteUrl = localPdf ? fileUrl : normalizeContentFileUrl(fileUrl);
 
   const openInNewTab = useCallback(() => {
     const target = getPdfOpenInNewTabUrl(fileUrl, title);
@@ -119,7 +100,7 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
   }, [fileUrl, title]);
 
   useEffect(() => {
-    if (!useCanvasPreview || !containerRef.current) return;
+    if (!containerRef.current) return;
     const el = containerRef.current;
     const update = () => {
       const w = el.clientWidth;
@@ -129,17 +110,9 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [useCanvasPreview]);
+  }, [fileUrl, title]);
 
   useEffect(() => {
-    if (!useCanvasPreview) {
-      setLoadingPdf(false);
-      setPdfError(null);
-      setPdfData(null);
-      if (canvasHostRef.current) canvasHostRef.current.innerHTML = '';
-      return;
-    }
-
     let cancelled = false;
     setLoadingPdf(true);
     setPdfError(null);
@@ -164,10 +137,10 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
     return () => {
       cancelled = true;
     };
-  }, [useCanvasPreview, fileUrl, title]);
+  }, [fileUrl, title]);
 
   useEffect(() => {
-    if (!useCanvasPreview || !pdfData || pdfError || !canvasHostRef.current) return;
+    if (!pdfData || pdfError || !canvasHostRef.current) return;
     if (pageWidth < 80) return;
 
     let cancelled = false;
@@ -207,7 +180,7 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
       cancelled = true;
       host.innerHTML = '';
     };
-  }, [useCanvasPreview, pdfData, pdfError, pageWidth]);
+  }, [pdfData, pdfError, pageWidth]);
 
   if (!absoluteUrl) {
     return (
@@ -215,21 +188,6 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
     );
   }
 
-  /** Desktop — embedded PDF iframe. */
-  if (!useCanvasPreview) {
-    return (
-      <div className={`flex flex-col gap-2 ${className}`}>
-        <iframe
-          key={iframeSrc}
-          title={title || 'PDF Preview'}
-          src={iframeSrc}
-          className="h-[min(78vh,900px)] w-full border-0 bg-white rounded-lg"
-        />
-      </div>
-    );
-  }
-
-  /** Digital board / mobile / tablet — pdf.js canvas (iframes show only "Open" on many touch browsers). */
   return (
     <div className={`flex min-h-0 flex-1 flex-col gap-3 ${className}`}>
       <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">

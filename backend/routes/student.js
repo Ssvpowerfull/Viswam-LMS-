@@ -4160,6 +4160,30 @@ router.get('/content-preview', async (req, res) => {
       return res.redirect(302, bypass);
     }
 
+    const { readLocalUploadBuffer } = await import('../utils/contentFileSize.js');
+    const localFile = await readLocalUploadBuffer(url);
+    if (localFile) {
+      const safeFilename = typeof filename === 'string' && filename.trim()
+        ? filename.trim()
+        : decodeURIComponent(parsedUrl.pathname.split('/').pop() || 'preview');
+      const isPdf =
+        localFile.upstreamType.toLowerCase().includes('application/pdf') ||
+        (localFile.buffer.length >= 4 &&
+          localFile.buffer.subarray(0, 4).toString('ascii') === '%PDF');
+      res.setHeader('Content-Type', isPdf ? 'application/pdf' : localFile.upstreamType);
+      res.setHeader('X-Source-Content-Type', localFile.upstreamType);
+      res.setHeader('X-Pdf-Validated', isPdf ? '1' : '0');
+      res.setHeader('Content-Disposition', `inline; filename="${safeFilename.replace(/"/g, '')}"`);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.removeHeader('X-Frame-Options');
+      console.log('[PDF_PROXY] /content-preview local file', {
+        bytes: localFile.buffer.length,
+        upstreamType: localFile.upstreamType,
+        filename: safeFilename,
+      });
+      return res.send(localFile.buffer);
+    }
+
     const { buffer, upstreamType } = await fetchRemoteFileWithRetry(url, 'preview file');
     const looksLikePdf = buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === '%PDF';
     const isPdf = looksLikePdf || upstreamType.toLowerCase().includes('application/pdf');

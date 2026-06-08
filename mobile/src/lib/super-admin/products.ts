@@ -82,6 +82,18 @@ export function getProductCatalogTags(product?: Product | null): string[] {
   return product?.catalogSubjects || [];
 }
 
+export type ProductMetaEdit = {
+  name: string;
+  description: string;
+};
+
+export function productToMetaEdit(p: Product): ProductMetaEdit {
+  return {
+    name: p.name || '',
+    description: p.description || '',
+  };
+}
+
 export function productToEdit(p: Product): ProductCatalogEdit {
   const slotNumbers = isLevelBasedProduct(p)
     ? getProductLevelNumbers(p)

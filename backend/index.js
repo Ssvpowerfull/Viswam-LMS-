@@ -307,7 +307,14 @@ app.use(cors({
 app.use(express.json({ limit: '10gb' }));
 app.use(express.urlencoded({ extended: true, limit: '10gb' }));
 
-// Serve uploaded files directly from disk
+// Serve uploaded files directly from disk (inline PDFs for Content Studio preview)
+app.use('/uploads', (req, res, next) => {
+  if (/\.pdf$/i.test(req.path || '')) {
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline');
+  }
+  next();
+});
 app.use('/uploads', express.static(join(__dirname, 'uploads')));
 app.use('/downloads', express.static(join(__dirname, 'public/downloads')));
 

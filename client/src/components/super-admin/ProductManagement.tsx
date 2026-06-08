@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Package, Plus, Loader2, Trash2, X, Save, Layers, GraduationCap } from "lucide-react";
+import { Package, Plus, Loader2, Trash2, X, Save, Layers, GraduationCap, Pencil } from "lucide-react";
 import {
   fetchProducts,
   deleteProduct,
@@ -43,6 +43,18 @@ export type ProductCatalogEdit = {
   subjectsByClass: SubjectsByClass;
   catalogCategories: string[];
 };
+
+export type ProductMetaEdit = {
+  name: string;
+  description: string;
+};
+
+function productToMetaEdit(p: Product): ProductMetaEdit {
+  return {
+    name: p.name || "",
+    description: p.description || "",
+  };
+}
 
 function productToEdit(p: Product): ProductCatalogEdit {
   const slotNumbers = isLevelBasedProduct(p)
@@ -414,19 +426,28 @@ export default function ProductManagement() {
   const [creating, setCreating] = useState(false);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
   const [savingCatalogCode, setSavingCatalogCode] = useState<string | null>(null);
+  const [editingCode, setEditingCode] = useState<string | null>(null);
   const [editCatalog, setEditCatalog] = useState<Record<string, ProductCatalogEdit>>({});
+  const [editMeta, setEditMeta] = useState<Record<string, ProductMetaEdit>>({});
   const [form, setForm] = useState<ProductCatalogEdit>(emptyForm());
   const [formMeta, setFormMeta] = useState({ code: "", name: "", description: "" });
+
+  const syncProductEdits = (list: Product[]) => {
+    const catalogMap: Record<string, ProductCatalogEdit> = {};
+    const metaMap: Record<string, ProductMetaEdit> = {};
+    list.forEach((p) => {
+      catalogMap[p.code] = productToEdit(p);
+      metaMap[p.code] = productToMetaEdit(p);
+    });
+    setEditCatalog(catalogMap);
+    setEditMeta(metaMap);
+  };
 
   const load = async () => {
     setLoading(true);
     const list = await fetchProducts();
     setProducts(list);
-    const map: Record<string, ProductCatalogEdit> = {};
-    list.forEach((p) => {
-      map[p.code] = productToEdit(p);
-    });
-    setEditCatalog(map);
+    syncProductEdits(list);
     setLoading(false);
   };
 
@@ -469,21 +490,43 @@ export default function ProductManagement() {
     }
   };
 
-  const saveProductCatalog = async (p: Product) => {
+  const startEdit = (p: Product) => {
+    setEditingCode(p.code);
+    setEditCatalog((m) => ({ ...m, [p.code]: productToEdit(p) }));
+    setEditMeta((m) => ({ ...m, [p.code]: productToMetaEdit(p) }));
+  };
+
+  const cancelEdit = (p: Product) => {
+    setEditingCode((code) => (code === p.code ? null : code));
+    setEditCatalog((m) => ({ ...m, [p.code]: productToEdit(p) }));
+    setEditMeta((m) => ({ ...m, [p.code]: productToMetaEdit(p) }));
+  };
+
+  const saveProduct = async (p: Product) => {
     const edit = editCatalog[p.code];
-    if (!edit) return;
+    const meta = editMeta[p.code];
+    if (!edit || !meta) return;
+    if (!meta.name.trim()) {
+      toast({ title: "Name required", description: "Product name cannot be empty.", variant: "destructive" });
+      return;
+    }
     const catalogErr = validateCatalog(edit);
     if (catalogErr) {
       toast({ title: "Catalog required", description: catalogErr, variant: "destructive" });
       return;
     }
     setSavingCatalogCode(p.code);
-    const result = await updateProduct(p.code, buildSavePayload(edit));
+    const result = await updateProduct(p.code, {
+      name: meta.name.trim(),
+      description: meta.description.trim(),
+      ...buildSavePayload(edit),
+    });
     setSavingCatalogCode(null);
     if (result.ok) {
+      setEditingCode((code) => (code === p.code ? null : code));
       toast({
-        title: "Saved & synced",
-        description: `${p.name} — classes and subjects updated everywhere (Content studio, schools, mobile).`,
+        title: "Product updated",
+        description: `${meta.name.trim()} — details and catalog synced everywhere.`,
       });
       await load();
     } else {
@@ -598,13 +641,16 @@ export default function ProductManagement() {
           {products.map((p) => {
             const levelBased = isLevelBasedProduct(p);
             const edit = editCatalog[p.code] || productToEdit(p);
+            const meta = editMeta[p.code] || productToMetaEdit(p);
+            const isEditing = editingCode === p.code;
             const slotCount = edit.catalogClassNumbers.length;
             return (
               <Card
                 key={p.code}
                 className={cn(
                   "rounded-2xl border-2",
-                  slotCount > 0 ||
+                  isEditing ||
+                    slotCount > 0 ||
                     edit.catalogSubjects.length > 0 ||
                     edit.catalogCategories.length > 0
                     ? "border-[var(--brand-emerald)]/20"
@@ -613,7 +659,37 @@ export default function ProductManagement() {
               >
                 <CardHeader className="pb-2">
                   <div className="flex items-start justify-between gap-2">
-                    <CardTitle className="text-base pr-2 text-[var(--brand-navy)]">{p.name}</CardTitle>
+                    {isEditing ? (
+                      <div className="flex-1 space-y-3 pr-2">
+                        <div>
+                          <Label>Name</Label>
+                          <Input
+                            value={meta.name}
+                            onChange={(e) =>
+                              setEditMeta((m) => ({
+                                ...m,
+                                [p.code]: { ...meta, name: e.target.value },
+                              }))
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label>Description</Label>
+                          <Input
+                            value={meta.description}
+                            onChange={(e) =>
+                              setEditMeta((m) => ({
+                                ...m,
+                                [p.code]: { ...meta, description: e.target.value },
+                              }))
+                            }
+                            placeholder="Optional"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <CardTitle className="text-base pr-2 text-[var(--brand-navy)]">{p.name}</CardTitle>
+                    )}
                     <div className="flex shrink-0 items-center gap-1 flex-wrap justify-end">
                       <Badge variant="outline" className="text-xs">
                         {levelBased ? "Level based" : "Class based"}
@@ -623,6 +699,18 @@ export default function ProductManagement() {
                       ) : (
                         <Badge variant="outline">Standard</Badge>
                       )}
+                      {!isEditing ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-slate-500 hover:text-[var(--brand-navy)] hover:bg-slate-100"
+                          onClick={() => startEdit(p)}
+                          aria-label={`Edit ${p.name}`}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                      ) : null}
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button
@@ -660,38 +748,73 @@ export default function ProductManagement() {
                       </AlertDialog>
                     </div>
                   </div>
-                  <p className="text-xs font-mono text-slate-500">{p.code}</p>
-                  {slotCount > 0 ? (
-                    <p className="text-xs text-slate-500 mt-1">
-                      {levelBased ? "Levels" : "Classes"}:{" "}
-                      {edit.catalogClassNumbers
-                        .map((n) => (levelBased ? `Level ${n}` : `Class ${n}`))
-                        .join(", ")}
-                    </p>
+                  {!isEditing ? (
+                    <>
+                      <p className="text-xs font-mono text-slate-500">{p.code}</p>
+                      {slotCount > 0 ? (
+                        <p className="text-xs text-slate-500 mt-1">
+                          {levelBased ? "Levels" : "Classes"}:{" "}
+                          {edit.catalogClassNumbers
+                            .map((n) => (levelBased ? `Level ${n}` : `Class ${n}`))
+                            .join(", ")}
+                        </p>
+                      ) : null}
+                    </>
                   ) : null}
                 </CardHeader>
                 <CardContent>
-                  <p className="text-sm text-slate-600 line-clamp-2 mb-2">{p.description || "—"}</p>
-                  {levelBased ? (
-                    <LevelBasedCatalogBlock
-                      edit={edit}
-                      onChange={(next) =>
-                        setEditCatalog((m) => ({ ...m, [p.code]: next }))
-                      }
-                      showSave
-                      onSave={() => saveProductCatalog(p)}
-                      saving={savingCatalogCode === p.code}
-                    />
+                  {!isEditing ? (
+                    <p className="text-sm text-slate-600 line-clamp-2">{p.description || "—"}</p>
                   ) : (
-                    <ClassBasedCatalogBlock
-                      edit={edit}
-                      onChange={(next) =>
-                        setEditCatalog((m) => ({ ...m, [p.code]: next }))
-                      }
-                      showSave
-                      onSave={() => saveProductCatalog(p)}
-                      saving={savingCatalogCode === p.code}
-                    />
+                    <>
+                      <p className="text-xs font-mono text-slate-500 mb-3">{p.code}</p>
+                      <div className="space-y-2 mb-3">
+                        <Label className="text-[var(--brand-navy)]">Product structure</Label>
+                        <p className="text-sm text-slate-600">
+                          {levelBased ? "Level based" : "Class based"} (set at creation)
+                        </p>
+                      </div>
+                      {levelBased ? (
+                        <LevelBasedCatalogBlock
+                          edit={edit}
+                          onChange={(next) =>
+                            setEditCatalog((m) => ({ ...m, [p.code]: next }))
+                          }
+                        />
+                      ) : (
+                        <ClassBasedCatalogBlock
+                          edit={edit}
+                          onChange={(next) =>
+                            setEditCatalog((m) => ({ ...m, [p.code]: next }))
+                          }
+                        />
+                      )}
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)]"
+                          onClick={() => saveProduct(p)}
+                          disabled={savingCatalogCode === p.code || edit.catalogClassNumbers.length === 0}
+                        >
+                          {savingCatalogCode === p.code ? (
+                            <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                          ) : (
+                            <Save className="h-4 w-4 mr-2" />
+                          )}
+                          Save changes
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => cancelEdit(p)}
+                          disabled={savingCatalogCode === p.code}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </>
                   )}
                 </CardContent>
               </Card>

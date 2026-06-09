@@ -1,25 +1,36 @@
 import { useEffect } from 'react';
 import { Platform, StatusBar } from 'react-native';
 import { activateKeepAwake, deactivateKeepAwake } from 'expo-keep-awake';
+import { lockAppPortrait, lockLandscapePlayback } from '@/src/lib/app-orientation';
 
 const KEEP_AWAKE_TAG = 'viswam-ott-playback';
 
-/** Immersive playback chrome while OTT plays (app is already landscape). */
+/** Landscape + immersive chrome while OTT video plays; portrait when closed. */
 export function useOttLandscape(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
 
-    activateKeepAwake(KEEP_AWAKE_TAG);
-    StatusBar.setHidden(true, 'fade');
+    void lockLandscapePlayback();
+    void activateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
 
-    if (Platform.OS === 'android') {
-      StatusBar.setTranslucent(true);
-      StatusBar.setBackgroundColor('transparent', true);
+    try {
+      StatusBar.setHidden(true, 'fade');
+      if (Platform.OS === 'android') {
+        StatusBar.setTranslucent(true);
+        StatusBar.setBackgroundColor('transparent', true);
+      }
+    } catch {
+      /* ignore */
     }
 
     return () => {
-      StatusBar.setHidden(false, 'fade');
-      deactivateKeepAwake(KEEP_AWAKE_TAG);
+      try {
+        StatusBar.setHidden(false, 'fade');
+      } catch {
+        /* ignore */
+      }
+      void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+      void lockAppPortrait();
     };
   }, [enabled]);
 }

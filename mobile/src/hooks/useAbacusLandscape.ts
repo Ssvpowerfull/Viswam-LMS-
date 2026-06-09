@@ -1,15 +1,27 @@
 import { useEffect } from 'react';
 import { StatusBar } from 'react-native';
+import { lockAppPortrait, lockLandscapePlayback } from '@/src/lib/app-orientation';
 
-/** Hide status bar during abacus practice (app stays landscape). */
+/** Landscape + hidden status bar during abacus practice; portrait when done. */
 export function useAbacusLandscape(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
 
-    StatusBar.setHidden(true, 'fade');
+    void lockLandscapePlayback();
+
+    try {
+      StatusBar.setHidden(true, 'fade');
+    } catch {
+      /* ignore */
+    }
 
     return () => {
-      StatusBar.setHidden(false, 'fade');
+      try {
+        StatusBar.setHidden(false, 'fade');
+      } catch {
+        /* ignore */
+      }
+      void lockAppPortrait();
     };
   }, [enabled]);
 }

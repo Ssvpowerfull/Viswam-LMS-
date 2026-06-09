@@ -22,7 +22,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'VISWAM LMS',
   slug: 'viswam-lms',
   version: '1.0.0',
-  orientation: 'landscape',
+  orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'viswamlms',
   userInterfaceStyle: 'dark',
@@ -79,7 +79,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   extra: {
     router: {},
     eas: {
-      projectId: 'a2dd0fd0-9a12-4f1e-9daf-039d9aada1b5',
+      projectId: '09c61b1b-e74d-4de9-bb07-08048dd471cb',
     },
     productionUrls: PRODUCTION_URLS,
   },

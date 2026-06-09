@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Platform, type ViewStyle } from 'react-native';
 import { useNavigation } from 'expo-router';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
@@ -29,15 +29,16 @@ export function hiddenTabBarStyle(): ViewStyle {
 export function useHideRoleTabBar(active = true) {
   const navigation = useNavigation();
   const { tabBarStyle: visibleTabBarStyle } = useRoleTabBarOptions();
+  const visibleStyleRef = useRef(visibleTabBarStyle);
+  visibleStyleRef.current = visibleTabBarStyle;
 
   useLayoutEffect(() => {
     if (!active) return;
 
-    const hidden = hiddenTabBarStyle();
-    navigation.setOptions({ tabBarStyle: hidden });
+    navigation.setOptions({ tabBarStyle: hiddenTabBarStyle() });
 
     return () => {
-      navigation.setOptions({ tabBarStyle: visibleTabBarStyle });
+      navigation.setOptions({ tabBarStyle: visibleStyleRef.current });
     };
-  }, [active, navigation, visibleTabBarStyle]);
+  }, [active, navigation]);
 }

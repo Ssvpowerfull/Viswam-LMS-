@@ -28,6 +28,9 @@ export async function provisionOttVideoAssets({ fileUrl, title, fileSizeBytes = 
     return result;
   }
 
+  const alreadyOnCloud =
+    rawUrl.startsWith('http://') || rawUrl.startsWith('https://');
+
   let videoData = null;
   try {
     videoData = await readOttVideoBuffer(rawUrl);
@@ -37,19 +40,23 @@ export async function provisionOttVideoAssets({ fileUrl, title, fileSizeBytes = 
 
   if (isCloudStorageEnabled()) {
     try {
-      if (!videoData?.buffer) {
+      if (alreadyOnCloud) {
+        result.downloadUrl = resolveContentDownloadUrl({}, rawUrl);
+        result.storageProvider = process.env.CLOUD_STORAGE_PROVIDER || 'spaces';
+      } else if (!videoData?.buffer) {
         throw new Error('Video bytes unavailable for Spaces upload');
+      } else {
+        const { uploadOttVideoBufferToSpaces } = await import('./cloud-storage.js');
+        const ext = path.extname(rawUrl.split('?')[0] || '') || '.mp4';
+        const uploaded = await uploadOttVideoBufferToSpaces({
+          buffer: videoData.buffer,
+          originalName: `${String(title || 'video').replace(/[^a-z0-9-_]/gi, '_')}${ext}`,
+          mimeType: videoData.upstreamType || 'video/mp4',
+        });
+        result.downloadUrl = resolveContentDownloadUrl({}, uploaded.fileUrl);
+        result.storageProvider = uploaded.storageProvider;
+        result.storageKey = uploaded.storageKey;
       }
-      const { uploadOttVideoBufferToSpaces } = await import('./cloud-storage.js');
-      const ext = path.extname(rawUrl.split('?')[0] || '') || '.mp4';
-      const uploaded = await uploadOttVideoBufferToSpaces({
-        buffer: videoData.buffer,
-        originalName: `${String(title || 'video').replace(/[^a-z0-9-_]/gi, '_')}${ext}`,
-        mimeType: videoData.upstreamType || 'video/mp4',
-      });
-      result.downloadUrl = resolveContentDownloadUrl({}, uploaded.fileUrl);
-      result.storageProvider = uploaded.storageProvider;
-      result.storageKey = uploaded.storageKey;
     } catch (err) {
       warnings.push(`DigitalOcean Spaces upload failed: ${err?.message || err}`);
     }
@@ -91,7 +98,7 @@ export async function provisionOttVideoAssets({ fileUrl, title, fileSizeBytes = 
 
   const { cdnHostname } = getBunnyConfig();
   if (result.downloadUrl && cdnHostname && !result.downloadUrl.includes(cdnHostname)) {
-    result.downloadUrl = resolveContentDownloadUrl({ downloadUrl: result.downloadUrl }, result.downloadUrl);
+    result.downloadUrl = resolveContentDownloadUrl({}, result.downloadUrl);
   }
 
   if (!result.downloadUrl && !isCloudStorageEnabled() && rawUrl) {

@@ -35,13 +35,18 @@ export function resolveContentDownloadUrl(content, mappedFileUrl = '') {
       if (u.hostname === cdnHostname || u.hostname.endsWith('.b-cdn.net')) {
         return raw;
       }
+      // Spaces/S3 absolute URL → Bunny pull-zone CDN path (origin must be configured in Bunny dashboard)
+      if (cdnHostname) {
+        return `https://${cdnHostname}${u.pathname}${u.search}`;
+      }
+      return raw;
     } catch {
       /* fall through */
     }
   }
 
-  const path = raw.startsWith('/') ? raw : `/${raw}`;
-  return `https://${cdnHostname}${path}`;
+  const pathPart = raw.startsWith('/') ? raw : `/${raw}`;
+  return `https://${cdnHostname}${pathPart}`;
 }
 
 function signBunnyStreamToken(videoId, expiresUnix, secret) {

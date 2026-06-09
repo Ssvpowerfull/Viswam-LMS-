@@ -45,34 +45,33 @@ if ($hasEnv) {
   scp "$BackendRoot\.env" "${Remote}:${RemoteDir}/.env"
 }
 
-$install = @'
-set -e
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y curl
-if ! command -v node >/dev/null; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-  apt-get install -y nodejs
-fi
-command -v pm2 >/dev/null || npm install -g pm2
-cd REMOTE_DIR_VAR
-tar -xzf /root/viswam-backend-deploy.tar.gz
-npm install --omit=dev
-pm2 delete viswam-api 2>/dev/null || true
-pm2 start index.js --name viswam-api
-pm2 save
-ufw allow 5000/tcp 2>/dev/null || true
-ufw allow OpenSSH 2>/dev/null || true
-ufw --force enable 2>/dev/null || true
-sleep 3
-echo "=== Local health ==="
-curl -s http://127.0.0.1:5000/api/health; echo
-echo "=== Listening on 5000 ==="
-ss -tlnp 2>/dev/null | grep 5000 || netstat -tlnp 2>/dev/null | grep 5000 || true
-echo "IMPORTANT: In DigitalOcean dashboard -> Droplet -> Networking -> Firewalls: allow inbound TCP 5000 from all sources (0.0.0.0/0). Vercel web login needs this too."
-pm2 status
-'@
-$install = $install.Replace('REMOTE_DIR_VAR', $RemoteDir)
+$install = @(
+  'set -e',
+  'export DEBIAN_FRONTEND=noninteractive',
+  'apt-get update -qq',
+  'apt-get install -y curl',
+  'if ! command -v node >/dev/null; then',
+  '  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -',
+  '  apt-get install -y nodejs',
+  'fi',
+  'command -v pm2 >/dev/null || npm install -g pm2',
+  "cd $RemoteDir",
+  'tar -xzf /root/viswam-backend-deploy.tar.gz',
+  'npm install --omit=dev',
+  'pm2 delete viswam-api 2>/dev/null || true',
+  'pm2 start index.js --name viswam-api',
+  'pm2 save',
+  'ufw allow 5000/tcp 2>/dev/null || true',
+  'ufw allow OpenSSH 2>/dev/null || true',
+  'ufw --force enable 2>/dev/null || true',
+  'sleep 3',
+  'echo "=== Local health ==="',
+  'curl -s http://127.0.0.1:5000/api/health; echo',
+  'echo "=== Listening on 5000 ==="',
+  'ss -tlnp 2>/dev/null | grep 5000 || netstat -tlnp 2>/dev/null | grep 5000 || true',
+  'echo "IMPORTANT: In DigitalOcean dashboard -> Droplet -> Networking -> Firewalls: allow inbound TCP 5000 from all sources (0.0.0.0/0). Vercel web login needs this too."',
+  'pm2 status'
+) -join "`n"
 
 $install | ssh $Remote "bash -s"
 

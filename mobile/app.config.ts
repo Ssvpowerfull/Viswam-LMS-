@@ -22,7 +22,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'VISWAM LMS',
   slug: 'viswam-lms',
   version: '1.0.0',
-  orientation: 'default',
+  orientation: 'landscape',
   icon: './assets/images/icon.png',
   scheme: 'viswamlms',
   userInterfaceStyle: 'dark',

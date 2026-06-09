@@ -2,7 +2,6 @@ import '@/src/lib/suppress-expo-go-noise';
 import 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,7 +9,7 @@ import { AuthProvider } from '@/src/lib/auth';
 import { ThemeProvider } from '@/src/design-system';
 import { defaultScreenOptions } from '../App';
 import { Colors } from '@/constants/Colors';
-import { shouldLockAppPortrait } from '@/src/lib/device-form-factor';
+import { lockAppLandscape } from '@/src/lib/app-orientation';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -42,13 +41,7 @@ function RootNavigation() {
 export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync();
-    if (shouldLockAppPortrait()) {
-      void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(
-        () => {},
-      );
-    } else {
-      void ScreenOrientation.unlockAsync().catch(() => {});
-    }
+    void lockAppLandscape();
   }, []);
 
   return (

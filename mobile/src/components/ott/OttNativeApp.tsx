@@ -15,21 +15,26 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
+import { OttStreamPlayer } from '@/src/components/ott/OttStreamPlayer';
 import { LoadingView } from '@/src/components/LoadingView';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { useHideRoleTabBar } from '@/src/navigation/tabBarVisibility';
 import {
   confirmAdminOttDownload,
   confirmOttDownload,
+  confirmOttStreamStart,
   confirmTeacherOttDownload,
   fetchOttCatalogMobile,
   fetchOttQuota,
   requestAdminOttDownload,
   requestOttDownload,
+  requestOttStream,
   requestTeacherOttDownload,
+  resolveOttMode,
   type OttAudience,
   type OttCatalogItem,
   type OttQuotaStatus,
+  type OttStreamPayload,
 } from '@/src/lib/ott-api';
 import { getOttContentDownloadProxyUrl } from '@/src/lib/media-url';
 import {
@@ -72,9 +77,20 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
+  const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
 
-  useHideRoleTabBar(!!playing);
+  const ottMode = resolveOttMode(quota);
+  const showDownload =
+    ottMode === 'download' || ottMode === 'hybrid'
+      ? quota?.downloadsEnabled !== false
+      : false;
+  const showStream =
+    ottMode === 'stream' || ottMode === 'hybrid'
+      ? quota?.streamingEnabled !== false
+      : false;
+
+  useHideRoleTabBar(!!playing || !!streaming);
 
   const load = useCallback(async (options?: { refresh?: boolean }) => {
     const isRefresh = options?.refresh === true;
@@ -215,6 +231,40 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     }
   };
 
+  const startStream = async (item: OttCatalogItem) => {
+    const id = String(item._id);
+    setBusyId(id);
+    try {
+      const res = await requestOttStream(id, audience);
+      const body = res.data as {
+        success?: boolean;
+        data?: OttStreamPayload;
+        message?: string;
+        code?: string;
+        error?: string;
+      };
+      const payload = body?.data;
+      if (!res.ok || !payload?.playbackUrl) {
+        const code = body?.code || body?.error;
+        Alert.alert(
+          code === 'VIEW_LIMIT_REACHED' ? 'View limit reached' : 'Cannot play video',
+          body?.message ||
+            res.message ||
+            'Streaming is unavailable. Contact your administrator.',
+        );
+        return;
+      }
+      setStreaming({
+        ...payload,
+        title: payload.title || item.title || 'Video',
+      });
+    } catch (e: unknown) {
+      Alert.alert('Stream failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : offline;
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
   const listTopPad = Math.max(insets.top, 8);
@@ -312,6 +362,18 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />
         </View>
       ) : null}
+      {streaming ? (
+        <View style={styles.playerOverlay} accessibilityViewIsModal>
+          <OttStreamPlayer
+            title={streaming.title}
+            playbackUrl={streaming.playbackUrl}
+            onClose={() => setStreaming(null)}
+            onPlaybackStarted={() => {
+              void confirmOttStreamStart(streaming.contentId, audience);
+            }}
+          />
+        </View>
+      ) : null}
       <FlatList<OttListItem>
         style={styles.listFlex}
         data={listData}
@@ -387,29 +449,45 @@ export function OttNativeApp({ audience = 'student' }: Props) {
                   {vid.subjectName ? `${vid.subjectName} · ` : ''}Class {vid.classNumber || '—'}
                   {vid.size ? ` · ${formatBytes(vid.size)}` : ''}
                 </Text>
-                <Pressable
-                  style={[
-                    Styles.btnPrimary,
-                    saved && styles.btnSaved,
-                    (quota?.downloadsEnabled === false || quota?.canDownloadMore === false) &&
-                      !saved &&
-                      styles.btnDisabled,
-                  ]}
-                  disabled={busyId === id}
-                  onPress={() => void startDownload(vid)}
-                >
-                  {busyId === id ? (
-                    <ActivityIndicator color={Colors.primaryForeground} />
-                  ) : (
-                    <Text style={Styles.btnPrimaryText}>
-                      {saved
-                        ? 'Watch offline'
-                        : quota?.canDownloadMore === false
-                          ? 'Quota full'
-                          : 'Download'}
-                    </Text>
-                  )}
-                </Pressable>
+                <View style={styles.actionRow}>
+                  {showStream ? (
+                    <Pressable
+                      style={[Styles.btnPrimary, styles.actionBtn, styles.streamBtn]}
+                      disabled={busyId === id}
+                      onPress={() => void startStream(vid)}
+                    >
+                      {busyId === id && !saved ? (
+                        <ActivityIndicator color={Colors.primaryForeground} />
+                      ) : (
+                        <Text style={Styles.btnPrimaryText}>Watch now</Text>
+                      )}
+                    </Pressable>
+                  ) : null}
+                  {showDownload ? (
+                    <Pressable
+                      style={[
+                        Styles.btnPrimary,
+                        styles.actionBtn,
+                        saved && styles.btnSaved,
+                        (quota?.canDownloadMore === false) && !saved && styles.btnDisabled,
+                      ]}
+                      disabled={busyId === id}
+                      onPress={() => void startDownload(vid)}
+                    >
+                      {busyId === id && showStream ? null : busyId === id ? (
+                        <ActivityIndicator color={Colors.primaryForeground} />
+                      ) : (
+                        <Text style={Styles.btnPrimaryText}>
+                          {saved
+                            ? 'Play offline'
+                            : quota?.canDownloadMore === false
+                              ? 'Quota full'
+                              : 'Download'}
+                        </Text>
+                      )}
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
             </View>
           );
@@ -514,6 +592,9 @@ const styles = StyleSheet.create({
   videoTitle: { fontWeight: '700', fontSize: 15, color: Colors.text },
   btnSaved: { backgroundColor: Colors.primary },
   btnDisabled: { opacity: 0.55 },
+  actionRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  actionBtn: { flex: 1, minWidth: 120 },
+  streamBtn: { backgroundColor: '#0d9488' },
   policyBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

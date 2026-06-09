@@ -5,10 +5,14 @@ const CLIENT = 'mobile';
 
 export type OttAudience = 'student' | 'admin' | 'teacher';
 
+export type OttDeliveryMode = 'download' | 'stream' | 'hybrid';
+
 export type OttCatalogItem = {
   _id: string;
   title?: string;
   fileUrl?: string;
+  downloadUrl?: string;
+  streamVideoId?: string;
   thumbnailUrl?: string;
   duration?: number;
   size?: number;
@@ -29,8 +33,27 @@ export type OttQuotaStatus = {
   studentBytesRemaining: number | null;
   canDownloadMore: boolean;
   downloadsEnabled: boolean;
+  streamingEnabled?: boolean;
+  ottMode?: OttDeliveryMode;
+  maxVideoViews?: number | null;
+  delivery?: {
+    mode?: OttDeliveryMode;
+    streamingEnabled?: boolean;
+    downloadsEnabled?: boolean;
+    maxVideoViews?: number | null;
+  };
   teacherBytesUsed?: number;
   adminBytesUsed?: number;
+};
+
+export type OttStreamPayload = {
+  contentId: string;
+  title: string;
+  playbackUrl: string;
+  streamVideoId?: string;
+  viewsUsed?: number;
+  maxViews?: number | null;
+  viewsRemaining?: number | null;
 };
 
 export type OttDownloadRecord = {
@@ -68,6 +91,8 @@ function mapOttCatalogRow(row: OttCatalogItem & { _id: string }): OttCatalogItem
     _id: String(row._id),
     title: row.title,
     fileUrl: row.fileUrl,
+    downloadUrl: row.downloadUrl,
+    streamVideoId: row.streamVideoId,
     thumbnailUrl: row.thumbnailUrl,
     duration: row.duration,
     size: row.size,
@@ -75,6 +100,50 @@ function mapOttCatalogRow(row: OttCatalogItem & { _id: string }): OttCatalogItem
     subjectName: row.subjectName,
     productCode: row.productCode,
   };
+}
+
+function streamRequestPath(audience: OttAudience): string {
+  if (audience === 'admin') return '/api/admin/ott/stream/request';
+  if (audience === 'teacher') return '/api/teacher/ott/stream/request';
+  return '/api/student/ott/stream/request';
+}
+
+function streamStartPath(audience: OttAudience): string {
+  if (audience === 'admin') return '/api/admin/ott/stream/start';
+  if (audience === 'teacher') return '/api/teacher/ott/stream/start';
+  return '/api/student/ott/stream/start';
+}
+
+export function resolveOttMode(quota: OttQuotaStatus | null): OttDeliveryMode {
+  return (
+    quota?.ottMode ||
+    quota?.delivery?.mode ||
+    (quota?.streamingEnabled && !quota?.downloadsEnabled
+      ? 'stream'
+      : quota?.downloadsEnabled && !quota?.streamingEnabled
+        ? 'download'
+        : 'hybrid')
+  );
+}
+
+export async function requestOttStream(contentId: string, audience: OttAudience = 'student') {
+  return apiFetch<{
+    success?: boolean;
+    data?: OttStreamPayload;
+    message?: string;
+    code?: string;
+    error?: string;
+  }>(streamRequestPath(audience), {
+    method: 'POST',
+    body: JSON.stringify({ contentId }),
+  });
+}
+
+export async function confirmOttStreamStart(contentId: string, audience: OttAudience = 'student') {
+  return apiFetch(streamStartPath(audience), {
+    method: 'POST',
+    body: JSON.stringify({ contentId }),
+  });
 }
 
 async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem[]> {

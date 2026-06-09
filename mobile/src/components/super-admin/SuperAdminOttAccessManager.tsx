@@ -21,6 +21,7 @@ import {
 } from '@/src/lib/super-admin/ott';
 import {
   normalizeOttRestrictionsForSave,
+  type OttDeliveryMode,
   type OttRestrictionsPayload,
   type VideoForAccess,
 } from '@/src/lib/ott-restrictions';
@@ -204,9 +205,66 @@ export function SuperAdminOttAccessManager() {
               trackColor={{ false: colors.border, true: colors.emerald }}
             />
           </View>
+          <SectionTitle>OTT delivery mode</SectionTitle>
+          <ChipRow
+            items={[
+              { id: 'download', label: 'Download only' },
+              { id: 'stream', label: 'Streaming only' },
+              { id: 'hybrid', label: 'Hybrid' },
+            ]}
+            selected={restrictions.mode || 'download'}
+            onSelect={(mode) =>
+              setRestrictions((r) =>
+                r
+                  ? {
+                      ...r,
+                      mode: mode as OttDeliveryMode,
+                      downloadsEnabled: mode !== 'stream',
+                      streamingEnabled: mode !== 'download',
+                      features: { ...r.features, downloads: mode !== 'stream' },
+                      delivery: {
+                        ...r.delivery,
+                        mobileDownloads: mode !== 'stream',
+                        webStreaming: mode !== 'download',
+                      },
+                    }
+                  : r,
+              )
+            }
+          />
+          {(restrictions.mode === 'stream' || restrictions.mode === 'hybrid') ? (
+            <>
+              <Text style={styles.miniLabel}>Streaming view limit (per video)</Text>
+              <ChipRow
+                items={[
+                  { id: '1', label: '1' },
+                  { id: '2', label: '2' },
+                  { id: '3', label: '3' },
+                  { id: '4', label: '4' },
+                  { id: '5', label: '5' },
+                  { id: 'unlimited', label: 'Unlimited' },
+                ]}
+                selected={
+                  restrictions.maxVideoViews == null
+                    ? 'unlimited'
+                    : String(restrictions.maxVideoViews)
+                }
+                onSelect={(v) =>
+                  setRestrictions((r) =>
+                    r
+                      ? {
+                          ...r,
+                          maxVideoViews: v === 'unlimited' ? null : Number(v),
+                        }
+                      : r,
+                  )
+                }
+              />
+            </>
+          ) : null}
+
           <Text style={styles.hint}>
-            Hide/unhide only shows videos for this school&apos;s licensed products and classes. OTT is
-            in-app download only.
+            Hide/unhide only shows videos for this school&apos;s licensed products and classes.
           </Text>
 
           {videosLoading ? (

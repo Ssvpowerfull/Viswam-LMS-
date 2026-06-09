@@ -19,9 +19,16 @@ export type OttRestrictionRule = {
   hiddenSubjectIds: string[];
 };
 
+export type OttDeliveryMode = 'download' | 'stream' | 'hybrid';
+
 export type OttRestrictionsPayload = {
   plan: string;
   status: string;
+  mode?: OttDeliveryMode;
+  monthlyQuotaGB?: number;
+  streamingEnabled?: boolean;
+  downloadsEnabled?: boolean;
+  maxVideoViews?: number | null;
   features?: { downloads?: boolean; hdStreaming?: boolean; analytics?: boolean };
   delivery?: { webStreaming?: boolean; mobileDownloads?: boolean };
   limits?: {
@@ -49,12 +56,23 @@ export function ensureRestrictionsShape(
   raw: OttRestrictionsPayload | null,
 ): OttRestrictionsPayload | null {
   if (!raw) return null;
+  const mode = raw.mode || 'download';
   return {
     ...raw,
+    mode,
+    streamingEnabled:
+      raw.streamingEnabled !== undefined
+        ? raw.streamingEnabled !== false
+        : mode === 'stream' || mode === 'hybrid',
+    downloadsEnabled:
+      raw.downloadsEnabled !== undefined
+        ? raw.downloadsEnabled !== false
+        : mode === 'download' || mode === 'hybrid',
+    maxVideoViews: raw.maxVideoViews === undefined ? 2 : raw.maxVideoViews,
     delivery: {
       ...raw.delivery,
-      webStreaming: false,
-      mobileDownloads: raw.delivery?.mobileDownloads !== false,
+      webStreaming: mode === 'stream' || mode === 'hybrid',
+      mobileDownloads: mode === 'download' || mode === 'hybrid',
     },
     contentAccess: { ...emptyContentAccess(), ...raw.contentAccess },
     rules: Array.isArray(raw.rules) ? raw.rules : [],
@@ -65,7 +83,22 @@ export function ensureRestrictionsShape(
 export function normalizeOttRestrictionsForSave(
   raw: OttRestrictionsPayload,
 ): OttRestrictionsPayload {
-  return ensureRestrictionsShape(raw) || raw;
+  const base = ensureRestrictionsShape(raw) || raw;
+  const mode = base.mode || 'download';
+  const gb = base.limits?.schoolMonthlyDownloadGB ?? base.monthlyQuotaGB ?? 10;
+  return {
+    ...base,
+    mode,
+    monthlyQuotaGB: gb,
+    limits: { ...base.limits, schoolMonthlyDownloadGB: gb },
+    streamingEnabled: mode === 'stream' || mode === 'hybrid',
+    downloadsEnabled: mode === 'download' || mode === 'hybrid',
+    delivery: {
+      ...base.delivery,
+      webStreaming: mode === 'stream' || mode === 'hybrid',
+      mobileDownloads: mode === 'download' || mode === 'hybrid',
+    },
+  };
 }
 
 export function normalizeClassKey(c: string): string {

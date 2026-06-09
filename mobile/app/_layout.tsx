@@ -8,8 +8,9 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/src/lib/auth';
 import { ThemeProvider } from '@/src/design-system';
-import { defaultScreenOptions, videoPlayerScreenOptions } from '../App';
+import { defaultScreenOptions } from '../App';
 import { Colors } from '@/constants/Colors';
+import { shouldLockAppPortrait } from '@/src/lib/device-form-factor';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -41,9 +42,13 @@ function RootNavigation() {
 export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync();
-    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(
-      () => {},
-    );
+    if (shouldLockAppPortrait()) {
+      void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(
+        () => {},
+      );
+    } else {
+      void ScreenOrientation.unlockAsync().catch(() => {});
+    }
   }, []);
 
   return (

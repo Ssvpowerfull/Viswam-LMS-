@@ -63,13 +63,13 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
 
   return (
     <SafeAreaView style={styles.root} edges={[]}>
-      <View style={styles.stage}>
+      <Pressable style={styles.stage} onPress={() => setShowChrome((v) => !v)}>
         <Video
           ref={videoRef}
           source={{ uri: playbackUri }}
           style={styles.video}
           useNativeControls
-          resizeMode={ResizeMode.CONTAIN}
+          resizeMode={ResizeMode.COVER}
           shouldPlay={shouldPlay}
           onLoad={() => void startPlayback()}
           onPlaybackStatusUpdate={onPlaybackStatusUpdate}
@@ -113,7 +113,7 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
             </Pressable>
           </View>
         ) : null}
-      </View>
+      </Pressable>
 
       {showChrome ? (
         <View style={styles.headerOverlay} pointerEvents="box-none">

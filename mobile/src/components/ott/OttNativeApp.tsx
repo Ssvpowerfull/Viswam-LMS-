@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -308,18 +307,11 @@ export function OttNativeApp({ audience = 'student' }: Props) {
 
   return (
     <View style={styles.root}>
-      <Modal
-        visible={!!playing}
-        animationType="fade"
-        presentationStyle="fullScreen"
-        supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
-        statusBarTranslucent
-        onRequestClose={() => setPlaying(null)}
-      >
-        {playing ? (
+      {playing ? (
+        <View style={styles.playerOverlay} accessibilityViewIsModal>
           <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />
-        ) : null}
-      </Modal>
+        </View>
+      ) : null}
       <FlatList<OttListItem>
         style={styles.listFlex}
         data={listData}
@@ -484,6 +476,12 @@ const styles = StyleSheet.create({
   },
   tabText: { fontWeight: '600', fontSize: 13, color: Colors.textSecondary },
   tabTextActive: { color: Colors.primaryForeground },
+  playerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 1000,
+    elevation: 1000,
+    backgroundColor: '#000',
+  },
   list: { paddingHorizontal: Layout.screenPadding, flexGrow: 1 },
   videoCard: {
     ...Styles.card,

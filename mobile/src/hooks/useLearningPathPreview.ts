@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 import type { LearningPathItem } from '@/src/lib/learning-path-content';
+import type { OttAudience } from '@/src/lib/ott-api';
 import {
   buildLearningPathPreviewState,
   type LearningPathPreviewState,
@@ -8,6 +9,7 @@ import {
 
 type Options = {
   onOtt?: () => void;
+  ottAudience?: OttAudience;
 };
 
 export function useLearningPathPreview(opts?: Options) {
@@ -21,13 +23,14 @@ export function useLearningPathPreview(opts?: Options) {
         setPreview(null);
         const state = await buildLearningPathPreviewState(row, {
           onOtt: opts?.onOtt,
+          ottAudience: opts?.ottAudience,
           onError: (msg) => Alert.alert('Cannot open', msg),
         });
         setPreviewLoading(false);
         if (state) setPreview(state);
       })();
     },
-    [opts?.onOtt],
+    [opts?.onOtt, opts?.ottAudience],
   );
 
   const closePreview = useCallback(() => setPreview(null), []);

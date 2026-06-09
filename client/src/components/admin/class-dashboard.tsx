@@ -854,8 +854,7 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
                   <div className="flex justify-end mt-4 pt-4 border-t border-sky-200">
                     <Button 
                       size="sm" 
-                      variant="outline" 
-                      className="border-red-200 text-red-700 hover:bg-red-50"
+                      variant="destructive" 
                       onClick={(e) => {
                         e.stopPropagation();
                         handleDeleteClass(classItem.id);

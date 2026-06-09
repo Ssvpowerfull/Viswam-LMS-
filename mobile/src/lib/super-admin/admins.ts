@@ -3,6 +3,7 @@ import { saFetch } from './fetch';
 export type SchoolAdmin = {
   _id: string;
   name?: string;
+  username?: string;
   email?: string;
   schoolName?: string;
   schoolCode?: string;

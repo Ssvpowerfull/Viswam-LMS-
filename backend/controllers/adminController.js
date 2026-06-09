@@ -174,6 +174,7 @@ export const getStudents = async (req, res) => {
 export const createStudent = async (req, res) => {
   try {
     const {
+      username: rawUsername,
       email,
       password,
       fullName,
@@ -202,11 +203,23 @@ export const createStudent = async (req, res) => {
       });
     }
     
+    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter } = await import(
+      '../utils/loginIdentity.js'
+    );
+    const username = normalizeLoginId(rawUsername || email);
+    const contactEmail = String(email || '').trim().toLowerCase();
+
     const plainPassword = String(password || '').trim();
-    if (!fullName || !email || !classNumber) {
+    if (!fullName || !username || !classNumber) {
       return res.status(400).json({
         success: false,
-        message: 'Full name, email, and class number are required',
+        message: 'Full name, username, and class number are required',
+      });
+    }
+    if (!isValidUsername(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username must be 3–40 characters (letters, numbers, . _ -)',
       });
     }
     if (!plainPassword || plainPassword.length < 6) {
@@ -272,12 +285,12 @@ export const createStudent = async (req, res) => {
       });
     }
 
-    // Check if student already exists
-    const existingStudent = await User.findOne({ email });
+    const studentLookup = buildAccountLookupFilter(username);
+    const existingStudent = studentLookup ? await User.findOne(studentLookup) : null;
     if (existingStudent) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Student with this email already exists' 
+      return res.status(400).json({
+        success: false,
+        message: 'Student with this username already exists',
       });
     }
     
@@ -314,7 +327,8 @@ export const createStudent = async (req, res) => {
     }
 
     const newStudent = new User({
-      email: email.toLowerCase().trim(),
+      username,
+      email: contactEmail,
       password: hashedPassword,
       fullName: String(fullName).trim(),
       classNumber: parsedClass || String(classNumber).trim(),
@@ -443,7 +457,8 @@ export const getTeachers = async (req, res) => {
       _id: teacher._id,
       id: teacher._id,
       fullName: teacher.fullName,
-      email: teacher.email,
+      username: teacher.username || '',
+      email: teacher.email || '',
       phone: teacher.phone,
       department: teacher.department,
       qualifications: teacher.qualifications,
@@ -482,6 +497,7 @@ export const createTeacher = async (req, res) => {
     if (!assertSuperAdminCanCreateTeachers(req, res)) return;
 
     const {
+      username: rawUsername,
       email,
       password,
       fullName,
@@ -531,11 +547,22 @@ export const createTeacher = async (req, res) => {
       productNameField,
     });
 
-    // Validate required fields (product name optional when product rows are sent)
-    if (!fullName || !email) {
+    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter } = await import(
+      '../utils/loginIdentity.js'
+    );
+    const username = normalizeLoginId(rawUsername || email);
+    const contactEmail = String(email || '').trim().toLowerCase();
+
+    if (!fullName || !username) {
       return res.status(400).json({
         success: false,
-        message: 'Name and email are required',
+        message: 'Name and username are required',
+      });
+    }
+    if (!isValidUsername(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username must be 3–40 characters (letters, numbers, . _ -)',
       });
     }
 
@@ -569,12 +596,12 @@ export const createTeacher = async (req, res) => {
       });
     }
     
-    // Check if teacher already exists
-    const existingTeacher = await Teacher.findOne({ email });
+    const teacherLookup = buildAccountLookupFilter(username);
+    const existingTeacher = teacherLookup ? await Teacher.findOne(teacherLookup) : null;
     if (existingTeacher) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Teacher with this email already exists' 
+      return res.status(400).json({
+        success: false,
+        message: 'Teacher with this username already exists',
       });
     }
     
@@ -668,7 +695,8 @@ export const createTeacher = async (req, res) => {
 
     // Create new teacher
     const newTeacher = new Teacher({
-      email,
+      username,
+      email: contactEmail,
       password: hashedPassword,
       fullName,
       phone: normalizePhoneTenDigits(phone || ''),
@@ -3503,7 +3531,7 @@ export const uploadStudentsCsv = async (req, res) => {
       message: error.message || 'Failed to process CSV file',
       hint: error.message?.includes('product')
         ? 'Assign book products and max students to the school in School Management (super admin)'
-        : 'Required columns: name, email, classnumber, section, phone, password. Optional: productcode',
+        : 'Required columns: name, username, classnumber, section, phone, password. Optional: email (contact), productcode',
     });
   }
 };
@@ -3543,7 +3571,7 @@ export const uploadTeachersCsv = async (req, res) => {
       message: error.message || 'Failed to upload CSV',
       hint: error.message?.includes('Admin')
         ? 'Ensure you are logged in as a school admin'
-        : 'Check CSV format: required columns name, email; optional subjects',
+        : 'Check CSV format: required columns name, username, password; optional email (contact), subjects',
     });
   }
 };

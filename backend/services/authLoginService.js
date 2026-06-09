@@ -1,0 +1,154 @@
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import User from '../models/User.js';
+import Teacher from '../models/Teacher.js';
+import { SUPER_ADMIN_CREDENTIALS_LIST } from '../constants/superAdminConstants.js';
+import {
+  buildAccountLookupFilter,
+  resolveLoginIdFromBody,
+  matchSuperAdminCredential,
+} from '../utils/loginIdentity.js';
+
+function jwtSecret() {
+  return process.env.JWT_SECRET || 'your-secret-key';
+}
+
+function superAdminToken(cred) {
+  const username = cred.username || cred.email;
+  return jwt.sign(
+    {
+      id: 'super-admin-001',
+      userId: 'super-admin-001',
+      username,
+      email: cred.email || '',
+      fullName: cred.fullName,
+      role: 'super-admin',
+    },
+    jwtSecret(),
+    { expiresIn: '24h' },
+  );
+}
+
+function superAdminUser(cred) {
+  const username = cred.username || cred.email;
+  return {
+    id: 'super-admin-001',
+    _id: 'super-admin-001',
+    username,
+    email: cred.email || '',
+    fullName: cred.fullName,
+    role: 'super-admin',
+  };
+}
+
+/**
+ * Shared username + password login (super-admin, teacher, student, school admin).
+ */
+export async function authenticateWithUsernamePassword(reqBody) {
+  const loginId = resolveLoginIdFromBody(reqBody);
+  const password = String(reqBody?.password || '');
+
+  if (!loginId || !password) {
+    return { status: 400, body: { success: false, message: 'Username and password are required' } };
+  }
+
+  const superCred = matchSuperAdminCredential(SUPER_ADMIN_CREDENTIALS_LIST, loginId, password);
+  if (superCred) {
+    return {
+      status: 200,
+      body: {
+        success: true,
+        token: superAdminToken(superCred),
+        user: superAdminUser(superCred),
+      },
+    };
+  }
+
+  const teacherFilter = buildAccountLookupFilter(loginId);
+  const teacher = teacherFilter ? await Teacher.findOne(teacherFilter) : null;
+  if (teacher) {
+    const ok = await bcrypt.compare(password, teacher.password || '');
+    if (ok && teacher.isActive) {
+      teacher.lastLogin = new Date();
+      await teacher.save();
+      let subjects = [];
+      try {
+        const withSubjects = await Teacher.findById(teacher._id).populate('subjects');
+        subjects = withSubjects?.subjects || [];
+      } catch {
+        /* optional */
+      }
+      const token = jwt.sign(
+        {
+          userId: teacher._id.toString(),
+          id: teacher._id.toString(),
+          username: teacher.username || teacher.email,
+          email: teacher.email || '',
+          role: 'teacher',
+        },
+        jwtSecret(),
+        { expiresIn: '24h' },
+      );
+      return {
+        status: 200,
+        body: {
+          success: true,
+          token,
+          user: {
+            id: teacher._id.toString(),
+            _id: teacher._id.toString(),
+            username: teacher.username || teacher.email,
+            email: teacher.email || '',
+            fullName: teacher.fullName,
+            role: 'teacher',
+            subjects,
+          },
+        },
+      };
+    }
+  }
+
+  const userFilter = buildAccountLookupFilter(loginId);
+  const user = userFilter ? await User.findOne(userFilter) : null;
+  if (!user) {
+    return { status: 401, body: { success: false, message: 'Invalid username or password' } };
+  }
+
+  const ok = await bcrypt.compare(password, user.password || '');
+  if (!ok || !user.isActive) {
+    return { status: 401, body: { success: false, message: 'Invalid username or password' } };
+  }
+
+  user.lastLogin = new Date();
+  await user.save();
+
+  const token = jwt.sign(
+    {
+      userId: user._id.toString(),
+      id: user._id.toString(),
+      username: user.username || user.email,
+      email: user.email || '',
+      role: user.role,
+    },
+    jwtSecret(),
+    { expiresIn: '24h' },
+  );
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      token,
+      user: {
+        id: user._id.toString(),
+        _id: user._id.toString(),
+        username: user.username || user.email,
+        email: user.email || '',
+        fullName: user.fullName,
+        role: user.role,
+        classNumber: user.classNumber,
+        board: user.board,
+      },
+    },
+  };
+}

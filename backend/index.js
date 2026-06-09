@@ -669,6 +669,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
         user: {
           id: req.user.id || 'super-admin-001',
           _id: req.user.id || 'super-admin-001',
+          username: req.user.username || 'Viswamott-2026',
           email: req.user.email,
           fullName: req.user.fullName || 'Super Admin',
           role: 'super-admin',
@@ -1044,189 +1045,16 @@ app.options('/api/auth/login', (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
-    console.log('=== LOGIN REQUEST ===');
-    console.log('Request body:', req.body);
-    console.log('Request headers:', req.headers);
-    console.log('Content-Type:', req.headers['content-type']);
-    
-    // Check if MongoDB is connected
     if (mongoose.connection.readyState !== 1) {
-      console.error('MongoDB not connected. Connection state:', mongoose.connection.readyState);
       return res.status(503).json({ message: 'Database not connected. Please try again.' });
     }
-    
-    // Check if body is parsed
     if (!req.body) {
-      console.error('req.body is undefined or null');
       return res.status(400).json({ message: 'Invalid request body' });
     }
-    
-    const { email, password } = req.body;
-    
-    console.log('Extracted email:', email);
-    console.log('Extracted password:', password ? '***' : 'undefined');
-    
-    if (!email || !password) {
-      console.error('Missing email or password');
-      return res.status(400).json({ message: 'Email and password are required' });
-    }
-    
-    const validCredential = SUPER_ADMIN_CREDENTIALS_LIST.find(
-      (cred) => cred.email.toLowerCase() === email.toLowerCase() && cred.password === password
-    );
-    
-    if (validCredential) {
-      console.log('Super Admin login detected');
-      const token = jwt.sign(
-        { 
-          id: 'super-admin-001',
-          userId: 'super-admin-001',
-          email: validCredential.email,
-          fullName: validCredential.fullName,
-          role: 'super-admin'
-        },
-        process.env.JWT_SECRET || 'your-secret-key',
-        { expiresIn: '24h' }
-      );
-      
-      return res.json({
-        success: true,
-        token,
-        user: {
-          id: 'super-admin-001',
-          _id: 'super-admin-001',
-          email: validCredential.email,
-          fullName: validCredential.fullName,
-          role: 'super-admin'
-        }
-      });
-    }
-    
-    // Check Teacher model first
-    let teacher = null;
-    try {
-      teacher = await Teacher.findOne({ email: email.toLowerCase() });
-    } catch (teacherError) {
-      console.error('Error querying Teacher model:', teacherError);
-      // Continue to user check if teacher query fails
-    }
-    
-    if (teacher) {
-      console.log('Teacher found:', teacher.email, 'Active:', teacher.isActive);
-      const isValidPassword = await bcrypt.compare(password, teacher.password || '');
-      
-      if (isValidPassword && teacher.isActive) {
-        // Update last login
-        teacher.lastLogin = new Date();
-        await teacher.save();
-        
-        const token = jwt.sign(
-          { 
-            userId: teacher._id.toString(),
-            id: teacher._id.toString(),
-            email: teacher.email, 
-            role: 'teacher' 
-          },
-          process.env.JWT_SECRET || 'your-secret-key',
-          { expiresIn: '24h' }
-        );
-        
-        // Fetch teacher subjects if needed
-        let subjects = [];
-        try {
-          const teacherWithSubjects = await Teacher.findById(teacher._id).populate('subjects');
-          if (teacherWithSubjects && teacherWithSubjects.subjects) {
-            subjects = teacherWithSubjects.subjects;
-          }
-        } catch (err) {
-          console.log('Error fetching teacher subjects:', err);
-        }
-        
-        return res.json({
-          success: true,
-          token,
-          user: {
-            id: teacher._id.toString(),
-            _id: teacher._id.toString(),
-            email: teacher.email,
-            fullName: teacher.fullName,
-            role: 'teacher',
-            subjects: subjects
-          }
-        });
-      }
-    }
 
-    // Regular user authentication
-    let user = null;
-    try {
-      user = await User.findOne({ email: email.toLowerCase() });
-      console.log('User lookup result:', user ? {
-        email: user.email,
-        role: user.role,
-        isActive: user.isActive,
-        hasPassword: !!user.password
-      } : 'User not found');
-    } catch (userError) {
-      console.error('Error querying User model:', userError);
-      throw userError; // Re-throw if User query fails
-    }
-    
-    if (!user) {
-      console.log(`Login failed: User with email ${email.toLowerCase()} not found`);
-      return res.status(401).json({ 
-        success: false,
-        message: 'User not found'
-      });
-    }
-
-    console.log('Checking password for user:', user.email);
-    const isValidPassword = await bcrypt.compare(password, user.password || '');
-    console.log('Password validation result:', isValidPassword);
-    
-    if (!isValidPassword) {
-      console.log(`Login failed: Invalid password for user ${user.email}`);
-      return res.status(401).json({ 
-        success: false,
-        message: 'Invalid credentials',
-        hint: 'Password does not match'
-      });
-    }
-    
-    if (!user.isActive) {
-      console.log(`Login failed: Account ${user.email} is deactivated`);
-      return res.status(401).json({ 
-        success: false,
-        message: 'Account is deactivated',
-        hint: 'Please contact administrator'
-      });
-    }
-
-    // Update last login without triggering full document validation (avoids board enum validation)
-    await User.findByIdAndUpdate(user._id, { lastLogin: new Date() }, { runValidators: false });
-
-    const token = jwt.sign(
-      { 
-        userId: user._id.toString(),
-        id: user._id.toString(),
-        email: user.email, 
-        role: user.role 
-      },
-      process.env.JWT_SECRET || 'your-secret-key',
-      { expiresIn: '24h' }
-    );
-
-    res.json({ 
-      success: true,
-      token,
-      user: {
-        id: user._id.toString(),
-        _id: user._id.toString(),
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role
-      }
-    });
+    const { authenticateWithUsernamePassword } = await import('./services/authLoginService.js');
+    const result = await authenticateWithUsernamePassword(req.body);
+    return res.status(result.status).json(result.body);
   } catch (error) {
     console.error('Login error:', error);
     console.error('Error stack:', error.stack);
@@ -5168,40 +4996,18 @@ app.get('/api/debug/current-session', (req, res) => {
   });
 });
 
-// Super Admin Authentication
+// Super Admin Authentication (username or legacy email)
 app.post('/api/super-admin/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
-    
-    const validCredential = SUPER_ADMIN_CREDENTIALS_LIST.find(
-      (cred) => cred.email.toLowerCase() === email.toLowerCase() && cred.password === password
-    );
-    
-    if (validCredential) {
-      const token = jwt.sign(
-        { 
-          id: 'super-admin-001',
-          email: validCredential.email,
-          fullName: validCredential.fullName,
-          role: 'super-admin'
-        },
-        process.env.JWT_SECRET || 'your-secret-key',
-        { expiresIn: '24h' }
-      );
-      
-      res.json({
-        success: true,
-        token,
-        user: {
-          id: 'super-admin-001',
-          email: validCredential.email,
-          fullName: validCredential.fullName,
-          role: 'super-admin'
-        }
-      });
-    } else {
-      res.status(401).json({ success: false, message: 'Invalid credentials' });
+    const { authenticateWithUsernamePassword } = await import('./services/authLoginService.js');
+    const result = await authenticateWithUsernamePassword(req.body);
+    if (result.status === 200 && result.body?.user?.role === 'super-admin') {
+      return res.status(200).json(result.body);
     }
+    if (result.status === 200) {
+      return res.status(401).json({ success: false, message: 'Invalid username or password' });
+    }
+    return res.status(result.status).json(result.body);
   } catch (error) {
     console.error('Super admin login error:', error);
     res.status(500).json({ success: false, message: 'Server error' });

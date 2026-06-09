@@ -715,9 +715,9 @@ export default function ProductManagement() {
                         <AlertDialogTrigger asChild>
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="destructive"
                             size="icon"
-                            className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                            className="h-8 w-8"
                             disabled={deletingCode === p.code}
                             aria-label={`Delete ${p.name}`}
                           >

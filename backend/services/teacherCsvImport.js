@@ -8,8 +8,16 @@ import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
 import { isValidSchoolBoard, normalizeSchoolBoard } from '../constants/boards.js';
 import { normalizePhoneTenDigits } from './schoolService.js';
 
+import {
+  buildAccountLookupFilter,
+  isValidUsername,
+  normalizeLoginId,
+  usernameFromEmail,
+} from '../utils/loginIdentity.js';
+
 const SCALAR_HEADER_KEYS = new Set([
   'name',
+  'username',
   'email',
   'password',
   'phone',
@@ -28,6 +36,8 @@ const HEADER_ALIASES = {
   dept: 'department',
   qualificatic: 'qualifications',
   qualification: 'qualifications',
+  login: 'username',
+  userid: 'username',
 };
 
 function escapeRegex(str) {
@@ -172,7 +182,9 @@ export async function processTeacherCsvUpload(fileBuffer, originalName, adminId)
   }
 
   const headers = parseCSVLine(lines[0]).map((h) => normalizeCsvHeader(h));
-  const missingHeaders = ['name', 'email', 'password'].filter((h) => !headers.includes(h));
+  const hasLoginColumn = headers.includes('username') || headers.includes('email');
+  const missingHeaders = ['name', 'password'].filter((h) => !headers.includes(h));
+  if (!hasLoginColumn) missingHeaders.push('username');
   if (missingHeaders.length > 0) {
     throw new Error(`Missing required headers: ${missingHeaders.join(', ')}`);
   }
@@ -196,12 +208,20 @@ export async function processTeacherCsvUpload(fileBuffer, originalName, adminId)
       });
 
       const name = String(row.name || '').trim();
-      const email = String(row.email || '')
-        .trim()
-        .toLowerCase();
+      let username = normalizeLoginId(row.username || '');
+      const contactEmail = String(row.email || '').trim().toLowerCase();
+      if (!username && contactEmail) {
+        username = isValidUsername(contactEmail)
+          ? normalizeLoginId(contactEmail)
+          : usernameFromEmail(contactEmail, 'teacher');
+      }
 
-      if (!name || !email) {
-        errors.push(`Row ${i + 1}: name and email are required`);
+      if (!name || !username) {
+        errors.push(`Row ${i + 1}: name and username are required`);
+        continue;
+      }
+      if (!isValidUsername(username)) {
+        errors.push(`Row ${i + 1}: invalid username (3–40 chars: letters, numbers, . _ -)`);
         continue;
       }
 
@@ -211,9 +231,9 @@ export async function processTeacherCsvUpload(fileBuffer, originalName, adminId)
         continue;
       }
 
-      const existingTeacher = await Teacher.findOne({ email });
+      const existingTeacher = await Teacher.findOne(buildAccountLookupFilter(username));
       if (existingTeacher) {
-        errors.push(`Row ${i + 1}: Teacher with email ${email} already exists`);
+        errors.push(`Row ${i + 1}: Teacher with username ${username} already exists`);
         continue;
       }
 
@@ -247,7 +267,8 @@ export async function processTeacherCsvUpload(fileBuffer, originalName, adminId)
 
       const newTeacher = new Teacher({
         fullName: name,
-        email,
+        username,
+        email: contactEmail && contactEmail !== username ? contactEmail : '',
         phone: normalizePhoneFromCsv(row.phone),
         department,
         qualifications: String(row.qualifications || '').trim(),

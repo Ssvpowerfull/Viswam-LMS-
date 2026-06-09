@@ -52,7 +52,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>('classes');
   const [loading, setLoading] = useState(true);
-  const [profile, setProfile] = useState<{ schoolName?: string; name?: string; email?: string; schoolCode?: string; status?: string } | null>(null);
+  const [profile, setProfile] = useState<{ schoolName?: string; name?: string; username?: string; email?: string; schoolCode?: string; status?: string } | null>(null);
   const [stats, setStats] = useState({ students: 0, teachers: 0 });
   const [classes, setClasses] = useState<SchoolClassRow[]>([]);
   const [students, setStudents] = useState<SchoolStudent[]>([]);
@@ -149,8 +149,8 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
           ) : null}
         </View>
 
-        {profile?.email ? (
-          <Text style={styles.adminLine}>Admin login · {profile.email}</Text>
+        {profile?.username || profile?.email ? (
+          <Text style={styles.adminLine}>Admin login · {profile?.username || profile?.email}</Text>
         ) : null}
 
         <SaMessage text={msg} type={msg.includes('fail') || msg.includes('Enable') ? 'error' : msg ? 'ok' : 'info'} />
@@ -206,7 +206,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
               students.map((s) => (
                 <View key={s.id} style={styles.rowCard}>
                   <Text style={styles.rowTitle}>{s.name || s.fullName}</Text>
-                  <Text style={styles.rowMeta}>{s.email}</Text>
+                  <Text style={styles.rowMeta}>{s.username || s.email || '—'}</Text>
                   <Text style={styles.rowMeta}>
                     Class {s.classNumber || '—'} · {s.isActive === false ? 'Inactive' : 'Active'}
                   </Text>
@@ -233,7 +233,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                   <View style={styles.teacherHead}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rowTitle}>{t.fullName}</Text>
-                      <Text style={styles.rowMeta}>{t.email}</Text>
+                      <Text style={styles.rowMeta}>{t.username || t.email || '—'}</Text>
                     </View>
                     <Pressable style={styles.assignBtn} onPress={() => openAssign(t)}>
                       <Ionicons name="layers-outline" size={18} color={colors.emerald} />

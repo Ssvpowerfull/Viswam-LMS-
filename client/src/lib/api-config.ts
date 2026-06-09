@@ -70,7 +70,7 @@ export const API_BASE_URL =
 export const MEDIA_BASE_URL =
   import.meta.env.VITE_MEDIA_BASE_URL?.trim().replace(/\/$/, "") ||
   DEV_DIRECT_API ||
-  "http://206.189.179.75:5000";
+  "http://68.183.90.4:5000";
 
 /** Standalone Abacus API (port 5001 locally). Same DB, separate server. */
 export const ABACUS_API_BASE_URL =
@@ -106,6 +106,7 @@ export function isOurBackendPdfUrl(url: string): boolean {
       host === apiHost ||
       host === "localhost" ||
       host === "127.0.0.1" ||
+      host === "68.183.90.4" ||
       host === "206.189.179.75"
     );
   } catch {

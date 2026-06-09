@@ -228,9 +228,9 @@ export function OttSchoolAccessEditor({ restrictions, videos, onChange }: Props)
                 </div>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="destructive"
                   size="icon"
-                  className="h-8 w-8 text-rose-600"
+                  className="h-8 w-8"
                   onClick={() => removeRule(rule.id)}
                 >
                   <Trash2 className="h-4 w-4" />

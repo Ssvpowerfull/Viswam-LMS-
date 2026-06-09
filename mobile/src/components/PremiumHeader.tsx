@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '@/src/theme';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 
 type Props = {
   title: string;
@@ -22,13 +23,7 @@ export function PremiumHeader({ title, subtitle, badge, onLogout, onBack }: Prop
       style={[styles.gradient, { paddingTop: insets.top + spacing.md }]}
     >
       <View style={styles.topRow}>
-        {badge ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{badge}</Text>
-          </View>
-        ) : (
-          <View />
-        )}
+        <ViswamLogo size="sm" showCompany={false} style={styles.brandMark} />
         {onLogout ? (
           <Pressable
             onPress={onLogout}
@@ -38,8 +33,15 @@ export function PremiumHeader({ title, subtitle, badge, onLogout, onBack }: Prop
           >
             <Ionicons name="log-out-outline" size={22} color={colors.navy} />
           </Pressable>
-        ) : null}
+        ) : (
+          <View style={styles.topSpacer} />
+        )}
       </View>
+      {badge ? (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{badge}</Text>
+        </View>
+      ) : null}
       <View style={styles.titleRow}>
         {onBack ? (
           <Pressable
@@ -72,7 +74,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
-    minHeight: 28,
+    minHeight: 36,
+  },
+  brandMark: {
+    flex: 1,
+    minWidth: 0,
+  },
+  topSpacer: {
+    width: 36,
   },
   logoutBtn: {
     width: 36,

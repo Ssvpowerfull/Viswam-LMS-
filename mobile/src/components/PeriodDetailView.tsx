@@ -11,7 +11,8 @@ import {
 import { useRouter } from 'expo-router';
 import { PremiumHeader } from '@/src/components/PremiumHeader';
 import { LoadingView } from '@/src/components/LoadingView';
-import { InlineContentPreview } from '@/src/components/InlineContentPreview';
+import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
+import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import {
   fetchAdminPeriods,
   fetchStudentPeriods,
@@ -23,23 +24,13 @@ import {
   type SchoolPeriod,
 } from '@/src/lib/periods';
 import {
-  contentPlaybackUrl,
-  getYouTubeEmbedUrl,
   isDocumentContent,
   isLearningPathVideoContent,
   isOttVideoContent,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
-import { resolveMediaUrl } from '@/src/lib/media-url';
-import { getPdfOpenUrl, resolvePdfPreviewUrl } from '@/src/lib/media-url';
+import type { OttAudience } from '@/src/lib/ott-api';
 import { colors, radius, spacing } from '@/src/theme';
-
-type PreviewState = {
-  title: string;
-  mode: 'pdf' | 'youtube' | 'video';
-  url: string;
-  openExternalUrl?: string;
-} | null;
 
 type Props = {
   periodId: string;
@@ -64,7 +55,11 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [preview, setPreview] = useState<PreviewState>(null);
+  const ottAudience: OttAudience =
+    mode === 'student' ? 'student' : mode === 'teacher' ? 'teacher' : 'admin';
+  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+    ottAudience,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,28 +88,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
   );
 
   const openContent = (c: PeriodContentItem) => {
-    const item = toItem(c);
-    const url = contentPlaybackUrl(item);
-    if (!url) return;
-    if (isDocumentContent(item)) {
-      void (async () => {
-        const resolved = await resolvePdfPreviewUrl(url, c.title || 'preview.pdf');
-        setPreview({
-          title: c.title || 'Textbook',
-          mode: 'pdf',
-          url: resolved,
-          openExternalUrl: getPdfOpenUrl(url),
-        });
-      })();
-      return;
-    }
-    const embed = getYouTubeEmbedUrl(url);
-    setPreview({
-      title: c.title || 'Video',
-      mode: embed ? 'youtube' : 'video',
-      url: embed || resolveMediaUrl(url),
-      openExternalUrl: url.startsWith('http') ? url : resolveMediaUrl(url),
-    });
+    openLearningPathItem(toItem(c));
   };
 
   const handleToggle = async (contentId: string, completed: boolean) => {
@@ -254,12 +228,10 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
         </Section>
       ) : null}
 
-      <InlineContentPreview
-        title={preview?.title || ''}
-        mode={preview?.mode ?? null}
-        url={preview?.url ?? null}
-        openExternalUrl={preview?.openExternalUrl}
-        onClose={() => setPreview(null)}
+      <LearningPathPreviewModal
+        preview={preview}
+        loading={previewLoading}
+        onClose={closePreview}
       />
 
       {total === 0 ? (

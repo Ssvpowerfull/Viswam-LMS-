@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
 import { OttStreamPlayer } from '@/src/components/ott/OttStreamPlayer';
 import { LoadingView } from '@/src/components/LoadingView';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { useHideRoleTabBar } from '@/src/navigation/tabBarVisibility';
 import {
@@ -46,6 +47,9 @@ import {
 } from '@/src/lib/ott-offline';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
+import { ResponsiveShell } from '@/src/components/ResponsiveShell';
+import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
+import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 
 type Tab = 'browse' | 'downloads';
 
@@ -65,6 +69,8 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const offlineScope: 'student' | 'admin' | 'teacher' =
     audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
   const insets = useSafeAreaInsets();
+  const { listColumns, screenPadding, isWideLayout, isLandscape } = useDeviceFormFactor();
+  const gridMode = listColumns > 1;
   useOttScreenProtection(true);
   const [tab, setTab] = useState<Tab>('browse');
   const [loading, setLoading] = useState(true);
@@ -75,9 +81,13 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
+
+  useOttLandscape(!!playing || !!streaming);
 
   const ottMode = resolveOttMode(quota);
   const showDownload =
@@ -196,7 +206,11 @@ export function OttNativeApp({ audience = 'student' }: Props) {
 
       const title = payload?.title || item.title || 'Video';
       const proxyUrl = await getOttContentDownloadProxyUrl(downloadUrl, title);
-      const local = await downloadOttToDevice(id, proxyUrl, title, offlineScope);
+      setDownloadingId(id);
+      setDownloadProgress((prev) => ({ ...prev, [id]: 0 }));
+      const local = await downloadOttToDevice(id, proxyUrl, title, offlineScope, (p) => {
+        setDownloadProgress((prev) => ({ ...prev, [id]: p.percent }));
+      });
       const info = await FileSystem.getInfoAsync(local.localUri);
       const bytes =
         info.exists && 'size' in info && typeof info.size === 'number'
@@ -227,6 +241,12 @@ export function OttNativeApp({ audience = 'student' }: Props) {
       Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
       setBusyId(null);
+      setDownloadingId(null);
+      setDownloadProgress((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
   };
 
@@ -267,13 +287,14 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : offline;
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
   const listTopPad = Math.max(insets.top, 8);
+  const horizontalPad = isWideLayout ? screenPadding : Layout.screenPadding;
 
   const listHeader = useMemo(
     () => (
       <View>
         <View style={[styles.headerBar, { paddingTop: listTopPad + 14 }]}>
-          <Text style={Typography.brand}>Viswam OTT</Text>
-          <Text style={Typography.meta}>
+          <ViswamLogo size="sm" showCompany={false} style={styles.headerBrand} />
+          <Text style={[Typography.meta, styles.headerMeta]}>
             {showStream && showDownload
               ? 'Watch online or download videos for offline viewing on this device'
               : showStream
@@ -283,7 +304,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         </View>
 
         {quota && !quota.canDownloadMore && quota.downloadsEnabled !== false && showDownload ? (
-          <View style={styles.quotaWarnBanner}>
+          <View style={[styles.quotaWarnBanner, { marginHorizontal: horizontalPad }]}>
             <Text style={styles.quotaWarnBannerText}>
               Monthly download quota used ({formatBytes(quota.schoolBytesUsed)} /{' '}
               {quota.schoolMonthlyDownloadGB} GB). New downloads resume next month.
@@ -292,14 +313,19 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         ) : null}
 
         {catalogError ? (
-          <View style={styles.errorBanner}>
+          <View style={[styles.errorBanner, { marginHorizontal: horizontalPad }]}>
             <Ionicons name="cloud-offline-outline" size={18} color="#b91c1c" />
             <Text style={styles.errorBannerText}>{catalogError}</Text>
           </View>
         ) : null}
 
         <TextInput
-          style={[Styles.input, searchFocused && Styles.inputFocused, styles.search]}
+          style={[
+            Styles.input,
+            searchFocused && Styles.inputFocused,
+            styles.search,
+            { marginHorizontal: horizontalPad },
+          ]}
           value={query}
           onChangeText={setQuery}
           placeholder="Search videos"
@@ -308,7 +334,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           onBlur={() => setSearchFocused(false)}
         />
 
-        <View style={styles.tabs}>
+        <View style={[styles.tabs, { marginHorizontal: horizontalPad }]}>
           <Pressable
             style={[styles.tab, tab === 'browse' && styles.tabActive]}
             onPress={() => setTab('browse')}
@@ -328,6 +354,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     ),
     [
       catalogError,
+      horizontalPad,
       listTopPad,
       offline.length,
       query,
@@ -344,7 +371,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   }
 
   return (
-    <View style={styles.root}>
+    <ResponsiveShell style={styles.root} pad={false}>
       {playing ? (
         <View style={styles.playerOverlay} accessibilityViewIsModal>
           <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />
@@ -363,10 +390,16 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         </View>
       ) : null}
       <FlatList<OttListItem>
+        key={`ott-grid-${listColumns}-${isLandscape ? 'landscape' : 'portrait'}`}
         style={styles.listFlex}
         data={listData}
+        numColumns={listColumns}
         keyExtractor={(item) => ('contentId' in item ? item.contentId : String(item._id))}
-        contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
+        columnWrapperStyle={gridMode ? styles.columnWrap : undefined}
+        contentContainerStyle={[
+          styles.list,
+          { paddingBottom: listBottomPad, paddingHorizontal: horizontalPad },
+        ]}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={listHeader}
         refreshControl={
@@ -393,10 +426,11 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           </Text>
         }
         renderItem={({ item }) => {
+          const cardStyle = [styles.videoCard, gridMode && styles.videoCardGrid];
           if (tab === 'downloads' && 'contentId' in item) {
             const off = item;
             return (
-              <View style={styles.videoCard}>
+              <View style={cardStyle}>
                 <View style={styles.thumb}>
                   <Ionicons name="film-outline" size={28} color={Colors.muted} />
                 </View>
@@ -420,8 +454,8 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           const saved = offlineIds.has(id);
           const isNew = !saved;
           return (
-            <View style={styles.videoCard}>
-              <View style={styles.thumb}>
+            <View style={cardStyle}>
+              <View style={[styles.thumb, gridMode && styles.thumbGrid]}>
                 <Ionicons name="play-circle-outline" size={32} color={Colors.primary} />
                 {isNew ? (
                   <View style={styles.newBadge}>
@@ -452,29 +486,43 @@ export function OttNativeApp({ audience = 'student' }: Props) {
                     </Pressable>
                   ) : null}
                   {showDownload ? (
-                    <Pressable
-                      style={[
-                        Styles.btnPrimary,
-                        styles.actionBtn,
-                        styles.downloadBtn,
-                        saved && styles.btnSaved,
-                        quota?.canDownloadMore === false && !saved && styles.btnDisabled,
-                      ]}
-                      disabled={busyId === id}
-                      onPress={() => void startDownload(vid)}
-                    >
-                      {busyId === id && showStream ? null : busyId === id ? (
-                        <ActivityIndicator color={Colors.primaryForeground} />
-                      ) : (
-                        <Text style={Styles.btnPrimaryText}>
-                          {saved
-                            ? 'Play offline'
-                            : quota?.canDownloadMore === false
-                              ? 'Quota full'
-                              : 'Download'}
-                        </Text>
-                      )}
-                    </Pressable>
+                    <View style={styles.downloadBlock}>
+                      <Pressable
+                        style={[
+                          Styles.btnPrimary,
+                          styles.actionBtn,
+                          styles.downloadBtn,
+                          saved && styles.btnSaved,
+                          quota?.canDownloadMore === false && !saved && styles.btnDisabled,
+                        ]}
+                        disabled={downloadingId === id || (busyId === id && !saved)}
+                        onPress={() => void startDownload(vid)}
+                      >
+                        {downloadingId === id ? (
+                          <Text style={Styles.btnPrimaryText}>
+                            Downloading {downloadProgress[id] ?? 0}%
+                          </Text>
+                        ) : (
+                          <Text style={Styles.btnPrimaryText}>
+                            {saved
+                              ? 'Play offline'
+                              : quota?.canDownloadMore === false
+                                ? 'Quota full'
+                                : 'Download'}
+                          </Text>
+                        )}
+                      </Pressable>
+                      {downloadingId === id ? (
+                        <View style={styles.progressTrack}>
+                          <View
+                            style={[
+                              styles.progressFill,
+                              { width: `${downloadProgress[id] ?? 0}%` },
+                            ]}
+                          />
+                        </View>
+                      ) : null}
+                    </View>
                   ) : null}
                 </View>
               </View>
@@ -482,7 +530,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           );
         }}
       />
-    </View>
+    </ResponsiveShell>
   );
 }
 
@@ -492,6 +540,12 @@ const styles = StyleSheet.create({
   headerBar: {
     ...Styles.headerBar,
     paddingBottom: 12,
+  },
+  headerBrand: {
+    marginBottom: 6,
+  },
+  headerMeta: {
+    marginTop: 2,
   },
   quotaWarnBanner: {
     marginHorizontal: Layout.screenPadding,
@@ -547,13 +601,20 @@ const styles = StyleSheet.create({
     elevation: 1000,
     backgroundColor: '#000',
   },
-  list: { paddingHorizontal: Layout.screenPadding, flexGrow: 1 },
+  list: { flexGrow: 1 },
+  columnWrap: { gap: 12, marginBottom: 12 },
   videoCard: {
     ...Styles.card,
     flexDirection: 'row',
     gap: 14,
     marginBottom: 12,
     padding: 14,
+  },
+  videoCardGrid: {
+    flex: 1,
+    flexDirection: 'column',
+    marginBottom: 0,
+    minWidth: 0,
   },
   thumb: {
     width: 88,
@@ -564,6 +625,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  thumbGrid: {
+    width: '100%',
+    height: 120,
   },
   newBadge: {
     position: 'absolute',
@@ -580,6 +645,18 @@ const styles = StyleSheet.create({
   btnSaved: { backgroundColor: Colors.primary },
   btnDisabled: { opacity: 0.55 },
   actionColumn: { gap: 8, alignSelf: 'stretch' },
+  downloadBlock: { gap: 6, alignSelf: 'stretch' },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.surfaceSubtle,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: Colors.accent,
+  },
   actionBtn: { alignSelf: 'stretch' },
   streamBtn: { backgroundColor: '#0d9488' },
   downloadBtn: { backgroundColor: Colors.primary },

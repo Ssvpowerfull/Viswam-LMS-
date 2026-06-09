@@ -29,6 +29,7 @@ import {
   type DashboardSubject,
 } from '@/src/lib/student';
 import { fetchOttCatalog, type OttVideo } from '@/src/lib/ott';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { colors, radius, spacing } from '@/src/theme';
 
 function StatChip({
@@ -124,7 +125,7 @@ function HeroSection({
       style={styles.hero}
     >
       <View style={styles.heroTopRow}>
-        <Text style={styles.heroEyebrow}>Your learning universe</Text>
+        <ViswamLogo size="sm" variant="light" showCompany={false} style={styles.heroBrand} />
         <Pressable
           style={styles.logoutBtn}
           onPress={onLogout}
@@ -404,6 +405,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: spacing.sm,
+  },
+  heroBrand: {
+    flex: 1,
+    minWidth: 0,
   },
   heroEyebrow: {
     fontSize: 11,

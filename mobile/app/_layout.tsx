@@ -9,7 +9,8 @@ import { AuthProvider } from '@/src/lib/auth';
 import { ThemeProvider } from '@/src/design-system';
 import { defaultScreenOptions } from '../App';
 import { Colors } from '@/constants/Colors';
-import { lockAppPortrait } from '@/src/lib/app-orientation';
+import { DeviceOrientationManager } from '@/src/components/DeviceOrientationManager';
+import { syncDefaultOrientation } from '@/src/lib/app-orientation';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -42,7 +43,7 @@ export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync();
     const timer = setTimeout(() => {
-      void lockAppPortrait();
+      void syncDefaultOrientation();
     }, 0);
     return () => clearTimeout(timer);
   }, []);
@@ -51,6 +52,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <AuthProvider>
+          <DeviceOrientationManager />
           <RootNavigation />
         </AuthProvider>
       </ThemeProvider>

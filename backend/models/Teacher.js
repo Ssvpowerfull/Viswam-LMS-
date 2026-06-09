@@ -7,12 +7,19 @@ const teacherSchema = new mongoose.Schema({
     required: true,
     trim: true
   },
-  email: {
+  username: {
     type: String,
     required: true,
     unique: true,
     lowercase: true,
-    trim: true
+    trim: true,
+  },
+  email: {
+    type: String,
+    required: false,
+    lowercase: true,
+    trim: true,
+    default: '',
   },
   password: {
     type: String,
@@ -94,6 +101,7 @@ teacherSchema.pre('save', function(next) {
 });
 
 // Create indexes for better performance
+teacherSchema.index({ username: 1 });
 teacherSchema.index({ email: 1 });
 teacherSchema.index({ adminId: 1 });
 teacherSchema.index({ isActive: 1 });

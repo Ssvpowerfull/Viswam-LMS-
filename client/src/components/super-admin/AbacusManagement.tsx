@@ -799,7 +799,7 @@ export default function AbacusManagement() {
                             <UserCheck className="h-4 w-4 text-primary" />
                           </Button>
                           <Button
-                            variant="ghost"
+                            variant="destructive"
                             size="icon"
                             onClick={() => {
                               void deleteAbacusTeacher(t.id).then(() => {
@@ -808,7 +808,7 @@ export default function AbacusManagement() {
                               });
                             }}
                           >
-                            <Trash2 className="h-4 w-4 text-red-500" />
+                            <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
                       </td>
@@ -895,7 +895,7 @@ export default function AbacusManagement() {
                             <Pencil className="h-4 w-4 text-slate-600" />
                           </Button>
                           <Button
-                            variant="ghost"
+                            variant="destructive"
                             size="icon"
                             onClick={() => {
                               void deleteAbacusStudent(s.id).then(() => {
@@ -904,7 +904,7 @@ export default function AbacusManagement() {
                               });
                             }}
                           >
-                            <Trash2 className="h-4 w-4 text-red-500" />
+                            <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
                       </td>

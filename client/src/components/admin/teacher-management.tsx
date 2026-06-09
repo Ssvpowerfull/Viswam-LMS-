@@ -72,6 +72,7 @@ import {
 interface Teacher {
   id: string;
   fullName: string;
+  username: string;
   email: string;
   phone?: string;
   department?: string;
@@ -251,6 +252,7 @@ function mapTeacherFromApi(
   return {
     id,
     fullName: String(t.fullName || 'Unknown'),
+    username: String(t.username || ''),
     email: String(t.email || ''),
     phone: t.phone,
     department: t.department,
@@ -336,6 +338,7 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
   const [dailyDialogTeacher, setDailyDialogTeacher] = useState<Teacher | null>(null);
   const [newTeacher, setNewTeacher] = useState({
     fullName: '',
+    username: '',
     email: '',
     password: '',
     phone: '',
@@ -572,10 +575,10 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       (validProductRows[0]
         ? productLabel(validProductRows[0].productCode, catalogProducts)
         : '');
-    if (!newTeacher.fullName || !newTeacher.email || !newTeacher.password || !productName) {
+    if (!newTeacher.fullName || !newTeacher.username || !newTeacher.password || !productName) {
       toast({
         title: 'Missing required fields',
-        description: 'Name, email, password, and product name are required.',
+        description: 'Name, username, password, and product name are required.',
         variant: 'destructive',
       });
       return;
@@ -644,7 +647,7 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       
       if (response.ok && (responseData.success === true || responseData.success === undefined)) {
         const addedName = newTeacher.fullName.trim();
-        setNewTeacher({ fullName: '', email: '', password: '', phone: '', department: '', qualifications: '' });
+        setNewTeacher({ fullName: '', username: '', email: '', password: '', phone: '', department: '', qualifications: '' });
         setNewTeacherProductRows([]);
         setShowNewTeacherPassword(false);
         setIsAddDialogOpen(false);
@@ -906,9 +909,9 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
   };
 
   const downloadTemplate = () => {
-    const csvContent = `name,email,password,phone,department,qualifications,subjects
-John Doe,john.doe@school.edu,TeacherPass1,1234567890,Mathematics,PhD in Mathematics,Mathematics,Physics
-Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,Biology`;
+    const csvContent = `name,username,password,phone,department,qualifications,subjects
+John Doe,johndoe,TeacherPass1,1234567890,Mathematics,PhD in Mathematics,Mathematics,Physics
+Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,Biology`;
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -993,6 +996,7 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
     const q = searchTerm.toLowerCase();
     return (
       (teacher.fullName || '').toLowerCase().includes(q) ||
+      (teacher.username || '').toLowerCase().includes(q) ||
       (teacher.email || '').toLowerCase().includes(q) ||
       (teacher.department || '').toLowerCase().includes(q)
     );
@@ -1107,7 +1111,7 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                   </div>
                   <div className="bg-blue-50 border border-orange-200 rounded-xl p-3">
                     <p className="text-xs text-blue-800">
-                      <strong>Required columns:</strong> name, email, password (min 6 characters)<br />
+                      <strong>Required columns:</strong> name, username, password (min 6 characters)<br />
                       <strong>Optional columns:</strong> phone, department, qualifications, subjects (comma-separated)<br />
                       <strong>Note:</strong> CSV must include a <code className="text-xs">password</code> column (min 6 characters) for each teacher. Extra subject columns after <code className="text-xs">subjects</code> are supported.
                     </p>
@@ -1219,14 +1223,27 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                     />
                   </div>
                   <div>
-                    <Label htmlFor="email" className="text-slate-700 font-medium">Email</Label>
+                    <Label htmlFor="username" className="text-slate-700 font-medium">Username (login)</Label>
+                    <Input
+                      id="username"
+                      value={newTeacher.username}
+                      placeholder="Enter username"
+                      onChange={(e) => setNewTeacher({ ...newTeacher, username: e.target.value })}
+                      className="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white font-mono"
+                      required
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="email" className="text-slate-700 font-medium">
+                      Email <span className="text-slate-500 font-normal">(optional)</span>
+                    </Label>
                     <Input
                       id="email"
                       type="email"
                       value={newTeacher.email}
                       onChange={(e) => setNewTeacher({ ...newTeacher, email: e.target.value })}
                       className="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white"
-                      required
                     />
                   </div>
                   <div>
@@ -1410,8 +1427,8 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                       </div>
                       <div className="min-w-0 flex-1">
                         <h3 className="font-bold text-gray-900 text-sm sm:text-base leading-tight line-clamp-2">{teacher.fullName}</h3>
-                        <p className="text-gray-600 text-xs sm:text-sm mt-1 line-clamp-2 min-h-[2.5rem] leading-snug" title={teacher.email}>
-                          {teacher.email}
+                        <p className="text-gray-600 text-xs sm:text-sm mt-1 line-clamp-2 min-h-[2.5rem] leading-snug font-mono" title={teacher.username || teacher.email}>
+                          {teacher.username || teacher.email || 'No username'}
                         </p>
                       </div>
                     </div>
@@ -1531,8 +1548,8 @@ Jane Smith,jane.smith@school.edu,TeacherPass2,1234567891,Science,MSc in Chemistr
                       </Button>
                       <Button 
                         size="sm" 
-                        variant="outline" 
-                        className="border-red-200 text-red-700 hover:bg-red-50 rounded-xl"
+                        variant="destructive" 
+                        className="rounded-xl"
                         onClick={() => handleDeleteTeacher(teacher.id, teacher.fullName)}
                         title="Delete teacher"
                       >

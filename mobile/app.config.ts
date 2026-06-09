@@ -1,10 +1,10 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /** HTTP LMS API host — keep in sync with `src/lib/api.ts` → PRODUCTION_URLS */
-const INSECURE_HTTP_HOSTS = ['206.189.179.75', '192.168.200.220', 'localhost'] as const;
+const INSECURE_HTTP_HOSTS = ['68.183.90.4', '206.189.179.75', '192.168.200.220', 'localhost'] as const;
 
 const PRODUCTION_URLS = {
-  API: 'http://206.189.179.75:5000',
+  API: 'http://68.183.90.4:5000',
   WEB_APP: 'https://viswam-lms-frontend.vercel.app',
   ABACUS_API: 'https://viswam-abacus-backend-production.up.railway.app',
 } as const;
@@ -57,9 +57,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        image: './assets/images/splash-icon.png',
+        image: './assets/images/icon.png',
         resizeMode: 'contain',
-        backgroundColor: '#070B12',
+        backgroundColor: '#E8F4FC',
       },
     ],
     'expo-secure-store',

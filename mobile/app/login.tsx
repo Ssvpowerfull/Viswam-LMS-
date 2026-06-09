@@ -18,23 +18,28 @@ import { roleHomePath, useAuth } from '@/src/lib/auth';
 import { API_BASE_URL } from '@/src/lib/api';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
+import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
 /** LoginScreen — school + super admin (role from API) */
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const { isPhone, isLandscape, isWideLayout, contentMaxWidth, screenPadding } =
+    useDeviceFormFactor();
+  const wideLandscape = isWideLayout && isLandscape;
 
   const onSubmit = async () => {
     setError('');
     setLoading(true);
-    const result = await signIn(email.trim(), password);
+    const result = await signIn(username.trim(), password);
     setLoading(false);
     if (!result.ok) {
       setError(result.message || 'Login failed');
@@ -61,18 +66,31 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={[
+            styles.scroll,
+            wideLandscape && styles.scrollWide,
+            isWideLayout && contentMaxWidth
+              ? { maxWidth: contentMaxWidth, alignSelf: 'center', width: '100%' }
+              : null,
+            { paddingHorizontal: isPhone ? Layout.screenPadding : screenPadding },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.logoWrap}>
-            <View style={styles.logoCircle}>
-              <Ionicons name="play-circle" size={36} color={Colors.accent} />
+          {wideLandscape ? (
+            <View style={styles.wideHero}>
+              <ViswamLogo size="lg" style={styles.wideBrandLogo} />
+              <Text style={styles.wideTagline}>
+                Premium offline video learning for schools — built for classroom tablets and TVs.
+              </Text>
             </View>
-            <Text style={Typography.brand}>Viswam OTT</Text>
-          </View>
+          ) : (
+            <View style={styles.logoWrap}>
+              <ViswamLogo size="md" />
+            </View>
+          )}
 
-          <View style={styles.card}>
+          <View style={[styles.card, wideLandscape && styles.cardWide]}>
             <View style={styles.accentStripe} />
             <Text testID="login_screen_title" style={Typography.labelUpper}>
               Log in now
@@ -88,16 +106,16 @@ export default function LoginScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.fieldLabel}>Email or username</Text>
+            <Text style={styles.fieldLabel}>Username</Text>
             <TextInput
-              testID="email_input"
-              accessibilityLabel="email_input"
+              testID="username_input"
+              accessibilityLabel="username_input"
               style={[Styles.input, emailFocused && Styles.inputFocused, styles.field]}
-              value={email}
-              onChangeText={setEmail}
+              value={username}
+              onChangeText={setUsername}
               autoCapitalize="none"
               keyboardType="default"
-              placeholder="DEMOABStech002 or DEMOABS00001"
+              placeholder="Enter username"
               placeholderTextColor={Colors.muted}
               onFocus={() => setEmailFocused(true)}
               onBlur={() => setEmailFocused(false)}
@@ -187,23 +205,36 @@ const styles = StyleSheet.create({
   },
   backText: { color: Colors.primary, fontWeight: '600', fontSize: 15 },
   scroll: {
-    paddingHorizontal: Layout.screenPadding,
     paddingBottom: 32,
     flexGrow: 1,
     justifyContent: 'center',
   },
-  logoWrap: { alignItems: 'center', marginBottom: 28 },
-  logoCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: Colors.accentLight,
+  scrollWide: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    gap: 28,
+    flexWrap: 'wrap',
   },
+  wideHero: {
+    flex: 1,
+    minWidth: 280,
+    justifyContent: 'center',
+    paddingVertical: 24,
+  },
+  wideBrandLogo: { marginBottom: 4 },
+  wideTagline: {
+    marginTop: 12,
+    fontSize: 16,
+    lineHeight: 24,
+    color: Colors.textSecondary,
+    maxWidth: 420,
+  },
+  cardWide: {
+    flex: 1,
+    minWidth: 320,
+    maxWidth: 460,
+  },
+  logoWrap: { alignItems: 'center', marginBottom: 28 },
   card: {
     ...Styles.card,
     overflow: 'hidden',

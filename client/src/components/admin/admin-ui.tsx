@@ -16,7 +16,10 @@ export const adminPremiumAccentBtn =
 export const adminPremiumOutlineBtn =
   "rounded-xl border-emerald-200/80 bg-white text-slate-700 hover:bg-emerald-50/80";
 export const adminDestructiveBtn =
-  "bg-red-600 hover:bg-red-700 text-white rounded-lg";
+  "bg-red-600 hover:bg-red-700 text-white border border-red-600 rounded-lg shadow-sm";
+
+/** Use on any Delete / Remove action (solid red, not ghost/outline). */
+export const deleteButtonClass = adminDestructiveBtn;
 
 type Stat = { label: string; value: string | number; icon?: LucideIcon };
 

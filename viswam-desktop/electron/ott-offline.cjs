@@ -48,7 +48,7 @@ function downloadRemote(url, destPath, headers, onProgress) {
     let absoluteUrl = url;
     try {
       if (!/^https?:\/\//i.test(url)) {
-        absoluteUrl = new URL(url, 'http://206.189.179.75:5000').href;
+        absoluteUrl = new URL(url, 'http://68.183.90.4:5000').href;
       }
     } catch (err) {
       reject(err);

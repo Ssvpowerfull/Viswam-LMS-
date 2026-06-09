@@ -10,6 +10,12 @@ import {
   resolveSchoolForAdminId,
 } from './ottRestrictionService.js';
 import Teacher from '../models/Teacher.js';
+import {
+  normalizeOttDeliveryMode,
+  ottModeAllowsDownload,
+  ottModeAllowsStream,
+} from '../constants/ottDelivery.js';
+import { assertOttDownloadUrlReady } from './ottDeliveryUrls.js';
 
 export { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB };
 import {
@@ -20,6 +26,13 @@ import {
 } from '../utils/studentOttAccess.js';
 
 const BYTES_PER_GB = 1024 * 1024 * 1024;
+
+/** Backfill downloadUrl + streamVideoId on OTT content before delivery. */
+async function ensureOttContentDualAssets(content) {
+  const { ensureOttContentFullyProvisioned } = await import('./ottVideoProvisionService.js');
+  const { content: ready } = await ensureOttContentFullyProvisioned(content);
+  return ready;
+}
 
 export function currentMonthKey(date = new Date()) {
   const y = date.getUTCFullYear();
@@ -43,15 +56,19 @@ function defaultDelivery() {
 
 export function getDeliveryPolicy(restrictions) {
   const r = restrictions || mergeOttRestrictions(null);
+  const mode = normalizeOttDeliveryMode(r.mode);
+  const streamingEnabled =
+    r.streamingEnabled !== false && ottModeAllowsStream(mode);
+  const downloadsEnabled =
+    r.downloadsEnabled !== false && ottModeAllowsDownload(mode);
   return {
     ...defaultDelivery(),
-    mode: r.mode || 'download',
-    streamingEnabled: r.streamingEnabled !== false,
-    downloadsEnabled: r.downloadsEnabled !== false,
+    mode,
+    streamingEnabled,
+    downloadsEnabled,
     maxVideoViews: r.maxVideoViews ?? null,
-    ...(r.delivery || {}),
-    webStreaming: r.streamingEnabled !== false,
-    mobileDownloads: r.downloadsEnabled !== false,
+    webStreaming: streamingEnabled,
+    mobileDownloads: downloadsEnabled,
   };
 }
 
@@ -97,12 +114,13 @@ async function buildPerUserQuotaStatus(restrictions, userId, { isStudent = false
   const userUsed = userId ? await sumStudentBytesThisMonth(userId, monthKey) : 0;
 
   const delivery = getDeliveryPolicy(restrictions);
+  const downloadsAllowed = delivery.downloadsEnabled;
   return {
     monthKey,
     delivery,
     ottMode: delivery.mode,
     streamingEnabled: delivery.streamingEnabled,
-    downloadsEnabled: delivery.downloadsEnabled,
+    downloadsEnabled: downloadsAllowed,
     maxVideoViews: delivery.maxVideoViews,
     schoolMonthlyDownloadGB: userGB,
     userMonthlyDownloadGB: userGB,
@@ -112,8 +130,7 @@ async function buildPerUserQuotaStatus(restrictions, userId, { isStudent = false
     schoolBytesRemaining: Math.max(0, userCap - userUsed),
     studentBytesUsed: userUsed,
     studentBytesRemaining: Math.max(0, userCap - userUsed),
-    downloadsEnabled: Boolean(restrictions.features?.downloads),
-    canDownloadMore: Boolean(restrictions.features?.downloads) && userUsed < userCap,
+    canDownloadMore: downloadsAllowed && userUsed < userCap,
   };
 }
 
@@ -142,8 +159,11 @@ export async function getQuotaStatusForSchool(school) {
   const perUserGB = quota.schoolMonthlyDownloadGB;
   const schoolAggregateUsed = schoolId ? await sumSchoolBytesThisMonth(schoolId, monthKey) : 0;
 
+  const delivery = getDeliveryPolicy(restrictions);
   return {
     monthKey,
+    ottMode: delivery.mode,
+    streamingEnabled: delivery.streamingEnabled,
     schoolMonthlyDownloadGB: perUserGB,
     userMonthlyDownloadGB: perUserGB,
     perUserMonthlyDownloadGB: perUserGB,
@@ -155,8 +175,8 @@ export async function getQuotaStatusForSchool(school) {
     schoolBytesRemaining: null,
     studentBytesUsed: 0,
     studentBytesRemaining: null,
-    downloadsEnabled: Boolean(restrictions.features?.downloads),
-    canDownloadMore: Boolean(restrictions.features?.downloads),
+    downloadsEnabled: delivery.downloadsEnabled,
+    canDownloadMore: delivery.downloadsEnabled,
   };
 }
 
@@ -303,7 +323,7 @@ export async function requestAdminDownload(adminId, contentId) {
     };
   }
 
-  const content = await Content.findOne({
+  let content = await Content.findOne({
     _id: contentId,
     contentChannel: 'ott',
     isActive: { $ne: false },
@@ -312,6 +332,8 @@ export async function requestAdminDownload(adminId, contentId) {
   if (!content) {
     throw Object.assign(new Error('Video not found'), { status: 404 });
   }
+
+  content = await ensureOttContentDualAssets(content);
 
   const contentProduct = normalizeProductCode(content.productCode);
   if (contentProduct && !productCodes.has(contentProduct)) {
@@ -340,8 +362,7 @@ export async function requestAdminDownload(adminId, contentId) {
 
   await assertCanDownloadContentForAdmin(adminId, { ...content, size: bytes });
 
-  const { resolveContentDownloadUrl } = await import('./bunnyOttService.js');
-  const downloadUrl = resolveContentDownloadUrl(mapped, mapped.fileUrl);
+  const downloadUrl = assertOttDownloadUrlReady(mapped);
 
   return {
     alreadyDownloaded: false,
@@ -415,7 +436,7 @@ export async function requestDownload(userId, contentId) {
     };
   }
 
-  const content = await Content.findOne({
+  let content = await Content.findOne({
     _id: contentId,
     contentChannel: 'ott',
     isActive: true,
@@ -426,6 +447,8 @@ export async function requestDownload(userId, contentId) {
   if (!content) {
     throw Object.assign(new Error('Video not found'), { status: 404 });
   }
+
+  content = await ensureOttContentDualAssets(content);
 
   const { resolveStudentClassDoc } = await import('../utils/studentClassSubjects.js');
   const { resolveStudentSubjectIdsForLibrary } = await import('../utils/studentLibraryContents.js');
@@ -474,8 +497,7 @@ export async function requestDownload(userId, contentId) {
     throw Object.assign(new Error('School not linked to your account'), { status: 403 });
   }
 
-  const { resolveContentDownloadUrl } = await import('./bunnyOttService.js');
-  const downloadUrl = resolveContentDownloadUrl(mapped, mapped.fileUrl);
+  const downloadUrl = assertOttDownloadUrlReady(mapped);
 
   return {
     alreadyDownloaded: false,
@@ -568,6 +590,7 @@ export async function resolveSchoolForTeacher(teacherId) {
   return resolveSchoolForAdminId(teacher.adminId);
 }
 
+/** Teachers inherit school OTT mode (download / stream / hybrid) from their school admin. */
 export async function getOttRestrictionsForTeacher(teacherId) {
   const teacher = await Teacher.findById(teacherId).select('adminId').lean();
   if (!teacher?.adminId) return mergeOttRestrictions(null);
@@ -709,7 +732,7 @@ export async function requestTeacherDownload(teacherId, contentId) {
     throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
   }
 
-  const content = await Content.findOne({
+  let content = await Content.findOne({
     _id: contentId,
     contentChannel: 'ott',
     isActive: { $ne: false },
@@ -718,6 +741,8 @@ export async function requestTeacherDownload(teacherId, contentId) {
   if (!content) {
     throw Object.assign(new Error('Video not found'), { status: 404 });
   }
+
+  content = await ensureOttContentDualAssets(content);
 
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
   const { resolveContentFileSizeBytes } = await import('../utils/contentFileSize.js');
@@ -734,8 +759,7 @@ export async function requestTeacherDownload(teacherId, contentId) {
 
   await assertCanDownloadContentForTeacher(teacherId, { ...content, size: actualBytes });
 
-  const { resolveContentDownloadUrl } = await import('./bunnyOttService.js');
-  const downloadUrl = resolveContentDownloadUrl(mapped, mapped.fileUrl);
+  const downloadUrl = assertOttDownloadUrlReady(mapped);
 
   return {
     alreadyDownloaded: false,

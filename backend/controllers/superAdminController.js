@@ -41,37 +41,12 @@ import { SUPER_ADMIN_CREDENTIALS_LIST } from '../constants/superAdminConstants.j
 // Super Admin Login
 export const superAdminLogin = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    
-    const validCredential = SUPER_ADMIN_CREDENTIALS_LIST.find(
-      cred => cred.email.toLowerCase() === email.toLowerCase() && cred.password === password
-    );
-    
-    if (validCredential) {
-      const token = jwt.sign(
-        { 
-          id: 'super-admin-001',
-          email: validCredential.email,
-          fullName: validCredential.fullName,
-          role: 'super-admin'
-        },
-        process.env.JWT_SECRET || 'your-secret-key',
-        { expiresIn: '24h' }
-      );
-      
-      res.json({
-        success: true,
-        token,
-        user: {
-          id: 'super-admin-001',
-          email: validCredential.email,
-          fullName: validCredential.fullName,
-          role: 'super-admin'
-        }
-      });
-    } else {
-      res.status(401).json({ success: false, message: 'Invalid credentials' });
+    const { authenticateWithUsernamePassword } = await import('../services/authLoginService.js');
+    const result = await authenticateWithUsernamePassword(req.body);
+    if (result.status === 200 && result.body?.user?.role === 'super-admin') {
+      return res.status(200).json(result.body);
     }
+    return res.status(401).json({ success: false, message: 'Invalid username or password' });
   } catch (error) {
     console.error('Super admin login error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
@@ -578,7 +553,8 @@ export const getAdminSchoolDetail = async (req, res) => {
     const profile = {
       id: admin._id,
       name: admin.fullName,
-      email: admin.email,
+      username: admin.username || '',
+      email: admin.email || '',
       board: displayBoard || admin.board,
       schoolName: admin.schoolName,
       schoolLogo: admin.schoolLogo,
@@ -632,6 +608,7 @@ export const createAdmin = async (req, res) => {
   try {
     const {
       name,
+      username: rawUsername,
       email,
       password,
       permissions,
@@ -652,11 +629,22 @@ export const createAdmin = async (req, res) => {
       schoolDetails: rawSchoolDetails
     } = req.body;
     
-    // Validate required fields
-    if (!name || !email) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Name and email are required' 
+    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter } = await import(
+      '../utils/loginIdentity.js'
+    );
+    const username = normalizeLoginId(rawUsername || email);
+    const contactEmail = String(email || '').trim().toLowerCase();
+
+    if (!name || !username) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name and username are required',
+      });
+    }
+    if (!isValidUsername(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username must be 3–40 characters (letters, numbers, . _ -)',
       });
     }
 
@@ -713,17 +701,17 @@ export const createAdmin = async (req, res) => {
     }
 
     // Check if admin already exists (including soft-deleted or inactive ones)
-    const existingAdmin = await User.findOne({ email: email.toLowerCase().trim() });
+    const lookup = buildAccountLookupFilter(username);
+    const existingAdmin = lookup ? await User.findOne(lookup) : null;
     if (existingAdmin) {
-      // If the existing admin is inactive or was deleted, we can remove it first
       if (!existingAdmin.isActive || existingAdmin.role !== 'admin') {
-        console.log(`Found inactive/deleted admin with email ${email}, removing it first...`);
+        console.log(`Found inactive/deleted admin with username ${username}, removing it first...`);
         await User.deleteOne({ _id: existingAdmin._id });
       } else {
-        return res.status(400).json({ 
-          success: false, 
-          message: 'Admin with this email already exists',
-          hint: 'If you deleted this school, please wait a moment and try again'
+        return res.status(400).json({
+          success: false,
+          message: 'Admin with this username already exists',
+          hint: 'If you deleted this school, please wait a moment and try again',
         });
       }
     }
@@ -742,7 +730,8 @@ export const createAdmin = async (req, res) => {
 
       newAdmin = new User({
         fullName: name.trim(),
-        email: email.toLowerCase().trim(),
+        username,
+        email: contactEmail,
         password: hashedPassword,
         role: 'admin',
         permissions: permissions || [],
@@ -843,6 +832,7 @@ export const updateAdmin = async (req, res) => {
   try {
     const {
       name,
+      username: rawUsername,
       email,
       password,
       permissions,
@@ -854,7 +844,11 @@ export const updateAdmin = async (req, res) => {
     } = req.body;
     const paramId = req.params.id;
 
-    console.log('📝 Updating admin:', paramId, { name, email, board, schoolName, isActive });
+    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter } = await import(
+      '../utils/loginIdentity.js'
+    );
+
+    console.log('📝 Updating admin:', paramId, { name, username: rawUsername, board, schoolName, isActive });
 
     const { admin, school } = await resolveSchoolAndAdminByParamId(paramId);
     if (!admin) {
@@ -868,13 +862,26 @@ export const updateAdmin = async (req, res) => {
     if (name !== undefined && name !== null && name.trim() !== '') {
       userUpdate.fullName = name.trim();
     }
-    if (email !== undefined && email !== null && email.trim() !== '') {
-      const emailLower = email.toLowerCase().trim();
-      if (emailLower !== admin.email.toLowerCase()) {
-        const existingUser = await User.findOne({ email: emailLower });
+    if (rawUsername !== undefined && rawUsername !== null && String(rawUsername).trim() !== '') {
+      const username = normalizeLoginId(rawUsername);
+      if (!isValidUsername(username)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Username must be 3–40 characters (letters, numbers, . _ -)',
+        });
+      }
+      if (username !== normalizeLoginId(admin.username || '')) {
+        const lookup = buildAccountLookupFilter(username);
+        const existingUser = lookup ? await User.findOne(lookup) : null;
         if (existingUser && existingUser._id.toString() !== adminId) {
-          return res.status(400).json({ success: false, message: 'Email already exists' });
+          return res.status(400).json({ success: false, message: 'Username already exists' });
         }
+        userUpdate.username = username;
+      }
+    }
+    if (email !== undefined) {
+      const emailLower = String(email || '').trim().toLowerCase();
+      if (emailLower !== String(admin.email || '').toLowerCase()) {
         userUpdate.email = emailLower;
       }
     }

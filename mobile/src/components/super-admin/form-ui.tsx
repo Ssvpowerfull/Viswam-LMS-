@@ -64,7 +64,11 @@ export function SaButton({
         ? styles.btnOutline
         : styles.btnPrimary;
   const tStyle =
-    variant === 'outline' ? styles.btnTextOutline : styles.btnTextPrimary;
+    variant === 'outline'
+      ? styles.btnTextOutline
+      : variant === 'danger'
+        ? styles.btnTextDanger
+        : styles.btnTextPrimary;
   return (
     <Pressable
       style={[styles.btn, vStyle, (disabled || loading) && styles.btnDisabled]}
@@ -177,7 +181,8 @@ const styles = StyleSheet.create({
   },
   btnPrimary: { backgroundColor: colors.navy },
   btnOutline: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  btnDanger: { backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca' },
+  btnDanger: { backgroundColor: colors.danger, borderWidth: 1, borderColor: colors.danger },
+  btnTextDanger: { color: colors.white, fontWeight: '700', fontSize: 14 },
   btnDisabled: { opacity: 0.5 },
   btnTextPrimary: { color: colors.white, fontWeight: '700', fontSize: 14 },
   btnTextOutline: { color: colors.navy, fontWeight: '700', fontSize: 14 },

@@ -510,9 +510,9 @@ export function SchoolProductAssignmentEditor({
                 ) : null}
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="destructive"
                   size="icon"
-                  className="text-red-500 hover:text-red-700 hover:bg-red-50 shrink-0"
+                  className="shrink-0"
                   disabled={rows.length <= 1}
                   onClick={() => removeProductRow(row.id)}
                   aria-label="Remove product"
@@ -541,9 +541,9 @@ export function SchoolProductAssignmentEditor({
                           </p>
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="destructive"
                             size="icon"
-                            className="shrink-0 h-8 w-8 text-slate-400 hover:text-red-600"
+                            className="shrink-0 h-8 w-8"
                             title={`Remove this ${isLevelBasedProduct(product) ? "level" : "class"} from sale`}
                             onClick={() =>
                               updateSlot(row.id, slot.classNumber, { enabled: false })

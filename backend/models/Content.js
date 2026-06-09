@@ -70,8 +70,18 @@ const contentSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
-  /** Bunny CDN / Spaces URL for offline download (preferred over fileUrl when set). */
+  /** DigitalOcean Spaces URL for offline download (not Bunny CDN). */
   downloadUrl: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  storageProvider: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  storageKey: {
     type: String,
     trim: true,
     default: '',

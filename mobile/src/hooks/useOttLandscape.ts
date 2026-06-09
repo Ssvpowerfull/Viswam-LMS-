@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Platform, StatusBar } from 'react-native';
 import { activateKeepAwake, deactivateKeepAwake } from 'expo-keep-awake';
-import { lockAppPortrait, lockLandscapePlayback } from '@/src/lib/app-orientation';
+import { lockLandscapePlayback, releaseLandscapePlayback } from '@/src/lib/app-orientation';
 
 const KEEP_AWAKE_TAG = 'viswam-ott-playback';
 
@@ -30,7 +30,7 @@ export function useOttLandscape(enabled: boolean) {
         /* ignore */
       }
       void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
-      void lockAppPortrait();
+      void releaseLandscapePlayback();
     };
   }, [enabled]);
 }

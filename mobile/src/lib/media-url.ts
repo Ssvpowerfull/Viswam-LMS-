@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { API_BASE_URL } from '@/src/lib/api';
 import { getToken } from '@/src/lib/api';
 
-const OUR_HOSTS = new Set(['206.189.179.75', 'localhost', '127.0.0.1']);
+const OUR_HOSTS = new Set(['68.183.90.4', '206.189.179.75', 'localhost', '127.0.0.1']);
 
 const OTT_VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv)$/i;
 

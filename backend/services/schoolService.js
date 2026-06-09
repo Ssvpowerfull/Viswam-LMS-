@@ -273,6 +273,7 @@ export function formatSchoolListItem(school, admin, stats = {}) {
     adminUserId: adminUserId?.toString() || '',
     schoolId: school?._id?.toString(),
     name: admin?.fullName || school?.contactPerson || '',
+    username: admin?.username || '',
     email: admin?.email || '',
     board: school?.board,
     primaryProductCode: school?.primaryProductCode || resolvePrimaryProductCode(school),

@@ -337,9 +337,9 @@ export function TeacherWorkDiaryPanel({ className }: { className?: string }) {
                     </div>
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="destructive"
                       size="icon"
-                      className="h-9 w-9 shrink-0 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                      className="h-9 w-9 shrink-0"
                       onClick={() => handleDelete(e._id)}
                       aria-label="Delete entry"
                     >

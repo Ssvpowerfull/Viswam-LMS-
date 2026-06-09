@@ -3,8 +3,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useOttLandscape } from '@/src/hooks/useOttLandscape';
-
 type Props = {
   title: string;
   playbackUrl: string;
@@ -14,7 +12,6 @@ type Props = {
 
 /** Bunny Stream embed player (online streaming). */
 export function OttStreamPlayer({ title, playbackUrl, onClose, onPlaybackStarted }: Props) {
-  useOttLandscape(true);
   const startedRef = useRef(false);
 
   const notifyStart = useCallback(() => {

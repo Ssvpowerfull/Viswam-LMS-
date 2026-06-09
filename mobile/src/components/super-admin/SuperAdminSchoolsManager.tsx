@@ -47,7 +47,8 @@ export function SuperAdminSchoolsManager() {
   const [showPassword, setShowPassword] = useState(false);
 
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
   const [password, setPassword] = useState('');
   const [schoolName, setSchoolName] = useState('');
   const [schoolCode, setSchoolCode] = useState('');
@@ -86,7 +87,8 @@ export function SuperAdminSchoolsManager() {
 
   const resetForm = () => {
     setName('');
-    setEmail('');
+    setUsername('');
+    setContactEmail('');
     setPassword('');
     setSchoolName('');
     setSchoolCode('');
@@ -118,7 +120,8 @@ export function SuperAdminSchoolsManager() {
     setEditId(s._id);
     setShowForm(true);
     setName(s.name || '');
-    setEmail(s.email || '');
+    setUsername(s.username || s.email || '');
+    setContactEmail(s.email || '');
     setPassword('');
     setSchoolName(s.schoolName || '');
     setSchoolCode(s.schoolCode || '');
@@ -165,7 +168,8 @@ export function SuperAdminSchoolsManager() {
       deriveProductsFromAssignments(rows);
     return {
       name: name.trim(),
-      email: email.trim(),
+      username: username.trim(),
+      email: contactEmail.trim(),
       schoolName: schoolName.trim(),
       schoolCode: schoolCode.trim().toUpperCase(),
       state: state.trim(),
@@ -199,8 +203,8 @@ export function SuperAdminSchoolsManager() {
   };
 
   const handleSave = async () => {
-    if (!name.trim() || !email.trim() || !schoolName.trim() || !schoolCode.trim()) {
-      setMsg('Admin name, email, school name, and school code are required');
+    if (!name.trim() || !username.trim() || !schoolName.trim() || !schoolCode.trim()) {
+      setMsg('Admin name, username, school name, and school code are required');
       return;
     }
     if (!city.trim() || !district.trim() || !state.trim()) {
@@ -268,10 +272,18 @@ export function SuperAdminSchoolsManager() {
           <Text style={styles.sectionHead}>Administrator</Text>
           <SaField label="Admin name *" value={name} onChangeText={setName} />
           <SaField
-            label="Email *"
-            value={email}
-            onChangeText={setEmail}
+            label="Username (login) *"
+            value={username}
+            onChangeText={setUsername}
+            placeholder="Enter username"
+            autoCapitalize="none"
+          />
+          <SaField
+            label="Contact email (optional)"
+            value={contactEmail}
+            onChangeText={setContactEmail}
             keyboardType="email-address"
+            autoCapitalize="none"
           />
           <SaField
             label={editId ? 'New password (optional)' : 'Password *'}
@@ -419,7 +431,7 @@ export function SuperAdminSchoolsManager() {
             <Text style={styles.title}>{s.schoolName || s.name}</Text>
             <Ionicons name="chevron-forward" size={18} color={colors.emerald} />
           </View>
-          <Text style={styles.sub}>{s.email}</Text>
+          <Text style={styles.sub}>{s.username || s.email || 'No username'}</Text>
           <Text style={styles.sub}>
             {[s.city, s.district, s.state].filter(Boolean).join(' · ') || '—'}
           </Text>

@@ -1089,8 +1089,8 @@ function VideoCard({
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              className="flex-1 h-8 text-xs text-red-600 border-red-200 hover:bg-red-50"
+              variant="destructive"
+              className="flex-1 h-8 text-xs"
               onClick={onDelete}
             >
               <Trash2 className="h-3.5 w-3.5 mr-1" />
@@ -1150,9 +1150,8 @@ function VideoListRow({
               <Pencil className="h-4 w-4" />
             </Button>
             <Button
-              variant="outline"
+              variant="destructive"
               size="sm"
-              className="text-red-600 border-red-200 hover:bg-red-50"
               onClick={onDelete}
             >
               <Trash2 className="h-4 w-4" />

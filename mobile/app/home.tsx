@@ -1,7 +1,9 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
+import { ViswamNavBar } from '@/src/components/brand/ViswamNavBar';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 
@@ -14,37 +16,38 @@ const FEATURES = [
 /** HomeScreen — classical marketing landing */
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <View style={styles.headerBar}>
-        <Text style={Typography.brand}>Viswam OTT</Text>
-        <View style={styles.headerActions}>
-          <Pressable
-            testID="home_login_button"
-            accessibilityLabel="home_login_button"
-            accessibilityRole="button"
-            style={Styles.btnGhost}
-            onPress={() => router.push('/login')}
-          >
-            <Text style={Styles.btnGhostText}>Log In</Text>
-          </Pressable>
-          <Pressable
-            testID="home_get_started_button"
-            accessibilityLabel="home_get_started_button"
-            accessibilityRole="button"
-            style={[Styles.btnPrimary, styles.getStarted]}
-            onPress={() => router.push('/login')}
-          >
-            <Text style={Styles.btnPrimaryText}>Get Started</Text>
-          </Pressable>
-        </View>
-      </View>
+    <View style={styles.root}>
+      <ViswamNavBar>
+        <Pressable
+          testID="home_login_button"
+          accessibilityLabel="home_login_button"
+          accessibilityRole="button"
+          style={Styles.btnGhost}
+          onPress={() => router.push('/login')}
+        >
+          <Text style={Styles.btnGhostText}>Log In</Text>
+        </Pressable>
+        <Pressable
+          testID="home_get_started_button"
+          accessibilityLabel="home_get_started_button"
+          accessibilityRole="button"
+          style={[Styles.btnPrimary, styles.getStarted]}
+          onPress={() => router.push('/login')}
+        >
+          <Text style={Styles.btnPrimaryText}>Get Started</Text>
+        </Pressable>
+      </ViswamNavBar>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingBottom: 32 + insets.bottom }]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.heroCard}>
           <View style={styles.heroAccent} />
-          <Text style={styles.heroBrand}>Viswam OTT</Text>
+          <ViswamLogo size="lg" style={styles.heroBrand} />
           <Text style={styles.heroSub}>
             Premium offline video learning for schools — calm, focused, and built for the classroom.
           </Text>
@@ -65,21 +68,12 @@ export default function HomeScreen() {
           </View>
         ))}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
-  headerBar: {
-    ...Styles.headerBar,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   getStarted: { paddingVertical: 9, paddingHorizontal: 16 },
   scroll: { padding: Layout.screenPadding, paddingBottom: 32 },
   heroCard: {
@@ -96,7 +90,6 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   heroBrand: {
-    ...Typography.brand,
     marginBottom: 10,
   },
   heroSub: {

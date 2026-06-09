@@ -88,12 +88,19 @@ export async function listOfflineFiles(scope: OttOfflineScope = 'student'): Prom
   return valid.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
 }
 
+export type OttDownloadProgress = {
+  percent: number;
+  bytesWritten: number;
+  bytesExpected: number;
+};
+
 /** Save remote URL to app storage — use absolute http(s) URLs (often LMS content-download proxy). */
 export async function downloadOttToDevice(
   contentId: string,
   remoteUrl: string,
   title: string,
   scope: OttOfflineScope = 'student',
+  onProgress?: (progress: OttDownloadProgress) => void,
 ): Promise<OfflineOttFile> {
   const trimmed = remoteUrl?.trim();
   if (!trimmed) {
@@ -119,9 +126,31 @@ export async function downloadOttToDevice(
 
   const token = await getToken();
   const proxyHasToken = trimmed.includes('token=');
-  const result = await FileSystem.downloadAsync(trimmed, dest, {
-    headers: token && !proxyHasToken ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const headers = token && !proxyHasToken ? { Authorization: `Bearer ${token}` } : {};
+
+  onProgress?.({ percent: 0, bytesWritten: 0, bytesExpected: 0 });
+
+  const downloadResumable = FileSystem.createDownloadResumable(
+    trimmed,
+    dest,
+    { headers },
+    (progress) => {
+      const bytesWritten = progress.totalBytesWritten;
+      const bytesExpected = progress.totalBytesExpectedToWrite;
+      const percent =
+        bytesExpected > 0
+          ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
+          : bytesWritten > 0
+            ? 1
+            : 0;
+      onProgress?.({ percent, bytesWritten, bytesExpected });
+    },
+  );
+
+  const result = await downloadResumable.downloadAsync();
+  if (!result) {
+    throw new Error('Download was interrupted');
+  }
 
   if (result.status < 200 || result.status >= 300) {
     if (result.status === 404) {
@@ -134,6 +163,7 @@ export async function downloadOttToDevice(
 
   const info = await FileSystem.getInfoAsync(result.uri);
   const bytes = info.exists && 'size' in info && typeof info.size === 'number' ? info.size : 0;
+  onProgress?.({ percent: 100, bytesWritten: bytes, bytesExpected: bytes });
   if (!bytes) {
     throw new Error('Downloaded file is empty — check network or storage permissions');
   }

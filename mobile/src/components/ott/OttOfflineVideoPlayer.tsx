@@ -4,7 +4,6 @@ import { Video, ResizeMode, type AVPlaybackStatus } from 'expo-av';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
-import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { toPlaybackUri, type OfflineOttFile } from '@/src/lib/ott-offline';
 
 type Props = {
@@ -14,7 +13,6 @@ type Props = {
 
 /** Full-screen offline player — landscape only while playing. */
 export function OttOfflineVideoPlayer({ file, onClose }: Props) {
-  useOttLandscape(true);
   const videoRef = useRef<Video>(null);
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);

@@ -40,13 +40,13 @@ export function InlineContentPreview({
           {title}
         </Text>
         <View style={styles.barActions}>
-          {external ? (
+          {mode === 'pdf' && external ? (
             <Pressable
               onPress={() => void Linking.openURL(external)}
               hitSlop={8}
               style={styles.barBtn}
             >
-              <Text style={styles.open}>{mode === 'pdf' ? 'Open file' : 'Open'}</Text>
+              <Text style={styles.open}>Open in browser</Text>
             </Pressable>
           ) : null}
           <Pressable onPress={onClose} hitSlop={8}>

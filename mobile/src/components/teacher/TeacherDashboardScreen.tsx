@@ -31,6 +31,7 @@ import {
   type TeacherLearningSubject,
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { colors, radius, spacing } from '@/src/theme';
 
 export type TeacherDashboardTab = 'home' | 'content' | 'periods' | 'classes';
@@ -100,7 +101,7 @@ function TeacherHero({
       style={styles.hero}
     >
       <View style={styles.heroTopRow}>
-        <Text style={styles.heroEyebrow}>Teacher portal</Text>
+        <ViswamLogo size="sm" variant="light" showCompany={false} style={styles.heroBrand} />
         <Pressable style={styles.logoutBtn} onPress={onLogout} accessibilityLabel="Sign out" hitSlop={8}>
           <Ionicons name="log-out-outline" size={20} color="#fff" />
         </Pressable>
@@ -317,7 +318,9 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const [contentSubjects, setContentSubjects] = useState<TeacherLearningSubject[]>([]);
   const [contentLoading, setContentLoading] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState('all');
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview();
+  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+    ottAudience: 'teacher',
+  });
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -569,6 +572,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: spacing.sm,
+  },
+  heroBrand: {
+    flex: 1,
+    minWidth: 0,
   },
   heroEyebrow: {
     fontSize: 11,

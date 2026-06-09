@@ -227,12 +227,20 @@ export default function SuperAdminOttStudio() {
         return;
       }
       const streamOk = Boolean(provision?.streamVideoId);
+      const downloadOk = Boolean(provision?.downloadUrl);
+      const bothOk = streamOk && downloadOk;
       toast({
-        title: streamOk ? "Synced to Bunny Stream" : "Sync incomplete",
-        description: streamOk
-          ? `Video ID ${provision?.streamVideoId} — check Bunny library ${cloudStatus?.bunnyLibraryId || ""}`
+        title: bothOk
+          ? "Synced for download + streaming"
+          : streamOk
+            ? "Stream ready"
+            : downloadOk
+              ? "Download ready"
+              : "Sync incomplete",
+        description: bothOk
+          ? `Bunny ${provision?.streamVideoId} · download URL saved`
           : provision?.warnings?.join(" · ") || json.message,
-        variant: streamOk ? "default" : "destructive",
+        variant: bothOk || streamOk || downloadOk ? "default" : "destructive",
       });
       await loadVideosAndSchools();
     } finally {
@@ -1139,7 +1147,17 @@ export default function SuperAdminOttStudio() {
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <p className="font-semibold text-[var(--brand-navy)]">{v.title}</p>
                         <div className="flex gap-1 shrink-0 flex-wrap justify-end">
-                          {!v.streamVideoId ? (
+                          {v.downloadUrl ? (
+                            <Badge variant="outline" className="text-sky-800 border-sky-300">
+                              Spaces ✓
+                            </Badge>
+                          ) : null}
+                          {v.streamVideoId ? (
+                            <Badge variant="outline" className="text-emerald-700 border-emerald-300">
+                              Stream ✓
+                            </Badge>
+                          ) : null}
+                          {!v.downloadUrl || !v.streamVideoId ? (
                             <Button
                               type="button"
                               size="sm"
@@ -1155,11 +1173,7 @@ export default function SuperAdminOttStudio() {
                               )}
                               Sync to cloud
                             </Button>
-                          ) : (
-                            <Badge variant="outline" className="text-emerald-700 border-emerald-300">
-                              Bunny ✓
-                            </Badge>
-                          )}
+                          ) : null}
                           <Button
                             type="button"
                             size="sm"
@@ -1330,13 +1344,12 @@ function OttCatalogCard({
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             size="icon"
-            className="border-red-200 hover:bg-red-50"
             onClick={onDelete}
             title="Remove from catalog"
           >
-            <Trash2 className="h-4 w-4 text-red-600" />
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       </div>

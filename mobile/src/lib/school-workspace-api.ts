@@ -4,6 +4,7 @@ import type { Product } from '@/src/lib/super-admin/products';
 export type SchoolWorkspaceProfile = {
   schoolName?: string;
   name?: string;
+  username?: string;
   email?: string;
   board?: string;
   status?: string;
@@ -20,6 +21,7 @@ export type SchoolTeacher = {
   id: string;
   _id?: string;
   fullName: string;
+  username?: string;
   email: string;
   phone?: string;
   department?: string;
@@ -46,6 +48,7 @@ export type SchoolStudent = {
   id: string;
   fullName?: string;
   name?: string;
+  username?: string;
   email: string;
   classNumber?: string;
   phone?: string;
@@ -133,7 +136,8 @@ export async function createSchoolStudent(
   schoolAdminId: string,
   payload: {
     fullName: string;
-    email: string;
+    username: string;
+    email?: string;
     password: string;
     classNumber: string;
     section?: string;
@@ -152,7 +156,8 @@ export async function createSchoolTeacher(
   schoolAdminId: string,
   payload: {
     fullName: string;
-    email: string;
+    username: string;
+    email?: string;
     password: string;
     phone?: string;
     department: string;

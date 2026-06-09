@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { StatusBar } from 'react-native';
-import { lockAppPortrait, lockLandscapePlayback } from '@/src/lib/app-orientation';
+import { lockLandscapePlayback, releaseLandscapePlayback } from '@/src/lib/app-orientation';
 
 /** Landscape + hidden status bar during abacus practice; portrait when done. */
 export function useAbacusLandscape(enabled: boolean) {
@@ -21,7 +21,7 @@ export function useAbacusLandscape(enabled: boolean) {
       } catch {
         /* ignore */
       }
-      void lockAppPortrait();
+      void releaseLandscapePlayback();
     };
   }, [enabled]);
 }

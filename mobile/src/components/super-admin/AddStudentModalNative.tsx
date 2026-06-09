@@ -22,7 +22,8 @@ type Props = {
 
 const emptyForm = () => ({
   fullName: '',
-  email: '',
+  username: '',
+  contactEmail: '',
   classNumber: '',
   section: 'A',
   phone: '',
@@ -102,8 +103,8 @@ export function AddStudentModalNative({
   }, [visible, schoolAdminId, schoolAssignments]);
 
   const submit = async () => {
-    if (!form.fullName.trim() || !form.email.trim() || !form.classNumber.trim()) {
-      setMsg('Name, email, and class are required.');
+    if (!form.fullName.trim() || !form.username.trim() || !form.classNumber.trim()) {
+      setMsg('Name, username, and class are required.');
       return;
     }
     if (!form.password.trim() || form.password.length < 6) {
@@ -118,7 +119,8 @@ export function AddStudentModalNative({
     setSaving(true);
     const res = await createSchoolStudent(schoolAdminId, {
       fullName: form.fullName.trim(),
-      email: form.email.trim().toLowerCase(),
+      username: form.username.trim(),
+      email: form.contactEmail.trim().toLowerCase(),
       password: form.password,
       classNumber: form.classNumber.trim(),
       section: form.section.trim() || 'A',
@@ -155,10 +157,18 @@ export function AddStudentModalNative({
             onChangeText={(v) => setForm((f) => ({ ...f, fullName: v }))}
           />
           <SaField
-            label="Email *"
-            value={form.email}
-            onChangeText={(v) => setForm((f) => ({ ...f, email: v }))}
+            label="Username (login) *"
+            value={form.username}
+            onChangeText={(v) => setForm((f) => ({ ...f, username: v }))}
+            placeholder="Enter username"
+            autoCapitalize="none"
+          />
+          <SaField
+            label="Contact email (optional)"
+            value={form.contactEmail}
+            onChangeText={(v) => setForm((f) => ({ ...f, contactEmail: v }))}
             keyboardType="email-address"
+            autoCapitalize="none"
           />
           <SaField
             label="Phone (10 digits, optional)"

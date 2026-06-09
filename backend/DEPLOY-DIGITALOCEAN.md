@@ -1,4 +1,4 @@
-# Deploy backend to DigitalOcean (206.189.179.75)
+# Deploy backend to DigitalOcean (68.183.90.4)
 
 GitHub clone often fails (private repo / 403). **Upload from your PC instead.**
 
@@ -17,8 +17,8 @@ Get-ChildItem -Force | Where-Object { $_.Name -notin @('node_modules','.git') } 
 Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
 
 # Upload (enter droplet password when asked)
-scp $zip root@206.189.179.75:/root/viswam-backend-deploy.zip
-scp .env root@206.189.179.75:/var/www/viswam-backend/.env
+scp $zip root@68.183.90.4:/root/viswam-backend-deploy.zip
+scp .env root@68.183.90.4:/var/www/viswam-backend/.env
 ```
 
 Or run the automated script:
@@ -57,7 +57,7 @@ curl http://127.0.0.1:5000/api/health
 
 ## Step 3 — MongoDB Atlas
 
-Network Access → Add IP: `206.189.179.75`
+Network Access → Add IP: `68.183.90.4`
 
 ## `.env` on server
 
@@ -72,4 +72,4 @@ Copy values from `E:\Vishwam LMS\backend\.env` on your PC.
 
 ## Test
 
-Browser or PC: `http://206.189.179.75:5000/api/health`
+Browser or PC: `http://68.183.90.4:5000/api/health`

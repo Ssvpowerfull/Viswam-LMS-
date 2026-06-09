@@ -23,7 +23,7 @@ import { isViswamNativeShell } from '@/lib/native-shell';
 const Login = () => {
   usePageTitle('Login');
   const [, setLocation] = useLocation();
-  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [formData, setFormData] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -59,9 +59,9 @@ const Login = () => {
     setError('');
 
     try {
-      const email = formData.email.trim();
+      const username = formData.username.trim();
       const password = formData.password.trim();
-      let useAbacusApi = isAbacusLogin(email);
+      let useAbacusApi = isAbacusLogin(username);
       let data: { token?: string; user?: { role: string; email?: string } };
 
       const completeLmsLogin = async () => {
@@ -69,7 +69,7 @@ const Login = () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ username, email: username, password }),
         });
         const raw = await response.text();
         let parsed: { message?: string; token?: string; user?: { role: string; email?: string } };
@@ -90,9 +90,9 @@ const Login = () => {
         }
         if (!response.ok) {
           const msg = parsed.message || 'Login failed';
-          if (response.status === 401 && isAbacusLogin(email)) {
+          if (response.status === 401 && isAbacusLogin(username)) {
             useAbacusApi = true;
-            return abacusLogin(email, password);
+            return abacusLogin(username, password);
           }
           setError(msg);
           return null;
@@ -101,7 +101,7 @@ const Login = () => {
       };
 
       if (useAbacusApi) {
-        data = await abacusLogin(email, password);
+        data = await abacusLogin(username, password);
       } else {
         const lmsData = await completeLmsLogin();
         if (!lmsData) return;
@@ -125,7 +125,9 @@ const Login = () => {
       }
       setUser(userRecord);
       localStorage.setItem('userRole', userRecord.role);
-      if (userRecord.email) localStorage.setItem('userEmail', userRecord.email);
+      const displayId =
+        String((userRecord as { username?: string }).username || userRecord.email || '');
+      if (displayId) localStorage.setItem('userEmail', displayId);
       if (useAbacusApi) {
         localStorage.setItem('productLine', 'ABACUS');
         const u = userRecord as Record<string, string>;
@@ -164,19 +166,19 @@ const Login = () => {
 
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="space-y-2">
-          <Label htmlFor="email" className="text-sm font-medium text-[var(--text-primary)]">
-            Email or username
+          <Label htmlFor="username" className="text-sm font-medium text-[var(--text-primary)]">
+            Username
           </Label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none" />
             <Input
-              id="email"
-              name="email"
+              id="username"
+              name="username"
               type="text"
               autoComplete="username"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              placeholder="you@school.edu or DEMOABS00001"
+              value={formData.username}
+              onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+              placeholder="Enter username"
               className="pl-10"
               required
             />

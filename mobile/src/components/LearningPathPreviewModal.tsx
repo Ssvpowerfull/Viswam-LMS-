@@ -1,6 +1,7 @@
 import { ActivityIndicator, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InlineContentPreview } from '@/src/components/InlineContentPreview';
+import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import type { LearningPathPreviewState } from '@/src/lib/open-learning-path-preview';
 import { colors, spacing } from '@/src/theme';
 
@@ -11,10 +12,14 @@ type Props = {
 };
 
 export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
+  const isPlayback = !!preview && (preview.mode === 'video' || preview.mode === 'youtube');
+  useOttLandscape(isPlayback);
+
   return (
     <Modal
       visible={!!preview || loading}
       animationType="slide"
+      presentationStyle="fullScreen"
       onRequestClose={() => {
         if (!loading) onClose();
       }}

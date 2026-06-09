@@ -88,8 +88,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [refreshUser]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const trimmed = email.trim();
+  const signIn = useCallback(async (username: string, password: string) => {
+    const trimmed = username.trim();
     const pwd = password.trim();
 
     if (!trimmed || !pwd) {
@@ -115,7 +115,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const res = await apiFetch<{ token?: string; user?: AuthUser; message?: string }>(
       '/api/auth/login',
-      { method: 'POST', body: JSON.stringify({ email: trimmed, password: pwd }) },
+      {
+        method: 'POST',
+        body: JSON.stringify({ username: trimmed, email: trimmed, password: pwd }),
+      },
     );
     if (!res.ok || !res.data?.token) {
       return { ok: false, message: res.message || res.data?.message || 'Login failed' };

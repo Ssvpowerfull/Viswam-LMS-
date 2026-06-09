@@ -441,9 +441,8 @@ export default function SuperAdminProductPeriods() {
                     </Badge>
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="destructive"
                       size="sm"
-                      className="text-red-600 border-red-200"
                       onClick={async () => {
                         if (expandedPeriodId === period.id) setExpandedPeriodId(null);
                         await deleteProductPeriod(period.id);

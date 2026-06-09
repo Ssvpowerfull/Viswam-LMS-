@@ -35,6 +35,24 @@ function getPublicBaseUrl() {
   );
 }
 
+export function getSpacesPublicBaseUrl() {
+  return String(getPublicBaseUrl()).trim().replace(/\/+$/, '');
+}
+
+/** True when URL points at DigitalOcean Spaces (or configured Spaces public base). */
+export function isSpacesPublicUrl(url) {
+  const u = String(url || '').trim();
+  if (!u) return false;
+  const base = getSpacesPublicBaseUrl();
+  if (base && u.startsWith(base)) return true;
+  try {
+    const host = new URL(u).hostname.toLowerCase();
+    return host.includes('digitaloceanspaces.com') || host.endsWith('.cdn.digitaloceanspaces.com');
+  } catch {
+    return false;
+  }
+}
+
 export function isCloudStorageEnabled() {
   return STORAGE_PROVIDER === 's3' || STORAGE_PROVIDER === 'spaces';
 }

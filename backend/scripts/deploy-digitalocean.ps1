@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\scripts\deploy-digitalocean.ps1
 
 param(
-  [string]$DropletIp = "206.189.179.75",
+  [string]$DropletIp = "68.183.90.4",
   [string]$RemoteUser = "root",
   [string]$RemoteDir = "/var/www/viswam-backend"
 )

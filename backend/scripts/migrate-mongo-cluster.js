@@ -5,7 +5,11 @@
  *   $env:TARGET_MONGO_URI="mongodb+srv://..."
  *   node scripts/migrate-mongo-cluster.js
  */
+import dns from "node:dns";
 import mongoose from "mongoose";
+
+// Windows / some networks block default DNS SRV lookups for mongodb+srv
+dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
 
 const SOURCE_URI = process.env.SOURCE_MONGO_URI;
 const TARGET_URI = process.env.TARGET_MONGO_URI;

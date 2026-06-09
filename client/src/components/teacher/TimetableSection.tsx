@@ -112,9 +112,9 @@ export function TimetableSection({
               {e.removable ? (
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="destructive"
                   size="icon"
-                  className="h-10 w-10 shrink-0 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                  className="h-10 w-10 shrink-0"
                   onClick={() => onRemoveSlot(e.id)}
                   aria-label="Remove slot"
                 >

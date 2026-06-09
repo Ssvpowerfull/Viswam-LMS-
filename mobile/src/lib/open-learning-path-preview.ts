@@ -1,5 +1,6 @@
 import { Alert } from 'react-native';
 import { getPreviewModeForItem } from '@/src/lib/content-preview';
+import { requestOttStream, type OttAudience } from '@/src/lib/ott-api';
 import {
   contentPlaybackUrl,
   getYouTubeEmbedUrl,
@@ -28,6 +29,8 @@ export type LearningPathPreviewState = {
 type OpenOpts = {
   /** Optional: open Viswam OTT tab instead of inline preview */
   onOtt?: () => void;
+  /** Role for Bunny Stream when opening OTT videos */
+  ottAudience?: OttAudience;
   onError?: (message: string) => void;
 };
 
@@ -55,7 +58,6 @@ async function buildVideoPreviewState(
     title,
     mode: 'video',
     url: streamUrl,
-    openExternalUrl: streamUrl || resolved,
   };
 }
 
@@ -96,6 +98,23 @@ export async function buildLearningPathPreviewState(
     if (opts?.onOtt) {
       opts.onOtt();
       return null;
+    }
+    const contentId = String(item._id || item.id || '').trim();
+    const audience = opts?.ottAudience || 'teacher';
+    if (contentId) {
+      try {
+        const res = await requestOttStream(contentId, audience);
+        const payload = (res.data as { data?: { playbackUrl?: string; title?: string } })?.data;
+        if (res.ok && payload?.playbackUrl) {
+          return {
+            title: payload.title || title,
+            mode: 'youtube',
+            url: payload.playbackUrl,
+          };
+        }
+      } catch {
+        /* fall back to file proxy */
+      }
     }
     return buildVideoPreviewState(item, title);
   }

@@ -56,7 +56,9 @@ export default function TeacherSubjectScreen() {
       contentChannel?: string;
     }>
   >([]);
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview();
+  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+    ottAudience: 'teacher',
+  });
 
   const load = useCallback(async () => {
     setLoading(true);

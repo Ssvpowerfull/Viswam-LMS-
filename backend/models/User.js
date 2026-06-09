@@ -1,12 +1,19 @@
 import mongoose from 'mongoose';
 
 const userSchema = new mongoose.Schema({
-  email: {
+  username: {
     type: String,
     required: true,
     unique: true,
     lowercase: true,
-    trim: true
+    trim: true,
+  },
+  email: {
+    type: String,
+    required: false,
+    lowercase: true,
+    trim: true,
+    default: '',
   },
   password: {
     type: String,
@@ -250,6 +257,7 @@ userSchema.index({ role: 1, board: 1 }); // Compound index for role + board quer
 userSchema.index({ role: 1, isActive: 1 }); // For active user queries
 userSchema.index({ role: 1, assignedAdmin: 1, isActive: 1 }); // Compound for admin's active students
 userSchema.index({ assignedClass: 1 }); // For class-based queries
-userSchema.index({ email: 1 }); // For email lookups
+userSchema.index({ username: 1 });
+userSchema.index({ email: 1 });
 
 export default mongoose.model('User', userSchema);

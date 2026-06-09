@@ -59,6 +59,7 @@ import {
 interface Student {
   id: string;
   name: string;
+  username: string;
   email: string;
   classNumber: string;
   /** Section from linked class (CSV / manual add), e.g. A, B */
@@ -104,6 +105,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
   const [capacityHint, setCapacityHint] = useState('');
   const [newStudent, setNewStudent] = useState({
     name: '',
+    username: '',
     email: '',
     classNumber: '',
     section: 'A',
@@ -119,6 +121,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
   const [selectedStudentForEdit, setSelectedStudentForEdit] = useState<Student | null>(null);
   const [editStudent, setEditStudent] = useState({
     name: '',
+    username: '',
     email: '',
     classNumber: '',
     phone: '',
@@ -235,6 +238,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
       const mappedStudents = data.map((user: any) => ({
         id: user._id || user.id,
         name: user.fullName || user.name || 'Unknown Student',
+        username: user.username || '',
         email: user.email || '',
         classNumber: normalizeClassNumberForDisplay(user.classNumber),
         section:
@@ -281,8 +285,8 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     e.preventDefault();
     
     // Validate required fields
-    if (!newStudent.name || !newStudent.email || !newStudent.classNumber) {
-      alert('Please fill in Full Name, Email, Class Number, and Section.');
+    if (!newStudent.name || !newStudent.username || !newStudent.classNumber) {
+      alert('Please fill in Full Name, Username, and Class Number.');
       return;
     }
     if (!newStudent.password.trim() || newStudent.password.trim().length < 6) {
@@ -300,6 +304,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
           },
         body: JSON.stringify({
           fullName: newStudent.name.trim(),
+          username: newStudent.username.trim(),
           email: newStudent.email.trim(),
           classNumber: newStudent.classNumber.trim(),
           section: 'A',
@@ -323,6 +328,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
         // Reset form and close dialog
         setNewStudent({
           name: '',
+          username: '',
           email: '',
           classNumber: '',
           section: 'A',
@@ -502,6 +508,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     setSelectedStudentForEdit(student);
     setEditStudent({
       name: student.name || '',
+      username: student.username || '',
       email: student.email || '',
       classNumber: student.classNumber || '',
       phone: student.phone || '',
@@ -515,10 +522,10 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     
     if (!selectedStudentForEdit) return;
     
-    if (!editStudent.name || !editStudent.email) {
+    if (!editStudent.name) {
       toast({
         title: 'Error',
-        description: 'Please fill in all required fields: Full Name and Email.',
+        description: 'Please fill in the student full name.',
         variant: 'destructive'
       });
       return;
@@ -698,6 +705,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     // Search filter
     const matchesSearch = 
       (student.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (student.username || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (student.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (student.classNumber || '').includes(searchTerm);
     
@@ -753,7 +761,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
             <h4 className="font-semibold text-[var(--brand-navy)] text-xs sm:text-sm leading-tight truncate">
               {student.name || 'Unknown Student'}
             </h4>
-            <p className="text-slate-600 text-xs truncate">{student.email || 'No email'}</p>
+            <p className="text-slate-600 text-xs truncate font-mono">{student.username || student.email || 'No username'}</p>
           </div>
         </div>
         <Badge className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] shrink-0 whitespace-nowrap">
@@ -787,9 +795,9 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
             <Edit className="w-4 h-4 sm:w-5 sm:h-5" />
           </Button>
           <Button
-            variant="ghost"
+            variant="destructive"
             size="sm"
-            className="text-emerald-700 hover:text-red-700 hover:bg-red-50 rounded-lg h-9 w-9 sm:h-10 sm:w-10 p-0"
+            className="rounded-lg h-9 w-9 sm:h-10 sm:w-10 p-0"
             onClick={() => handleDeleteStudent(student.id, student.name || 'Unknown Student')}
             title="Delete"
           >
@@ -851,7 +859,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               <div className="relative w-full xl:w-[360px] xl:ml-auto">
                 <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500 w-4 h-4 sm:w-5 sm:h-5" />
                 <Input
-                  placeholder="Search students by name, email, or class..."
+                  placeholder="Search students by name, username, or class..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className={cn('h-10 pl-10', SWS_FIELD)}
@@ -904,11 +912,11 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                       <div className="bg-white/70 rounded-lg p-4 mb-4 text-left">
                         <p className="text-xs text-emerald-700 mb-2 font-medium">Required columns:</p>
                         <p className="text-xs text-slate-600">
-                          name, email, classnumber, section, phone, password (optional: productcode)
+                          name, username, classnumber, section, phone, password (optional: email, productcode)
                         </p>
                         <p className="text-xs text-emerald-700 mt-2 font-medium">Example:</p>
                         <p className="text-xs text-slate-600">
-                          John Doe, john@email.com, 7, A, 9876543210, MyPass123, MATH_WORKBOOK_G6
+                          John Doe, johndoe, 7, A, 9876543210, MyPass123, john@school.com, MATH_WORKBOOK_G6
                         </p>
                         <p className="text-xs text-emerald-700 mt-2 font-medium">
                           Section is used for Class-wise and Section-wise views. Passwords are saved per student (not a shared default).
@@ -1023,8 +1031,22 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                   />
                 </div>
                       <div className="space-y-2">
+                        <Label htmlFor="username" className="text-xs sm:text-sm font-medium text-slate-800">
+                          Username <span className="text-red-500">*</span>
+                        </Label>
+                  <Input
+                    id="username"
+                    value={newStudent.username}
+                    onChange={(e) => setNewStudent({ ...newStudent, username: e.target.value })}
+                    placeholder="Enter username"
+                    className={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl font-mono')}
+                    required
+                    autoComplete="off"
+                  />
+                </div>
+                      <div className="space-y-2">
                         <Label htmlFor="email" className="text-xs sm:text-sm font-medium text-slate-800">
-                          Email <span className="text-red-500">*</span>
+                          Email <span className="text-slate-500">(optional)</span>
                         </Label>
                   <Input
                     id="email"
@@ -1032,7 +1054,6 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                     value={newStudent.email}
                     onChange={(e) => setNewStudent({ ...newStudent, email: e.target.value })}
                     className={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}
-                    required
                   />
                 </div>
                     </div>
@@ -1150,8 +1171,8 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
             <Dialog open={isDeleteAllDialogOpen} onOpenChange={setIsDeleteAllDialogOpen}>
               <DialogTrigger asChild>
                 <Button
-                  variant="outline"
-                  className="h-10 border-red-200 text-red-700 hover:bg-red-50"
+                  variant="destructive"
+                  className="h-10"
                 >
                   <Trash2 className="w-4 h-4 mr-2" />
                   Delete all
@@ -1418,19 +1439,29 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="edit-email" className="text-[var(--brand-navy)]">Email *</Label>
+              <Label htmlFor="edit-username" className="text-[var(--brand-navy)]">Username (login)</Label>
               <Input
-                id="edit-email"
-                type="email"
-                value={editStudent.email}
-                onChange={(e) => setEditStudent({ ...editStudent, email: e.target.value })}
-                placeholder="Enter email"
-                required
+                id="edit-username"
+                value={editStudent.username}
+                readOnly
                 disabled
-                className="border-emerald-200 bg-gray-100"
+                className="border-emerald-200 bg-gray-100 font-mono"
               />
-              <p className="text-xs text-emerald-700">Email cannot be changed</p>
+              <p className="text-xs text-emerald-700">Username cannot be changed here</p>
             </div>
+            {editStudent.email ? (
+              <div className="space-y-2">
+                <Label htmlFor="edit-email" className="text-[var(--brand-navy)]">Contact email</Label>
+                <Input
+                  id="edit-email"
+                  type="email"
+                  value={editStudent.email}
+                  readOnly
+                  disabled
+                  className="border-emerald-200 bg-gray-100"
+                />
+              </div>
+            ) : null}
             
             <div className="space-y-2">
               <Label htmlFor="edit-classNumber" className="text-[var(--brand-navy)]">Class Number</Label>

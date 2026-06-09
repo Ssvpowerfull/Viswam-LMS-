@@ -787,9 +787,9 @@ export default function ProductCurriculumPanel() {
                             </Button>
                             <Button
                               type="button"
-                              variant="ghost"
+                              variant="destructive"
                               size="sm"
-                              className="h-8 shrink-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                              className="h-8 shrink-0"
                               onClick={() => void handleDeleteContent(c._id)}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -845,9 +845,9 @@ export default function ProductCurriculumPanel() {
                             </Button>
                             <Button
                               type="button"
-                              variant="outline"
+                              variant="destructive"
                               size="sm"
-                              className="rounded-full text-red-600 border-red-200 hover:bg-red-50"
+                              className="rounded-full"
                               onClick={() => void handleDeleteContent(previewContent._id)}
                             >
                               <Trash2 className="h-4 w-4 mr-1.5" />

@@ -490,9 +490,9 @@ export default function TimetableManagement() {
           <AlertDialogTrigger asChild>
             <Button
               type="button"
-              variant="outline"
+              variant="destructive"
               size="sm"
-              className="rounded-xl border-red-200 text-red-700 hover:bg-red-50"
+              className="rounded-xl"
               disabled={displayEntries.length === 0 || bulkDeleteMut.isPending || viewMode === 'week'}
             >
               <Trash2 className="w-4 h-4 mr-1" />
@@ -844,8 +844,8 @@ export default function TimetableManagement() {
                       <AlertDialogTrigger asChild>
                         <Button
                           type="button"
-                          variant="outline"
-                          className="rounded-xl border-red-300 text-red-700 hover:bg-red-50"
+                          variant="destructive"
+                          className="rounded-xl"
                           disabled={bulkDeleteGroupMut.isPending}
                         >
                           <Trash2 className="w-4 h-4 mr-1" />

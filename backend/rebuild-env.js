@@ -26,8 +26,8 @@ JWT_SECRET=33e5d04de5698b678209074e1c412adc39f792cd1f81d8dfacbd89f38601cf38
 FRONTEND_URL=http://localhost:5173
 
 # Super Admin Credentials (Optional - for initial setup only)
-SUPER_ADMIN_EMAIL=amenityforge@gmail.com
-SUPER_ADMIN_PASSWORD=Amenity
+SUPER_ADMIN_USERNAME=Viswamott-2026
+SUPER_ADMIN_PASSWORD=Viswam
 
 # Gemini AI Configuration
 GEMINI_API_KEY=AIzaSyCubFWwtDGDpj9jYmjzvng2QA_QYq9n4O0

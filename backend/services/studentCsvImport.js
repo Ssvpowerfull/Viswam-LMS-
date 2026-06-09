@@ -12,6 +12,13 @@ import {
 } from '../constants/products.js';
 import { assertCanEnrollStudentInClass } from './productLicenseService.js';
 
+import {
+  buildAccountLookupFilter,
+  isValidUsername,
+  normalizeLoginId,
+  usernameFromEmail,
+} from '../utils/loginIdentity.js';
+
 const HEADER_ALIASES = {
   classnumb: 'classnumber',
   class: 'classnumber',
@@ -19,6 +26,8 @@ const HEADER_ALIASES = {
   pwd: 'password',
   product: 'productcode',
   book: 'productcode',
+  login: 'username',
+  userid: 'username',
 };
 
 export function parseCSVLine(line) {
@@ -171,7 +180,9 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
   }
 
   const headers = parseCSVLine(lines[0]).map((h) => normalizeCsvHeader(h));
-  const missingHeaders = ['name', 'email', 'password'].filter((h) => !headers.includes(h));
+  const hasLoginColumn = headers.includes('username') || headers.includes('email');
+  const missingHeaders = ['name', 'password'].filter((h) => !headers.includes(h));
+  if (!hasLoginColumn) missingHeaders.push('username');
   if (missingHeaders.length > 0) {
     throw new Error(`Missing required headers: ${missingHeaders.join(', ')}`);
   }
@@ -211,13 +222,21 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
       });
 
       const name = String(row.name || '').trim();
-      const email = String(row.email || '')
-        .trim()
-        .toLowerCase();
+      let username = normalizeLoginId(row.username || '');
+      const contactEmail = String(row.email || '').trim().toLowerCase();
+      if (!username && contactEmail) {
+        username = isValidUsername(contactEmail)
+          ? normalizeLoginId(contactEmail)
+          : usernameFromEmail(contactEmail, 'student');
+      }
       const plainPassword = String(row.password || '').trim();
 
-      if (!name || !email) {
-        errors.push(`Row ${i + 1}: name and email are required`);
+      if (!name || !username) {
+        errors.push(`Row ${i + 1}: name and username are required`);
+        continue;
+      }
+      if (!isValidUsername(username)) {
+        errors.push(`Row ${i + 1}: invalid username (3–40 chars: letters, numbers, . _ -)`);
         continue;
       }
 
@@ -226,9 +245,9 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
         continue;
       }
 
-      const existingUser = await User.findOne({ email });
+      const existingUser = await User.findOne(buildAccountLookupFilter(username));
       if (existingUser) {
-        errors.push(`Row ${i + 1}: User with email ${email} already exists`);
+        errors.push(`Row ${i + 1}: Student with username ${username} already exists`);
         continue;
       }
 
@@ -272,7 +291,8 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
 
       const newUser = await User.create({
         fullName: name,
-        email,
+        username,
+        email: contactEmail && contactEmail !== username ? contactEmail : '',
         classNumber: classNumber || 'Unassigned',
         phone: normalizePhoneTenDigits(row.phone),
         password: hashedPassword,
@@ -289,6 +309,7 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
       createdUsers.push({
         id: newUser._id.toString(),
         name: newUser.fullName,
+        username: newUser.username,
         email: newUser.email,
         classNumber: newUser.classNumber,
         section,

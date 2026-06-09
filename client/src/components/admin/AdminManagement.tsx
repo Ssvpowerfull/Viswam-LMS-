@@ -63,6 +63,7 @@ interface Admin {
   schoolId?: string;
   adminUserId?: string;
   name: string;
+  username: string;
   email: string;
   board?: string;
   primaryProductCode?: string;
@@ -298,6 +299,7 @@ export default function AdminManagement() {
   ]);
   const [newAdmin, setNewAdmin] = useState({
     name: '',
+    username: '',
     email: '',
     password: '',
     primaryProductCode: '',
@@ -336,6 +338,7 @@ export default function AdminManagement() {
   ]);
   const [editAdmin, setEditAdmin] = useState({
     name: '',
+    username: '',
     email: '',
     primaryProductCode: '',
     productCodes: [] as string[],
@@ -390,6 +393,7 @@ export default function AdminManagement() {
   ) => {
     setNewAdmin({
       name: '',
+      username: '',
       email: '',
       password: '',
       primaryProductCode: '',
@@ -633,7 +637,7 @@ export default function AdminManagement() {
     );
     if (
       !newAdmin.name ||
-      !newAdmin.email ||
+      !newAdmin.username ||
       !newAdmin.password ||
       !validAssignments.length ||
       !newAdmin.state ||
@@ -654,14 +658,16 @@ export default function AdminManagement() {
     const { productCodes, primaryProductCode } = deriveProductsFromAssignments(validAssignments);
 
     // Check if admin with this email already exists
-    const existingAdmin = admins?.find(admin => 
-      admin?.email?.toLowerCase() === newAdmin.email.toLowerCase()
+    const existingAdmin = admins?.find(
+      (admin) =>
+        admin?.username?.toLowerCase() === newAdmin.username.toLowerCase() ||
+        admin?.email?.toLowerCase() === newAdmin.username.toLowerCase(),
     );
-    
+
     if (existingAdmin) {
       toast({
         title: "Admin Already Exists",
-        description: "A school with this email already exists. Please use a different email.",
+        description: "A school with this username already exists. Please use a different username.",
         variant: "destructive",
       });
       return;
@@ -695,7 +701,8 @@ export default function AdminManagement() {
       
       const payload = {
         name: newAdmin.name,
-        email: newAdmin.email,
+        username: newAdmin.username.trim(),
+        email: newAdmin.email.trim(),
         password: newAdmin.password,
         primaryProductCode,
         productCodes,
@@ -860,6 +867,7 @@ export default function AdminManagement() {
       primary === "VISWAM_PREP";
     setEditAdmin({
       name: admin.name || '',
+      username: admin.username || '',
       email: admin.email || '',
       primaryProductCode: primary,
       productCodes: codes,
@@ -901,7 +909,7 @@ export default function AdminManagement() {
     );
     if (
       !editAdmin.name ||
-      !editAdmin.email ||
+      !editAdmin.username ||
       !validEditAssignments.length ||
       !editAdmin.state ||
       !editAdmin.schoolName ||
@@ -953,6 +961,7 @@ export default function AdminManagement() {
         },
         body: JSON.stringify({
           name: editAdmin.name,
+          username: editAdmin.username,
           email: editAdmin.email,
           primaryProductCode: editPrimary,
           productCodes: editCodes,
@@ -1109,7 +1118,7 @@ export default function AdminManagement() {
         
         toast({
           title: "Success",
-          description: "School and all associated data deleted successfully. You can now add a new school with the same email.",
+          description: "School and all associated data deleted successfully. You can now add a new school with the same username.",
         });
         
         // Dispatch custom event to notify dashboard to refresh admin summary
@@ -1148,7 +1157,7 @@ export default function AdminManagement() {
           <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
             type="text"
-            placeholder="Search schools, contacts, email, product…"
+            placeholder="Search schools, username, contact, product…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className={cn(SA_INPUT, "pl-10")}
@@ -1197,13 +1206,24 @@ export default function AdminManagement() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="email">Email *</Label>
+                  <Label htmlFor="username">Username (login) *</Label>
+                  <Input
+                    id="username"
+                    value={newAdmin.username}
+                    onChange={(e) => setNewAdmin({ ...newAdmin, username: e.target.value })}
+                    placeholder="Enter username"
+                    className={cn(SCHOOL_FORM_FIELD_CLASS, "font-mono")}
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Email (optional)</Label>
                   <Input
                     id="email"
                     type="email"
                     value={newAdmin.email}
                     onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
-                    placeholder="Administrator email"
+                    placeholder="Contact email"
                     className={SCHOOL_FORM_FIELD_CLASS}
                   />
                 </div>
@@ -1745,13 +1765,24 @@ export default function AdminManagement() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-email">Email *</Label>
+                  <Label htmlFor="edit-username">Username (login) *</Label>
+                  <Input
+                    id="edit-username"
+                    value={editAdmin.username}
+                    onChange={(e) => setEditAdmin({ ...editAdmin, username: e.target.value })}
+                    placeholder="Enter username"
+                    className={cn(SCHOOL_FORM_FIELD_CLASS, "font-mono")}
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-email">Email (optional)</Label>
                   <Input
                     id="edit-email"
                     type="email"
                     value={editAdmin.email}
                     onChange={(e) => setEditAdmin({ ...editAdmin, email: e.target.value })}
-                    placeholder="Administrator email"
+                    placeholder="Contact email"
                     className={SCHOOL_FORM_FIELD_CLASS}
                   />
                 </div>
@@ -2329,6 +2360,7 @@ export default function AdminManagement() {
             admin.schoolName,
             admin.schoolCode,
             admin.name,
+            admin.username,
             admin.email,
             admin.state,
             admin.board,
@@ -2372,13 +2404,13 @@ export default function AdminManagement() {
                       <p className="text-xs sm:text-sm text-gray-600 break-words leading-snug">Contact: {admin.name}</p>
                     )}
                     {!admin?.schoolName && (
-                    <p className="text-xs sm:text-sm text-gray-600 break-all leading-snug">{admin?.email || 'No email'}</p>
+                    <p className="text-xs sm:text-sm text-gray-600 break-all leading-snug font-mono">{admin?.username || 'No username'}</p>
                     )}
                     {admin?.schoolCode ? (
                       <p className="text-xs font-mono text-slate-500 mt-0.5">{admin.schoolCode}</p>
                     ) : null}
                     {admin?.schoolName && (
-                      <p className="text-xs sm:text-sm text-gray-500 break-all leading-snug">{admin?.email || 'No email'}</p>
+                      <p className="text-xs sm:text-sm text-gray-500 break-all leading-snug font-mono">{admin?.username || 'No username'}</p>
                     )}
                     <div className="mt-1 flex flex-wrap gap-1">
                       {isUnlimitedPortalAccess(admin.permissions) ? (
@@ -2471,9 +2503,8 @@ export default function AdminManagement() {
                     </Button>
                     <Button 
                       size="sm" 
-                      variant="outline" 
+                      variant="destructive" 
                       onClick={() => handleDeleteAdmin(admin?.id || '', admin?.schoolId)}
-                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
                     >
                       <TrashIcon className="h-3 w-3 sm:h-4 sm:w-4" />
                     </Button>

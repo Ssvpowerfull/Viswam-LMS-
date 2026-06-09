@@ -440,9 +440,8 @@ export function TeacherProductAssignmentEditor({
               </div>
               <Button
                 type="button"
-                variant="ghost"
+                variant="destructive"
                 size="icon"
-                className="text-red-500"
                 disabled={rows.length <= 1}
                 onClick={() => onChange(rows.filter((r) => r.id !== row.id))}
               >
@@ -477,7 +476,7 @@ export function TeacherProductAssignmentEditor({
                           </p>
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="destructive"
                             size="icon"
                             className="h-8 w-8"
                             onClick={() => updateSlot(row.id, slot.classNumber, { enabled: false })}

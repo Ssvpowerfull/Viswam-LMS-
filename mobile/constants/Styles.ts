@@ -112,7 +112,7 @@ export const Styles = StyleSheet.create({
     color: Colors.primary,
   },
   btnDanger: {
-    backgroundColor: Colors.errorBg,
+    backgroundColor: Colors.error,
     borderWidth: 1,
     borderColor: Colors.error,
     paddingVertical: 14,
@@ -121,7 +121,7 @@ export const Styles = StyleSheet.create({
   },
   btnDangerText: {
     ...Typography.button,
-    color: Colors.error,
+    color: '#ffffff',
   },
   badge: {
     backgroundColor: Colors.accentLight,

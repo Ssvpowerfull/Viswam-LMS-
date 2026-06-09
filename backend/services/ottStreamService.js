@@ -108,6 +108,24 @@ async function loadOttContent(contentId) {
   return content;
 }
 
+/** Load OTT content with both download + stream assets (auto-provision on first play). */
+async function loadStreamReadyOttContent(contentId) {
+  let content = await loadOttContent(contentId);
+  const { ensureOttContentFullyProvisioned } = await import('./ottVideoProvisionService.js');
+  const result = await ensureOttContentFullyProvisioned(content);
+  content = result.content;
+  if (!contentHasStream(content)) {
+    const hint =
+      result.warnings?.filter(Boolean).join(' · ') ||
+      'Sync it in Super Admin → OTT Studio (Sync to cloud), or check Bunny Stream keys on the server.';
+    throw Object.assign(
+      new Error(`Streaming ID not available for this video. ${hint}`),
+      { status: 404, code: 'STREAM_NOT_CONFIGURED', data: { warnings: result.warnings } },
+    );
+  }
+  return content;
+}
+
 async function assertStudentStreamAccess(student, content) {
   const restrictions = await getOttRestrictionsForStudent(student);
   const delivery = getOttDeliverySettings(restrictions);
@@ -148,15 +166,9 @@ export async function requestStudentStream(userId, contentId) {
     throw Object.assign(new Error('Student only'), { status: 403 });
   }
 
-  const content = await loadOttContent(contentId);
-  if (!contentHasStream(content)) {
-    throw Object.assign(new Error('Streaming is not available for this video'), {
-      status: 404,
-      code: 'STREAM_NOT_CONFIGURED',
-    });
-  }
-
+  let content = await loadOttContent(contentId);
   const { delivery } = await assertStudentStreamAccess(student, content);
+  content = await loadStreamReadyOttContent(contentId);
   const school = await resolveSchoolForStudent(student);
   if (!school?._id) {
     throw Object.assign(new Error('School not linked to your account'), { status: 403 });
@@ -247,13 +259,7 @@ export async function requestAdminStream(adminId, contentId) {
   }
   assertSchoolOttAccess(restrictions, 'stream');
 
-  const content = await loadOttContent(contentId);
-  if (!contentHasStream(content)) {
-    throw Object.assign(new Error('Streaming is not available for this video'), {
-      status: 404,
-      code: 'STREAM_NOT_CONFIGURED',
-    });
-  }
+  const content = await loadStreamReadyOttContent(contentId);
 
   const school = await resolveSchoolForAdminId(adminId);
   const viewRow = await getViewRecord(adminId, school._id, contentId, delivery.maxVideoViews);
@@ -294,13 +300,7 @@ export async function requestTeacherStream(teacherId, contentId) {
     throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
   }
 
-  const content = await loadOttContent(contentId);
-  if (!contentHasStream(content)) {
-    throw Object.assign(new Error('Streaming is not available for this video'), {
-      status: 404,
-      code: 'STREAM_NOT_CONFIGURED',
-    });
-  }
+  const content = await loadStreamReadyOttContent(contentId);
 
   const school = await resolveSchoolForAdminId(teacher.adminId);
   const viewRow = await getViewRecord(teacherId, school._id, contentId, delivery.maxVideoViews);

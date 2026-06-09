@@ -27,7 +27,8 @@ type Props = {
 
 const emptyForm = () => ({
   fullName: '',
-  email: '',
+  username: '',
+  contactEmail: '',
   phone: '',
   password: '',
   qualifications: '',
@@ -99,8 +100,8 @@ export function AddTeacherModalNative({
       form.productName.trim() ||
       (payload[0] ? productLabel(payload[0].productCode, products) : '');
 
-    if (!form.fullName.trim() || !form.email.trim() || !form.password.trim() || !productName) {
-      setMsg('Name, email, password, and product name are required.');
+    if (!form.fullName.trim() || !form.username.trim() || !form.password.trim() || !productName) {
+      setMsg('Name, username, password, and product name are required.');
       return;
     }
     if (form.password.length < 6) {
@@ -115,7 +116,8 @@ export function AddTeacherModalNative({
     setSaving(true);
     const res = await createSchoolTeacher(schoolAdminId, {
       fullName: form.fullName.trim(),
-      email: form.email.trim().toLowerCase(),
+      username: form.username.trim(),
+      email: form.contactEmail.trim().toLowerCase(),
       password: form.password,
       phone: form.phone.trim(),
       department: productName,
@@ -160,10 +162,18 @@ export function AddTeacherModalNative({
             onChangeText={(v) => setForm((f) => ({ ...f, fullName: v }))}
           />
           <SaField
-            label="Email *"
-            value={form.email}
-            onChangeText={(v) => setForm((f) => ({ ...f, email: v }))}
+            label="Username (login) *"
+            value={form.username}
+            onChangeText={(v) => setForm((f) => ({ ...f, username: v }))}
+            placeholder="Enter username"
+            autoCapitalize="none"
+          />
+          <SaField
+            label="Contact email (optional)"
+            value={form.contactEmail}
+            onChangeText={(v) => setForm((f) => ({ ...f, contactEmail: v }))}
             keyboardType="email-address"
+            autoCapitalize="none"
           />
           <SaField
             label="Phone (10 digits, optional)"

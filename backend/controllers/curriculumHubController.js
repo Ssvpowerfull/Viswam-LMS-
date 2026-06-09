@@ -630,9 +630,14 @@ export async function provisionOttContentHandler(req, res) {
         streamVideoId: provision.streamVideoId || '',
         warnings: provision.warnings || [],
       },
-      message: provision.streamVideoId
-        ? 'Synced to Bunny Stream'
-        : 'Cloud sync incomplete — see warnings',
+      message:
+        provision.streamVideoId && provision.downloadUrl
+          ? 'Synced for download + streaming'
+          : provision.streamVideoId
+            ? 'Stream ready — download URL saved'
+            : provision.downloadUrl
+              ? 'Download ready — Bunny Stream sync incomplete'
+              : 'Cloud sync incomplete — see warnings',
     });
   } catch (err) {
     console.error('[OTT_PROVISION] manual failed:', err);

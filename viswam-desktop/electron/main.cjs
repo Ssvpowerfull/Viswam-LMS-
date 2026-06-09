@@ -55,7 +55,7 @@ function loadConfig() {
     apiProxyTarget:
       process.env.VISWAM_API_URL?.trim() ||
       defaults.apiProxyTarget ||
-      'http://206.189.179.75:5000',
+      'http://68.183.90.4:5000',
     abacusProxyTarget:
       process.env.VISWAM_ABACUS_API_URL?.trim() ||
       defaults.abacusProxyTarget ||

@@ -5,6 +5,6 @@
   "useBundledWeb": true,
   "bundledWebPort": 4173,
   "openDevToolsOnStart": false,
-  "apiProxyTarget": "http://206.189.179.75:5000",
+  "apiProxyTarget": "http://68.183.90.4:5000",
   "abacusProxyTarget": "https://viswam-abacus-backend-production.up.railway.app"
 }

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -44,13 +43,12 @@ function toLearningItem(row: AdminLearningPathRow): LearningPathItem {
 
 export function AdminLearningPathsScreen() {
   const { theme } = useTheme();
-  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<AdminProductAssignment[]>([]);
   const [items, setItems] = useState<AdminLearningPathRow[]>([]);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
-    onOtt: () => router.push('/admin/ott'),
+    ottAudience: 'admin',
   });
 
   const load = useCallback(async () => {

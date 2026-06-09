@@ -7,7 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 
 export const PRODUCTION_URLS = {
   /** LMS backend (login, periods, super-admin, uploads) */
-  API: 'http://206.189.179.75:5000',
+  API: 'http://68.183.90.4:5000',
   /** Web client loaded in WebView */
   WEB_APP: 'https://viswam-lms-frontend.vercel.app',
   /** Abacus API (Railway) */
@@ -38,7 +38,7 @@ export const ABACUS_API_BASE_URL = readExpoPublicEnv(
   PRODUCTION_URLS.ABACUS_API,
 );
 
-export const INSECURE_HTTP_HOSTS = ['206.189.179.75'] as const;
+export const INSECURE_HTTP_HOSTS = ['68.183.90.4', '206.189.179.75'] as const;
 
 // ---------------------------------------------------------------------------
 // Auth storage + fetch

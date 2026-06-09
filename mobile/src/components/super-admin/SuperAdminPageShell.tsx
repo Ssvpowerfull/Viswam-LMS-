@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DsText, useTheme } from '@/src/design-system';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { SuperAdminBackBar } from '@/src/components/super-admin/SuperAdminBackBar';
 import { goBackOrSuperAdminHome } from '@/src/lib/super-admin-back';
 
@@ -45,6 +46,7 @@ export function SuperAdminPageShell({
         {...scrollProps}
       >
         <View style={styles.header}>
+          <ViswamLogo size="sm" showCompany={false} style={styles.brandRow} />
           {badge ? (
             <View style={[styles.badge, { backgroundColor: theme.colors.successMuted }]}>
               <DsText variant="caption" color="success" style={styles.badgeText}>
@@ -80,6 +82,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: layout.screenPadding,
     paddingTop: spacing['2'],
     paddingBottom: spacing['4'],
+  },
+  brandRow: {
+    marginBottom: spacing['3'],
   },
   badge: {
     alignSelf: 'flex-start',

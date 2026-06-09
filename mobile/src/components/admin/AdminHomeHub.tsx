@@ -13,6 +13,7 @@ import {
   type AdminCalendarEvent,
   type AdminTeacherRow,
 } from '@/src/lib/admin-api';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { Colors } from '@/constants/Colors';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -72,6 +73,7 @@ export function AdminHomeHub() {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
+        <ViswamLogo size="sm" showCompany={false} style={styles.brandRow} />
         <DsText variant="h1">Dashboard</DsText>
         <DsText variant="body" color="muted" style={styles.sub}>
           School overview
@@ -249,6 +251,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing['10'],
   },
   header: { marginBottom: spacing['5'] },
+  brandRow: { marginBottom: spacing['3'] },
   sub: { marginTop: spacing['1'] },
   grid: {
     flexDirection: 'row',

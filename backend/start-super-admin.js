@@ -15,8 +15,8 @@ console.log('   💳 Subscriptions: GET /api/super-admin/subscriptions');
 console.log('   📤 Export: GET /api/super-admin/export');
 console.log('');
 console.log('🔑 Super Admin Credentials:');
-console.log('   Email: amenityforge@gmail.com');
-console.log('   Password: Amenity');
+console.log('   Username: Viswamott-2026');
+console.log('   Password: Viswam');
 console.log('');
 
 // Start the backend server
@@ -59,7 +59,7 @@ setTimeout(() => {
   console.log('   1. Start your frontend: cd ../client && npm run dev');
   console.log('   2. Go to: http://localhost:5173');
   console.log('   3. Click "Super Admin Access" button');
-    console.log('   4. Login with: amenityforge@gmail.com / Amenity');
+    console.log('   4. Login with: Viswamott-2026 / Viswam');
 }, 2000);
 
 

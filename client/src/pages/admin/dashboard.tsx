@@ -6,6 +6,7 @@ import { usePageTitle } from '@/hooks/use-page-title';
 import { 
   LayoutDashboard,
   GraduationCap,
+  Users,
   Play,
   Target,
   Calendar as CalendarIcon,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useLocation, useSearch } from 'wouter';
 const ClassDashboard = lazy(() => import('@/components/admin/class-dashboard'));
+const TeacherManagement = lazy(() => import('@/components/admin/teacher-management'));
 const PeriodManagement = lazy(() => import('@/components/admin/PeriodManagement'));
 import AdminLearningPaths from '@/components/admin/learning-paths';
 const AdminEduOTT = lazy(() => import('@/components/admin/admin-eduott'));
@@ -30,6 +32,7 @@ const lazySectionFallback = (
 const VALID_ADMIN_TABS = new Set([
   'overview',
   'classes',
+  'teachers',
   'periods',
   'learning-paths',
   'eduott',
@@ -49,6 +52,7 @@ const AdminDashboard = () => {
   const adminNavItems: PremiumNavItem[] = [
     { id: 'overview', label: 'Home', icon: LayoutDashboard },
     { id: 'classes', label: 'Classes', icon: GraduationCap },
+    { id: 'teachers', label: 'Teachers', icon: Users },
     { id: 'periods', label: 'Periods', icon: Clock },
     { id: 'learning-paths', label: 'Learning Paths', icon: Target },
     { id: 'eduott', label: 'Viswam OTT', icon: Play, ottAccent: true },
@@ -122,7 +126,7 @@ const AdminDashboard = () => {
       setActiveTab('overview');
       return;
     }
-    if (tab === 'students' || tab === 'teachers') {
+    if (tab === 'students') {
       setActiveTab('classes');
       return;
     }
@@ -201,6 +205,11 @@ const AdminDashboard = () => {
           {activeTab === 'classes' && (
             <Suspense fallback={lazySectionFallback}>
               <ClassDashboard readOnly />
+            </Suspense>
+          )}
+          {activeTab === 'teachers' && (
+            <Suspense fallback={lazySectionFallback}>
+              <TeacherManagement />
             </Suspense>
           )}
           {activeTab === 'periods' && (

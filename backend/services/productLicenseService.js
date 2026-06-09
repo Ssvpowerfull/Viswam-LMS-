@@ -97,20 +97,20 @@ export async function getProductAssignmentsForAdmin(adminId) {
 
 
 
-  let assignments = admin.productAssignments || [];
-
-  if (!assignments.length) {
-    let school = null;
-    if (admin.schoolId) {
-      school = await School.findById(admin.schoolId).select('productAssignments').lean();
-    }
-    if (!school?.productAssignments?.length) {
-      school = await School.findOne({ adminUserId: adminId })
-        .select('productAssignments')
-        .lean();
-    }
-    assignments = school?.productAssignments || [];
+  let school = null;
+  if (admin.schoolId) {
+    school = await School.findById(admin.schoolId).select('productAssignments').lean();
   }
+  if (!school?.productAssignments?.length) {
+    school = await School.findOne({ adminUserId: adminId })
+      .select('productAssignments')
+      .lean();
+  }
+
+  const schoolAssignments = school?.productAssignments || [];
+  const adminAssignments = admin.productAssignments || [];
+  // School record is the license source of truth (admin copy can be stale after multi-product updates).
+  const assignments = schoolAssignments.length ? schoolAssignments : adminAssignments;
 
 
 
@@ -143,6 +143,26 @@ export async function getProductAssignmentsForAdmin(adminId) {
 }
 
 
+
+/** All licensed product codes for a school admin (school assignments + user fields). */
+export async function resolveProductCodesForAdmin(adminId) {
+  const admin = await User.findById(adminId)
+    .select('productCodes primaryProductCode')
+    .lean();
+  if (!admin) return [];
+
+  const assignments = await getProductAssignmentsForAdmin(adminId);
+  const codes = new Set(
+    assignments.map((a) => normalizeProductCode(a.productCode)).filter(Boolean),
+  );
+  for (const code of admin.productCodes || []) {
+    if (code) codes.add(normalizeProductCode(code));
+  }
+  if (admin.primaryProductCode) {
+    codes.add(normalizeProductCode(admin.primaryProductCode));
+  }
+  return [...codes];
+}
 
 export function findAssignmentForClass(assignments, productCode, classNumber) {
 
@@ -496,17 +516,16 @@ export async function buildWorkspaceWithCapacity(adminId) {
 
   const assignments = await getProductAssignmentsForAdmin(adminId);
 
-  const productCodes = admin.productCodes?.length
-
-    ? admin.productCodes.map(normalizeProductCode)
-
-    : [...new Set(assignments.map((a) => a.productCode))];
-
   let school = null;
   if (admin.schoolId) {
     const School = (await import('../models/School.js')).default;
     school = await School.findById(admin.schoolId).lean();
   }
+
+  const assignmentCodes = [...new Set(assignments.map((a) => normalizeProductCode(a.productCode)).filter(Boolean))];
+  const schoolCodes = (school?.productCodes || []).map(normalizeProductCode).filter(Boolean);
+  const adminCodes = (admin.productCodes || []).map(normalizeProductCode).filter(Boolean);
+  const productCodes = [...new Set([...schoolCodes, ...adminCodes, ...assignmentCodes])];
   if (assignments.length > 0) {
     const { provisionClassesForSchoolAdmin } = await import('./schoolClassProvisioning.js');
     await provisionClassesForSchoolAdmin(adminId, school || admin, assignments);

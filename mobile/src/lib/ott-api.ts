@@ -158,20 +158,23 @@ async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem
       const id = String(row._id || '');
       if (!id || seen.has(id)) continue;
       seen.add(id);
+      const r = row as OttCatalogItem & { fileUrls?: string[]; contentChannel?: string };
       const item: OttCatalogItem = {
         _id: id,
-        title: row.title,
+        title: r.title,
         fileUrl:
-          row.fileUrl ||
-          (Array.isArray((row as { fileUrls?: string[] }).fileUrls)
-            ? (row as { fileUrls?: string[] }).fileUrls?.find((u) => String(u || '').trim())
+          r.fileUrl ||
+          (Array.isArray(r.fileUrls)
+            ? r.fileUrls.find((u) => String(u || '').trim())
             : undefined),
+        downloadUrl: r.downloadUrl,
+        streamVideoId: r.streamVideoId,
         classNumber: subject.classNumber,
         subjectName: subject.name,
         productCode: subject.productCode,
-        size: Number((row as { size?: number }).size) || 0,
-        duration: Number((row as { duration?: number }).duration) || 0,
-        thumbnailUrl: String((row as { thumbnailUrl?: string }).thumbnailUrl || ''),
+        size: Number(r.size) || 0,
+        duration: Number(r.duration) || 0,
+        thumbnailUrl: String(r.thumbnailUrl || ''),
       };
       if (isDownloadableOttRow(item)) items.push(mapOttCatalogRow(item as OttCatalogItem & { _id: string }));
     }

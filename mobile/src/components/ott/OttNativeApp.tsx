@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
-import { AdminOttGbPanel } from '@/src/components/admin/AdminOttGbPanel';
 import {
   ActivityIndicator,
   Alert,
@@ -61,7 +60,7 @@ type OttDownloadPayload = {
 
 type OttListItem = OttCatalogItem | OfflineOttFile;
 
-/** Download-only OTT — classical light UI, no streaming from the network. */
+/** Viswam OTT — browse catalog, Watch now (stream) and/or Download (offline) per school mode. */
 export function OttNativeApp({ audience = 'student' }: Props) {
   const offlineScope: 'student' | 'admin' | 'teacher' =
     audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
@@ -222,7 +221,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
       if (audience === 'student') {
         Alert.alert('Downloaded', 'Saved for offline viewing. This download cannot be removed.');
       } else {
-        await playOffline(local);
+        Alert.alert('Downloaded', 'Saved on this device. Open the Downloads tab to play offline.');
       }
     } catch (e: unknown) {
       Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
@@ -275,41 +274,20 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         <View style={[styles.headerBar, { paddingTop: listTopPad + 14 }]}>
           <Text style={Typography.brand}>Viswam OTT</Text>
           <Text style={Typography.meta}>
-            {audience === 'admin'
-              ? 'Download to device — counts toward your personal monthly GB quota'
-              : audience === 'teacher'
-                ? 'Download scoped videos for offline viewing on this device'
-                : 'Download to watch offline — streaming not available'}
+            {showStream && showDownload
+              ? 'Watch online or download videos for offline viewing on this device'
+              : showStream
+                ? 'Stream videos on this device'
+                : 'Download videos to watch offline on this device'}
           </Text>
         </View>
 
-        {audience === 'admin' ? (
-          <AdminOttGbPanel />
-        ) : quota ? (
-          <View style={styles.quotaCard}>
-            <Text style={styles.quotaTitle}>Monthly download quota</Text>
-            <Text style={Typography.meta}>
-              You: {formatBytes(quota.schoolBytesUsed)} / {quota.schoolMonthlyDownloadGB} GB (
-              {quota.monthKey})
+        {quota && !quota.canDownloadMore && quota.downloadsEnabled !== false && showDownload ? (
+          <View style={styles.quotaWarnBanner}>
+            <Text style={styles.quotaWarnBannerText}>
+              Monthly download quota used ({formatBytes(quota.schoolBytesUsed)} /{' '}
+              {quota.schoolMonthlyDownloadGB} GB). New downloads resume next month.
             </Text>
-            <Text style={Typography.meta}>
-              Remaining: {formatBytes(quota.schoolBytesRemaining)}
-            </Text>
-            {audience === 'teacher' && typeof quota.teacherBytesUsed === 'number' ? (
-              <Text style={[Typography.meta, styles.quotaHint]}>
-                Your downloads this month: {formatBytes(quota.teacherBytesUsed)}
-              </Text>
-            ) : null}
-            {!quota.canDownloadMore && quota.downloadsEnabled !== false ? (
-              <Text style={[Typography.meta, styles.quotaWarn]}>
-                Your quota is full — new downloads blocked until next month.
-              </Text>
-            ) : null}
-            {audience === 'student' ? (
-              <Text style={[Typography.meta, styles.quotaHint]}>
-                Each student gets their own monthly GB allowance.
-              </Text>
-            ) : null}
           </View>
         ) : null}
 
@@ -324,7 +302,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           style={[Styles.input, searchFocused && Styles.inputFocused, styles.search]}
           value={query}
           onChangeText={setQuery}
-          placeholder="Search videos…"
+          placeholder="Search videos"
           placeholderTextColor={Colors.muted}
           onFocus={() => setSearchFocused(true)}
           onBlur={() => setSearchFocused(false)}
@@ -348,7 +326,17 @@ export function OttNativeApp({ audience = 'student' }: Props) {
         </View>
       </View>
     ),
-    [audience, catalogError, listTopPad, offline.length, query, quota, searchFocused, tab],
+    [
+      catalogError,
+      listTopPad,
+      offline.length,
+      query,
+      quota,
+      searchFocused,
+      showDownload,
+      showStream,
+      tab,
+    ],
   );
 
   if (loading) {
@@ -449,7 +437,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
                   {vid.subjectName ? `${vid.subjectName} · ` : ''}Class {vid.classNumber || '—'}
                   {vid.size ? ` · ${formatBytes(vid.size)}` : ''}
                 </Text>
-                <View style={styles.actionRow}>
+                <View style={styles.actionColumn}>
                   {showStream ? (
                     <Pressable
                       style={[Styles.btnPrimary, styles.actionBtn, styles.streamBtn]}
@@ -468,8 +456,9 @@ export function OttNativeApp({ audience = 'student' }: Props) {
                       style={[
                         Styles.btnPrimary,
                         styles.actionBtn,
+                        styles.downloadBtn,
                         saved && styles.btnSaved,
-                        (quota?.canDownloadMore === false) && !saved && styles.btnDisabled,
+                        quota?.canDownloadMore === false && !saved && styles.btnDisabled,
                       ]}
                       disabled={busyId === id}
                       onPress={() => void startDownload(vid)}
@@ -504,18 +493,16 @@ const styles = StyleSheet.create({
     ...Styles.headerBar,
     paddingBottom: 12,
   },
-  quotaCard: {
-    ...Styles.cardSubtle,
+  quotaWarnBanner: {
     marginHorizontal: Layout.screenPadding,
     marginBottom: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
   },
-  quotaTitle: {
-    ...Typography.sectionTitle,
-    fontSize: 16,
-    marginBottom: 6,
-  },
-  quotaHint: { marginTop: 4 },
-  quotaWarn: { marginTop: 6, color: '#b91c1c', fontWeight: '600' },
+  quotaWarnBannerText: { fontSize: 12, lineHeight: 17, color: '#b91c1c', fontWeight: '600' },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -592,9 +579,10 @@ const styles = StyleSheet.create({
   videoTitle: { fontWeight: '700', fontSize: 15, color: Colors.text },
   btnSaved: { backgroundColor: Colors.primary },
   btnDisabled: { opacity: 0.55 },
-  actionRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  actionBtn: { flex: 1, minWidth: 120 },
+  actionColumn: { gap: 8, alignSelf: 'stretch' },
+  actionBtn: { alignSelf: 'stretch' },
   streamBtn: { backgroundColor: '#0d9488' },
+  downloadBtn: { backgroundColor: Colors.primary },
   policyBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

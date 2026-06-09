@@ -72,20 +72,13 @@ export async function listAdminChannelContentHandler(req, res) {
       return res.json({ success: true, data: rows });
     }
 
-    const admin = await User.findById(adminId)
-      .select('productCodes primaryProductCode')
-      .lean();
+    const admin = await User.findById(adminId).select('_id').lean();
     if (!admin) {
       return res.status(404).json({ success: false, message: 'Admin not found' });
     }
 
-    const productCodes = new Set();
-    if (admin.primaryProductCode) {
-      productCodes.add(normalizeProductCode(admin.primaryProductCode));
-    }
-    for (const code of admin.productCodes || []) {
-      if (code) productCodes.add(normalizeProductCode(code));
-    }
+    const { resolveProductCodesForAdmin } = await import('../services/productLicenseService.js');
+    const productCodes = new Set(await resolveProductCodesForAdmin(adminId));
 
     if (productCodes.size === 0) {
       return res.json({
@@ -95,14 +88,13 @@ export async function listAdminChannelContentHandler(req, res) {
       });
     }
 
-    const { assertAdminCanUseOtt } = await import('../services/ottRestrictionService.js');
-    try {
-      await assertAdminCanUseOtt(adminId, 'download');
-    } catch (err) {
-      if (err.code === 'SCHOOL_SUSPENDED') {
-        return res.status(403).json({ success: false, message: err.message });
-      }
-      throw err;
+    const { getOttRestrictionsForAdmin } = await import('../services/ottRestrictionService.js');
+    const restrictions = await getOttRestrictionsForAdmin(adminId);
+    if (restrictions.status === 'suspended' || restrictions.suspended) {
+      return res.status(403).json({
+        success: false,
+        message: 'School access is suspended. Contact your platform administrator.',
+      });
     }
 
     const q = { contentChannel: 'ott', isActive: { $ne: false } };

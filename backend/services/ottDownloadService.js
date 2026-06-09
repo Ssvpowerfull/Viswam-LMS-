@@ -275,20 +275,13 @@ export async function requestAdminDownload(adminId, contentId) {
   }
 
   const { normalizeProductCode } = await import('../constants/products.js');
-  const admin = await User.findById(adminId)
-    .select('productCodes primaryProductCode role')
-    .lean();
+  const admin = await User.findById(adminId).select('role').lean();
   if (!admin || admin.role !== 'admin') {
     throw Object.assign(new Error('Admin only'), { status: 403 });
   }
 
-  const productCodes = new Set();
-  if (admin.primaryProductCode) {
-    productCodes.add(normalizeProductCode(admin.primaryProductCode));
-  }
-  for (const code of admin.productCodes || []) {
-    if (code) productCodes.add(normalizeProductCode(code));
-  }
+  const { resolveProductCodesForAdmin } = await import('./productLicenseService.js');
+  const productCodes = new Set(await resolveProductCodesForAdmin(adminId));
   if (productCodes.size === 0) {
     throw Object.assign(
       new Error('No products assigned to this school. Contact Super Admin.'),
@@ -639,10 +632,24 @@ async function teacherCanAccessOttContent(teacherId, contentId) {
   return false;
 }
 
+function resolveContentFileUrl(row) {
+  const direct = String(row?.fileUrl || '').trim();
+  if (direct) return direct;
+  const urls = row?.fileUrls;
+  if (Array.isArray(urls)) {
+    for (const entry of urls) {
+      const u = String(entry || '').trim();
+      if (u) return u;
+    }
+  }
+  return '';
+}
+
 export async function loadTeacherOttCatalog(teacherId) {
   const { loadTeacherAssignedLearningPathContents } = await import(
     '../utils/teacherLearningPathContent.js'
   );
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
   const rows = await loadTeacherAssignedLearningPathContents(teacherId);
   const items = [];
   const seen = new Set();
@@ -652,17 +659,20 @@ export async function loadTeacherOttCatalog(teacherId) {
       const id = String(item._id);
       if (seen.has(id)) continue;
       seen.add(id);
+      const mapped = mapContentMediaUrls(item);
       items.push({
         _id: id,
-        title: item.title || 'Untitled',
-        description: item.description || '',
-        fileUrl: contentFileUrl(item),
-        size: Number(item.size) || 0,
-        classNumber: item.classNumber || subj.classNumber,
-        subjectName: subj.name || item.subject?.name || '',
-        productCode: item.productCode || subj.productCode,
-        thumbnailUrl: item.thumbnailUrl || '',
-        duration: item.duration || 0,
+        title: mapped.title || 'Untitled',
+        description: mapped.description || '',
+        fileUrl: resolveContentFileUrl(mapped),
+        downloadUrl: mapped.downloadUrl || '',
+        streamVideoId: mapped.streamVideoId || '',
+        size: Number(mapped.size) || 0,
+        classNumber: mapped.classNumber || subj.classNumber,
+        subjectName: subj.name || mapped.subject?.name || '',
+        productCode: mapped.productCode || subj.productCode,
+        thumbnailUrl: mapped.thumbnailUrl || '',
+        duration: mapped.duration || 0,
         contentChannel: 'ott',
       });
     }

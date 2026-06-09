@@ -210,6 +210,26 @@ export function normalizeAssignmentsFromApi(
   return assignmentsFromLegacy(productCodes || [], schoolDetails, catalogProducts);
 }
 
+/** Fill enabled class slots with the default max-students value. */
+export function applyDefaultStrengthToRows(
+  rows: ProductAssignmentRow[],
+  defaultStrength: string,
+  mode: "empty" | "all" = "empty",
+): ProductAssignmentRow[] {
+  const n = String(defaultStrength || "").trim();
+  if (!n || Number(n) <= 0) return rows;
+  return rows.map((row) => ({
+    ...row,
+    classSlots: row.classSlots.map((slot) => {
+      if (!slot.enabled) return slot;
+      if (mode === "all" || !String(slot.maxStrength).trim()) {
+        return { ...slot, maxStrength: n };
+      }
+      return slot;
+    }),
+  }));
+}
+
 export function isAssignmentRowValid(
   row: ProductAssignmentRow,
   catalogProducts: Product[] = [],
@@ -349,6 +369,8 @@ export function SchoolProductAssignmentEditor({
   catalogProducts,
   fieldClass = "",
 }: Props) {
+  const [defaultMaxStrength, setDefaultMaxStrength] = useState("");
+
   const updateRow = (id: string, patch: Partial<ProductAssignmentRow>) => {
     onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   };
@@ -366,9 +388,16 @@ export function SchoolProductAssignmentEditor({
 
   const onProductSelect = (rowId: string, productCode: string) => {
     const product = catalogProducts.find((p) => p.code === productCode);
+    let classSlots = productCode && product ? slotsFromProduct(product) : [];
+    const defaultN = String(defaultMaxStrength || "").trim();
+    if (defaultN && Number(defaultN) > 0) {
+      classSlots = classSlots.map((slot) =>
+        slot.enabled ? { ...slot, maxStrength: defaultN } : slot,
+      );
+    }
     updateRow(rowId, {
       productCode,
-      classSlots: productCode && product ? slotsFromProduct(product) : [],
+      classSlots,
     });
   };
 
@@ -397,14 +426,50 @@ export function SchoolProductAssignmentEditor({
     });
   };
 
+  const applyDefaultToRows = (mode: "empty" | "all") => {
+    onChange(applyDefaultStrengthToRows(rows, defaultMaxStrength, mode));
+  };
+
   return (
     <div className="space-y-4 sm:col-span-2 lg:col-span-3">
       <div>
-        <Label>Book products sold to this school *</Label>
+        <Label>Products &amp; student strength *</Label>
         <p className="text-xs text-slate-500 mt-1.5 max-w-3xl">
-          Choose a product — classes or levels from that catalog appear below. Enter max students
-          per slot and select which subjects (or categories) this school licenses.
+          Enter a default count, then pick products — or use Apply to fill every class/level slot at
+          once. Choose products and enter max students per slot and select which subjects (or
+          categories) this school licenses.
         </p>
+      </div>
+
+      <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-4 space-y-3 max-w-md">
+        <div className="space-y-1.5">
+          <Label htmlFor="default-max-students">Default max students (optional)</Label>
+          <Input
+            id="default-max-students"
+            type="number"
+            min={1}
+            placeholder="e.g. 40 — fills empty class slots"
+            className={cn("h-10", fieldClass)}
+            value={defaultMaxStrength}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, "");
+              setDefaultMaxStrength(digits);
+              if (digits && Number(digits) > 0) {
+                onChange(applyDefaultStrengthToRows(rows, digits, "empty"));
+              }
+            }}
+          />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="rounded-lg"
+          disabled={!defaultMaxStrength.trim() || Number(defaultMaxStrength) <= 0}
+          onClick={() => applyDefaultToRows("all")}
+        >
+          Apply to all class slots
+        </Button>
       </div>
 
       <div className="space-y-5">

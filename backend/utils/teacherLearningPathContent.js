@@ -43,7 +43,7 @@ function subjectNameFromRow(row) {
   return '';
 }
 
-function contentFileUrl(row) {
+export function contentFileUrl(row) {
   const direct = String(row?.fileUrl || '').trim();
   if (direct) return direct;
   const urls = row?.fileUrls;

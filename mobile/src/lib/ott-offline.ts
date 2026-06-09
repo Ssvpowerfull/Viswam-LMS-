@@ -66,11 +66,24 @@ export async function getOfflineFile(
 
 export async function listOfflineFiles(scope: OttOfflineScope = 'student'): Promise<OfflineOttFile[]> {
   const index = await readIndex(scope);
-  const rows = Object.values(index);
   const valid: OfflineOttFile[] = [];
-  for (const row of rows) {
+  let pruned = false;
+  for (const [contentId, row] of Object.entries(index)) {
+    if (!row?.localUri) {
+      delete index[contentId];
+      pruned = true;
+      continue;
+    }
     const info = await FileSystem.getInfoAsync(row.localUri);
-    if (info.exists) valid.push(row);
+    if (info.exists) {
+      valid.push(row);
+    } else {
+      delete index[contentId];
+      pruned = true;
+    }
+  }
+  if (pruned) {
+    await writeIndex(index, scope);
   }
   return valid.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
 }

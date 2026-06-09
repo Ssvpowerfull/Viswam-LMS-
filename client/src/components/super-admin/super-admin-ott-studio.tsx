@@ -29,6 +29,8 @@ import {
   Film,
   HardDrive,
   CheckCircle2,
+  CloudUpload,
+  AlertTriangle,
 } from "lucide-react";
 import { formatFileSize } from "@/lib/format-bytes";
 import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from "@/lib/ott/upload-limits";
@@ -45,6 +47,7 @@ import ProductSubjectPicker, {
   type ProductSubjectSelection,
 } from "@/components/super-admin/ProductSubjectPicker";
 import { OttSchoolAccessEditor } from "@/components/super-admin/OttSchoolAccessEditor";
+import { OttDeliverySettings } from "@/components/super-admin/OttDeliverySettings";
 import {
   ensureRestrictionsShape,
   normalizeOttRestrictionsForSave,
@@ -58,6 +61,8 @@ type OttRow = {
   _id: string;
   title: string;
   fileUrl: string;
+  downloadUrl?: string;
+  streamVideoId?: string;
   size?: number;
   fileSizeBytes?: number;
   maxStreamQuality?: string;
@@ -65,6 +70,13 @@ type OttRow = {
   subject?: { name?: string };
   classNumber?: string;
   createdAt?: string;
+};
+
+type OttCloudStatus = {
+  bunnyStream: boolean;
+  bunnyLibraryId: string | null;
+  spaces: boolean;
+  storageProvider: string;
 };
 
 type OttRestrictions = OttRestrictionsPayload;
@@ -93,6 +105,8 @@ export default function SuperAdminOttStudio() {
   const [catalogSubjectFilter, setCatalogSubjectFilter] = useState("all");
   const [catalogView, setCatalogView] = useState<"grid" | "list">("grid");
   const [studioTab, setStudioTab] = useState<"upload" | "restrictions" | "catalog">("upload");
+  const [cloudStatus, setCloudStatus] = useState<OttCloudStatus | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
 
   useEffect(() => {
     const applyOttTab = (raw: string | null) => {
@@ -179,11 +193,58 @@ export default function SuperAdminOttStudio() {
     }
   };
 
+  const loadCloudStatus = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/super-admin/ott/cloud-status`, {
+        headers: jsonHeaders(),
+      });
+      if (res.ok) {
+        const j = await res.json();
+        setCloudStatus(j.data || null);
+      }
+    } catch {
+      setCloudStatus(null);
+    }
+  };
+
+  const syncOttToCloud = async (video: OttRow) => {
+    setSyncingId(video._id);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/super-admin/ott/content/${video._id}/provision`,
+        { method: "POST", headers: jsonHeaders(), body: "{}" },
+      );
+      const json = await res.json().catch(() => ({}));
+      const provision = json.provision as
+        | { streamVideoId?: string; downloadUrl?: string; warnings?: string[] }
+        | undefined;
+      if (!res.ok) {
+        toast({
+          title: "Cloud sync failed",
+          description: json.message || "Could not push to Bunny / Spaces",
+          variant: "destructive",
+        });
+        return;
+      }
+      const streamOk = Boolean(provision?.streamVideoId);
+      toast({
+        title: streamOk ? "Synced to Bunny Stream" : "Sync incomplete",
+        description: streamOk
+          ? `Video ID ${provision?.streamVideoId} — check Bunny library ${cloudStatus?.bunnyLibraryId || ""}`
+          : provision?.warnings?.join(" · ") || json.message,
+        variant: streamOk ? "default" : "destructive",
+      });
+      await loadVideosAndSchools();
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
   const load = async () => {
     setLoading(true);
     const p = await fetchProducts();
     setProducts(p);
-    await loadVideosAndSchools();
+    await Promise.all([loadVideosAndSchools(), loadCloudStatus()]);
     setLoading(false);
   };
 
@@ -454,9 +515,27 @@ export default function SuperAdminOttStudio() {
         sizeLabel,
       });
 
+      const provision = json.provision as
+        | { downloadUrl?: string; streamVideoId?: string; warnings?: string[] }
+        | undefined;
+      const streamOk = Boolean(provision?.streamVideoId);
+      const downloadOk = Boolean(provision?.downloadUrl);
+      const warnCount = provision?.warnings?.length || 0;
+      let cloudNote = "";
+      if (streamOk && downloadOk) {
+        cloudNote = " Uploaded to Bunny Stream + DigitalOcean (download).";
+      } else if (streamOk) {
+        cloudNote = " Bunny Stream ready. Download storage pending — check Spaces .env.";
+      } else if (downloadOk) {
+        cloudNote = " Saved to download storage. Bunny Stream pending — check Stream .env.";
+      } else if (warnCount > 0) {
+        cloudNote = ` Cloud sync incomplete (${warnCount} warning${warnCount === 1 ? "" : "s"}).`;
+      }
+
       toast({
         title: "Added to OTT catalog",
-        description: `${addedTitle} · Class ${classLabel} · ${subjectLabel}`,
+        description: `${addedTitle} · Class ${classLabel} · ${subjectLabel}.${cloudNote}`,
+        variant: warnCount > 0 && !streamOk && !downloadOk ? "destructive" : "default",
       });
 
       setForm((f) => ({ ...f, title: "", fileUrl: "", fileSizeBytes: 0 }));
@@ -573,6 +652,26 @@ export default function SuperAdminOttStudio() {
       </div>
 
       <div className="viswam-ott-admin-body space-y-6">
+      {studioTab === "upload" && cloudStatus && (!cloudStatus.bunnyStream || !cloudStatus.spaces) ? (
+        <div className="max-w-2xl mx-auto rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex gap-3 text-left">
+          <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+          <div className="text-sm text-amber-950 space-y-1">
+            <p className="font-semibold">Cloud sync not fully configured on API server</p>
+            <p>
+              Bunny Stream:{" "}
+              <strong>{cloudStatus.bunnyStream ? `OK (library ${cloudStatus.bunnyLibraryId})` : "missing keys"}</strong>
+              {" · "}
+              DigitalOcean Spaces:{" "}
+              <strong>{cloudStatus.spaces ? "OK" : `off (${cloudStatus.storageProvider})`}</strong>
+            </p>
+            <p className="text-xs text-amber-800">
+              Videos only appear in Bunny after <strong>Add to OTT catalog</strong> with server env vars set.
+              Use <strong>Sync to cloud</strong> in Catalog for videos uploaded earlier.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       {studioTab === "upload" && (
         <div className="viswam-ott-admin-panel max-w-2xl mx-auto">
         <Card className="border-0 bg-transparent shadow-none">
@@ -622,7 +721,7 @@ export default function SuperAdminOttStudio() {
                     {!form.fileUrl ? (
                       <span className="text-amber-700">
                         {" "}
-                        · uploads when you add to catalog (or use Upload to server)
+                        · server upload, then Bunny Stream + DigitalOcean on add to catalog
                       </span>
                     ) : null}
                   </p>
@@ -876,6 +975,8 @@ export default function SuperAdminOttStudio() {
                     month.
                   </p>
                 </div>
+                <OttDeliverySettings restrictions={restrictions} onChange={setRestrictions} />
+
                 <OttSchoolAccessEditor
                   restrictions={restrictions}
                   videos={accessVideos}
@@ -1037,7 +1138,28 @@ export default function SuperAdminOttStudio() {
                     <div className="flex-1 p-4 space-y-2">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <p className="font-semibold text-[var(--brand-navy)]">{v.title}</p>
-                        <div className="flex gap-1 shrink-0">
+                        <div className="flex gap-1 shrink-0 flex-wrap justify-end">
+                          {!v.streamVideoId ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-8 border-sky-300 text-sky-800"
+                              disabled={syncingId === v._id}
+                              onClick={() => void syncOttToCloud(v)}
+                            >
+                              {syncingId === v._id ? (
+                                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                              ) : (
+                                <CloudUpload className="h-4 w-4 mr-1" />
+                              )}
+                              Sync to cloud
+                            </Button>
+                          ) : (
+                            <Badge variant="outline" className="text-emerald-700 border-emerald-300">
+                              Bunny ✓
+                            </Badge>
+                          )}
                           <Button
                             type="button"
                             size="sm"

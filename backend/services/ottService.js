@@ -142,17 +142,48 @@ export async function getSchoolOttAnalytics(schoolId) {
     .lean();
   const studentIds = students.map((s) => s._id);
   if (!studentIds.length) {
+    const OttDownload = (await import('../models/OttDownload.js')).default;
+    const OttVideoView = (await import('../models/OttVideoView.js')).default;
+    const [totalDownloads, streamAgg, viewLimitHits] = await Promise.all([
+      OttDownload.countDocuments({ schoolId }),
+      OttVideoView.aggregate([
+        { $match: { schoolId } },
+        { $group: { _id: null, views: { $sum: '$totalViews' } } },
+      ]),
+      OttVideoView.countDocuments({
+        schoolId,
+        $expr: { $and: [{ $ne: ['$maxViews', null] }, { $gte: ['$totalViews', '$maxViews'] }] },
+      }),
+    ]);
     return {
       activeStudents: 0,
       totalStudents: 0,
       totalWatchMinutes: 0,
       videosCompleted: 0,
       engagementRate: 0,
+      totalDownloads,
+      totalStreams: streamAgg[0]?.views || 0,
+      viewLimitViolations: viewLimitHits,
       topLearners: [],
     };
   }
 
-  const rows = await OttWatchProgress.find({ userId: { $in: studentIds } }).lean();
+  const OttDownload = (await import('../models/OttDownload.js')).default;
+  const OttVideoView = (await import('../models/OttVideoView.js')).default;
+
+  const [rows, totalDownloads, streamAgg, viewLimitHits] = await Promise.all([
+    OttWatchProgress.find({ userId: { $in: studentIds } }).lean(),
+    OttDownload.countDocuments({ schoolId }),
+    OttVideoView.aggregate([
+      { $match: { schoolId } },
+      { $group: { _id: null, views: { $sum: '$totalViews' } } },
+    ]),
+    OttVideoView.countDocuments({
+      schoolId,
+      $expr: { $and: [{ $ne: ['$maxViews', null] }, { $gte: ['$totalViews', '$maxViews'] }] },
+    }),
+  ]);
+  const totalStreamViews = streamAgg[0]?.views || 0;
   const byUser = new Map();
   for (const r of rows) {
     const uid = String(r.userId);
@@ -184,20 +215,69 @@ export async function getSchoolOttAnalytics(schoolId) {
     videosCompleted: rows.filter((r) => r.completed).length,
     engagementRate:
       students.length > 0 ? Math.round((byUser.size / students.length) * 100) : 0,
+    totalDownloads,
+    totalStreams: totalStreamViews,
+    viewLimitViolations: viewLimitHits,
     topLearners,
   };
 }
 
 export async function getPlatformOttAnalytics() {
-  const [totalProgress, completed, students] = await Promise.all([
-    OttWatchProgress.countDocuments(),
-    OttWatchProgress.countDocuments({ completed: true }),
-    User.countDocuments({ role: 'student', isActive: { $ne: false } }),
-  ]);
+  const OttDownload = (await import('../models/OttDownload.js')).default;
+  const OttVideoView = (await import('../models/OttVideoView.js')).default;
+  const Content = (await import('../models/Content.js')).default;
+
+  const [totalProgress, completed, students, totalDownloads, totalStreams, viewLimitHits] =
+    await Promise.all([
+      OttWatchProgress.countDocuments(),
+      OttWatchProgress.countDocuments({ completed: true }),
+      User.countDocuments({ role: 'student', isActive: { $ne: false } }),
+      OttDownload.countDocuments(),
+      OttVideoView.aggregate([{ $group: { _id: null, views: { $sum: '$totalViews' } } }]),
+      OttVideoView.countDocuments({
+        $expr: { $and: [{ $ne: ['$maxViews', null] }, { $gte: ['$totalViews', '$maxViews'] }] },
+      }),
+    ]);
+
   const agg = await OttWatchProgress.aggregate([
     { $group: { _id: null, watch: { $sum: '$watchTimeSeconds' } } },
   ]);
+  const downloadBytesAgg = await OttDownload.aggregate([
+    { $group: { _id: null, bytes: { $sum: '$bytes' } } },
+  ]);
   const totalWatchSeconds = agg[0]?.watch || 0;
+  const totalStreamViews = totalStreams[0]?.views || 0;
+  const totalDownloadBytes = downloadBytesAgg[0]?.bytes || 0;
+
+  const [topDownloaded, topStreamed, topSchools] = await Promise.all([
+    OttDownload.aggregate([
+      { $group: { _id: '$contentId', count: { $sum: 1 }, bytes: { $sum: '$bytes' } } },
+      { $sort: { count: -1 } },
+      { $limit: 8 },
+    ]),
+    OttVideoView.aggregate([
+      { $group: { _id: '$contentId', views: { $sum: '$totalViews' } } },
+      { $sort: { views: -1 } },
+      { $limit: 8 },
+    ]),
+    OttDownload.aggregate([
+      { $group: { _id: '$schoolId', downloads: { $sum: 1 }, bytes: { $sum: '$bytes' } } },
+      { $sort: { downloads: -1 } },
+      { $limit: 8 },
+    ]),
+  ]);
+
+  const contentIds = [
+    ...new Set([
+      ...topDownloaded.map((r) => String(r._id)),
+      ...topStreamed.map((r) => String(r._id)),
+    ]),
+  ];
+  const contentRows = await Content.find({ _id: { $in: contentIds } })
+    .select('title')
+    .lean();
+  const titleById = new Map(contentRows.map((c) => [String(c._id), c.title]));
+
   const recent = await OttWatchProgress.find()
     .sort({ lastWatchedAt: -1 })
     .limit(10)
@@ -210,6 +290,27 @@ export async function getPlatformOttAnalytics() {
     videosCompleted: completed,
     totalWatchHours: Math.round(totalWatchSeconds / 3600),
     completionRate: totalProgress > 0 ? Math.round((completed / totalProgress) * 100) : 0,
+    totalDownloads,
+    totalStreams: totalStreamViews,
+    downloadQuotaBytesUsed: totalDownloadBytes,
+    downloadQuotaGBUsed: Number((totalDownloadBytes / 1024 ** 3).toFixed(2)),
+    viewLimitViolations: viewLimitHits,
+    mostDownloadedVideos: topDownloaded.map((r) => ({
+      contentId: String(r._id),
+      title: titleById.get(String(r._id)) || 'Video',
+      downloads: r.count,
+      bytes: r.bytes,
+    })),
+    mostWatchedVideos: topStreamed.map((r) => ({
+      contentId: String(r._id),
+      title: titleById.get(String(r._id)) || 'Video',
+      streamViews: r.views,
+    })),
+    topSchoolsByDownloads: topSchools.map((r) => ({
+      schoolId: String(r._id),
+      downloads: r.downloads,
+      bytes: r.bytes,
+    })),
     recentActivity: recent.map((r) => ({
       studentName: r.userId?.fullName || 'Student',
       title: r.title,

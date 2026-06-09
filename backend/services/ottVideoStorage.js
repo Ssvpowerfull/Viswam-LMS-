@@ -125,7 +125,18 @@ export async function fetchRemoteOttVideoBuffer(fileUrl) {
     absolute.startsWith('http://') || absolute.startsWith('https://')
       ? absolute
       : null;
-  if (!url || !isOttVideoUploadPath(url)) return null;
+  const pathname = (() => {
+    try {
+      return new URL(url).pathname.toLowerCase();
+    } catch {
+      return '';
+    }
+  })();
+  const looksLikeVideo =
+    isOttVideoUploadPath(url) ||
+    OTT_VIDEO_EXT.has(path.extname(pathname)) ||
+    pathname.includes('/content/');
+  if (!url || !looksLikeVideo) return null;
 
   try {
     const controller = new AbortController();

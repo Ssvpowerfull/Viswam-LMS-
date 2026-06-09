@@ -13,6 +13,8 @@ import productRoutes, { superAdminProductRouter } from './products.js';
 import {
   listChannelContentHandler,
   createChannelContentHandler,
+  getOttCloudStatusHandler,
+  provisionOttContentHandler,
   updateChannelContentHandler,
   deleteChannelContentHandler,
   getSchoolOttRestrictionsHandler,
@@ -409,6 +411,8 @@ router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandle
 router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHandler);
 router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
 router.post('/ott/schools/:schoolId/quota/reset', resetSchoolOttQuotaHandler);
+router.get('/ott/cloud-status', getOttCloudStatusHandler);
+router.post('/ott/content/:id/provision', provisionOttContentHandler);
 
 // Admin Management
 router.get('/admins', getAllAdmins);

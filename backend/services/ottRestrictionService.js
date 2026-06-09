@@ -2,6 +2,14 @@ import School from '../models/School.js';
 import User from '../models/User.js';
 import { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB } from '../constants/ottDefaults.js';
 import { getOttPlanPreset } from '../constants/ottPlans.js';
+import {
+  DEFAULT_OTT_DELIVERY_MODE,
+  DEFAULT_MAX_VIDEO_VIEWS,
+  normalizeOttDeliveryMode,
+  normalizeMaxVideoViews,
+  ottModeAllowsDownload,
+  ottModeAllowsStream,
+} from '../constants/ottDelivery.js';
 
 export async function resolveSchoolForAdminId(adminId) {
   if (!adminId) return null;
@@ -13,9 +21,30 @@ export async function resolveSchoolForAdminId(adminId) {
 export function mergeOttRestrictions(school) {
   const preset = getOttPlanPreset(school?.ottRestrictions?.plan);
   const stored = school?.ottRestrictions || {};
+  const mode = normalizeOttDeliveryMode(stored.mode);
+  const legacyDownloads = stored.features?.downloads !== false;
+  const downloadsEnabled =
+    stored.downloadsEnabled !== undefined
+      ? stored.downloadsEnabled !== false
+      : legacyDownloads && ottModeAllowsDownload(mode);
+  const streamingEnabled =
+    stored.streamingEnabled !== undefined
+      ? stored.streamingEnabled !== false
+      : ottModeAllowsStream(mode);
+
   return {
     plan: stored.plan || preset.plan,
     status: stored.status || preset.status,
+    suspended: stored.status === 'suspended' || stored.suspended === true,
+    mode,
+    monthlyQuotaGB:
+      Number(stored.monthlyQuotaGB ?? stored.limits?.schoolMonthlyDownloadGB) ||
+      DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
+    streamingEnabled,
+    downloadsEnabled,
+    maxVideoViews: normalizeMaxVideoViews(
+      stored.maxVideoViews !== undefined ? stored.maxVideoViews : DEFAULT_MAX_VIDEO_VIEWS,
+    ),
     contentAccess: {
       ...preset.contentAccess,
       ...(stored.contentAccess || {}),
@@ -26,16 +55,22 @@ export function mergeOttRestrictions(school) {
     rules: Array.isArray(stored.rules) ? stored.rules : [],
     limits: {
       ...preset.limits,
-      schoolMonthlyDownloadGB: DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
+      schoolMonthlyDownloadGB:
+        Number(stored.monthlyQuotaGB ?? stored.limits?.schoolMonthlyDownloadGB) ||
+        DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
       defaultStudentMonthlyDownloadGB: 0,
       ...(stored.limits || {}),
     },
-    features: { ...preset.features, ...(stored.features || {}) },
+    features: {
+      ...preset.features,
+      ...(stored.features || {}),
+      downloads: downloadsEnabled,
+    },
     streaming: { ...preset.streaming, ...(stored.streaming || {}) },
     delivery: {
       ...(stored.delivery || {}),
-      webStreaming: false,
-      mobileDownloads: stored.delivery?.mobileDownloads !== false,
+      webStreaming: streamingEnabled,
+      mobileDownloads: downloadsEnabled,
     },
     studentDownloadQuotas: Array.isArray(stored.studentDownloadQuotas)
       ? stored.studentDownloadQuotas
@@ -58,22 +93,48 @@ export async function getOttRestrictionsForAdmin(adminId) {
 
 export function assertSchoolOttAccess(restrictions, action = 'stream') {
   const r = restrictions || mergeOttRestrictions(null);
-  if (r.status === 'suspended') {
+  if (r.status === 'suspended' || r.suspended) {
     const err = new Error('School access is suspended. Contact your platform administrator.');
     err.code = 'SCHOOL_SUSPENDED';
     err.status = 403;
     throw err;
   }
-  if (action === 'download' && !r.features?.downloads) {
-    const err = new Error('Downloads are not enabled for your school plan.');
-    err.code = 'DOWNLOADS_DISABLED';
-    err.status = 403;
-    throw err;
+  if (action === 'download') {
+    if (!ottModeAllowsDownload(r.mode)) {
+      const err = new Error('Downloads are not enabled for your school (streaming-only mode).');
+      err.code = 'DOWNLOADS_DISABLED';
+      err.status = 403;
+      throw err;
+    }
+    if (!r.downloadsEnabled && !r.features?.downloads) {
+      const err = new Error('Downloads are not enabled for your school plan.');
+      err.code = 'DOWNLOADS_DISABLED';
+      err.status = 403;
+      throw err;
+    }
   }
-  if (action === 'stream' && r.status === 'throttled') {
-    return { ...r, throttled: true, effectiveMaxQuality: '480p' };
+  if (action === 'stream') {
+    if (!ottModeAllowsStream(r.mode)) {
+      const err = new Error('Streaming is not enabled for your school (download-only mode).');
+      err.code = 'STREAMING_DISABLED';
+      err.status = 403;
+      throw err;
+    }
+    if (!r.streamingEnabled) {
+      const err = new Error('Streaming is not enabled for your school plan.');
+      err.code = 'STREAMING_DISABLED';
+      err.status = 403;
+      throw err;
+    }
+    if (r.status === 'throttled') {
+      return { ...r, throttled: true, effectiveMaxQuality: '480p' };
+    }
   }
-  return { ...r, throttled: false, effectiveMaxQuality: r.streaming?.maxQuality || '720p' };
+  return {
+    ...r,
+    throttled: false,
+    effectiveMaxQuality: r.streaming?.maxQuality || '720p',
+  };
 }
 
 export async function assertAdminCanUseOtt(adminId, action = 'stream') {

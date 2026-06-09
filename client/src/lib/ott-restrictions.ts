@@ -25,9 +25,18 @@ export type OttStudentDownloadQuota = {
   label?: string;
 };
 
+export type OttDeliveryMode = "download" | "stream" | "hybrid";
+
 export type OttRestrictionsPayload = {
   plan: string;
   status: string;
+  mode?: OttDeliveryMode;
+  monthlyQuotaGB?: number;
+  streamingEnabled?: boolean;
+  downloadsEnabled?: boolean;
+  /** null = unlimited streaming views per video */
+  maxVideoViews?: number | null;
+  suspended?: boolean;
   limits?: Record<string, number> & {
     schoolMonthlyDownloadGB?: number;
     defaultStudentMonthlyDownloadGB?: number;
@@ -59,12 +68,23 @@ export function emptyContentAccess(): OttContentAccess {
 
 export function ensureRestrictionsShape(raw: OttRestrictionsPayload | null): OttRestrictionsPayload | null {
   if (!raw) return null;
+  const mode = raw.mode || "download";
   return {
     ...raw,
+    mode,
+    streamingEnabled:
+      raw.streamingEnabled !== undefined
+        ? raw.streamingEnabled !== false
+        : mode === "stream" || mode === "hybrid",
+    downloadsEnabled:
+      raw.downloadsEnabled !== undefined
+        ? raw.downloadsEnabled !== false
+        : mode === "download" || mode === "hybrid",
+    maxVideoViews: raw.maxVideoViews === undefined ? 2 : raw.maxVideoViews,
     delivery: {
       ...raw.delivery,
-      webStreaming: false,
-      mobileDownloads: raw.delivery?.mobileDownloads !== false,
+      webStreaming: mode === "stream" || mode === "hybrid",
+      mobileDownloads: mode === "download" || mode === "hybrid",
     },
     studentDownloadQuotas: Array.isArray(raw.studentDownloadQuotas) ? raw.studentDownloadQuotas : [],
     contentAccess: {
@@ -78,19 +98,29 @@ export function ensureRestrictionsShape(raw: OttRestrictionsPayload | null): Ott
   };
 }
 
-/** Persist school-only download policy (no per-student caps, no web streaming). */
+/** Persist school OTT policy (mode, quotas, hide rules). */
 export function normalizeOttRestrictionsForSave(
   raw: OttRestrictionsPayload,
 ): OttRestrictionsPayload {
   const base = ensureRestrictionsShape(raw) || raw;
+  const mode = base.mode || "download";
+  const gb = base.limits?.schoolMonthlyDownloadGB ?? base.monthlyQuotaGB ?? 10;
   return {
     ...base,
-    limits: { ...base.limits, defaultStudentMonthlyDownloadGB: 0 },
+    mode,
+    monthlyQuotaGB: gb,
+    limits: {
+      ...base.limits,
+      schoolMonthlyDownloadGB: gb,
+      defaultStudentMonthlyDownloadGB: 0,
+    },
     studentDownloadQuotas: [],
+    streamingEnabled: mode === "stream" || mode === "hybrid",
+    downloadsEnabled: mode === "download" || mode === "hybrid",
     delivery: {
       ...base.delivery,
-      webStreaming: false,
-      mobileDownloads: base.delivery?.mobileDownloads !== false,
+      webStreaming: mode === "stream" || mode === "hybrid",
+      mobileDownloads: mode === "download" || mode === "hybrid",
     },
   };
 }

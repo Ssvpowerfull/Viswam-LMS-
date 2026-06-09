@@ -153,6 +153,17 @@ async function streamToBuffer(stream) {
   return Buffer.concat(chunks);
 }
 
+/** Upload OTT video bytes to Spaces/S3 for offline download (Bunny CDN origin). */
+export async function uploadOttVideoBufferToSpaces({ buffer, originalName, mimeType }) {
+  const ext = path.extname(originalName || '').toLowerCase() || '.mp4';
+  const key = `content/${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+  return uploadBufferToS3({
+    buffer,
+    key,
+    mimeType: mimeType || 'video/mp4',
+  });
+}
+
 export async function getPdfBufferFromStorage({ storageProvider, storageKey, fileUrl }) {
   const provider = String(storageProvider || STORAGE_PROVIDER).toLowerCase();
   if ((provider === 's3' || provider === 'spaces') && storageKey) {

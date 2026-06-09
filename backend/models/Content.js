@@ -70,6 +70,28 @@ const contentSchema = new mongoose.Schema({
     type: Date,
     required: true
   },
+  /** Bunny CDN / Spaces URL for offline download (preferred over fileUrl when set). */
+  downloadUrl: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  /** Bunny Stream library video GUID for online playback. */
+  streamVideoId: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  /** Per-content delivery hint; school-level mode still governs access. */
+  deliveryMode: {
+    type: String,
+    enum: ['download', 'stream', 'hybrid'],
+    default: 'hybrid',
+  },
+  fileSizeBytes: {
+    type: Number,
+    default: 0,
+  },
   fileUrl: {
     type: String,
     required: function() {

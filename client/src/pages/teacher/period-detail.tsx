@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useRoute } from "wouter";
+import { Link, useRoute, useLocation } from "wouter";
+import { viswamOttWatchUrl } from "@/lib/learning-path-content";
+import type { LearningPathItem } from "@/lib/learning-path-content";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PeriodDetailPanel } from "@/components/admin/period-detail-panel";
@@ -9,6 +11,7 @@ import type { SchoolPeriod } from "@/lib/periods";
 import { usePageTitle } from "@/hooks/use-page-title";
 
 export default function TeacherPeriodDetailPage() {
+  const [, setLocation] = useLocation();
   const [, params] = useRoute("/teacher/period/:id");
   const periodId = params?.id || "";
   usePageTitle("Period");
@@ -86,6 +89,10 @@ export default function TeacherPeriodDetailPage() {
           doneSet={doneSet}
           readOnly
           busyId={null}
+          onOpenOttVideo={(item: LearningPathItem) => {
+            const id = String(item._id || item.id || "");
+            if (id) setLocation(viswamOttWatchUrl(id));
+          }}
           onToggleItem={() => {}}
           onMarkPeriod={() => {}}
           onRestudy={() => {}}

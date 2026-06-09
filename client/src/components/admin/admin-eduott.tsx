@@ -37,7 +37,23 @@ import { Progress } from '@/components/ui/progress';
 import { OttMonthlyQuotaCard } from '@/components/ott/OttMonthlyQuotaCard';
 import { OttMobileDownloadBanner } from '@/components/ott/OttMobileDownloadBanner';
 import { OttOfflinePlayerModal } from '@/components/ott/OttOfflinePlayerModal';
-import { fetchAdminSchoolOttQuota, fetchAdminOttDownloads, fetchAdminDesktopAppInfo, requestAdminOttDownload, confirmAdminOttDownload, formatOttBytes, resolveOttDownloadHref, type DesktopAppInfo, type OttDownloadRecord, type SchoolOttQuota } from '@/lib/ott/quota-api';
+import { OttStreamPlayerModal } from '@/components/ott/OttStreamPlayerModal';
+import {
+  fetchAdminSchoolOttQuota,
+  fetchAdminOttDownloads,
+  fetchAdminDesktopAppInfo,
+  requestAdminOttDownload,
+  confirmAdminOttDownload,
+  confirmAdminOttStreamStart,
+  requestAdminOttStream,
+  formatOttBytes,
+  resolveOttDownloadHref,
+  resolveOttMode,
+  type DesktopAppInfo,
+  type OttDownloadRecord,
+  type OttStreamPayload,
+  type SchoolOttQuota,
+} from '@/lib/ott/quota-api';
 import {
   downloadDesktopOfflineOtt,
   getDesktopOttPlaybackUrl,
@@ -139,8 +155,15 @@ export default function AdminEduOTT() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
+  const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
+  const [streamBusyId, setStreamBusyId] = useState<string | null>(null);
   const [appStorage, setAppStorage] = useState({ count: 0, bytes: 0 });
   const ottVideos = useMemo(() => rawVideos.map(mapAdminRowToOttVideo), [rawVideos]);
+
+  const ottMode = resolveOttMode(schoolQuota);
+  const showDownload = ottMode === 'download' || ottMode === 'hybrid';
+  const showStream =
+    (ottMode === 'stream' || ottMode === 'hybrid') && schoolQuota?.streamingEnabled !== false;
 
   const downloadedIds = useMemo(
     () => new Set(downloads.map((d) => String(d.contentId))),
@@ -295,8 +318,40 @@ export default function AdminEduOTT() {
   );
 
   const blockWebPlayback = useCallback(() => {
+    if (showStream) return;
     promptOttInAppOnly(toast);
-  }, [toast]);
+  }, [showStream, toast]);
+
+  const startStream = useCallback(
+    async (videoId: string, title?: string) => {
+      if (!showStream) return;
+      setStreamBusyId(videoId);
+      try {
+        const res = await requestAdminOttStream(videoId);
+        if (!res.ok || !res.data?.playbackUrl) {
+          toast({
+            title: res.code === 'VIEW_LIMIT_REACHED' ? 'View limit reached' : 'Cannot play video',
+            description: res.message || 'Streaming is unavailable. Contact super admin.',
+            variant: 'destructive',
+          });
+          return;
+        }
+        setStreaming({
+          ...res.data,
+          title: res.data.title || title || 'Video',
+        });
+      } catch (err) {
+        toast({
+          title: 'Stream failed',
+          description: err instanceof Error ? err.message : 'Try again on Wi‑Fi',
+          variant: 'destructive',
+        });
+      } finally {
+        setStreamBusyId(null);
+      }
+    },
+    [showStream, toast],
+  );
 
   const handleVideoDownload = useCallback(
     async (videoId: string, title?: string) => {
@@ -333,6 +388,27 @@ export default function AdminEduOTT() {
       promptOttInAppOnly(toast);
     },
     [downloadedIds, isDesktopApp, localIds, playLocal, saveVideoToApp, schoolQuota, toast],
+  );
+
+  const handlePrimaryVideoAction = useCallback(
+    async (videoId: string, title?: string) => {
+      if (showStream && !showDownload) {
+        await startStream(videoId, title);
+        return;
+      }
+      if (isDesktopApp && localIds.has(videoId)) {
+        await playLocal(videoId, title || 'Video');
+        return;
+      }
+      if (showDownload) {
+        await handleVideoDownload(videoId, title);
+        return;
+      }
+      if (showStream) {
+        await startStream(videoId, title);
+      }
+    },
+    [handleVideoDownload, isDesktopApp, localIds, playLocal, showDownload, showStream, startStream],
   );
 
   useEffect(() => {
@@ -374,9 +450,9 @@ export default function AdminEduOTT() {
   const openVideoById = useCallback(
     (videoId: string) => {
       const found = ottVideos.find((v) => v.id === videoId);
-      void handleVideoDownload(videoId, found?.title);
+      void handlePrimaryVideoAction(videoId, found?.title);
     },
-    [ottVideos, handleVideoDownload],
+    [ottVideos, handlePrimaryVideoAction],
   );
 
   useEffect(() => {
@@ -483,7 +559,13 @@ export default function AdminEduOTT() {
       <header className="ott-admin-topbar">
         <div className="ott-admin-topbar-brand">
           <span className="ott-admin-topbar-logo">Viswam OTT</span>
-          <span className="ott-admin-topbar-tag">In-app catalog &amp; offline library</span>
+          <span className="ott-admin-topbar-tag">
+            {showStream && showDownload
+              ? 'Stream online or save offline'
+              : showStream
+                ? 'Online streaming catalog'
+                : 'In-app catalog & offline library'}
+          </span>
         </div>
         <div className="ott-admin-mode-tabs">
           <button
@@ -600,7 +682,7 @@ export default function AdminEduOTT() {
           </div>
         ) : null}
 
-        <OttMobileDownloadBanner />
+        <OttMobileDownloadBanner mode={ottMode} streamingEnabled={schoolQuota?.streamingEnabled} />
       </div>
 
       {mode === 'videos' ? (
@@ -649,7 +731,7 @@ export default function AdminEduOTT() {
                   featured={featured}
                   videoCount={filteredVideos.length}
                   onPlay={() => {
-                    if (featured) void handleVideoDownload(featured.id, featured.title);
+                    if (featured) void handlePrimaryVideoAction(featured.id, featured.title);
                     else blockWebPlayback();
                   }}
                 />
@@ -721,7 +803,7 @@ export default function AdminEduOTT() {
                       title="Continue browsing"
                       subtitle={`${filteredVideos.length} lessons available`}
                       videos={filteredVideos}
-                      onSelect={(v) => void handleVideoDownload(v.id, v.title)}
+                      onSelect={(v) => void handlePrimaryVideoAction(v.id, v.title)}
                     />
                   ) : null}
                   {subjectRows.map(([subjectName, rows]) => (
@@ -730,13 +812,14 @@ export default function AdminEduOTT() {
                         title={subjectName}
                         subtitle={`Class ${rows[0]?.classLabel || '—'} · ${rows.length} lesson${rows.length !== 1 ? 's' : ''}`}
                         videos={rows}
-                        onSelect={(v) => void handleVideoDownload(v.id, v.title)}
+                        onSelect={(v) => void handlePrimaryVideoAction(v.id, v.title)}
                       />
                       <div className="flex flex-wrap gap-2 px-1">
                         {rows.map((v) => {
                           const onDevice = localIds.has(v.id);
                           const onServer = downloadedIds.has(v.id);
                           const busy = downloadingId === v.id;
+                          const streamBusy = streamBusyId === v.id;
                           const progress = downloadProgress[v.id];
                           const blocked =
                             downloadBlocked && !onServer;
@@ -745,29 +828,49 @@ export default function AdminEduOTT() {
                               {busy && typeof progress === 'number' ? (
                                 <Progress value={progress} className="h-1.5" />
                               ) : null}
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={onDevice ? 'outline' : 'default'}
-                                className={onDevice ? '' : 'bg-emerald-600 hover:bg-emerald-700'}
-                                disabled={busy || blocked}
-                                onClick={() => void handleVideoDownload(v.id, v.title)}
-                              >
-                                {busy ? (
-                                  <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                                ) : onDevice ? (
-                                  <Play className="h-4 w-4 mr-1.5 fill-current" />
-                                ) : (
-                                  <Download className="h-4 w-4 mr-1.5" />
-                                )}
-                                {blocked
-                                  ? 'Quota full'
-                                  : onDevice
-                                    ? 'Play'
-                                    : onServer
-                                      ? 'Save & watch'
-                                      : 'Save & watch'}
-                              </Button>
+                              <div className="flex flex-col gap-1">
+                                {showStream ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="bg-sky-600 hover:bg-sky-700"
+                                    disabled={streamBusy || busy}
+                                    onClick={() => void startStream(v.id, v.title)}
+                                  >
+                                    {streamBusy ? (
+                                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                                    ) : (
+                                      <Play className="h-4 w-4 mr-1.5 fill-current" />
+                                    )}
+                                    Watch now
+                                  </Button>
+                                ) : null}
+                                {showDownload ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={onDevice ? 'outline' : 'default'}
+                                    className={onDevice ? '' : 'bg-emerald-600 hover:bg-emerald-700'}
+                                    disabled={busy || blocked || streamBusy}
+                                    onClick={() => void handleVideoDownload(v.id, v.title)}
+                                  >
+                                    {busy ? (
+                                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                                    ) : onDevice ? (
+                                      <Play className="h-4 w-4 mr-1.5 fill-current" />
+                                    ) : (
+                                      <Download className="h-4 w-4 mr-1.5" />
+                                    )}
+                                    {blocked
+                                      ? 'Quota full'
+                                      : onDevice
+                                        ? 'Play offline'
+                                        : onServer
+                                          ? 'Save & watch'
+                                          : 'Save & watch'}
+                                  </Button>
+                                ) : null}
+                              </div>
                               {onDevice ? (
                                 <span className="text-[10px] text-emerald-700 flex items-center gap-1 px-1">
                                   <CheckCircle2 className="h-3 w-3" /> In app
@@ -874,6 +977,17 @@ export default function AdminEduOTT() {
         title={player?.title || ''}
         playbackUrl={player?.url || null}
         onClose={() => setPlayer(null)}
+      />
+      <OttStreamPlayerModal
+        open={Boolean(streaming)}
+        title={streaming?.title || ''}
+        playbackUrl={streaming?.playbackUrl || null}
+        onClose={() => setStreaming(null)}
+        onPlaybackStarted={() => {
+          if (streaming?.contentId) {
+            void confirmAdminOttStreamStart(streaming.contentId);
+          }
+        }}
       />
     </div>
   );

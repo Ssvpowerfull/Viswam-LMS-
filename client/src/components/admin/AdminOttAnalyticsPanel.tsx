@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Users, Clock, Film, TrendingUp, ChevronDown } from 'lucide-react';
+import { Users, Clock, Film, TrendingUp, ChevronDown, Download, Radio } from 'lucide-react';
 import { fetchAdminOttAnalytics, type AdminOttAnalytics } from '@/lib/ott/api';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -49,6 +49,11 @@ export function AdminOttAnalyticsPanel({ variant = 'light', compact = false }: P
     { icon: TrendingUp, label: 'Engagement', value: `${engagement}%` },
   ];
 
+  const deliveryMetrics = [
+    { icon: Download, label: 'Downloads', value: String(data.totalDownloads ?? 0) },
+    { icon: Radio, label: 'Streams', value: String(data.totalStreams ?? 0) },
+  ];
+
   if (compact && !isDark) {
     return (
       <section className="ott-admin-stats-bar ott-admin-stats-bar--inline">
@@ -64,8 +69,22 @@ export function AdminOttAnalyticsPanel({ variant = 'light', compact = false }: P
             </div>
           ))}
         </div>
+        <div className="ott-admin-stats-row ott-admin-stats-row--grid mt-2">
+          {deliveryMetrics.map(({ icon: Icon, label, value }) => (
+            <div key={label} className="ott-admin-stat-pill">
+              <Icon className="h-3.5 w-3.5 text-sky-600 shrink-0" />
+              <span className="text-sm font-bold tabular-nums">{value}</span>
+              <span className="text-[10px]">{label}</span>
+            </div>
+          ))}
+        </div>
         {total === 0 ? (
           <p className="text-[10px] text-slate-500 mt-1.5 leading-snug">No watch activity yet.</p>
+        ) : null}
+        {(data.viewLimitViolations ?? 0) > 0 ? (
+          <p className="text-[10px] text-amber-700 mt-1.5 leading-snug">
+            {data.viewLimitViolations} view-limit hit{(data.viewLimitViolations ?? 0) === 1 ? '' : 's'} this month.
+          </p>
         ) : null}
       </section>
     );

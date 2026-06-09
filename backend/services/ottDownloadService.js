@@ -45,7 +45,13 @@ export function getDeliveryPolicy(restrictions) {
   const r = restrictions || mergeOttRestrictions(null);
   return {
     ...defaultDelivery(),
+    mode: r.mode || 'download',
+    streamingEnabled: r.streamingEnabled !== false,
+    downloadsEnabled: r.downloadsEnabled !== false,
+    maxVideoViews: r.maxVideoViews ?? null,
     ...(r.delivery || {}),
+    webStreaming: r.streamingEnabled !== false,
+    mobileDownloads: r.downloadsEnabled !== false,
   };
 }
 
@@ -90,9 +96,14 @@ async function buildPerUserQuotaStatus(restrictions, userId, { isStudent = false
   const userCap = gbToBytes(userGB);
   const userUsed = userId ? await sumStudentBytesThisMonth(userId, monthKey) : 0;
 
+  const delivery = getDeliveryPolicy(restrictions);
   return {
     monthKey,
-    delivery: getDeliveryPolicy(restrictions),
+    delivery,
+    ottMode: delivery.mode,
+    streamingEnabled: delivery.streamingEnabled,
+    downloadsEnabled: delivery.downloadsEnabled,
+    maxVideoViews: delivery.maxVideoViews,
     schoolMonthlyDownloadGB: userGB,
     userMonthlyDownloadGB: userGB,
     studentMonthlyDownloadGB: isStudent ? userGB : null,
@@ -336,9 +347,12 @@ export async function requestAdminDownload(adminId, contentId) {
 
   await assertCanDownloadContentForAdmin(adminId, { ...content, size: bytes });
 
+  const { resolveContentDownloadUrl } = await import('./bunnyOttService.js');
+  const downloadUrl = resolveContentDownloadUrl(mapped, mapped.fileUrl);
+
   return {
     alreadyDownloaded: false,
-    downloadUrl: mapped.fileUrl,
+    downloadUrl,
     bytes,
     title: mapped.title || 'Video',
   };
@@ -467,17 +481,21 @@ export async function requestDownload(userId, contentId) {
     throw Object.assign(new Error('School not linked to your account'), { status: 403 });
   }
 
+  const { resolveContentDownloadUrl } = await import('./bunnyOttService.js');
+  const downloadUrl = resolveContentDownloadUrl(mapped, mapped.fileUrl);
+
   return {
     alreadyDownloaded: false,
-    downloadUrl: mapped.fileUrl,
+    downloadUrl,
     bytes: actualBytes || estimatedBytes,
     content: {
       _id: mapped._id,
       title: mapped.title,
-      fileUrl: mapped.fileUrl,
+      fileUrl: downloadUrl,
       thumbnailUrl: mapped.thumbnailUrl,
       duration: mapped.duration,
       size: estimatedBytes,
+      streamVideoId: mapped.streamVideoId || '',
     },
   };
 }
@@ -706,17 +724,21 @@ export async function requestTeacherDownload(teacherId, contentId) {
 
   await assertCanDownloadContentForTeacher(teacherId, { ...content, size: actualBytes });
 
+  const { resolveContentDownloadUrl } = await import('./bunnyOttService.js');
+  const downloadUrl = resolveContentDownloadUrl(mapped, mapped.fileUrl);
+
   return {
     alreadyDownloaded: false,
-    downloadUrl: mapped.fileUrl,
+    downloadUrl,
     bytes: actualBytes,
     content: {
       _id: mapped._id,
       title: mapped.title,
-      fileUrl: mapped.fileUrl,
+      fileUrl: downloadUrl,
       thumbnailUrl: mapped.thumbnailUrl,
       duration: mapped.duration,
       size: actualBytes,
+      streamVideoId: mapped.streamVideoId || '',
     },
   };
 }

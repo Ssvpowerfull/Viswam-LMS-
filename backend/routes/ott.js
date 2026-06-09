@@ -15,6 +15,10 @@ import {
   confirmDownload,
   getQuotaStatusForStudent,
 } from '../services/ottDownloadService.js';
+import {
+  requestStudentOttStreamHandler,
+  confirmStudentOttStreamStartHandler,
+} from '../controllers/ottStreamController.js';
 import User from '../models/User.js';
 
 const router = express.Router();
@@ -114,6 +118,12 @@ router.post('/downloads/request', async (req, res) => {
     });
   }
 });
+
+/** POST /api/student/ott/stream/request — Bunny Stream playback URL (no view increment) */
+router.post('/stream/request', requestStudentOttStreamHandler);
+
+/** POST /api/student/ott/stream/start — increment view count when playback starts */
+router.post('/stream/start', confirmStudentOttStreamStartHandler);
 
 /** POST /api/student/ott/downloads/confirm — record locked download after file saved on device */
 router.post('/downloads/confirm', async (req, res) => {

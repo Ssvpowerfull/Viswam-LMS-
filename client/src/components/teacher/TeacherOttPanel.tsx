@@ -15,17 +15,22 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
+import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { formatFileSize } from "@/lib/format-bytes";
 import { API_BASE_URL } from "@/lib/api-config";
 import {
   confirmTeacherOttDownload,
+  confirmTeacherOttStreamStart,
   fetchDesktopAppInfo,
   fetchTeacherOttCatalog,
   fetchTeacherOttDownloads,
   fetchTeacherOttQuota,
   formatOttBytes,
   requestTeacherOttDownload,
+  requestTeacherOttStream,
+  resolveOttMode,
   type DesktopAppInfo,
+  type OttStreamPayload,
   type SchoolOttQuota,
   type TeacherOttDownload,
   type TeacherOttVideo,
@@ -71,7 +76,14 @@ export function TeacherOttPanel() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
+  const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
+  const [streamBusyId, setStreamBusyId] = useState<string | null>(null);
   const [appStorage, setAppStorage] = useState({ count: 0, bytes: 0 });
+
+  const ottMode = resolveOttMode(quota);
+  const showDownload = ottMode === "download" || ottMode === "hybrid";
+  const showStream =
+    (ottMode === "stream" || ottMode === "hybrid") && quota?.streamingEnabled !== false;
 
   const refreshAppStorage = useCallback(async () => {
     if (!desktopApp) return;
@@ -226,6 +238,38 @@ export function TeacherOttPanel() {
     [playLocal, refreshAppStorage, toast],
   );
 
+  const startStream = useCallback(
+    async (video: TeacherOttVideo) => {
+      if (!showStream) return;
+      setStreamBusyId(video._id);
+      try {
+        const res = await requestTeacherOttStream(video._id);
+        if (!res.ok || !res.data?.playbackUrl) {
+          toast({
+            title: res.code === "VIEW_LIMIT_REACHED" ? "View limit reached" : "Cannot play video",
+            description:
+              res.message || "Streaming is unavailable. Contact your administrator.",
+            variant: "destructive",
+          });
+          return;
+        }
+        setStreaming({
+          ...res.data,
+          title: res.data.title || video.title || "Video",
+        });
+      } catch (err) {
+        toast({
+          title: "Stream failed",
+          description: err instanceof Error ? err.message : "Try again on Wi‑Fi",
+          variant: "destructive",
+        });
+      } finally {
+        setStreamBusyId(null);
+      }
+    },
+    [showStream, toast],
+  );
+
   const handleVideoDownload = async (video: TeacherOttVideo) => {
     if (quota?.downloadsEnabled === false) {
       toast({
@@ -280,9 +324,15 @@ export function TeacherOttPanel() {
             <div>
               <h2 className="text-lg font-bold">Viswam OTT</h2>
               <p className="text-sm text-white/80 max-w-xl">
-                {desktopApp
-                  ? "Save once — uses your monthly quota one time. Replay from My Library anytime for free (no extra GB)."
-                  : "Download videos for offline viewing. Use the Windows desktop app for in-app playback."}
+                {showStream && !showDownload
+                  ? "Watch lessons online. Streaming view limits apply per video."
+                  : showStream && showDownload
+                    ? desktopApp
+                      ? "Watch now online or save for offline in My Library (quota applies once per video)."
+                      : "Watch now in your browser, or install the desktop app to save videos offline."
+                    : desktopApp
+                      ? "Save once — uses your monthly quota one time. Replay from My Library anytime for free (no extra GB)."
+                      : "Download videos for offline viewing. Use the Windows desktop app for in-app playback."}
               </p>
             </div>
           </div>
@@ -424,6 +474,7 @@ export function TeacherOttPanel() {
             const saved = onDevice || onServer;
             const size = Number(video.size) || 0;
             const busy = downloadingId === video._id;
+            const streamBusy = streamBusyId === video._id;
             const progress = downloadProgress[video._id];
             const blocked =
               quota?.downloadsEnabled === false ||
@@ -461,6 +512,22 @@ export function TeacherOttPanel() {
                     <Progress value={progress} className="h-2" />
                   ) : null}
                   <div className="flex gap-2 mt-auto">
+                    {showStream ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="flex-1 bg-sky-600 hover:bg-sky-700"
+                        disabled={streamBusy || busy}
+                        onClick={() => void startStream(video)}
+                      >
+                        {streamBusy ? (
+                          <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                        ) : (
+                          <Play className="h-4 w-4 mr-1 fill-current" />
+                        )}
+                        Watch now
+                      </Button>
+                    ) : null}
                     {desktopApp && onDevice ? (
                       <Button
                         type="button"
@@ -472,29 +539,31 @@ export function TeacherOttPanel() {
                         Play
                       </Button>
                     ) : null}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={onDevice ? "outline" : "default"}
-                      className={
-                        onDevice ? "flex-1" : "flex-1 bg-[#1A3557] hover:bg-[#152a45]"
-                      }
-                      disabled={busy || blocked}
-                      onClick={() => void handleVideoDownload(video)}
-                    >
-                      {busy ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4 mr-2" />
-                      )}
-                      {blocked
-                        ? "Quota full"
-                        : onDevice
-                          ? "Re-save"
-                          : onServer
-                            ? "Save & watch"
-                            : "Save & watch"}
-                    </Button>
+                    {showDownload ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={onDevice ? "outline" : "default"}
+                        className={
+                          onDevice ? "flex-1" : "flex-1 bg-[#1A3557] hover:bg-[#152a45]"
+                        }
+                        disabled={busy || blocked || streamBusy}
+                        onClick={() => void handleVideoDownload(video)}
+                      >
+                        {busy ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4 mr-2" />
+                        )}
+                        {blocked
+                          ? "Quota full"
+                          : onDevice
+                            ? "Re-save"
+                            : onServer
+                              ? "Save & watch"
+                              : "Save & watch"}
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -508,6 +577,17 @@ export function TeacherOttPanel() {
         title={player?.title || ""}
         playbackUrl={player?.url || null}
         onClose={() => setPlayer(null)}
+      />
+      <OttStreamPlayerModal
+        open={Boolean(streaming)}
+        title={streaming?.title || ""}
+        playbackUrl={streaming?.playbackUrl || null}
+        onClose={() => setStreaming(null)}
+        onPlaybackStarted={() => {
+          if (streaming?.contentId) {
+            void confirmTeacherOttStreamStart(streaming.contentId);
+          }
+        }}
       />
     </div>
   );

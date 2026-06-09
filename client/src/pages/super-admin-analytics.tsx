@@ -114,10 +114,15 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
         >
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <SuperAdminStatCard label="Watch hours" value={ottStats.totalWatchHours} icon={TrendingUpIcon} accent="emerald" />
-            <SuperAdminStatCard label="Sessions" value={ottStats.totalWatchSessions} icon={BarChart3Icon} accent="sky" />
-            <SuperAdminStatCard label="Completed" value={ottStats.videosCompleted} icon={BookIcon} accent="gold" />
-            <SuperAdminStatCard label="Completion rate" value={`${ottStats.completionRate}%`} icon={AwardIcon} accent="navy" />
+            <SuperAdminStatCard label="Total downloads" value={ottStats.totalDownloads ?? 0} icon={BarChart3Icon} accent="sky" />
+            <SuperAdminStatCard label="Total streams" value={ottStats.totalStreams ?? 0} icon={BookIcon} accent="gold" />
+            <SuperAdminStatCard label="View limit hits" value={ottStats.viewLimitViolations ?? 0} icon={AwardIcon} accent="navy" />
           </div>
+          {ottStats.downloadQuotaGBUsed != null ? (
+            <p className="text-sm text-slate-600 mt-3">
+              Download quota used platform-wide: <strong>{ottStats.downloadQuotaGBUsed} GB</strong>
+            </p>
+          ) : null}
         </SuperAdminInnerCard>
       ) : null}
 

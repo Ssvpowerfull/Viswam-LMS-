@@ -197,6 +197,7 @@ export async function createChannelContentHandler(req, res) {
       }
     }
 
+    const fileSize = Math.max(0, Number(req.body.size) || Number(req.body.fileSizeBytes) || 0);
     const doc = await Content.create({
       title: req.body.title?.trim() || 'Untitled',
       description: req.body.description?.trim() || '',
@@ -210,15 +211,52 @@ export async function createChannelContentHandler(req, res) {
       fileUrl,
       thumbnailUrl: req.body.thumbnailUrl || '',
       duration: Number(req.body.duration) || 0,
-      size: Math.max(0, Number(req.body.size) || Number(req.body.fileSizeBytes) || 0),
+      size: fileSize,
+      fileSizeBytes: fileSize,
       maxStreamQuality: req.body.maxStreamQuality || '720p',
       streamable: channel === 'ott',
-      downloadable: false,
+      downloadable: channel === 'ott',
+      deliveryMode: channel === 'ott' ? 'hybrid' : undefined,
       createdBy: 'super-admin',
       isActive: true,
     });
 
-    res.status(201).json({ success: true, data: doc });
+    let provision = null;
+    if (channel === 'ott') {
+      try {
+        const { provisionOttVideoAssets, applyOttProvisionToContent } = await import(
+          '../services/ottVideoProvisionService.js'
+        );
+        provision = await provisionOttVideoAssets({
+          fileUrl: doc.fileUrl,
+          title: doc.title,
+          fileSizeBytes: fileSize,
+        });
+        await applyOttProvisionToContent(doc, provision);
+        console.log('[OTT_PROVISION] create', String(doc._id), {
+          streamVideoId: provision.streamVideoId || null,
+          downloadUrl: provision.downloadUrl ? 'set' : null,
+          warnings: provision.warnings,
+        });
+      } catch (provisionErr) {
+        console.error('[OTT_PROVISION] create failed:', provisionErr);
+        provision = {
+          warnings: [provisionErr?.message || 'Cloud provisioning failed'],
+        };
+      }
+    }
+
+    res.status(201).json({
+      success: true,
+      data: doc,
+      provision: provision
+        ? {
+            downloadUrl: provision.downloadUrl || '',
+            streamVideoId: provision.streamVideoId || '',
+            warnings: provision.warnings || [],
+          }
+        : undefined,
+    });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message || 'Failed to create content' });
   }
@@ -286,11 +324,42 @@ export async function updateChannelContentHandler(req, res) {
       doc.description = String(req.body.description || '').trim();
     }
 
+    const fileUrlChanged = req.body.fileUrl !== undefined;
     await doc.save();
+
+    let provision = null;
+    if (channel === 'ott' && fileUrlChanged) {
+      try {
+        const { provisionOttVideoAssets, applyOttProvisionToContent } = await import(
+          '../services/ottVideoProvisionService.js'
+        );
+        provision = await provisionOttVideoAssets({
+          fileUrl: doc.fileUrl,
+          title: doc.title,
+          fileSizeBytes: doc.fileSizeBytes || doc.size || 0,
+        });
+        await applyOttProvisionToContent(doc, provision);
+      } catch (provisionErr) {
+        console.error('[OTT_PROVISION] update failed:', provisionErr);
+        provision = { warnings: [provisionErr?.message || 'Cloud provisioning failed'] };
+      }
+    }
+
     const data = await Content.findById(doc._id)
       .populate('subject', 'name classNumber productCode')
       .lean();
-    res.json({ success: true, data, message: 'Updated' });
+    res.json({
+      success: true,
+      data,
+      message: 'Updated',
+      provision: provision
+        ? {
+            downloadUrl: provision.downloadUrl || '',
+            streamVideoId: provision.streamVideoId || '',
+            warnings: provision.warnings || [],
+          }
+        : undefined,
+    });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message || 'Failed to update' });
   }
@@ -508,5 +577,73 @@ export async function listSchoolsForOttHandler(_req, res) {
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to list schools' });
+  }
+}
+
+/** GET /api/super-admin/ott/cloud-status — Bunny + Spaces config (no secrets). */
+export async function getOttCloudStatusHandler(req, res) {
+  try {
+    const { isBunnyStreamConfigured, getBunnyConfig } = await import('../services/bunnyOttService.js');
+    const { isCloudStorageEnabled } = await import('../services/cloud-storage.js');
+    const bunny = getBunnyConfig();
+    res.json({
+      success: true,
+      data: {
+        bunnyStream: isBunnyStreamConfigured(),
+        bunnyLibraryId: bunny.streamLibraryId || null,
+        bunnyCdnHostname: bunny.cdnHostname || null,
+        spaces: isCloudStorageEnabled(),
+        storageProvider: process.env.CLOUD_STORAGE_PROVIDER || 'local',
+        publicApiUrl: process.env.PUBLIC_API_URL || process.env.OTT_VIDEO_PUBLIC_BASE_URL || null,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to read cloud status' });
+  }
+}
+
+/** POST /api/super-admin/ott/content/:id/provision — push existing OTT video to Bunny + Spaces. */
+export async function provisionOttContentHandler(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid id' });
+    }
+    const doc = await Content.findById(id);
+    if (!doc || doc.isActive === false || doc.contentChannel !== 'ott') {
+      return res.status(404).json({ success: false, message: 'OTT video not found' });
+    }
+
+    const { provisionOttVideoAssets, applyOttProvisionToContent } = await import(
+      '../services/ottVideoProvisionService.js'
+    );
+    const provision = await provisionOttVideoAssets({
+      fileUrl: doc.fileUrl,
+      title: doc.title,
+      fileSizeBytes: doc.fileSizeBytes || doc.size || 0,
+    });
+    await applyOttProvisionToContent(doc, provision);
+
+    console.log('[OTT_PROVISION] manual', id, {
+      streamVideoId: provision.streamVideoId || null,
+      downloadUrl: provision.downloadUrl ? 'set' : null,
+      warnings: provision.warnings,
+    });
+
+    res.json({
+      success: true,
+      data: doc,
+      provision: {
+        downloadUrl: provision.downloadUrl || '',
+        streamVideoId: provision.streamVideoId || '',
+        warnings: provision.warnings || [],
+      },
+      message: provision.streamVideoId
+        ? 'Synced to Bunny Stream'
+        : 'Cloud sync incomplete — see warnings',
+    });
+  } catch (err) {
+    console.error('[OTT_PROVISION] manual failed:', err);
+    res.status(500).json({ success: false, message: err.message || 'Provision failed' });
   }
 }

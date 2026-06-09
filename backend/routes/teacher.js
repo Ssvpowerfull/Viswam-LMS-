@@ -27,6 +27,10 @@ import {
   getTeacherOttQuotaHandler,
   requestTeacherOttDownloadHandler,
 } from '../controllers/teacherOttController.js';
+import {
+  requestTeacherOttStreamHandler,
+  confirmTeacherOttStreamStartHandler,
+} from '../controllers/ottStreamController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
 import Exam from '../models/Exam.js';
@@ -141,6 +145,8 @@ router.get('/ott/downloads', getTeacherOttDownloadsHandler);
 router.get('/ott/desktop-app', getDesktopAppDownloadHandler);
 router.post('/ott/downloads/request', requestTeacherOttDownloadHandler);
 router.post('/ott/downloads/confirm', confirmTeacherOttDownloadHandler);
+router.post('/ott/stream/request', requestTeacherOttStreamHandler);
+router.post('/ott/stream/start', confirmTeacherOttStreamStartHandler);
 
 /** GET /api/teacher/calendar/events?month=yyyy-mm */
 router.get('/calendar/events', async (req, res) => {

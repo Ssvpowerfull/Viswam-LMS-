@@ -115,6 +115,9 @@ export type AdminOttAnalytics = {
   totalWatchMinutes: number;
   videosCompleted: number;
   engagementRate: number;
+  totalDownloads?: number;
+  totalStreams?: number;
+  viewLimitViolations?: number;
   topLearners: { studentId: string; name: string; watchMinutes: number; videosCompleted: number }[];
 };
 
@@ -131,6 +134,10 @@ export type PlatformOttAnalytics = {
   videosCompleted: number;
   totalWatchHours: number;
   completionRate: number;
+  totalDownloads?: number;
+  totalStreams?: number;
+  downloadQuotaGBUsed?: number;
+  viewLimitViolations?: number;
   recentActivity: {
     studentName: string;
     title?: string;

@@ -88,6 +88,10 @@ import {
   adminMarkPeriodComplete,
   adminRestudyPeriod,
 } from '../controllers/productPeriodController.js';
+import {
+  requestAdminOttStreamHandler,
+  confirmAdminOttStreamStartHandler,
+} from '../controllers/ottStreamController.js';
 
 const router = express.Router();
 
@@ -192,6 +196,9 @@ router.get('/ott/downloads', async (req, res) => {
     res.status(500).json({ success: false, message: err.message || 'Failed to load downloads' });
   }
 });
+router.post('/ott/stream/request', requestAdminOttStreamHandler);
+router.post('/ott/stream/start', confirmAdminOttStreamStartHandler);
+
 router.post('/ott/downloads/request', async (req, res) => {
   try {
     const { requestAdminDownload } = await import('../services/ottDownloadService.js');

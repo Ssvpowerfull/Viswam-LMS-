@@ -1,0 +1,321 @@
+import mongoose from 'mongoose';
+import Content from '../models/Content.js';
+import OttVideoView from '../models/OttVideoView.js';
+import User from '../models/User.js';
+import Teacher from '../models/Teacher.js';
+import {
+  assertSchoolOttAccess,
+  getOttRestrictionsForAdmin,
+  mergeOttRestrictions,
+  resolveSchoolForAdminId,
+} from './ottRestrictionService.js';
+import {
+  ottModeAllowsStream,
+  normalizeMaxVideoViews,
+} from '../constants/ottDelivery.js';
+import {
+  contentHasStream,
+  generateStreamPlaybackUrl,
+} from './bunnyOttService.js';
+import {
+  getOttRestrictionsForStudent,
+  studentCanAccessOttContent,
+  buildStudentOttContext,
+  resolveSchoolForStudent,
+} from '../utils/studentOttAccess.js';
+
+export function getOttDeliverySettings(restrictions) {
+  const r = restrictions || mergeOttRestrictions(null);
+  const mode = r.mode || 'download';
+  return {
+    mode,
+    monthlyQuotaGB:
+      Number(r.limits?.schoolMonthlyDownloadGB ?? r.monthlyQuotaGB) || 10,
+    streamingEnabled: r.streamingEnabled !== false && ottModeAllowsStream(mode),
+    downloadsEnabled: r.downloadsEnabled !== false && (mode === 'download' || mode === 'hybrid'),
+    maxVideoViews: normalizeMaxVideoViews(r.maxVideoViews),
+    suspended: r.status === 'suspended' || r.suspended === true,
+  };
+}
+
+export async function getViewRecord(userId, schoolId, contentId, maxViews) {
+  let row = await OttVideoView.findOne({ userId, contentId }).lean();
+  if (!row) {
+    row = (
+      await OttVideoView.create({
+        userId,
+        schoolId,
+        contentId,
+        totalViews: 0,
+        maxViews: maxViews ?? null,
+      })
+    ).toObject();
+  } else if (row.maxViews == null && maxViews != null) {
+    await OttVideoView.updateOne({ _id: row._id }, { $set: { maxViews } });
+    row.maxViews = maxViews;
+  }
+  return row;
+}
+
+export function assertViewLimitNotReached(viewRow) {
+  const max = viewRow?.maxViews;
+  const used = Number(viewRow?.totalViews) || 0;
+  if (max != null && used >= max) {
+    const err = new Error(
+      'View limit reached for this video. Please contact your administrator if additional access is required.',
+    );
+    err.status = 403;
+    err.code = 'VIEW_LIMIT_REACHED';
+    err.data = { totalViews: used, maxViews: max };
+    throw err;
+  }
+}
+
+async function resolveSchoolIdForUser(user, role) {
+  if (user.schoolId) return user.schoolId;
+  if (role === 'student') {
+    const school = await resolveSchoolForStudent(user);
+    return school?._id || null;
+  }
+  if (role === 'admin') {
+    const school = await resolveSchoolForAdminId(user._id);
+    return school?._id || null;
+  }
+  if (role === 'teacher') {
+    const teacher = await Teacher.findById(user._id).select('adminId').lean();
+    if (teacher?.adminId) {
+      const school = await resolveSchoolForAdminId(teacher.adminId);
+      return school?._id || null;
+    }
+  }
+  return null;
+}
+
+async function loadOttContent(contentId) {
+  if (!mongoose.Types.ObjectId.isValid(contentId)) {
+    throw Object.assign(new Error('Invalid content id'), { status: 400 });
+  }
+  const content = await Content.findOne({
+    _id: contentId,
+    contentChannel: 'ott',
+    isActive: { $ne: false },
+  })
+    .populate('subject', 'name classNumber productCode')
+    .lean();
+  if (!content) {
+    throw Object.assign(new Error('Video not found'), { status: 404 });
+  }
+  return content;
+}
+
+async function assertStudentStreamAccess(student, content) {
+  const restrictions = await getOttRestrictionsForStudent(student);
+  const delivery = getOttDeliverySettings(restrictions);
+  if (!delivery.streamingEnabled) {
+    throw Object.assign(new Error('Streaming is not enabled for your school.'), {
+      status: 403,
+      code: 'STREAMING_DISABLED',
+    });
+  }
+  assertSchoolOttAccess(restrictions, 'stream');
+
+  const { resolveStudentClassDoc } = await import('../utils/studentClassSubjects.js');
+  const { resolveStudentSubjectIdsForLibrary } = await import('../utils/studentLibraryContents.js');
+  const { resolveSubjectContentIdsMany } = await import('../utils/resolveSubjectContentIds.js');
+  const { resolveStudentContentBoard } = await import('../utils/studentLibraryContents.js');
+
+  const studentClassDoc = await resolveStudentClassDoc(student);
+  const librarySubjectIds = await resolveStudentSubjectIdsForLibrary(student, studentClassDoc);
+  const boardUpper = resolveStudentContentBoard(student, student?.assignedAdmin?.board);
+  const contentSubjectIds = librarySubjectIds.length
+    ? await resolveSubjectContentIdsMany(librarySubjectIds, { board: boardUpper })
+    : [];
+  const ottCtx = await buildStudentOttContext(
+    student,
+    studentClassDoc,
+    librarySubjectIds,
+    contentSubjectIds,
+  );
+  if (!studentCanAccessOttContent(content, ottCtx, restrictions)) {
+    throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
+  }
+  return { restrictions, delivery };
+}
+
+export async function requestStudentStream(userId, contentId) {
+  const student = await User.findById(userId).populate('assignedAdmin', 'schoolId board').lean();
+  if (!student || student.role !== 'student') {
+    throw Object.assign(new Error('Student only'), { status: 403 });
+  }
+
+  const content = await loadOttContent(contentId);
+  if (!contentHasStream(content)) {
+    throw Object.assign(new Error('Streaming is not available for this video'), {
+      status: 404,
+      code: 'STREAM_NOT_CONFIGURED',
+    });
+  }
+
+  const { delivery } = await assertStudentStreamAccess(student, content);
+  const school = await resolveSchoolForStudent(student);
+  if (!school?._id) {
+    throw Object.assign(new Error('School not linked to your account'), { status: 403 });
+  }
+
+  const viewRow = await getViewRecord(userId, school._id, contentId, delivery.maxVideoViews);
+  assertViewLimitNotReached(viewRow);
+
+  const playback = generateStreamPlaybackUrl(content.streamVideoId);
+
+  return {
+    contentId: String(content._id),
+    title: content.title || 'Video',
+    ...playback,
+    viewsUsed: viewRow.totalViews,
+    maxViews: viewRow.maxViews,
+    viewsRemaining:
+      viewRow.maxViews != null
+        ? Math.max(0, viewRow.maxViews - viewRow.totalViews)
+        : null,
+  };
+}
+
+export async function confirmStreamStarted(userId, contentId, { role = 'student' } = {}) {
+  const content = await loadOttContent(contentId);
+  let schoolId = null;
+  let maxViews = null;
+
+  if (role === 'student') {
+    const student = await User.findById(userId).lean();
+    const restrictions = await getOttRestrictionsForStudent(student);
+    const delivery = getOttDeliverySettings(restrictions);
+    maxViews = delivery.maxVideoViews;
+    const school = await resolveSchoolForStudent(student);
+    schoolId = school?._id;
+  } else if (role === 'admin') {
+    const restrictions = await getOttRestrictionsForAdmin(userId);
+    const delivery = getOttDeliverySettings(restrictions);
+    maxViews = delivery.maxVideoViews;
+    const school = await resolveSchoolForAdminId(userId);
+    schoolId = school?._id;
+  } else if (role === 'teacher') {
+    const teacher = await Teacher.findById(userId).select('adminId').lean();
+    const restrictions = await getOttRestrictionsForAdmin(teacher?.adminId);
+    const delivery = getOttDeliverySettings(restrictions);
+    maxViews = delivery.maxVideoViews;
+    const school = await resolveSchoolForAdminId(teacher?.adminId);
+    schoolId = school?._id;
+  }
+
+  if (!schoolId) {
+    throw Object.assign(new Error('School not found'), { status: 403 });
+  }
+
+  const viewRow = await getViewRecord(userId, schoolId, contentId, maxViews);
+  assertViewLimitNotReached(viewRow);
+
+  const updated = await OttVideoView.findOneAndUpdate(
+    { userId, contentId },
+    {
+      $inc: { totalViews: 1 },
+      $set: { lastViewedAt: new Date(), schoolId },
+    },
+    { new: true, upsert: true },
+  ).lean();
+
+  await Content.updateOne({ _id: contentId }, { $inc: { views: 1 } });
+
+  return {
+    contentId: String(contentId),
+    totalViews: updated.totalViews,
+    maxViews: updated.maxViews,
+    viewsRemaining:
+      updated.maxViews != null
+        ? Math.max(0, updated.maxViews - updated.totalViews)
+        : null,
+  };
+}
+
+export async function requestAdminStream(adminId, contentId) {
+  const restrictions = await getOttRestrictionsForAdmin(adminId);
+  const delivery = getOttDeliverySettings(restrictions);
+  if (!delivery.streamingEnabled) {
+    throw Object.assign(new Error('Streaming is not enabled for your school.'), {
+      status: 403,
+      code: 'STREAMING_DISABLED',
+    });
+  }
+  assertSchoolOttAccess(restrictions, 'stream');
+
+  const content = await loadOttContent(contentId);
+  if (!contentHasStream(content)) {
+    throw Object.assign(new Error('Streaming is not available for this video'), {
+      status: 404,
+      code: 'STREAM_NOT_CONFIGURED',
+    });
+  }
+
+  const school = await resolveSchoolForAdminId(adminId);
+  const viewRow = await getViewRecord(adminId, school._id, contentId, delivery.maxVideoViews);
+  assertViewLimitNotReached(viewRow);
+
+  const playback = generateStreamPlaybackUrl(content.streamVideoId);
+  return {
+    contentId: String(content._id),
+    title: content.title || 'Video',
+    ...playback,
+    viewsUsed: viewRow.totalViews,
+    maxViews: viewRow.maxViews,
+    viewsRemaining:
+      viewRow.maxViews != null
+        ? Math.max(0, viewRow.maxViews - viewRow.totalViews)
+        : null,
+  };
+}
+
+export async function requestTeacherStream(teacherId, contentId) {
+  const teacher = await Teacher.findById(teacherId).select('adminId').lean();
+  if (!teacher?.adminId) {
+    throw Object.assign(new Error('Teacher school not linked'), { status: 403 });
+  }
+  const restrictions = await getOttRestrictionsForAdmin(teacher.adminId);
+  const delivery = getOttDeliverySettings(restrictions);
+  if (!delivery.streamingEnabled) {
+    throw Object.assign(new Error('Streaming is not enabled for your school.'), {
+      status: 403,
+      code: 'STREAMING_DISABLED',
+    });
+  }
+  assertSchoolOttAccess(restrictions, 'stream');
+
+  const { loadTeacherOttCatalog } = await import('./ottDownloadService.js');
+  const catalog = await loadTeacherOttCatalog(teacherId);
+  if (!catalog.some((c) => String(c._id) === String(contentId))) {
+    throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
+  }
+
+  const content = await loadOttContent(contentId);
+  if (!contentHasStream(content)) {
+    throw Object.assign(new Error('Streaming is not available for this video'), {
+      status: 404,
+      code: 'STREAM_NOT_CONFIGURED',
+    });
+  }
+
+  const school = await resolveSchoolForAdminId(teacher.adminId);
+  const viewRow = await getViewRecord(teacherId, school._id, contentId, delivery.maxVideoViews);
+  assertViewLimitNotReached(viewRow);
+
+  const playback = generateStreamPlaybackUrl(content.streamVideoId);
+  return {
+    contentId: String(content._id),
+    title: content.title || 'Video',
+    ...playback,
+    viewsUsed: viewRow.totalViews,
+    maxViews: viewRow.maxViews,
+    viewsRemaining:
+      viewRow.maxViews != null
+        ? Math.max(0, viewRow.maxViews - viewRow.totalViews)
+        : null,
+  };
+}

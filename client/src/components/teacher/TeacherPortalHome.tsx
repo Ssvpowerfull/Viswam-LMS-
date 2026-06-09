@@ -164,7 +164,10 @@ export function TeacherPortalHome() {
           <TabsList className="bg-white border border-slate-200 p-1 h-auto flex-wrap justify-start">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="content">My Content</TabsTrigger>
-            <TabsTrigger value="ott" className="gap-1.5">
+            <TabsTrigger
+              value="ott"
+              className="gap-1.5 text-slate-600 data-[state=active]:bg-[#1A3557] data-[state=active]:text-white data-[state=active]:shadow-sm"
+            >
               <Tv className="h-3.5 w-3.5" />
               Viswam OTT
             </TabsTrigger>

@@ -3,6 +3,17 @@ import type { VideoForAccess } from "@/lib/ott-restrictions";
 
 export const DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB = 10;
 
+export type OttDeliveryMode = "download" | "stream" | "hybrid";
+
+export type OttStreamPayload = {
+  contentId: string;
+  title: string;
+  playbackUrl: string;
+  viewsUsed?: number;
+  maxViews?: number | null;
+  viewsRemaining?: number | null;
+};
+
 export type SchoolOttQuota = {
   monthKey: string;
   schoolMonthlyDownloadGB: number;
@@ -13,6 +24,14 @@ export type SchoolOttQuota = {
   schoolBytesRemaining: number;
   schoolBytesCap?: number | null;
   downloadsEnabled?: boolean;
+  streamingEnabled?: boolean;
+  ottMode?: "download" | "stream" | "hybrid";
+  maxVideoViews?: number | null;
+  delivery?: {
+    mode?: "download" | "stream" | "hybrid";
+    streamingEnabled?: boolean;
+    downloadsEnabled?: boolean;
+  };
   canDownloadMore?: boolean;
   defaultStudentMonthlyDownloadGB?: number | null;
   teacherBytesUsed?: number;
@@ -38,6 +57,18 @@ export function quotaUsedPercent(quota: SchoolOttQuota): number {
   const cap = quota.schoolBytesCap ?? quota.schoolMonthlyDownloadGB * 1024 ** 3;
   if (!cap) return 0;
   return Math.min(100, (quota.schoolBytesUsed / cap) * 100);
+}
+
+export function resolveOttMode(quota: SchoolOttQuota | null): OttDeliveryMode {
+  return (
+    quota?.ottMode ||
+    quota?.delivery?.mode ||
+    (quota?.streamingEnabled && !quota?.downloadsEnabled
+      ? "stream"
+      : quota?.downloadsEnabled && !quota?.streamingEnabled
+        ? "download"
+        : "hybrid")
+  );
 }
 
 export function resolveOttDownloadHref(url: string): string {
@@ -138,6 +169,58 @@ export async function fetchSchoolOttAccessVideos(
     videos: mapOttRowsToAccessVideos(json.data || []),
     message: json.message,
   };
+}
+
+export async function requestTeacherOttStream(contentId: string): Promise<{
+  ok: boolean;
+  data?: OttStreamPayload;
+  message?: string;
+  code?: string;
+}> {
+  const res = await fetch(`${API_BASE_URL}/api/teacher/ott/stream/request`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ contentId }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, message: json.message, code: json.code || json.error };
+  }
+  return { ok: true, data: json.data };
+}
+
+export async function confirmTeacherOttStreamStart(contentId: string): Promise<void> {
+  await fetch(`${API_BASE_URL}/api/teacher/ott/stream/start`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ contentId }),
+  });
+}
+
+export async function requestAdminOttStream(contentId: string): Promise<{
+  ok: boolean;
+  data?: OttStreamPayload;
+  message?: string;
+  code?: string;
+}> {
+  const res = await fetch(`${API_BASE_URL}/api/admin/ott/stream/request`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ contentId }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, message: json.message, code: json.code || json.error };
+  }
+  return { ok: true, data: json.data };
+}
+
+export async function confirmAdminOttStreamStart(contentId: string): Promise<void> {
+  await fetch(`${API_BASE_URL}/api/admin/ott/stream/start`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ contentId }),
+  });
 }
 
 /** Super admin — per-school usage. */

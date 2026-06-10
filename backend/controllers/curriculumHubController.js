@@ -575,18 +575,22 @@ export async function listSchoolsForOttHandler(_req, res) {
 /** GET /api/super-admin/ott/cloud-status — Bunny + Spaces config (no secrets). */
 export async function getOttCloudStatusHandler(req, res) {
   try {
-    const { isBunnyStreamConfigured, getBunnyConfig } = await import('../services/bunnyOttService.js');
+    const { isBunnyStreamConfigured, getBunnyConfig, isBunnyCdnConfigured } = await import(
+      '../services/bunnyOttService.js'
+    );
     const { isCloudStorageEnabled } = await import('../services/cloud-storage.js');
     const bunny = getBunnyConfig();
     res.json({
       success: true,
       data: {
         bunnyStream: isBunnyStreamConfigured(),
+        bunnyCdn: isBunnyCdnConfigured(),
         bunnyLibraryId: bunny.streamLibraryId || null,
         bunnyCdnHostname: bunny.cdnHostname || null,
         spaces: isCloudStorageEnabled(),
         storageProvider: process.env.CLOUD_STORAGE_PROVIDER || 'local',
         publicApiUrl: process.env.PUBLIC_API_URL || process.env.OTT_VIDEO_PUBLIC_BASE_URL || null,
+        downloadDelivery: isBunnyCdnConfigured() ? 'bunny_cdn' : 'origin_direct',
       },
     });
   } catch (err) {

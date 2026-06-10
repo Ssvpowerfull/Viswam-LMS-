@@ -699,10 +699,11 @@ export default function AdminManagement() {
     try {
       const token = localStorage.getItem('authToken');
       
+      const contactEmail = newAdmin.email.trim().toLowerCase();
       const payload = {
         name: newAdmin.name,
         username: newAdmin.username.trim(),
-        email: newAdmin.email.trim(),
+        ...(contactEmail ? { email: contactEmail } : {}),
         password: newAdmin.password,
         primaryProductCode,
         productCodes,

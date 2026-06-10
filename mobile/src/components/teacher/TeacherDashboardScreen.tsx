@@ -162,8 +162,10 @@ function ProductCard({
         {slots.map((slot) => (
           <View key={`${productName}-${slot.classNumber}`} style={styles.slotRow}>
             <Text style={styles.slotLabel}>{slot.label}</Text>
-            <Text style={styles.slotSubs} numberOfLines={2}>
-              {slot.subjects.length ? slot.subjects.join(' · ') : `All ${slot.tag}`}
+            <Text style={styles.slotSubs} numberOfLines={3}>
+              {slot.subjects.length
+                ? slot.subjects.join(' · ')
+                : 'No subjects assigned — ask admin to update your profile'}
             </Text>
           </View>
         ))}

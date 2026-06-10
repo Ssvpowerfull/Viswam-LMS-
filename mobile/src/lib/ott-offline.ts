@@ -2,16 +2,19 @@ import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken } from '@/src/lib/api';
 
-const INDEX_KEYS = {
+const LEGACY_INDEX_KEYS = {
   student: 'viswam_ott_offline_index_v1',
   admin: 'viswam_ott_offline_admin_v1',
   teacher: 'viswam_ott_offline_teacher_v1',
 } as const;
 
-export type OttOfflineScope = keyof typeof INDEX_KEYS;
+export type OttOfflineScope = keyof typeof LEGACY_INDEX_KEYS;
 
-function indexKey(scope: OttOfflineScope = 'student') {
-  return INDEX_KEYS[scope];
+export type OttOfflineStorageScope = OttOfflineScope | `${OttOfflineScope}:${string}`;
+
+function indexKey(scope: OttOfflineStorageScope = 'student') {
+  if (scope.includes(':')) return `viswam_ott_offline_${scope}`;
+  return LEGACY_INDEX_KEYS[scope];
 }
 
 export type OfflineOttFile = {
@@ -24,7 +27,7 @@ export type OfflineOttFile = {
 
 type Index = Record<string, OfflineOttFile>;
 
-async function readIndex(scope: OttOfflineScope = 'student'): Promise<Index> {
+async function readIndex(scope: OttOfflineStorageScope = 'student'): Promise<Index> {
   const raw = await AsyncStorage.getItem(indexKey(scope));
   if (!raw) return {};
   try {
@@ -34,7 +37,7 @@ async function readIndex(scope: OttOfflineScope = 'student'): Promise<Index> {
   }
 }
 
-async function writeIndex(index: Index, scope: OttOfflineScope = 'student') {
+async function writeIndex(index: Index, scope: OttOfflineStorageScope = 'student') {
   await AsyncStorage.setItem(indexKey(scope), JSON.stringify(index));
 }
 
@@ -54,7 +57,7 @@ export async function ensureOttOfflineDir(): Promise<string> {
 
 export async function getOfflineFile(
   contentId: string,
-  scope: OttOfflineScope = 'student',
+  scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile | null> {
   const index = await readIndex(scope);
   const row = index[contentId];
@@ -64,7 +67,9 @@ export async function getOfflineFile(
   return row;
 }
 
-export async function listOfflineFiles(scope: OttOfflineScope = 'student'): Promise<OfflineOttFile[]> {
+export async function listOfflineFiles(
+  scope: OttOfflineStorageScope = 'student',
+): Promise<OfflineOttFile[]> {
   const index = await readIndex(scope);
   const valid: OfflineOttFile[] = [];
   let pruned = false;
@@ -99,7 +104,7 @@ export async function downloadOttToDevice(
   contentId: string,
   remoteUrl: string,
   title: string,
-  scope: OttOfflineScope = 'student',
+  scope: OttOfflineStorageScope = 'student',
   onProgress?: (progress: OttDownloadProgress) => void,
 ): Promise<OfflineOttFile> {
   const trimmed = remoteUrl?.trim();
@@ -119,7 +124,8 @@ export async function downloadOttToDevice(
 
   const dir = await ensureOttOfflineDir();
   const safeId = contentId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const dest = `${dir}${scope}_${safeId}.mp4`;
+  const scopeKey = String(scope).replace(/[^a-zA-Z0-9:_-]/g, '_');
+  const dest = `${dir}${scopeKey}_${safeId}.mp4`;
 
   const existing = await getOfflineFile(contentId, scope);
   if (existing) return existing;

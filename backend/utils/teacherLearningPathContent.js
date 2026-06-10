@@ -29,8 +29,8 @@ import {
 function productCodeMatchesRow(productCode, row) {
   if (!productCode) return true;
   const code = normalizeProductCode(productCode);
+  if (!code) return true;
   const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
-  if (!rowCode) return true;
   return rowCode === code;
 }
 
@@ -60,7 +60,7 @@ function teacherSlotIncludesSubjectName(slot, subjectName) {
   const names = (slot?.subjects || [])
     .map((s) => String(s || '').trim())
     .filter(Boolean);
-  if (!names.length) return true;
+  if (!names.length) return false;
   const want = subjectGroupKey(subjectName);
   if (!want) return false;
   return names.some((n) => subjectGroupKey(n) === want);
@@ -184,7 +184,7 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
     .lean();
   if (!teacher?.adminId) return [];
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher);
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
   if (!teacherAssignments.length) return [];
 
   const schoolAssignments = await getProductAssignmentsForAdmin(teacher.adminId);
@@ -263,7 +263,7 @@ export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
   const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
   if (!teacher?.adminId) return [];
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher);
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
   if (!teacherAssignments.length) return [];
 
   const licensedCodes = [
@@ -330,7 +330,7 @@ export async function getTeacherLicensedLibrarySubjectIds(teacherId) {
   const fromClasses = await getEffectiveTeacherSubjectObjectIds(teacherDoc);
   fromClasses.forEach((id) => addId(id));
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher);
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
   if (teacherAssignments.length && teacher.adminId) {
     const schoolAssignments = await getProductAssignmentsForAdmin(teacher.adminId);
     const contexts = await buildTeacherContentContexts(

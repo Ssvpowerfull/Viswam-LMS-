@@ -15,7 +15,7 @@ import {
   ottModeAllowsDownload,
   ottModeAllowsStream,
 } from '../constants/ottDelivery.js';
-import { assertOttDownloadUrlReady } from './ottDeliveryUrls.js';
+import { assertOttDownloadUrlReady, toClientOttDownloadUrl } from './ottDeliveryUrls.js';
 
 export { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB };
 import {
@@ -317,7 +317,7 @@ export async function requestAdminDownload(adminId, contentId) {
     return {
       alreadyDownloaded: true,
       download: existing,
-      downloadUrl: existing.fileUrl,
+      downloadUrl: toClientOttDownloadUrl(existing.fileUrl),
       bytes: existing.bytes,
       title: existing.title || 'Video',
     };
@@ -431,7 +431,7 @@ export async function requestDownload(userId, contentId) {
     return {
       alreadyDownloaded: true,
       download: existing,
-      downloadUrl: existing.fileUrl,
+      downloadUrl: toClientOttDownloadUrl(existing.fileUrl),
       bytes: existing.bytes,
     };
   }
@@ -688,7 +688,7 @@ export async function loadTeacherOttCatalog(teacherId) {
         title: mapped.title || 'Untitled',
         description: mapped.description || '',
         fileUrl: resolveContentFileUrl(mapped),
-        downloadUrl: mapped.downloadUrl || '',
+        downloadUrl: toClientOttDownloadUrl(mapped) || '',
         streamVideoId: mapped.streamVideoId || '',
         size: Number(mapped.size) || 0,
         classNumber: mapped.classNumber || subj.classNumber,
@@ -722,7 +722,7 @@ export async function requestTeacherDownload(teacherId, contentId) {
     return {
       alreadyDownloaded: true,
       download: existing,
-      downloadUrl: existing.fileUrl,
+      downloadUrl: toClientOttDownloadUrl(existing.fileUrl),
       bytes: existing.bytes,
     };
   }

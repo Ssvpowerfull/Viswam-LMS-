@@ -9,11 +9,11 @@ export function OttMobileOnlyGate() {
       </div>
       <h1 className="text-2xl font-bold text-[#1A3557]">Viswam OTT is in-app only</h1>
       <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-600">
-        Streaming and external file downloads are not available on the website. Save videos inside the
-        VISWAM LMS mobile app or Windows desktop app and watch offline — like Netflix downloads.
+        OTT streaming and offline downloads are available in the VISWAM LMS Android app and Windows
+        desktop app (.exe) — not in the browser.
       </p>
       <p className="mt-6 text-xs text-slate-500">
-        Sign in with the same account in the mobile or desktop app and open the OTT tab.
+        Sign in with the same account and open the OTT tab in the mobile or desktop app.
       </p>
     </div>
   );

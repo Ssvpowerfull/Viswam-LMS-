@@ -203,11 +203,10 @@ export const createStudent = async (req, res) => {
       });
     }
     
-    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter } = await import(
-      '../utils/loginIdentity.js'
-    );
+    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter, normalizeOptionalContactEmail } =
+      await import('../utils/loginIdentity.js');
     const username = normalizeLoginId(rawUsername || email);
-    const contactEmail = String(email || '').trim().toLowerCase();
+    const contactEmail = normalizeOptionalContactEmail(email);
 
     const plainPassword = String(password || '').trim();
     if (!fullName || !username || !classNumber) {
@@ -292,6 +291,16 @@ export const createStudent = async (req, res) => {
         success: false,
         message: 'Student with this username already exists',
       });
+    }
+
+    if (contactEmail) {
+      const emailTaken = await User.findOne({ email: contactEmail, role: 'student' });
+      if (emailTaken) {
+        return res.status(400).json({
+          success: false,
+          message: 'A student with this contact email already exists',
+        });
+      }
     }
     
     const hashedPassword = await bcrypt.hash(plainPassword, 12);
@@ -547,11 +556,10 @@ export const createTeacher = async (req, res) => {
       productNameField,
     });
 
-    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter } = await import(
-      '../utils/loginIdentity.js'
-    );
+    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter, normalizeOptionalContactEmail } =
+      await import('../utils/loginIdentity.js');
     const username = normalizeLoginId(rawUsername || email);
-    const contactEmail = String(email || '').trim().toLowerCase();
+    const contactEmail = normalizeOptionalContactEmail(email);
 
     if (!fullName || !username) {
       return res.status(400).json({
@@ -603,6 +611,16 @@ export const createTeacher = async (req, res) => {
         success: false,
         message: 'Teacher with this username already exists',
       });
+    }
+
+    if (contactEmail) {
+      const emailTaken = await Teacher.findOne({ email: contactEmail });
+      if (emailTaken) {
+        return res.status(400).json({
+          success: false,
+          message: 'A teacher with this contact email already exists',
+        });
+      }
     }
     
     // Get admin details to get school and board
@@ -754,8 +772,13 @@ export const createTeacher = async (req, res) => {
     if (error.name === 'ValidationError') {
       errorMessage = `Validation error: ${Object.values(error.errors).map((e) => e.message).join(', ')}`;
     } else if (error.code === 11000) {
-      // Duplicate key error (MongoDB)
-      errorMessage = 'A teacher with this email already exists';
+      const { formatDuplicateKeyError } = await import('../utils/loginIdentity.js');
+      errorMessage =
+        formatDuplicateKeyError(error, {
+          username: 'A teacher with this username already exists',
+          email: 'A teacher with this contact email already exists',
+          default: 'A teacher with this login already exists',
+        }) || 'A teacher with this login already exists';
     } else if (error.message) {
       errorMessage = error.message;
     }
@@ -764,6 +787,78 @@ export const createTeacher = async (req, res) => {
       success: false, 
       message: errorMessage,
       error: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
+  }
+};
+
+function parseResetPassword(body) {
+  const password = String(body?.password || '').trim();
+  if (!password || password.length < 6) {
+    throw Object.assign(new Error('Password must be at least 6 characters'), { status: 400 });
+  }
+  return password;
+}
+
+/** POST /api/admin/students/:id/reset-password — school admin or super-admin school scope */
+export const resetStudentPassword = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const adminId = req.adminId || req.userId || req.user?.id || req.user?._id;
+    const password = parseResetPassword(req.body);
+
+    const filter = { _id: id, role: 'student' };
+    if (adminId) filter.assignedAdmin = adminId;
+
+    const student = await User.findOne(filter);
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student not found' });
+    }
+
+    student.password = await bcrypt.hash(password, 12);
+    await student.save();
+
+    res.json({
+      success: true,
+      message: 'Student password reset successfully',
+      data: { id: student._id, username: student.username },
+    });
+  } catch (error) {
+    const status = error.status || 500;
+    res.status(status).json({
+      success: false,
+      message: error.message || 'Failed to reset student password',
+    });
+  }
+};
+
+/** POST /api/admin/teachers/:id/reset-password — school admin or super-admin school scope */
+export const resetTeacherPassword = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const adminId = req.adminId || req.userId || req.user?.id || req.user?._id;
+    const password = parseResetPassword(req.body);
+
+    const filter = { _id: id };
+    if (adminId) filter.adminId = adminId;
+
+    const teacher = await Teacher.findOne(filter);
+    if (!teacher) {
+      return res.status(404).json({ success: false, message: 'Teacher not found' });
+    }
+
+    teacher.password = await bcrypt.hash(password, 12);
+    await teacher.save();
+
+    res.json({
+      success: true,
+      message: 'Teacher password reset successfully',
+      data: { id: teacher._id, username: teacher.username },
+    });
+  } catch (error) {
+    const status = error.status || 500;
+    res.status(status).json({
+      success: false,
+      message: error.message || 'Failed to reset teacher password',
     });
   }
 };

@@ -1,5 +1,5 @@
-import { OttMobileOnlyGate } from "@/components/viswam-ott/OttMobileOnlyGate";
+import { OttDesktopStudentPage } from "@/components/ott/OttDesktopStudentPage";
 
 export default function EduOTTSearchPage() {
-  return <OttMobileOnlyGate />;
+  return <OttDesktopStudentPage />;
 }

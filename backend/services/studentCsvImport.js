@@ -292,7 +292,10 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
       const newUser = await User.create({
         fullName: name,
         username,
-        email: contactEmail && contactEmail !== username ? contactEmail : '',
+        email:
+          contactEmail && contactEmail !== username
+            ? contactEmail
+            : undefined,
         classNumber: classNumber || 'Unassigned',
         phone: normalizePhoneTenDigits(row.phone),
         password: hashedPassword,

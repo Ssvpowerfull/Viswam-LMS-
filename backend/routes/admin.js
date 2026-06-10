@@ -27,6 +27,10 @@ import {
 import { cleanCsvCell } from '../utils/csv-encoding.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
 import { adminOttAnalyticsHandler } from './ott.js';
+import {
+  getAdminOttUsageHandler,
+  getAdminSchoolUsersOttUsageHandler,
+} from '../controllers/ottUsageController.js';
 import { adminProductRouter } from './products.js';
 import {
   getAdminDashboardStats,
@@ -34,10 +38,12 @@ import {
   createStudent,
   updateStudent,
   deleteStudent,
+  resetStudentPassword,
   getTeachers,
   createTeacher,
   updateTeacher,
   deleteTeacher,
+  resetTeacherPassword,
   assignSubjects,
   assignClasses,
   assignTeacherProductAssignments,
@@ -183,6 +189,8 @@ router.get('/analytics', getAnalytics);
 router.get('/ott/analytics', adminOttAnalyticsHandler);
 router.get('/ott/restrictions', getAdminOwnOttRestrictionsHandler);
 router.get('/ott/quota', getAdminOttQuotaHandler);
+router.get('/ott/usage', getAdminOttUsageHandler);
+router.get('/ott/usage/users', getAdminSchoolUsersOttUsageHandler);
 router.get('/ott/downloads', async (req, res) => {
   try {
     const { listAdminDownloads } = await import('../services/ottDownloadService.js');
@@ -252,6 +260,7 @@ router.get('/students', getStudents);
 router.get('/students/analytics', getStudentAnalytics);
 router.post('/students', addAdminIdToBody, createStudent);
 router.put('/students/:id', verifyDataOwnership(User), updateStudent);
+router.post('/students/:id/reset-password', verifyDataOwnership(User), resetStudentPassword);
 router.delete('/students/:id', verifyDataOwnership(User), deleteStudent);
 router.post('/students/:studentId/assign-subjects', assignSubjectsToStudent);
 router.post('/students/:studentId/assign-class', assignClassToStudent);
@@ -274,6 +283,7 @@ router.get('/teachers', getTeachers);
 router.post('/teachers', addAdminIdToBody, createTeacher);
 router.post('/teachers/upload', upload.single('file'), uploadTeachersCsv);
 router.put('/teachers/:id', verifyDataOwnership(Teacher), updateTeacher);
+router.post('/teachers/:id/reset-password', verifyDataOwnership(Teacher), resetTeacherPassword);
 router.delete('/teachers/:id', verifyDataOwnership(Teacher), deleteTeacher);
 router.post('/teachers/:teacherId/assign-subjects', assignSubjects);
 router.post('/teachers/:teacherId/assign-classes', assignClasses);

@@ -61,6 +61,7 @@ import {
   Eye,
   EyeOff,
   Layers,
+  KeyRound,
 } from 'lucide-react';
 import { AdminTeacherDailyDialog } from '@/components/admin/AdminTeacherDailyDialog';
 import {
@@ -621,9 +622,15 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
           'Content-Type': 'application/json' 
         },
         body: JSON.stringify({
-          ...newTeacher,
-          department: productName,
+          fullName: newTeacher.fullName.trim(),
+          username: newTeacher.username.trim(),
+          ...(newTeacher.email.trim()
+            ? { email: newTeacher.email.trim().toLowerCase() }
+            : {}),
+          password: newTeacher.password,
           phone: normalizePhoneTenDigits(newTeacher.phone),
+          qualifications: newTeacher.qualifications.trim(),
+          department: productName,
           subjects: [],
           productAssignments: validProductRows
             .map(teacherAssignmentToApi)
@@ -738,6 +745,51 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       toast({
         title: 'Could not update teacher',
         description: 'Please try again.',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const handleResetTeacherPassword = async (teacherId: string, teacherName: string) => {
+    const password = window.prompt(
+      `Set a new password for ${teacherName} (min 6 characters):`,
+    );
+    if (!password) return;
+    if (password.trim().length < 6) {
+      toast({
+        title: 'Password too short',
+        description: 'Use at least 6 characters.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    try {
+      const token = localStorage.getItem('authToken');
+      const response = await fetch(adminApi(`/teachers/${teacherId}/reset-password`), {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password: password.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) {
+        toast({
+          title: 'Password reset',
+          description: `${teacherName} can log in with the new password.`,
+        });
+      } else {
+        toast({
+          title: 'Reset failed',
+          description: data.message || 'Could not reset password',
+          variant: 'destructive',
+        });
+      }
+    } catch {
+      toast({
+        title: 'Reset failed',
+        description: 'Network error. Try again.',
         variant: 'destructive',
       });
     }
@@ -1545,6 +1597,15 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
                         title="View daily diary"
                       >
                         <BookMarked className="w-3 h-3 sm:w-4 sm:h-4" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-amber-200 text-amber-800 hover:bg-amber-50 rounded-xl"
+                        onClick={() => handleResetTeacherPassword(teacher.id, teacher.fullName)}
+                        title="Reset password"
+                      >
+                        <KeyRound className="w-3 h-3 sm:w-4 sm:h-4" />
                       </Button>
                       <Button 
                         size="sm" 

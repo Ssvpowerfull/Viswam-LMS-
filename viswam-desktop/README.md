@@ -6,7 +6,7 @@ Separate folder from `client/` (web) and `mobile/` (Android). The desktop app is
 
 Loads **`https://viswam-lms-frontend.vercel.app`** — same screens, login, super admin, school admin, student, Abacus, OTT rules as the website. No duplicate UI code.
 
-> **OTT offline downloads** are still mobile-only (same as web). Desktop follows web: OTT is download-only in the Android app.
+> **OTT (stream + offline downloads)** works in the desktop app for **students, teachers, and admins** — same APIs as the Android app. The website shows an in-app-only gate for OTT.
 
 ## Requirements
 
@@ -65,7 +65,7 @@ npm run build:win
 Set API URLs when building the client bundle:
 
 ```powershell
-$env:VITE_API_URL_PROD="http://206.189.179.75:5000"
+$env:VITE_API_URL_PROD="http://68.183.90.4:5000"
 $env:VITE_ABACUS_API_URL_PROD="https://viswam-abacus-backend-production.up.railway.app"
 npm run build:client
 ```

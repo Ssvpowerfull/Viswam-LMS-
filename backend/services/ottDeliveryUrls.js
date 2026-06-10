@@ -1,48 +1,91 @@
 import { isCloudStorageEnabled, isSpacesPublicUrl } from './cloud-storage.js';
+import {
+  getBunnyConfig,
+  isBunnyCdnConfigured,
+  isBunnyCdnUrl,
+  resolveContentDownloadUrl,
+} from './bunnyOttService.js';
 import { resolveOttVideoPublicUrl } from './ottVideoStorage.js';
 
-/**
- * Download URL for OTT offline saves — DigitalOcean Spaces when configured.
- * Never uses Bunny CDN (streaming uses Bunny Stream separately).
- */
-export function resolveOttDownloadUrl(content) {
+/** True when the video has a stored origin (Spaces or dev/public file). */
+function hasDownloadOrigin(content) {
   const downloadUrl = String(content?.downloadUrl || '').trim();
   if (downloadUrl) {
-    if (isCloudStorageEnabled() && !isSpacesPublicUrl(downloadUrl)) {
-      return '';
+    if (isCloudStorageEnabled()) {
+      return isSpacesPublicUrl(downloadUrl) || isBunnyCdnUrl(downloadUrl);
     }
-    return downloadUrl;
+    return true;
   }
+
+  const fileUrl = String(content?.fileUrl || '').trim();
+  if (isCloudStorageEnabled() && isSpacesPublicUrl(fileUrl)) return true;
 
   if (!isCloudStorageEnabled()) {
-    const publicUrl = resolveOttVideoPublicUrl(content?.fileUrl || '');
-    if (publicUrl.startsWith('http://') || publicUrl.startsWith('https://')) {
-      return publicUrl;
-    }
+    const publicUrl = resolveOttVideoPublicUrl(fileUrl);
+    return (
+      publicUrl.startsWith('http://') ||
+      publicUrl.startsWith('https://') ||
+      Boolean(fileUrl)
+    );
   }
 
-  return '';
+  return false;
 }
 
-/** True when content has a Spaces-backed download URL (or dev fallback). */
+/**
+ * Download URL returned to apps — served via Bunny CDN pull zone when BUNNY_CDN_HOSTNAME is set.
+ * Origin remains DigitalOcean Spaces (or local dev); not the API droplet.
+ */
+export function resolveOttDownloadUrl(content) {
+  if (!hasDownloadOrigin(content)) {
+    const fileUrl = String(content?.fileUrl || '').trim();
+    if (isCloudStorageEnabled() && isSpacesPublicUrl(fileUrl)) {
+      return resolveContentDownloadUrl({ downloadUrl: fileUrl });
+    }
+    if (!isCloudStorageEnabled()) {
+      const publicUrl = resolveOttVideoPublicUrl(fileUrl);
+      if (publicUrl) return resolveContentDownloadUrl({ fileUrl: publicUrl });
+    }
+    return '';
+  }
+
+  return resolveContentDownloadUrl(content);
+}
+
+/** Map any stored/origin URL to the client-facing Bunny CDN download URL. */
+export function toClientOttDownloadUrl(urlOrContent) {
+  if (typeof urlOrContent === 'string') {
+    const raw = urlOrContent.trim();
+    if (!raw) return '';
+    return resolveContentDownloadUrl({ downloadUrl: raw, contentChannel: 'ott' });
+  }
+  return resolveOttDownloadUrl(urlOrContent);
+}
+
+/** True when content has a Spaces-backed or public download origin. */
 export function contentHasSpacesDownload(content) {
   if (content?.contentChannel !== 'ott') return false;
-  const u = String(content?.downloadUrl || '').trim();
-  if (!u) {
-    return !isCloudStorageEnabled() && Boolean(String(content?.fileUrl || '').trim());
-  }
-  if (isCloudStorageEnabled()) return isSpacesPublicUrl(u);
-  return true;
+  return hasDownloadOrigin(content);
 }
 
 export function assertOttDownloadUrlReady(content) {
   const url = resolveOttDownloadUrl(content);
   if (url) return url;
-  const err = new Error(
-    isCloudStorageEnabled()
-      ? 'Download not ready — sync this video to DigitalOcean Spaces in OTT Studio (Sync to cloud).'
-      : 'Download URL missing. Configure CLOUD_STORAGE_PROVIDER=spaces or re-upload the video.',
-  );
+
+  const { cdnHostname } = getBunnyConfig();
+  let message;
+  if (isCloudStorageEnabled()) {
+    message = cdnHostname
+      ? 'Download not ready — sync this video to cloud storage in OTT Studio (served via Bunny CDN).'
+      : 'Download not ready — set BUNNY_CDN_HOSTNAME and sync this video in OTT Studio.';
+  } else if (isBunnyCdnConfigured()) {
+    message = 'Download URL missing. Re-upload the video or configure CLOUD_STORAGE_PROVIDER=spaces.';
+  } else {
+    message =
+      'Download URL missing. Configure BUNNY_CDN_HOSTNAME + Spaces, or re-upload the video.';
+  }
+
+  const err = new Error(message);
   err.status = 404;
   err.code = 'DOWNLOAD_NOT_CONFIGURED';
   throw err;

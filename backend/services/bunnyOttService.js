@@ -10,43 +10,63 @@ import crypto from 'crypto';
  */
 
 export function getBunnyConfig() {
+  const cdnHostname = (process.env.BUNNY_CDN_HOSTNAME || '').trim().replace(/\/$/, '');
   return {
-    cdnHostname: (process.env.BUNNY_CDN_HOSTNAME || '').trim().replace(/\/$/, ''),
+    cdnHostname,
     streamLibraryId: (process.env.BUNNY_STREAM_LIBRARY_ID || '').trim(),
     streamApiKey: (process.env.BUNNY_STREAM_API_KEY || '').trim(),
     streamTokenSecret: (process.env.BUNNY_STREAM_TOKEN_SECRET || '').trim(),
   };
 }
 
-/** Prefer explicit downloadUrl, then CDN-mapped fileUrl, then raw fileUrl. */
-export function resolveContentDownloadUrl(content, mappedFileUrl = '') {
-  const explicit = String(content?.downloadUrl || '').trim();
-  if (explicit) return explicit;
+export function isBunnyCdnConfigured() {
+  return Boolean(getBunnyConfig().cdnHostname);
+}
 
-  const raw = String(mappedFileUrl || content?.fileUrl || '').trim();
+export function isBunnyCdnUrl(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return false;
+  const { cdnHostname } = getBunnyConfig();
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    if (cdnHostname && host === cdnHostname.toLowerCase()) return true;
+    return host.endsWith('.b-cdn.net');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Map Spaces, droplet, or API media URLs to the Bunny pull-zone hostname.
+ * Origin files stay on Spaces; clients download via Bunny DNS (BUNNY_CDN_HOSTNAME).
+ */
+export function mapUrlToBunnyCdnDownload(rawUrl) {
+  const raw = String(rawUrl || '').trim();
   if (!raw) return '';
 
   const { cdnHostname } = getBunnyConfig();
   if (!cdnHostname) return raw;
+  if (isBunnyCdnUrl(raw)) return raw;
 
   if (raw.startsWith('http://') || raw.startsWith('https://')) {
     try {
       const u = new URL(raw);
-      if (u.hostname === cdnHostname || u.hostname.endsWith('.b-cdn.net')) {
-        return raw;
-      }
-      // Spaces/S3 absolute URL → Bunny pull-zone CDN path (origin must be configured in Bunny dashboard)
-      if (cdnHostname) {
-        return `https://${cdnHostname}${u.pathname}${u.search}`;
-      }
-      return raw;
+      return `https://${cdnHostname}${u.pathname}${u.search}`;
     } catch {
-      /* fall through */
+      return raw;
     }
   }
 
   const pathPart = raw.startsWith('/') ? raw : `/${raw}`;
   return `https://${cdnHostname}${pathPart}`;
+}
+
+/** Client-facing OTT download URL — Bunny CDN when configured, else origin URL. */
+export function resolveContentDownloadUrl(content, mappedFileUrl = '') {
+  const explicit = String(content?.downloadUrl || '').trim();
+  const origin = explicit || String(mappedFileUrl || content?.fileUrl || '').trim();
+  if (!origin) return '';
+  return mapUrlToBunnyCdnDownload(origin);
 }
 
 function signBunnyStreamToken(videoId, expiresUnix, secret) {

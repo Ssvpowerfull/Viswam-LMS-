@@ -629,11 +629,10 @@ export const createAdmin = async (req, res) => {
       schoolDetails: rawSchoolDetails
     } = req.body;
     
-    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter } = await import(
-      '../utils/loginIdentity.js'
-    );
+    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter, normalizeOptionalContactEmail } =
+      await import('../utils/loginIdentity.js');
     const username = normalizeLoginId(rawUsername || email);
-    const contactEmail = String(email || '').trim().toLowerCase();
+    const contactEmail = normalizeOptionalContactEmail(email);
 
     if (!name || !username) {
       return res.status(400).json({
@@ -880,8 +879,10 @@ export const updateAdmin = async (req, res) => {
       }
     }
     if (email !== undefined) {
-      const emailLower = String(email || '').trim().toLowerCase();
-      if (emailLower !== String(admin.email || '').toLowerCase()) {
+      const { normalizeOptionalContactEmail } = await import('../utils/loginIdentity.js');
+      const emailLower = normalizeOptionalContactEmail(email);
+      const current = normalizeOptionalContactEmail(admin.email);
+      if (emailLower !== current) {
         userUpdate.email = emailLower;
       }
     }
@@ -1050,6 +1051,36 @@ export const updateAdmin = async (req, res) => {
 };
 
 // Delete Admin (School) - Cascading deletion
+/** POST /api/super-admin/admins/:id/reset-password */
+export const resetAdminPassword = async (req, res) => {
+  try {
+    const password = String(req.body?.password || '').trim();
+    if (!password || password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 6 characters',
+      });
+    }
+
+    const { admin } = await resolveSchoolAndAdminByParamId(req.params.id);
+    if (!admin || admin.role !== 'admin') {
+      return res.status(404).json({ success: false, message: 'School admin not found' });
+    }
+
+    admin.password = await bcrypt.hash(password, 10);
+    await admin.save();
+
+    res.json({
+      success: true,
+      message: 'Admin password reset successfully',
+      data: { id: admin._id, username: admin.username },
+    });
+  } catch (error) {
+    console.error('Reset admin password error:', error);
+    res.status(500).json({ success: false, message: 'Failed to reset admin password' });
+  }
+};
+
 export const deleteAdmin = async (req, res) => {
   try {
     const paramId = req.params.id;
@@ -1731,12 +1762,23 @@ export const getAllTeachers = async (req, res) => {
 // Create New Teacher (Global)
 export const createTeacher = async (req, res) => {
   try {
-    const { email, password, fullName, phone, department, qualifications, subjects, adminId } = req.body;
-    
-    // Check if teacher already exists
-    const existingTeacher = await Teacher.findOne({ email });
+    const { email, password, fullName, phone, department, qualifications, subjects, adminId, username: rawUsername } = req.body;
+    const { normalizeLoginId, normalizeOptionalContactEmail, buildAccountLookupFilter } = await import(
+      '../utils/loginIdentity.js',
+    );
+    const username = normalizeLoginId(rawUsername || email);
+    const contactEmail = normalizeOptionalContactEmail(email);
+
+    const lookup = buildAccountLookupFilter(username);
+    const existingTeacher = lookup ? await Teacher.findOne(lookup) : null;
     if (existingTeacher) {
-      return res.status(400).json({ success: false, message: 'Teacher already exists' });
+      return res.status(400).json({ success: false, message: 'Teacher with this username already exists' });
+    }
+    if (contactEmail) {
+      const emailTaken = await Teacher.findOne({ email: contactEmail });
+      if (emailTaken) {
+        return res.status(400).json({ success: false, message: 'A teacher with this contact email already exists' });
+      }
     }
     
     // Verify admin exists
@@ -1750,7 +1792,8 @@ export const createTeacher = async (req, res) => {
     // Create new teacher
     const hashedPassword = await bcrypt.hash(password || 'Password123', 12);
     const newTeacher = new Teacher({
-      email,
+      username,
+      email: contactEmail,
       password: hashedPassword,
       fullName,
       phone: phone || '',

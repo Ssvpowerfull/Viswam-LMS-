@@ -114,10 +114,11 @@ export function AddTeacherModalNative({
     }
 
     setSaving(true);
+    const contactEmail = form.contactEmail.trim().toLowerCase();
     const res = await createSchoolTeacher(schoolAdminId, {
       fullName: form.fullName.trim(),
       username: form.username.trim(),
-      email: form.contactEmail.trim().toLowerCase(),
+      ...(contactEmail ? { email: contactEmail } : {}),
       password: form.password,
       phone: form.phone.trim(),
       department: productName,

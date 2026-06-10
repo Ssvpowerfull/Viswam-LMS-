@@ -31,6 +31,7 @@ import {
   requestTeacherOttStreamHandler,
   confirmTeacherOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
+import { getTeacherOttUsageHandler } from '../controllers/ottUsageController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
 import Exam from '../models/Exam.js';
@@ -140,6 +141,7 @@ router.get('/periods', getTeacherPeriods);
 
 // Viswam OTT — catalog, quota, offline downloads (school GB limit from super admin)
 router.get('/ott/quota', getTeacherOttQuotaHandler);
+router.get('/ott/usage', getTeacherOttUsageHandler);
 router.get('/ott/catalog', getTeacherOttCatalogHandler);
 router.get('/ott/downloads', getTeacherOttDownloadsHandler);
 router.get('/ott/desktop-app', getDesktopAppDownloadHandler);

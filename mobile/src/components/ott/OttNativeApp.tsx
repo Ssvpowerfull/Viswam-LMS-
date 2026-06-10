@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
   ActivityIndicator,
@@ -26,6 +26,8 @@ import {
   confirmTeacherOttDownload,
   fetchOttCatalogMobile,
   fetchOttQuota,
+  fetchOttUsage,
+  type OttUsageReport,
   requestAdminOttDownload,
   requestOttDownload,
   requestOttStream,
@@ -47,13 +49,25 @@ import {
 } from '@/src/lib/ott-offline';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
+import { OttUsageSectionNative } from '@/src/components/ott/OttUsageSectionNative';
 import { ResponsiveShell } from '@/src/components/ResponsiveShell';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
+import { useAuth } from '@/src/lib/auth';
+import { resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
+import {
+  parseOttDeepLinkAction,
+  resolveDeepLinkOttAction,
+  type OttDeepLinkAction,
+} from '@/src/lib/ott-navigation';
 
-type Tab = 'browse' | 'downloads';
+type Tab = 'browse' | 'downloads' | 'usage';
 
-type Props = { audience?: OttAudience };
+type Props = {
+  audience?: OttAudience;
+  initialContentId?: string;
+  initialAction?: OttDeepLinkAction;
+};
 
 type OttDownloadPayload = {
   alreadyDownloaded?: boolean;
@@ -65,9 +79,15 @@ type OttDownloadPayload = {
 type OttListItem = OttCatalogItem | OfflineOttFile;
 
 /** Viswam OTT — browse catalog, Watch now (stream) and/or Download (offline) per school mode. */
-export function OttNativeApp({ audience = 'student' }: Props) {
-  const offlineScope: 'student' | 'admin' | 'teacher' =
+export function OttNativeApp({
+  audience = 'student',
+  initialContentId,
+  initialAction = 'auto',
+}: Props) {
+  const { user } = useAuth();
+  const offlineRole: 'student' | 'admin' | 'teacher' =
     audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
+  const offlineScope = resolveOttOfflineScope(offlineRole, user?.id || user?._id);
   const insets = useSafeAreaInsets();
   const { listColumns, screenPadding, isWideLayout, isLandscape } = useDeviceFormFactor();
   const gridMode = listColumns > 1;
@@ -79,6 +99,8 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const [catalog, setCatalog] = useState<OttCatalogItem[]>([]);
   const [offline, setOffline] = useState<OfflineOttFile[]>([]);
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);
+  const [usage, setUsage] = useState<OttUsageReport | null>(null);
+  const [usageLoading, setUsageLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -86,6 +108,7 @@ export function OttNativeApp({ audience = 'student' }: Props) {
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
+  const deepLinkHandled = useRef<string | null>(null);
 
   useOttLandscape(!!playing || !!streaming);
 
@@ -107,21 +130,27 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     setOffline(local);
 
     try {
-      const [catalogRes, q] = await Promise.all([
+      setUsageLoading(true);
+      const [catalogRes, q, usageRes] = await Promise.all([
         fetchOttCatalogMobile(audience),
         fetchOttQuota(audience),
+        fetchOttUsage(audience),
       ]);
       setCatalog(catalogRes.items);
       setCatalogError(catalogRes.items.length ? null : catalogRes.error || null);
       setQuota(q);
+      setUsage(usageRes);
+      setUsageLoading(false);
     } catch {
       setCatalog([]);
+      setUsage(null);
       setCatalogError('Could not load videos. Pull down to refresh.');
     } finally {
+      setUsageLoading(false);
       if (!isRefresh) setLoading(false);
       setRefreshing(false);
     }
-  }, [audience, offlineScope]);
+  }, [audience, offlineScope, user?.id, user?._id]);
 
   const playOffline = useCallback(
     async (item: OfflineOttFile) => {
@@ -148,12 +177,33 @@ export function OttNativeApp({ audience = 'student' }: Props) {
 
   const offlineIds = useMemo(() => new Set(offline.map((o) => o.contentId)), [offline]);
 
+  const usageByVideo = useMemo(() => {
+    const map = new Map<
+      string,
+      { downloadBytes?: number; viewsUsed?: number; maxViews?: number | null }
+    >();
+    for (const row of usage?.downloads.items || []) {
+      const prev = map.get(row.contentId) || {};
+      map.set(row.contentId, { ...prev, downloadBytes: row.bytes });
+    }
+    for (const row of usage?.streams.items || []) {
+      const prev = map.get(row.contentId) || {};
+      map.set(row.contentId, {
+        ...prev,
+        viewsUsed: row.viewsUsed,
+        maxViews: row.maxViews,
+      });
+    }
+    return map;
+  }, [usage]);
+
   const filteredCatalog = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return catalog;
     return catalog.filter(
       (item) =>
         (item.title || '').toLowerCase().includes(q) ||
+        (item.subjectName || '').toLowerCase().includes(q) ||
         String(item.classNumber || '').includes(q),
     );
   }, [catalog, query]);
@@ -284,7 +334,27 @@ export function OttNativeApp({ audience = 'student' }: Props) {
     }
   };
 
-  const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : offline;
+  useEffect(() => {
+    const contentId = String(initialContentId || '').trim();
+    if (!contentId || loading || deepLinkHandled.current === contentId) return;
+
+    const resolved = resolveDeepLinkOttAction(initialAction, quota);
+    if (!resolved) return;
+
+    deepLinkHandled.current = contentId;
+    const catalogItem =
+      catalog.find((entry) => String(entry._id) === contentId) ||
+      ({ _id: contentId, title: 'Video' } satisfies OttCatalogItem);
+
+    if (resolved === 'download') {
+      setTab('downloads');
+      void startDownload(catalogItem);
+      return;
+    }
+    void startStream(catalogItem);
+  }, [initialContentId, initialAction, loading, catalog, quota]);
+
+  const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : tab === 'downloads' ? offline : [];
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
   const listTopPad = Math.max(insets.top, 8);
   const horizontalPad = isWideLayout ? screenPadding : Layout.screenPadding;
@@ -348,6 +418,12 @@ export function OttNativeApp({ audience = 'student' }: Props) {
             <Text style={[styles.tabText, tab === 'downloads' && styles.tabTextActive]}>
               Downloads ({offline.length})
             </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.tab, tab === 'usage' && styles.tabActive]}
+            onPress={() => setTab('usage')}
+          >
+            <Text style={[styles.tabText, tab === 'usage' && styles.tabTextActive]}>Usage</Text>
           </Pressable>
         </View>
       </View>
@@ -413,17 +489,28 @@ export function OttNativeApp({ audience = 'student' }: Props) {
           />
         }
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            {tab === 'browse'
-              ? audience === 'teacher'
-                ? catalogError
-                  ? 'Videos could not be loaded. Pull down to refresh.'
-                  : 'No OTT videos for your assigned classes yet. Ask your school admin to upload videos in OTT Studio.'
-                : catalogError
-                  ? 'Videos could not be loaded. Pull down to refresh.'
-                  : 'No videos for your class yet.'
-              : 'No downloads yet.'}
-          </Text>
+          tab === 'usage' ? null : (
+            <Text style={styles.empty}>
+              {tab === 'browse'
+                ? audience === 'teacher'
+                  ? catalogError
+                    ? 'Videos could not be loaded. Pull down to refresh.'
+                    : 'No OTT videos for your assigned classes yet. Ask your school admin to upload videos in OTT Studio.'
+                  : catalogError
+                    ? 'Videos could not be loaded. Pull down to refresh.'
+                    : 'No videos for your class yet.'
+                : 'No downloads yet.'}
+            </Text>
+          )
+        }
+        ListFooterComponent={
+          tab === 'usage' ? (
+            <OttUsageSectionNative
+              usage={usage}
+              loading={usageLoading}
+              perUserGb={quota?.schoolMonthlyDownloadGB}
+            />
+          ) : null
         }
         renderItem={({ item }) => {
           const cardStyle = [styles.videoCard, gridMode && styles.videoCardGrid];
@@ -471,6 +558,22 @@ export function OttNativeApp({ audience = 'student' }: Props) {
                   {vid.subjectName ? `${vid.subjectName} · ` : ''}Class {vid.classNumber || '—'}
                   {vid.size ? ` · ${formatBytes(vid.size)}` : ''}
                 </Text>
+                {usageByVideo.get(id) ? (
+                  <Text style={styles.usageLine}>
+                    {usageByVideo.get(id)?.downloadBytes
+                      ? `Downloaded ${formatBytes(usageByVideo.get(id)!.downloadBytes!)}`
+                      : ''}
+                    {usageByVideo.get(id)?.viewsUsed != null
+                      ? `${usageByVideo.get(id)?.downloadBytes ? ' · ' : ''}Watched ${
+                          usageByVideo.get(id)!.viewsUsed
+                        }${
+                          usageByVideo.get(id)!.maxViews != null
+                            ? `/${usageByVideo.get(id)!.maxViews}`
+                            : ''
+                        } times`
+                      : ''}
+                  </Text>
+                ) : null}
                 <View style={styles.actionColumn}>
                   {showStream ? (
                     <Pressable
@@ -593,8 +696,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
-  tabText: { fontWeight: '600', fontSize: 13, color: Colors.textSecondary },
+  tabText: { fontWeight: '600', fontSize: 12, color: Colors.textSecondary },
   tabTextActive: { color: Colors.primaryForeground },
+  usageLine: { fontSize: 11, color: '#0369a1', marginTop: 4, fontWeight: '600' },
   playerOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1000,

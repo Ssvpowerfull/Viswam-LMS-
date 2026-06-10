@@ -5,7 +5,12 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import Content from '../models/Content.js';
-import { isBunnyStreamConfigured, getBunnyConfig } from '../services/bunnyOttService.js';
+import {
+  isBunnyStreamConfigured,
+  isBunnyCdnConfigured,
+  getBunnyConfig,
+  mapUrlToBunnyCdnDownload,
+} from '../services/bunnyOttService.js';
 import { isCloudStorageEnabled } from '../services/cloud-storage.js';
 
 async function main() {
@@ -21,7 +26,8 @@ async function main() {
   console.log('\n=== Server env (OTT cloud) ===');
   console.log('Bunny Stream configured:', isBunnyStreamConfigured());
   console.log('Bunny library ID:', bunny.streamLibraryId || '(missing)');
-  console.log('Bunny CDN hostname:', bunny.cdnHostname || '(missing)');
+  console.log('Bunny CDN configured:', isBunnyCdnConfigured());
+  console.log('Bunny CDN hostname:', bunny.cdnHostname || '(missing — downloads will use origin URL)');
   console.log('Spaces/S3 enabled:', isCloudStorageEnabled());
   console.log('Storage provider:', process.env.CLOUD_STORAGE_PROVIDER || 'local');
   console.log('SPACES_PUBLIC_BASE_URL:', process.env.SPACES_PUBLIC_BASE_URL || '(missing)');
@@ -65,7 +71,12 @@ async function main() {
     console.log(`[${status}] ${v.title || 'Untitled'}`);
     console.log(`  id: ${v._id}`);
     if (hasStream) console.log(`  streamVideoId: ${v.streamVideoId}`);
-    if (hasDownload) console.log(`  downloadUrl: ${v.downloadUrl.slice(0, 80)}...`);
+    if (hasDownload) {
+      console.log(`  downloadUrl (origin): ${v.downloadUrl.slice(0, 80)}...`);
+      if (isBunnyCdnConfigured()) {
+        console.log(`  client download: ${mapUrlToBunnyCdnDownload(v.downloadUrl).slice(0, 80)}...`);
+      }
+    }
     else console.log(`  fileUrl: ${file.slice(0, 80)}${file.length > 80 ? '...' : ''}`);
     console.log('');
   }
@@ -80,8 +91,11 @@ async function main() {
   if (!isBunnyStreamConfigured()) {
     console.log('\n⚠ Bunny Stream env missing — videos will not get streamVideoId on provision.');
   }
+  if (!isBunnyCdnConfigured()) {
+    console.log('⚠ BUNNY_CDN_HOSTNAME missing — downloads will use Spaces/droplet URLs directly.');
+  }
   if (!isCloudStorageEnabled()) {
-    console.log('⚠ Spaces not configured — downloadUrl will fall back to CDN/local fileUrl only.');
+    console.log('⚠ Spaces not configured — download origin may fall back to local fileUrl only.');
   }
   if (withNeither > 0) {
     console.log(

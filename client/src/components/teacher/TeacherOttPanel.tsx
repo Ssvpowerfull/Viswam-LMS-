@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
+import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { formatFileSize } from "@/lib/format-bytes";
@@ -35,6 +36,7 @@ import {
   type TeacherOttDownload,
   type TeacherOttVideo,
 } from "@/lib/ott/quota-api";
+import { resolveOttOfflineScope } from "@/lib/ott-offline-scope";
 import {
   downloadDesktopOfflineOtt,
   getDesktopOttPlaybackUrl,
@@ -64,6 +66,7 @@ function resolveDownloadHref(url: string): string {
 export function TeacherOttPanel() {
   const { toast } = useToast();
   const desktopApp = isDesktopOttAvailable();
+  const offlineScope = useMemo(() => resolveOttOfflineScope("teacher"), []);
   const [tab, setTab] = useState<Tab>("browse");
   const [loading, setLoading] = useState(true);
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
@@ -88,17 +91,12 @@ export function TeacherOttPanel() {
   const refreshAppStorage = useCallback(async () => {
     if (!desktopApp) return;
     const [local, stats] = await Promise.all([
-      refreshDesktopOfflineOtt(),
-      getDesktopOttStorageStats(),
+      refreshDesktopOfflineOtt(offlineScope),
+      getDesktopOttStorageStats(offlineScope),
     ]);
     setLocalFiles(local);
     setAppStorage(stats);
-  }, [desktopApp]);
-
-  const downloadedIds = useMemo(
-    () => new Set(downloads.map((d) => String(d.contentId))),
-    [downloads],
-  );
+  }, [desktopApp, offlineScope]);
 
   const localIds = useMemo(
     () => new Set(localFiles.map((f) => String(f.contentId))),
@@ -113,7 +111,7 @@ export function TeacherOttPanel() {
       fetchTeacherOttCatalog(),
       fetchTeacherOttDownloads(),
       desktopApp ? Promise.resolve(null) : fetchDesktopAppInfo(),
-      desktopApp ? listDesktopOfflineOtt() : Promise.resolve([]),
+      desktopApp ? listDesktopOfflineOtt(offlineScope) : Promise.resolve([]),
     ]);
     setQuota(q);
     setVideos(catalog);
@@ -121,12 +119,12 @@ export function TeacherOttPanel() {
     setDesktopInstaller(desktop);
     setLocalFiles(local);
     if (desktopApp) {
-      const stats = await getDesktopOttStorageStats();
+      const stats = await getDesktopOttStorageStats(offlineScope);
       setAppStorage(stats);
     }
     setQuotaLoading(false);
     setLoading(false);
-  }, [desktopApp]);
+  }, [desktopApp, offlineScope]);
 
   useEffect(() => {
     void loadAll();
@@ -166,7 +164,7 @@ export function TeacherOttPanel() {
   const playLocal = useCallback(
     async (contentId: string, title: string) => {
       if (!desktopApp) return;
-      const url = await getDesktopOttPlaybackUrl(contentId);
+      const url = await getDesktopOttPlaybackUrl(contentId, offlineScope);
       if (!url) {
         toast({
           title: "File not found on this device",
@@ -177,7 +175,7 @@ export function TeacherOttPanel() {
       }
       setPlayer({ title, url });
     },
-    [desktopApp, toast],
+    [desktopApp, offlineScope, toast],
   );
 
   const saveVideoToApp = useCallback(
@@ -197,7 +195,7 @@ export function TeacherOttPanel() {
         const bytes = req.data.bytes || video.size || 0;
         const href = resolveDownloadHref(req.data.downloadUrl);
         setDownloadProgress((prev) => ({ ...prev, [video._id]: 0 }));
-        await downloadDesktopOfflineOtt(video._id, href, video.title || "Video");
+        await downloadDesktopOfflineOtt(video._id, href, video.title || "Video", offlineScope);
 
         if (!req.data.alreadyDownloaded) {
           const confirm = await confirmTeacherOttDownload(video._id, bytes);
@@ -235,7 +233,7 @@ export function TeacherOttPanel() {
         });
       }
     },
-    [playLocal, refreshAppStorage, toast],
+    [offlineScope, playLocal, refreshAppStorage, toast],
   );
 
   const startStream = useCallback(
@@ -279,7 +277,7 @@ export function TeacherOttPanel() {
       });
       return;
     }
-    if (quota && quota.canDownloadMore === false && !downloadedIds.has(video._id)) {
+    if (quota && quota.canDownloadMore === false && !localIds.has(video._id)) {
       toast({
         title: "Quota exceeded",
         description: `Your monthly limit of ${quota.schoolMonthlyDownloadGB} GB is used. Try again next month.`,
@@ -345,6 +343,7 @@ export function TeacherOttPanel() {
       </div>
 
       <OttMonthlyQuotaCard quota={quota} loading={quotaLoading} variant="teacher" />
+      <OttUsagePanel audience="teacher" />
 
       {desktopApp ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -429,9 +428,7 @@ export function TeacherOttPanel() {
             <HardDrive className="mx-auto mb-3 h-10 w-10 text-slate-400" />
             <p className="font-medium text-slate-700">No videos saved in this app yet</p>
             <p className="text-sm text-slate-500 mt-1">
-              {downloads.length > 0
-                ? "You used your monthly quota but the file is not on this device. Go to Browse and tap Save & watch."
-                : "Download a video from Browse to watch offline here."}
+              Download a video from Browse — it is saved in this app on your device (not on the server).
             </p>
           </div>
         ) : (
@@ -470,15 +467,14 @@ export function TeacherOttPanel() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredBrowse.map((video) => {
             const onDevice = localIds.has(video._id);
-            const onServer = downloadedIds.has(video._id);
-            const saved = onDevice || onServer;
+            const saved = onDevice;
             const size = Number(video.size) || 0;
             const busy = downloadingId === video._id;
             const streamBusy = streamBusyId === video._id;
             const progress = downloadProgress[video._id];
             const blocked =
               quota?.downloadsEnabled === false ||
-              (quota?.canDownloadMore === false && !onServer);
+              (quota?.canDownloadMore === false && !onDevice);
 
             return (
               <div
@@ -489,10 +485,6 @@ export function TeacherOttPanel() {
                   <Tv className="h-10 w-10 text-white/40" />
                   {onDevice ? (
                     <CheckCircle2 className="absolute top-2 right-2 h-5 w-5 text-emerald-300" />
-                  ) : onServer ? (
-                    <Badge className="absolute top-2 right-2 bg-amber-500/90 text-white text-[10px]">
-                      Quota used
-                    </Badge>
                   ) : null}
                 </div>
                 <div className="p-4 flex flex-col gap-3 flex-1">

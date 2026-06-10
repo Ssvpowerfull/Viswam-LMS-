@@ -74,9 +74,12 @@ type OttRow = {
 
 type OttCloudStatus = {
   bunnyStream: boolean;
+  bunnyCdn?: boolean;
   bunnyLibraryId: string | null;
+  bunnyCdnHostname?: string | null;
   spaces: boolean;
   storageProvider: string;
+  downloadDelivery?: string;
 };
 
 type OttRestrictions = OttRestrictionsPayload;
@@ -660,7 +663,9 @@ export default function SuperAdminOttStudio() {
       </div>
 
       <div className="viswam-ott-admin-body space-y-6">
-      {studioTab === "upload" && cloudStatus && (!cloudStatus.bunnyStream || !cloudStatus.spaces) ? (
+      {studioTab === "upload" &&
+      cloudStatus &&
+      (!cloudStatus.bunnyStream || !cloudStatus.spaces || !cloudStatus.bunnyCdn) ? (
         <div className="max-w-2xl mx-auto rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex gap-3 text-left">
           <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
           <div className="text-sm text-amber-950 space-y-1">
@@ -669,12 +674,19 @@ export default function SuperAdminOttStudio() {
               Bunny Stream:{" "}
               <strong>{cloudStatus.bunnyStream ? `OK (library ${cloudStatus.bunnyLibraryId})` : "missing keys"}</strong>
               {" · "}
-              DigitalOcean Spaces:{" "}
+              Bunny CDN (downloads):{" "}
+              <strong>
+                {cloudStatus.bunnyCdn
+                  ? `OK (${cloudStatus.bunnyCdnHostname})`
+                  : "set BUNNY_CDN_HOSTNAME"}
+              </strong>
+              {" · "}
+              Spaces (origin):{" "}
               <strong>{cloudStatus.spaces ? "OK" : `off (${cloudStatus.storageProvider})`}</strong>
             </p>
             <p className="text-xs text-amber-800">
-              Videos only appear in Bunny after <strong>Add to OTT catalog</strong> with server env vars set.
-              Use <strong>Sync to cloud</strong> in Catalog for videos uploaded earlier.
+              Downloads are served via Bunny CDN DNS (not the API droplet). Use{" "}
+              <strong>Sync to cloud</strong> in Catalog for videos uploaded earlier.
             </p>
           </div>
         </div>

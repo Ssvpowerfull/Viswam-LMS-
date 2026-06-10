@@ -35,6 +35,7 @@ import { OttContentRow } from '@/components/viswam-ott/OttContentRow';
 import { OttEmptyState } from '@/components/viswam-ott/OttEmptyState';
 import { Progress } from '@/components/ui/progress';
 import { OttMonthlyQuotaCard } from '@/components/ott/OttMonthlyQuotaCard';
+import { OttUsagePanel } from '@/components/ott/OttUsagePanel';
 import { OttMobileDownloadBanner } from '@/components/ott/OttMobileDownloadBanner';
 import { OttOfflinePlayerModal } from '@/components/ott/OttOfflinePlayerModal';
 import { OttStreamPlayerModal } from '@/components/ott/OttStreamPlayerModal';
@@ -589,6 +590,7 @@ export default function AdminEduOTT() {
 
       <div className="ott-admin-main px-4 sm:px-6 max-w-5xl mx-auto w-full space-y-4 pb-2">
         <OttMonthlyQuotaCard quota={schoolQuota} loading={quotaLoading} variant="admin" />
+        <OttUsagePanel audience="admin" showSchoolUsers />
 
         {isDesktopApp ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex flex-wrap items-center justify-between gap-3">

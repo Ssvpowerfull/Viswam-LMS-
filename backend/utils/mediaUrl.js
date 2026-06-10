@@ -4,6 +4,7 @@
  */
 
 import { isOttVideoUploadPath, ottVideoPublicBase } from '../services/ottVideoStorage.js';
+import { mapUrlToBunnyCdnDownload } from '../services/bunnyOttService.js';
 
 const CDN_BASE =
   process.env.CDN_PUBLIC_BASE_URL ||
@@ -21,6 +22,7 @@ const DEFAULT_CDN_HOST_PATTERNS = [
   'cloudflarestorage.com',
   'r2.dev',
   'r2.cloudflarestorage.com',
+  'b-cdn.net',
 ];
 
 export function isAbsoluteMediaUrl(url) {
@@ -68,6 +70,9 @@ export function mapContentMediaUrls(content) {
   const row = { ...content };
   if (row.fileUrl) row.fileUrl = toPublicMediaUrl(row.fileUrl);
   if (row.thumbnailUrl) row.thumbnailUrl = toPublicMediaUrl(row.thumbnailUrl);
+  if (row.downloadUrl && row.contentChannel === 'ott') {
+    row.downloadUrl = mapUrlToBunnyCdnDownload(row.downloadUrl);
+  }
   if (Array.isArray(row.fileUrls)) {
     row.fileUrls = row.fileUrls.map((u) => toPublicMediaUrl(u));
   }

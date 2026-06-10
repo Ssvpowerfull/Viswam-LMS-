@@ -9,10 +9,12 @@ import {
   createStudent,
   updateStudent,
   deleteStudent,
+  resetStudentPassword,
   getTeachers,
   createTeacher,
   updateTeacher,
   deleteTeacher,
+  resetTeacherPassword,
   assignSubjects,
   assignClasses,
   assignTeacherProductAssignments,
@@ -49,6 +51,7 @@ router.get('/students', getStudents);
 router.get('/students/analytics', getStudentAnalytics);
 router.post('/students', addSchoolAdminIdToBody, createStudent);
 router.put('/students/:id', verifyDataOwnership(User), updateStudent);
+router.post('/students/:id/reset-password', verifyDataOwnership(User), resetStudentPassword);
 router.delete('/students/:id', verifyDataOwnership(User), deleteStudent);
 router.delete('/students/delete-all', async (req, res) => {
   try {
@@ -79,6 +82,7 @@ router.get('/teachers', getTeachers);
 router.post('/teachers', addSchoolAdminIdToBody, createTeacher);
 router.post('/teachers/upload', upload.single('file'), uploadTeachersCsv);
 router.put('/teachers/:id', verifyDataOwnership(Teacher), updateTeacher);
+router.post('/teachers/:id/reset-password', verifyDataOwnership(Teacher), resetTeacherPassword);
 router.delete('/teachers/:id', verifyDataOwnership(Teacher), deleteTeacher);
 router.post('/teachers/:teacherId/assign-subjects', assignSubjects);
 router.post('/teachers/:teacherId/assign-classes', assignClasses);

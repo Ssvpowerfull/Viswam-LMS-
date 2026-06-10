@@ -41,6 +41,7 @@ import {
   getAdminSchoolDetail,
   createAdmin,
   updateAdmin,
+  resetAdminPassword,
   deleteAdmin,
   getAllUsers,
   createUser,
@@ -505,6 +506,7 @@ router.post('/admins/upload-school-photo', (req, res, next) => {
 });
 router.post('/admins', createAdmin);
 router.put('/admins/:id', updateAdmin);
+router.post('/admins/:id/reset-password', resetAdminPassword);
 router.delete('/admins/:id', deleteAdmin);
 router.post('/migrate-boards', migrateAllBoards); // Migration endpoint
 router.post('/remove-duplicates', removeDuplicates); // Deduplication endpoint

@@ -1,12 +1,15 @@
 import mongoose from 'mongoose';
 import Content from '../models/Content.js';
+import ProductPeriod from '../models/ProductPeriod.js';
 import User from '../models/User.js';
 import {
   getProductAssignmentsForAdmin,
   resolveProductCodeForClassNumber,
 } from '../services/productLicenseService.js';
 import {
+  filterCatalogSubjectIdsByNames,
   isClassLicensedByAssignments,
+  licensedSubjectsForClass,
   resolveLicensedClassSubjectIds,
 } from './licensedCatalogSubjects.js';
 import { normalizeProductCode } from '../constants/products.js';
@@ -23,12 +26,39 @@ import {
 } from './studentClassContent.js';
 import { filterLearningContentsStrict } from './studentOttAccess.js';
 
+/** Require an explicit product code on content when the school class has a licensed product. */
 function productCodeMatchesRow(productCode, row) {
   if (!productCode) return true;
   const code = normalizeProductCode(productCode);
+  if (!code) return true;
   const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
-  if (!rowCode) return true;
   return rowCode === code;
+}
+
+async function loadPeriodContentIdsByProduct(assignments = []) {
+  const codes = [
+    ...new Set(assignments.map((row) => normalizeProductCode(row.productCode)).filter(Boolean)),
+  ];
+  if (!codes.length) return new Map();
+
+  const periods = await ProductPeriod.find({
+    productCode: { $in: codes },
+    isActive: { $ne: false },
+  })
+    .select('productCode items')
+    .lean();
+
+  const byProduct = new Map();
+  for (const period of periods) {
+    const code = normalizeProductCode(period.productCode);
+    if (!code) continue;
+    if (!byProduct.has(code)) byProduct.set(code, new Set());
+    for (const item of period.items || []) {
+      const id = item?.contentId ? String(item.contentId) : '';
+      if (id) byProduct.get(code).add(id);
+    }
+  }
+  return byProduct;
 }
 
 function rowMatchesSubjectFilter(row, subjectIdFilter) {
@@ -94,6 +124,14 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
 
     let librarySubjectIds = await resolveLicensedClassSubjectIds(classDoc, assignments);
     librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
+
+    const licensedSubjectNames = licensedSubjectsForClass(assignments, productCode, classNum);
+    if (licensedSubjectNames?.length) {
+      librarySubjectIds = await filterCatalogSubjectIdsByNames(
+        librarySubjectIds,
+        licensedSubjectNames,
+      );
+    }
     if (librarySubjectIds.length === 0) continue;
 
     const contentSubjectIds = await resolveSubjectContentIdsMany(librarySubjectIds, {
@@ -120,6 +158,10 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
   }
 
   if (!contexts.length) return [];
+
+  const periodContentByProduct = assignments.length
+    ? await loadPeriodContentIdsByProduct(assignments)
+    : new Map();
 
   const allQueryIdStrs = new Set();
   for (const ctx of contexts) {
@@ -165,12 +207,23 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
     rows = filterLearningContentsStrict(rows, ctx.classNum, ctx.librarySubjectIds);
     rows = rows.filter((r) => productCodeMatchesRow(ctx.productCode, r));
 
+    const productKey = normalizeProductCode(ctx.productCode);
+    const periodIds = productKey ? periodContentByProduct.get(productKey) : null;
+    if (periodIds?.size) {
+      rows = rows.filter((r) => periodIds.has(String(r._id)));
+    }
+
     for (const row of rows) {
       if (!rowMatchesSubjectFilter(row, subjectIdFilter)) continue;
       const key = String(row._id);
       if (seen.has(key)) continue;
       seen.add(key);
-      merged.push(row);
+      merged.push({
+        ...row,
+        classNumber: row.classNumber || ctx.classNum,
+        productCode:
+          productKey || normalizeProductCode(row.productCode || row.subject?.productCode) || '',
+      });
     }
   }
 

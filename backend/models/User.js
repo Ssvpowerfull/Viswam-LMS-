@@ -244,6 +244,9 @@ userSchema.pre('save', function(next) {
   if (this.board === null || this.board === '' || this.board === undefined) {
     this.board = undefined;
   }
+  if (!this.email || !String(this.email).trim()) {
+    this.email = undefined;
+  }
   next();
 });
 
@@ -258,6 +261,6 @@ userSchema.index({ role: 1, isActive: 1 }); // For active user queries
 userSchema.index({ role: 1, assignedAdmin: 1, isActive: 1 }); // Compound for admin's active students
 userSchema.index({ assignedClass: 1 }); // For class-based queries
 userSchema.index({ username: 1 });
-userSchema.index({ email: 1 });
+userSchema.index({ email: 1 }, { unique: true, sparse: true });
 
 export default mongoose.model('User', userSchema);

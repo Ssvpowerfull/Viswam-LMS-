@@ -97,12 +97,15 @@ teacherSchema.pre('save', function(next) {
   if (this.board === null || this.board === '' || this.board === undefined) {
     this.board = undefined;
   }
+  if (!this.email || !String(this.email).trim()) {
+    this.email = undefined;
+  }
   next();
 });
 
 // Create indexes for better performance
 teacherSchema.index({ username: 1 });
-teacherSchema.index({ email: 1 });
+teacherSchema.index({ email: 1 }, { unique: true, sparse: true });
 teacherSchema.index({ adminId: 1 });
 teacherSchema.index({ isActive: 1 });
 teacherSchema.index({ adminId: 1, isActive: 1 }); // Compound for admin's active teachers

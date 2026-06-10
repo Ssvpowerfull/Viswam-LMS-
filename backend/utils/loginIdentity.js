@@ -28,6 +28,25 @@ export function resolveLoginIdFromBody(body) {
   return normalizeLoginId(body?.username || body?.email || body?.login || '');
 }
 
+/** Optional contact email — omit field when blank (avoids duplicate '' in MongoDB). */
+export function normalizeOptionalContactEmail(email) {
+  const v = String(email || '').trim().toLowerCase();
+  return v || undefined;
+}
+
+/** Human-readable message for MongoDB E11000 duplicate key errors. */
+export function formatDuplicateKeyError(err, labels = {}) {
+  if (err?.code !== 11000) return null;
+  const keys = err.keyPattern ? Object.keys(err.keyPattern) : [];
+  if (keys.includes('username')) {
+    return labels.username || 'This username is already taken';
+  }
+  if (keys.includes('email')) {
+    return labels.email || 'This contact email is already in use';
+  }
+  return labels.default || 'A record with this value already exists';
+}
+
 export function matchSuperAdminCredential(credentialsList, loginId, password) {
   const id = normalizeLoginId(loginId);
   return credentialsList.find((cred) => {

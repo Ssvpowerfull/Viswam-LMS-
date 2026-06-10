@@ -221,6 +221,54 @@ export async function fetchOttCatalogMobile(
   return { items };
 }
 
+export type OttUsageDownloadItem = {
+  contentId: string;
+  title: string;
+  bytes: number;
+  monthKey: string;
+  downloadedAt: string | null;
+};
+
+export type OttUsageStreamItem = {
+  contentId: string;
+  title: string;
+  viewsUsed: number;
+  maxViews: number | null;
+  viewsRemaining: number | null;
+  lastViewedAt: string | null;
+};
+
+export type OttUsageReport = {
+  downloads: {
+    monthKey: string;
+    monthBytes: number;
+    allTimeBytes: number;
+    count: number;
+    monthCount: number;
+    items: OttUsageDownloadItem[];
+  };
+  streams: {
+    maxViewsPerVideo: number | null;
+    totalViews: number;
+    count: number;
+    items: OttUsageStreamItem[];
+  };
+};
+
+function usagePath(audience: OttAudience): string {
+  if (audience === 'admin') return '/api/admin/ott/usage';
+  if (audience === 'teacher') return '/api/teacher/ott/usage';
+  return '/api/student/ott/usage';
+}
+
+export async function fetchOttUsage(
+  audience: OttAudience = 'student',
+): Promise<OttUsageReport | null> {
+  const res = await apiFetch<{ success?: boolean; data?: OttUsageReport }>(usagePath(audience));
+  const body = res.data as { data?: OttUsageReport };
+  return res.ok && body?.data ? body.data : null;
+}
+
 export async function fetchOttQuota(
   audience: OttAudience = 'student',
 ): Promise<OttQuotaStatus | null> {

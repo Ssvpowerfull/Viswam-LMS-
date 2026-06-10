@@ -1,4 +1,4 @@
-export type OttDesktopScope = 'admin' | 'teacher' | 'student';
+export type OttDesktopScope = 'admin' | 'teacher' | 'student' | string;
 
 export type DesktopOfflineOttFile = {
   contentId: string;

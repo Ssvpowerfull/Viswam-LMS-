@@ -268,7 +268,10 @@ export async function processTeacherCsvUpload(fileBuffer, originalName, adminId)
       const newTeacher = new Teacher({
         fullName: name,
         username,
-        email: contactEmail && contactEmail !== username ? contactEmail : '',
+        email:
+          contactEmail && contactEmail !== username
+            ? contactEmail
+            : undefined,
         phone: normalizePhoneFromCsv(row.phone),
         department,
         qualifications: String(row.qualifications || '').trim(),

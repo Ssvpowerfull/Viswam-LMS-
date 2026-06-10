@@ -318,12 +318,15 @@ export async function syncTeacherLegacyFieldsFromProducts(teacher, productAssign
 }
 
 /**
- * Teacher's effective product rows (explicit or full school license fallback).
+ * Teacher's effective product rows.
+ * @param {{ strict?: boolean }} options — strict: only explicit teacher assignments (no school-wide fallback)
  */
-export async function getTeacherProductAssignments(teacher) {
+export async function getTeacherProductAssignments(teacher, options = {}) {
+  const { strict = false } = options;
   if (!teacher) return [];
   const explicit = normalizeTeacherProductAssignments(teacher.productAssignments);
   if (explicit.length) return explicit;
+  if (strict) return [];
   if (teacher.adminId) {
     return (await getProductAssignmentsForAdmin(teacher.adminId)).map((a) => ({
       productCode: normalizeProductCode(a.productCode),
@@ -341,7 +344,7 @@ export async function getTeacherProductAssignments(teacher) {
 
 export function teacherSlotIncludesSubject(slot, subjectName) {
   const names = normalizeSubjectNames(slot?.subjects);
-  if (!names.length) return true;
+  if (!names.length) return false;
   return subjectNameMatches(names, subjectName);
 }
 
@@ -361,7 +364,7 @@ export async function formatTeacherProductScopeForApi(teacherId) {
   const teacher = await Teacher.findById(teacherId).select('productAssignments adminId fullName').lean();
   if (!teacher) return null;
 
-  const rows = await getTeacherProductAssignments(teacher);
+  const rows = await getTeacherProductAssignments(teacher, { strict: true });
   const products = await Product.find({
     code: { $in: rows.map((r) => r.productCode) },
     isActive: { $ne: false },

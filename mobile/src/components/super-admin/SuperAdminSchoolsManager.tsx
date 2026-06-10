@@ -23,9 +23,11 @@ import {
   createSchoolAdmin,
   deleteSchoolAdmin,
   fetchSchoolAdmins,
+  resetSchoolAdminPassword,
   updateSchoolAdmin,
   type SchoolAdmin,
 } from '@/src/lib/super-admin/admins';
+import { ResetPasswordModalNative } from '@/src/components/super-admin/ResetPasswordModalNative';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
 import {
   MEDIUM_OPTIONS,
@@ -45,6 +47,7 @@ export function SuperAdminSchoolsManager() {
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [resetAdmin, setResetAdmin] = useState<SchoolAdmin | null>(null);
 
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -166,10 +169,11 @@ export function SuperAdminSchoolsManager() {
   const buildPayload = (rows = resolveAssignmentRows()): Record<string, unknown> => {
     const { productCodes, primaryProductCode, validAssignments } =
       deriveProductsFromAssignments(rows);
+    const email = contactEmail.trim().toLowerCase();
     return {
       name: name.trim(),
       username: username.trim(),
-      email: contactEmail.trim(),
+      ...(email ? { email } : {}),
       schoolName: schoolName.trim(),
       schoolCode: schoolCode.trim().toUpperCase(),
       state: state.trim(),
@@ -443,11 +447,29 @@ export function SuperAdminSchoolsManager() {
               variant="outline"
             />
             <SaButton label="Edit" onPress={() => startEdit(s)} variant="outline" />
+            <SaButton
+              label="Reset password"
+              onPress={() => setResetAdmin(s)}
+              variant="outline"
+            />
             <SaButton label="Delete" onPress={() => handleDelete(s)} variant="danger" />
           </View>
         </Pressable>
       ))}
       {!schools.length ? <Text style={styles.empty}>No schools yet.</Text> : null}
+
+      <ResetPasswordModalNative
+        visible={!!resetAdmin}
+        title="Reset admin password"
+        subtitle={resetAdmin?.schoolName || resetAdmin?.name}
+        onClose={() => setResetAdmin(null)}
+        onSubmit={async (password) => {
+          if (!resetAdmin) return { ok: false, message: 'No admin selected' };
+          const res = await resetSchoolAdminPassword(resetAdmin._id, password);
+          if (res.ok) setMsg('Admin password reset');
+          return res;
+        }}
+      />
     </View>
   );
 }

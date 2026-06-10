@@ -14,12 +14,17 @@ import {
 import {
   confirmAdminOttDownload,
   confirmAdminOttStreamStart,
+  confirmStudentOttDownload,
+  confirmStudentOttStreamStart,
   confirmTeacherOttDownload,
   confirmTeacherOttStreamStart,
   fetchAdminSchoolOttQuota,
+  fetchStudentOttQuota,
   fetchTeacherOttQuota,
   requestAdminOttDownload,
   requestAdminOttStream,
+  requestStudentOttDownload,
+  requestStudentOttStream,
   requestTeacherOttDownload,
   requestTeacherOttStream,
   resolveOttDownloadHref,
@@ -42,7 +47,7 @@ function resolveScope(role: string): OttDesktopScope {
 function dashboardBackHref(role: string): string {
   if (role === "admin") return "/admin/dashboard?tab=eduott";
   if (role === "teacher") return "/teacher/dashboard?tab=content";
-  return "/student/dashboard";
+  return "/edu-ott";
 }
 
 /** Play Viswam OTT from Learning paths / periods / deep links (web + desktop EXE). */
@@ -61,6 +66,7 @@ export function OttWatchFromLink({ contentId }: Props) {
   const [showGate, setShowGate] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pendingAutoDownload, setPendingAutoDownload] = useState(false);
 
   const ottMode = resolveOttMode(quota);
   const showDownload = ottMode === "download" || ottMode === "hybrid";
@@ -70,6 +76,7 @@ export function OttWatchFromLink({ contentId }: Props) {
   const loadQuota = useCallback(async () => {
     if (role === "teacher") return fetchTeacherOttQuota();
     if (role === "admin") return fetchAdminSchoolOttQuota();
+    if (role === "student") return fetchStudentOttQuota();
     return null;
   }, [role]);
 
@@ -81,7 +88,9 @@ export function OttWatchFromLink({ contentId }: Props) {
           ? await requestAdminOttStream(contentId)
           : role === "teacher"
             ? await requestTeacherOttStream(contentId)
-            : { ok: false as const, message: "Streaming not available" };
+            : role === "student"
+              ? await requestStudentOttStream(contentId)
+              : { ok: false as const, message: "Streaming not available" };
       if (!res.ok || !res.data?.playbackUrl) {
         toast({
           title: res.code === "VIEW_LIMIT_REACHED" ? "View limit reached" : "Cannot play video",
@@ -110,7 +119,9 @@ export function OttWatchFromLink({ contentId }: Props) {
           ? await requestAdminOttDownload(contentId)
           : role === "teacher"
             ? await requestTeacherOttDownload(contentId)
-            : { ok: false as const, message: "Download not available" };
+            : role === "student"
+              ? await requestStudentOttDownload(contentId)
+              : { ok: false as const, message: "Download not available" };
       if (!req.ok || !req.data?.downloadUrl) {
         toast({
           title: "Cannot save video",
@@ -130,6 +141,7 @@ export function OttWatchFromLink({ contentId }: Props) {
       if (!req.data.alreadyDownloaded) {
         if (role === "admin") await confirmAdminOttDownload(contentId, bytes);
         else if (role === "teacher") await confirmTeacherOttDownload(contentId, bytes);
+        else if (role === "student") await confirmStudentOttDownload(contentId, bytes);
       }
       const local = await getDesktopOttPlaybackUrl(contentId, scope);
       if (local) {
@@ -177,13 +189,15 @@ export function OttWatchFromLink({ contentId }: Props) {
         }
       }
 
-      if (canStream && (desktop || role === "teacher" || role === "admin")) {
+      if (canStream && desktop) {
         const res =
           role === "admin"
             ? await requestAdminOttStream(contentId)
             : role === "teacher"
               ? await requestTeacherOttStream(contentId)
-              : { ok: false as const };
+              : role === "student"
+                ? await requestStudentOttStream(contentId)
+                : { ok: false as const };
         if (cancelled) return;
         if (res.ok && res.data?.playbackUrl) {
           setTitle(res.data.title || "Video");
@@ -196,13 +210,19 @@ export function OttWatchFromLink({ contentId }: Props) {
         }
       }
 
+      if (desktop && canDownload && mode === "download") {
+        setPendingAutoDownload(true);
+        setLoading(false);
+        return;
+      }
+
       if (desktop && canDownload) {
         setShowActions(true);
         setLoading(false);
         return;
       }
 
-      if (canStream && (role === "teacher" || role === "admin")) {
+      if (canStream && desktop) {
         setShowActions(true);
         setLoading(false);
         return;
@@ -215,6 +235,12 @@ export function OttWatchFromLink({ contentId }: Props) {
       cancelled = true;
     };
   }, [contentId, desktop, loadQuota, role, scope]);
+
+  useEffect(() => {
+    if (!pendingAutoDownload || loading || busy) return;
+    setPendingAutoDownload(false);
+    void saveAndPlay();
+  }, [pendingAutoDownload, loading, busy, saveAndPlay]);
 
   if (loading) {
     return (
@@ -310,6 +336,7 @@ export function OttWatchFromLink({ contentId }: Props) {
           if (!streaming?.contentId) return;
           if (role === "admin") void confirmAdminOttStreamStart(streaming.contentId);
           else if (role === "teacher") void confirmTeacherOttStreamStart(streaming.contentId);
+          else if (role === "student") void confirmStudentOttStreamStart(streaming.contentId);
         }}
       />
     </div>

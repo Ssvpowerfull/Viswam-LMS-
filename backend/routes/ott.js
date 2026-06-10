@@ -19,6 +19,7 @@ import {
   requestStudentOttStreamHandler,
   confirmStudentOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
+import { getStudentOttUsageHandler } from '../controllers/ottUsageController.js';
 import User from '../models/User.js';
 
 const router = express.Router();
@@ -141,6 +142,9 @@ router.post('/downloads/confirm', async (req, res) => {
     });
   }
 });
+
+/** GET /api/student/ott/usage — per-video downloads + stream view counts */
+router.get('/usage', getStudentOttUsageHandler);
 
 /** GET /api/student/ott/analytics — student dashboard */
 router.get('/analytics', async (req, res) => {

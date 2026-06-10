@@ -14,7 +14,8 @@ import { contentHasSpacesDownload } from './ottDeliveryUrls.js';
 import { readOttVideoBuffer, resolveOttVideoPublicUrl } from './ottVideoStorage.js';
 
 /**
- * Super-admin OTT upload: mirror to DigitalOcean Spaces (downloads) + Bunny Stream (streaming).
+ * Super-admin OTT upload: mirror to DigitalOcean Spaces (download origin) + Bunny Stream (streaming).
+ * Clients receive download URLs via Bunny CDN (BUNNY_CDN_HOSTNAME), not the API droplet.
  */
 export async function provisionOttVideoAssets({ fileUrl, title, fileSizeBytes = 0 }) {
   const warnings = [];

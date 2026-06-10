@@ -3,8 +3,12 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 
+function safeScopeSegment(scope) {
+  return String(scope || 'teacher').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
 function scopeDir(userDataPath, scope) {
-  const dir = path.join(userDataPath, 'ott-offline', scope || 'teacher');
+  const dir = path.join(userDataPath, 'ott-offline', safeScopeSegment(scope));
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }

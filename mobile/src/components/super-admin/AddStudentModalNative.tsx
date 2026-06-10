@@ -117,10 +117,11 @@ export function AddStudentModalNative({
     }
 
     setSaving(true);
+    const contactEmail = form.contactEmail.trim().toLowerCase();
     const res = await createSchoolStudent(schoolAdminId, {
       fullName: form.fullName.trim(),
       username: form.username.trim(),
-      email: form.contactEmail.trim().toLowerCase(),
+      ...(contactEmail ? { email: contactEmail } : {}),
       password: form.password,
       classNumber: form.classNumber.trim(),
       section: form.section.trim() || 'A',

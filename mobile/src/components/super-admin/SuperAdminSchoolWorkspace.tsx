@@ -20,6 +20,8 @@ import {
   fetchSchoolStudents,
   fetchSchoolTeachers,
   fetchSchoolWorkspaceDetail,
+  resetSchoolStudentPassword,
+  resetSchoolTeacherPassword,
   saveTeacherProductAssignments,
   type SchoolClassRow,
   type SchoolProductAssignment,
@@ -28,6 +30,7 @@ import {
 } from '@/src/lib/school-workspace-api';
 import { AddStudentModalNative } from '@/src/components/super-admin/AddStudentModalNative';
 import { AddTeacherModalNative } from '@/src/components/super-admin/AddTeacherModalNative';
+import { ResetPasswordModalNative } from '@/src/components/super-admin/ResetPasswordModalNative';
 import { productLabel } from '@/src/lib/super-admin/products';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
 import {
@@ -66,6 +69,11 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [resetTarget, setResetTarget] = useState<
+    | { kind: 'student'; id: string; name: string }
+    | { kind: 'teacher'; id: string; name: string }
+    | null
+  >(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -205,11 +213,28 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
             ) : (
               students.map((s) => (
                 <View key={s.id} style={styles.rowCard}>
-                  <Text style={styles.rowTitle}>{s.name || s.fullName}</Text>
-                  <Text style={styles.rowMeta}>{s.username || s.email || '—'}</Text>
-                  <Text style={styles.rowMeta}>
-                    Class {s.classNumber || '—'} · {s.isActive === false ? 'Inactive' : 'Active'}
-                  </Text>
+                  <View style={styles.teacherHead}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>{s.name || s.fullName}</Text>
+                      <Text style={styles.rowMeta}>{s.username || s.email || '—'}</Text>
+                      <Text style={styles.rowMeta}>
+                        Class {s.classNumber || '—'} · {s.isActive === false ? 'Inactive' : 'Active'}
+                      </Text>
+                    </View>
+                    <Pressable
+                      style={styles.resetBtn}
+                      onPress={() =>
+                        setResetTarget({
+                          kind: 'student',
+                          id: s.id,
+                          name: s.name || s.fullName || 'Student',
+                        })
+                      }
+                    >
+                      <Ionicons name="key-outline" size={16} color={colors.navy} />
+                      <Text style={styles.resetBtnText}>Reset</Text>
+                    </Pressable>
+                  </View>
                 </View>
               ))
             )}
@@ -235,10 +260,16 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                       <Text style={styles.rowTitle}>{t.fullName}</Text>
                       <Text style={styles.rowMeta}>{t.username || t.email || '—'}</Text>
                     </View>
-                    <Pressable style={styles.assignBtn} onPress={() => openAssign(t)}>
-                      <Ionicons name="layers-outline" size={18} color={colors.emerald} />
-                      <Text style={styles.assignBtnText}>Products</Text>
-                    </Pressable>
+                    <View style={styles.teacherActions}>
+                      <Pressable style={styles.resetBtn} onPress={() => setResetTarget({ kind: 'teacher', id: t.id, name: t.fullName })}>
+                        <Ionicons name="key-outline" size={16} color={colors.navy} />
+                        <Text style={styles.resetBtnText}>Reset</Text>
+                      </Pressable>
+                      <Pressable style={styles.assignBtn} onPress={() => openAssign(t)}>
+                        <Ionicons name="layers-outline" size={18} color={colors.emerald} />
+                        <Text style={styles.assignBtnText}>Products</Text>
+                      </Pressable>
+                    </View>
                   </View>
                   <View style={styles.productChips}>
                     {(t.productAssignments || []).map((row) => (
@@ -284,6 +315,22 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         onCreated={async () => {
           await load();
           setMsg('Student added successfully.');
+        }}
+      />
+
+      <ResetPasswordModalNative
+        visible={!!resetTarget}
+        title={`Reset ${resetTarget?.kind === 'teacher' ? 'teacher' : 'student'} password`}
+        subtitle={resetTarget?.name}
+        onClose={() => setResetTarget(null)}
+        onSubmit={async (password) => {
+          if (!resetTarget) return { ok: false, message: 'No user selected' };
+          const res =
+            resetTarget.kind === 'teacher'
+              ? await resetSchoolTeacherPassword(schoolAdminId, resetTarget.id, password)
+              : await resetSchoolStudentPassword(schoolAdminId, resetTarget.id, password);
+          if (res.ok) setMsg('Password reset successfully');
+          return res;
         }}
       />
 
@@ -344,6 +391,19 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
   rowMeta: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
   teacherHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  teacherActions: { flexDirection: 'row', gap: 6 },
+  resetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(0,51,102,0.25)',
+    backgroundColor: 'rgba(0,51,102,0.06)',
+  },
+  resetBtnText: { fontSize: 12, fontWeight: '700', color: colors.navy },
   assignBtn: {
     flexDirection: 'row',
     alignItems: 'center',

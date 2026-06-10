@@ -55,6 +55,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
+  KeyRound,
 } from 'lucide-react';
 interface Student {
   id: string;
@@ -305,7 +306,9 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
         body: JSON.stringify({
           fullName: newStudent.name.trim(),
           username: newStudent.username.trim(),
-          email: newStudent.email.trim(),
+          ...(newStudent.email.trim()
+            ? { email: newStudent.email.trim().toLowerCase() }
+            : {}),
           classNumber: newStudent.classNumber.trim(),
           section: 'A',
           phone: newStudent.phone.trim(),
@@ -476,6 +479,50 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
       });
     } finally {
       setIsUploading(false);
+    }
+  };
+
+  const handleResetStudentPassword = async (studentId: string, studentName: string) => {
+    const password = window.prompt(
+      `Set a new password for ${studentName} (min 6 characters):`,
+    );
+    if (!password) return;
+    if (password.trim().length < 6) {
+      toast({
+        title: 'Password too short',
+        description: 'Use at least 6 characters.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    try {
+      const response = await fetch(adminApi(`/students/${studentId}/reset-password`), {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('authToken')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password: password.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) {
+        toast({
+          title: 'Password reset',
+          description: `${studentName} can log in with the new password.`,
+        });
+      } else {
+        toast({
+          title: 'Reset failed',
+          description: data.message || 'Could not reset password',
+          variant: 'destructive',
+        });
+      }
+    } catch {
+      toast({
+        title: 'Reset failed',
+        description: 'Network error. Try again.',
+        variant: 'destructive',
+      });
     }
   };
 
@@ -793,6 +840,15 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
             title="Edit Details"
           >
             <Edit className="w-4 h-4 sm:w-5 sm:h-5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-amber-800 hover:bg-amber-50 rounded-lg h-9 w-9 sm:h-10 sm:w-10 p-0"
+            onClick={() => handleResetStudentPassword(student.id, student.name || 'Student')}
+            title="Reset password"
+          >
+            <KeyRound className="w-4 h-4 sm:w-5 sm:h-5" />
           </Button>
           <Button
             variant="destructive"

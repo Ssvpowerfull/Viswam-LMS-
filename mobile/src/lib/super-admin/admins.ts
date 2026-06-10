@@ -77,6 +77,17 @@ export async function deleteSchoolAdmin(id: string): Promise<{ ok: boolean; mess
   return { ok: res.ok, message: res.message };
 }
 
+export async function resetSchoolAdminPassword(
+  id: string,
+  password: string,
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`/api/super-admin/admins/${id}/reset-password`, {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
 export async function fetchSchoolDetail(adminId: string): Promise<Record<string, unknown> | null> {
   const res = await saFetch<Record<string, unknown>>(
     `/api/super-admin/admins/${adminId}/school-detail`,

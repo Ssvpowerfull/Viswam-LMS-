@@ -337,8 +337,9 @@ function registerOttOfflineIpc() {
   ipcMain.handle('viswam-ott:playback-url', (_event, scope, contentId) => {
     const row = ottOffline.getOffline(userData(), scope || 'teacher', contentId);
     if (!row) return null;
+    const scopeSeg = encodeURIComponent(String(scope || 'teacher'));
     const id = encodeURIComponent(String(contentId));
-    return `viswam-ott://offline/${scope || 'teacher'}/${id}`;
+    return `viswam-ott://offline/${scopeSeg}/${id}`;
   });
 
   ipcMain.handle(
@@ -371,13 +372,13 @@ function registerOttPlaybackProtocol() {
       let contentId = '';
       const pathParts = url.pathname.split('/').filter(Boolean);
       if (url.hostname === 'offline') {
-        scope = pathParts[0] || 'teacher';
+        scope = decodeURIComponent(pathParts[0] || 'teacher');
         contentId = decodeURIComponent(pathParts[1] || '');
       } else if (pathParts[0] === 'offline') {
-        scope = pathParts[1] || 'teacher';
+        scope = decodeURIComponent(pathParts[1] || 'teacher');
         contentId = decodeURIComponent(pathParts[2] || '');
       } else {
-        scope = pathParts[0] || 'teacher';
+        scope = decodeURIComponent(pathParts[0] || 'teacher');
         contentId = decodeURIComponent(pathParts[1] || '');
       }
       const row = ottOffline.getOffline(app.getPath('userData'), scope, contentId);

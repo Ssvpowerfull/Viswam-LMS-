@@ -1,0 +1,37 @@
+import crypto from 'crypto';
+import AuthSession from '../models/AuthSession.js';
+
+export function accountKeyForRole(role, userId) {
+  const id = String(userId || '').trim();
+  if (role === 'super-admin') return 'super-admin:super-admin-001';
+  if (role === 'teacher') return `teacher:${id}`;
+  return `user:${id}`;
+}
+
+/** Issue a new session id and persist it (invalidates prior logins for this account). */
+export async function rotateActiveSession(role, userId) {
+  const accountKey = accountKeyForRole(role, userId);
+  const sessionId = crypto.randomUUID();
+  await AuthSession.findOneAndUpdate(
+    { accountKey },
+    { $set: { sessionId, updatedAt: new Date() } },
+    { upsert: true, new: true },
+  );
+  return sessionId;
+}
+
+/** Returns true when the JWT session id matches the stored active session. */
+export async function isActiveSession(decoded) {
+  const role = decoded?.role;
+  const userId = decoded?.userId || decoded?.id;
+  if (!role || !userId) return false;
+
+  const accountKey = accountKeyForRole(role, userId);
+  const row = await AuthSession.findOne({ accountKey }).select('sessionId').lean();
+  if (!row?.sessionId) return true;
+
+  const sessionId = decoded?.sessionId;
+  if (!sessionId) return false;
+
+  return String(row.sessionId) === String(sessionId);
+}

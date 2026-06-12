@@ -1,5 +1,5 @@
 {
-  "appName": "VISWAM LMS",
+  "appName": "SkillHour by Viswam Edutech",
   "webAppUrl": "https://viswam-lms-frontend.vercel.app",
   "startPath": "/",
   "useBundledWeb": true,

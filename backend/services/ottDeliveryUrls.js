@@ -68,6 +68,45 @@ export function contentHasSpacesDownload(content) {
   return hasDownloadOrigin(content);
 }
 
+/** Resolve byte size for OTT download quota — local disk, origin URL, Bunny CDN, or upload metadata. */
+export async function resolveOttContentBytes(content) {
+  if (!content || typeof content !== 'object') return 0;
+
+  const stored = Math.max(
+    0,
+    Number(content.size) || 0,
+    Number(content.fileSizeBytes) || 0,
+  );
+
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const { resolveContentFileSizeBytes, remoteUrlAccessible } = await import(
+    '../utils/contentFileSize.js'
+  );
+
+  const mapped = mapContentMediaUrls({ ...content });
+  const cdnUrl = toClientOttDownloadUrl(mapped);
+
+  const candidates = [
+    mapped.fileUrl,
+    content.fileUrl,
+    mapped.downloadUrl,
+    content.downloadUrl,
+    cdnUrl,
+  ];
+
+  const seen = new Set();
+  for (const url of candidates) {
+    const t = String(url || '').trim();
+    if (!t || seen.has(t)) continue;
+    seen.add(t);
+    const probed = await resolveContentFileSizeBytes(t);
+    if (probed > 0) return probed;
+    if (stored > 0 && (await remoteUrlAccessible(t))) return stored;
+  }
+
+  return stored;
+}
+
 export function assertOttDownloadUrlReady(content) {
   const url = resolveOttDownloadUrl(content);
   if (url) return url;

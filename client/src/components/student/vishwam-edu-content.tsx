@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Play, FileText, File, Image, Video, Download, Search, Filter, BookOpen, ExternalLink } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
+import { PRODUCT_NAME } from '@/lib/brand';
 import PdfPreviewPanel from '@/components/shared/PdfPreviewPanel';
 import {
   filterContentsBySchoolProgram,
@@ -186,7 +187,7 @@ export default function VishwamEduContent() {
     return (
       <div className="p-12 text-center">
         <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-        <p className="text-gray-600">Loading VISWAM LMS content...</p>
+        <p className="text-gray-600">Loading {PRODUCT_NAME} content...</p>
       </div>
     );
   }
@@ -200,7 +201,7 @@ export default function VishwamEduContent() {
               <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 text-white" />
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-              VISWAM LMS Exclusive
+              {PRODUCT_NAME} Exclusive
             </h2>
           </div>
           <p className="text-gray-600 mt-1 ml-[52px]">Premium study materials curated by Super Admin</p>

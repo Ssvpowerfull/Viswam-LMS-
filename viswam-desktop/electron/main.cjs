@@ -120,6 +120,7 @@ async function startBundledStaticServer(port, apiProxyTarget, abacusProxyTarget)
             path: rewritePath(req.originalUrl || req.url),
             method: req.method,
             headers,
+            timeout: 60 * 60 * 1000,
           },
           (proxyRes) => {
             res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
@@ -215,6 +216,7 @@ function createWindow(cfg) {
       sandbox: true,
       // Live Vercel UI uses same-origin /api (identical to browser).
       webSecurity: true,
+      additionalArguments: [`viswam-api-direct=${encodeURIComponent(cfg.apiProxyTarget || '')}`],
     },
   });
 
@@ -340,6 +342,11 @@ function registerOttOfflineIpc() {
     const scopeSeg = encodeURIComponent(String(scope || 'teacher'));
     const id = encodeURIComponent(String(contentId));
     return `viswam-ott://offline/${scopeSeg}/${id}`;
+  });
+
+  ipcMain.handle('viswam-ott:delete', (_event, scope, contentId) => {
+    ottOffline.deleteOffline(userData(), scope || 'teacher', contentId);
+    return true;
   });
 
   ipcMain.handle(

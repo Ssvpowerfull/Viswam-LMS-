@@ -21,11 +21,13 @@ import {
   Monitor,
   HardDrive,
   CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatFileSize } from '@/lib/format-bytes';
 import { API_BASE_URL } from '@/lib/api-config';
+import { withCacheBust } from '@/lib/cache-bust';
 import { resolveContentDurationSeconds } from '@/lib/eduott-video-utils';
 import { AdminOttAnalyticsPanel } from '@/components/admin/AdminOttAnalyticsPanel';
 import { mapAdminRowToOttVideo, type AdminOttSourceRow } from '@/lib/ott/admin-map';
@@ -63,10 +65,12 @@ import {
   listDesktopOfflineOtt,
   promptOttInAppOnly,
   refreshDesktopOfflineOtt,
+  deleteDesktopOfflineOtt,
   subscribeDesktopOttProgress,
   type DesktopOfflineOttFile,
 } from '@/lib/desktop-ott-offline';
 import { useToast } from '@/hooks/use-toast';
+import { PRODUCT_NAME } from '@/lib/brand';
 
 const ADMIN_OTT_SCOPE = 'admin' as const;
 
@@ -235,6 +239,18 @@ export default function AdminEduOTT() {
       void refreshAppStorage();
     }
   }, [videoSubview, isDesktopApp, refreshAppStorage]);
+
+  const removeLocal = useCallback(
+    async (videoId: string, title: string) => {
+      if (!isDesktopApp) return;
+      const ok = window.confirm(`Remove "${title}" from this device? You can download it again later.`);
+      if (!ok) return;
+      await deleteDesktopOfflineOtt(videoId, ADMIN_OTT_SCOPE);
+      await refreshAppStorage();
+      toast({ title: 'Removed from library', description: 'Video deleted from this app.' });
+    },
+    [isDesktopApp, refreshAppStorage, toast],
+  );
 
   const playLocal = useCallback(
     async (videoId: string, title: string) => {
@@ -412,41 +428,59 @@ export default function AdminEduOTT() {
     [handleVideoDownload, isDesktopApp, localIds, playLocal, showDownload, showStream, startStream],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        setLoading(true);
-        const token = localStorage.getItem('authToken');
-        if (!token) return;
-        const response = await fetch(
-          `${API_BASE_URL}/api/admin/curriculum/channel-content?channel=ott`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
+  const loadOttVideos = useCallback(async () => {
+    try {
+      setLoading(true);
+      const token = localStorage.getItem('authToken');
+      if (!token) return;
+      const response = await fetch(
+        `${API_BASE_URL}${withCacheBust('/api/admin/curriculum/channel-content?channel=ott')}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
           },
-        );
-        if (!cancelled && response.ok) {
-          const data = await response.json();
-          const list = data.data || data || [];
-          const rows = (Array.isArray(list) ? list : [])
-            .map((c: Record<string, unknown>) => mapOttRowToVideo(c))
-            .filter((v): v is AdminOttSourceRow => !!v);
-          setRawVideos(rows);
-        }
-      } catch (e) {
-        console.error('Failed to fetch OTT videos:', e);
-        if (!cancelled) setRawVideos([]);
-      } finally {
-        if (!cancelled) setLoading(false);
+          cache: 'no-store',
+        },
+      );
+      if (response.ok) {
+        const data = await response.json();
+        const list = data.data || data || [];
+        const rows = (Array.isArray(list) ? list : [])
+          .map((c: Record<string, unknown>) => mapOttRowToVideo(c))
+          .filter((v): v is AdminOttSourceRow => !!v);
+        setRawVideos(rows);
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    } catch (e) {
+      console.error('Failed to fetch OTT videos:', e);
+      setRawVideos([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  const refreshSchoolOttState = useCallback(async () => {
+    const [q, saved] = await Promise.all([fetchAdminSchoolOttQuota(), fetchAdminOttDownloads()]);
+    setSchoolQuota(q);
+    setDownloads(saved);
+  }, []);
+
+  useEffect(() => {
+    void loadOttVideos();
+  }, [loadOttVideos]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      void loadOttVideos();
+      void refreshSchoolOttState();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [loadOttVideos, refreshSchoolOttState]);
 
   const openVideoById = useCallback(
     (videoId: string) => {
@@ -614,7 +648,7 @@ export default function AdminEduOTT() {
                   <Monitor className="h-5 w-5 text-slate-700" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-slate-900">VISWAM LMS Desktop (.exe)</h3>
+                  <h3 className="font-semibold text-slate-900">{PRODUCT_NAME} Desktop (.exe)</h3>
                   <p className="text-xs text-slate-600 mt-1 max-w-lg">
                     {desktopInstaller?.description ||
                       'Install the Windows desktop app to save and play OTT videos inside the app.'}
@@ -706,21 +740,34 @@ export default function AdminEduOTT() {
                   {filteredLibrary.map((item) => {
                     const id = String(item.contentId);
                     return (
-                      <button
-                        type="button"
+                      <div
                         key={id}
-                        className="group relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-white shadow-lg aspect-video flex flex-col justify-end p-4 text-left"
-                        onClick={() => void playLocal(id, item.title || 'Video')}
+                        className="group relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-white shadow-lg aspect-video flex flex-col justify-end p-4"
                       >
                         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(16,185,129,0.25),transparent_50%)]" />
-                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/30">
-                          <Play className="h-14 w-14 fill-white text-white" />
-                        </div>
-                        <div className="relative z-10">
+                        <div className="relative z-10 text-left">
                           <p className="font-semibold line-clamp-2">{item.title || 'Video'}</p>
                           <p className="text-xs text-white/70 mt-1">{formatOttBytes(item.bytes)}</p>
+                          <div className="flex gap-2 mt-3">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="bg-emerald-600 hover:bg-emerald-700"
+                              onClick={() => void playLocal(id, item.title || 'Video')}
+                            >
+                              <Play className="h-3 w-3 mr-1 fill-current" /> Play
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => void removeLocal(id, item.title || 'Video')}
+                            >
+                              <Trash2 className="h-3 w-3 mr-1" /> Delete
+                            </Button>
+                          </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

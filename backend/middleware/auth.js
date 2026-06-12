@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 
 // Enhanced middleware to verify JWT token and extract user info
-export const verifyToken = (req, res, next) => {
+export const verifyToken = async (req, res, next) => {
   const token = req.header('Authorization')?.replace('Bearer ', '');
   
   if (!token) {
@@ -10,11 +10,21 @@ export const verifyToken = (req, res, next) => {
   
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const { isActiveSession } = await import('../services/sessionAuthService.js');
+    const active = await isActiveSession(decoded);
+    if (!active) {
+      return res.status(401).json({
+        success: false,
+        code: 'SESSION_SUPERSEDED',
+        message:
+          'Your session ended because this account signed in on another device or browser. Please log in again.',
+      });
+    }
     req.user = decoded;
     req.userId = decoded.userId || decoded.id; // Handle different JWT structures
     next();
   } catch (error) {
-    res.status(400).json({ success: false, message: 'Invalid token.' });
+    res.status(401).json({ success: false, message: 'Invalid or expired token.' });
   }
 };
 

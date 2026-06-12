@@ -117,6 +117,8 @@ export async function listAdminChannelContentHandler(req, res) {
     const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
     rows = await enrichContentsWithFileSize(rows, { persist: false });
     rows = rows.map((row) => mapContentMediaUrls(row));
+    const { matchesSchoolContentAccess } = await import('../utils/studentOttAccess.js');
+    rows = rows.filter((row) => matchesSchoolContentAccess(row, restrictions));
     res.json({ success: true, data: rows });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to list content' });
@@ -130,7 +132,8 @@ export async function createChannelContentHandler(req, res) {
       return res.status(400).json({ success: false, message: 'Invalid channel' });
     }
 
-    const fileUrl = String(req.body.fileUrl || '').trim();
+    const { normalizeStoredUploadPath } = await import('../utils/mediaUrl.js');
+    const fileUrl = normalizeStoredUploadPath(req.body.fileUrl);
     if (!fileUrl) {
       return res.status(400).json({ success: false, message: 'URL or upload path is required' });
     }

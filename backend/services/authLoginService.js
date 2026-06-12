@@ -8,25 +8,28 @@ import {
   resolveLoginIdFromBody,
   matchSuperAdminCredential,
 } from '../utils/loginIdentity.js';
+import { rotateActiveSession } from './sessionAuthService.js';
 
 function jwtSecret() {
   return process.env.JWT_SECRET || 'your-secret-key';
 }
 
-function superAdminToken(cred) {
+async function signAccountToken(payload) {
+  const userId = payload.userId || payload.id;
+  const sessionId = await rotateActiveSession(payload.role, userId);
+  return jwt.sign({ ...payload, sessionId }, jwtSecret(), { expiresIn: '24h' });
+}
+
+async function superAdminToken(cred) {
   const username = cred.username || cred.email;
-  return jwt.sign(
-    {
-      id: 'super-admin-001',
-      userId: 'super-admin-001',
-      username,
-      email: cred.email || '',
-      fullName: cred.fullName,
-      role: 'super-admin',
-    },
-    jwtSecret(),
-    { expiresIn: '24h' },
-  );
+  return signAccountToken({
+    id: 'super-admin-001',
+    userId: 'super-admin-001',
+    username,
+    email: cred.email || '',
+    fullName: cred.fullName,
+    role: 'super-admin',
+  });
 }
 
 function superAdminUser(cred) {
@@ -58,7 +61,7 @@ export async function authenticateWithUsernamePassword(reqBody) {
       status: 200,
       body: {
         success: true,
-        token: superAdminToken(superCred),
+        token: await superAdminToken(superCred),
         user: superAdminUser(superCred),
       },
     };
@@ -78,17 +81,13 @@ export async function authenticateWithUsernamePassword(reqBody) {
       } catch {
         /* optional */
       }
-      const token = jwt.sign(
-        {
-          userId: teacher._id.toString(),
-          id: teacher._id.toString(),
-          username: teacher.username || teacher.email,
-          email: teacher.email || '',
-          role: 'teacher',
-        },
-        jwtSecret(),
-        { expiresIn: '24h' },
-      );
+      const token = await signAccountToken({
+        userId: teacher._id.toString(),
+        id: teacher._id.toString(),
+        username: teacher.username || teacher.email,
+        email: teacher.email || '',
+        role: 'teacher',
+      });
       return {
         status: 200,
         body: {
@@ -122,17 +121,13 @@ export async function authenticateWithUsernamePassword(reqBody) {
   user.lastLogin = new Date();
   await user.save();
 
-  const token = jwt.sign(
-    {
-      userId: user._id.toString(),
-      id: user._id.toString(),
-      username: user.username || user.email,
-      email: user.email || '',
-      role: user.role,
-    },
-    jwtSecret(),
-    { expiresIn: '24h' },
-  );
+  const token = await signAccountToken({
+    userId: user._id.toString(),
+    id: user._id.toString(),
+    username: user.username || user.email,
+    email: user.email || '',
+    role: user.role,
+  });
 
   return {
     status: 200,

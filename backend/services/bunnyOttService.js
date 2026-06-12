@@ -9,8 +9,17 @@ import crypto from 'crypto';
  *   BUNNY_STREAM_TOKEN_SECRET   — optional signed playback
  */
 
+function normalizeCdnHostname(raw) {
+  let host = String(raw || '').trim();
+  if (!host) return '';
+  if (host.startsWith('https://')) host = host.slice(8);
+  else if (host.startsWith('http://')) host = host.slice(7);
+  host = host.split('/')[0] || '';
+  return host.replace(/\/+$/, '').trim();
+}
+
 export function getBunnyConfig() {
-  const cdnHostname = (process.env.BUNNY_CDN_HOSTNAME || '').trim().replace(/\/$/, '');
+  const cdnHostname = normalizeCdnHostname(process.env.BUNNY_CDN_HOSTNAME);
   return {
     cdnHostname,
     streamLibraryId: (process.env.BUNNY_STREAM_LIBRARY_ID || '').trim(),
@@ -37,6 +46,28 @@ export function isBunnyCdnUrl(url) {
 }
 
 /**
+ * Bunny pull-zone origin is often `http://host:5000/uploads` while stored file URLs
+ * use `/uploads/content/...`. CDN request paths must be relative to that origin folder.
+ * Set BUNNY_CDN_ORIGIN_PREFIX= (empty) when origin is the API root without /uploads.
+ */
+export function bunnyCdnRequestPath(pathname) {
+  const path = String(pathname || '/').trim() || '/';
+  const configured = process.env.BUNNY_CDN_ORIGIN_PREFIX;
+  const prefix =
+    configured !== undefined
+      ? String(configured).trim()
+      : '/uploads';
+  if (!prefix || prefix === '/') return path.startsWith('/') ? path : `/${path}`;
+  const normalized = prefix.startsWith('/') ? prefix : `/${prefix}`;
+  if (path === normalized) return '/';
+  if (path.startsWith(`${normalized}/`)) {
+    const rest = path.slice(normalized.length);
+    return rest.startsWith('/') ? rest : `/${rest}`;
+  }
+  return path.startsWith('/') ? path : `/${path}`;
+}
+
+/**
  * Map Spaces, droplet, or API media URLs to the Bunny pull-zone hostname.
  * Origin files stay on Spaces; clients download via Bunny DNS (BUNNY_CDN_HOSTNAME).
  */
@@ -51,14 +82,16 @@ export function mapUrlToBunnyCdnDownload(rawUrl) {
   if (raw.startsWith('http://') || raw.startsWith('https://')) {
     try {
       const u = new URL(raw);
-      return `https://${cdnHostname}${u.pathname}${u.search}`;
+      const cdnPath = bunnyCdnRequestPath(u.pathname);
+      return `https://${cdnHostname}${cdnPath}${u.search}`;
     } catch {
       return raw;
     }
   }
 
   const pathPart = raw.startsWith('/') ? raw : `/${raw}`;
-  return `https://${cdnHostname}${pathPart}`;
+  const cdnPath = bunnyCdnRequestPath(pathPart);
+  return `https://${cdnHostname}${cdnPath}`;
 }
 
 /** Client-facing OTT download URL — Bunny CDN when configured, else origin URL. */
@@ -94,19 +127,39 @@ export function generateStreamPlaybackUrl(streamVideoId) {
 
   const expires = Math.floor(Date.now() / 1000) + 60 * 60 * 4;
   let url = `https://iframe.mediadelivery.net/embed/${streamLibraryId}/${id}`;
+  let tokenQuery = '';
 
   if (streamTokenSecret) {
     const token = signBunnyStreamToken(id, expires, streamTokenSecret);
-    url += `?token=${token}&expires=${expires}`;
+    tokenQuery = `?token=${token}&expires=${expires}`;
+    url += tokenQuery;
   }
+
+  const hlsUrl = buildBunnyStreamHlsUrl(id, expires, tokenQuery);
 
   return {
     playbackUrl: url,
+    hlsUrl: hlsUrl || undefined,
+    nativePlaybackUrl: hlsUrl || url,
     streamVideoId: id,
     libraryId: streamLibraryId,
     expiresAt: new Date(expires * 1000).toISOString(),
     provider: 'bunny_stream',
   };
+}
+
+/** HLS for native players (Android TV / mobile expo-av) — iframe embed crashes many TV WebViews. */
+function buildBunnyStreamHlsUrl(videoId, expiresUnix, tokenQuery = '') {
+  const id = String(videoId || '').trim();
+  if (!id) return '';
+
+  const { cdnHostname } = getBunnyConfig();
+  const streamCdn = normalizeCdnHostname(
+    process.env.BUNNY_STREAM_CDN_HOSTNAME || cdnHostname || '',
+  );
+  if (!streamCdn) return '';
+
+  return `https://${streamCdn}/${id}/playlist.m3u8${tokenQuery}`;
 }
 
 export function contentHasStream(content) {

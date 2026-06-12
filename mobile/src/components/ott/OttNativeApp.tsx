@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   Pressable,
   RefreshControl,
@@ -44,6 +45,7 @@ import {
   formatBytes,
   getOfflineFile,
   listOfflineFiles,
+  removeOfflineOtt,
   toPlaybackUri,
   type OfflineOttFile,
 } from '@/src/lib/ott-offline';
@@ -89,7 +91,7 @@ export function OttNativeApp({
     audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
   const offlineScope = resolveOttOfflineScope(offlineRole, user?.id || user?._id);
   const insets = useSafeAreaInsets();
-  const { listColumns, screenPadding, isWideLayout, isLandscape } = useDeviceFormFactor();
+  const { listColumns, screenPadding, isWideLayout, isLandscape, isTv } = useDeviceFormFactor();
   const gridMode = listColumns > 1;
   useOttScreenProtection(true);
   const [tab, setTab] = useState<Tab>('browse');
@@ -174,6 +176,35 @@ export function OttNativeApp({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void load({ refresh: true });
+    });
+    return () => sub.remove();
+  }, [load]);
+
+  const removeDownload = useCallback(
+    async (item: OfflineOttFile) => {
+      if (audience === 'student') return;
+      Alert.alert(
+        'Delete download?',
+        `Remove "${item.title}" from this device? You can download it again later.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: async () => {
+              await removeOfflineOtt(item.contentId, offlineScope);
+              await load({ refresh: true });
+            },
+          },
+        ],
+      );
+    },
+    [audience, offlineScope, load],
+  );
 
   const offlineIds = useMemo(() => new Set(offline.map((o) => o.contentId)), [offline]);
 
@@ -404,27 +435,28 @@ export function OttNativeApp({
           onBlur={() => setSearchFocused(false)}
         />
 
-        <View style={[styles.tabs, { marginHorizontal: horizontalPad }]}>
-          <Pressable
-            style={[styles.tab, tab === 'browse' && styles.tabActive]}
-            onPress={() => setTab('browse')}
-          >
-            <Text style={[styles.tabText, tab === 'browse' && styles.tabTextActive]}>Browse</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.tab, tab === 'downloads' && styles.tabActive]}
-            onPress={() => setTab('downloads')}
-          >
-            <Text style={[styles.tabText, tab === 'downloads' && styles.tabTextActive]}>
-              Downloads ({offline.length})
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.tab, tab === 'usage' && styles.tabActive]}
-            onPress={() => setTab('usage')}
-          >
-            <Text style={[styles.tabText, tab === 'usage' && styles.tabTextActive]}>Usage</Text>
-          </Pressable>
+        <View style={[styles.tabs, isTv && styles.tabsTv, { marginHorizontal: horizontalPad }]}>
+          {(
+            [
+              { key: 'browse' as const, label: 'Browse' },
+              { key: 'downloads' as const, label: `Downloads (${offline.length})` },
+              { key: 'usage' as const, label: 'Usage' },
+            ] as const
+          ).map((row) => (
+            <Pressable
+              key={row.key}
+              focusable={isTv}
+              style={({ focused }) => [
+                styles.tab,
+                isTv && styles.tabTv,
+                tab === row.key && styles.tabActive,
+                isTv && focused && styles.tabTvFocused,
+              ]}
+              onPress={() => setTab(row.key)}
+            >
+              <Text style={[styles.tabText, tab === row.key && styles.tabTextActive]}>{row.label}</Text>
+            </Pressable>
+          ))}
         </View>
       </View>
     ),
@@ -439,6 +471,7 @@ export function OttNativeApp({
       showDownload,
       showStream,
       tab,
+      isTv,
     ],
   );
 
@@ -458,9 +491,27 @@ export function OttNativeApp({
           <OttStreamPlayer
             title={streaming.title}
             playbackUrl={streaming.playbackUrl}
+            hlsUrl={streaming.hlsUrl}
+            nativePlaybackUrl={streaming.nativePlaybackUrl}
             onClose={() => setStreaming(null)}
             onPlaybackStarted={() => {
-              void confirmOttStreamStart(streaming.contentId, audience);
+              const contentId = streaming.contentId;
+              void confirmOttStreamStart(contentId, audience).then((result) => {
+                if (!result) return;
+                setCatalog((prev) =>
+                  prev.map((item) =>
+                    String(item._id) === String(contentId)
+                      ? {
+                          ...item,
+                          viewsUsed: result.totalViews,
+                          maxViews: result.maxViews,
+                          viewsRemaining: result.viewsRemaining,
+                        }
+                      : item,
+                  ),
+                );
+                void fetchOttUsage(audience).then(setUsage);
+              });
             }}
           />
         </View>
@@ -526,12 +577,23 @@ export function OttNativeApp({
                     {off.title}
                   </Text>
                   <Text style={Typography.meta}>{formatBytes(off.bytes)}</Text>
-                  <Pressable
-                    style={Styles.btnPrimary}
-                    onPress={() => void playOffline(off)}
-                  >
-                    <Text style={Styles.btnPrimaryText}>Play offline</Text>
-                  </Pressable>
+                  <View style={styles.downloadActions}>
+                    <Pressable
+                      style={[Styles.btnPrimary, styles.downloadActionBtn]}
+                      onPress={() => void playOffline(off)}
+                    >
+                      <Text style={Styles.btnPrimaryText}>Play offline</Text>
+                    </Pressable>
+                    {audience === 'admin' || audience === 'teacher' ? (
+                      <Pressable
+                        style={[styles.deleteBtn, styles.downloadActionBtn]}
+                        onPress={() => void removeDownload(off)}
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#fff" />
+                        <Text style={styles.deleteBtnText}>Delete</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 </View>
               </View>
             );
@@ -677,6 +739,22 @@ const styles = StyleSheet.create({
     marginHorizontal: Layout.screenPadding,
     marginBottom: 12,
   },
+  tabsTv: {
+    gap: 10,
+    padding: 6,
+    backgroundColor: 'rgba(11, 31, 58, 0.06)',
+    borderRadius: 14,
+  },
+  tabTv: {
+    minHeight: 52,
+    borderWidth: 3,
+    borderColor: 'transparent',
+  },
+  tabTvFocused: {
+    borderColor: '#34d399',
+    backgroundColor: 'rgba(52, 211, 153, 0.2)',
+    transform: [{ scale: 1.03 }],
+  },
   tabs: {
     flexDirection: 'row',
     marginHorizontal: Layout.screenPadding,
@@ -764,6 +842,19 @@ const styles = StyleSheet.create({
   actionBtn: { alignSelf: 'stretch' },
   streamBtn: { backgroundColor: '#0d9488' },
   downloadBtn: { backgroundColor: Colors.primary },
+  downloadActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  downloadActionBtn: { flexGrow: 1, minWidth: 120 },
+  deleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#dc2626',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  deleteBtnText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   policyBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

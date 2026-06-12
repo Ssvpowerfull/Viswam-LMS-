@@ -1,0 +1,27 @@
+/** Clear local auth and redirect when another device took over this login. */
+export function handleSessionSuperseded(
+  status: number,
+  body?: { code?: string; message?: string },
+): boolean {
+  if (status !== 401 || body?.code !== 'SESSION_SUPERSEDED') return false;
+
+  try {
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('user');
+    localStorage.removeItem('userRole');
+  } catch {
+    /* ignore */
+  }
+
+  if (typeof window !== 'undefined') {
+    const base = window.location.pathname.startsWith('/auth') ? '' : '/auth/login';
+    const qs = new URLSearchParams({
+      reason: 'session',
+      message:
+        body?.message ||
+        'You were signed out because this account was used on another device or browser.',
+    });
+    window.location.href = `${base}?${qs.toString()}`;
+  }
+  return true;
+}

@@ -1,8 +1,14 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+function readApiDirectUrl() {
+  const arg = process.argv.find((a) => a.startsWith('viswam-api-direct='));
+  return arg ? decodeURIComponent(arg.slice('viswam-api-direct='.length)) : '';
+}
+
 contextBridge.exposeInMainWorld('viswamDesktop', {
   platform: 'windows',
   isDesktopApp: true,
+  apiDirectUrl: readApiDirectUrl(),
   ottOffline: {
     list: (scope) => ipcRenderer.invoke('viswam-ott:list', scope),
     get: (scope, contentId) => ipcRenderer.invoke('viswam-ott:get', scope, contentId),
@@ -11,6 +17,7 @@ contextBridge.exposeInMainWorld('viswamDesktop', {
     getPlaybackUrl: (scope, contentId) =>
       ipcRenderer.invoke('viswam-ott:playback-url', scope, contentId),
     getStorageStats: (scope) => ipcRenderer.invoke('viswam-ott:storage-stats', scope),
+    delete: (scope, contentId) => ipcRenderer.invoke('viswam-ott:delete', scope, contentId),
     onProgress: (callback) => {
       const handler = (_event, data) => callback(data);
       ipcRenderer.on('viswam-ott:progress', handler);

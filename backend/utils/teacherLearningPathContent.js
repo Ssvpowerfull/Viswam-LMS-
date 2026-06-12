@@ -289,16 +289,18 @@ export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
     }
   }
 
-  return periods.map((period) => {
-    const contents = (period.contents || []).filter((item) =>
-      allowedContentIds.has(String(item.id)),
-    );
-    return {
-      ...period,
-      contents,
-      contentCount: contents.length,
-    };
-  });
+  return periods
+    .map((period) => {
+      const contents = (period.contents || []).filter((item) =>
+        allowedContentIds.has(String(item.id)),
+      );
+      return {
+        ...period,
+        contents,
+        contentCount: contents.length,
+      };
+    })
+    .filter((period) => period.contents.length > 0);
 }
 
 /** Subject ids a teacher may access (profile, classes, and product assignments). */

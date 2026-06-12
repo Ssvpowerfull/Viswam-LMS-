@@ -1,5 +1,6 @@
 import { Suspense, lazy, useState, useEffect } from "react";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { useSessionGuard } from "@/hooks/use-session-guard";
 import { motion } from "framer-motion";
 import SuperAdminSidebar from "@/components/dashboard/SuperAdminSidebar";
 import { SuperAdminTopBar } from "@/components/super-admin/premium/SuperAdminTopBar";
@@ -73,6 +74,7 @@ const lazySectionFallback = (
 
 export default function SuperAdminDashboard() {
   usePageTitle('Super Admin');
+  useSessionGuard(true);
   const { toast } = useToast();
   const superAdminDrawerNav = useSuperAdminDrawerNav();
   const [currentView, setCurrentView] = useState<SuperAdminView>("dashboard");
@@ -150,8 +152,15 @@ export default function SuperAdminDashboard() {
           headers: {
             'Authorization': `Bearer ${token}`,
             'Content-Type': 'application/json'
-          }
+          },
+          cache: 'no-store',
         });
+
+        if (response.status === 401 && token) {
+          const body = await response.clone().json().catch(() => ({}));
+          const { handleSessionSuperseded } = await import('@/lib/session-auth');
+          if (handleSessionSuperseded(response.status, body)) return;
+        }
 
         if (response.ok) {
           const data = await response.json();

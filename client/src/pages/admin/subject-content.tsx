@@ -7,7 +7,6 @@ import AdminSubjectContentSkeleton from '@/components/admin/AdminSubjectContentS
 import { LearningPathMaterials } from '@/components/learning-paths/LearningPathMaterials';
 import { API_BASE_URL } from '@/lib/api-config';
 import {
-  filterBySubjectIds,
   mergeLearningPathItems,
   viswamOttAdminUrl,
   type LearningPathItem,
@@ -98,18 +97,7 @@ export default function AdminSubjectContent() {
         }
       }
 
-      let merged = mergeLearningPathItems(...lists) as ContentItem[];
-
-      if (!merged.length) {
-        const fallbackRes = await fetch(`${API_BASE_URL}/api/admin/learning-paths/content`, { headers });
-        if (fetchId !== fetchGenRef.current) return;
-        if (fallbackRes.ok) {
-          const j = await fallbackRes.json();
-          const all = (j.data || j || []) as LearningPathItem[];
-          merged = filterBySubjectIds(all, subjectIds) as ContentItem[];
-        }
-      }
-
+      const merged = mergeLearningPathItems(...lists) as ContentItem[];
       setContents(merged);
     } catch (error) {
       console.error('Failed to fetch subject content:', error);

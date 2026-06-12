@@ -52,6 +52,36 @@ function mapStreamRow(row, titles) {
   };
 }
 
+/** Attach per-video stream view counts to OTT catalog rows. */
+export async function attachStreamViewStatsToCatalog(userId, items = []) {
+  if (!userId || !Array.isArray(items) || !items.length) return items;
+  const contentIds = items
+    .map((item) => item._id)
+    .filter((id) => mongoose.Types.ObjectId.isValid(String(id)));
+  if (!contentIds.length) return items;
+
+  const viewRows = await OttVideoView.find({
+    userId,
+    contentId: { $in: contentIds },
+  })
+    .select('contentId totalViews maxViews')
+    .lean();
+
+  const byContent = new Map(viewRows.map((row) => [String(row.contentId), row]));
+
+  return items.map((item) => {
+    const row = byContent.get(String(item._id));
+    const viewsUsed = Number(row?.totalViews) || 0;
+    const maxViews = row?.maxViews ?? null;
+    return {
+      ...item,
+      viewsUsed,
+      maxViews,
+      viewsRemaining: maxViews != null ? Math.max(0, maxViews - viewsUsed) : null,
+    };
+  });
+}
+
 /** Per-user OTT usage: monthly + all-time downloads and per-video stream counts. */
 export async function getUserOttUsageReport(userId, role = 'student') {
   if (!userId || !mongoose.Types.ObjectId.isValid(String(userId))) {

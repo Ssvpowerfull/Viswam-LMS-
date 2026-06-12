@@ -1,0 +1,17 @@
+{
+  "id": "com.viswamedutech.skillhour.tv",
+  "version": "1.0.0",
+  "vendor": "Viswam Edutech",
+  "type": "web",
+  "main": "index.html",
+  "title": "SkillHour TV",
+  "icon": "icon.png",
+  "largeIcon": "icon.png",
+  "bgColor": "#0B1F3A",
+  "iconColor": "#0B1F3A",
+  "disableBackHistoryAPI": false,
+  "handlesRelaunch": true,
+  "requiredPermissions": ["internet"],
+  "supportTouchMode": "virtual",
+  "resolution": "1920x1080"
+}

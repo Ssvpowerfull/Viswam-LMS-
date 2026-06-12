@@ -3,6 +3,7 @@
 // - Production: MUST use HTTPS API endpoint (no mixed content)
 
 import { isCdnHostedUrl, resolveMediaUrl } from "./media-url";
+import { handleSessionSuperseded } from "./session-auth";
 
 /**
  * Production on Vercel: same-origin `/api` (vercel.json → DigitalOcean).
@@ -13,7 +14,8 @@ const PRODUCTION_ABACUS_PROXY = "/abacus-api";
 
 declare global {
   interface Window {
-    viswamDesktop?: { apiBaseUrl?: string; isDesktopApp?: boolean };
+    viswamDesktop?: { apiBaseUrl?: string; apiDirectUrl?: string; isDesktopApp?: boolean };
+    __VISWAM_API_DIRECT__?: string;
   }
 }
 
@@ -28,6 +30,12 @@ function resolveProductionApiBaseUrl(): string {
     const desktop = import.meta.env.VITE_API_URL_PROD?.trim();
     if (desktop) return desktop.replace(/\/$/, "");
     return PRODUCTION_API_PROXY;
+  }
+  // Smart TV packages (Tizen / webOS) call the API host directly — often HTTP on LAN/VPS.
+  if (import.meta.env.VITE_TV_BUILD === "true") {
+    const tvApi = import.meta.env.VITE_API_URL_PROD?.trim();
+    if (tvApi) return tvApi.replace(/\/$/, "");
+    return DEV_DIRECT_API;
   }
   const fromEnv = import.meta.env.VITE_API_URL_PROD?.trim() ?? "";
   if (fromEnv.startsWith("https://")) return fromEnv.replace(/\/$/, "");
@@ -63,6 +71,32 @@ export const API_BASE_URL =
   import.meta.env.MODE === "production"
     ? resolveProductionApiBaseUrl()
     : resolveDevApiBaseUrl();
+
+/**
+ * Large OTT uploads must bypass Vercel /api proxy (~4.5MB limit) and hit the VPS directly.
+ */
+export function resolveLargeUploadApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const fromDesktop =
+      window.viswamDesktop?.apiDirectUrl?.trim() ||
+      window.viswamDesktop?.apiBaseUrl?.trim() ||
+      window.__VISWAM_API_DIRECT__?.trim();
+    if (fromDesktop) return fromDesktop.replace(/\/$/, "");
+  }
+
+  const fromEnv =
+    import.meta.env.VITE_UPLOAD_API_URL?.trim() ||
+    import.meta.env.VITE_API_URL_PROD?.trim();
+  if (fromEnv?.startsWith("http://") || fromEnv?.startsWith("https://")) {
+    return fromEnv.replace(/\/$/, "");
+  }
+
+  if (import.meta.env.MODE === "production" && !API_BASE_URL) {
+    return MEDIA_BASE_URL.replace(/\/$/, "");
+  }
+
+  return API_BASE_URL;
+}
 
 /**
  * Origin for /uploads/... files (DigitalOcean). API calls may use '' (Vercel /api proxy).
@@ -279,10 +313,17 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}) => {
     ...(options.headers || {})
   };
 
-  return fetch(url, {
+  const response = await fetch(url, {
     ...options,
     headers
   });
+
+  if (response.status === 401 && token) {
+    const body = await response.clone().json().catch(() => ({}));
+    handleSessionSuperseded(response.status, body);
+  }
+
+  return response;
 };
 
 export default API_BASE_URL;

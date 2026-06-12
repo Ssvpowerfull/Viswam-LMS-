@@ -35,6 +35,7 @@ const Onboarding = lazy(() => import("./pages/onboarding"));
 const Privacy = lazy(() => import("./pages/privacy"));
 const Terms = lazy(() => import("./pages/terms"));
 const Contact = lazy(() => import("./pages/contact"));
+const TvApp = lazy(() => import("./tv/TvApp"));
 const AbacusTeacherDashboard = lazy(() => import("./pages/abacus/teacher-dashboard"));
 const AbacusStudentDashboard = lazy(() => import("./pages/abacus/student-dashboard"));
 const AbacusHomePage = lazy(() => import("./pages/abacus/home"));
@@ -124,6 +125,11 @@ function Router() {
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/contact" component={Contact} />
+      <Route path="/tv/login" component={TvApp} />
+      <Route path="/tv/home" component={TvApp} />
+      <Route path="/tv/ott" component={TvApp} />
+      <Route path="/tv/downloads" component={TvApp} />
+      <Route path="/tv" component={TvApp} />
       <Route component={NotFound} />
       </Switch>
     </Suspense>

@@ -29,6 +29,17 @@ const Login = () => {
   const [error, setError] = useState('');
   const [nativeShell] = useState(() => isViswamNativeShell());
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('reason') === 'session') {
+      setError(
+        params.get('message') ||
+          'You were signed out because this account was used on another device or browser.',
+      );
+    }
+  }, []);
+
   if (nativeShell) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--background)] px-6">

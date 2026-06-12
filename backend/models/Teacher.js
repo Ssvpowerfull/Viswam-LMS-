@@ -19,7 +19,6 @@ const teacherSchema = new mongoose.Schema({
     required: false,
     lowercase: true,
     trim: true,
-    default: '',
   },
   password: {
     type: String,
@@ -97,8 +96,9 @@ teacherSchema.pre('save', function(next) {
   if (this.board === null || this.board === '' || this.board === undefined) {
     this.board = undefined;
   }
-  if (!this.email || !String(this.email).trim()) {
+  if (this.email == null || !String(this.email).trim()) {
     this.email = undefined;
+    this.markModified('email');
   }
   next();
 });

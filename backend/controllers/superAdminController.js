@@ -1793,7 +1793,7 @@ export const createTeacher = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password || 'Password123', 12);
     const newTeacher = new Teacher({
       username,
-      email: contactEmail,
+      ...(contactEmail ? { email: contactEmail } : {}),
       password: hashedPassword,
       fullName,
       phone: phone || '',
@@ -1802,7 +1802,7 @@ export const createTeacher = async (req, res) => {
       subjects: subjects || [],
       role: 'teacher',
       isActive: true,
-      adminId: adminId || null
+      adminId: adminId || null,
     });
     
     await newTeacher.save();

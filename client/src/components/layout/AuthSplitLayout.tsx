@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
-import { COMPANY_NAME, POWERED_BY } from "@/lib/brand";
+import { COMPANY_NAME, POWERED_BY, PRODUCT_TAGLINE } from "@/lib/brand";
 import { BarChart3, BookOpen, Shield, Sparkles } from "lucide-react";
 
 type AuthSplitLayoutProps = {
@@ -29,7 +29,7 @@ export function AuthSplitLayout({ title, description, children, footer }: AuthSp
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/90 mb-4">
                 <Sparkles className="h-3.5 w-3.5 text-[var(--brand-gold)]" />
-                Premium learning infrastructure
+                {PRODUCT_TAGLINE}
               </p>
               <h1 className="text-3xl xl:text-4xl font-bold text-white leading-tight">
                 Technology-first education for modern institutions

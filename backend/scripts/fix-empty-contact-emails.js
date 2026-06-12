@@ -26,6 +26,15 @@ async function main() {
     { $unset: { email: '' } },
   );
 
+  try {
+    await Teacher.collection.dropIndex('email_1');
+    console.log('Dropped legacy teachers.email_1 index');
+  } catch {
+    /* index may not exist */
+  }
+  await Teacher.collection.createIndex({ email: 1 }, { unique: true, sparse: true });
+  console.log('Ensured sparse unique index on teachers.email');
+
   console.log(`Users cleared: ${userRes.modifiedCount}`);
   console.log(`Teachers cleared: ${teacherRes.modifiedCount}`);
   await mongoose.disconnect();

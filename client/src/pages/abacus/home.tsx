@@ -2,6 +2,7 @@ import { Link } from 'wouter';
 import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { PRODUCT_NAME } from '@/lib/brand';
 
 export default function AbacusHomePage() {
   usePageTitle('Abacus Home');
@@ -13,7 +14,7 @@ export default function AbacusHomePage() {
         <h1 className="mt-2 text-3xl font-bold sm:text-4xl">Master Abacus &amp; Mental Math</h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm text-white/80 sm:text-base">
           Build calculation speed, focus, and confidence with digital practice, physical abacus drills, and timed
-          assessments — all within VISWAM LMS.
+          assessments — all within {PRODUCT_NAME}.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link href={ABACUS_ROUTES.about} className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#0b1f3a] shadow">

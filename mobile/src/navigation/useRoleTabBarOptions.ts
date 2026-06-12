@@ -3,12 +3,13 @@ import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/design-system';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
+import { TvRoleTabBar } from '@/src/navigation/TvRoleTabBar';
 
 /** Shared Expo tab bar styling — visible above home indicator, theme-aware. */
 export function useRoleTabBarOptions() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { isWideLayout } = useDeviceFormFactor();
+  const { isWideLayout, isTv } = useDeviceFormFactor();
   const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
   const tabHeight = isWideLayout ? 64 : 56;
 
@@ -39,12 +40,20 @@ export function useRoleTabBarOptions() {
   return useMemo(
     () => ({
       headerShown: false as const,
-      tabBarStyle,
+      tabBar: isTv ? TvRoleTabBar : undefined,
+      tabBarStyle: isTv
+        ? {
+            backgroundColor: '#0B1F3A',
+            borderTopWidth: 0,
+            elevation: 0,
+            height: undefined,
+          }
+        : tabBarStyle,
       tabBarActiveTintColor: theme.colors.primary,
       tabBarInactiveTintColor: theme.colors.textMuted,
       tabBarLabelStyle: { fontSize: isWideLayout ? 12 : 11, fontWeight: '600' as const },
       tabBarIconStyle: isWideLayout ? { marginBottom: 2 } : undefined,
     }),
-    [isWideLayout, tabBarStyle, theme.colors.primary, theme.colors.textMuted],
+    [isTv, isWideLayout, tabBarStyle, theme.colors.primary, theme.colors.textMuted],
   );
 }

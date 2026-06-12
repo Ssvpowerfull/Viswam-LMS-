@@ -9,6 +9,7 @@ import {
   verifyTeacher,
   extractTeacherId
 } from '../middleware/auth.js';
+import { noStoreJson } from '../middleware/noCache.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -140,6 +141,7 @@ router.get('/learning-paths/content', getTeacherLearningPathsContent);
 router.get('/periods', getTeacherPeriods);
 
 // Viswam OTT — catalog, quota, offline downloads (school GB limit from super admin)
+router.use('/ott', noStoreJson);
 router.get('/ott/quota', getTeacherOttQuotaHandler);
 router.get('/ott/usage', getTeacherOttUsageHandler);
 router.get('/ott/catalog', getTeacherOttCatalogHandler);

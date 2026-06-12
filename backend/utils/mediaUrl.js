@@ -25,6 +25,21 @@ const DEFAULT_CDN_HOST_PATTERNS = [
   'b-cdn.net',
 ];
 
+/** Store `/uploads/content/...` in Mongo even when the client uploaded via a full API URL. */
+export function normalizeStoredUploadPath(fileUrl) {
+  const raw = String(fileUrl || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('/uploads/')) return raw;
+  try {
+    const pathname = new URL(raw).pathname;
+    const idx = pathname.indexOf('/uploads/');
+    if (idx >= 0) return pathname.slice(idx);
+  } catch {
+    /* relative path */
+  }
+  return raw;
+}
+
 export function isAbsoluteMediaUrl(url) {
   if (!url || typeof url !== 'string') return false;
   const t = url.trim();

@@ -22,7 +22,10 @@ import {
 import { getStudentOttUsageHandler } from '../controllers/ottUsageController.js';
 import User from '../models/User.js';
 
+import { noStoreJson } from '../middleware/noCache.js';
+
 const router = express.Router();
+router.use(noStoreJson);
 
 /** GET /api/student/ott/progress */
 router.get('/progress', async (req, res) => {

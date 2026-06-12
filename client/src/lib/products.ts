@@ -205,6 +205,49 @@ export type SchoolProductAssignment = {
   classLicenses?: { classNumber: string; maxStrength: number; subjects?: string[] }[];
 };
 
+/** Whether a class/level number is licensed under a product assignment row. */
+export function classLicensedInAssignment(
+  assignment: Pick<SchoolProductAssignment, "productCode" | "classesFrom" | "classesTo" | "classLicenses">,
+  classNumber: string,
+): boolean {
+  if (!assignment?.productCode) return false;
+  const cn = normalizeClassNumber(classNumber);
+  if (assignment.classLicenses?.length) {
+    return assignment.classLicenses.some(
+      (l) => normalizeClassNumber(l.classNumber) === cn,
+    );
+  }
+  const n = parseInt(cn, 10);
+  const from = parseInt(String(assignment.classesFrom), 10);
+  const to = parseInt(String(assignment.classesTo), 10);
+  if (!Number.isFinite(n) || !Number.isFinite(from) || !Number.isFinite(to)) return false;
+  return n >= Math.min(from, to) && n <= Math.max(from, to);
+}
+
+/** First licensed product for a grade (legacy single-product lookups). */
+export function resolveProductCodeForClassNumber(
+  classNumber: string,
+  assignments: SchoolProductAssignment[],
+): string {
+  const match = assignments.find((a) => classLicensedInAssignment(a, classNumber));
+  return match?.productCode || "";
+}
+
+/** All licensed products for a grade (schools may license multiple products per class). */
+export function resolveProductCodesForClassNumber(
+  classNumber: string,
+  assignments: SchoolProductAssignment[],
+): string[] {
+  return [
+    ...new Set(
+      assignments
+        .filter((a) => classLicensedInAssignment(a, classNumber))
+        .map((a) => a.productCode)
+        .filter(Boolean),
+    ),
+  ];
+}
+
 export type ProductWorkspace = {
   admin: {
     primaryProductCode: string;

@@ -109,6 +109,11 @@ export async function listLicensedProductPeriods(req, res) {
       data = await listProductPeriodsForProductCodes(productCodes);
     }
 
+    const { filterProductPeriodsForSchoolAdmin } = await import(
+      '../utils/schoolProductPeriods.js'
+    );
+    data = await filterProductPeriodsForSchoolAdmin(adminId, data);
+
     if (req.user?.role === 'admin' || req.user?.role === 'super-admin') {
       const {
         getProgressMapForAdmin,

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { pageTitle, PRODUCT_NAME } from "@/lib/brand";
 
-/** Sets `document.title` to `VISWAM LMS | {segment}` on mount; restores product name on unmount. */
+/** Sets `document.title` to `SkillHour | {segment}` on mount; restores product name on unmount. */
 export function usePageTitle(segment?: string): void {
   useEffect(() => {
     const next = pageTitle(segment);

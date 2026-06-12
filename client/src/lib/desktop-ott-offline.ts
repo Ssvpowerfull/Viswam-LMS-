@@ -1,3 +1,5 @@
+import { PRODUCT_NAME } from '@/lib/brand';
+
 export type OttDesktopScope = 'admin' | 'teacher' | 'student' | string;
 
 export type DesktopOfflineOttFile = {
@@ -31,6 +33,7 @@ declare global {
         ) => Promise<DesktopOfflineOttFile>;
         getPlaybackUrl: (scope: string, contentId: string) => Promise<string | null>;
         getStorageStats: (scope?: string) => Promise<{ count: number; bytes: number }>;
+        delete: (scope: string, contentId: string) => Promise<boolean>;
         onProgress: (callback: (data: OttDownloadProgress) => void) => () => void;
       };
     };
@@ -89,6 +92,14 @@ export async function refreshDesktopOfflineOtt(
   return listDesktopOfflineOtt(scope);
 }
 
+export async function deleteDesktopOfflineOtt(
+  contentId: string,
+  scope: OttDesktopScope = 'teacher',
+): Promise<boolean> {
+  if (!isDesktopOttAvailable()) return false;
+  return window.viswamDesktop!.ottOffline!.delete(scope, contentId);
+}
+
 export function subscribeDesktopOttProgress(
   callback: (data: OttDownloadProgress) => void,
 ): () => void {
@@ -104,6 +115,6 @@ export function promptOttInAppOnly(toast: (opts: {
   toast({
     title: 'In-app download only',
     description:
-      'Install the VISWAM LMS desktop app or use the mobile app to save and watch videos inside the app — like Netflix downloads.',
+      `Install the ${PRODUCT_NAME} desktop app or use the mobile app to save and watch videos inside the app — like Netflix downloads.`,
   });
 }

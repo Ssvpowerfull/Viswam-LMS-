@@ -101,7 +101,8 @@ function collectHiddenSets(restrictions) {
   return { access, hiddenVideos, hiddenClasses, hiddenSubjects };
 }
 
-function matchesSchoolContentAccess(content, restrictions) {
+/** Super-admin school OTT hide/allow rules (teachers, students, admins). */
+export function matchesSchoolContentAccess(content, restrictions) {
   const contentId = String(content._id || '');
   const classLabel = normalizeClassNumberLabel(classLabelFromContent(content));
   const subjectId = String(content.subject?._id || content.subject || '');

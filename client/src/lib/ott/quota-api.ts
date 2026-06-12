@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/lib/api-config";
+import { withCacheBust } from "@/lib/cache-bust";
 import type { VideoForAccess } from "@/lib/ott-restrictions";
 
 export const DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB = 10;
@@ -9,6 +10,8 @@ export type OttStreamPayload = {
   contentId: string;
   title: string;
   playbackUrl: string;
+  hlsUrl?: string | null;
+  nativePlaybackUrl?: string | null;
   viewsUsed?: number;
   maxViews?: number | null;
   viewsRemaining?: number | null;
@@ -46,6 +49,13 @@ function authHeaders(): HeadersInit {
   };
 }
 
+function ottGet(path: string): Promise<Response> {
+  return fetch(`${API_BASE_URL}${withCacheBust(path)}`, {
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+}
+
 export function formatOttBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -71,23 +81,39 @@ export function resolveOttMode(quota: SchoolOttQuota | null): OttDeliveryMode {
   );
 }
 
+/** Fix broken CDN URLs (e.g. https://https://host) from legacy server env. */
+export function normalizeOttDownloadUrl(url: string): string {
+  let raw = String(url || "").trim();
+  if (!raw) return "";
+  raw = raw.replace(/^https?:\/\/https:\/\//i, "https://");
+  raw = raw.replace(/^https?:\/\/http:\/\//i, "http://");
+  if (raw.startsWith("//")) raw = `https:${raw}`;
+  if (!/^https?:\/\//i.test(raw)) {
+    return raw.startsWith("/") ? `${API_BASE_URL}${raw}` : `${API_BASE_URL}/${raw}`;
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.hostname === "https" || parsed.hostname === "http") return "";
+    return parsed.href;
+  } catch {
+    return raw;
+  }
+}
+
 export function resolveOttDownloadHref(url: string): string {
-  if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  if (url.startsWith("//")) return `https:${url}`;
-  return url.startsWith("/") ? `${API_BASE_URL}${url}` : `${API_BASE_URL}/${url}`;
+  return normalizeOttDownloadUrl(url);
 }
 
 /** School admin — read-only monthly usage. */
 export async function fetchAdminSchoolOttQuota(): Promise<SchoolOttQuota | null> {
-  const res = await fetch(`${API_BASE_URL}/api/admin/ott/quota`, { headers: authHeaders() });
+  const res = await ottGet("/api/admin/ott/quota");
   if (!res.ok) return null;
   const json = await res.json();
   return json.data || null;
 }
 
 export async function fetchAdminOttDownloads(): Promise<OttDownloadRecord[]> {
-  const res = await fetch(`${API_BASE_URL}/api/admin/ott/downloads`, { headers: authHeaders() });
+  const res = await ottGet("/api/admin/ott/downloads");
   if (!res.ok) return [];
   const json = await res.json();
   return Array.isArray(json.data) ? json.data : [];
@@ -189,12 +215,17 @@ export async function requestTeacherOttStream(contentId: string): Promise<{
   return { ok: true, data: json.data };
 }
 
-export async function confirmTeacherOttStreamStart(contentId: string): Promise<void> {
-  await fetch(`${API_BASE_URL}/api/teacher/ott/stream/start`, {
+export async function confirmTeacherOttStreamStart(
+  contentId: string,
+): Promise<OttStreamConfirmResult | null> {
+  const res = await fetch(`${API_BASE_URL}/api/teacher/ott/stream/start`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify({ contentId }),
   });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return null;
+  return (json.data as OttStreamConfirmResult) || null;
 }
 
 export async function requestAdminOttStream(contentId: string): Promise<{
@@ -215,12 +246,17 @@ export async function requestAdminOttStream(contentId: string): Promise<{
   return { ok: true, data: json.data };
 }
 
-export async function confirmAdminOttStreamStart(contentId: string): Promise<void> {
-  await fetch(`${API_BASE_URL}/api/admin/ott/stream/start`, {
+export async function confirmAdminOttStreamStart(
+  contentId: string,
+): Promise<OttStreamConfirmResult | null> {
+  const res = await fetch(`${API_BASE_URL}/api/admin/ott/stream/start`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify({ contentId }),
   });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return null;
+  return (json.data as OttStreamConfirmResult) || null;
 }
 
 /** Super admin — per-school usage. */
@@ -261,6 +297,16 @@ export type TeacherOttVideo = {
   productCode?: string;
   thumbnailUrl?: string;
   duration?: number;
+  viewsUsed?: number;
+  maxViews?: number | null;
+  viewsRemaining?: number | null;
+};
+
+export type OttStreamConfirmResult = {
+  contentId: string;
+  totalViews: number;
+  maxViews: number | null;
+  viewsRemaining: number | null;
 };
 
 export type OttDownloadRecord = {
@@ -284,21 +330,21 @@ export type DesktopAppInfo = {
 
 /** Teacher portal — school monthly GB usage (read-only). */
 export async function fetchTeacherOttQuota(): Promise<SchoolOttQuota | null> {
-  const res = await fetch(`${API_BASE_URL}/api/teacher/ott/quota`, { headers: authHeaders() });
+  const res = await ottGet("/api/teacher/ott/quota");
   if (!res.ok) return null;
   const json = await res.json();
   return json.data || null;
 }
 
 export async function fetchTeacherOttCatalog(): Promise<TeacherOttVideo[]> {
-  const res = await fetch(`${API_BASE_URL}/api/teacher/ott/catalog`, { headers: authHeaders() });
+  const res = await ottGet("/api/teacher/ott/catalog");
   if (!res.ok) return [];
   const json = await res.json();
   return Array.isArray(json.data) ? json.data : [];
 }
 
 export async function fetchTeacherOttDownloads(): Promise<TeacherOttDownload[]> {
-  const res = await fetch(`${API_BASE_URL}/api/teacher/ott/downloads`, { headers: authHeaders() });
+  const res = await ottGet("/api/teacher/ott/downloads");
   if (!res.ok) return [];
   const json = await res.json();
   return Array.isArray(json.data) ? json.data : [];
@@ -346,7 +392,7 @@ export async function confirmTeacherOttDownload(
 
 /** Student — monthly GB usage (read-only). */
 export async function fetchStudentOttQuota(): Promise<SchoolOttQuota | null> {
-  const res = await fetch(`${API_BASE_URL}/api/student/ott/quota`, { headers: authHeaders() });
+  const res = await ottGet("/api/student/ott/quota");
   if (!res.ok) return null;
   const json = await res.json();
   return json.data || null;
@@ -415,12 +461,17 @@ export async function requestStudentOttStream(contentId: string): Promise<{
   return { ok: true, data: json.data };
 }
 
-export async function confirmStudentOttStreamStart(contentId: string): Promise<void> {
-  await fetch(`${API_BASE_URL}/api/student/ott/stream/start`, {
+export async function confirmStudentOttStreamStart(
+  contentId: string,
+): Promise<OttStreamConfirmResult | null> {
+  const res = await fetch(`${API_BASE_URL}/api/student/ott/stream/start`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify({ contentId }),
   });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return null;
+  return (json.data as OttStreamConfirmResult) || null;
 }
 
 /** Student OTT catalog — same videos as mobile OttNativeApp browse tab. */
@@ -512,7 +563,7 @@ function usagePath(audience: "student" | "teacher" | "admin"): string {
 export async function fetchOttUsage(
   audience: "student" | "teacher" | "admin" = "student",
 ): Promise<OttUsageReport | null> {
-  const res = await fetch(`${API_BASE_URL}${usagePath(audience)}`, { headers: authHeaders() });
+  const res = await ottGet(usagePath(audience));
   if (!res.ok) return null;
   const json = await res.json();
   return json.data || null;

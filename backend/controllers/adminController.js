@@ -711,10 +711,10 @@ export const createTeacher = async (req, res) => {
       }
     }
 
-    // Create new teacher
+    // Create new teacher — omit email when blank (sparse unique index; never store '')
     const newTeacher = new Teacher({
       username,
-      email: contactEmail,
+      ...(contactEmail ? { email: contactEmail } : {}),
       password: hashedPassword,
       fullName,
       phone: normalizePhoneTenDigits(phone || ''),
@@ -725,7 +725,7 @@ export const createTeacher = async (req, res) => {
       subjects: subjects || [],
       role: 'teacher',
       isActive: true,
-      adminId: validAdminId
+      adminId: validAdminId,
     });
     
     await newTeacher.save();

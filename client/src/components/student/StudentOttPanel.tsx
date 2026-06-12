@@ -28,6 +28,7 @@ import {
   requestStudentOttDownload,
   requestStudentOttStream,
   resolveOttMode,
+  type OttStreamConfirmResult,
   type OttStreamPayload,
   type SchoolOttQuota,
   type TeacherOttVideo,
@@ -74,6 +75,7 @@ export function StudentOttPanel() {
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [streamBusyId, setStreamBusyId] = useState<string | null>(null);
   const [appStorage, setAppStorage] = useState({ count: 0, bytes: 0 });
+  const [usageRefreshKey, setUsageRefreshKey] = useState(0);
 
   const ottMode = resolveOttMode(quota);
   const showDownload = ottMode === "download" || ottMode === "hybrid";
@@ -231,6 +233,23 @@ export function StudentOttPanel() {
     [playLocal, refreshAppStorage, toast],
   );
 
+  const applyStreamConfirm = useCallback((contentId: string, result: OttStreamConfirmResult | null) => {
+    if (!result) return;
+    setVideos((prev) =>
+      prev.map((v) =>
+        String(v._id) === String(contentId)
+          ? {
+              ...v,
+              viewsUsed: result.totalViews,
+              maxViews: result.maxViews,
+              viewsRemaining: result.viewsRemaining,
+            }
+          : v,
+      ),
+    );
+    setUsageRefreshKey((k) => k + 1);
+  }, []);
+
   const startStream = useCallback(
     async (video: TeacherOttVideo) => {
       if (!showStream) return;
@@ -322,7 +341,7 @@ export function StudentOttPanel() {
       </div>
 
       <OttMonthlyQuotaCard quota={quota} loading={quotaLoading} variant="teacher" />
-      <OttUsagePanel audience="student" />
+      <OttUsagePanel audience="student" refreshKey={usageRefreshKey} />
 
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -440,6 +459,14 @@ export function StudentOttPanel() {
                       {video.subjectName}
                       {video.classNumber ? ` · Class ${video.classNumber}` : ""}
                     </p>
+                    {video.viewsUsed != null && video.viewsUsed > 0 ? (
+                      <p className="text-xs text-sky-700 mt-0.5">
+                        Watched {video.viewsUsed}
+                        {video.maxViews != null ? ` / ${video.maxViews}` : ""} time
+                        {video.viewsUsed === 1 ? "" : "s"}
+                        {video.viewsRemaining === 0 ? " · limit reached" : ""}
+                      </p>
+                    ) : null}
                   </div>
                   {size > 0 ? (
                     <Badge variant="outline" className="w-fit">
@@ -516,9 +543,11 @@ export function StudentOttPanel() {
         playbackUrl={streaming?.playbackUrl || null}
         onClose={() => setStreaming(null)}
         onPlaybackStarted={() => {
-          if (streaming?.contentId) {
-            void confirmStudentOttStreamStart(streaming.contentId);
-          }
+          const contentId = streaming?.contentId;
+          if (!contentId) return;
+          void confirmStudentOttStreamStart(contentId).then((result) => {
+            applyStreamConfirm(contentId, result);
+          });
         }}
       />
     </div>

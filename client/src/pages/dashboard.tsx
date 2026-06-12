@@ -14,6 +14,7 @@ import {
 import Navigation from "@/components/navigation";
 import { StudentEcosystemHeader, StudentBottomNav } from "@/components/learning-ecosystem";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { PRODUCT_NAME } from "@/lib/brand";
 import {
   filterContentsBySchoolProgram,
   resolveIsVishwamEduExclusive,
@@ -2274,7 +2275,7 @@ export default function Dashboard() {
                 <div className="flex items-center justify-between">
                   <CardTitle className="bg-gradient-to-r from-orange-600 via-orange-400 to-teal-500 bg-clip-text text-transparent">Your Learning Progress</CardTitle>
                   <Badge className="bg-gradient-to-r from-orange-400 to-teal-500 text-white shadow-lg">
-                    VISWAM LMS
+                    {PRODUCT_NAME}
                   </Badge>
                 </div>
               </CardHeader>

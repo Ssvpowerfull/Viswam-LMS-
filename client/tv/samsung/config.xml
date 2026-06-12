@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="http://viswamedutech.com/skillhour-tv"
+        version="1.0.0"
+        viewmodes="maximized">
+  <tizen:application id="com.viswamedutech.skillhour.tv" package="com.viswamedutech.skillhour" required_version="6.0"/>
+  <content src="index.html"/>
+  <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+  <icon src="icon.png"/>
+  <name>SkillHour TV</name>
+  <description>SkillHour by Viswam Edutech — Viswam OTT for Samsung Smart TV</description>
+  <author href="https://viswamedutech.com" email="support@viswamedutech.com">Viswam Edutech</author>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto"/>
+</widget>

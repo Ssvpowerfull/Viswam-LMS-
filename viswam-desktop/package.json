@@ -1,7 +1,7 @@
 {
   "name": "viswam-lms-desktop",
   "version": "1.0.0",
-  "description": "VISWAM LMS — Windows desktop (same UI as web / mobile WebView)",
+  "description": "SkillHour by Viswam Edutech — Windows desktop (same UI as web / mobile WebView)",
   "private": true,
   "main": "electron/main.cjs",
   "scripts": {
@@ -14,8 +14,8 @@
   },
   "build": {
     "appId": "com.viswam.lms.desktop",
-    "productName": "VISWAM LMS",
-    "copyright": "VISWAM LMS",
+    "productName": "SkillHour by Viswam Edutech",
+    "copyright": "SkillHour by Viswam Edutech",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -43,14 +43,14 @@
           "arch": ["x64"]
         }
       ],
-      "artifactName": "VISWAM-LMS-${version}-${arch}.${ext}",
+      "artifactName": "SkillHour-${version}-${arch}.${ext}",
       "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "VISWAM LMS"
+      "shortcutName": "SkillHour"
     }
   },
   "devDependencies": {

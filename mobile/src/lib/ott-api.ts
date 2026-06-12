@@ -1,4 +1,4 @@
-import { apiFetch, unwrapApiData } from '@/src/lib/api';
+import { apiFetch, unwrapApiData, withCacheBust } from '@/src/lib/api';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 
 const CLIENT = 'mobile';
@@ -50,10 +50,19 @@ export type OttStreamPayload = {
   contentId: string;
   title: string;
   playbackUrl: string;
+  hlsUrl?: string | null;
+  nativePlaybackUrl?: string | null;
   streamVideoId?: string;
   viewsUsed?: number;
   maxViews?: number | null;
   viewsRemaining?: number | null;
+};
+
+export type OttStreamConfirmResult = {
+  contentId: string;
+  totalViews: number;
+  maxViews: number | null;
+  viewsRemaining: number | null;
 };
 
 export type OttDownloadRecord = {
@@ -140,10 +149,12 @@ export async function requestOttStream(contentId: string, audience: OttAudience 
 }
 
 export async function confirmOttStreamStart(contentId: string, audience: OttAudience = 'student') {
-  return apiFetch(streamStartPath(audience), {
+  const res = await apiFetch<{ data?: OttStreamConfirmResult }>(streamStartPath(audience), {
     method: 'POST',
     body: JSON.stringify({ contentId }),
   });
+  if (!res.ok) return null;
+  return res.data?.data ?? null;
 }
 
 async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem[]> {
@@ -190,7 +201,7 @@ export type OttCatalogFetchResult = {
 export async function fetchOttCatalogMobile(
   audience: OttAudience = 'student',
 ): Promise<OttCatalogFetchResult> {
-  const res = await apiFetch(catalogPath(audience));
+  const res = await apiFetch(withCacheBust(catalogPath(audience)));
   if (!res.ok) {
     if (audience === 'teacher') {
       const fallback = await fetchTeacherOttCatalogFromLearningPaths();
@@ -264,7 +275,9 @@ function usagePath(audience: OttAudience): string {
 export async function fetchOttUsage(
   audience: OttAudience = 'student',
 ): Promise<OttUsageReport | null> {
-  const res = await apiFetch<{ success?: boolean; data?: OttUsageReport }>(usagePath(audience));
+  const res = await apiFetch<{ success?: boolean; data?: OttUsageReport }>(
+    withCacheBust(usagePath(audience)),
+  );
   const body = res.data as { data?: OttUsageReport };
   return res.ok && body?.data ? body.data : null;
 }
@@ -272,7 +285,9 @@ export async function fetchOttUsage(
 export async function fetchOttQuota(
   audience: OttAudience = 'student',
 ): Promise<OttQuotaStatus | null> {
-  const res = await apiFetch<{ success?: boolean; data?: OttQuotaStatus }>(quotaPath(audience));
+  const res = await apiFetch<{ success?: boolean; data?: OttQuotaStatus }>(
+    withCacheBust(quotaPath(audience)),
+  );
   const body = res.data as { data?: OttQuotaStatus };
   return res.ok && body?.data ? body.data : null;
 }

@@ -1,0 +1,9 @@
+{
+  "lgTvName": "myTV",
+  "lgTvIp": "192.168.1.50",
+  "samsungTvName": "Samsung-TV",
+  "samsungTvIp": "192.168.1.51",
+  "appId": "com.viswamedutech.skillhour.tv",
+  "ipkFile": "com.viswamedutech.skillhour.tv_1.0.0_all.ipk",
+  "wgtFile": "skillhour-tv-unsigned.wgt"
+}

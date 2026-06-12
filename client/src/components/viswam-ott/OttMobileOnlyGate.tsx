@@ -1,4 +1,5 @@
 import { Smartphone } from "lucide-react";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 /** Shown on web — OTT is mobile download-only (no streaming). */
 export function OttMobileOnlyGate() {
@@ -9,7 +10,7 @@ export function OttMobileOnlyGate() {
       </div>
       <h1 className="text-2xl font-bold text-[#1A3557]">Viswam OTT is in-app only</h1>
       <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-600">
-        OTT streaming and offline downloads are available in the VISWAM LMS Android app and Windows
+        OTT streaming and offline downloads are available in the {PRODUCT_NAME} Android app and Windows
         desktop app (.exe) — not in the browser.
       </p>
       <p className="mt-6 text-xs text-slate-500">

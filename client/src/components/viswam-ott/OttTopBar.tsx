@@ -1,5 +1,6 @@
 import { Link } from "wouter";
 import { ArrowLeft, Search, Bell } from "lucide-react";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 type OttTopBarProps = {
   showBack?: boolean;
@@ -18,7 +19,7 @@ export function OttTopBar({ showBack, backHref = "/edu-ott", onSearch }: OttTopB
             </Link>
           ) : null}
           <Link href="/edu-ott" className="min-w-0">
-            <p className="ott-brand-sub">By VISWAM LMS</p>
+            <p className="ott-brand-sub">By {PRODUCT_NAME}</p>
             <p className="ott-brand-title truncate">VISWAM OTT</p>
           </Link>
         </div>

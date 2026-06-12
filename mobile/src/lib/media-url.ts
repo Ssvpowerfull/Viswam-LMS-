@@ -134,6 +134,15 @@ export function getPdfOpenUrl(fileUrl: string): string {
   return resolveMediaUrl(fileUrl);
 }
 
+function isBunnyCdnDownloadUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host.endsWith('.b-cdn.net') || host === 'cdn.viswam.com';
+  } catch {
+    return false;
+  }
+}
+
 /** Authenticated LMS proxy for OTT video downloads (admin + student mobile). */
 export async function getOttContentDownloadProxyUrl(
   fileUrl: string,
@@ -143,6 +152,9 @@ export async function getOttContentDownloadProxyUrl(
   if (!raw) return '';
   const absolute =
     raw.startsWith('http://') || raw.startsWith('https://') ? raw : resolveMediaUrl(raw);
+  if (isBunnyCdnDownloadUrl(absolute)) {
+    return absolute;
+  }
   const token = await getToken();
   const q = new URLSearchParams({
     url: absolute,

@@ -16,6 +16,7 @@ import type { AbacusModulePage } from '@/lib/abacus-routes';
 
 import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
 import { ABACUS_THEME } from '@/lib/abacus-theme';
+import { pageTitle } from '@/lib/brand';
 
 
 
@@ -47,7 +48,7 @@ export function AbacusModuleLayout({ title, children, wide, requiredRole }: Abac
 
   useEffect(() => {
 
-    document.title = title ? `VISWAM LMS | ${title}` : 'VISWAM LMS | Abacus';
+    document.title = title ? pageTitle(title) : pageTitle('Abacus');
 
   }, [title]);
 

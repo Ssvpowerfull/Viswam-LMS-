@@ -30,11 +30,10 @@ import {
   HardDrive,
   CheckCircle2,
   CloudUpload,
-  AlertTriangle,
 } from "lucide-react";
 import { formatFileSize } from "@/lib/format-bytes";
 import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from "@/lib/ott/upload-limits";
-import { API_BASE_URL } from "@/lib/api-config";
+import { API_BASE_URL, resolveLargeUploadApiBaseUrl } from "@/lib/api-config";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
 import type { EduOTTVideoCardItem } from "@/components/eduott/EduOTTVideoCard";
@@ -72,16 +71,6 @@ type OttRow = {
   createdAt?: string;
 };
 
-type OttCloudStatus = {
-  bunnyStream: boolean;
-  bunnyCdn?: boolean;
-  bunnyLibraryId: string | null;
-  bunnyCdnHostname?: string | null;
-  spaces: boolean;
-  storageProvider: string;
-  downloadDelivery?: string;
-};
-
 type OttRestrictions = OttRestrictionsPayload;
 
 const PLANS = ["basic", "standard", "premium", "enterprise"];
@@ -108,7 +97,6 @@ export default function SuperAdminOttStudio() {
   const [catalogSubjectFilter, setCatalogSubjectFilter] = useState("all");
   const [catalogView, setCatalogView] = useState<"grid" | "list">("grid");
   const [studioTab, setStudioTab] = useState<"upload" | "restrictions" | "catalog">("upload");
-  const [cloudStatus, setCloudStatus] = useState<OttCloudStatus | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -196,20 +184,6 @@ export default function SuperAdminOttStudio() {
     }
   };
 
-  const loadCloudStatus = async () => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/super-admin/ott/cloud-status`, {
-        headers: jsonHeaders(),
-      });
-      if (res.ok) {
-        const j = await res.json();
-        setCloudStatus(j.data || null);
-      }
-    } catch {
-      setCloudStatus(null);
-    }
-  };
-
   const syncOttToCloud = async (video: OttRow) => {
     setSyncingId(video._id);
     try {
@@ -223,8 +197,8 @@ export default function SuperAdminOttStudio() {
         | undefined;
       if (!res.ok) {
         toast({
-          title: "Cloud sync failed",
-          description: json.message || "Could not push to Bunny / Spaces",
+          title: "Could not publish video",
+          description: json.message || "Try again in a moment.",
           variant: "destructive",
         });
         return;
@@ -234,15 +208,15 @@ export default function SuperAdminOttStudio() {
       const bothOk = streamOk && downloadOk;
       toast({
         title: bothOk
-          ? "Synced for download + streaming"
+          ? "Video published"
           : streamOk
-            ? "Stream ready"
+            ? "Streaming enabled"
             : downloadOk
-              ? "Download ready"
-              : "Sync incomplete",
+              ? "Download enabled"
+              : "Publish incomplete",
         description: bothOk
-          ? `Bunny ${provision?.streamVideoId} · download URL saved`
-          : provision?.warnings?.join(" · ") || json.message,
+          ? "This video is ready for download and streaming."
+          : provision?.warnings?.join(" · ") || json.message || "Check the video in Catalog.",
         variant: bothOk || streamOk || downloadOk ? "default" : "destructive",
       });
       await loadVideosAndSchools();
@@ -255,7 +229,7 @@ export default function SuperAdminOttStudio() {
     setLoading(true);
     const p = await fetchProducts();
     setProducts(p);
-    await Promise.all([loadVideosAndSchools(), loadCloudStatus()]);
+    await loadVideosAndSchools();
     setLoading(false);
   };
 
@@ -375,12 +349,14 @@ export default function SuperAdminOttStudio() {
     const fd = new FormData();
     fd.append("file", selected);
     fd.append("contentType", "Video");
-    const url = `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=Video`;
+    const uploadBase = resolveLargeUploadApiBaseUrl();
+    const url = `${uploadBase}/api/super-admin/content/upload-file?contentType=Video`;
     const authHeaders = headers();
 
     const json = await new Promise<Record<string, unknown>>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", url);
+      xhr.timeout = 60 * 60 * 1000;
       Object.entries(authHeaders).forEach(([key, value]) => xhr.setRequestHeader(key, value));
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) {
@@ -388,6 +364,15 @@ export default function SuperAdminOttStudio() {
         }
       };
       xhr.onload = () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          try {
+            const errJson = JSON.parse(xhr.responseText || "{}") as { message?: string };
+            reject(new Error(errJson.message || `Upload failed (HTTP ${xhr.status})`));
+          } catch {
+            reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+          }
+          return;
+        }
         try {
           resolve(JSON.parse(xhr.responseText || "{}"));
         } catch {
@@ -395,15 +380,16 @@ export default function SuperAdminOttStudio() {
         }
       };
       xhr.onerror = () => reject(new Error("Network error during upload"));
+      xhr.ontimeout = () => reject(new Error("Upload timed out — try again on a stable connection"));
       xhr.send(fd);
     }).catch((err: unknown) => {
       toast({
         title: "Upload failed",
         description:
           (err instanceof Error ? err.message : "Network error") +
-          (import.meta.env.MODE === "production"
-            ? " Large videos can time out through the web proxy — try the desktop app or upload from a machine on the same network as the API server."
-            : ""),
+          (uploadBase !== API_BASE_URL
+            ? ""
+            : " Large videos must upload directly to the API server (not through the web proxy)."),
         variant: "destructive",
       });
       return null;
@@ -531,22 +517,14 @@ export default function SuperAdminOttStudio() {
         | undefined;
       const streamOk = Boolean(provision?.streamVideoId);
       const downloadOk = Boolean(provision?.downloadUrl);
-      const warnCount = provision?.warnings?.length || 0;
-      let cloudNote = "";
-      if (streamOk && downloadOk) {
-        cloudNote = " Uploaded to Bunny Stream + DigitalOcean (download).";
-      } else if (streamOk) {
-        cloudNote = " Bunny Stream ready. Download storage pending — check Spaces .env.";
-      } else if (downloadOk) {
-        cloudNote = " Saved to download storage. Bunny Stream pending — check Stream .env.";
-      } else if (warnCount > 0) {
-        cloudNote = ` Cloud sync incomplete (${warnCount} warning${warnCount === 1 ? "" : "s"}).`;
-      }
+      const publishFailed = !streamOk && !downloadOk && (provision?.warnings?.length || 0) > 0;
 
       toast({
-        title: "Added to OTT catalog",
-        description: `${addedTitle} · Class ${classLabel} · ${subjectLabel}.${cloudNote}`,
-        variant: warnCount > 0 && !streamOk && !downloadOk ? "destructive" : "default",
+        title: publishFailed ? "Added — delivery pending" : "Added to OTT catalog",
+        description: publishFailed
+          ? `${addedTitle} was saved. Open Catalog and use Sync to finish publishing.`
+          : `${addedTitle} · Class ${classLabel} · ${subjectLabel}.`,
+        variant: publishFailed ? "destructive" : "default",
       });
 
       setForm((f) => ({ ...f, title: "", fileUrl: "", fileSizeBytes: 0 }));
@@ -663,35 +641,6 @@ export default function SuperAdminOttStudio() {
       </div>
 
       <div className="viswam-ott-admin-body space-y-6">
-      {studioTab === "upload" &&
-      cloudStatus &&
-      (!cloudStatus.bunnyStream || !cloudStatus.spaces || !cloudStatus.bunnyCdn) ? (
-        <div className="max-w-2xl mx-auto rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex gap-3 text-left">
-          <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
-          <div className="text-sm text-amber-950 space-y-1">
-            <p className="font-semibold">Cloud sync not fully configured on API server</p>
-            <p>
-              Bunny Stream:{" "}
-              <strong>{cloudStatus.bunnyStream ? `OK (library ${cloudStatus.bunnyLibraryId})` : "missing keys"}</strong>
-              {" · "}
-              Bunny CDN (downloads):{" "}
-              <strong>
-                {cloudStatus.bunnyCdn
-                  ? `OK (${cloudStatus.bunnyCdnHostname})`
-                  : "set BUNNY_CDN_HOSTNAME"}
-              </strong>
-              {" · "}
-              Spaces (origin):{" "}
-              <strong>{cloudStatus.spaces ? "OK" : `off (${cloudStatus.storageProvider})`}</strong>
-            </p>
-            <p className="text-xs text-amber-800">
-              Downloads are served via Bunny CDN DNS (not the API droplet). Use{" "}
-              <strong>Sync to cloud</strong> in Catalog for videos uploaded earlier.
-            </p>
-          </div>
-        </div>
-      ) : null}
-
       {studioTab === "upload" && (
         <div className="viswam-ott-admin-panel max-w-2xl mx-auto">
         <Card className="border-0 bg-transparent shadow-none">
@@ -738,12 +687,6 @@ export default function SuperAdminOttStudio() {
                   <p className="text-xs text-slate-600 flex items-center gap-1">
                     <HardDrive className="h-3.5 w-3.5" />
                     Selected: {file.name} · {formatFileSize(file.size)}
-                    {!form.fileUrl ? (
-                      <span className="text-amber-700">
-                        {" "}
-                        · server upload, then Bunny Stream + DigitalOcean on add to catalog
-                      </span>
-                    ) : null}
                   </p>
                 ) : null}
                 <Button
@@ -759,7 +702,7 @@ export default function SuperAdminOttStudio() {
                   ) : (
                     <Upload className="h-4 w-4 mr-2" />
                   )}
-                  {uploading ? `Uploading ${uploadProgress}%` : "Upload to server"}
+                  {uploading ? `Uploading ${uploadProgress}%` : "Upload video"}
                 </Button>
                 {uploading ? (
                   <div className="space-y-1">
@@ -1161,7 +1104,7 @@ export default function SuperAdminOttStudio() {
                         <div className="flex gap-1 shrink-0 flex-wrap justify-end">
                           {v.downloadUrl ? (
                             <Badge variant="outline" className="text-sky-800 border-sky-300">
-                              Spaces ✓
+                              Download ✓
                             </Badge>
                           ) : null}
                           {v.streamVideoId ? (
@@ -1183,7 +1126,7 @@ export default function SuperAdminOttStudio() {
                               ) : (
                                 <CloudUpload className="h-4 w-4 mr-1" />
                               )}
-                              Sync to cloud
+                              Sync
                             </Button>
                           ) : null}
                           <Button

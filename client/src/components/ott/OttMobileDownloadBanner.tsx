@@ -1,5 +1,6 @@
 import { Monitor, Smartphone } from "lucide-react";
 import type { OttDeliveryMode } from "@/lib/ott/quota-api";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 type Props = {
   mode?: OttDeliveryMode;
@@ -46,7 +47,7 @@ export function OttMobileDownloadBanner({ mode = "download", streamingEnabled = 
       <div>
         <p className="text-sm font-semibold text-[#1A3557]">In-app download only</p>
         <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-          Videos save and play inside the VISWAM LMS mobile or desktop app only — like Netflix downloads.
+          Videos save and play inside the {PRODUCT_NAME} mobile or desktop app only — like Netflix downloads.
           No files saved outside the app on the website.
         </p>
       </div>

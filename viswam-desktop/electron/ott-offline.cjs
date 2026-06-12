@@ -47,15 +47,33 @@ function getOffline(userDataPath, scope, contentId) {
   return row;
 }
 
+function normalizeDownloadUrl(url) {
+  let raw = String(url || '').trim();
+  if (!raw) return '';
+  raw = raw.replace(/^https?:\/\/https:\/\//i, 'https://');
+  raw = raw.replace(/^https?:\/\/http:\/\//i, 'http://');
+  if (raw.startsWith('//')) raw = `https:${raw}`;
+  if (!/^https?:\/\//i.test(raw)) {
+    try {
+      return new URL(raw, 'http://68.183.90.4:5000').href;
+    } catch {
+      return '';
+    }
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.hostname === 'https' || parsed.hostname === 'http') return '';
+    return parsed.href;
+  } catch {
+    return '';
+  }
+}
+
 function downloadRemote(url, destPath, headers, onProgress) {
   return new Promise((resolve, reject) => {
-    let absoluteUrl = url;
-    try {
-      if (!/^https?:\/\//i.test(url)) {
-        absoluteUrl = new URL(url, 'http://68.183.90.4:5000').href;
-      }
-    } catch (err) {
-      reject(err);
+    const absoluteUrl = normalizeDownloadUrl(url);
+    if (!absoluteUrl) {
+      reject(new Error('Invalid download URL'));
       return;
     }
 
@@ -143,10 +161,27 @@ async function downloadToDevice(userDataPath, scope, contentId, remoteUrl, title
   return row;
 }
 
+function deleteOffline(userDataPath, scope, contentId) {
+  const id = String(contentId);
+  const index = readIndex(userDataPath, scope);
+  const row = index[id];
+  if (row?.localPath && fs.existsSync(row.localPath)) {
+    try {
+      fs.unlinkSync(row.localPath);
+    } catch {
+      /* ignore */
+    }
+  }
+  delete index[id];
+  writeIndex(userDataPath, scope, index);
+  return true;
+}
+
 module.exports = {
   listOffline,
   getOffline,
   downloadToDevice,
+  deleteOffline,
   getStorageStats(userDataPath, scope) {
     const rows = listOffline(userDataPath, scope);
     const bytes = rows.reduce((sum, row) => sum + (Number(row.bytes) || 0), 0);

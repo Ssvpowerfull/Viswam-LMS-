@@ -326,6 +326,11 @@ export async function listStudentPeriods(req, res) {
       });
     }
 
+    const { filterProductPeriodsForSchoolAdmin } = await import(
+      '../utils/schoolProductPeriods.js'
+    );
+    data = await filterProductPeriodsForSchoolAdmin(student.assignedAdmin, data);
+
     res.json({ success: true, data });
   } catch (error) {
     console.error('listStudentPeriods:', error);

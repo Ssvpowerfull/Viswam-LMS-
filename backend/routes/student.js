@@ -4065,7 +4065,8 @@ router.get('/content-download', async (req, res) => {
       });
       return res.send(localFile.buffer);
     }
-    if (localPathFromFileUrl(url)) {
+    const { isBunnyCdnUrl } = await import('../services/bunnyOttService.js');
+    if (localPathFromFileUrl(url) && !isBunnyCdnUrl(url)) {
       return res.status(404).json({
         success: false,
         code: 'FILE_NOT_FOUND',

@@ -87,6 +87,17 @@ export async function clearToken(): Promise<void> {
   await SecureStore.deleteItemAsync(TOKEN_KEY);
 }
 
+let sessionSupersededHandler: (() => void | Promise<void>) | null = null;
+
+export function onSessionSuperseded(handler: () => void | Promise<void>): void {
+  sessionSupersededHandler = handler;
+}
+
+export function withCacheBust(path: string): string {
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}_=${Date.now()}`;
+}
+
 export async function getStoredUser(): Promise<AuthUser | null> {
   const raw = await SecureStore.getItemAsync(USER_KEY);
   if (!raw) return null;
@@ -168,6 +179,13 @@ export async function apiFetch<T = unknown>(
     });
 
     const json = await res.json().catch(() => ({}));
+    if (res.status === 401 && token && (json as { code?: string }).code === 'SESSION_SUPERSEDED') {
+      await clearToken();
+      await clearStoredUser();
+      if (sessionSupersededHandler) {
+        await sessionSupersededHandler();
+      }
+    }
     return {
       ok: res.ok,
       status: res.status,

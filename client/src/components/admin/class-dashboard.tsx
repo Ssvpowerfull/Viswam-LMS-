@@ -50,6 +50,7 @@ import {
   AdminProductBadge,
   adminPrimaryBtn,
   adminDestructiveBtn,
+  classLicensedInAssignment,
   resolveProductCodeForClassNumber,
 } from '@/components/admin/admin-ui';
 
@@ -548,19 +549,38 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
         .toLowerCase()
         .includes(searchTerm.toLowerCase());
     const matchesProduct =
-      selectedProduct === 'all' || classProductCode(classItem) === selectedProduct;
+      selectedProduct === 'all' ||
+      (() => {
+        const assignment = assignments.find((a) => a.productCode === selectedProduct);
+        return assignment
+          ? classLicensedInAssignment(assignment, classItem.classNumber)
+          : classProductCode(classItem) === selectedProduct;
+      })();
     return matchesSearch && matchesProduct;
   });
 
   const classesByProduct = useMemo(() => {
     const map = new Map<string, Class[]>();
-    for (const c of filteredClasses) {
-      const code = classProductCode(c) || '_other';
-      if (!map.has(code)) map.set(code, []);
-      map.get(code)!.push(c);
+    const assignedCodes = assignments.map((a) => a.productCode).filter(Boolean);
+
+    for (const code of assignedCodes) {
+      const assignment = assignments.find((a) => a.productCode === code);
+      if (!assignment) continue;
+      const list = filteredClasses.filter((c) =>
+        classLicensedInAssignment(assignment, c.classNumber),
+      );
+      if (list.length) map.set(code, list);
     }
+
+    const covered = new Set<string>();
+    for (const list of map.values()) {
+      for (const c of list) covered.add(c.id);
+    }
+    const orphans = filteredClasses.filter((c) => !covered.has(c.id));
+    if (orphans.length) map.set('_other', orphans);
+
     return map;
-  }, [filteredClasses, assignments, products]);
+  }, [filteredClasses, assignments]);
 
   const productFilterOptions = useMemo(() => {
     const codes = new Set<string>();
@@ -597,6 +617,23 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
           { label: 'Products', value: productFilterOptions.length, icon: BookOpen },
         ]}
       />
+
+      {assignments.length > 0 ? (
+        <AdminPanel variant={uiVariant}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Licensed products
+            </span>
+            {assignments.map((row) => (
+              <AdminProductBadge
+                key={row.productCode}
+                productCode={row.productCode}
+                products={products}
+              />
+            ))}
+          </div>
+        </AdminPanel>
+      ) : null}
 
         <Tabs defaultValue="classes" className="space-y-4">
           <AdminTabsList variant={uiVariant}>

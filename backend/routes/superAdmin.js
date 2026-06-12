@@ -8,6 +8,7 @@ import {
   verifySuperAdmin,
   authorizeRoles
 } from '../middleware/auth.js';
+import { noStoreJson } from '../middleware/noCache.js';
 import { superAdminOttAnalyticsHandler } from './ott.js';
 import productRoutes, { superAdminProductRouter } from './products.js';
 import {
@@ -402,6 +403,8 @@ router.put('/periods/:id', superAdminUpdateProductPeriod);
 router.delete('/periods/:id', superAdminDeleteProductPeriod);
 router.put('/periods/:id/contents', superAdminSetProductPeriodContents);
 
+router.use('/ott', noStoreJson);
+router.use('/curriculum/channel-content', noStoreJson);
 router.get('/curriculum/channel-content', listChannelContentHandler);
 router.post('/curriculum/channel-content', createChannelContentHandler);
 router.put('/curriculum/channel-content/:id', updateChannelContentHandler);
@@ -602,7 +605,7 @@ router.post('/content/upload-file', (req, res, next) => {
     }
 
     const { uploadContentFileToConfiguredStorage } = await import('../services/cloud-storage.js');
-    const { toPublicMediaUrl } = await import('../utils/mediaUrl.js');
+    const { normalizeStoredUploadPath, toPublicMediaUrl } = await import('../utils/mediaUrl.js');
     const localPath =
       req.file.path || path.join(req.file.destination || '', req.file.filename);
     const uploaded = await uploadContentFileToConfiguredStorage({
@@ -614,12 +617,14 @@ router.post('/content/upload-file', (req, res, next) => {
     if (uploaded.shouldDeleteLocal) {
       await fs.promises.unlink(localPath).catch(() => {});
     }
-    const fileUrl = toPublicMediaUrl(uploaded.fileUrl);
-    console.log('Content file uploaded successfully:', fileUrl);
+    const fileUrl = normalizeStoredUploadPath(uploaded.fileUrl) || uploaded.fileUrl;
+    const publicUrl = toPublicMediaUrl(fileUrl);
+    console.log('Content file uploaded successfully:', publicUrl);
 
     res.json({ 
       success: true,
       fileUrl,
+      publicUrl,
       filename: req.file.filename,
       originalName: req.file.originalname,
       size: req.file.size,

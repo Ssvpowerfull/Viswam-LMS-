@@ -19,11 +19,11 @@ function atsExceptionDomains(): Record<string, { NSExceptionAllowsInsecureHTTPLo
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: 'VISWAM LMS',
+  name: 'SkillHour by Viswam Edutech',
   slug: 'viswam-lms',
   version: '1.0.0',
   orientation: 'default',
-  icon: './assets/images/icon.png',
+  icon: './assets/skillhour.jpeg',
   scheme: 'viswamlms',
   userInterfaceStyle: 'dark',
   ios: {
@@ -50,14 +50,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: {
     bundler: 'metro',
     output: 'static',
-    favicon: './assets/images/favicon.png',
+    favicon: './assets/skillhour.jpeg',
   },
   plugins: [
+    './tv/withAndroidTv.js',
     'expo-router',
     [
       'expo-splash-screen',
       {
-        image: './assets/images/icon.png',
+        image: './assets/skillhour.jpeg',
         resizeMode: 'contain',
         backgroundColor: '#E8F4FC',
       },

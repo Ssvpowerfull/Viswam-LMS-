@@ -215,17 +215,8 @@ export function AdminProductBadge({
   );
 }
 
-export function resolveProductCodeForClassNumber(
-  classNumber: string,
-  assignments: { productCode: string; classesFrom: string; classesTo: string }[],
-): string {
-  const n = parseInt(String(classNumber).replace(/\D/g, ""), 10);
-  if (!Number.isFinite(n)) return "";
-  for (const a of assignments) {
-    const from = parseInt(a.classesFrom, 10);
-    const to = parseInt(a.classesTo, 10);
-    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
-    if (n >= Math.min(from, to) && n <= Math.max(from, to)) return a.productCode;
-  }
-  return "";
-}
+export {
+  classLicensedInAssignment,
+  resolveProductCodeForClassNumber,
+  resolveProductCodesForClassNumber,
+} from "@/lib/products";

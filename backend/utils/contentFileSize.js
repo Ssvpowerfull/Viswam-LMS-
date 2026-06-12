@@ -34,6 +34,74 @@ export function localPathFromFileUrl(fileUrl) {
   return path.join(UPLOADS_ROOT, rel);
 }
 
+async function probeRemoteContentLength(url) {
+  const raw = String(url || '').trim();
+  if (!raw.startsWith('http://') && !raw.startsWith('https://')) return 0;
+
+  const parseLength = (res) => {
+    const cl = res.headers.get('content-length');
+    let n = cl ? parseInt(cl, 10) : 0;
+    if (Number.isFinite(n) && n > 0) return n;
+    const range = res.headers.get('content-range') || '';
+    const match = range.match(/\/(\d+)\s*$/);
+    if (match) {
+      n = parseInt(match[1], 10);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    return 0;
+  };
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
+    let res = await fetch(raw, { method: 'HEAD', signal: controller.signal });
+    clearTimeout(timer);
+    const fromHead = parseLength(res);
+    if (fromHead > 0) return fromHead;
+    if (res.ok) return 0;
+
+    const c2 = new AbortController();
+    const t2 = setTimeout(() => c2.abort(), 12_000);
+    res = await fetch(raw, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-0' },
+      signal: c2.signal,
+    });
+    clearTimeout(t2);
+    if (res.ok || res.status === 206) {
+      const fromRange = parseLength(res);
+      if (fromRange > 0) return fromRange;
+    }
+  } catch {
+    /* unreachable */
+  }
+  return 0;
+}
+
+/** True when a remote HTTP(S) URL responds (HEAD or short range GET). */
+export async function remoteUrlAccessible(url) {
+  const raw = String(url || '').trim();
+  if (!raw.startsWith('http://') && !raw.startsWith('https://')) return false;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
+    const res = await fetch(raw, { method: 'HEAD', signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) return true;
+    const c2 = new AbortController();
+    const t2 = setTimeout(() => c2.abort(), 12_000);
+    const res2 = await fetch(raw, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-0' },
+      signal: c2.signal,
+    });
+    clearTimeout(t2);
+    return res2.ok || res2.status === 206;
+  } catch {
+    return false;
+  }
+}
+
 export async function resolveContentFileSizeBytes(fileUrl) {
   const localPath = localPathFromFileUrl(fileUrl);
   if (localPath) {
@@ -56,18 +124,12 @@ export async function resolveContentFileSizeBytes(fileUrl) {
     }
   }
 
+  const seen = new Set();
   for (const url of candidates) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(url, { method: 'HEAD', signal: controller.signal });
-      clearTimeout(timer);
-      const cl = res.headers.get('content-length');
-      const n = cl ? parseInt(cl, 10) : 0;
-      if (Number.isFinite(n) && n > 0) return n;
-    } catch {
-      /* try next */
-    }
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const n = await probeRemoteContentLength(url);
+    if (n > 0) return n;
   }
 
   return 0;

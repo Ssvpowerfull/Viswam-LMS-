@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
+import { PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { ViswamNavBar } from '@/src/components/brand/ViswamNavBar';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
@@ -48,9 +49,7 @@ export default function HomeScreen() {
         <View style={styles.heroCard}>
           <View style={styles.heroAccent} />
           <ViswamLogo size="lg" style={styles.heroBrand} />
-          <Text style={styles.heroSub}>
-            Premium offline video learning for schools — calm, focused, and built for the classroom.
-          </Text>
+          <Text style={styles.heroSub}>{PRODUCT_TAGLINE}</Text>
           <Pressable style={Styles.btnPrimary} onPress={() => router.push('/login')}>
             <Text style={Styles.btnPrimaryText}>Get Started</Text>
           </Pressable>

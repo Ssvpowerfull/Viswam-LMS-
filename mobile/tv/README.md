@@ -1,0 +1,39 @@
+# SkillHour — Android TV
+
+Android TV uses the **Expo / React Native** app (`mobile/`), not the web WGT/IPK packages.
+
+```text
+mobile/                 Expo app (phone + tablet + TV layouts)
+mobile/tv/              Android TV config + docs
+```
+
+## What already works
+
+- `useDeviceFormFactor` — detects TV-sized screens (≥1280×720)
+- `OttNativeApp` — multi-column grid on TV
+- Landscape orientation on tablets/TVs (`app-orientation.ts`)
+
+## Enable Android TV launcher
+
+The config plugin `mobile/tv/withAndroidTv.js` is registered in `app.config.ts`. It adds:
+
+- `LEANBACK_LAUNCHER` intent (TV home screen icon)
+- `touchscreen` not required
+- TV banner metadata
+
+## Build Android TV APK
+
+```bash
+cd mobile
+eas build --platform android --profile production
+```
+
+Install on Android TV / Google TV via USB sideload or Play Store (Android TV category).
+
+## Remote control (React Native)
+
+Use `mobile/tv/useAndroidTvRemote.ts` in OTT screens for D-pad key handling.
+
+## Samsung + LG
+
+Use `client/tv/` web build — see `client/tv/README.md`.

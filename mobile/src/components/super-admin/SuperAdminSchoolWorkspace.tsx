@@ -183,6 +183,22 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
 
         {tab === 'classes' ? (
           <SaPanel title="Classes">
+            {schoolAssignments.length > 0 ? (
+              <View style={styles.productChips}>
+                {schoolAssignments.map((row) => (
+                  <View key={row.productCode} style={styles.productChip}>
+                    <Text style={styles.productChipText}>
+                      {productLabel(row.productCode, products)}
+                      {row.classLicenses?.length
+                        ? ` · ${row.classLicenses.length} slots`
+                        : row.classesFrom && row.classesTo
+                          ? ` · ${row.classesFrom}–${row.classesTo}`
+                          : ''}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {classes.length === 0 ? (
               <Text style={styles.empty}>No classes yet.</Text>
             ) : (

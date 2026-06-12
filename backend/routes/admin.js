@@ -24,6 +24,7 @@ import {
   verifyDataOwnership,
   addAdminIdToBody
 } from '../middleware/auth.js';
+import { noStoreJson } from '../middleware/noCache.js';
 import { cleanCsvCell } from '../utils/csv-encoding.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
 import { adminOttAnalyticsHandler } from './ott.js';
@@ -162,7 +163,7 @@ router.get('/learning-paths/content', async (req, res) => {
     res.status(500).json({ success: false, message: 'Failed to load learning paths' });
   }
 });
-router.get('/curriculum/channel-content', listAdminChannelContentHandler);
+router.get('/curriculum/channel-content', noStoreJson, listAdminChannelContentHandler);
 
 // Periods — school admin: read-only; writes are super-admin school workspace only
 const blockSchoolAdminPeriodWrites = (req, res, next) => {
@@ -186,6 +187,7 @@ router.put('/periods/:id/contents', blockSchoolAdminPeriodWrites, setPeriodConte
 // Dashboard Routes
 router.get('/dashboard/stats', getAdminDashboardStats);
 router.get('/analytics', getAnalytics);
+router.use('/ott', noStoreJson);
 router.get('/ott/analytics', adminOttAnalyticsHandler);
 router.get('/ott/restrictions', getAdminOwnOttRestrictionsHandler);
 router.get('/ott/quota', getAdminOttQuotaHandler);

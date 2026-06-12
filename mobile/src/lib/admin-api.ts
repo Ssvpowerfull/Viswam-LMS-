@@ -162,11 +162,13 @@ export function groupLearningPathsByProduct(
   const licensedItems = filterLearningPathsToLicensedProducts(items, products);
   const list = products.map((p) => p.productCode).filter(Boolean);
   if (!list.length) return [];
-  return list.map((code) => {
-    const label = products.find((p) => p.productCode === code)?.productName || code;
-    const filtered = licensedItems.filter(
-      (row) => String((row as { productCode?: string }).productCode || '') === code,
-    );
-    return { code, label, items: filtered };
-  });
+  return list
+    .map((code) => {
+      const label = products.find((p) => p.productCode === code)?.productName || code;
+      const filtered = licensedItems.filter(
+        (row) => String((row as { productCode?: string }).productCode || '') === code,
+      );
+      return { code, label, items: filtered };
+    })
+    .filter((group) => group.items.length > 0);
 }

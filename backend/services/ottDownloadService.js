@@ -15,7 +15,11 @@ import {
   ottModeAllowsDownload,
   ottModeAllowsStream,
 } from '../constants/ottDelivery.js';
-import { assertOttDownloadUrlReady, toClientOttDownloadUrl } from './ottDeliveryUrls.js';
+import {
+  assertOttDownloadUrlReady,
+  resolveOttContentBytes,
+  toClientOttDownloadUrl,
+} from './ottDeliveryUrls.js';
 
 export { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB };
 import {
@@ -348,9 +352,8 @@ export async function requestAdminDownload(adminId, contentId) {
   }
 
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-  const { resolveContentFileSizeBytes } = await import('../utils/contentFileSize.js');
   const mapped = mapContentMediaUrls(content);
-  const bytes = await resolveContentFileSizeBytes(mapped.fileUrl);
+  const bytes = await resolveOttContentBytes(mapped);
   if (!bytes) {
     throw Object.assign(
       new Error(
@@ -476,9 +479,8 @@ export async function requestDownload(userId, contentId) {
   }
 
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-  const { resolveContentFileSizeBytes } = await import('../utils/contentFileSize.js');
   const mapped = mapContentMediaUrls(content);
-  const actualBytes = await resolveContentFileSizeBytes(mapped.fileUrl);
+  const actualBytes = await resolveOttContentBytes(mapped);
   if (!actualBytes) {
     throw Object.assign(
       new Error(
@@ -672,7 +674,9 @@ export async function loadTeacherOttCatalog(teacherId) {
   const { loadTeacherAssignedLearningPathContents } = await import(
     '../utils/teacherLearningPathContent.js'
   );
+  const { matchesSchoolContentAccess } = await import('../utils/studentOttAccess.js');
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const restrictions = await getOttRestrictionsForTeacher(teacherId);
   const rows = await loadTeacherAssignedLearningPathContents(teacherId);
   const items = [];
   const seen = new Set();
@@ -683,6 +687,7 @@ export async function loadTeacherOttCatalog(teacherId) {
       if (seen.has(id)) continue;
       seen.add(id);
       const mapped = mapContentMediaUrls(item);
+      if (!matchesSchoolContentAccess(mapped, restrictions)) continue;
       items.push({
         _id: id,
         title: mapped.title || 'Untitled',
@@ -700,7 +705,9 @@ export async function loadTeacherOttCatalog(teacherId) {
       });
     }
   }
-  return items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  const sorted = items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  const { attachStreamViewStatsToCatalog } = await import('./ottUsageService.js');
+  return attachStreamViewStatsToCatalog(teacherId, sorted);
 }
 
 export async function listTeacherDownloads(teacherId) {
@@ -742,12 +749,17 @@ export async function requestTeacherDownload(teacherId, contentId) {
     throw Object.assign(new Error('Video not found'), { status: 404 });
   }
 
+  const restrictions = await getOttRestrictionsForTeacher(teacherId);
+  const { matchesSchoolContentAccess } = await import('../utils/studentOttAccess.js');
+  if (!matchesSchoolContentAccess(content, restrictions)) {
+    throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
+  }
+
   content = await ensureOttContentDualAssets(content);
 
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-  const { resolveContentFileSizeBytes } = await import('../utils/contentFileSize.js');
   const mapped = mapContentMediaUrls(content);
-  const actualBytes = await resolveContentFileSizeBytes(mapped.fileUrl);
+  const actualBytes = await resolveOttContentBytes(mapped);
   if (!actualBytes) {
     throw Object.assign(
       new Error(

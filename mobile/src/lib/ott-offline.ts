@@ -197,6 +197,28 @@ export function toPlaybackUri(localUri: string): string {
   return trimmed;
 }
 
+export async function removeOfflineOtt(
+  contentId: string,
+  scope: OttOfflineStorageScope = 'student',
+): Promise<boolean> {
+  const index = await readIndex(scope);
+  const row = index[contentId];
+  if (!row) return false;
+  if (row.localUri) {
+    try {
+      const info = await FileSystem.getInfoAsync(row.localUri);
+      if (info.exists) {
+        await FileSystem.deleteAsync(row.localUri, { idempotent: true });
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  delete index[contentId];
+  await writeIndex(index, scope);
+  return true;
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;

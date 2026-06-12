@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { Alert } from 'react-native';
+import { router } from 'expo-router';
 import {
   abacusLogin,
   clearAbacusAuthSession,
@@ -17,6 +19,7 @@ import {
   getProductLine,
   getStoredUser,
   getToken,
+  onSessionSuperseded,
   setStoredUser,
   setToken,
 } from './api';
@@ -87,6 +90,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     })();
   }, [refreshUser]);
+
+  useEffect(() => {
+    onSessionSuperseded(async () => {
+      setUser(null);
+      router.replace('/login');
+      Alert.alert(
+        'Signed out',
+        'This account was used on another device or browser. Please sign in again.',
+      );
+    });
+  }, []);
 
   const signIn = useCallback(async (username: string, password: string) => {
     const trimmed = username.trim();

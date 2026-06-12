@@ -19,6 +19,7 @@ import { API_BASE_URL } from '@/src/lib/api';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
+import { PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
 /** LoginScreen — school + super admin (role from API) */
@@ -80,9 +81,7 @@ export default function LoginScreen() {
           {wideLandscape ? (
             <View style={styles.wideHero}>
               <ViswamLogo size="lg" style={styles.wideBrandLogo} />
-              <Text style={styles.wideTagline}>
-                Premium offline video learning for schools — built for classroom tablets and TVs.
-              </Text>
+              <Text style={styles.wideTagline}>{PRODUCT_TAGLINE}</Text>
             </View>
           ) : (
             <View style={styles.logoWrap}>

@@ -1467,7 +1467,7 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}
-                className="group relative overflow-hidden bg-white/80 backdrop-blur-xl rounded-3xl p-3 sm:p-4 lg:p-6 shadow-xl hover:shadow-2xl transition-all duration-300 border border-white/20 h-full flex flex-col"
+                className="group relative overflow-visible bg-white/80 backdrop-blur-xl rounded-3xl p-3 sm:p-4 lg:p-6 shadow-xl hover:shadow-2xl transition-all duration-300 border border-white/20 h-full flex flex-col"
               >
                 <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-5 group-hover:opacity-10 transition-opacity duration-300`}></div>
                 <div className="relative z-10 flex flex-col flex-1 min-h-0">
@@ -1529,7 +1529,7 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
                   </div>
 
                   {/* Assigned classes — equal scroll area on all cards */}
-                  <div className="mb-4 flex flex-col flex-1 min-h-[8rem]">
+                  <div className="mb-4 flex flex-col max-h-48">
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <h4 className="font-bold text-gray-900 text-xs sm:text-sm">Assigned Classes:</h4>
                       <button
@@ -1540,7 +1540,7 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
                         Edit subjects
                       </button>
                     </div>
-                    <div className="space-y-2 flex-1 overflow-y-auto max-h-48 pr-0.5">
+                    <div className="space-y-2 overflow-y-auto max-h-36 pr-0.5">
                       {assignedClassIds.length > 0 ? (
                         assignedClassIds.map((classId) => {
                           const classItem = resolveAssignedClass(classId, classes);
@@ -1578,17 +1578,17 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-4 border-t border-gray-200 mt-auto">
+                  <div className="flex flex-col gap-2 pt-4 border-t border-gray-200 mt-auto shrink-0">
                     <Button
                       size="sm"
-                      className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl px-4"
+                      className="w-full sm:w-auto bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl px-4"
                       onClick={() => openProductAssignDialog(teacher)}
                       title="Edit classes, levels, and subjects for this teacher"
                     >
                       <Layers className="w-4 h-4 mr-2" />
                       Edit subjects &amp; products
                     </Button>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button
                         size="sm"
                         variant="outline"

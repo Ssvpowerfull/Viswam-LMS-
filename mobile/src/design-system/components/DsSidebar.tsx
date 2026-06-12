@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemedStyles } from '../hooks/useThemedStyles';
 import { useTheme } from '../theme/ThemeProvider';
+import { PRODUCT_NAME } from '@/src/lib/brand';
 import { DsPressable } from './DsPressable';
 import { DsText } from './DsText';
 
@@ -29,7 +30,7 @@ export function DsSidebar({
   items,
   activeId,
   onSelect,
-  headerTitle = 'VISWAM LMS',
+  headerTitle = PRODUCT_NAME,
   footer,
 }: Props) {
   const insets = useSafeAreaInsets();

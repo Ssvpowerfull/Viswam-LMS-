@@ -13,6 +13,8 @@ type Props = {
   /** School admin: show all users in the school */
   showSchoolUsers?: boolean;
   compact?: boolean;
+  /** Bump after stream/download to reload usage tables. */
+  refreshKey?: number;
 };
 
 function formatDate(iso: string | null | undefined) {
@@ -46,7 +48,12 @@ function StreamLimitText({
   );
 }
 
-export function OttUsagePanel({ audience, showSchoolUsers = false, compact = false }: Props) {
+export function OttUsagePanel({
+  audience,
+  showSchoolUsers = false,
+  compact = false,
+  refreshKey = 0,
+}: Props) {
   const [loading, setLoading] = useState(true);
   const [usage, setUsage] = useState<OttUsageReport | null>(null);
   const [schoolUsers, setSchoolUsers] = useState<SchoolUserOttUsageRow[]>([]);
@@ -67,7 +74,7 @@ export function OttUsagePanel({ audience, showSchoolUsers = false, compact = fal
     return () => {
       cancelled = true;
     };
-  }, [audience, showSchoolUsers]);
+  }, [audience, showSchoolUsers, refreshKey]);
 
   if (loading) {
     return (

@@ -242,14 +242,12 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
             ) : (
               students.map((s) => (
                 <View key={s.id} style={styles.rowCard}>
-                  <View style={styles.teacherHead}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{s.name || s.fullName}</Text>
-                      <Text style={styles.rowMeta}>{s.username || s.email || '—'}</Text>
-                      <Text style={styles.rowMeta}>
-                        Class {s.classNumber || '—'} · {s.isActive === false ? 'Inactive' : 'Active'}
-                      </Text>
-                    </View>
+                  <Text style={styles.rowTitle}>{s.name || s.fullName}</Text>
+                  <Text style={styles.rowMeta}>{s.username || s.email || '—'}</Text>
+                  <Text style={styles.rowMeta}>
+                    Class {s.classNumber || '—'} · {s.isActive === false ? 'Inactive' : 'Active'}
+                  </Text>
+                  <View style={styles.rowActions}>
                     <Pressable
                       style={styles.resetBtn}
                       onPress={() =>
@@ -284,21 +282,17 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
             ) : (
               teachers.map((t) => (
                 <View key={t.id} style={styles.rowCard}>
-                  <View style={styles.teacherHead}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{t.fullName}</Text>
-                      <Text style={styles.rowMeta}>{t.username || t.email || '—'}</Text>
-                    </View>
-                    <View style={styles.teacherActions}>
-                      <Pressable style={styles.resetBtn} onPress={() => setResetTarget({ kind: 'teacher', id: t.id, name: t.fullName })}>
-                        <Ionicons name="key-outline" size={16} color={colors.navy} />
-                        <Text style={styles.resetBtnText}>Reset</Text>
-                      </Pressable>
-                      <Pressable style={styles.assignBtn} onPress={() => openAssign(t)}>
-                        <Ionicons name="layers-outline" size={18} color={colors.emerald} />
-                        <Text style={styles.assignBtnText}>Products</Text>
-                      </Pressable>
-                    </View>
+                  <Text style={styles.rowTitle}>{t.fullName}</Text>
+                  <Text style={styles.rowMeta}>{t.username || t.email || '—'}</Text>
+                  <View style={styles.rowActions}>
+                    <Pressable style={styles.resetBtn} onPress={() => setResetTarget({ kind: 'teacher', id: t.id, name: t.fullName })}>
+                      <Ionicons name="key-outline" size={16} color={colors.navy} />
+                      <Text style={styles.resetBtnText}>Reset</Text>
+                    </Pressable>
+                    <Pressable style={styles.assignBtn} onPress={() => openAssign(t)}>
+                      <Ionicons name="layers-outline" size={18} color={colors.emerald} />
+                      <Text style={styles.assignBtnText}>Products</Text>
+                    </Pressable>
                   </View>
                   <View style={styles.productChips}>
                     {(t.productAssignments || []).map((row) => (
@@ -419,8 +413,12 @@ const styles = StyleSheet.create({
   },
   rowTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
   rowMeta: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-  teacherHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  teacherActions: { flexDirection: 'row', gap: 6 },
+  rowActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
   resetBtn: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -73,6 +73,7 @@ export function getDeliveryPolicy(restrictions) {
     maxVideoViews: r.maxVideoViews ?? null,
     webStreaming: streamingEnabled,
     mobileDownloads: downloadsEnabled,
+    screenProtectionEnabled: r.features?.screenProtection !== false,
   };
 }
 
@@ -125,6 +126,7 @@ async function buildPerUserQuotaStatus(restrictions, userId, { isStudent = false
     ottMode: delivery.mode,
     streamingEnabled: delivery.streamingEnabled,
     downloadsEnabled: downloadsAllowed,
+    screenProtectionEnabled: delivery.screenProtectionEnabled,
     maxVideoViews: delivery.maxVideoViews,
     schoolMonthlyDownloadGB: userGB,
     userMonthlyDownloadGB: userGB,
@@ -180,6 +182,7 @@ export async function getQuotaStatusForSchool(school) {
     studentBytesUsed: 0,
     studentBytesRemaining: null,
     downloadsEnabled: delivery.downloadsEnabled,
+    screenProtectionEnabled: delivery.screenProtectionEnabled,
     canDownloadMore: delivery.downloadsEnabled,
   };
 }

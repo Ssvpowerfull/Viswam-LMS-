@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Video, ResizeMode } from 'expo-av';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Video, ResizeMode, type AVPlaybackStatus } from 'expo-av';
 import { WebView } from 'react-native-webview';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { buildPdfWebViewHtml, pdfWebViewBaseUrl } from '@/src/lib/pdf-webview-html';
+import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -14,6 +16,8 @@ type Props = {
   openExternalUrl?: string | null;
   /** Fill available height (e.g. full-screen modal). */
   expanded?: boolean;
+  /** Open in a native modal so ScrollView parents do not steal video control touches. */
+  modal?: boolean;
 };
 
 export function InlineContentPreview({
@@ -23,23 +27,61 @@ export function InlineContentPreview({
   onClose,
   openExternalUrl,
   expanded = false,
+  modal = false,
 }: Props) {
+  const videoRef = useRef<Video>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  useOttLandscape(mode === 'video');
+
   const pdfSource = useMemo(() => {
     if (mode !== 'pdf' || !url) return null;
     return { html: buildPdfWebViewHtml(url), baseUrl: pdfWebViewBaseUrl() };
   }, [mode, url]);
 
+  useEffect(() => {
+    setIsPlaying(false);
+  }, [mode, url]);
+
+  const onVideoStatus = useCallback((status: AVPlaybackStatus) => {
+    if (!status.isLoaded) return;
+    setIsPlaying(status.isPlaying);
+  }, []);
+
+  const togglePlayback = useCallback(async () => {
+    const ref = videoRef.current;
+    if (!ref) return;
+    try {
+      const status = await ref.getStatusAsync();
+      if (!status.isLoaded) return;
+      if (status.isPlaying) {
+        await ref.pauseAsync();
+        setIsPlaying(false);
+      } else {
+        await ref.playAsync();
+        setIsPlaying(true);
+      }
+    } catch {
+      /* native controls remain available */
+    }
+  }, []);
+
   if (!mode || !url) return null;
 
   const external = openExternalUrl || url;
 
-  return (
-    <View style={[styles.wrap, expanded && styles.wrapExpanded]}>
+  const body = (
+    <View style={[styles.wrap, expanded && styles.wrapExpanded, modal && styles.wrapModal]}>
       <View style={styles.bar}>
         <Text style={styles.barTitle} numberOfLines={1}>
           {title}
         </Text>
         <View style={styles.barActions}>
+          {mode === 'video' ? (
+            <Pressable onPress={() => void togglePlayback()} hitSlop={8} style={styles.barBtn}>
+              <Text style={styles.open}>{isPlaying ? 'Pause' : 'Play'}</Text>
+            </Pressable>
+          ) : null}
           {mode === 'pdf' && external ? (
             <Pressable
               onPress={() => void Linking.openURL(external)}
@@ -80,15 +122,29 @@ export function InlineContentPreview({
           />
         ) : (
           <Video
+            ref={videoRef}
             source={{ uri: url }}
             style={styles.mediaFill}
             useNativeControls
             resizeMode={ResizeMode.CONTAIN}
+            onPlaybackStatusUpdate={onVideoStatus}
           />
         )}
       </View>
     </View>
   );
+
+  if (modal) {
+    return (
+      <Modal visible animationType="slide" onRequestClose={onClose}>
+        <SafeAreaView style={styles.modalRoot} edges={['top', 'bottom']}>
+          {body}
+        </SafeAreaView>
+      </Modal>
+    );
+  }
+
+  return body;
 }
 
 const styles = StyleSheet.create({
@@ -105,6 +161,16 @@ const styles = StyleSheet.create({
     marginTop: 0,
     minHeight: 0,
     borderRadius: radius.lg,
+  },
+  wrapModal: {
+    flex: 1,
+    marginTop: 0,
+    borderRadius: 0,
+    borderWidth: 0,
+  },
+  modalRoot: {
+    flex: 1,
+    backgroundColor: colors.surface,
   },
   bar: {
     flexDirection: 'row',

@@ -7,7 +7,6 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -53,16 +52,20 @@ import {
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 import { OttUsageSectionNative } from '@/src/components/ott/OttUsageSectionNative';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { ResponsiveShell } from '@/src/components/ResponsiveShell';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
+import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 import { useAuth } from '@/src/lib/auth';
 import { resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
+import { dedupePlaybackUris } from '@/src/lib/ott-stream-playback';
 import {
   parseOttDeepLinkAction,
   resolveDeepLinkOttAction,
   type OttDeepLinkAction,
 } from '@/src/lib/ott-navigation';
+import { normalizeTeacherProductCode } from '@/src/lib/teacher-api';
 
 type Tab = 'browse' | 'downloads' | 'usage';
 
@@ -94,13 +97,13 @@ export function OttNativeApp({
   const insets = useSafeAreaInsets();
   const { listColumns, screenPadding, isWideLayout, isLandscape, isTv } = useDeviceFormFactor();
   const gridMode = listColumns > 1;
-  useOttScreenProtection(true);
   const [tab, setTab] = useState<Tab>('browse');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [classFilter, setClassFilter] = useState('all');
   const [subjectFilter, setSubjectFilter] = useState('all');
+  const [productFilter, setProductFilter] = useState('all');
   const [catalog, setCatalog] = useState<OttCatalogItem[]>([]);
   const [offline, setOffline] = useState<OfflineOttFile[]>([]);
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);
@@ -115,7 +118,20 @@ export function OttNativeApp({
   const [searchFocused, setSearchFocused] = useState(false);
   const deepLinkHandled = useRef<string | null>(null);
 
+  const screenProtectionOn = quota?.screenProtectionEnabled !== false;
+  useOttScreenProtection(screenProtectionOn);
+
   useOttLandscape(!!playing || !!streaming);
+
+  const closeOfflinePlayback = useCallback(() => {
+    void restorePortraitAfterPlayback();
+    setPlaying(null);
+  }, []);
+
+  const closeStreamPlayback = useCallback(() => {
+    void restorePortraitAfterPlayback();
+    setStreaming(null);
+  }, []);
 
   const ottMode = resolveOttMode(quota);
   const showDownload =
@@ -128,6 +144,21 @@ export function OttNativeApp({
       : false;
 
   useHideRoleTabBar(!!playing || !!streaming);
+
+  useEffect(() => {
+    if (!showDownload && tab === 'downloads') {
+      setTab('browse');
+    }
+  }, [showDownload, tab]);
+
+  const ottTabs = useMemo(() => {
+    const tabs: { key: Tab; label: string }[] = [{ key: 'browse', label: 'Browse' }];
+    if (showDownload) {
+      tabs.push({ key: 'downloads', label: `Downloads (${offline.length})` });
+    }
+    tabs.push({ key: 'usage', label: 'Usage' });
+    return tabs;
+  }, [showDownload, offline.length]);
 
   const load = useCallback(async (options?: { refresh?: boolean }) => {
     const isRefresh = options?.refresh === true;
@@ -234,6 +265,14 @@ export function OttNativeApp({
   const filteredCatalog = useMemo(() => {
     const q = query.trim().toLowerCase();
     return catalog.filter((item) => {
+      if (productFilter !== 'all') {
+        if (
+          normalizeTeacherProductCode(item.productCode) !==
+          normalizeTeacherProductCode(productFilter)
+        ) {
+          return false;
+        }
+      }
       if (classFilter !== 'all') {
         const cn = String(item.classNumber || '').trim();
         if (cn !== classFilter) return false;
@@ -246,27 +285,77 @@ export function OttNativeApp({
       return (
         (item.title || '').toLowerCase().includes(q) ||
         (item.subjectName || '').toLowerCase().includes(q) ||
-        String(item.classNumber || '').includes(q)
+        String(item.classNumber || '').includes(q) ||
+        String(item.productCode || '').toLowerCase().includes(q)
       );
     });
-  }, [catalog, query, classFilter, subjectFilter]);
+  }, [catalog, query, productFilter, classFilter, subjectFilter]);
+
+  const productOptions = useMemo(() => {
+    const codes = new Set<string>();
+    catalog.forEach((item) => {
+      const code = String(item.productCode || '').trim();
+      if (code) codes.add(code);
+    });
+    return [
+      { value: 'all', label: 'All products' },
+      ...[...codes].sort((a, b) => a.localeCompare(b)).map((code) => ({ value: code, label: code })),
+    ];
+  }, [catalog]);
 
   const classOptions = useMemo(() => {
     const nums = new Set<string>();
     catalog.forEach((item) => {
+      if (productFilter !== 'all') {
+        if (
+          normalizeTeacherProductCode(item.productCode) !==
+          normalizeTeacherProductCode(productFilter)
+        ) {
+          return;
+        }
+      }
       if (item.classNumber) nums.add(String(item.classNumber));
     });
     return [...nums].sort((a, b) => Number(a) - Number(b));
-  }, [catalog]);
+  }, [catalog, productFilter]);
 
   const subjectOptions = useMemo(() => {
     const names = new Set<string>();
     catalog.forEach((item) => {
+      if (productFilter !== 'all') {
+        if (
+          normalizeTeacherProductCode(item.productCode) !==
+          normalizeTeacherProductCode(productFilter)
+        ) {
+          return;
+        }
+      }
       if (classFilter !== 'all' && String(item.classNumber || '') !== classFilter) return;
       if (item.subjectName) names.add(item.subjectName);
     });
     return [...names].sort((a, b) => a.localeCompare(b));
-  }, [catalog, classFilter]);
+  }, [catalog, productFilter, classFilter]);
+
+  const classDropdownOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All classes' },
+      ...classOptions.map((c) => ({ value: c, label: `Class ${c}` })),
+    ],
+    [classOptions],
+  );
+
+  const subjectDropdownOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All subjects' },
+      ...subjectOptions.map((name) => ({ value: name, label: name })),
+    ],
+    [subjectOptions],
+  );
+
+  useEffect(() => {
+    setClassFilter('all');
+    setSubjectFilter('all');
+  }, [productFilter]);
 
   useEffect(() => {
     setSubjectFilter('all');
@@ -402,22 +491,29 @@ export function OttNativeApp({
         return;
       }
 
-      let nativePlaybackUrl = payload.hlsUrl || payload.nativePlaybackUrl || null;
-      if (!nativePlaybackUrl || nativePlaybackUrl.includes('iframe.mediadelivery.net')) {
-        const raw = item.downloadUrl || item.fileUrl;
-        if (raw) {
-          nativePlaybackUrl = await getOttContentDownloadProxyUrl(
-            resolveMediaUrl(raw),
-            payload.title || item.title || 'Video',
-          );
-        }
-      }
+      const title = payload.title || item.title || 'Video';
+      const raw = item.downloadUrl || item.fileUrl;
+      const proxyPlaybackUrl = raw
+        ? await getOttContentDownloadProxyUrl(resolveMediaUrl(raw), title)
+        : null;
+
+      const nativePlaybackUris = dedupePlaybackUris([
+        payload.downloadUrl,
+        ...(payload.mp4Urls || []),
+        payload.mp4Url,
+        item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
+        raw ? resolveMediaUrl(raw) : null,
+        proxyPlaybackUrl,
+        payload.hlsUrl,
+        payload.nativePlaybackUrl,
+      ]);
 
       setStreaming({
         ...payload,
-        title: payload.title || item.title || 'Video',
+        title,
         hlsUrl: payload.hlsUrl,
-        nativePlaybackUrl,
+        nativePlaybackUrl: nativePlaybackUris[0] || null,
+        playbackUris: nativePlaybackUris,
       });
     } catch (e: unknown) {
       Alert.alert('Stream failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
@@ -454,12 +550,14 @@ export function OttNativeApp({
       ({ _id: contentId, title: 'Video' } satisfies OttCatalogItem);
 
     if (resolved === 'download') {
-      setTab('downloads');
-      void startDownload(catalogItem);
+      if (showDownload) {
+        setTab('downloads');
+        void startDownload(catalogItem);
+      }
       return;
     }
     void startStream(catalogItem);
-  }, [initialContentId, initialAction, loading, catalog, quota]);
+  }, [initialContentId, initialAction, loading, catalog, quota, showDownload]);
 
   const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : tab === 'downloads' ? offline : [];
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
@@ -513,59 +611,33 @@ export function OttNativeApp({
 
         {tab === 'browse' && catalog.length > 0 ? (
           <View style={[styles.filterRow, { marginHorizontal: horizontalPad }]}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-              <Pressable
-                style={[styles.filterChip, classFilter === 'all' && styles.filterChipActive]}
-                onPress={() => setClassFilter('all')}
-              >
-                <Text style={[styles.filterChipText, classFilter === 'all' && styles.filterChipTextActive]}>
-                  All classes
-                </Text>
-              </Pressable>
-              {classOptions.map((c) => (
-                <Pressable
-                  key={c}
-                  style={[styles.filterChip, classFilter === c && styles.filterChipActive]}
-                  onPress={() => setClassFilter(c)}
-                >
-                  <Text style={[styles.filterChipText, classFilter === c && styles.filterChipTextActive]}>
-                    Class {c}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-              <Pressable
-                style={[styles.filterChip, subjectFilter === 'all' && styles.filterChipActive]}
-                onPress={() => setSubjectFilter('all')}
-              >
-                <Text style={[styles.filterChipText, subjectFilter === 'all' && styles.filterChipTextActive]}>
-                  All subjects
-                </Text>
-              </Pressable>
-              {subjectOptions.map((name) => (
-                <Pressable
-                  key={name}
-                  style={[styles.filterChip, subjectFilter === name && styles.filterChipActive]}
-                  onPress={() => setSubjectFilter(name)}
-                >
-                  <Text style={[styles.filterChipText, subjectFilter === name && styles.filterChipTextActive]}>
-                    {name}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <View style={[styles.filterGrid, isWideLayout && styles.filterGridWide]}>
+              {productOptions.length > 1 ? (
+                <OttFilterDropdown
+                  label="Product"
+                  value={productFilter}
+                  options={productOptions}
+                  onChange={setProductFilter}
+                />
+              ) : null}
+              <OttFilterDropdown
+                label="Class"
+                value={classFilter}
+                options={classDropdownOptions}
+                onChange={setClassFilter}
+              />
+              <OttFilterDropdown
+                label="Subject"
+                value={subjectFilter}
+                options={subjectDropdownOptions}
+                onChange={setSubjectFilter}
+              />
+            </View>
           </View>
         ) : null}
 
         <View style={[styles.tabs, isTv && styles.tabsTv, { marginHorizontal: horizontalPad }]}>
-          {(
-            [
-              { key: 'browse' as const, label: 'Browse' },
-              { key: 'downloads' as const, label: `Downloads (${offline.length})` },
-              { key: 'usage' as const, label: 'Usage' },
-            ] as const
-          ).map((row) => (
+          {ottTabs.map((row) => (
             <Pressable
               key={row.key}
               focusable={isTv}
@@ -586,18 +658,21 @@ export function OttNativeApp({
     [
       catalogError,
       catalog.length,
+      classDropdownOptions,
       classFilter,
-      classOptions,
       horizontalPad,
+      isWideLayout,
       listTopPad,
-      offline.length,
+      ottTabs,
+      productFilter,
+      productOptions,
       query,
       quota,
       searchFocused,
       showDownload,
       showStream,
+      subjectDropdownOptions,
       subjectFilter,
-      subjectOptions,
       tab,
       isTv,
     ],
@@ -611,7 +686,7 @@ export function OttNativeApp({
     <ResponsiveShell style={styles.root} pad={false}>
       {playing ? (
         <View style={styles.playerOverlay} accessibilityViewIsModal>
-          <OttOfflineVideoPlayer file={playing} onClose={() => setPlaying(null)} />
+          <OttOfflineVideoPlayer file={playing} onClose={closeOfflinePlayback} />
         </View>
       ) : null}
       {streaming ? (
@@ -621,7 +696,8 @@ export function OttNativeApp({
             playbackUrl={streaming.playbackUrl}
             hlsUrl={streaming.hlsUrl}
             nativePlaybackUrl={streaming.nativePlaybackUrl}
-            onClose={() => setStreaming(null)}
+            playbackUris={streaming.playbackUris}
+            onClose={closeStreamPlayback}
             onPlaybackStarted={() => {
               const contentId = streaming.contentId;
               void confirmOttStreamStart(contentId, audience).then((result) => {
@@ -873,32 +949,14 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   filterRow: {
-    gap: 8,
     marginBottom: 12,
   },
-  filterScroll: {
-    gap: 8,
-    paddingVertical: 2,
+  filterGrid: {
+    gap: 10,
   },
-  filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: Colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  filterChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  filterChipTextActive: {
-    color: Colors.primaryForeground,
+  filterGridWide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
   },
   tabsTv: {
     gap: 10,

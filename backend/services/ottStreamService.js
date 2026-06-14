@@ -16,7 +16,9 @@ import {
 import {
   contentHasStream,
   generateStreamPlaybackUrl,
+  resolveContentDownloadUrl,
 } from './bunnyOttService.js';
+import { mapContentMediaUrls } from '../utils/mediaUrl.js';
 import {
   getOttRestrictionsForStudent,
   studentCanAccessOttContent,
@@ -126,6 +128,16 @@ async function loadStreamReadyOttContent(contentId) {
   return content;
 }
 
+function withStreamDeliveryUrls(content, playback) {
+  const mapped = mapContentMediaUrls(content);
+  const downloadUrl = resolveContentDownloadUrl(mapped, mapped.fileUrl || '');
+  return {
+    ...playback,
+    downloadUrl: downloadUrl || mapped.fileUrl || undefined,
+    fileUrl: mapped.fileUrl || undefined,
+  };
+}
+
 async function assertStudentStreamAccess(student, content) {
   const restrictions = await getOttRestrictionsForStudent(student);
   const delivery = getOttDeliverySettings(restrictions);
@@ -177,7 +189,10 @@ export async function requestStudentStream(userId, contentId) {
   const viewRow = await getViewRecord(userId, school._id, contentId, delivery.maxVideoViews);
   assertViewLimitNotReached(viewRow);
 
-  const playback = generateStreamPlaybackUrl(content.streamVideoId);
+  const playback = withStreamDeliveryUrls(
+    content,
+    await generateStreamPlaybackUrl(content.streamVideoId),
+  );
 
   return {
     contentId: String(content._id),
@@ -265,7 +280,10 @@ export async function requestAdminStream(adminId, contentId) {
   const viewRow = await getViewRecord(adminId, school._id, contentId, delivery.maxVideoViews);
   assertViewLimitNotReached(viewRow);
 
-  const playback = generateStreamPlaybackUrl(content.streamVideoId);
+  const playback = withStreamDeliveryUrls(
+    content,
+    await generateStreamPlaybackUrl(content.streamVideoId),
+  );
   return {
     contentId: String(content._id),
     title: content.title || 'Video',
@@ -306,7 +324,10 @@ export async function requestTeacherStream(teacherId, contentId) {
   const viewRow = await getViewRecord(teacherId, school._id, contentId, delivery.maxVideoViews);
   assertViewLimitNotReached(viewRow);
 
-  const playback = generateStreamPlaybackUrl(content.streamVideoId);
+  const playback = withStreamDeliveryUrls(
+    content,
+    await generateStreamPlaybackUrl(content.streamVideoId),
+  );
   return {
     contentId: String(content._id),
     title: content.title || 'Video',

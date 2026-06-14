@@ -1,65 +1,84 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Video, ResizeMode, type AVPlaybackStatus } from 'expo-av';
 import { WebView } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getToken } from '@/src/lib/api';
+import {
+  buildBunnyEmbedHtml,
+  dedupePlaybackUris,
+  isNativePlayableStreamUrl,
+} from '@/src/lib/ott-stream-playback';
 
 type Props = {
   title: string;
   playbackUrl: string;
   hlsUrl?: string | null;
   nativePlaybackUrl?: string | null;
+  playbackUris?: string[];
   onClose: () => void;
   onPlaybackStarted?: () => void;
 };
+
+type PlayerMode = 'native' | 'embed';
 
 function isIframeEmbed(url: string): boolean {
   return url.includes('iframe.mediadelivery.net');
 }
 
-function isNativePlayableUrl(url: string): boolean {
-  const lower = url.toLowerCase();
-  if (!lower.startsWith('http://') && !lower.startsWith('https://')) return false;
-  if (isIframeEmbed(lower)) return false;
-  return (
-    lower.includes('.m3u8') ||
-    lower.includes('.mp4') ||
-    lower.includes('/content-download') ||
-    lower.includes('.b-cdn.net') ||
-    lower.includes('cdn.viswam.com')
-  );
-}
-
-function pickNativeStreamUri(
-  hlsUrl?: string | null,
-  nativePlaybackUrl?: string | null,
-  playbackUrl?: string,
-): string | null {
-  for (const url of [hlsUrl, nativePlaybackUrl, playbackUrl]) {
-    if (url && isNativePlayableUrl(url)) return url;
-  }
-  return null;
-}
-
-/** Online OTT stream — native HLS/MP4 on Android (WebView iframe crashes many devices). */
+/** Online OTT stream — native MP4/HLS first, Bunny embed WebView fallback on Android. */
 export function OttStreamPlayer({
   title,
   playbackUrl,
   hlsUrl,
   nativePlaybackUrl,
+  playbackUris,
   onClose,
   onPlaybackStarted,
 }: Props) {
   const startedRef = useRef(false);
   const videoRef = useRef<Video>(null);
+  const uriIndexRef = useRef(0);
+  const [uriIndex, setUriIndex] = useState(0);
+  const [playerMode, setPlayerMode] = useState<PlayerMode>('native');
+  const [shouldPlay, setShouldPlay] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [videoHeaders, setVideoHeaders] = useState<Record<string, string> | undefined>();
   const [loading, setLoading] = useState(true);
 
-  const nativeUri = pickNativeStreamUri(hlsUrl, nativePlaybackUrl, playbackUrl);
-  const useNative = Platform.OS !== 'web' && Boolean(nativeUri);
+  const embedUrl = isIframeEmbed(playbackUrl) ? playbackUrl : null;
+  const embedHtml = useMemo(
+    () => (embedUrl ? buildBunnyEmbedHtml(embedUrl) : null),
+    [embedUrl],
+  );
+
+  const nativeUris = useMemo(
+    () =>
+      dedupePlaybackUris([
+        ...(playbackUris || []),
+        nativePlaybackUrl,
+        ...(hlsUrl ? [hlsUrl] : []),
+      ]),
+    [playbackUris, nativePlaybackUrl, hlsUrl],
+  );
+
+  const nativeUri = playerMode === 'native' ? nativeUris[uriIndex] || null : null;
+  const useNative = Platform.OS !== 'web' && playerMode === 'native' && Boolean(nativeUri);
+
+  useEffect(() => {
+    uriIndexRef.current = 0;
+    setUriIndex(0);
+    setPlayerMode(nativeUris.length > 0 ? 'native' : embedUrl ? 'embed' : 'native');
+    setShouldPlay(true);
+    setLoadError(null);
+    setLoading(true);
+    startedRef.current = false;
+  }, [nativeUris.join('|'), embedUrl]);
+
+  useEffect(() => {
+    uriIndexRef.current = uriIndex;
+  }, [uriIndex]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,6 +97,14 @@ export function OttStreamPlayer({
     };
   }, [nativeUri]);
 
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onClose]);
+
   const notifyStart = useCallback(() => {
     if (startedRef.current) return;
     startedRef.current = true;
@@ -87,6 +114,7 @@ export function OttStreamPlayer({
   const onPlaybackStatusUpdate = useCallback(
     (status: AVPlaybackStatus) => {
       if (!status.isLoaded) return;
+      setShouldPlay(status.isPlaying);
       if (status.isPlaying) {
         setLoading(false);
         notifyStart();
@@ -99,11 +127,91 @@ export function OttStreamPlayer({
     const ref = videoRef.current;
     if (!ref) return;
     try {
+      setShouldPlay(true);
       await ref.playAsync();
     } catch {
       /* native controls remain available */
     }
   }, []);
+
+  const switchToEmbed = useCallback(() => {
+    if (!embedUrl) return false;
+    setPlayerMode('embed');
+    setLoadError(null);
+    setLoading(true);
+    return true;
+  }, [embedUrl]);
+
+  const tryNextUri = useCallback(() => {
+    const next = uriIndexRef.current + 1;
+    if (next < nativeUris.length) {
+      uriIndexRef.current = next;
+      setUriIndex(next);
+      setLoadError(null);
+      setLoading(true);
+      setShouldPlay(true);
+      return true;
+    }
+    return false;
+  }, [nativeUris.length]);
+
+  const handlePlaybackError = useCallback(() => {
+    if (tryNextUri()) return;
+    if (switchToEmbed()) return;
+    setLoadError('Could not play stream. Check your connection or contact your school admin.');
+    setLoading(false);
+  }, [switchToEmbed, tryNextUri]);
+
+  const handleEmbedLoad = useCallback(() => {
+    setLoading(false);
+    notifyStart();
+  }, [notifyStart]);
+
+  if (playerMode === 'embed' && embedHtml) {
+    return (
+      <SafeAreaView style={styles.root} edges={[]}>
+        <View style={styles.header}>
+          <Pressable onPress={onClose} hitSlop={12} style={styles.backBtn}>
+            <Ionicons name="chevron-back" size={24} color="#fff" />
+          </Pressable>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {title}
+          </Text>
+        </View>
+        <View style={styles.nativeStage}>
+          <WebView
+            source={{ html: embedHtml }}
+            style={styles.web}
+            allowsFullscreenVideo
+            allowsInlineMediaPlayback
+            mediaPlaybackRequiresUserAction={false}
+            javaScriptEnabled
+            domStorageEnabled
+            setSupportMultipleWindows={false}
+            onLoadEnd={handleEmbedLoad}
+            onError={() => {
+              setLoadError('Could not load the online player. Check your connection and try again.');
+              setLoading(false);
+            }}
+          />
+          {loading && !loadError ? (
+            <View style={styles.loadingOverlay}>
+              <ActivityIndicator size="large" color="#34d399" />
+              <Text style={styles.loadingText}>Loading player…</Text>
+            </View>
+          ) : null}
+          {loadError ? (
+            <View style={styles.errorOverlay}>
+              <Text style={styles.errorText}>{loadError}</Text>
+              <Pressable onPress={onClose} style={styles.errorBtn}>
+                <Text style={styles.errorBtnText}>Close</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (useNative && nativeUri) {
     return (
@@ -118,21 +226,19 @@ export function OttStreamPlayer({
         </View>
         <View style={styles.nativeStage}>
           <Video
+            key={nativeUri}
             ref={videoRef}
             source={{ uri: nativeUri, headers: videoHeaders }}
             style={styles.video}
             useNativeControls
             resizeMode={ResizeMode.CONTAIN}
-            shouldPlay
+            shouldPlay={shouldPlay}
             onLoad={() => {
               setLoading(false);
               void startPlayback();
-              notifyStart();
             }}
             onPlaybackStatusUpdate={onPlaybackStatusUpdate}
-            onError={() =>
-              setLoadError('Could not play stream. Try Download on Wi‑Fi or contact your school admin.')
-            }
+            onError={handlePlaybackError}
           />
           {loading && !loadError ? (
             <View style={styles.loadingOverlay}>
@@ -143,8 +249,14 @@ export function OttStreamPlayer({
           {loadError ? (
             <View style={styles.errorOverlay}>
               <Text style={styles.errorText}>{loadError}</Text>
-              <Pressable onPress={() => void startPlayback()} style={styles.errorBtn}>
-                <Text style={styles.errorBtnText}>Try again</Text>
+              <Pressable
+                onPress={() => {
+                  if (switchToEmbed()) return;
+                  void startPlayback();
+                }}
+                style={styles.errorBtn}
+              >
+                <Text style={styles.errorBtnText}>{embedUrl ? 'Try online player' : 'Try again'}</Text>
               </Pressable>
               <Pressable onPress={onClose} style={styles.errorBtnSecondary}>
                 <Text style={styles.errorBtnSecondaryText}>Close</Text>
@@ -156,7 +268,7 @@ export function OttStreamPlayer({
     );
   }
 
-  if (isIframeEmbed(playbackUrl)) {
+  if (playbackUrl && isNativePlayableStreamUrl(playbackUrl)) {
     return (
       <SafeAreaView style={styles.root} edges={[]}>
         <View style={styles.header}>
@@ -167,15 +279,16 @@ export function OttStreamPlayer({
             {title}
           </Text>
         </View>
-        <View style={styles.errorOverlay}>
-          <Text style={styles.errorText}>
-            Live stream is not configured for this device. Use Download to watch offline, or ask your
-            admin to update OTT streaming settings.
-          </Text>
-          <Pressable onPress={onClose} style={styles.errorBtn}>
-            <Text style={styles.errorBtnText}>Close</Text>
-          </Pressable>
-        </View>
+        <WebView
+          source={{ uri: playbackUrl }}
+          style={styles.web}
+          allowsFullscreenVideo
+          mediaPlaybackRequiresUserAction={false}
+          onLoadEnd={notifyStart}
+          javaScriptEnabled
+          domStorageEnabled
+          setSupportMultipleWindows={false}
+        />
       </SafeAreaView>
     );
   }
@@ -190,16 +303,12 @@ export function OttStreamPlayer({
           {title}
         </Text>
       </View>
-      <WebView
-        source={{ uri: playbackUrl }}
-        style={styles.web}
-        allowsFullscreenVideo={Platform.OS === 'ios'}
-        mediaPlaybackRequiresUserAction={false}
-        onLoadEnd={notifyStart}
-        javaScriptEnabled
-        domStorageEnabled
-        setSupportMultipleWindows={false}
-      />
+      <View style={styles.errorOverlay}>
+        <Text style={styles.errorText}>Stream unavailable for this device.</Text>
+        <Pressable onPress={onClose} style={styles.errorBtn}>
+          <Text style={styles.errorBtnText}>Close</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }

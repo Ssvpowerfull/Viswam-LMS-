@@ -4081,9 +4081,15 @@ router.get('/content-download', async (req, res) => {
     const safeFilename = typeof filename === 'string' && filename.trim()
       ? filename.trim()
       : decodeURIComponent(parsedUrl.pathname.split('/').pop() || 'download');
+    const isVideo =
+      /\.(mp4|webm|mov|m4v|mkv)$/i.test(safeFilename) ||
+      upstreamType.toLowerCase().startsWith('video/');
 
     res.setHeader('Content-Type', isPdf ? 'application/pdf' : upstreamType);
-    res.setHeader('Content-Disposition', `${isPdf ? 'inline' : 'attachment'}; filename="${safeFilename.replace(/"/g, '')}"`);
+    res.setHeader(
+      'Content-Disposition',
+      `${isPdf || isVideo ? 'inline' : 'attachment'}; filename="${safeFilename.replace(/"/g, '')}"`,
+    );
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.removeHeader('X-Frame-Options');
     console.log('[PDF_PROXY] /content-download response', {

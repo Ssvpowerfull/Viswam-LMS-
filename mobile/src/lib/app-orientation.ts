@@ -2,17 +2,18 @@ import { Dimensions, Platform } from 'react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { getDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
-let playbackOrientationLocked = false;
+let playbackLockCount = 0;
 
 /** True while OTT / abacus video locks landscape — blocks portrait reset. */
 export function isPlaybackOrientationLocked(): boolean {
-  return playbackOrientationLocked;
+  return playbackLockCount > 0;
 }
 
 /** Phones only — portrait dashboards, login, lists. */
 export async function lockAppPortrait(): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
+    await ScreenOrientation.unlockAsync();
     await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
   } catch {
     /* device may block programmatic rotation */
@@ -21,23 +22,24 @@ export async function lockAppPortrait(): Promise<void> {
 
 /**
  * Default orientation by device:
- * - Phone → portrait
- * - Tablet / TV → landscape (classroom / living-room layout)
+ * - Phone / tablet → portrait (lists, login, OTT browse)
+ * - TV → landscape
+ * Video playback uses lockLandscapePlayback() separately.
  */
 export async function syncDefaultOrientation(
   width = Dimensions.get('window').width,
   height = Dimensions.get('window').height,
 ): Promise<void> {
   if (Platform.OS === 'web') return;
-  if (playbackOrientationLocked) return;
+  if (playbackLockCount > 0) return;
   const factor = getDeviceFormFactor(width, height);
   try {
-    if (factor === 'phone') {
-      await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    await ScreenOrientation.unlockAsync();
+    if (factor === 'tv') {
+      await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
       return;
     }
-    await ScreenOrientation.unlockAsync();
-    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
   } catch {
     /* device may block programmatic rotation */
   }
@@ -46,7 +48,7 @@ export async function syncDefaultOrientation(
 /** Landscape for video playback, abacus practice, etc. */
 export async function lockLandscapePlayback(): Promise<void> {
   if (Platform.OS === 'web') return;
-  playbackOrientationLocked = true;
+  playbackLockCount += 1;
   try {
     await ScreenOrientation.unlockAsync();
   } catch {
@@ -67,6 +69,25 @@ export async function lockLandscapePlayback(): Promise<void> {
 
 /** End landscape playback and restore device-appropriate default orientation. */
 export async function releaseLandscapePlayback(): Promise<void> {
-  playbackOrientationLocked = false;
+  if (Platform.OS === 'web') return;
+  playbackLockCount = Math.max(0, playbackLockCount - 1);
+  if (playbackLockCount > 0) return;
+  try {
+    await ScreenOrientation.unlockAsync();
+  } catch {
+    /* ignore */
+  }
   await syncDefaultOrientation();
+}
+
+/** Force portrait immediately (e.g. closing OTT video overlay). */
+export async function restorePortraitAfterPlayback(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  playbackLockCount = 0;
+  try {
+    await ScreenOrientation.unlockAsync();
+    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+  } catch {
+    /* device may block programmatic rotation */
+  }
 }

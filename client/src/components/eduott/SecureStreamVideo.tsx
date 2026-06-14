@@ -25,7 +25,11 @@ export const SecureStreamVideo = forwardRef<HTMLVideoElement, SecureStreamVideoP
           controlsList="nodownload noremoteplayback"
           disablePictureInPicture
           controls={props.controls ?? true}
-          className={cn("mx-auto block w-full max-w-full bg-black object-contain", className)}
+          className={cn(
+            "mx-auto block w-full max-w-full bg-black object-contain",
+            "max-h-[min(68vh,76dvh)]",
+            className,
+          )}
         />
       </div>
     );

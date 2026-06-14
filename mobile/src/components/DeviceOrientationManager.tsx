@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { isPlaybackOrientationLocked, syncDefaultOrientation } from '@/src/lib/app-orientation';
 
-/** Keeps phones portrait and tablets / TVs in landscape-friendly orientation. */
+/** Phones and tablets stay portrait; landscape only during video / abacus playback. */
 export function DeviceOrientationManager() {
   const { width, height } = useWindowDimensions();
 

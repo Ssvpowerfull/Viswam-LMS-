@@ -43,7 +43,14 @@ export type OttRestrictionsPayload = {
     quotaResetDayOfMonth?: number;
   };
   delivery?: { webStreaming?: boolean; mobileDownloads?: boolean };
-  features?: { downloads?: boolean; hdStreaming?: boolean; analytics?: boolean };
+  features?: {
+    downloads?: boolean;
+    hdStreaming?: boolean;
+    analytics?: boolean;
+    /** Block screenshots, recording, and screen cast in mobile OTT */
+    screenProtection?: boolean;
+  };
+  screenProtectionEnabled?: boolean;
   streaming?: { maxQuality?: string };
   contentAccess?: OttContentAccess;
   rules?: OttRestrictionRule[];

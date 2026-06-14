@@ -133,6 +133,23 @@ export function OttDeliverySettings({ restrictions, onChange }: Props) {
             }
           />
         </div>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 min-w-[280px]">
+          <div>
+            <span className="text-sm text-slate-700">Screen protection</span>
+            <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+              Blocks screenshots, screen recording, and casting in mobile OTT
+            </p>
+          </div>
+          <Switch
+            checked={restrictions.features?.screenProtection !== false}
+            onCheckedChange={(c) =>
+              patch({
+                features: { ...restrictions.features, screenProtection: c },
+                screenProtectionEnabled: c,
+              })
+            }
+          />
+        </div>
       </div>
     </div>
   );

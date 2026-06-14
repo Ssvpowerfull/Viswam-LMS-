@@ -32,6 +32,7 @@ export function SuperAdminHomeHub() {
       title="Dashboard"
       subtitle="Platform overview and shortcuts"
       badge="Super Admin"
+      logoSize="xl"
     >
       <LinearGradient
         colors={[Colors.primary, '#254A73', '#2E5A85']}

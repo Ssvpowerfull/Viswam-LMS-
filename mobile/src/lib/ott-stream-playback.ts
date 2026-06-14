@@ -1,0 +1,44 @@
+export function isNativePlayableStreamUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  if (!lower.startsWith('http://') && !lower.startsWith('https://')) return false;
+  if (lower.includes('iframe.mediadelivery.net')) return false;
+  return (
+    lower.includes('.m3u8') ||
+    lower.includes('.mp4') ||
+    lower.includes('/original') ||
+    lower.includes('/content-download') ||
+    lower.includes('.b-cdn.net') ||
+    lower.includes('cdn.viswam.com')
+  );
+}
+
+export function buildBunnyEmbedHtml(embedUrl: string): string {
+  const safe = embedUrl.replace(/"/g, '&quot;');
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <style>html,body{margin:0;padding:0;background:#000;height:100%;overflow:hidden}</style>
+</head>
+<body>
+  <iframe
+    src="${safe}"
+    style="position:fixed;inset:0;width:100%;height:100%;border:0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+    allowfullscreen
+  ></iframe>
+</body>
+</html>`;
+}
+export function dedupePlaybackUris(uris: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of uris) {
+    const url = String(raw || '').trim();
+    if (!url || !isNativePlayableStreamUrl(url) || seen.has(url)) continue;
+    seen.add(url);
+    out.push(url);
+  }
+  return out;
+}

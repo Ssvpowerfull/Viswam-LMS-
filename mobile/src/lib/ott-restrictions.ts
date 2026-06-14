@@ -29,7 +29,13 @@ export type OttRestrictionsPayload = {
   streamingEnabled?: boolean;
   downloadsEnabled?: boolean;
   maxVideoViews?: number | null;
-  features?: { downloads?: boolean; hdStreaming?: boolean; analytics?: boolean };
+  features?: {
+    downloads?: boolean;
+    hdStreaming?: boolean;
+    analytics?: boolean;
+    screenProtection?: boolean;
+  };
+  screenProtectionEnabled?: boolean;
   delivery?: { webStreaming?: boolean; mobileDownloads?: boolean };
   limits?: {
     schoolMonthlyDownloadGB?: number;

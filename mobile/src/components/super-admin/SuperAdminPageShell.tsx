@@ -8,6 +8,8 @@ import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { SuperAdminBackBar } from '@/src/components/super-admin/SuperAdminBackBar';
 import { goBackOrSuperAdminHome } from '@/src/lib/super-admin-back';
 
+type LogoSize = 'sm' | 'md' | 'lg' | 'xl';
+
 type Props = {
   title: string;
   subtitle?: string;
@@ -16,6 +18,7 @@ type Props = {
   headerExtra?: ReactNode;
   scrollProps?: ScrollViewProps;
   showBack?: boolean;
+  logoSize?: LogoSize;
 };
 
 /** Consistent super-admin native page chrome (light, structured). */
@@ -27,9 +30,11 @@ export function SuperAdminPageShell({
   headerExtra,
   scrollProps,
   showBack = false,
+  logoSize,
 }: Props) {
   const { theme } = useTheme();
   const router = useRouter();
+  const resolvedLogoSize = logoSize ?? (showBack ? 'md' : 'lg');
 
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
@@ -46,7 +51,7 @@ export function SuperAdminPageShell({
         {...scrollProps}
       >
         <View style={styles.header}>
-          <ViswamLogo size="sm" showCompany={false} style={styles.brandRow} />
+          <ViswamLogo size={resolvedLogoSize} showCompany={false} style={styles.brandRow} />
           {badge ? (
             <View style={[styles.badge, { backgroundColor: theme.colors.successMuted }]}>
               <DsText variant="caption" color="success" style={styles.badgeText}>

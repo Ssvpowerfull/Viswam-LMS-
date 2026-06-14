@@ -205,6 +205,29 @@ export function SuperAdminOttAccessManager() {
               trackColor={{ false: colors.border, true: colors.emerald }}
             />
           </View>
+          <View style={styles.switchRow}>
+            <View style={styles.switchTextCol}>
+              <Text style={styles.switchLabel}>Screen protection</Text>
+              <Text style={styles.switchHint}>
+                Blocks screenshots, screen recording, and casting in mobile OTT
+              </Text>
+            </View>
+            <Switch
+              value={restrictions.features?.screenProtection !== false}
+              onValueChange={(screenProtection) =>
+                setRestrictions((r) =>
+                  r
+                    ? {
+                        ...r,
+                        features: { ...r.features, screenProtection },
+                        screenProtectionEnabled: screenProtection,
+                      }
+                    : r,
+                )
+              }
+              trackColor={{ false: colors.border, true: colors.emerald }}
+            />
+          </View>
           <SectionTitle>OTT delivery mode</SectionTitle>
           <ChipRow
             items={[
@@ -335,8 +358,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
     marginBottom: 8,
+    gap: 12,
   },
+  switchTextCol: { flex: 1 },
   switchLabel: { fontSize: 14, fontWeight: '600', color: colors.text },
+  switchHint: { fontSize: 11, color: colors.textMuted, marginTop: 2, lineHeight: 15 },
   miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 8 },
   hint: { fontSize: 12, color: colors.textMuted, lineHeight: 17, marginBottom: 8 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.lg },

@@ -107,8 +107,51 @@ function signBunnyStreamToken(videoId, expiresUnix, secret) {
   return crypto.createHash('sha256').update(`${secret}${payload}`).digest('hex');
 }
 
-/** Generate Bunny Stream embed / HLS playback URL for streamVideoId. */
-export function generateStreamPlaybackUrl(streamVideoId) {
+let cachedStreamCdnHostname = '';
+
+/** Stream pull zone — not the download pull zone unless they share the same hostname. */
+export async function resolveStreamCdnHostname() {
+  const explicit = normalizeCdnHostname(process.env.BUNNY_STREAM_CDN_HOSTNAME || '');
+  if (explicit) return explicit;
+  if (cachedStreamCdnHostname) return cachedStreamCdnHostname;
+
+  const { streamLibraryId, streamApiKey } = getBunnyConfig();
+  if (streamLibraryId && streamApiKey) {
+    try {
+      const res = await fetch(`https://video.bunnycdn.com/library/${streamLibraryId}`, {
+        headers: { AccessKey: streamApiKey, Accept: 'application/json' },
+      });
+      const json = await res.json().catch(() => ({}));
+      const host = normalizeCdnHostname(json.CdnHostname || json.cdnHostname || '');
+      if (host) {
+        cachedStreamCdnHostname = host;
+        return host;
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+
+  return normalizeCdnHostname(process.env.BUNNY_CDN_HOSTNAME || '');
+}
+
+function buildBunnyStreamMediaUrls(videoId, streamCdn, tokenQuery = '') {
+  const id = String(videoId || '').trim();
+  if (!id || !streamCdn) {
+    return { hlsUrl: '', mp4Urls: [] };
+  }
+  const hlsUrl = `https://${streamCdn}/${id}/playlist.m3u8${tokenQuery}`;
+  const mp4Urls = [
+    ...['720p', '480p', '360p'].map(
+      (quality) => `https://${streamCdn}/${id}/play_${quality}.mp4${tokenQuery}`,
+    ),
+    `https://${streamCdn}/${id}/original${tokenQuery}`,
+  ];
+  return { hlsUrl, mp4Urls };
+}
+
+/** Generate Bunny Stream embed / HLS / MP4 playback URLs for streamVideoId. */
+export async function generateStreamPlaybackUrl(streamVideoId) {
   const id = String(streamVideoId || '').trim();
   if (!id) {
     throw Object.assign(new Error('Stream not configured for this video'), {
@@ -135,31 +178,21 @@ export function generateStreamPlaybackUrl(streamVideoId) {
     url += tokenQuery;
   }
 
-  const hlsUrl = buildBunnyStreamHlsUrl(id, expires, tokenQuery);
+  const streamCdn = await resolveStreamCdnHostname();
+  const { hlsUrl, mp4Urls } = buildBunnyStreamMediaUrls(id, streamCdn, tokenQuery);
+  const mp4Url = mp4Urls[0] || '';
 
   return {
     playbackUrl: url,
     hlsUrl: hlsUrl || undefined,
-    nativePlaybackUrl: hlsUrl || url,
+    mp4Url: mp4Url || undefined,
+    mp4Urls: mp4Urls.length ? mp4Urls : undefined,
+    nativePlaybackUrl: mp4Url || hlsUrl || url,
     streamVideoId: id,
     libraryId: streamLibraryId,
     expiresAt: new Date(expires * 1000).toISOString(),
     provider: 'bunny_stream',
   };
-}
-
-/** HLS for native players (Android TV / mobile expo-av) — iframe embed crashes many TV WebViews. */
-function buildBunnyStreamHlsUrl(videoId, expiresUnix, tokenQuery = '') {
-  const id = String(videoId || '').trim();
-  if (!id) return '';
-
-  const { cdnHostname } = getBunnyConfig();
-  const streamCdn = normalizeCdnHostname(
-    process.env.BUNNY_STREAM_CDN_HOSTNAME || cdnHostname || '',
-  );
-  if (!streamCdn) return '';
-
-  return `https://${streamCdn}/${id}/playlist.m3u8${tokenQuery}`;
 }
 
 export function contentHasStream(content) {

@@ -65,7 +65,10 @@ export function mergeOttRestrictions(school) {
       ...preset.features,
       ...(stored.features || {}),
       downloads: downloadsEnabled,
+      /** Block screenshots, screen recording, and casting in mobile OTT (default on). */
+      screenProtection: stored.features?.screenProtection !== false,
     },
+    screenProtectionEnabled: stored.features?.screenProtection !== false,
     streaming: { ...preset.streaming, ...(stored.streaming || {}) },
     delivery: {
       ...(stored.delivery || {}),

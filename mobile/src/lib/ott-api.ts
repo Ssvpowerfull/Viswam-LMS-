@@ -34,6 +34,8 @@ export type OttQuotaStatus = {
   canDownloadMore: boolean;
   downloadsEnabled: boolean;
   streamingEnabled?: boolean;
+  /** Block screenshots, recording, and screen cast in OTT (school policy). */
+  screenProtectionEnabled?: boolean;
   ottMode?: OttDeliveryMode;
   maxVideoViews?: number | null;
   delivery?: {
@@ -51,7 +53,12 @@ export type OttStreamPayload = {
   title: string;
   playbackUrl: string;
   hlsUrl?: string | null;
+  mp4Url?: string | null;
+  mp4Urls?: string[] | null;
+  downloadUrl?: string | null;
+  fileUrl?: string | null;
   nativePlaybackUrl?: string | null;
+  playbackUris?: string[];
   streamVideoId?: string;
   viewsUsed?: number;
   maxViews?: number | null;

@@ -919,6 +919,28 @@ export default function SuperAdminOttStudio() {
                     }
                   />
                 </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2">
+                  <div>
+                    <span className="text-sm text-slate-700">Screen protection</span>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Blocks screenshots, screen recording, and casting in mobile OTT
+                    </p>
+                  </div>
+                  <Switch
+                    checked={restrictions.features?.screenProtection !== false}
+                    onCheckedChange={(c) =>
+                      setRestrictions((r) =>
+                        r
+                          ? {
+                              ...r,
+                              features: { ...r.features, screenProtection: c },
+                              screenProtectionEnabled: c,
+                            }
+                          : r,
+                      )
+                    }
+                  />
+                </div>
                 <p className="text-xs text-slate-500">
                   Hide/unhide lists only videos licensed for this school (assigned product + class).
                   OTT is in-app download only. Quota resets each calendar month.

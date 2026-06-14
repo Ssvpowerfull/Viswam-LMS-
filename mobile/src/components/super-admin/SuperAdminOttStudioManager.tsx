@@ -306,6 +306,8 @@ export function SuperAdminOttStudioManager() {
           url={previewUrl}
           openExternalUrl={previewUrl}
           onClose={closePreview}
+          modal
+          expanded
         />
       ) : null}
 

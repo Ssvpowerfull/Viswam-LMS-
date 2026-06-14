@@ -34,6 +34,7 @@ export type TeacherLearningSubject = {
     size?: number;
     duration?: number;
     thumbnailUrl?: string;
+    classNumber?: string;
   }>;
 };
 
@@ -82,6 +83,100 @@ export async function fetchTeacherLearningPaths(
   if (!res.ok) return [];
   const rows = unwrapData<TeacherLearningSubject[]>(res.data);
   return Array.isArray(rows) ? rows : [];
+}
+
+export function normalizeTeacherProductCode(code?: string | null): string {
+  return String(code || '').trim().toUpperCase();
+}
+
+export function teacherProductsForFilter(
+  productScope: TeacherProductScope | null,
+  selectedProduct: string,
+) {
+  const all = productScope?.products || [];
+  if (selectedProduct === 'all') return all;
+  const want = normalizeTeacherProductCode(selectedProduct);
+  return all.filter((p) => normalizeTeacherProductCode(p.productCode) === want);
+}
+
+export function teacherClassOptionsFromScope(
+  productScope: TeacherProductScope | null,
+  selectedProduct: string,
+): string[] {
+  const set = new Set<string>();
+  for (const product of teacherProductsForFilter(productScope, selectedProduct)) {
+    for (const slot of product.slots || []) {
+      if (slot.classNumber) set.add(String(slot.classNumber));
+    }
+  }
+  return [...set].sort((a, b) => {
+    const na = parseInt(a, 10);
+    const nb = parseInt(b, 10);
+    if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+    return a.localeCompare(b, undefined, { numeric: true });
+  });
+}
+
+export function teacherSubjectOptionsFromScope(
+  productScope: TeacherProductScope | null,
+  selectedProduct: string,
+  classFilter: string,
+): string[] {
+  const set = new Set<string>();
+  for (const product of teacherProductsForFilter(productScope, selectedProduct)) {
+    for (const slot of product.slots || []) {
+      if (classFilter !== 'all' && String(slot.classNumber) !== classFilter) continue;
+      for (const name of slot.subjects || []) {
+        const trimmed = String(name || '').trim();
+        if (trimmed) set.add(trimmed);
+      }
+    }
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+function plainSubjectName(name: string) {
+  return String(name || '').replace(/\s*\([^)]*\)\s*/g, '').trim();
+}
+
+export function teacherPeriodMatchesFilters(
+  period: { contents?: Array<{ classNumber?: string; subjectName?: string }> },
+  classFilter: string,
+  subjectFilter: string,
+): boolean {
+  const contents = period.contents || [];
+  if (!contents.length) return false;
+  if (classFilter === 'all' && subjectFilter === 'all') return true;
+  return contents.some((item) => {
+    if (classFilter !== 'all' && String(item.classNumber || '') !== classFilter) return false;
+    if (subjectFilter !== 'all') {
+      const sub = plainSubjectName(String(item.subjectName || '')).trim();
+      const want = plainSubjectName(subjectFilter).trim();
+      if (sub.toLowerCase() !== want.toLowerCase()) return false;
+    }
+    return true;
+  });
+}
+
+export function teacherContentMatchesFilters(
+  subject: TeacherLearningSubject,
+  classFilter: string,
+  subjectFilter: string,
+): boolean {
+  if (classFilter !== 'all') {
+    const classNum = String(subject.classNumber || '').trim();
+    if (classNum !== classFilter) {
+      const items = subject.vishwamEduContent || [];
+      if (!items.some((item) => String(item.classNumber || '').trim() === classFilter)) {
+        return false;
+      }
+    }
+  }
+  if (subjectFilter !== 'all') {
+    const name = plainSubjectName(subject.name || '');
+    if (name.toLowerCase() !== subjectFilter.toLowerCase()) return false;
+  }
+  return true;
 }
 
 export type TeacherCalendarEvent = {

@@ -31,6 +31,10 @@ import { withCacheBust } from '@/lib/cache-bust';
 import { resolveContentDurationSeconds } from '@/lib/eduott-video-utils';
 import { AdminOttAnalyticsPanel } from '@/components/admin/AdminOttAnalyticsPanel';
 import { mapAdminRowToOttVideo, type AdminOttSourceRow } from '@/lib/ott/admin-map';
+import {
+  classFilterValuesMatch,
+  subjectNameMatchesFilter,
+} from '@/lib/subject-names';
 import type { OttVideo } from '@/lib/ott/types';
 import { AdminOttFeaturedHero } from '@/components/admin/AdminOttFeaturedHero';
 import { OttContentRow } from '@/components/viswam-ott/OttContentRow';
@@ -535,7 +539,9 @@ export default function AdminEduOTT() {
   const videoSubjectOptions = useMemo(() => {
     const names = new Set<string>();
     ottVideos.forEach((v) => {
-      if (videoClassFilter !== 'all' && v.classLabel !== videoClassFilter) return;
+      if (videoClassFilter !== 'all' && !classFilterValuesMatch(v.classLabel, videoClassFilter)) {
+        return;
+      }
       if (v.subjectName) names.add(v.subjectName);
     });
     return Array.from(names).sort((a, b) => a.localeCompare(b));
@@ -546,10 +552,11 @@ export default function AdminEduOTT() {
       const matchesSearch =
         video.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (video.description || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesClass = videoClassFilter === 'all' || video.classLabel === videoClassFilter;
+      const matchesClass =
+        videoClassFilter === 'all' || classFilterValuesMatch(video.classLabel, videoClassFilter);
       const matchesSubject =
         videoSubjectFilter === 'all' ||
-        video.subjectName.toLowerCase() === videoSubjectFilter.toLowerCase();
+        subjectNameMatchesFilter(video.subjectName, videoSubjectFilter);
       return matchesSearch && matchesClass && matchesSubject;
     });
   }, [ottVideos, searchTerm, videoClassFilter, videoSubjectFilter]);

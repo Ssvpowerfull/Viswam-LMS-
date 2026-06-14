@@ -149,6 +149,46 @@ export function productLabel(code: string, products: Product[]): string {
   return products.find((p) => p.code === code)?.name || code;
 }
 
+export type SchoolLicenseRow = {
+  productCode: string;
+  classesFrom?: string;
+  classesTo?: string;
+  classLicenses?: { classNumber: string; maxStrength?: number; subjects?: string[] }[];
+};
+
+export function classLicensedInAssignment(
+  assignment: SchoolLicenseRow,
+  classNumber: string,
+): boolean {
+  if (!assignment?.productCode) return false;
+  const cn = normalizeClassNumber(classNumber);
+  if (assignment.classLicenses?.length) {
+    return assignment.classLicenses.some(
+      (l) => normalizeClassNumber(l.classNumber) === cn,
+    );
+  }
+  const n = parseInt(cn, 10);
+  const from = parseInt(String(assignment.classesFrom), 10);
+  const to = parseInt(String(assignment.classesTo), 10);
+  if (!Number.isFinite(n) || !Number.isFinite(from) || !Number.isFinite(to)) return false;
+  return n >= Math.min(from, to) && n <= Math.max(from, to);
+}
+
+export function productLabelsForClassNumber(
+  classNumber: string | undefined,
+  assignments: SchoolLicenseRow[],
+  products: Product[],
+): string[] {
+  if (!classNumber) return [];
+  return [
+    ...new Set(
+      assignments
+        .filter((a) => classLicensedInAssignment(a, classNumber))
+        .map((a) => productLabel(a.productCode, products)),
+    ),
+  ];
+}
+
 export async function fetchProducts(): Promise<Product[]> {
   const res = await saFetch<Product[]>('/api/super-admin/products');
   return res.ok && Array.isArray(res.data) ? res.data : [];

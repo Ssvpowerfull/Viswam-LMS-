@@ -31,7 +31,7 @@ import {
 import { AddStudentModalNative } from '@/src/components/super-admin/AddStudentModalNative';
 import { AddTeacherModalNative } from '@/src/components/super-admin/AddTeacherModalNative';
 import { ResetPasswordModalNative } from '@/src/components/super-admin/ResetPasswordModalNative';
-import { productLabel } from '@/src/lib/super-admin/products';
+import { productLabel, productLabelsForClassNumber } from '@/src/lib/super-admin/products';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
 import {
   TeacherProductAssignmentNative,
@@ -202,15 +202,28 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
             {classes.length === 0 ? (
               <Text style={styles.empty}>No classes yet.</Text>
             ) : (
-              classes.map((c) => (
+              classes.map((c) => {
+                const productNames = productLabelsForClassNumber(
+                  c.classNumber,
+                  schoolAssignments,
+                  products,
+                );
+                const productLine =
+                  productNames.length > 0
+                    ? productNames.join(', ')
+                    : c.productCode
+                      ? productLabel(c.productCode, products)
+                      : '—';
+                return (
                 <View key={c.id} style={styles.rowCard}>
                   <Text style={styles.rowTitle}>{c.name || `Class ${c.classNumber}${c.section || ''}`}</Text>
                   <Text style={styles.rowMeta}>
-                    Product: {c.productCode || '—'} · {c.studentCount ?? 0} students
+                    Product{productNames.length === 1 ? '' : 's'}: {productLine} · {c.studentCount ?? 0} students
                   </Text>
                   {c.subject ? <Text style={styles.rowMeta}>{c.subject}</Text> : null}
                 </View>
-              ))
+              );
+              })
             )}
           </SaPanel>
         ) : null}

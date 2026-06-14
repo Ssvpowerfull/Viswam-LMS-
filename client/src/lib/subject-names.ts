@@ -46,6 +46,32 @@ export function normalizeSubjectDisplayKey(name: string): string {
   return plain;
 }
 
+export function normalizeClassFilterValue(value: string): string {
+  const s = String(value || '').trim().replace(/^class\s+/i, '');
+  return /^\d+$/.test(s) ? String(parseInt(s, 10)) : s.toLowerCase();
+}
+
+export function classFilterValuesMatch(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  return normalizeClassFilterValue(a) === normalizeClassFilterValue(b);
+}
+
+export function contentMatchesClassFilter(
+  item: { classNumber?: string },
+  classFilter: string,
+): boolean {
+  if (classFilter === 'all') return true;
+  const cn = item?.classNumber != null ? String(item.classNumber).trim() : '';
+  return cn ? classFilterValuesMatch(cn, classFilter) : false;
+}
+
+export function subjectNameMatchesFilter(rowName: string, subjectFilter: string): boolean {
+  if (subjectFilter === 'all') return true;
+  return (
+    normalizeSubjectDisplayKey(rowName) === normalizeSubjectDisplayKey(subjectFilter)
+  );
+}
+
 /** Stable key for deduping catalog rows (e.g. Biology_8). */
 export function subjectPickerNameKey(name: string): string {
   return String(name || '').split('__deleted__')[0].trim().toLowerCase();

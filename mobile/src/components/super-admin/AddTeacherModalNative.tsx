@@ -108,6 +108,11 @@ export function AddTeacherModalNative({
       setMsg('Password must be at least 6 characters.');
       return;
     }
+    const contactEmailRaw = form.contactEmail.trim();
+    if (contactEmailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmailRaw)) {
+      setMsg('Contact email is optional — enter a valid email or leave blank.');
+      return;
+    }
     if (!payload.length) {
       setMsg('Enable at least one class/level and pick subjects or categories.');
       return;

@@ -3,14 +3,22 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { fetchTeacherPeriods, type SchoolPeriod } from '@/src/lib/periods';
+import { teacherPeriodMatchesFilters } from '@/src/lib/teacher-api';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
   productScope: { products?: { productCode: string; productName: string }[] } | null;
   selectedProduct: string;
+  classFilter: string;
+  subjectFilter: string;
 };
 
-export function TeacherPeriodsPanelNative({ productScope, selectedProduct }: Props) {
+export function TeacherPeriodsPanelNative({
+  productScope,
+  selectedProduct,
+  classFilter,
+  subjectFilter,
+}: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
@@ -27,9 +35,14 @@ export function TeacherPeriodsPanelNative({ productScope, selectedProduct }: Pro
     void load();
   }, [load]);
 
+  const filteredPeriods = useMemo(
+    () => periods.filter((period) => teacherPeriodMatchesFilters(period, classFilter, subjectFilter)),
+    [periods, classFilter, subjectFilter],
+  );
+
   const grouped = useMemo(() => {
     const map = new Map<string, SchoolPeriod[]>();
-    for (const period of periods) {
+    for (const period of filteredPeriods) {
       const code = period.productCode || 'general';
       if (!map.has(code)) map.set(code, []);
       map.get(code)!.push(period);
@@ -38,7 +51,7 @@ export function TeacherPeriodsPanelNative({ productScope, selectedProduct }: Pro
       list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     }
     return map;
-  }, [periods]);
+  }, [filteredPeriods]);
 
   const productName = (code: string) =>
     productScope?.products?.find((p) => p.productCode === code)?.productName || code;
@@ -68,6 +81,16 @@ export function TeacherPeriodsPanelNative({ productScope, selectedProduct }: Pro
         <Text style={styles.empty}>
           Your platform administrator configures learning periods per product.
         </Text>
+      </View>
+    );
+  }
+
+  if (filteredPeriods.length === 0) {
+    return (
+      <View style={styles.emptyBox}>
+        <Ionicons name="time-outline" size={40} color={colors.textMuted} />
+        <Text style={styles.emptyTitle}>No periods match your filters</Text>
+        <Text style={styles.empty}>Try a different assigned class or subject.</Text>
       </View>
     );
   }

@@ -38,6 +38,7 @@ import {
   type TeacherOttDownload,
   type TeacherOttVideo,
 } from "@/lib/ott/quota-api";
+import { normalizeTeacherProductCode } from "@/lib/teacher-api";
 import { resolveOttOfflineScope } from "@/lib/ott-offline-scope";
 import {
   downloadDesktopOfflineOtt,
@@ -53,10 +54,24 @@ import {
 } from "@/lib/desktop-ott-offline";
 import { useToast } from "@/hooks/use-toast";
 import { PRODUCT_NAME } from "@/lib/brand";
+import {
+  classFilterValuesMatch,
+  subjectNameMatchesFilter,
+} from "@/lib/subject-names";
 
 type Tab = "browse" | "library";
 
-export function TeacherOttPanel() {
+type Props = {
+  selectedProduct?: string;
+  classFilter?: string;
+  subjectFilter?: string;
+};
+
+export function TeacherOttPanel({
+  selectedProduct = "all",
+  classFilter = "all",
+  subjectFilter = "all",
+}: Props) {
   const { toast } = useToast();
   const desktopApp = isDesktopOttAvailable();
   const offlineScope = useMemo(() => resolveOttOfflineScope("teacher"), []);
@@ -147,16 +162,31 @@ export function TeacherOttPanel() {
     }
   }, [tab, desktopApp, refreshAppStorage]);
 
+  const scopedVideos = useMemo(() => {
+    if (selectedProduct === "all") return videos;
+    const want = normalizeTeacherProductCode(selectedProduct);
+    return videos.filter(
+      (v) => normalizeTeacherProductCode(v.productCode) === want,
+    );
+  }, [videos, selectedProduct]);
+
   const filteredBrowse = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return videos;
-    return videos.filter(
-      (v) =>
+    return scopedVideos.filter((v) => {
+      if (classFilter !== "all" && !classFilterValuesMatch(String(v.classNumber || ""), classFilter)) {
+        return false;
+      }
+      if (subjectFilter !== "all" && !subjectNameMatchesFilter(v.subjectName || "", subjectFilter)) {
+        return false;
+      }
+      if (!term) return true;
+      return (
         v.title?.toLowerCase().includes(term) ||
         v.subjectName?.toLowerCase().includes(term) ||
-        String(v.classNumber || "").includes(term),
-    );
-  }, [videos, search]);
+        String(v.classNumber || "").includes(term)
+      );
+    });
+  }, [scopedVideos, search, classFilter, subjectFilter]);
 
   const filteredLibrary = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -513,6 +543,9 @@ export function TeacherOttPanel() {
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
           <Tv className="mx-auto mb-4 h-12 w-12 text-slate-300" />
           <h3 className="text-lg font-semibold text-slate-700">No OTT videos in your scope</h3>
+          <p className="mt-2 text-sm text-slate-500">
+            Try a different product, class, or subject filter above.
+          </p>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

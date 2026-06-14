@@ -14,15 +14,10 @@ import { OttEmptyState } from "./OttEmptyState";
 import { useEduOTTFilters } from "@/contexts/edu-ott-filter-context";
 import { EduOTTGlobalFilterBar } from "@/components/eduott/EduOTTGlobalFilterBar";
 
-function normalizeClassLabel(value: string): string {
-  const s = String(value || "").trim().replace(/^class\s+/i, "");
-  return /^\d+$/.test(s) ? String(parseInt(s, 10)) : s.toLowerCase();
-}
-
-function classLabelsMatch(a: string, b: string): boolean {
-  if (!a || !b) return false;
-  return normalizeClassLabel(a) === normalizeClassLabel(b);
-}
+import {
+  classFilterValuesMatch,
+  normalizeSubjectDisplayKey,
+} from "@/lib/subject-names";
 
 export function OttHome() {
   const [, setLocation] = useLocation();
@@ -57,8 +52,13 @@ export function OttHome() {
 
   const filtered = useMemo(() => {
     return videos.filter((v) => {
-      if (selectedClass && !classLabelsMatch(v.classLabel, selectedClass)) return false;
-      if (selectedSubject && v.subjectName !== selectedSubject) return false;
+      if (selectedClass && !classFilterValuesMatch(v.classLabel, selectedClass)) return false;
+      if (
+        selectedSubject &&
+        normalizeSubjectDisplayKey(v.subjectName) !== normalizeSubjectDisplayKey(selectedSubject)
+      ) {
+        return false;
+      }
       return true;
     });
   }, [videos, selectedClass, selectedSubject]);
@@ -77,7 +77,7 @@ export function OttHome() {
   const subjectOptions = useMemo(() => {
     const names = new Set<string>();
     videos.forEach((v) => {
-      if (selectedClass && !classLabelsMatch(v.classLabel, selectedClass)) return;
+      if (selectedClass && !classFilterValuesMatch(v.classLabel, selectedClass)) return;
       if (v.subjectName) names.add(v.subjectName);
     });
     return [...names].sort();

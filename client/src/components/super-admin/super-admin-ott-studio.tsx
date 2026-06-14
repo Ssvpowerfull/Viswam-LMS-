@@ -38,7 +38,11 @@ import { resolveMediaUrl } from "@/lib/media-url";
 import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
 import type { EduOTTVideoCardItem } from "@/components/eduott/EduOTTVideoCard";
 import { fetchProducts, productLabel, type Product } from "@/lib/products";
-import { extractPlainSubjectName } from "@/lib/subject-names";
+import {
+  classFilterValuesMatch,
+  extractPlainSubjectName,
+  subjectNameMatchesFilter,
+} from "@/lib/subject-names";
 import { useToast } from "@/hooks/use-toast";
 import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
 import { fetchSchoolOttAccessVideos, type SchoolOttQuota } from "@/lib/ott/quota-api";
@@ -272,7 +276,10 @@ export default function SuperAdminOttStudio() {
 
   const filteredVideos = useMemo(() => {
     return videos.filter((v) => {
-      if (catalogClassFilter !== "all" && String(v.classNumber) !== catalogClassFilter) {
+      if (
+        catalogClassFilter !== "all" &&
+        !classFilterValuesMatch(String(v.classNumber || ""), catalogClassFilter)
+      ) {
         return false;
       }
       if (catalogProductFilter !== "all") {
@@ -280,8 +287,9 @@ export default function SuperAdminOttStudio() {
         if (code !== catalogProductFilter) return false;
       }
       if (catalogSubjectFilter !== "all") {
-        const name = extractPlainSubjectName(v.subject?.name || "").toLowerCase();
-        if (name !== catalogSubjectFilter.toLowerCase()) return false;
+        if (!subjectNameMatchesFilter(v.subject?.name || "", catalogSubjectFilter)) {
+          return false;
+        }
       }
       return true;
     });
@@ -290,11 +298,21 @@ export default function SuperAdminOttStudio() {
   const catalogSubjectNames = useMemo(() => {
     const names = new Set<string>();
     videos.forEach((v) => {
+      if (
+        catalogClassFilter !== "all" &&
+        !classFilterValuesMatch(String(v.classNumber || ""), catalogClassFilter)
+      ) {
+        return;
+      }
       const n = extractPlainSubjectName(v.subject?.name || "");
       if (n) names.add(n);
     });
     return [...names].sort();
-  }, [videos]);
+  }, [videos, catalogClassFilter]);
+
+  useEffect(() => {
+    setCatalogSubjectFilter("all");
+  }, [catalogClassFilter, catalogProductFilter]);
 
   const catalogProductOptions = useMemo(() => {
     const codes = new Set<string>();

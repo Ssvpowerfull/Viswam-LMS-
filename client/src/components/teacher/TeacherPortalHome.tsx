@@ -21,8 +21,11 @@ import { ClassCard } from "@/components/teacher/ClassCard";
 import { TeacherLearningPathsPanel } from "@/components/teacher/TeacherLearningPathsPanel";
 import { TeacherPeriodsPanel } from "@/components/teacher/TeacherPeriodsPanel";
 import { TeacherOttPanel } from "@/components/teacher/TeacherOttPanel";
+import { TeacherScopeFilters } from "@/components/teacher/TeacherScopeFilters";
 import {
   fetchTeacherDashboard,
+  teacherClassOptionsFromScope,
+  teacherSubjectOptionsFromScope,
   type TeacherProductScope,
 } from "@/lib/teacher-api";
 
@@ -53,6 +56,8 @@ export function TeacherPortalHome() {
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
   const [assignedClasses, setAssignedClasses] = useState<AssignedClass[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<string>("all");
+  const [selectedClass, setSelectedClass] = useState<string>("all");
+  const [selectedSubject, setSelectedSubject] = useState<string>("all");
   const [expandedClassId, setExpandedClassId] = useState<string | null>(null);
 
   const teacherEmail = localStorage.getItem("userEmail") || "Teacher";
@@ -77,30 +82,32 @@ export function TeacherPortalHome() {
     }
   }, [loadDashboard]);
 
-  const productFilterBar = useMemo(
-    () => (
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-slate-600">Filter by product:</span>
-        <Button
-          size="sm"
-          variant={selectedProduct === "all" ? "default" : "outline"}
-          onClick={() => setSelectedProduct("all")}
-        >
-          All
-        </Button>
-        {(productScope?.products || []).map((p) => (
-          <Button
-            key={p.productCode}
-            size="sm"
-            variant={selectedProduct === p.productCode ? "default" : "outline"}
-            onClick={() => setSelectedProduct(p.productCode)}
-          >
-            {p.productName}
-          </Button>
-        ))}
-      </div>
-    ),
-    [productScope?.products, selectedProduct],
+  useEffect(() => {
+    setSelectedSubject("all");
+  }, [selectedClass, selectedProduct]);
+
+  const classOptions = useMemo(
+    () => teacherClassOptionsFromScope(productScope, selectedProduct),
+    [productScope, selectedProduct],
+  );
+
+  const subjectOptions = useMemo(
+    () => teacherSubjectOptionsFromScope(productScope, selectedProduct, selectedClass),
+    [productScope, selectedProduct, selectedClass],
+  );
+
+  const scopeFilters = (
+    <TeacherScopeFilters
+      productScope={productScope}
+      selectedProduct={selectedProduct}
+      selectedClass={selectedClass}
+      selectedSubject={selectedSubject}
+      classOptions={classOptions}
+      subjectOptions={subjectOptions}
+      onProductChange={setSelectedProduct}
+      onClassChange={setSelectedClass}
+      onSubjectChange={setSelectedSubject}
+    />
   );
 
   const handleLogout = () => {
@@ -226,15 +233,22 @@ export function TeacherPortalHome() {
           </TabsContent>
 
           <TabsContent value="content" className="space-y-4 mt-0">
-            {productFilterBar}
+            {scopeFilters}
             <TeacherLearningPathsPanel
               productScope={productScope}
               selectedProduct={selectedProduct}
+              classFilter={selectedClass}
+              subjectFilter={selectedSubject}
             />
           </TabsContent>
 
           <TabsContent value="ott" className="space-y-4 mt-0">
-            <TeacherOttPanel />
+            {scopeFilters}
+            <TeacherOttPanel
+              selectedProduct={selectedProduct}
+              classFilter={selectedClass}
+              subjectFilter={selectedSubject}
+            />
           </TabsContent>
 
           <TabsContent value="periods" className="space-y-4 mt-0">
@@ -246,10 +260,12 @@ export function TeacherPortalHome() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
-                {productFilterBar}
+                {scopeFilters}
                 <TeacherPeriodsPanel
                   productScope={productScope}
                   selectedProduct={selectedProduct}
+                  classFilter={selectedClass}
+                  subjectFilter={selectedSubject}
                 />
               </CardContent>
             </Card>

@@ -556,10 +556,22 @@ export const createTeacher = async (req, res) => {
       productNameField,
     });
 
-    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter, normalizeOptionalContactEmail } =
-      await import('../utils/loginIdentity.js');
+    const {
+      normalizeLoginId,
+      isValidUsername,
+      buildAccountLookupFilter,
+      normalizeOptionalContactEmail,
+      isValidOptionalContactEmail,
+    } = await import('../utils/loginIdentity.js');
     const username = normalizeLoginId(rawUsername || email);
     const contactEmail = normalizeOptionalContactEmail(email);
+
+    if (!isValidOptionalContactEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Contact email is optional — enter a valid email or leave blank',
+      });
+    }
 
     if (!fullName || !username) {
       return res.status(400).json({
@@ -1911,14 +1923,19 @@ export const getTeacherDashboardStats = async (req, res) => {
       Exam.find({ createdBy: teacherId }).populate('createdBy', 'fullName email')
     ]);
 
-    // Calculate average performance
-    const examResults = await ExamResult.find({ 
-      studentId: { $in: students.map(s => s._id) }
-    });
-    
-    const averagePerformance = examResults.length > 0 
-      ? examResults.reduce((sum, result) => sum + result.score, 0) / examResults.length 
-      : 0;
+    // Calculate average performance from student exam results
+    const studentIds = students.map((s) => s._id);
+    const examResults = studentIds.length
+      ? await ExamResult.find({ userId: { $in: studentIds } }).lean()
+      : [];
+
+    const averagePerformance =
+      examResults.length > 0
+        ? examResults.reduce(
+            (sum, result) => sum + (Number(result.percentage) || 0),
+            0,
+          ) / examResults.length
+        : 0;
 
     // Get recent activity from real data
     const recentActivity = [];
@@ -1948,7 +1965,7 @@ export const getTeacherDashboardStats = async (req, res) => {
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
       .slice(0, 2)
       .map(result => ({
-        action: `Student completed exam (Score: ${result.score}%)`,
+        action: `Student completed exam (Score: ${Math.round(Number(result.percentage) || 0)}%)`,
         time: new Date(result.createdAt).toLocaleDateString(),
         type: 'exam'
       }));

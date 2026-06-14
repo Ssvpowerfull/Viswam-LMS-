@@ -24,7 +24,7 @@ export function AuthSplitLayout({ title, description, children, footer }: AuthSp
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(0,168,107,0.18),transparent_55%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(212,175,55,0.12),transparent_50%)]" />
         <div className="relative z-10 flex flex-col justify-between p-10 xl:p-14 w-full">
-          <ViswamLogo variant="light" size="lg" />
+          <ViswamLogo variant="light" size="xl" />
           <div className="space-y-8 max-w-lg">
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/90 mb-4">

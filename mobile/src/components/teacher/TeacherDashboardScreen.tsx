@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { LoadingView } from '@/src/components/LoadingView';
 import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { TeacherPeriodsPanelNative } from '@/src/components/teacher/TeacherPeriodsPanelNative';
+import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
 import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import { useAuth } from '@/src/lib/auth';
 import { subjectGradient } from '@/src/lib/gamification';
@@ -28,6 +29,10 @@ import {
 import {
   fetchTeacherDashboard,
   fetchTeacherLearningPaths,
+  normalizeTeacherProductCode,
+  teacherClassOptionsFromScope,
+  teacherContentMatchesFilters,
+  teacherSubjectOptionsFromScope,
   type TeacherLearningSubject,
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
@@ -266,38 +271,6 @@ function ClassCard({
   );
 }
 
-function ProductFilter({
-  productScope,
-  selectedProduct,
-  onSelect,
-}: {
-  productScope: TeacherProductScope | null;
-  selectedProduct: string;
-  onSelect: (code: string) => void;
-}) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-      <Pressable
-        style={[styles.filterChip, selectedProduct === 'all' && styles.filterChipOn]}
-        onPress={() => onSelect('all')}
-      >
-        <Text style={[styles.filterChipText, selectedProduct === 'all' && styles.filterChipTextOn]}>All</Text>
-      </Pressable>
-      {(productScope?.products || []).map((p) => (
-        <Pressable
-          key={p.productCode}
-          style={[styles.filterChip, selectedProduct === p.productCode && styles.filterChipOn]}
-          onPress={() => onSelect(p.productCode)}
-        >
-          <Text style={[styles.filterChipText, selectedProduct === p.productCode && styles.filterChipTextOn]}>
-            {p.productName}
-          </Text>
-        </Pressable>
-      ))}
-    </ScrollView>
-  );
-}
-
 export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const router = useRouter();
   const { user, signOut } = useAuth();
@@ -320,6 +293,8 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const [contentSubjects, setContentSubjects] = useState<TeacherLearningSubject[]>([]);
   const [contentLoading, setContentLoading] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState('all');
+  const [selectedClass, setSelectedClass] = useState('all');
+  const [selectedSubject, setSelectedSubject] = useState('all');
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: 'teacher',
   });
@@ -360,10 +335,39 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     if (tab === 'content' || tab === 'home') void loadContent();
   }, [tab, loadContent]);
 
+  useEffect(() => {
+    setSelectedSubject('all');
+  }, [selectedClass, selectedProduct]);
+
+  const classOptions = useMemo(
+    () => teacherClassOptionsFromScope(productScope, selectedProduct),
+    [productScope, selectedProduct],
+  );
+
+  const subjectOptions = useMemo(
+    () => teacherSubjectOptionsFromScope(productScope, selectedProduct, selectedClass),
+    [productScope, selectedProduct, selectedClass],
+  );
+
   const filteredContent = useMemo(() => {
-    if (selectedProduct === 'all') return contentSubjects;
-    return contentSubjects.filter((s) => s.productCode === selectedProduct);
-  }, [contentSubjects, selectedProduct]);
+    const byProduct =
+      selectedProduct === 'all'
+        ? contentSubjects
+        : contentSubjects.filter(
+            (s) => normalizeTeacherProductCode(s.productCode) === normalizeTeacherProductCode(selectedProduct),
+          );
+
+    return byProduct
+      .filter((subject) => teacherContentMatchesFilters(subject, selectedClass, selectedSubject))
+      .map((subject) => {
+        if (selectedClass === 'all') return subject;
+        const items = (subject.vishwamEduContent || []).filter(
+          (item) => String(item.classNumber || subject.classNumber || '').trim() === selectedClass,
+        );
+        return { ...subject, vishwamEduContent: items };
+      })
+      .filter((subject) => (subject.vishwamEduContent?.length || 0) > 0);
+  }, [contentSubjects, selectedProduct, selectedClass, selectedSubject]);
 
   const totalItems = useMemo(
     () => filteredContent.reduce((n, s) => n + (s.vishwamEduContent?.length || 0), 0),
@@ -372,6 +376,20 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
 
   const displayName = teacherDisplayName(user?.fullName, teacherEmail || user?.email);
   const productCount = productScope?.products?.length ?? 0;
+
+  const scopeFilters = (
+    <TeacherScopeFiltersNative
+      productScope={productScope}
+      selectedProduct={selectedProduct}
+      selectedClass={selectedClass}
+      selectedSubject={selectedSubject}
+      classOptions={classOptions}
+      subjectOptions={subjectOptions}
+      onProductChange={setSelectedProduct}
+      onClassChange={setSelectedClass}
+      onSubjectChange={setSelectedSubject}
+    />
+  );
 
   const handleLogout = async () => {
     await signOut();
@@ -476,11 +494,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
               <Text style={styles.sectionTitle}>My content</Text>
               <Text style={styles.sectionSub}>Learning path materials for your classes</Text>
             </View>
-            <ProductFilter
-              productScope={productScope}
-              selectedProduct={selectedProduct}
-              onSelect={setSelectedProduct}
-            />
+            {scopeFilters}
             {contentLoading ? (
               <ActivityIndicator color={colors.emerald} style={{ marginTop: 24 }} />
             ) : filteredContent.length === 0 ? (
@@ -524,12 +538,13 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
               <Text style={styles.sectionTitle}>Periods</Text>
               <Text style={styles.sectionSub}>Manage lesson periods by product</Text>
             </View>
-            <ProductFilter
+            {scopeFilters}
+            <TeacherPeriodsPanelNative
               productScope={productScope}
               selectedProduct={selectedProduct}
-              onSelect={setSelectedProduct}
+              classFilter={selectedClass}
+              subjectFilter={selectedSubject}
             />
-            <TeacherPeriodsPanelNative productScope={productScope} selectedProduct={selectedProduct} />
           </View>
         ) : null}
 
@@ -688,20 +703,6 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 20, fontWeight: '800', color: colors.navy },
   sectionSub: { marginTop: 4, fontSize: 13, color: colors.textMuted },
   section: { gap: spacing.sm },
-
-  filterRow: { paddingHorizontal: spacing.md, gap: 8, paddingBottom: spacing.sm },
-  filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-    marginRight: 8,
-  },
-  filterChipOn: { backgroundColor: colors.emerald, borderColor: colors.emerald },
-  filterChipText: { fontSize: 12, fontWeight: '600', color: colors.navy },
-  filterChipTextOn: { color: '#fff' },
 
   productCard: {
     marginHorizontal: spacing.md,

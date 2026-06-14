@@ -34,6 +34,13 @@ export function normalizeOptionalContactEmail(email) {
   return v || undefined;
 }
 
+/** Validate contact email only when the user entered a value (field stays optional). */
+export function isValidOptionalContactEmail(email) {
+  const v = String(email || '').trim();
+  if (!v) return true;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+}
+
 /** Human-readable message for MongoDB E11000 duplicate key errors. */
 export function formatDuplicateKeyError(err, labels = {}) {
   if (err?.code !== 11000) return null;

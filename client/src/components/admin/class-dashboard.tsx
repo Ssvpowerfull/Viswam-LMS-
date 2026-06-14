@@ -52,6 +52,7 @@ import {
   adminDestructiveBtn,
   classLicensedInAssignment,
   resolveProductCodeForClassNumber,
+  resolveProductCodesForClassNumber,
 } from '@/components/admin/admin-ui';
 
 interface Student {
@@ -540,6 +541,15 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
     resolveProductCodeForClassNumber(c.classNumber, assignments) ||
     '';
 
+  const classProductCodes = (c: Class) => {
+    const licensed = resolveProductCodesForClassNumber(c.classNumber, assignments);
+    if (c.productCode) {
+      const code = c.productCode.toUpperCase();
+      return licensed.includes(code) ? licensed : [code, ...licensed];
+    }
+    return licensed.length ? licensed : [classProductCode(c)].filter(Boolean);
+  };
+
   const filteredClasses = classes.filter((classItem) => {
     const matchesSearch =
       classItem.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -745,11 +755,15 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
                         <h3 className="font-semibold text-slate-900 truncate">
                           {getClassDisplayTitle(classItem.classNumber, classItem.name)}
                         </h3>
-                        <AdminProductBadge
-                          productCode={classProductCode(classItem)}
-                          products={products}
-                          className="mt-1"
-                        />
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {classProductCodes(classItem).map((code) => (
+                            <AdminProductBadge
+                              key={code}
+                              productCode={code}
+                              products={products}
+                            />
+                          ))}
+                        </div>
                       </div>
                     </div>
                     <Badge variant="outline" className="shrink-0 border-emerald-200 text-emerald-800 bg-emerald-50">

@@ -48,7 +48,7 @@ export default function HomeScreen() {
       >
         <View style={styles.heroCard}>
           <View style={styles.heroAccent} />
-          <ViswamLogo size="lg" style={styles.heroBrand} />
+          <ViswamLogo size="xl" style={styles.heroBrand} />
           <Text style={styles.heroSub}>{PRODUCT_TAGLINE}</Text>
           <Pressable style={Styles.btnPrimary} onPress={() => router.push('/login')}>
             <Text style={Styles.btnPrimaryText}>Get Started</Text>

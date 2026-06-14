@@ -80,12 +80,12 @@ export default function LoginScreen() {
         >
           {wideLandscape ? (
             <View style={styles.wideHero}>
-              <ViswamLogo size="lg" style={styles.wideBrandLogo} />
+              <ViswamLogo size="xl" style={styles.wideBrandLogo} />
               <Text style={styles.wideTagline}>{PRODUCT_TAGLINE}</Text>
             </View>
           ) : (
             <View style={styles.logoWrap}>
-              <ViswamLogo size="md" />
+              <ViswamLogo size="lg" />
             </View>
           )}
 

@@ -5,16 +5,17 @@ type ViswamLogoProps = {
   className?: string;
   subtitle?: string;
   variant?: "light" | "dark";
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   showCompany?: boolean;
   /** Full horizontal wordmark only (default). */
   iconOnly?: boolean;
 };
 
 const sizeMap = {
-  sm: "h-8",
-  md: "h-10",
-  lg: "h-14",
+  sm: "h-12",
+  md: "h-16",
+  lg: "h-24",
+  xl: "h-28",
 };
 
 export function ViswamLogo({

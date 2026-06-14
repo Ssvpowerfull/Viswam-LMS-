@@ -8,6 +8,7 @@ import {
 import {
   getTeacherProductAssignments,
   isClassLicensedForTeacher,
+  teacherSlotIncludesSubject,
 } from '../services/teacherProductScope.js';
 import {
   isClassLicensedByAssignments,
@@ -90,25 +91,13 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
 
   const buildFromClasses = async (classes) => {
     const contexts = [];
+    const seenKeys = new Set();
 
-    for (const classDoc of classes) {
-      const classNum = normalizeClassNumberLabel(classDoc.classNumber);
-      if (!classNum) continue;
-
-      const teacherSlot = isClassLicensedForTeacher(classNum, null, teacherAssignments);
-      if (!teacherSlot) continue;
-      if (!isClassLicensedByAssignments(classNum, teacherAssignments)) continue;
-
-      const productCode =
-        normalizeProductCode(
-          teacherAssignments.find((row) =>
-            (row.classLicenses || []).some(
-              (slot) => normalizeClassNumberLabel(slot.classNumber) === classNum,
-            ),
-          )?.productCode,
-        ) ||
-        normalizeProductCode(classDoc.productCode) ||
-        resolveProductCodeForClassNumber(classNum, schoolAssignments);
+    const pushContext = async (classDoc, classNum, productCode, teacherSlot) => {
+      const code = normalizeProductCode(productCode) || '';
+      const key = `${code}::${classNum}`;
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
 
       let librarySubjectIds = await resolveLicensedClassSubjectIds(
         classDoc,
@@ -116,13 +105,15 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
       );
       librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
 
-      const slotSubjects = (teacherSlot.subjects || []).map((s) => String(s).trim()).filter(Boolean);
+      const slotSubjects = (teacherSlot?.subjects || [])
+        .map((s) => String(s).trim())
+        .filter(Boolean);
       if (slotSubjects.length) {
         librarySubjectIds = await filterCatalogSubjectIdsByNames(librarySubjectIds, slotSubjects);
       }
 
-      if (!librarySubjectIds.length && slotSubjects.length && productCode) {
-        const catalogIds = await findCatalogSubjectIdsForClass(productCode, classNum);
+      if (!librarySubjectIds.length && slotSubjects.length && code) {
+        const catalogIds = await findCatalogSubjectIdsForClass(code, classNum);
         let fallbackIds = await filterToActiveCatalogSubjectIds(catalogIds);
         fallbackIds = await filterCatalogSubjectIdsByNames(fallbackIds, slotSubjects);
         librarySubjectIds = fallbackIds;
@@ -143,19 +134,58 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
           .map((row) => row._id);
       }
 
-      if (!librarySubjectIds.length) continue;
+      if (!librarySubjectIds.length) return;
 
       if (subjectIdFilter) {
         const want = String(subjectIdFilter);
-        if (!librarySubjectIds.some((id) => String(id) === want)) continue;
+        if (!librarySubjectIds.some((id) => String(id) === want)) return;
       }
 
       contexts.push({
         classNum,
-        productCode: productCode || '',
+        productCode: code,
         teacherSlot,
         librarySubjectIds,
       });
+    };
+
+    // One context per (product, class) so dual-product schools see both catalogs.
+    for (const assignment of teacherAssignments) {
+      const productCode = normalizeProductCode(assignment.productCode);
+      for (const slot of assignment.classLicenses || []) {
+        const classNum = normalizeClassNumberLabel(slot.classNumber);
+        if (!classNum) continue;
+        const classDoc = classes.find(
+          (c) => normalizeClassNumberLabel(c.classNumber) === classNum,
+        );
+        if (!classDoc) continue;
+        await pushContext(classDoc, classNum, productCode, slot);
+      }
+    }
+
+    // Legacy: class rows without explicit assignment slots
+    if (!contexts.length) {
+      for (const classDoc of classes) {
+        const classNum = normalizeClassNumberLabel(classDoc.classNumber);
+        if (!classNum) continue;
+
+        const teacherSlot = isClassLicensedForTeacher(classNum, null, teacherAssignments);
+        if (!teacherSlot) continue;
+        if (!isClassLicensedByAssignments(classNum, teacherAssignments)) continue;
+
+        const productCode =
+          normalizeProductCode(classDoc.productCode) ||
+          normalizeProductCode(
+            teacherAssignments.find((row) =>
+              (row.classLicenses || []).some(
+                (s) => normalizeClassNumberLabel(s.classNumber) === classNum,
+              ),
+            )?.productCode,
+          ) ||
+          resolveProductCodeForClassNumber(classNum, schoolAssignments);
+
+        await pushContext(classDoc, classNum, productCode, teacherSlot);
+      }
     }
 
     return contexts;
@@ -207,28 +237,33 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
     );
     if (!classNum) continue;
 
+    const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
+    const assignmentsToTry = rowProductCode
+      ? teacherAssignments.filter(
+          (a) => normalizeProductCode(a.productCode) === rowProductCode,
+        )
+      : teacherAssignments;
+
     let matchedSlot = null;
     let matchedProductCode = '';
-    for (const assignment of teacherAssignments) {
+    for (const assignment of assignmentsToTry) {
       const slot = isClassLicensedForTeacher(
         classNum,
         assignment.productCode,
         teacherAssignments,
       );
-      if (slot) {
-        matchedSlot = slot;
-        matchedProductCode = assignment.productCode;
-        break;
-      }
+      if (!slot) continue;
+      if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+      matchedSlot = slot;
+      matchedProductCode = normalizeProductCode(assignment.productCode);
+      break;
     }
     if (!matchedSlot) continue;
-    if (!teacherSlotIncludesSubjectName(matchedSlot, subjectNameFromRow(row))) continue;
-    if (!productCodeMatchesRow(matchedProductCode, row)) continue;
 
     merged.push({
       ...row,
       classNumber: classNum,
-      productCode: normalizeProductCode(matchedProductCode) || row.productCode,
+      productCode: matchedProductCode || rowProductCode || row.productCode,
       teacherClassLabel: `Class ${classNum}`,
     });
   }

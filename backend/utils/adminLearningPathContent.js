@@ -111,28 +111,28 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
   }
 
   const contexts = [];
+  const seenContextKeys = new Set();
 
-  for (const classDoc of adminClasses) {
-    const classNum = normalizeClassNumberLabel(classDoc.classNumber);
-    if (!classNum) continue;
-    if (!isClassLicensedByAssignments(classNum, assignments)) continue;
+  const pushContext = async (classDoc, classNum, productCode) => {
+    const code = normalizeProductCode(productCode);
+    const key = `${code || 'none'}::${classNum}`;
+    if (seenContextKeys.has(key)) return;
+    seenContextKeys.add(key);
 
-    const productCode =
-      classDoc.productCode ||
-      resolveProductCodeForClassNumber(classNum, assignments);
-    if (assignments.length > 0 && !productCode) continue;
+    if (assignments.length > 0 && !code) return;
+    if (!isClassLicensedByAssignments(classNum, assignments)) return;
 
     let librarySubjectIds = await resolveLicensedClassSubjectIds(classDoc, assignments);
     librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
 
-    const licensedSubjectNames = licensedSubjectsForClass(assignments, productCode, classNum);
+    const licensedSubjectNames = licensedSubjectsForClass(assignments, code, classNum);
     if (licensedSubjectNames?.length) {
       librarySubjectIds = await filterCatalogSubjectIdsByNames(
         librarySubjectIds,
         licensedSubjectNames,
       );
     }
-    if (librarySubjectIds.length === 0) continue;
+    if (librarySubjectIds.length === 0) return;
 
     const contentSubjectIds = await resolveSubjectContentIdsMany(librarySubjectIds, {
       board: boardUpper,
@@ -145,16 +145,50 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
       const inScope =
         queryIds.some((id) => String(id) === filterOid) ||
         librarySubjectIds.some((id) => String(id) === filterOid);
-      if (!inScope) continue;
+      if (!inScope) return;
     }
 
     contexts.push({
       classNum,
-      productCode,
+      productCode: code,
       librarySubjectIds,
       queryIds,
       activeIdSet,
     });
+  };
+
+  if (assignments.length) {
+    for (const assignment of assignments) {
+      const productCode = normalizeProductCode(assignment.productCode);
+      const slots = assignment.classLicenses?.length ? assignment.classLicenses : null;
+      if (slots?.length) {
+        for (const slot of slots) {
+          const classNum = normalizeClassNumberLabel(slot.classNumber);
+          if (!classNum) continue;
+          const classDoc = adminClasses.find(
+            (c) => normalizeClassNumberLabel(c.classNumber) === classNum,
+          );
+          if (!classDoc) continue;
+          await pushContext(classDoc, classNum, productCode);
+        }
+      } else {
+        for (const classDoc of adminClasses) {
+          const classNum = normalizeClassNumberLabel(classDoc.classNumber);
+          if (!classNum) continue;
+          if (!isClassLicensedByAssignments(classNum, [assignment])) continue;
+          await pushContext(classDoc, classNum, productCode);
+        }
+      }
+    }
+  } else {
+    for (const classDoc of adminClasses) {
+      const classNum = normalizeClassNumberLabel(classDoc.classNumber);
+      if (!classNum) continue;
+      if (!isClassLicensedByAssignments(classNum, assignments)) continue;
+      const productCode =
+        classDoc.productCode || resolveProductCodeForClassNumber(classNum, assignments);
+      await pushContext(classDoc, classNum, productCode);
+    }
   }
 
   if (!contexts.length) return [];

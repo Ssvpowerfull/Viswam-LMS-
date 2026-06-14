@@ -7,6 +7,7 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -39,7 +40,7 @@ import {
   type OttQuotaStatus,
   type OttStreamPayload,
 } from '@/src/lib/ott-api';
-import { getOttContentDownloadProxyUrl } from '@/src/lib/media-url';
+import { getOttContentDownloadProxyUrl, resolveMediaUrl } from '@/src/lib/media-url';
 import {
   downloadOttToDevice,
   formatBytes,
@@ -98,6 +99,8 @@ export function OttNativeApp({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  const [classFilter, setClassFilter] = useState('all');
+  const [subjectFilter, setSubjectFilter] = useState('all');
   const [catalog, setCatalog] = useState<OttCatalogItem[]>([]);
   const [offline, setOffline] = useState<OfflineOttFile[]>([]);
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);
@@ -230,22 +233,66 @@ export function OttNativeApp({
 
   const filteredCatalog = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return catalog;
-    return catalog.filter(
-      (item) =>
+    return catalog.filter((item) => {
+      if (classFilter !== 'all') {
+        const cn = String(item.classNumber || '').trim();
+        if (cn !== classFilter) return false;
+      }
+      if (subjectFilter !== 'all') {
+        const sub = (item.subjectName || '').trim().toLowerCase();
+        if (sub !== subjectFilter.toLowerCase()) return false;
+      }
+      if (!q) return true;
+      return (
         (item.title || '').toLowerCase().includes(q) ||
         (item.subjectName || '').toLowerCase().includes(q) ||
-        String(item.classNumber || '').includes(q),
-    );
-  }, [catalog, query]);
+        String(item.classNumber || '').includes(q)
+      );
+    });
+  }, [catalog, query, classFilter, subjectFilter]);
+
+  const classOptions = useMemo(() => {
+    const nums = new Set<string>();
+    catalog.forEach((item) => {
+      if (item.classNumber) nums.add(String(item.classNumber));
+    });
+    return [...nums].sort((a, b) => Number(a) - Number(b));
+  }, [catalog]);
+
+  const subjectOptions = useMemo(() => {
+    const names = new Set<string>();
+    catalog.forEach((item) => {
+      if (classFilter !== 'all' && String(item.classNumber || '') !== classFilter) return;
+      if (item.subjectName) names.add(item.subjectName);
+    });
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [catalog, classFilter]);
+
+  useEffect(() => {
+    setSubjectFilter('all');
+  }, [classFilter]);
+
+  const playSavedOrAlert = useCallback(
+    async (contentId: string) => {
+      const local = await getOfflineFile(contentId, offlineScope);
+      if (local) {
+        await playOffline(local);
+        return true;
+      }
+      Alert.alert(
+        'File not found',
+        'This download is missing on the device. Download again when you are online.',
+      );
+      void load({ refresh: true });
+      return false;
+    },
+    [load, offlineScope, playOffline],
+  );
 
   const startDownload = async (item: OttCatalogItem) => {
     const id = String(item._id);
     if (offlineIds.has(id)) {
-      const local = await getOfflineFile(id, offlineScope);
-      if (local) {
-        await playOffline(local);
-      }
+      await playSavedOrAlert(id);
       return;
     }
 
@@ -354,14 +401,43 @@ export function OttNativeApp({
         );
         return;
       }
+
+      let nativePlaybackUrl = payload.hlsUrl || payload.nativePlaybackUrl || null;
+      if (!nativePlaybackUrl || nativePlaybackUrl.includes('iframe.mediadelivery.net')) {
+        const raw = item.downloadUrl || item.fileUrl;
+        if (raw) {
+          nativePlaybackUrl = await getOttContentDownloadProxyUrl(
+            resolveMediaUrl(raw),
+            payload.title || item.title || 'Video',
+          );
+        }
+      }
+
       setStreaming({
         ...payload,
         title: payload.title || item.title || 'Video',
+        hlsUrl: payload.hlsUrl,
+        nativePlaybackUrl,
       });
     } catch (e: unknown) {
       Alert.alert('Stream failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handlePrimaryVideoAction = async (item: OttCatalogItem) => {
+    const id = String(item._id);
+    if (offlineIds.has(id)) {
+      await playSavedOrAlert(id);
+      return;
+    }
+    if (showStream) {
+      await startStream(item);
+      return;
+    }
+    if (showDownload) {
+      await startDownload(item);
     }
   };
 
@@ -394,7 +470,7 @@ export function OttNativeApp({
     () => (
       <View>
         <View style={[styles.headerBar, { paddingTop: listTopPad + 14 }]}>
-          <ViswamLogo size="sm" showCompany={false} style={styles.headerBrand} />
+          <ViswamLogo size="md" showCompany={false} style={styles.headerBrand} />
           <Text style={[Typography.meta, styles.headerMeta]}>
             {showStream && showDownload
               ? 'Watch online or download videos for offline viewing on this device'
@@ -435,6 +511,53 @@ export function OttNativeApp({
           onBlur={() => setSearchFocused(false)}
         />
 
+        {tab === 'browse' && catalog.length > 0 ? (
+          <View style={[styles.filterRow, { marginHorizontal: horizontalPad }]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
+              <Pressable
+                style={[styles.filterChip, classFilter === 'all' && styles.filterChipActive]}
+                onPress={() => setClassFilter('all')}
+              >
+                <Text style={[styles.filterChipText, classFilter === 'all' && styles.filterChipTextActive]}>
+                  All classes
+                </Text>
+              </Pressable>
+              {classOptions.map((c) => (
+                <Pressable
+                  key={c}
+                  style={[styles.filterChip, classFilter === c && styles.filterChipActive]}
+                  onPress={() => setClassFilter(c)}
+                >
+                  <Text style={[styles.filterChipText, classFilter === c && styles.filterChipTextActive]}>
+                    Class {c}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
+              <Pressable
+                style={[styles.filterChip, subjectFilter === 'all' && styles.filterChipActive]}
+                onPress={() => setSubjectFilter('all')}
+              >
+                <Text style={[styles.filterChipText, subjectFilter === 'all' && styles.filterChipTextActive]}>
+                  All subjects
+                </Text>
+              </Pressable>
+              {subjectOptions.map((name) => (
+                <Pressable
+                  key={name}
+                  style={[styles.filterChip, subjectFilter === name && styles.filterChipActive]}
+                  onPress={() => setSubjectFilter(name)}
+                >
+                  <Text style={[styles.filterChipText, subjectFilter === name && styles.filterChipTextActive]}>
+                    {name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
         <View style={[styles.tabs, isTv && styles.tabsTv, { marginHorizontal: horizontalPad }]}>
           {(
             [
@@ -462,6 +585,9 @@ export function OttNativeApp({
     ),
     [
       catalogError,
+      catalog.length,
+      classFilter,
+      classOptions,
       horizontalPad,
       listTopPad,
       offline.length,
@@ -470,6 +596,8 @@ export function OttNativeApp({
       searchFocused,
       showDownload,
       showStream,
+      subjectFilter,
+      subjectOptions,
       tab,
       isTv,
     ],
@@ -604,14 +732,19 @@ export function OttNativeApp({
           const isNew = !saved;
           return (
             <View style={cardStyle}>
-              <View style={[styles.thumb, gridMode && styles.thumbGrid]}>
+              <Pressable
+                style={[styles.thumb, gridMode && styles.thumbGrid]}
+                onPress={() => void handlePrimaryVideoAction(vid)}
+                accessibilityRole="button"
+                accessibilityLabel={`Play ${vid.title || 'video'}`}
+              >
                 <Ionicons name="play-circle-outline" size={32} color={Colors.primary} />
                 {isNew ? (
                   <View style={styles.newBadge}>
                     <Text style={styles.newBadgeText}>NEW</Text>
                   </View>
                 ) : null}
-              </View>
+              </Pressable>
               <View style={styles.videoBody}>
                 <Text style={styles.videoTitle} numberOfLines={2}>
                   {vid.title || 'Untitled'}
@@ -739,6 +872,34 @@ const styles = StyleSheet.create({
     marginHorizontal: Layout.screenPadding,
     marginBottom: 12,
   },
+  filterRow: {
+    gap: 8,
+    marginBottom: 12,
+  },
+  filterScroll: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: Colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  filterChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  filterChipTextActive: {
+    color: Colors.primaryForeground,
+  },
   tabsTv: {
     gap: 10,
     padding: 6,
@@ -807,6 +968,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
+    overflow: 'hidden',
   },
   thumbGrid: {
     width: '100%',

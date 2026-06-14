@@ -8,3 +8,14 @@
 .expo-test-bundle/
 android-test/
 firebase-test-lab/
+
+# Local Android build outputs (often 1–2 GB — causes EAS upload failures / ECONNRESET)
+android/app/build/
+android/build/
+android/.gradle/
+**/*.apk
+**/*.aab
+
+# Docs / scripts not needed on EAS
+DEPLOY-APK.md
+firebase-test-lab/

@@ -70,6 +70,12 @@ import {
   normalizePhoneTenDigits,
 } from '@/lib/phone';
 
+function isValidOptionalContactEmail(value: string): boolean {
+  const v = value.trim();
+  if (!v) return true;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+}
+
 interface Teacher {
   id: string;
   fullName: string;
@@ -608,6 +614,15 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       toast({
         title: 'Invalid phone',
         description: 'Phone must be exactly 10 digits, or leave empty.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (!isValidOptionalContactEmail(newTeacher.email)) {
+      toast({
+        title: 'Invalid email',
+        description: 'Contact email is optional — enter a valid email or leave blank.',
         variant: 'destructive',
       });
       return;
@@ -1262,7 +1277,7 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
                 </DialogDescription>
               </DialogHeader>
               <div className="flex-1 overflow-y-auto pr-2">
-                <form onSubmit={handleAddTeacher} id="add-teacher-form" className="space-y-4">
+                <form onSubmit={handleAddTeacher} id="add-teacher-form" className="space-y-4" noValidate>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <Label htmlFor="fullName" className="text-gray-700 font-medium">Full Name</Label>
@@ -1292,7 +1307,9 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
                     </Label>
                     <Input
                       id="email"
-                      type="email"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="email"
                       value={newTeacher.email}
                       onChange={(e) => setNewTeacher({ ...newTeacher, email: e.target.value })}
                       className="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white"

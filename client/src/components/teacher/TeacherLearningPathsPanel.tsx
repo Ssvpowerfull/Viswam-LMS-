@@ -3,14 +3,6 @@ import { useLocation } from "wouter";
 import { BookOpen, ChevronRight, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -22,9 +14,12 @@ import {
 import {
   extractPlainSubjectName,
   getLearningPathClassLabel,
+  contentMatchesClassFilter,
+  subjectNameMatchesFilter,
 } from "@/lib/subject-names";
 import {
   fetchTeacherLearningPaths,
+  normalizeTeacherProductCode,
   type TeacherLearningSubject,
   type TeacherProductScope,
 } from "@/lib/teacher-api";
@@ -32,20 +27,28 @@ import {
 type Props = {
   productScope: TeacherProductScope | null;
   selectedProduct: string;
+  classFilter: string;
+  subjectFilter: string;
 };
 
 function subjectMatchesClassFilter(row: TeacherLearningSubject, classFilter: string): boolean {
   if (classFilter === "all") return true;
   const label = getLearningPathClassLabel(row);
-  return label === classFilter;
+  if (label && label === classFilter) return true;
+  return (row.vishwamEduContent || []).some((item) =>
+    contentMatchesClassFilter(item, classFilter),
+  );
 }
 
-export function TeacherLearningPathsPanel({ productScope, selectedProduct }: Props) {
+export function TeacherLearningPathsPanel({
+  productScope,
+  selectedProduct,
+  classFilter,
+  subjectFilter,
+}: Props) {
   const [, setLocation] = useLocation();
   const [loading, setLoading] = useState(true);
   const [subjects, setSubjects] = useState<TeacherLearningSubject[]>([]);
-  const [classFilter, setClassFilter] = useState("all");
-  const [subjectFilter, setSubjectFilter] = useState("all");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,40 +63,27 @@ export function TeacherLearningPathsPanel({ productScope, selectedProduct }: Pro
 
   const scopedSubjects = useMemo(() => {
     if (selectedProduct === "all") return subjects;
-    return subjects.filter((s) => s.productCode === selectedProduct);
+    const want = normalizeTeacherProductCode(selectedProduct);
+    return subjects.filter(
+      (s) => normalizeTeacherProductCode(s.productCode) === want,
+    );
   }, [subjects, selectedProduct]);
 
-  const classOptions = useMemo(() => {
-    const set = new Set<string>();
-    scopedSubjects.forEach((subj) => {
-      const label = getLearningPathClassLabel(subj);
-      if (label) set.add(label);
-    });
-    return Array.from(set).sort((a, b) => {
-      const na = parseInt(a, 10);
-      const nb = parseInt(b, 10);
-      if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-      return a.localeCompare(b, undefined, { numeric: true });
-    });
-  }, [scopedSubjects]);
-
-  const subjectNameOptions = useMemo(() => {
-    const names = new Set<string>();
-    scopedSubjects.forEach((subj) => {
-      if (!subjectMatchesClassFilter(subj, classFilter)) return;
-      names.add(extractPlainSubjectName(subj.name || "").trim());
-    });
-    return Array.from(names).filter(Boolean).sort((a, b) => a.localeCompare(b));
-  }, [scopedSubjects, classFilter]);
-
   const filtered = useMemo(() => {
-    return scopedSubjects.filter((subj) => {
-      if (!subjectMatchesClassFilter(subj, classFilter)) return false;
-      if (subjectFilter === "all") return true;
-      return (
-        extractPlainSubjectName(subj.name || "").toLowerCase() === subjectFilter.toLowerCase()
-      );
-    });
+    return scopedSubjects
+      .map((subj) => {
+        let items = subj.vishwamEduContent || [];
+        if (classFilter !== "all") {
+          items = items.filter((item) => contentMatchesClassFilter(item, classFilter));
+        }
+        return { ...subj, vishwamEduContent: items };
+      })
+      .filter((subj) => {
+        if ((subj.vishwamEduContent?.length || 0) === 0) return false;
+        if (!subjectMatchesClassFilter(subj, classFilter)) return false;
+        if (subjectFilter === "all") return true;
+        return subjectNameMatchesFilter(subj.name || "", subjectFilter);
+      });
   }, [scopedSubjects, classFilter, subjectFilter]);
 
   const tableRows = useMemo(
@@ -103,8 +93,11 @@ export function TeacherLearningPathsPanel({ productScope, selectedProduct }: Pro
           const classLabel = getLearningPathClassLabel(subj) || "Unassigned";
           const displayName = extractPlainSubjectName(subj.name || "");
           const productName =
-            productScope?.products?.find((p) => p.productCode === subj.productCode)
-              ?.productName || subj.productCode || "";
+            productScope?.products?.find(
+              (p) =>
+                normalizeTeacherProductCode(p.productCode) ===
+                normalizeTeacherProductCode(subj.productCode),
+            )?.productName || subj.productCode || "";
           return {
             key: String(subj._id),
             classLabel,
@@ -132,10 +125,6 @@ export function TeacherLearningPathsPanel({ productScope, selectedProduct }: Pro
     [filtered],
   );
 
-  useEffect(() => {
-    setSubjectFilter("all");
-  }, [classFilter, selectedProduct]);
-
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-slate-600">
@@ -160,47 +149,7 @@ export function TeacherLearningPathsPanel({ productScope, selectedProduct }: Pro
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="teacher-lp-class" className="text-xs text-slate-500">
-            Class
-          </Label>
-          <Select value={classFilter} onValueChange={setClassFilter}>
-            <SelectTrigger id="teacher-lp-class" className="w-[180px] rounded-xl border-slate-200 bg-white">
-              <SelectValue placeholder="All classes" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All classes</SelectItem>
-              {classOptions.map((c) => (
-                <SelectItem key={c} value={c}>
-                  Class {c}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="teacher-lp-subject" className="text-xs text-slate-500">
-            Subject
-          </Label>
-          <Select value={subjectFilter} onValueChange={setSubjectFilter}>
-            <SelectTrigger id="teacher-lp-subject" className="w-[200px] rounded-xl border-slate-200 bg-white">
-              <SelectValue placeholder="All subjects" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All subjects</SelectItem>
-              {subjectNameOptions.map((name) => (
-                <SelectItem key={name} value={name}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
       <div className="flex flex-wrap gap-2 text-xs text-slate-600">
-        <Badge variant="secondary">{classOptions.length} classes</Badge>
         <Badge variant="secondary">{filtered.length} subjects</Badge>
         <Badge variant="secondary">{totalItems} items</Badge>
       </div>

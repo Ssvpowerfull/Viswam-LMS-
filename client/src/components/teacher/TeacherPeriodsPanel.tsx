@@ -4,16 +4,27 @@ import { Clock, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { fetchProducts, productLabel, type Product } from "@/lib/products";
-import { fetchTeacherPeriods, type TeacherProductScope } from "@/lib/teacher-api";
+import {
+  fetchTeacherPeriods,
+  teacherPeriodMatchesFilters,
+  type TeacherProductScope,
+} from "@/lib/teacher-api";
 import type { SchoolPeriod } from "@/lib/periods";
 import { cn } from "@/lib/utils";
 
 type Props = {
   productScope: TeacherProductScope | null;
   selectedProduct: string;
+  classFilter: string;
+  subjectFilter: string;
 };
 
-export function TeacherPeriodsPanel({ productScope, selectedProduct }: Props) {
+export function TeacherPeriodsPanel({
+  productScope,
+  selectedProduct,
+  classFilter,
+  subjectFilter,
+}: Props) {
   const [, setLocation] = useLocation();
   const [loading, setLoading] = useState(true);
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
@@ -34,9 +45,15 @@ export function TeacherPeriodsPanel({ productScope, selectedProduct }: Props) {
     void load();
   }, [load]);
 
+  const filteredPeriods = useMemo(() => {
+    return periods.filter((period) =>
+      teacherPeriodMatchesFilters(period, classFilter, subjectFilter),
+    );
+  }, [periods, classFilter, subjectFilter]);
+
   const grouped = useMemo(() => {
     const map = new Map<string, SchoolPeriod[]>();
-    for (const period of periods) {
+    for (const period of filteredPeriods) {
       const code = period.productCode || "general";
       if (!map.has(code)) map.set(code, []);
       map.get(code)!.push(period);
@@ -45,7 +62,7 @@ export function TeacherPeriodsPanel({ productScope, selectedProduct }: Props) {
       list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     }
     return map;
-  }, [periods]);
+  }, [filteredPeriods]);
 
   const assignedProductCodes = useMemo(
     () => productScope?.products?.map((p) => p.productCode) || [],
@@ -78,6 +95,19 @@ export function TeacherPeriodsPanel({ productScope, selectedProduct }: Props) {
         <p className="mx-auto mt-2 max-w-lg text-sm text-slate-500">
           Your platform administrator configures learning periods per product. Once periods are set
           up and contain materials for your classes, they will show here.
+        </p>
+      </div>
+    );
+  }
+
+  if (filteredPeriods.length === 0) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
+        <Clock className="mx-auto mb-4 h-12 w-12 text-slate-300" />
+        <h3 className="text-lg font-semibold text-slate-700">No periods match your filters</h3>
+        <p className="mx-auto mt-2 max-w-lg text-sm text-slate-500">
+          Try selecting a different assigned class or subject, or choose &quot;All&quot; to see every
+          period for your products.
         </p>
       </div>
     );

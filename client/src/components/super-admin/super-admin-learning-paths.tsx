@@ -48,7 +48,7 @@ import {
   getProductCatalogTags,
   type Product,
 } from "@/lib/products";
-import { extractPlainSubjectName } from "@/lib/subject-names";
+import { extractPlainSubjectName, subjectNameMatchesFilter } from "@/lib/subject-names";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import ProductSubjectPicker, {
@@ -218,16 +218,26 @@ export default function SuperAdminLearningPaths({
   const productName = products.find((p) => p.code === productCode)?.name || "All products";
 
   const subjectFilterOptions = useMemo(() => {
+    const names = new Set<string>();
+    links.forEach((r) => {
+      if (filterClass !== "all" && String(r.classNumber) !== filterClass) return;
+      const n = extractPlainSubjectName(r.subject?.name || "");
+      if (n) names.add(n);
+    });
+    if (names.size) return [...names].sort((a, b) => a.localeCompare(b));
     const p = products.find((x) => x.code === productCode);
     const fromCatalog = getProductCatalogTags(p);
     if (fromCatalog.length) return fromCatalog;
-    const names = new Set<string>();
     subjects.forEach((s) => {
       const n = extractPlainSubjectName(s.name);
       if (n) names.add(n);
     });
     return [...names];
-  }, [products, productCode, subjects]);
+  }, [links, filterClass, products, productCode, subjects]);
+
+  useEffect(() => {
+    setFilterSubject("all");
+  }, [filterClass]);
 
   const filteredLinks = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -236,10 +246,9 @@ export default function SuperAdminLearningPaths({
       rows = rows.filter((r) => String(r.classNumber) === filterClass);
     }
     if (filterSubject !== "all") {
-      rows = rows.filter((r) => {
-        const subName = extractPlainSubjectName(r.subject?.name || "").toLowerCase();
-        return subName === filterSubject.toLowerCase();
-      });
+      rows = rows.filter((r) =>
+        subjectNameMatchesFilter(r.subject?.name || "", filterSubject),
+      );
     }
     if (q) {
       rows = rows.filter((r) => {

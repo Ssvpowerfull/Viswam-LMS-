@@ -301,6 +301,7 @@ export function formatSchoolListItem(school, admin, stats = {}) {
       school?.board === 'VISHWAM_EDU',
     status: (admin?.isActive !== false && school?.isActive !== false) ? 'Active' : 'Inactive',
     joinDate: school?.createdAt || admin?.createdAt,
+    createdBySuperAdminUsername: school?.createdBySuperAdminUsername || '',
     stats: {
       students: stats.students ?? 0,
       teachers: stats.teachers ?? 0,

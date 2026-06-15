@@ -15,7 +15,8 @@ type Props = {
 };
 
 export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
-  const isPlayback = !!preview && preview.mode === 'video' && !shouldUseWebVideoFallback();
+  const isPlayback =
+    !!preview && preview.mode === 'video' && !shouldUseWebVideoFallback();
   useOttLandscape(isPlayback);
 
   const handleClose = useCallback(() => {

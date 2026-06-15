@@ -53,6 +53,13 @@ export default function TeacherLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="people" size={size} color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Account',
+          tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} />,
+        }}
+      />
       <Tabs.Screen name="period/[id]" options={{ href: null }} />
       <Tabs.Screen name="subject/[id]" options={{ href: null }} />
     </Tabs>

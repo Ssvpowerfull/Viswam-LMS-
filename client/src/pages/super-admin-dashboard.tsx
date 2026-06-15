@@ -15,6 +15,8 @@ const SuperAdminCalendar = lazy(() => import("@/components/super-admin/super-adm
 const SuperAdminProductPeriods = lazy(() => import("@/components/super-admin/SuperAdminProductPeriods"));
 const AbacusManagement = lazy(() => import("@/components/super-admin/AbacusManagement"));
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
+const SuperAdminOperatorsPanel = lazy(() => import("@/components/super-admin/SuperAdminOperatorsPanel"));
+import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -766,7 +768,9 @@ export default function SuperAdminDashboard() {
 
   const renderSettingsContent = () => (
     <SuperAdminSection view="settings">
-      <div className="flex flex-col items-center justify-center py-10 text-center sm:py-14">
+      <div className="space-y-6 max-w-2xl">
+        <ChangePasswordCard />
+        <div className="flex flex-col items-center justify-center py-6 text-center sm:py-8 rounded-2xl border border-slate-200 bg-white">
         <div className="sa-premium-icon-ring mb-5 h-16 w-16">
           <SettingsIcon className="h-7 w-7 text-[var(--brand-emerald)]" />
         </div>
@@ -781,6 +785,7 @@ export default function SuperAdminDashboard() {
         >
           Open settings hub
         </Button>
+        </div>
       </div>
     </SuperAdminSection>
   );
@@ -871,6 +876,13 @@ export default function SuperAdminDashboard() {
         break;
       case "subscriptions":
         body = renderSubscriptionsContent();
+        break;
+      case "operators":
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <SuperAdminOperatorsPanel />
+          </Suspense>
+        );
         break;
       case "settings":
         return renderSettingsContent();

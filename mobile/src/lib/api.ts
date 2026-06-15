@@ -55,9 +55,12 @@ export type AuthUser = {
   _id?: string;
   id?: string;
   email?: string;
+  username?: string;
   fullName?: string;
   role: UserRole;
   schoolName?: string;
+  isSuperAdminOwner?: boolean;
+  superAdminModules?: string[] | null;
   productLine?: 'ABACUS' | string;
   category?: string;
   level?: string;

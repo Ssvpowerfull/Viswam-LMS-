@@ -3,7 +3,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
-import { PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { ViswamNavBar } from '@/src/components/brand/ViswamNavBar';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
@@ -21,24 +20,15 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root}>
-      <ViswamNavBar>
+      <ViswamNavBar showLogoTagline={false}>
         <Pressable
           testID="home_login_button"
           accessibilityLabel="home_login_button"
           accessibilityRole="button"
-          style={Styles.btnGhost}
+          style={[Styles.btnGhost, styles.navLoginBtn]}
           onPress={() => router.push('/login')}
         >
           <Text style={Styles.btnGhostText}>Log In</Text>
-        </Pressable>
-        <Pressable
-          testID="home_get_started_button"
-          accessibilityLabel="home_get_started_button"
-          accessibilityRole="button"
-          style={[Styles.btnPrimary, styles.getStarted]}
-          onPress={() => router.push('/login')}
-        >
-          <Text style={Styles.btnPrimaryText}>Get Started</Text>
         </Pressable>
       </ViswamNavBar>
 
@@ -48,11 +38,7 @@ export default function HomeScreen() {
       >
         <View style={styles.heroCard}>
           <View style={styles.heroAccent} />
-          <ViswamLogo size="xl" style={styles.heroBrand} />
-          <Text style={styles.heroSub}>{PRODUCT_TAGLINE}</Text>
-          <Pressable style={Styles.btnPrimary} onPress={() => router.push('/login')}>
-            <Text style={Styles.btnPrimaryText}>Get Started</Text>
-          </Pressable>
+          <ViswamLogo size="xl" showCompany={false} style={styles.heroBrand} />
         </View>
 
         {FEATURES.map((f) => (
@@ -73,7 +59,11 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
-  getStarted: { paddingVertical: 9, paddingHorizontal: 16 },
+  navLoginBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    minWidth: 96,
+  },
   scroll: { padding: Layout.screenPadding, paddingBottom: 32 },
   heroCard: {
     ...Styles.card,
@@ -89,13 +79,7 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   heroBrand: {
-    marginBottom: 10,
-  },
-  heroSub: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    lineHeight: 22,
-    marginBottom: 20,
+    marginBottom: 0,
   },
   featureCard: {
     ...Styles.cardSubtle,

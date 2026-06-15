@@ -108,6 +108,14 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/subscriptions',
   },
   {
+    id: 'operators',
+    label: 'Super admin team',
+    description: 'Create operators and assign module access',
+    group: 'system',
+    icon: 'people-outline',
+    route: '/super-admin/operators',
+  },
+  {
     id: 'settings',
     label: 'System settings',
     description: 'Platform configuration',

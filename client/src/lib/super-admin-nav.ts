@@ -15,6 +15,7 @@ const RESTORABLE_VIEWS: SuperAdminView[] = [
   "analytics",
   "student-analytics",
   "subscriptions",
+  "operators",
   "settings",
 ];
 

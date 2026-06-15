@@ -13,7 +13,6 @@ const userSchema = new mongoose.Schema({
     required: false,
     lowercase: true,
     trim: true,
-    default: '',
   },
   password: {
     type: String,
@@ -67,6 +66,25 @@ const userSchema = new mongoose.Schema({
   permissions: {
     type: [String],
     default: []
+  },
+  /** Delegated super-admin: allowed module ids; empty = full access (owner). */
+  superAdminModules: {
+    type: [String],
+    default: undefined,
+  },
+  isSuperAdminOwner: {
+    type: Boolean,
+    default: false,
+  },
+  createdBySuperAdminId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+  },
+  createdBySuperAdminUsername: {
+    type: String,
+    trim: true,
+    default: '',
   },
   details: {
     type: String,
@@ -261,6 +279,7 @@ userSchema.index({ role: 1, isActive: 1 }); // For active user queries
 userSchema.index({ role: 1, assignedAdmin: 1, isActive: 1 }); // Compound for admin's active students
 userSchema.index({ assignedClass: 1 }); // For class-based queries
 userSchema.index({ username: 1 });
-userSchema.index({ email: 1 }, { unique: true, sparse: true });
+// Optional contact email — non-unique sparse (many accounts have no email).
+userSchema.index({ email: 1 }, { sparse: true, name: 'email_1_sparse' });
 
 export default mongoose.model('User', userSchema);

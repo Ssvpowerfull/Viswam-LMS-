@@ -4,6 +4,7 @@ import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
+import { ViswamAudioPlayer } from '@/src/components/ViswamAudioPlayer';
 import { buildPdfWebViewHtml, pdfWebViewBaseUrl } from '@/src/lib/pdf-webview-html';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
@@ -11,7 +12,7 @@ import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
   title: string;
-  mode: 'pdf' | 'youtube' | 'video' | null;
+  mode: 'pdf' | 'youtube' | 'video' | 'audio' | null;
   url: string | null;
   onClose: () => void;
   /** System browser / PDF app (parity with web “Open in new tab”). */
@@ -90,7 +91,13 @@ export function InlineContentPreview({
   );
 
   const media = (
-    <View style={[styles.mediaStage, expanded && styles.mediaStageExpanded]}>
+    <View
+      style={[
+        mode === 'audio' ? styles.mediaStageAudio : styles.mediaStage,
+        expanded && mode !== 'audio' && styles.mediaStageExpanded,
+        expanded && mode === 'audio' && styles.mediaStageAudioExpanded,
+      ]}
+    >
         {mode === 'youtube' ? (
           <WebView
             source={{ uri: url }}
@@ -114,6 +121,8 @@ export function InlineContentPreview({
             scrollEnabled
             {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
           />
+        ) : mode === 'audio' ? (
+          <ViswamAudioPlayer uri={url} title={title} style={styles.mediaFill} />
         ) : (
           <ViswamVideoPlayer
             uri={url}
@@ -215,6 +224,18 @@ const styles = StyleSheet.create({
     aspectRatio: 16 / 9,
     backgroundColor: '#000',
     overflow: 'hidden',
+  },
+  mediaStageAudio: {
+    width: '100%',
+    minHeight: 220,
+    aspectRatio: undefined,
+    backgroundColor: '#0f172a',
+    overflow: 'hidden',
+  },
+  mediaStageAudioExpanded: {
+    flex: 1,
+    minHeight: 0,
+    justifyContent: 'center',
   },
   mediaStageExpanded: {
     flex: 1,

@@ -1,5 +1,5 @@
 import { Alert } from 'react-native';
-import { getPreviewModeForItem } from '@/src/lib/content-preview';
+import { getPreviewModeForItem, isAudioContent } from '@/src/lib/content-preview';
 import {
   contentPlaybackUrl,
   getYouTubeEmbedUrl,
@@ -20,7 +20,7 @@ import {
 
 export type LearningPathPreviewState = {
   title: string;
-  mode: 'pdf' | 'youtube' | 'video';
+  mode: 'pdf' | 'youtube' | 'video' | 'audio';
   url: string;
   openExternalUrl?: string;
 };
@@ -91,6 +91,18 @@ export async function buildLearningPathPreviewState(
 
   if (isOttVideoContent(item)) {
     return null;
+  }
+
+  if (isAudioContent(item)) {
+    const resolved = resolveMediaUrl(url);
+    const streamUrl =
+      (await getPdfContentDownloadProxyUrl(url, title)) || resolved;
+    return {
+      title,
+      mode: 'audio',
+      url: streamUrl,
+      openExternalUrl: streamUrl,
+    };
   }
 
   if (!isLearningPathVideoContent(item) && !isVideoContent(item)) {

@@ -1147,6 +1147,14 @@ export const uploadContent = async (req, res) => {
       contentData.productCode = String(req.body.productCode).trim().toUpperCase();
     }
 
+    const superId = req.user?.userId || req.user?.id;
+    if (req.user?.role === 'super-admin' && superId && String(superId) !== 'super-admin-001') {
+      contentData.superAdminUserId = superId;
+      contentData.superAdminUsername = String(
+        req.user?.username || req.user?.fullName || 'Super Admin',
+      ).slice(0, 120);
+    }
+
     const content = new Content(contentData);
 
     await content.save();

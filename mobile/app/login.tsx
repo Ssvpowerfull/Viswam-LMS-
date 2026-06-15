@@ -15,11 +15,9 @@ import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { roleHomePath, useAuth } from '@/src/lib/auth';
-import { API_BASE_URL } from '@/src/lib/api';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
-import { PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
 /** LoginScreen — school + super admin (role from API) */
@@ -80,12 +78,11 @@ export default function LoginScreen() {
         >
           {wideLandscape ? (
             <View style={styles.wideHero}>
-              <ViswamLogo size="xl" style={styles.wideBrandLogo} />
-              <Text style={styles.wideTagline}>{PRODUCT_TAGLINE}</Text>
+              <ViswamLogo size="xl" showCompany={false} style={styles.wideBrandLogo} />
             </View>
           ) : (
             <View style={styles.logoWrap}>
-              <ViswamLogo size="lg" />
+              <ViswamLogo size="lg" showCompany={false} />
             </View>
           )}
 
@@ -168,24 +165,7 @@ export default function LoginScreen() {
                 <Text style={Styles.btnPrimaryText}>Log In</Text>
               )}
             </Pressable>
-
-            <Pressable onPress={() => router.push('/login')} style={styles.saLink}>
-              <Text style={styles.saLinkText}>Super Admin Login</Text>
-            </Pressable>
           </View>
-
-          <Text style={styles.footer}>
-            Not a subscriber?{' '}
-            <Text style={styles.footerLink} onPress={() => router.push('/login')}>
-              Contact your school
-            </Text>
-          </Text>
-
-          {__DEV__ ? (
-            <Text style={styles.devApiHint} selectable>
-              API: {API_BASE_URL}
-            </Text>
-          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -221,13 +201,6 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
   },
   wideBrandLogo: { marginBottom: 4 },
-  wideTagline: {
-    marginTop: 12,
-    fontSize: 16,
-    lineHeight: 24,
-    color: Colors.textSecondary,
-    maxWidth: 420,
-  },
   cardWide: {
     flex: 1,
     minWidth: 320,
@@ -266,20 +239,4 @@ const styles = StyleSheet.create({
   submitBtn: { marginTop: 22 },
   errorBox: Styles.errorBox,
   errorText: { color: Colors.error, fontSize: 14 },
-  saLink: { marginTop: 18, alignItems: 'center' },
-  saLinkText: { color: Colors.accent, fontWeight: '600', fontSize: 14 },
-  footer: {
-    textAlign: 'center',
-    marginTop: 24,
-    fontSize: 14,
-    color: Colors.textSecondary,
-  },
-  footerLink: { color: Colors.primary, fontWeight: '600' },
-  devApiHint: {
-    textAlign: 'center',
-    marginTop: 16,
-    fontSize: 11,
-    color: Colors.muted,
-    paddingHorizontal: 8,
-  },
 });

@@ -4,9 +4,17 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LoadingView } from '@/src/components/LoadingView';
+import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
 import { DsText, useTheme } from '@/src/design-system';
-import { fetchAdminProducts, type AdminProductAssignment } from '@/src/lib/admin-api';
+import {
+  buildSchoolAdminProductScope,
+  fetchAdminProductWorkspace,
+  teacherClassOptionsFromScope,
+  teacherPeriodMatchesFilters,
+  teacherSubjectOptionsFromScope,
+} from '@/src/lib/admin-api';
 import { fetchAdminPeriods, type SchoolPeriod } from '@/src/lib/periods';
+import type { TeacherProductScope } from '@/src/lib/teacher-api';
 import { Colors } from '@/constants/Colors';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -14,77 +22,128 @@ export function AdminPeriodsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const [loading, setLoading] = useState(true);
-  const [products, setProducts] = useState<AdminProductAssignment[]>([]);
-  const [productCode, setProductCode] = useState('');
+  const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState('all');
+  const [selectedClass, setSelectedClass] = useState('all');
+  const [selectedSubject, setSelectedSubject] = useState('all');
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
 
-  const loadProducts = useCallback(async () => {
-    const prods = await fetchAdminProducts();
-    setProducts(prods);
-    if (prods.length && !productCode) setProductCode(prods[0].productCode);
-  }, [productCode]);
+  const loadScope = useCallback(async () => {
+    const workspace = await fetchAdminProductWorkspace();
+    setProductScope(buildSchoolAdminProductScope(workspace));
+  }, []);
 
   const loadPeriods = useCallback(async () => {
     setLoading(true);
-    const rows = await fetchAdminPeriods(productCode || undefined);
+    const rows = await fetchAdminPeriods(
+      selectedProduct === 'all' ? undefined : selectedProduct,
+    );
     setPeriods(rows);
     setLoading(false);
-  }, [productCode]);
+  }, [selectedProduct]);
 
   useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    void loadScope();
+  }, [loadScope]);
 
   useEffect(() => {
-    if (productCode || products.length === 0) void loadPeriods();
-  }, [productCode, products.length, loadPeriods]);
+    void loadPeriods();
+  }, [loadPeriods]);
 
-  const sorted = useMemo(
-    () => [...periods].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
-    [periods],
-  );
+  useEffect(() => {
+    setSelectedClass('all');
+    setSelectedSubject('all');
+  }, [selectedProduct]);
 
-  if (loading && !periods.length) return <LoadingView label="Loading periods…" />;
+  useEffect(() => {
+    setSelectedSubject('all');
+  }, [selectedClass]);
 
-  return (
-    <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.background }]} edges={['top']}>
+  const classOptionsFromPeriods = useMemo(() => {
+    const set = new Set<string>();
+    for (const period of periods) {
+      for (const item of period.contents || []) {
+        const cn = String(item.classNumber || '').trim();
+        if (cn) set.add(cn);
+      }
+    }
+    return [...set].sort((a, b) => {
+      const na = parseInt(a, 10);
+      const nb = parseInt(b, 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+      return a.localeCompare(b, undefined, { numeric: true });
+    });
+  }, [periods]);
+
+  const subjectOptionsFromPeriods = useMemo(() => {
+    const set = new Set<string>();
+    for (const period of periods) {
+      for (const item of period.contents || []) {
+        if (selectedClass !== 'all' && String(item.classNumber || '').trim() !== selectedClass) {
+          continue;
+        }
+        const name = String(item.subjectName || '')
+          .replace(/\s*\([^)]*\)\s*/g, '')
+          .trim();
+        if (name) set.add(name);
+      }
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [periods, selectedClass]);
+
+  const classOptions = useMemo(() => {
+    const fromScope = teacherClassOptionsFromScope(productScope, selectedProduct);
+    return fromScope.length ? fromScope : classOptionsFromPeriods;
+  }, [productScope, selectedProduct, classOptionsFromPeriods]);
+
+  const subjectOptions = useMemo(() => {
+    const fromScope = teacherSubjectOptionsFromScope(productScope, selectedProduct, selectedClass);
+    return fromScope.length ? fromScope : subjectOptionsFromPeriods;
+  }, [productScope, selectedProduct, selectedClass, subjectOptionsFromPeriods]);
+
+  const filteredPeriods = useMemo(() => {
+    const sorted = [...periods].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    return sorted.filter((period) =>
+      teacherPeriodMatchesFilters(period, selectedClass, selectedSubject),
+    );
+  }, [periods, selectedClass, selectedSubject]);
+
+  const listHeader = (
+    <View style={styles.headerBlock}>
       <View style={styles.header}>
         <DsText variant="h1">Learning periods</DsText>
         <DsText variant="body" color="muted">
           Tap a period to open assigned content
         </DsText>
       </View>
+      <TeacherScopeFiltersNative
+        productScope={productScope}
+        selectedProduct={selectedProduct}
+        selectedClass={selectedClass}
+        selectedSubject={selectedSubject}
+        classOptions={classOptions}
+        subjectOptions={subjectOptions}
+        onProductChange={setSelectedProduct}
+        onClassChange={setSelectedClass}
+        onSubjectChange={setSelectedSubject}
+      />
+    </View>
+  );
 
-      {products.length > 1 ? (
-        <View style={styles.chips}>
-          {products.map((p) => {
-            const active = productCode === p.productCode;
-            return (
-              <Pressable
-                key={p.productCode}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setProductCode(p.productCode)}
-              >
-                <DsText variant="caption" style={active ? styles.chipTextActive : undefined}>
-                  {p.productName || p.productCode}
-                </DsText>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : products[0] ? (
-        <DsText variant="caption" color="muted" style={styles.productLabel}>
-          Product: {products[0].productName || products[0].productCode}
-        </DsText>
-      ) : null}
+  if (loading && !periods.length) return <LoadingView label="Loading periods…" />;
 
+  return (
+    <SafeAreaView style={[styles.root, { backgroundColor: theme.colors.background }]} edges={['top']}>
       <FlatList
-        data={sorted}
+        data={filteredPeriods}
         keyExtractor={(p) => p.id}
         contentContainerStyle={styles.list}
+        ListHeaderComponent={listHeader}
         ListEmptyComponent={
           <DsText variant="body" color="muted" style={styles.empty}>
-            No periods for this product yet. Super admin creates periods in the platform.
+            {periods.length
+              ? 'No periods match your filters. Try a different class or subject.'
+              : 'No periods for this product yet. Super admin creates periods in the platform.'}
           </DsText>
         }
         renderItem={({ item }) => (
@@ -111,25 +170,8 @@ export function AdminPeriodsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  headerBlock: { gap: 8, marginBottom: 8 },
   header: { paddingHorizontal: layout.screenPadding, paddingTop: spacing['4'], gap: 4 },
-  productLabel: { paddingHorizontal: layout.screenPadding, marginBottom: 8 },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: layout.screenPadding,
-    marginBottom: 12,
-  },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  chipTextActive: { color: Colors.primaryForeground, fontWeight: '700' },
   list: { paddingHorizontal: layout.screenPadding, paddingBottom: 48 },
   row: {
     flexDirection: 'row',

@@ -1165,6 +1165,11 @@ export default function SuperAdminOttStudio() {
                     <div className="flex-1 p-4 space-y-2">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <p className="font-semibold text-[var(--brand-navy)]">{v.title}</p>
+                        {(v as { superAdminUsername?: string }).superAdminUsername ? (
+                          <p className="text-xs text-emerald-700 w-full">
+                            Uploaded by {(v as { superAdminUsername?: string }).superAdminUsername}
+                          </p>
+                        ) : null}
                         <div className="flex gap-1 shrink-0 flex-wrap justify-end">
                           {v.downloadUrl ? (
                             <Badge variant="outline" className="text-sky-800 border-sky-300">

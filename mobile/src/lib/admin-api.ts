@@ -1,6 +1,9 @@
 import { apiFetch } from '@/src/lib/api';
 import {
   normalizeTeacherProductCode,
+  teacherClassOptionsFromScope,
+  teacherPeriodMatchesFilters,
+  teacherSubjectOptionsFromScope,
   type TeacherProductScope,
   type TeacherProductSlot,
 } from '@/src/lib/teacher-api';
@@ -257,3 +260,41 @@ export function groupLearningPathsByProduct(
     })
     .filter((group) => group.items.length > 0);
 }
+
+function plainSubjectName(name: string): string {
+  return String(name || '')
+    .replace(/\s*\([^)]*\)\s*/g, '')
+    .trim();
+}
+
+export function adminLearningPathSubjectName(row: AdminLearningPathRow): string {
+  if (typeof row.subject === 'object' && row.subject?.name) return plainSubjectName(row.subject.name);
+  if (typeof row.subject === 'string') return plainSubjectName(row.subject);
+  return '';
+}
+
+export function adminLearningPathMatchesFilters(
+  row: AdminLearningPathRow,
+  productFilter: string,
+  classFilter: string,
+  subjectFilter: string,
+): boolean {
+  if (productFilter !== 'all') {
+    const code = normalizeTeacherProductCode(row.productCode);
+    if (code !== normalizeTeacherProductCode(productFilter)) return false;
+  }
+  if (classFilter !== 'all') {
+    if (String(row.classNumber || '').trim() !== classFilter) return false;
+  }
+  if (subjectFilter !== 'all') {
+    const name = adminLearningPathSubjectName(row);
+    if (name.toLowerCase() !== subjectFilter.toLowerCase()) return false;
+  }
+  return true;
+}
+
+export {
+  teacherClassOptionsFromScope,
+  teacherPeriodMatchesFilters,
+  teacherSubjectOptionsFromScope,
+};

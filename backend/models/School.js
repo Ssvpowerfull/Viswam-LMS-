@@ -104,6 +104,16 @@ const schoolSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    createdBySuperAdminId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    createdBySuperAdminUsername: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     ottRestrictions: {
       type: mongoose.Schema.Types.Mixed,
       default: () => ({}),

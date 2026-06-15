@@ -8,7 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
-import { ensureTeacherContactEmailIndex, purgeEmptyContactEmails } from '../utils/loginIdentity.js';
+import { ensureTeacherContactEmailIndex, ensureUserOptionalEmailIndex, purgeEmptyContactEmails } from '../utils/loginIdentity.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
@@ -20,6 +20,7 @@ async function main() {
 
   const userRes = await purgeEmptyContactEmails(User);
   const teacherRes = await purgeEmptyContactEmails(Teacher);
+  await ensureUserOptionalEmailIndex(User);
   await ensureTeacherContactEmailIndex(Teacher);
 
   console.log(`Users cleared: ${userRes}`);

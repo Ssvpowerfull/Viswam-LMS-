@@ -80,6 +80,30 @@ export async function ensureTeacherContactEmailIndex(Teacher) {
   );
 }
 
+/** Admins/students: drop blank emails and rebuild email index (non-unique sparse). */
+export async function ensureUserOptionalEmailIndex(User) {
+  if (!User?.collection) return;
+  await purgeEmptyContactEmails(User);
+
+  const indexes = await User.collection.indexes();
+  for (const idx of indexes) {
+    const name = idx.name;
+    if (name === '_id_') continue;
+    if (idx.key?.email === 1) {
+      try {
+        await User.collection.dropIndex(name);
+      } catch {
+        /* already dropped */
+      }
+    }
+  }
+
+  await User.collection.createIndex(
+    { email: 1 },
+    { sparse: true, name: 'email_1_sparse' },
+  );
+}
+
 /** Validate contact email only when the user entered a value (field stays optional). */
 export function isValidOptionalContactEmail(email) {
   const v = String(email || '').trim();

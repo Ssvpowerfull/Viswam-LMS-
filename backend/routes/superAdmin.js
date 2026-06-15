@@ -36,6 +36,12 @@ import {
   superAdminSetProductPeriodContents,
 } from '../controllers/productPeriodController.js';
 import {
+  createSuperAdminOperatorHandler,
+  listSuperAdminOperatorsHandler,
+  resetSuperAdminOperatorPasswordHandler,
+  updateSuperAdminOperatorHandler,
+} from '../controllers/superAdminOperatorsController.js';
+import {
   superAdminLogin,
   getDashboardStats,
   getAllAdmins,
@@ -384,6 +390,11 @@ router.post('/login', superAdminLogin);
 // Protected routes - require super admin authentication
 router.use(verifyToken);
 router.use(verifySuperAdmin);
+
+router.get('/operators', listSuperAdminOperatorsHandler);
+router.post('/operators', createSuperAdminOperatorHandler);
+router.put('/operators/:id', updateSuperAdminOperatorHandler);
+router.post('/operators/:id/reset-password', resetSuperAdminOperatorPasswordHandler);
 
 // School calendar (before generic /:param routes)
 router.get('/calendar/events', getCalendarEvents);

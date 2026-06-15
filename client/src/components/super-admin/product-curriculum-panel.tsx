@@ -774,6 +774,11 @@ export default function ProductCurriculumPanel() {
                             >
                               <FileText className="h-4 w-4 shrink-0 opacity-50" />
                               <span className="truncate">{c.title}</span>
+                              {(c as { superAdminUsername?: string }).superAdminUsername ? (
+                                <span className="text-[10px] text-emerald-700 shrink-0">
+                                  · {(c as { superAdminUsername?: string }).superAdminUsername}
+                                </span>
+                              ) : null}
                             </button>
                             <Button
                               type="button"

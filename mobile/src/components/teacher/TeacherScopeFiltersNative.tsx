@@ -69,7 +69,7 @@ export function TeacherScopeFiltersNative({
         colors={['#ffffff', '#f8fafc', '#ecfdf5']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFillObject}
+        style={[StyleSheet.absoluteFillObject, styles.cardBg]}
       />
       <View style={styles.header}>
         <LinearGradient
@@ -92,7 +92,7 @@ export function TeacherScopeFiltersNative({
       </View>
 
       <View style={styles.filterGrid}>
-        {productOptions.length > 1 ? (
+        {products.length > 0 ? (
           <OttFilterDropdown
             label="Product"
             value={selectedProduct}
@@ -124,7 +124,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: 'rgba(148, 163, 184, 0.35)',
-    overflow: 'hidden',
     padding: spacing.md,
     gap: spacing.md,
     shadowColor: '#0f172a',
@@ -165,7 +164,11 @@ const styles = StyleSheet.create({
   },
   badgeText: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
   badgeTextActive: { color: colors.emeraldDark },
+  cardBg: {
+    borderRadius: radius.xl,
+  },
   filterGrid: {
     gap: 10,
+    width: '100%',
   },
 });

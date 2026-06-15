@@ -53,7 +53,6 @@ export function SuperAdminSchoolsManager() {
 
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
   const [password, setPassword] = useState('');
   const [schoolName, setSchoolName] = useState('');
   const [schoolCode, setSchoolCode] = useState('');
@@ -99,7 +98,6 @@ export function SuperAdminSchoolsManager() {
   const resetForm = () => {
     setName('');
     setUsername('');
-    setContactEmail('');
     setPassword('');
     setSchoolName('');
     setSchoolCode('');
@@ -131,8 +129,7 @@ export function SuperAdminSchoolsManager() {
     setEditId(s._id);
     setShowForm(true);
     setName(s.name || '');
-    setUsername(s.username || s.email || '');
-    setContactEmail(s.email || '');
+    setUsername(s.username || '');
     setPassword('');
     setSchoolName(s.schoolName || '');
     setSchoolCode(s.schoolCode || '');
@@ -177,11 +174,9 @@ export function SuperAdminSchoolsManager() {
   const buildPayload = (rows = resolveAssignmentRows()): Record<string, unknown> => {
     const { productCodes, primaryProductCode, validAssignments } =
       deriveProductsFromAssignments(rows);
-    const email = contactEmail.trim().toLowerCase();
     return {
       name: name.trim(),
       username: username.trim(),
-      ...(email ? { email } : {}),
       schoolName: schoolName.trim(),
       schoolCode: schoolCode.trim().toUpperCase(),
       state: state.trim(),
@@ -289,13 +284,6 @@ export function SuperAdminSchoolsManager() {
             value={username}
             onChangeText={setUsername}
             placeholder="Enter username"
-            autoCapitalize="none"
-          />
-          <SaField
-            label="Contact email (optional)"
-            value={contactEmail}
-            onChangeText={setContactEmail}
-            keyboardType="email-address"
             autoCapitalize="none"
           />
           <SaField
@@ -448,6 +436,9 @@ export function SuperAdminSchoolsManager() {
           <Text style={styles.sub}>
             {[s.city, s.district, s.state].filter(Boolean).join(' · ') || '—'}
           </Text>
+          {s.createdBySuperAdminUsername ? (
+            <Text style={styles.audit}>Added by {s.createdBySuperAdminUsername}</Text>
+          ) : null}
           <Text style={styles.badge}>{s.status || 'active'}</Text>
           <View style={styles.rowActions}>
             <SaButton
@@ -514,6 +505,7 @@ const styles = StyleSheet.create({
   rowHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontWeight: '700', color: colors.text, fontSize: 15, flex: 1 },
   sub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  audit: { fontSize: 11, color: colors.emerald, marginTop: 4, fontWeight: '600' },
   badge: { fontSize: 11, color: colors.emerald, fontWeight: '600', marginTop: 4 },
   rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.xl },

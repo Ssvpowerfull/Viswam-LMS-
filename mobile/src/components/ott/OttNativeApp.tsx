@@ -121,7 +121,7 @@ export function OttNativeApp({
   const [usage, setUsage] = useState<OttUsageReport | null>(null);
   const [usageLoading, setUsageLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [streamingId, setStreamingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
@@ -450,7 +450,8 @@ export function OttNativeApp({
       return;
     }
 
-    setBusyId(id);
+    setDownloadingId(id);
+    setDownloadProgress((prev) => ({ ...prev, [id]: 0 }));
     try {
       const res =
         audience === 'admin'
@@ -476,8 +477,6 @@ export function OttNativeApp({
 
       const title = payload?.title || item.title || 'Video';
       const proxyUrl = await getOttContentDownloadProxyUrl(downloadUrl, title);
-      setDownloadingId(id);
-      setDownloadProgress((prev) => ({ ...prev, [id]: 0 }));
       const local = await downloadOttToDevice(id, proxyUrl, title, offlineScope, (p) => {
         setDownloadProgress((prev) => ({ ...prev, [id]: p.percent }));
       });
@@ -510,7 +509,6 @@ export function OttNativeApp({
     } catch (e: unknown) {
       Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
-      setBusyId(null);
       setDownloadingId(null);
       setDownloadProgress((prev) => {
         const next = { ...prev };
@@ -522,7 +520,7 @@ export function OttNativeApp({
 
   const startStream = async (item: OttCatalogItem) => {
     const id = String(item._id);
-    setBusyId(id);
+    setStreamingId(id);
     try {
       const res = await requestOttStream(id, audience);
       const body = res.data as {
@@ -571,7 +569,7 @@ export function OttNativeApp({
     } catch (e: unknown) {
       Alert.alert('Stream failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
-      setBusyId(null);
+      setStreamingId(null);
     }
   };
 
@@ -616,6 +614,25 @@ export function OttNativeApp({
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
   const listTopPad = Math.max(insets.top, 8);
   const horizontalPad = isWideLayout ? screenPadding : Layout.screenPadding;
+
+  const showBrowseFilters = useMemo(() => {
+    if (tab !== 'browse' || loading) return false;
+    if (usesScopeFilters) return true;
+    if (catalog.length > 0) return true;
+    return (
+      productOptions.length > 1 ||
+      classDropdownOptions.length > 1 ||
+      subjectDropdownOptions.length > 1
+    );
+  }, [
+    tab,
+    loading,
+    usesScopeFilters,
+    catalog.length,
+    productOptions.length,
+    classDropdownOptions.length,
+    subjectDropdownOptions.length,
+  ]);
 
   const listHeader = useMemo(
     () => (
@@ -662,8 +679,8 @@ export function OttNativeApp({
           onBlur={() => setSearchFocused(false)}
         />
 
-        {tab === 'browse' && catalog.length > 0 ? (
-          usesScopeFilters && productScope?.products?.length ? (
+        {showBrowseFilters ? (
+          usesScopeFilters ? (
             <TeacherScopeFiltersNative
               productScope={productScope}
               selectedProduct={productFilter}
@@ -723,8 +740,9 @@ export function OttNativeApp({
       </View>
     ),
     [
+      showBrowseFilters,
+      loading,
       catalogError,
-      catalog.length,
       classDropdownOptions,
       classFilter,
       horizontalPad,
@@ -920,10 +938,10 @@ export function OttNativeApp({
                   {showStream ? (
                     <Pressable
                       style={[Styles.btnPrimary, styles.actionBtn, styles.streamBtn]}
-                      disabled={busyId === id}
+                      disabled={streamingId === id || downloadingId === id}
                       onPress={() => void startStream(vid)}
                     >
-                      {busyId === id && !saved ? (
+                      {streamingId === id ? (
                         <ActivityIndicator color={Colors.primaryForeground} />
                       ) : (
                         <Text style={Styles.btnPrimaryText}>Watch now</Text>
@@ -940,7 +958,7 @@ export function OttNativeApp({
                           saved && styles.btnSaved,
                           quota?.canDownloadMore === false && !saved && styles.btnDisabled,
                         ]}
-                        disabled={downloadingId === id || (busyId === id && !saved)}
+                        disabled={downloadingId === id || streamingId === id}
                         onPress={() => void startDownload(vid)}
                       >
                         {downloadingId === id ? (

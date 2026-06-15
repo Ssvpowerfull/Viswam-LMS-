@@ -29,6 +29,7 @@ import {
   type TeacherProductScope,
 } from "@/lib/teacher-api";
 import { classFilterValuesMatch, subjectNameMatchesFilter } from "@/lib/subject-names";
+import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 
 const TEACHER_FILTER_STORAGE_KEY = "viswam.teacher.scopeFilters";
 
@@ -101,7 +102,7 @@ export function TeacherPortalHome() {
     void loadDashboard();
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab");
-    if (tabParam === "content" || tabParam === "periods" || tabParam === "classes" || tabParam === "overview" || tabParam === "ott") {
+    if (tabParam === "content" || tabParam === "periods" || tabParam === "classes" || tabParam === "overview" || tabParam === "ott" || tabParam === "account") {
       setTab(tabParam);
     }
   }, [loadDashboard]);
@@ -259,6 +260,7 @@ export function TeacherPortalHome() {
             </TabsTrigger>
             <TabsTrigger value="periods">Periods</TabsTrigger>
             <TabsTrigger value="classes">Classes</TabsTrigger>
+            <TabsTrigger value="account">Account</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4 mt-0">
@@ -376,6 +378,18 @@ export function TeacherPortalHome() {
                 ))}
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="account" className="space-y-4 mt-0">
+            <Card className="border-slate-200/80">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Account</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <p className="text-sm text-slate-600">{teacherEmail}</p>
+              </CardContent>
+            </Card>
+            <ChangePasswordCard />
           </TabsContent>
         </Tabs>
       </main>

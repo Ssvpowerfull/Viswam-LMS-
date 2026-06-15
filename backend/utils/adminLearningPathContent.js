@@ -245,8 +245,9 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
     const periodIds = productKey ? periodContentByProduct.get(productKey) : null;
     if (periodIds?.size) {
       rows = rows.filter((r) => {
-        // OTT catalog videos are global per product/class/subject — not period-gated.
-        if (String(r.contentChannel || '').toLowerCase() === 'ott') return true;
+        // OTT + curriculum studio uploads are visible by class/subject — not period-gated.
+        const ch = String(r.contentChannel || 'curriculum').toLowerCase();
+        if (ch === 'ott' || ch === 'curriculum') return true;
         return periodIds.has(String(r._id));
       });
     }

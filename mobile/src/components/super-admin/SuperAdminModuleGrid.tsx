@@ -13,6 +13,8 @@ import { DsInput, DsText, useTheme } from '@/src/design-system';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { Colors } from '@/constants/Colors';
 import { openSuperAdminNativeModule } from '@/src/lib/super-admin-navigation';
+import { superAdminCanAccessModule } from '@/src/lib/super-admin-access';
+import { useAuth } from '@/src/lib/auth';
 
 type Props = {
   hideDashboard?: boolean;
@@ -35,6 +37,7 @@ function isOttModule(id: string) {
 export function SuperAdminModuleGrid({ hideDashboard }: Props) {
   const router = useRouter();
   const { theme } = useTheme();
+  const { user } = useAuth();
   const [query, setQuery] = useState('');
 
   const open = (mod: SuperAdminModule) => {
@@ -49,6 +52,7 @@ export function SuperAdminModuleGrid({ hideDashboard }: Props) {
       if (hideDashboard) {
         items = items.filter((m) => m.id !== 'dashboard');
       }
+      items = items.filter((m) => superAdminCanAccessModule(user, m.id));
       if (q) {
         items = items.filter(
           (m) =>
@@ -59,7 +63,7 @@ export function SuperAdminModuleGrid({ hideDashboard }: Props) {
       }
       return { ...group, items };
     }).filter((g) => g.items.length > 0);
-  }, [hideDashboard, query]);
+  }, [hideDashboard, query, user]);
 
   const totalCount = filteredGroups.reduce((n, g) => n + g.items.length, 0);
 

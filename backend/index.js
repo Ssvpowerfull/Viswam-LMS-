@@ -194,9 +194,14 @@ mongoose.connect(MONGO_URI, {
   await repairLegacyClassIndexes();
   try {
     const Teacher = (await import('./models/Teacher.js')).default;
-    const { ensureTeacherContactEmailIndex } = await import('./utils/loginIdentity.js');
+    const { ensureTeacherContactEmailIndex, ensureUserOptionalEmailIndex } = await import('./utils/loginIdentity.js');
     await ensureTeacherContactEmailIndex(Teacher);
+    await ensureUserOptionalEmailIndex(User);
     console.log('✅ Teacher email index repaired (non-unique sparse)');
+    console.log('✅ User empty contact emails purged');
+    const { ensurePrimarySuperAdminUsers } = await import('./services/superAdminOperatorService.js');
+    await ensurePrimarySuperAdminUsers();
+    console.log('✅ Super admin accounts synced');
   } catch (emailIndexErr) {
     console.warn('⚠️ Teacher email index repair:', emailIndexErr?.message || emailIndexErr);
   }
@@ -673,6 +678,36 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
   try {
     console.log('Auth me requested by:', req.user?.email, 'Role:', req.user?.role);
     if (req.user && req.user.role === 'super-admin') {
+      const authId = req.user.userId || req.user.id;
+      const username = req.user.username;
+      let dbUser = null;
+      if (authId && authId !== 'super-admin-001') {
+        dbUser = await User.findById(authId)
+          .select('username fullName isSuperAdminOwner superAdminModules email')
+          .lean();
+      }
+      if (!dbUser && username) {
+        dbUser = await User.findOne({ username: String(username).toLowerCase(), role: 'super-admin' })
+          .select('username fullName isSuperAdminOwner superAdminModules email')
+          .lean();
+      }
+      if (dbUser) {
+        return res.json({
+          user: {
+            id: String(dbUser._id),
+            _id: String(dbUser._id),
+            username: dbUser.username,
+            email: dbUser.email || '',
+            fullName: dbUser.fullName || 'Super Admin',
+            role: 'super-admin',
+            isSuperAdminOwner: !!dbUser.isSuperAdminOwner,
+            superAdminModules: dbUser.superAdminModules || null,
+            classNumber: null,
+            assignedSubjects: [],
+            assignedClass: null,
+          },
+        });
+      }
       return res.json({
         user: {
           id: req.user.id || 'super-admin-001',
@@ -1041,6 +1076,9 @@ app.post('/api/auth/register', async (req, res) => {
     res.status(500).json({ message: 'Internal server error' });
   }
 });
+
+import { changeOwnPassword } from './controllers/passwordController.js';
+app.post('/api/auth/change-password', requireAuth, changeOwnPassword);
 
 // Handle CORS preflight requests
 app.options('/api/auth/login', (req, res) => {

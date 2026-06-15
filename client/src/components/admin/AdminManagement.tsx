@@ -85,6 +85,7 @@ interface Admin {
   permissions: string[];
   status: string;
   joinDate: string;
+  createdBySuperAdminUsername?: string;
   stats: {
     students: number;
     teachers: number;
@@ -699,11 +700,9 @@ export default function AdminManagement() {
     try {
       const token = localStorage.getItem('authToken');
       
-      const contactEmail = newAdmin.email.trim().toLowerCase();
       const payload = {
         name: newAdmin.name,
         username: newAdmin.username.trim(),
-        ...(contactEmail ? { email: contactEmail } : {}),
         password: newAdmin.password,
         primaryProductCode,
         productCodes,
@@ -758,7 +757,7 @@ export default function AdminManagement() {
         if (duplicateCode && token) {
           const refreshed = await refreshAdminsFromApi(token);
           const created = refreshed.find(
-            (a) => a?.email?.trim().toLowerCase() === newAdmin.email.trim().toLowerCase(),
+            (a) => a?.username?.trim().toLowerCase() === newAdmin.username.trim().toLowerCase(),
           );
           if (created?.id) {
             completeAddAdminSuccess(
@@ -963,7 +962,6 @@ export default function AdminManagement() {
         body: JSON.stringify({
           name: editAdmin.name,
           username: editAdmin.username,
-          email: editAdmin.email,
           primaryProductCode: editPrimary,
           productCodes: editCodes,
           productAssignments: validEditAssignments
@@ -1215,17 +1213,6 @@ export default function AdminManagement() {
                     placeholder="Enter username"
                     className={cn(SCHOOL_FORM_FIELD_CLASS, "font-mono")}
                     autoComplete="off"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="email">Email (optional)</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={newAdmin.email}
-                    onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
-                    placeholder="Contact email"
-                    className={SCHOOL_FORM_FIELD_CLASS}
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -1774,17 +1761,6 @@ export default function AdminManagement() {
                     placeholder="Enter username"
                     className={cn(SCHOOL_FORM_FIELD_CLASS, "font-mono")}
                     autoComplete="off"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-email">Email (optional)</Label>
-                  <Input
-                    id="edit-email"
-                    type="email"
-                    value={editAdmin.email}
-                    onChange={(e) => setEditAdmin({ ...editAdmin, email: e.target.value })}
-                    placeholder="Contact email"
-                    className={SCHOOL_FORM_FIELD_CLASS}
                   />
                 </div>
                 <div className="space-y-1.5 lg:col-span-1">
@@ -2409,6 +2385,11 @@ export default function AdminManagement() {
                     )}
                     {admin?.schoolCode ? (
                       <p className="text-xs font-mono text-slate-500 mt-0.5">{admin.schoolCode}</p>
+                    ) : null}
+                    {admin?.createdBySuperAdminUsername ? (
+                      <p className="text-xs text-emerald-700 font-medium mt-0.5">
+                        Added by {admin.createdBySuperAdminUsername}
+                      </p>
                     ) : null}
                     {admin?.schoolName && (
                       <p className="text-xs sm:text-sm text-gray-500 break-all leading-snug font-mono">{admin?.username || 'No username'}</p>

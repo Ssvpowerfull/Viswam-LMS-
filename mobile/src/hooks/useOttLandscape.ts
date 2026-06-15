@@ -1,9 +1,17 @@
 import { useEffect } from 'react';
 import { InteractionManager, Platform, StatusBar } from 'react-native';
-import { activateKeepAwakeAsync, deactivateKeepAwakeAsync } from 'expo-keep-awake';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { lockLandscapePlayback, releaseLandscapePlayback } from '@/src/lib/app-orientation';
 
 const KEEP_AWAKE_TAG = 'viswam-ott-playback';
+
+function releaseKeepAwake(tag: string) {
+  try {
+    void Promise.resolve(deactivateKeepAwake(tag)).catch(() => {});
+  } catch {
+    /* Expo Go may not support keep-awake */
+  }
+}
 
 /** Landscape + keep-awake while video plays; portrait when closed. */
 export function useOttLandscape(enabled: boolean) {
@@ -38,7 +46,7 @@ export function useOttLandscape(enabled: boolean) {
           /* ignore */
         }
       }
-      void deactivateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+      releaseKeepAwake(KEEP_AWAKE_TAG);
       void releaseLandscapePlayback();
     };
   }, [enabled]);

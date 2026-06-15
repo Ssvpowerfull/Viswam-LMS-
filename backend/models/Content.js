@@ -139,6 +139,16 @@ const contentSchema = new mongoose.Schema({
       return this.createdBy === 'teacher';
     }
   },
+  superAdminUserId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+  },
+  superAdminUsername: {
+    type: String,
+    trim: true,
+    default: '',
+  },
   isActive: {
     type: Boolean,
     default: true

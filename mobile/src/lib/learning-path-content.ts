@@ -10,6 +10,7 @@ export type LearningPathItem = {
   fileUrls?: string[];
   youtubeUrl?: string;
   contentChannel?: string;
+  superAdminUsername?: string;
 };
 
 const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|mp3|wav|m4a|aac|ogg)(\?|$)/i;

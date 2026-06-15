@@ -1,6 +1,8 @@
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/src/lib/auth';
+import { superAdminIsOwner } from '@/src/lib/super-admin-access';
+import { ChangePasswordSection } from '@/src/components/ChangePasswordSection';
 import { DsButton, DsCard, DsText, useTheme } from '@/src/design-system';
 import { SuperAdminPageShell } from '@/src/components/super-admin/SuperAdminPageShell';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
@@ -20,7 +22,7 @@ export default function SuperAdminAccountTab() {
 
   return (
     <SuperAdminPageShell title="Account" subtitle="Your session" badge="Super Admin">
-      <View style={styles.body}>
+      <ScrollView contentContainerStyle={styles.body}>
         <DsCard style={styles.profileCard}>
           <View style={styles.profileRow}>
             <View style={[styles.avatar, { backgroundColor: Colors.primary }]}>
@@ -35,12 +37,14 @@ export default function SuperAdminAccountTab() {
               </DsText>
               <View style={[styles.rolePill, { backgroundColor: theme.colors.successMuted }]}>
                 <DsText variant="caption" color="success" style={{ fontWeight: '700' }}>
-                  Platform owner
+                  {superAdminIsOwner(user) ? 'Platform owner' : 'Super admin operator'}
                 </DsText>
               </View>
             </View>
           </View>
         </DsCard>
+
+        <ChangePasswordSection />
 
         <View style={{ marginTop: spacing['6'] }}>
           <DsButton
@@ -54,7 +58,7 @@ export default function SuperAdminAccountTab() {
             }}
           />
         </View>
-      </View>
+      </ScrollView>
     </SuperAdminPageShell>
   );
 }

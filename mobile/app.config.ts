@@ -23,7 +23,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: 'viswam-lms',
   version: '1.0.0',
   orientation: 'default',
-  icon: './assets/skillhour.jpeg',
+  icon: './assets/images/icon.png',
   scheme: 'viswamlms',
   userInterfaceStyle: 'dark',
   ios: {
@@ -38,11 +38,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
   },
   android: {
+    label: 'SkillHour',
     adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
-      foregroundImage: './assets/images/android-icon-foreground.png',
-      backgroundImage: './assets/images/android-icon-background.png',
-      monochromeImage: './assets/images/android-icon-monochrome.png',
+      backgroundColor: '#FFFFFF',
+      foregroundImage: './assets/images/icon.png',
     },
     predictiveBackGestureEnabled: false,
     package: 'com.akhilesh26.viswamlms',
@@ -50,7 +49,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: {
     bundler: 'metro',
     output: 'static',
-    favicon: './assets/skillhour.jpeg',
+    favicon: './assets/images/icon.png',
   },
   plugins: [
     './tv/withAndroidTv.js',

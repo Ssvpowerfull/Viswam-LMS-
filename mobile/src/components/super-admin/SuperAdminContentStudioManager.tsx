@@ -64,7 +64,7 @@ type HubTab = 'curriculum' | 'learning';
 
 type PreviewState = {
   title: string;
-  mode: 'pdf' | 'youtube' | 'video';
+  mode: 'pdf' | 'youtube' | 'video' | 'audio';
   url: string;
   openExternalUrl: string;
 } | null;
@@ -245,13 +245,9 @@ export function SuperAdminContentStudioManager() {
       return;
     }
     const rows = await fetchSubjectContent(subjectId);
-    setItems((prev) => {
-      const next = rows.filter(
-        (c) => !c.contentChannel || c.contentChannel === 'curriculum',
-      );
-      if (!next.length && prev.length) return prev;
-      return next;
-    });
+    setItems(
+      rows.filter((c) => !c.contentChannel || c.contentChannel === 'curriculum'),
+    );
   }, [subjectId]);
 
   useEffect(() => {
@@ -314,6 +310,16 @@ export function SuperAdminContentStudioManager() {
     if (!mode) {
       setPreviewLoading(false);
       setMsg('Preview not available for this type');
+      return;
+    }
+    if (mode === 'audio') {
+      setPreview({
+        title: item.title || 'Audio',
+        mode: 'audio',
+        url: resolveMediaUrl(file),
+        openExternalUrl: resolveMediaUrl(file),
+      });
+      setPreviewLoading(false);
       return;
     }
     if (mode === 'pdf') {
@@ -406,7 +412,7 @@ export function SuperAdminContentStudioManager() {
     }
     setPreview({
       title: title || 'Draft',
-      mode: contentType === 'Audio' ? 'video' : 'video',
+      mode: 'audio',
       url: resolveMediaUrl(fileUrl),
       openExternalUrl: resolveMediaUrl(fileUrl),
     });
@@ -762,6 +768,9 @@ export function SuperAdminContentStudioManager() {
                             <Text style={styles.listSub}>
                               {c.type}
                               {isDocumentContent(c as LearningPathItem) ? ' · PDF' : ''}
+                              {(c as LearningPathItem).superAdminUsername
+                                ? ` · by ${(c as LearningPathItem).superAdminUsername}`
+                                : ''}
                             </Text>
                             <View style={styles.rowBtns}>
                               <SaButton

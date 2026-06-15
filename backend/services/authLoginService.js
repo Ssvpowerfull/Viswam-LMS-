@@ -57,6 +57,47 @@ export async function authenticateWithUsernamePassword(reqBody) {
 
   const superCred = matchSuperAdminCredential(SUPER_ADMIN_CREDENTIALS_LIST, loginId, password);
   if (superCred) {
+    await import('../services/superAdminOperatorService.js').then((m) => m.ensurePrimarySuperAdminUsers());
+    const username = superCred.username || superCred.email;
+    const dbUser = await User.findOne({
+      username: String(username || '').toLowerCase().trim(),
+      role: 'super-admin',
+      isActive: { $ne: false },
+    });
+    if (dbUser) {
+      const ok = await bcrypt.compare(password, dbUser.password || '');
+      if (ok) {
+        dbUser.lastLogin = new Date();
+        await dbUser.save();
+        const token = await signAccountToken({
+          userId: dbUser._id.toString(),
+          id: dbUser._id.toString(),
+          username: dbUser.username,
+          email: dbUser.email || '',
+          fullName: dbUser.fullName,
+          role: 'super-admin',
+          isSuperAdminOwner: !!dbUser.isSuperAdminOwner,
+          superAdminModules: dbUser.superAdminModules || null,
+        });
+        return {
+          status: 200,
+          body: {
+            success: true,
+            token,
+            user: {
+              id: dbUser._id.toString(),
+              _id: dbUser._id.toString(),
+              username: dbUser.username,
+              email: dbUser.email || '',
+              fullName: dbUser.fullName,
+              role: 'super-admin',
+              isSuperAdminOwner: !!dbUser.isSuperAdminOwner,
+              superAdminModules: dbUser.superAdminModules || null,
+            },
+          },
+        };
+      }
+    }
     return {
       status: 200,
       body: {
@@ -65,6 +106,45 @@ export async function authenticateWithUsernamePassword(reqBody) {
         user: superAdminUser(superCred),
       },
     };
+  }
+
+  const lookup = buildAccountLookupFilter(loginId);
+  const superAdminUserRow = lookup
+    ? await User.findOne({ ...lookup, role: 'super-admin', isActive: { $ne: false } })
+    : null;
+  if (superAdminUserRow) {
+    const ok = await bcrypt.compare(password, superAdminUserRow.password || '');
+    if (ok) {
+      superAdminUserRow.lastLogin = new Date();
+      await superAdminUserRow.save();
+      const token = await signAccountToken({
+        userId: superAdminUserRow._id.toString(),
+        id: superAdminUserRow._id.toString(),
+        username: superAdminUserRow.username,
+        email: superAdminUserRow.email || '',
+        fullName: superAdminUserRow.fullName,
+        role: 'super-admin',
+        isSuperAdminOwner: !!superAdminUserRow.isSuperAdminOwner,
+        superAdminModules: superAdminUserRow.superAdminModules || null,
+      });
+      return {
+        status: 200,
+        body: {
+          success: true,
+          token,
+          user: {
+            id: superAdminUserRow._id.toString(),
+            _id: superAdminUserRow._id.toString(),
+            username: superAdminUserRow.username,
+            email: superAdminUserRow.email || '',
+            fullName: superAdminUserRow.fullName,
+            role: 'super-admin',
+            isSuperAdminOwner: !!superAdminUserRow.isSuperAdminOwner,
+            superAdminModules: superAdminUserRow.superAdminModules || null,
+          },
+        },
+      };
+    }
   }
 
   const teacherFilter = buildAccountLookupFilter(loginId);

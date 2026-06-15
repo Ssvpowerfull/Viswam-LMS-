@@ -12,6 +12,7 @@ import {
   GitCompare,
   Play,
   Calculator,
+  Users,
 } from "lucide-react";
 import type { SuperAdminView } from "@/lib/super-admin-views";
 
@@ -87,6 +88,11 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     description: "Platform configuration and administrator shortcuts.",
     icon: SlidersHorizontal,
   },
+  operators: {
+    title: "Super admin team",
+    description: "Create operators and assign which modules they can open.",
+    icon: Users,
+  },
 };
 
 export const SUPER_ADMIN_NAV_ITEMS: {
@@ -105,5 +111,6 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "calendar", label: "School Calendar", icon: CalendarDays, group: "content" },
   { id: "analytics", label: "Analytics", icon: LineChart, group: "insights" },
   { id: "subscriptions", label: "Subscriptions", icon: CreditCard, group: "insights" },
+  { id: "operators", label: "Super admin team", icon: Users, group: "system" },
   { id: "settings", label: "Settings", icon: SlidersHorizontal, group: "system" },
 ];

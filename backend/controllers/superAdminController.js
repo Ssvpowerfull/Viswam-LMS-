@@ -629,10 +629,12 @@ export const createAdmin = async (req, res) => {
       schoolDetails: rawSchoolDetails
     } = req.body;
     
-    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter, normalizeOptionalContactEmail } =
+    const { normalizeLoginId, isValidUsername, buildAccountLookupFilter, normalizeOptionalContactEmail, isValidOptionalContactEmail, ensureUserOptionalEmailIndex, formatDuplicateKeyError } =
       await import('../utils/loginIdentity.js');
     const username = normalizeLoginId(rawUsername || email);
     const contactEmail = normalizeOptionalContactEmail(email);
+
+    await ensureUserOptionalEmailIndex(User);
 
     if (!name || !username) {
       return res.status(400).json({
@@ -644,6 +646,12 @@ export const createAdmin = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Username must be 3–40 characters (letters, numbers, . _ -)',
+      });
+    }
+    if (!isValidOptionalContactEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Contact email is invalid when provided',
       });
     }
 
@@ -725,17 +733,31 @@ export const createAdmin = async (req, res) => {
         ...schoolFields,
         contactPerson: schoolFields.contactPerson || name.trim(),
         isActive: true,
+        createdBySuperAdminId:
+          req.user?.userId && String(req.user.userId) !== 'super-admin-001'
+            ? req.user.userId
+            : req.user?.id && String(req.user.id) !== 'super-admin-001'
+              ? req.user.id
+              : undefined,
+        createdBySuperAdminUsername: String(req.user?.username || req.user?.fullName || 'Super Admin').slice(
+          0,
+          120,
+        ),
       });
 
       newAdmin = new User({
         fullName: name.trim(),
         username,
-        email: contactEmail,
         password: hashedPassword,
         role: 'admin',
         permissions: permissions || [],
         isActive: true,
       });
+      if (contactEmail) {
+        newAdmin.email = contactEmail;
+      } else {
+        newAdmin.email = undefined;
+      }
       applySchoolToAdminUser(newAdmin, school);
       await newAdmin.save();
 
@@ -795,17 +817,28 @@ export const createAdmin = async (req, res) => {
       errorMessage = `Validation error: ${Object.values(error.errors).map((e) => e.message).join(', ')}`;
     } else if (error.code === 11000) {
       status = 400;
+      const { formatDuplicateKeyError } = await import('../utils/loginIdentity.js');
       const dupKey = error.keyPattern || {};
-      if (dupKey.schoolCode) {
-        errorMessage =
-          'A school with this school code already exists. Use a different school code.';
-      } else if (dupKey.email) {
-        errorMessage = 'An admin with this email already exists';
-      } else if (dupKey.adminUserId) {
-        errorMessage = 'This school is already linked to an admin account';
-      } else {
-        errorMessage =
-          'A school with the same school code or contact number already exists';
+      errorMessage =
+        formatDuplicateKeyError(error, {
+          username: 'Admin with this username already exists',
+          email: 'This contact email is already in use',
+          emailEmpty:
+            'Could not create school admin — retry once. If it persists, restart the API server to clear legacy email records.',
+          default: '',
+        }) || '';
+      if (!errorMessage) {
+        if (dupKey.schoolCode) {
+          errorMessage =
+            'A school with this school code already exists. Use a different school code.';
+        } else if (dupKey.username) {
+          errorMessage = 'Admin with this username already exists';
+        } else if (dupKey.adminUserId) {
+          errorMessage = 'This school is already linked to an admin account';
+        } else {
+          errorMessage =
+            'A school with the same school code or contact number already exists';
+        }
       }
     } else if (error.message) {
       errorMessage = error.message;

@@ -30,6 +30,7 @@ export type SchoolAdmin = {
     schoolType?: string;
   };
   status?: string;
+  createdBySuperAdminUsername?: string;
   productCodes?: string[];
   primaryProductCode?: string;
   productAssignments?: {

@@ -3,7 +3,7 @@ import { Suspense, lazy, useState, useEffect, useCallback } from 'react';
 import { PremiumDashboardShell, type PremiumNavItem } from '@/components/layout/PremiumDashboardShell';
 import { API_BASE_URL } from '@/lib/api-config';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { 
+import {
   LayoutDashboard,
   GraduationCap,
   Users,
@@ -12,6 +12,7 @@ import {
   Calendar as CalendarIcon,
   CalendarDays,
   Clock,
+  UserCircle,
 } from 'lucide-react';
 import { useLocation, useSearch } from 'wouter';
 const ClassDashboard = lazy(() => import('@/components/admin/class-dashboard'));
@@ -22,6 +23,7 @@ const AdminEduOTT = lazy(() => import('@/components/admin/admin-eduott'));
 const AdminCalendar = lazy(() => import('@/components/admin/admin-calendar'));
 const TimetableManagement = lazy(() => import('@/components/admin/timetable-management'));
 const AdminHome = lazy(() => import('@/components/admin/AdminHome'));
+import { ChangePasswordCard } from '@/components/auth/ChangePasswordCard';
 
 const lazySectionFallback = (
   <div className="rounded-xl border border-sky-100 bg-white p-3 sm:p-4 lg:p-6 text-xs sm:text-sm text-slate-600 shadow-sm">
@@ -38,6 +40,7 @@ const VALID_ADMIN_TABS = new Set([
   'eduott',
   'calendar',
   'timetable',
+  'account',
 ]);
 
 const AdminDashboard = () => {
@@ -58,6 +61,7 @@ const AdminDashboard = () => {
     { id: 'eduott', label: 'Viswam OTT', icon: Play, ottAccent: true },
     { id: 'timetable', label: 'Timetable', icon: CalendarDays },
     { id: 'calendar', label: 'Calendar', icon: CalendarIcon },
+    { id: 'account', label: 'Account', icon: UserCircle },
   ];
 
 
@@ -232,6 +236,15 @@ const AdminDashboard = () => {
             <Suspense fallback={lazySectionFallback}>
               <TimetableManagement />
             </Suspense>
+          )}
+          {activeTab === 'account' && (
+            <div className="space-y-4">
+              <h2 className="text-xl font-bold text-slate-900">Account</h2>
+              <p className="text-sm text-slate-600">
+                {userData?.schoolName || userData?.fullName || 'School admin'}
+              </p>
+              <ChangePasswordCard />
+            </div>
           )}
     </PremiumDashboardShell>
   );

@@ -15,4 +15,5 @@ export type SuperAdminView =
   | 'add-admin'
   | 'calendar'
   | 'periods'
-  | 'abacus';
+  | 'abacus'
+  | 'operators';

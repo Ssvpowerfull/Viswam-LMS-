@@ -11,10 +11,18 @@ type Props = {
   style?: StyleProp<ViewStyle>;
   /** Extra top safe-area padding (default on). */
   safeTop?: boolean;
+  /** Show tagline under the nav logo (default true). */
+  showLogoTagline?: boolean;
 };
 
 /** Slim top bar with Viswam Edu Tech branding — use on dashboards and marketing screens. */
-export function ViswamNavBar({ children, variant = 'dark', style, safeTop = true }: Props) {
+export function ViswamNavBar({
+  children,
+  variant = 'dark',
+  style,
+  safeTop = true,
+  showLogoTagline = true,
+}: Props) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -22,10 +30,16 @@ export function ViswamNavBar({ children, variant = 'dark', style, safeTop = true
       style={[
         styles.bar,
         safeTop ? { paddingTop: insets.top + 8 } : null,
+        {
+          paddingLeft: Layout.screenPadding + insets.left,
+          paddingRight: Layout.screenPadding + insets.right,
+        },
         style,
       ]}
     >
-      <ViswamLogo size="sm" variant={variant} />
+      <View style={styles.logoSlot}>
+        <ViswamLogo size="sm" variant={variant} showCompany={showLogoTagline} />
+      </View>
       {children ? <View style={styles.actions}>{children}</View> : null}
     </View>
   );
@@ -37,11 +51,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: Layout.screenPadding,
     paddingBottom: 12,
     backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
+  },
+  logoSlot: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
   },
   actions: {
     flexDirection: 'row',

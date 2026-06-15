@@ -14,6 +14,7 @@ import productRoutes, { superAdminProductRouter } from './products.js';
 import {
   listChannelContentHandler,
   createChannelContentHandler,
+  getSuperAdminOttCatalogPreviewHandler,
   getOttCloudStatusHandler,
   provisionOttContentHandler,
   updateChannelContentHandler,
@@ -170,13 +171,14 @@ const contentFileFilter = (req, file, cb) => {
   // Video types
   const videoMimes = [
     'video/mp4',
+    'video/x-m4v',
     'video/mpeg',
     'video/quicktime',
     'video/x-msvideo',
     'video/webm',
     'video/x-matroska'
   ];
-  const videoExts = ['.mp4', '.mpeg', '.mpg', '.mov', '.avi', '.webm', '.mkv'];
+  const videoExts = ['.mp4', '.m4v', '.mpeg', '.mpg', '.mov', '.avi', '.webm', '.mkv'];
   
   // Audio types
   const audioMimes = [
@@ -416,6 +418,7 @@ router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHan
 router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
 router.post('/ott/schools/:schoolId/quota/reset', resetSchoolOttQuotaHandler);
 router.get('/ott/cloud-status', getOttCloudStatusHandler);
+router.get('/ott/content/:id/preview', getSuperAdminOttCatalogPreviewHandler);
 router.post('/ott/content/:id/provision', provisionOttContentHandler);
 
 // Admin Management
@@ -632,11 +635,23 @@ router.post('/content/upload-file', (req, res, next) => {
       storageProvider: uploaded.storageProvider,
     });
   } catch (error) {
-    console.error('Failed to upload content file:', error);
-    res.status(500).json({ 
+    console.error('Failed to upload content file:', {
+      message: error?.message,
+      stack: error?.stack,
+      provider: process.env.CLOUD_STORAGE_PROVIDER || 'local',
+      file: req.file
+        ? { name: req.file.originalname, size: req.file.size, mime: req.file.mimetype }
+        : null,
+    });
+    const provider = (process.env.CLOUD_STORAGE_PROVIDER || 'local').toLowerCase();
+    const hint =
+      provider !== 'local'
+        ? ' Check cloud storage credentials (Spaces/S3) on the server.'
+        : ' Check that the server uploads directory exists and is writable.';
+    res.status(500).json({
       success: false,
-      message: 'Failed to upload file',
-      error: error.message 
+      message: `Failed to upload file.${hint}`,
+      error: error.message,
     });
   }
 });

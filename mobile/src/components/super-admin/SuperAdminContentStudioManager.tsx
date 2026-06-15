@@ -58,6 +58,7 @@ import {
   extractPlainSubjectName,
 } from '@/src/lib/super-admin/subject-slots';
 import { colors, spacing } from '@/src/theme';
+import { findProductByCode, sameProductCode } from '@/src/lib/super-admin/product-code';
 
 type HubTab = 'curriculum' | 'learning';
 
@@ -122,7 +123,7 @@ function SubjectSlotChips({
 }
 
 export function SuperAdminContentStudioManager() {
-  const [loading, setLoading] = useState(true);
+  const [bootLoading, setBootLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [productCode, setProductCode] = useState('');
   const [hubTab, setHubTab] = useState<HubTab>('curriculum');
@@ -152,7 +153,7 @@ export function SuperAdminContentStudioManager() {
   const [previewContentId, setPreviewContentId] = useState<string | null>(null);
 
   const selectedProduct = useMemo(
-    () => products.find((p) => p.code === productCode),
+    () => findProductByCode(products, productCode),
     [products, productCode],
   );
 
@@ -182,13 +183,16 @@ export function SuperAdminContentStudioManager() {
   );
 
   const loadBase = useCallback(async () => {
-    setLoading(true);
-    const prods = await fetchProducts();
-    setProducts(prods);
-    if (prods.length && !productCode) setProductCode(prods[0].code);
-    setLearningItems(await fetchChannelContent('learning_path'));
-    setLoading(false);
-  }, [productCode]);
+    setBootLoading(true);
+    try {
+      const prods = await fetchProducts();
+      setProducts(prods);
+      setProductCode((prev) => prev || prods[0]?.code || '');
+      setLearningItems(await fetchChannelContent('learning_path'));
+    } finally {
+      setBootLoading(false);
+    }
+  }, []);
 
   const syncCurriculumForProduct = useCallback(async () => {
     if (!productCode || !selectedProduct) {
@@ -241,11 +245,13 @@ export function SuperAdminContentStudioManager() {
       return;
     }
     const rows = await fetchSubjectContent(subjectId);
-    setItems(
-      rows.filter(
+    setItems((prev) => {
+      const next = rows.filter(
         (c) => !c.contentChannel || c.contentChannel === 'curriculum',
-      ),
-    );
+      );
+      if (!next.length && prev.length) return prev;
+      return next;
+    });
   }, [subjectId]);
 
   useEffect(() => {
@@ -598,7 +604,7 @@ export function SuperAdminContentStudioManager() {
     ]);
   };
 
-  if (loading) return <LoadingView label="Loading content studio…" />;
+  if (bootLoading) return <LoadingView label="Loading content studio…" />;
 
   const productChips = dedupeChipItems(
     products.map((p) => ({ id: p.code, label: p.name, key: `prod-${p.code}` })),
@@ -613,7 +619,7 @@ export function SuperAdminContentStudioManager() {
     })),
   );
   const filteredLearning = learningItems.filter(
-    (i) => !productCode || i.productCode === productCode,
+    (i) => !productCode || sameProductCode(i.productCode, productCode),
   );
   const typeChips = dedupeChipItems(
     CURRICULUM_CONTENT_TYPES.map((t) => ({ id: t, label: t, key: `type-${t}` })),

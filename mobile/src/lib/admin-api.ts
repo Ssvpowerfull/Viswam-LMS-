@@ -1,4 +1,9 @@
 import { apiFetch } from '@/src/lib/api';
+import {
+  normalizeTeacherProductCode,
+  type TeacherProductScope,
+  type TeacherProductSlot,
+} from '@/src/lib/teacher-api';
 
 export type AdminCalendarEvent = {
   id: string;
@@ -116,30 +121,110 @@ export type AdminProductAssignment = {
   productCode: string;
   productName?: string;
   name?: string;
+  classesFrom?: string;
+  classesTo?: string;
 };
 
-export async function fetchAdminProducts(): Promise<AdminProductAssignment[]> {
-  const res = await apiFetch<{
-    data?: {
-      admin?: { productAssignments?: { productCode: string }[] };
-      products?: { code: string; name?: string }[];
-    };
-  }>('/api/admin/products/workspace');
-  const body = res.data as {
-    data?: {
-      admin?: { productAssignments?: { productCode: string }[] };
-      products?: { code: string; name?: string }[];
-    };
+export type AdminWorkspaceAssignment = {
+  productCode: string;
+  classesFrom?: string;
+  classesTo?: string;
+  classLicenses?: { classNumber: string; subjects?: string[]; maxStrength?: number }[];
+  currentCount?: number;
+  totalMaxStrength?: number;
+  maxStrengthPerClass?: number;
+};
+
+export type AdminProductWorkspace = {
+  admin?: {
+    productAssignments?: AdminWorkspaceAssignment[];
+    productCodes?: string[];
   };
-  const data = body?.data;
+  products?: { code: string; name?: string; structureType?: 'class_based' | 'level_based' }[];
+  classes?: {
+    _id: string;
+    classNumber: string;
+    section?: string;
+    name?: string;
+    productCode?: string;
+  }[];
+};
+
+function normProductCode(code?: string | null): string {
+  return String(code || '').trim().toUpperCase();
+}
+
+export async function fetchAdminProductWorkspace(): Promise<AdminProductWorkspace | null> {
+  const res = await apiFetch<{ data?: AdminProductWorkspace }>('/api/admin/products/workspace');
+  if (!res.ok) return null;
+  const body = res.data as { data?: AdminProductWorkspace } | AdminProductWorkspace;
+  if (body && typeof body === 'object' && 'data' in body && body.data) {
+    return body.data;
+  }
+  return (body as AdminProductWorkspace) || null;
+}
+
+/** Licensed products/classes/subjects for school admin — same shape as teacher scope filters. */
+export function buildSchoolAdminProductScope(
+  workspace: AdminProductWorkspace | null,
+): TeacherProductScope | null {
+  const assignments = workspace?.admin?.productAssignments || [];
+  if (!assignments.length) return null;
+
+  const products = assignments.map((a) => {
+    const prod = (workspace?.products || []).find(
+      (p) => normProductCode(p.code) === normProductCode(a.productCode),
+    );
+    const isLevel = prod?.structureType === 'level_based';
+    const slots: TeacherProductSlot[] = [];
+
+    if (Array.isArray(a.classLicenses) && a.classLicenses.length) {
+      for (const lic of a.classLicenses) {
+        slots.push({
+          classNumber: String(lic.classNumber),
+          label: isLevel ? `Level ${lic.classNumber}` : `Class ${lic.classNumber}`,
+          subjects: lic.subjects || [],
+          tag: isLevel ? 'categories' : 'subjects',
+        });
+      }
+    } else {
+      const from = parseInt(String(a.classesFrom || ''), 10);
+      const to = parseInt(String(a.classesTo || ''), 10);
+      if (Number.isFinite(from) && Number.isFinite(to)) {
+        for (let n = Math.min(from, to); n <= Math.max(from, to); n++) {
+          slots.push({
+            classNumber: String(n),
+            label: isLevel ? `Level ${n}` : `Class ${n}`,
+            subjects: [],
+            tag: isLevel ? 'categories' : 'subjects',
+          });
+        }
+      }
+    }
+
+    return {
+      productCode: a.productCode,
+      productName: prod?.name || a.productCode,
+      structureType: isLevel ? 'level_based' : 'class_based',
+      slots,
+    } as TeacherProductScope['products'][number];
+  });
+
+  return { teacherId: 'school-admin', products };
+}
+
+export async function fetchAdminProducts(): Promise<AdminProductAssignment[]> {
+  const workspace = await fetchAdminProductWorkspace();
   const nameByCode = new Map(
-    (data?.products || []).map((p) => [p.code, p.name || p.code]),
+    (workspace?.products || []).map((p) => [p.code, p.name || p.code]),
   );
-  const assignments = data?.admin?.productAssignments || [];
+  const assignments = workspace?.admin?.productAssignments || [];
   if (!assignments.length) return [];
   return assignments.map((a) => ({
     productCode: a.productCode,
     productName: nameByCode.get(a.productCode) || a.productCode,
+    classesFrom: a.classesFrom,
+    classesTo: a.classesTo,
   }));
 }
 

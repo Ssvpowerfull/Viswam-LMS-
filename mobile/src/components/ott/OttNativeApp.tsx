@@ -53,6 +53,7 @@ import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 import { OttUsageSectionNative } from '@/src/components/ott/OttUsageSectionNative';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
+import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
 import { ResponsiveShell } from '@/src/components/ResponsiveShell';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
@@ -65,7 +66,17 @@ import {
   resolveDeepLinkOttAction,
   type OttDeepLinkAction,
 } from '@/src/lib/ott-navigation';
-import { normalizeTeacherProductCode } from '@/src/lib/teacher-api';
+import {
+  buildSchoolAdminProductScope,
+  fetchAdminProductWorkspace,
+} from '@/src/lib/admin-api';
+import {
+  fetchTeacherDashboard,
+  normalizeTeacherProductCode,
+  teacherClassOptionsFromScope,
+  teacherSubjectOptionsFromScope,
+  type TeacherProductScope,
+} from '@/src/lib/teacher-api';
 
 type Tab = 'browse' | 'downloads' | 'usage';
 
@@ -116,7 +127,10 @@ export function OttNativeApp({
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
+  const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
   const deepLinkHandled = useRef<string | null>(null);
+
+  const usesScopeFilters = audience === 'admin' || audience === 'teacher';
 
   const screenProtectionOn = quota?.screenProtectionEnabled !== false;
   useOttScreenProtection(screenProtectionOn);
@@ -167,20 +181,29 @@ export function OttNativeApp({
 
     try {
       setUsageLoading(true);
-      const [catalogRes, q, usageRes] = await Promise.all([
+      const [catalogRes, q, usageRes, scopeData] = await Promise.all([
         fetchOttCatalogMobile(audience),
         fetchOttQuota(audience),
         fetchOttUsage(audience),
+        audience === 'admin'
+          ? fetchAdminProductWorkspace().then(buildSchoolAdminProductScope)
+          : audience === 'teacher'
+            ? fetchTeacherDashboard().then((d) => d?.productScope ?? null)
+            : Promise.resolve(null),
       ]);
-      setCatalog(catalogRes.items);
+      setProductScope(scopeData);
+      setCatalog((prev) => {
+        if (catalogRes.items.length) return catalogRes.items;
+        if (prev.length && catalogRes.error) return prev;
+        return catalogRes.items;
+      });
       setCatalogError(catalogRes.items.length ? null : catalogRes.error || null);
       setQuota(q);
       setUsage(usageRes);
       setUsageLoading(false);
     } catch {
-      setCatalog([]);
-      setUsage(null);
       setCatalogError('Could not load videos. Pull down to refresh.');
+      setUsage(null);
     } finally {
       setUsageLoading(false);
       if (!isRefresh) setLoading(false);
@@ -262,48 +285,7 @@ export function OttNativeApp({
     return map;
   }, [usage]);
 
-  const filteredCatalog = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return catalog.filter((item) => {
-      if (productFilter !== 'all') {
-        if (
-          normalizeTeacherProductCode(item.productCode) !==
-          normalizeTeacherProductCode(productFilter)
-        ) {
-          return false;
-        }
-      }
-      if (classFilter !== 'all') {
-        const cn = String(item.classNumber || '').trim();
-        if (cn !== classFilter) return false;
-      }
-      if (subjectFilter !== 'all') {
-        const sub = (item.subjectName || '').trim().toLowerCase();
-        if (sub !== subjectFilter.toLowerCase()) return false;
-      }
-      if (!q) return true;
-      return (
-        (item.title || '').toLowerCase().includes(q) ||
-        (item.subjectName || '').toLowerCase().includes(q) ||
-        String(item.classNumber || '').includes(q) ||
-        String(item.productCode || '').toLowerCase().includes(q)
-      );
-    });
-  }, [catalog, query, productFilter, classFilter, subjectFilter]);
-
-  const productOptions = useMemo(() => {
-    const codes = new Set<string>();
-    catalog.forEach((item) => {
-      const code = String(item.productCode || '').trim();
-      if (code) codes.add(code);
-    });
-    return [
-      { value: 'all', label: 'All products' },
-      ...[...codes].sort((a, b) => a.localeCompare(b)).map((code) => ({ value: code, label: code })),
-    ];
-  }, [catalog]);
-
-  const classOptions = useMemo(() => {
+  const catalogClassOptions = useMemo(() => {
     const nums = new Set<string>();
     catalog.forEach((item) => {
       if (productFilter !== 'all') {
@@ -319,7 +301,7 @@ export function OttNativeApp({
     return [...nums].sort((a, b) => Number(a) - Number(b));
   }, [catalog, productFilter]);
 
-  const subjectOptions = useMemo(() => {
+  const catalogSubjectOptions = useMemo(() => {
     const names = new Set<string>();
     catalog.forEach((item) => {
       if (productFilter !== 'all') {
@@ -335,6 +317,77 @@ export function OttNativeApp({
     });
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [catalog, productFilter, classFilter]);
+
+  const scopeClassOptions = useMemo(() => {
+    if (!usesScopeFilters || !productScope) return catalogClassOptions;
+    const fromScope = teacherClassOptionsFromScope(productScope, productFilter);
+    return fromScope.length ? fromScope : catalogClassOptions;
+  }, [usesScopeFilters, productScope, productFilter, catalogClassOptions]);
+
+  const scopeSubjectOptions = useMemo(() => {
+    if (!usesScopeFilters || !productScope) return catalogSubjectOptions;
+    const fromScope = teacherSubjectOptionsFromScope(productScope, productFilter, classFilter);
+    return fromScope.length ? fromScope : catalogSubjectOptions;
+  }, [usesScopeFilters, productScope, productFilter, classFilter, catalogSubjectOptions]);
+
+  function subjectMatchesFilter(itemSubject: string | undefined, filter: string): boolean {
+    if (filter === 'all') return true;
+    const plain = String(itemSubject || '')
+      .replace(/\s*\([^)]*\)\s*/g, '')
+      .trim();
+    return plain.toLowerCase() === filter.toLowerCase();
+  }
+
+  const filteredCatalog = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return catalog.filter((item) => {
+      if (productFilter !== 'all') {
+        if (
+          normalizeTeacherProductCode(item.productCode) !==
+          normalizeTeacherProductCode(productFilter)
+        ) {
+          return false;
+        }
+      }
+      if (classFilter !== 'all') {
+        const cn = String(item.classNumber || '').trim();
+        if (cn !== classFilter) return false;
+      }
+      if (!subjectMatchesFilter(item.subjectName, subjectFilter)) return false;
+      if (!q) return true;
+      return (
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.subjectName || '').toLowerCase().includes(q) ||
+        String(item.classNumber || '').includes(q) ||
+        String(item.productCode || '').toLowerCase().includes(q)
+      );
+    });
+  }, [catalog, query, productFilter, classFilter, subjectFilter]);
+
+  const productOptions = useMemo(() => {
+    if (usesScopeFilters && productScope?.products?.length) {
+      return [
+        { value: 'all', label: 'All products' },
+        ...productScope.products.map((p) => ({
+          value: p.productCode,
+          label: p.productName,
+        })),
+      ];
+    }
+    const codes = new Set<string>();
+    catalog.forEach((item) => {
+      const code = String(item.productCode || '').trim();
+      if (code) codes.add(code);
+    });
+    return [
+      { value: 'all', label: 'All products' },
+      ...[...codes].sort((a, b) => a.localeCompare(b)).map((code) => ({ value: code, label: code })),
+    ];
+  }, [catalog, productScope, usesScopeFilters]);
+
+  const classOptions = scopeClassOptions;
+
+  const subjectOptions = scopeSubjectOptions;
 
   const classDropdownOptions = useMemo(
     () => [
@@ -610,30 +663,44 @@ export function OttNativeApp({
         />
 
         {tab === 'browse' && catalog.length > 0 ? (
-          <View style={[styles.filterRow, { marginHorizontal: horizontalPad }]}>
-            <View style={[styles.filterGrid, isWideLayout && styles.filterGridWide]}>
-              {productOptions.length > 1 ? (
+          usesScopeFilters && productScope?.products?.length ? (
+            <TeacherScopeFiltersNative
+              productScope={productScope}
+              selectedProduct={productFilter}
+              selectedClass={classFilter}
+              selectedSubject={subjectFilter}
+              classOptions={scopeClassOptions}
+              subjectOptions={scopeSubjectOptions}
+              onProductChange={setProductFilter}
+              onClassChange={setClassFilter}
+              onSubjectChange={setSubjectFilter}
+            />
+          ) : (
+            <View style={[styles.filterRow, { marginHorizontal: horizontalPad }]}>
+              <View style={[styles.filterGrid, isWideLayout && styles.filterGridWide]}>
+                {productOptions.length > 1 ? (
+                  <OttFilterDropdown
+                    label="Product"
+                    value={productFilter}
+                    options={productOptions}
+                    onChange={setProductFilter}
+                  />
+                ) : null}
                 <OttFilterDropdown
-                  label="Product"
-                  value={productFilter}
-                  options={productOptions}
-                  onChange={setProductFilter}
+                  label="Class"
+                  value={classFilter}
+                  options={classDropdownOptions}
+                  onChange={setClassFilter}
                 />
-              ) : null}
-              <OttFilterDropdown
-                label="Class"
-                value={classFilter}
-                options={classDropdownOptions}
-                onChange={setClassFilter}
-              />
-              <OttFilterDropdown
-                label="Subject"
-                value={subjectFilter}
-                options={subjectDropdownOptions}
-                onChange={setSubjectFilter}
-              />
+                <OttFilterDropdown
+                  label="Subject"
+                  value={subjectFilter}
+                  options={subjectDropdownOptions}
+                  onChange={setSubjectFilter}
+                />
+              </View>
             </View>
-          </View>
+          )
         ) : null}
 
         <View style={[styles.tabs, isTv && styles.tabsTv, { marginHorizontal: horizontalPad }]}>
@@ -666,8 +733,11 @@ export function OttNativeApp({
       ottTabs,
       productFilter,
       productOptions,
+      productScope,
       query,
       quota,
+      scopeClassOptions,
+      scopeSubjectOptions,
       searchFocused,
       showDownload,
       showStream,
@@ -675,6 +745,7 @@ export function OttNativeApp({
       subjectFilter,
       tab,
       isTv,
+      usesScopeFilters,
     ],
   );
 

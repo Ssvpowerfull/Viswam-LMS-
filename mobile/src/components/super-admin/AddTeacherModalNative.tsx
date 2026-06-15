@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SaButton, SaField, ChipRow, SaMessage } from '@/src/components/super-admin/form-ui';
@@ -28,7 +28,6 @@ type Props = {
 const emptyForm = () => ({
   fullName: '',
   username: '',
-  contactEmail: '',
   phone: '',
   password: '',
   qualifications: '',
@@ -61,8 +60,16 @@ export function AddTeacherModalNative({
     [licenses, products],
   );
 
+  const openedRef = useRef(false);
+
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      openedRef.current = false;
+      return;
+    }
+    if (openedRef.current) return;
+    openedRef.current = true;
+
     setForm(emptyForm());
     setShowPassword(false);
     setMsg('');
@@ -108,22 +115,15 @@ export function AddTeacherModalNative({
       setMsg('Password must be at least 6 characters.');
       return;
     }
-    const contactEmailRaw = form.contactEmail.trim();
-    if (contactEmailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmailRaw)) {
-      setMsg('Contact email is optional — enter a valid email or leave blank.');
-      return;
-    }
     if (!payload.length) {
       setMsg('Enable at least one class/level and pick subjects or categories.');
       return;
     }
 
     setSaving(true);
-    const contactEmail = form.contactEmail.trim().toLowerCase();
     const res = await createSchoolTeacher(schoolAdminId, {
       fullName: form.fullName.trim(),
       username: form.username.trim(),
-      ...(contactEmail ? { email: contactEmail } : {}),
       password: form.password,
       phone: form.phone.trim(),
       department: productName,
@@ -172,13 +172,6 @@ export function AddTeacherModalNative({
             value={form.username}
             onChangeText={(v) => setForm((f) => ({ ...f, username: v }))}
             placeholder="Enter username"
-            autoCapitalize="none"
-          />
-          <SaField
-            label="Contact email (optional)"
-            value={form.contactEmail}
-            onChangeText={(v) => setForm((f) => ({ ...f, contactEmail: v }))}
-            keyboardType="email-address"
             autoCapitalize="none"
           />
           <SaField

@@ -16,6 +16,7 @@ export type AdminOttSourceRow = {
   subjectId?: string;
   subjectName?: string;
   classNumber?: string;
+  productCode?: string;
   size?: number;
 };
 

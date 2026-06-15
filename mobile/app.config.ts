@@ -65,6 +65,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     'expo-secure-store',
     'expo-screen-orientation',
+    'expo-video',
     [
       'expo-build-properties',
       {

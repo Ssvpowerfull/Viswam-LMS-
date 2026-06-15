@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SaButton, SaField, ChipRow, SaMessage } from '@/src/components/super-admin/form-ui';
@@ -82,8 +82,16 @@ export function AddStudentModalNative({
     );
   }, [classes]);
 
+  const openedRef = useRef(false);
+
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      openedRef.current = false;
+      return;
+    }
+    if (openedRef.current) return;
+    openedRef.current = true;
+
     setForm(emptyForm());
     setShowPassword(false);
     setMsg('');

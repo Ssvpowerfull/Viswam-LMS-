@@ -90,22 +90,26 @@ const teacherSchema = new mongoose.Schema({
 });
 
 // Pre-save hook to handle null board values (enum doesn't accept null)
+teacherSchema.pre('validate', function () {
+  if (this.email == null || !String(this.email).trim()) {
+    this.email = undefined;
+  }
+});
+
 teacherSchema.pre('save', function(next) {
   this.updatedAt = new Date();
-  // Convert null/undefined/empty string to undefined so enum validation is skipped
   if (this.board === null || this.board === '' || this.board === undefined) {
     this.board = undefined;
   }
   if (this.email == null || !String(this.email).trim()) {
     this.email = undefined;
-    this.markModified('email');
   }
   next();
 });
 
 // Create indexes for better performance
 teacherSchema.index({ username: 1 });
-teacherSchema.index({ email: 1 }, { unique: true, sparse: true });
+teacherSchema.index({ email: 1 }, { sparse: true });
 teacherSchema.index({ adminId: 1 });
 teacherSchema.index({ isActive: 1 });
 teacherSchema.index({ adminId: 1, isActive: 1 }); // Compound for admin's active teachers

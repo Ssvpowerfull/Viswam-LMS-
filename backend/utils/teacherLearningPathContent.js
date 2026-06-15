@@ -61,7 +61,7 @@ function teacherSlotIncludesSubjectName(slot, subjectName) {
   const names = (slot?.subjects || [])
     .map((s) => String(s || '').trim())
     .filter(Boolean);
-  if (!names.length) return false;
+  if (!names.length) return true;
   const want = subjectGroupKey(subjectName);
   if (!want) return false;
   return names.some((n) => subjectGroupKey(n) === want);

@@ -27,6 +27,7 @@ import {
 } from '@/src/lib/super-admin/products';
 import { buildSubjectSlots, dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
 import { colors, radius, spacing } from '@/src/theme';
+import { findProductByCode, mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
 
 type EditorState = {
   selectedClass: string;
@@ -45,7 +46,8 @@ const emptyEditor = (): EditorState => ({
 });
 
 export function SuperAdminPeriodsManager() {
-  const [loading, setLoading] = useState(true);
+  const [bootLoading, setBootLoading] = useState(true);
+  const [periodsLoading, setPeriodsLoading] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [productCode, setProductCode] = useState('');
   const [periods, setPeriods] = useState<ProductPeriod[]>([]);
@@ -61,26 +63,38 @@ export function SuperAdminPeriodsManager() {
   const [curriculumLoading, setCurriculumLoading] = useState(false);
 
   const selectedProduct = useMemo(
-    () => products.find((p) => p.code === productCode),
+    () => findProductByCode(products, productCode),
     [products, productCode],
   );
 
   const loadProducts = useCallback(async () => {
-    const list = await fetchProducts();
-    setProducts(list);
-    if (list.length && !productCode) setProductCode(list[0].code);
-  }, [productCode]);
-
-  const loadPeriods = useCallback(async () => {
-    if (!productCode) {
-      setPeriods([]);
-      setLoading(false);
-      return;
+    setBootLoading(true);
+    try {
+      const list = await fetchProducts();
+      setProducts(list);
+      setProductCode((prev) => prev || list[0]?.code || '');
+    } finally {
+      setBootLoading(false);
     }
-    setLoading(true);
-    setPeriods(await fetchProductPeriods(productCode));
-    setLoading(false);
-  }, [productCode]);
+  }, []);
+
+  const loadPeriods = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const silent = opts?.silent === true;
+      if (!productCode) {
+        setPeriods([]);
+        return;
+      }
+      if (!silent) setPeriodsLoading(true);
+      try {
+        const rows = await fetchProductPeriods(productCode);
+        setPeriods((prev) => mergeListOnRefresh(prev, rows, silent));
+      } finally {
+        setPeriodsLoading(false);
+      }
+    },
+    [productCode],
+  );
 
   const syncCurriculum = useCallback(async () => {
     if (!productCode || !selectedProduct) {
@@ -89,15 +103,18 @@ export function SuperAdminPeriodsManager() {
       return;
     }
     setCurriculumLoading(true);
-    const classNums = getProductClassNumbers(selectedProduct);
-    let data = await fetchProductCurriculum(productCode);
-    if (classNums.length) {
-      await provisionProductCurriculum(productCode, { classNumbers: classNums });
-      data = await fetchProductCurriculum(productCode);
+    try {
+      const classNums = getProductClassNumbers(selectedProduct);
+      let data = await fetchProductCurriculum(productCode);
+      if (classNums.length) {
+        await provisionProductCurriculum(productCode, { classNumbers: classNums });
+        data = await fetchProductCurriculum(productCode);
+      }
+      setClasses(data.classes);
+      setSubjects(data.subjects);
+    } finally {
+      setCurriculumLoading(false);
     }
-    setClasses(data.classes);
-    setSubjects(data.subjects);
-    setCurriculumLoading(false);
   }, [productCode, selectedProduct]);
 
   useEffect(() => {
@@ -171,7 +188,7 @@ export function SuperAdminPeriodsManager() {
         label: newLabel.trim(),
       });
       setNewLabel('');
-      await loadPeriods();
+      await loadPeriods({ silent: true });
       if (created?.id) {
         setExpandedId(created.id);
         setEditor({
@@ -200,7 +217,7 @@ export function SuperAdminPeriodsManager() {
     try {
       const ids = [...new Set([...period.contents.map((c) => c.id), ...editor.pickIds])];
       await setProductPeriodContents(period.id, productCode, ids);
-      await loadPeriods();
+      await loadPeriods({ silent: true });
       setEditor((e) => ({ ...e, pickIds: [], assignSource: '', searchQ: '' }));
       setMsg('Content added');
     } catch (e) {
@@ -213,13 +230,13 @@ export function SuperAdminPeriodsManager() {
   const removeContent = async (period: ProductPeriod, contentId: string) => {
     const ids = period.contents.map((c) => c.id).filter((id) => id !== contentId);
     await setProductPeriodContents(period.id, productCode, ids);
-    await loadPeriods();
+    await loadPeriods({ silent: true });
     setMsg('Removed from period');
   };
 
   const productChips = products.map((p) => ({ id: p.code, label: p.name }));
 
-  if (!products.length && loading) return <LoadingView label="Loading…" />;
+  if (bootLoading) return <LoadingView label="Loading…" />;
 
   return (
     <View style={styles.wrap}>
@@ -241,7 +258,7 @@ export function SuperAdminPeriodsManager() {
         <SaButton label="Add period" onPress={() => void handleAddPeriod()} />
       </View>
 
-      {loading ? (
+      {periodsLoading ? (
         <ActivityIndicator color={colors.emerald} style={{ marginTop: 24 }} />
       ) : !periods.length ? (
         <Text style={styles.empty}>No periods for this product. Add one above.</Text>
@@ -363,7 +380,7 @@ export function SuperAdminPeriodsManager() {
                         void (async () => {
                           await deleteProductPeriod(period.id);
                           if (expandedId === period.id) setExpandedId(null);
-                          await loadPeriods();
+                          await loadPeriods({ silent: true });
                           setMsg('Period deleted');
                         })();
                       },

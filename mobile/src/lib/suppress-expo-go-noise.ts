@@ -2,12 +2,14 @@ import { LogBox } from 'react-native';
 
 const KEEP_AWAKE_RE = /Unable to activate keep awake/i;
 const EXPO_AV_DEPRECATION = /\[expo-av\]: Expo AV has been deprecated/i;
+const ALLOWS_FULLSCREEN_DEPRECATION = /allowsFullscreen.*deprecated/i;
 
 /** Dev-only: expo-av / Expo Go may reject keep-awake — harmless for playback. */
 export function installExpoGoNoiseFilters() {
   LogBox.ignoreLogs([
     /\[expo-av\]: Expo AV has been deprecated/,
     KEEP_AWAKE_RE,
+    ALLOWS_FULLSCREEN_DEPRECATION,
   ]);
 
   if (!__DEV__) return;

@@ -6,6 +6,7 @@ import {
   normalizeTeacherProductCode,
   type TeacherProductScope,
 } from "@/lib/teacher-api";
+import { classFilterValuesMatch, subjectNameMatchesFilter } from "@/lib/subject-names";
 import {
   Select,
   SelectContent,
@@ -180,7 +181,7 @@ export function TeacherScopeFilters({
                 {classOptions.map((c) => (
                   <FilterChip
                     key={c}
-                    active={selectedClass === c}
+                    active={selectedClass !== "all" && classFilterValuesMatch(selectedClass, c)}
                     onClick={() => onClassChange(c)}
                   >
                     Class {c}
@@ -219,7 +220,7 @@ export function TeacherScopeFilters({
                 {subjectOptions.map((name) => (
                   <FilterChip
                     key={name}
-                    active={selectedSubject === name}
+                    active={selectedSubject !== "all" && subjectNameMatchesFilter(name, selectedSubject)}
                     onClick={() => onSubjectChange(name)}
                   >
                     {name}

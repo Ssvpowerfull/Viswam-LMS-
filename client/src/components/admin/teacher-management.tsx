@@ -70,12 +70,6 @@ import {
   normalizePhoneTenDigits,
 } from '@/lib/phone';
 
-function isValidOptionalContactEmail(value: string): boolean {
-  const v = value.trim();
-  if (!v) return true;
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-}
-
 interface Teacher {
   id: string;
   fullName: string;
@@ -618,15 +612,6 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       });
       return;
     }
-
-    if (!isValidOptionalContactEmail(newTeacher.email)) {
-      toast({
-        title: 'Invalid email',
-        description: 'Contact email is optional — enter a valid email or leave blank.',
-        variant: 'destructive',
-      });
-      return;
-    }
     
     try {
       const token = localStorage.getItem('authToken');
@@ -639,9 +624,6 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         body: JSON.stringify({
           fullName: newTeacher.fullName.trim(),
           username: newTeacher.username.trim(),
-          ...(newTeacher.email.trim()
-            ? { email: newTeacher.email.trim().toLowerCase() }
-            : {}),
           password: newTeacher.password,
           phone: normalizePhoneTenDigits(newTeacher.phone),
           qualifications: newTeacher.qualifications.trim(),
@@ -669,7 +651,7 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       
       if (response.ok && (responseData.success === true || responseData.success === undefined)) {
         const addedName = newTeacher.fullName.trim();
-        setNewTeacher({ fullName: '', username: '', email: '', password: '', phone: '', department: '', qualifications: '' });
+        setNewTeacher({ fullName: '', username: '', password: '', phone: '', department: '', qualifications: '' });
         setNewTeacherProductRows([]);
         setShowNewTeacherPassword(false);
         setIsAddDialogOpen(false);
@@ -1299,20 +1281,6 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
                       className="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white font-mono"
                       required
                       autoComplete="off"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="email" className="text-slate-700 font-medium">
-                      Email <span className="text-slate-500 font-normal">(optional)</span>
-                    </Label>
-                    <Input
-                      id="email"
-                      type="text"
-                      inputMode="email"
-                      autoComplete="email"
-                      value={newTeacher.email}
-                      onChange={(e) => setNewTeacher({ ...newTeacher, email: e.target.value })}
-                      className="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white"
                     />
                   </div>
                   <div>

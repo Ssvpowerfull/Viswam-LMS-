@@ -344,7 +344,7 @@ export async function getTeacherProductAssignments(teacher, options = {}) {
 
 export function teacherSlotIncludesSubject(slot, subjectName) {
   const names = normalizeSubjectNames(slot?.subjects);
-  if (!names.length) return false;
+  if (!names.length) return true;
   return subjectNameMatches(names, subjectName);
 }
 

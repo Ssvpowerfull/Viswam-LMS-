@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/lib/api-config";
 import { schoolAdminApiUrl } from "@/lib/school-admin-api";
+import type { TeacherProductScope, TeacherProductSlot } from "@/lib/teacher-api";
 
 export type ProductStructureType = "class_based" | "level_based";
 
@@ -430,4 +431,57 @@ export async function fetchClassCapacity(
 export function productLabel(code: string, products?: Product[]): string {
   const p = products?.find((x) => x.code === code);
   return p?.name || code.replace(/_/g, " ");
+}
+
+function normProductCode(code?: string | null): string {
+  return String(code || "").trim().toUpperCase();
+}
+
+/** Licensed products/classes/subjects for school admin filters (same shape as teacher scope). */
+export function buildSchoolAdminProductScope(
+  workspace: ProductWorkspace | null,
+): TeacherProductScope | null {
+  const assignments = workspace?.admin?.productAssignments || [];
+  if (!assignments.length) return null;
+
+  const products = assignments.map((a) => {
+    const prod = workspace?.products?.find(
+      (p) => normProductCode(p.code) === normProductCode(a.productCode),
+    );
+    const isLevel = isLevelBasedProduct(prod);
+    const slots: TeacherProductSlot[] = [];
+
+    if (Array.isArray(a.classLicenses) && a.classLicenses.length) {
+      for (const lic of a.classLicenses) {
+        slots.push({
+          classNumber: String(lic.classNumber),
+          label: isLevel ? `Level ${lic.classNumber}` : `Class ${lic.classNumber}`,
+          subjects: lic.subjects || [],
+          tag: isLevel ? "categories" : "subjects",
+        });
+      }
+    } else {
+      const from = parseInt(String(a.classesFrom || ""), 10);
+      const to = parseInt(String(a.classesTo || ""), 10);
+      if (Number.isFinite(from) && Number.isFinite(to)) {
+        for (let n = Math.min(from, to); n <= Math.max(from, to); n++) {
+          slots.push({
+            classNumber: String(n),
+            label: isLevel ? `Level ${n}` : `Class ${n}`,
+            subjects: [],
+            tag: isLevel ? "categories" : "subjects",
+          });
+        }
+      }
+    }
+
+    return {
+      productCode: a.productCode,
+      productName: prod?.name || a.productCode,
+      structureType: isLevel ? "level_based" : "class_based",
+      slots,
+    };
+  });
+
+  return { teacherId: "school-admin", products };
 }

@@ -36,10 +36,12 @@ import {
 } from '@/src/lib/school-form-options';
 import { formatPhoneInputValue, isValidOptionalPhoneTenDigits } from '@/src/lib/phone';
 import { colors, radius, spacing } from '@/src/theme';
+import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
 
 export function SuperAdminSchoolsManager() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
+  const [bootLoading, setBootLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [schools, setSchools] = useState<SchoolAdmin[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [msg, setMsg] = useState('');
@@ -76,12 +78,18 @@ export function SuperAdminSchoolsManager() {
   ]);
   const [isActive, setIsActive] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const [admins, prods] = await Promise.all([fetchSchoolAdmins(), fetchProducts()]);
-    setSchools(admins);
-    setProducts(prods);
-    setLoading(false);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true;
+    if (silent) setRefreshing(true);
+    else setBootLoading(true);
+    try {
+      const [admins, prods] = await Promise.all([fetchSchoolAdmins(), fetchProducts()]);
+      setSchools((prev) => mergeListOnRefresh(prev, admins, silent));
+      if (prods.length) setProducts(prods);
+    } finally {
+      setBootLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -241,7 +249,7 @@ export function SuperAdminSchoolsManager() {
     if (res.ok) {
       setMsg(editId ? 'School updated' : 'School created');
       resetForm();
-      await load();
+      await load({ silent: true });
     } else {
       setMsg(res.message || 'Save failed');
     }
@@ -256,7 +264,7 @@ export function SuperAdminSchoolsManager() {
         onPress: () => {
           void (async () => {
             const res = await deleteSchoolAdmin(s._id);
-            if (res.ok) await load();
+            if (res.ok) await load({ silent: true });
             setMsg(res.ok ? 'Deleted' : res.message || 'Delete failed');
           })();
         },
@@ -264,10 +272,11 @@ export function SuperAdminSchoolsManager() {
     ]);
   };
 
-  if (loading) return <LoadingView label="Loading schools…" />;
+  if (bootLoading) return <LoadingView label="Loading schools…" />;
 
   return (
     <View style={styles.wrap}>
+      {refreshing ? <Text style={styles.refreshHint}>Refreshing…</Text> : null}
       <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
       {!showForm ? (
         <SaButton label="+ Add school" onPress={() => setShowForm(true)} />
@@ -476,6 +485,7 @@ export function SuperAdminSchoolsManager() {
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
+  refreshHint: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginBottom: 4 },
   sectionHead: {
     fontSize: 13,
     fontWeight: '800',

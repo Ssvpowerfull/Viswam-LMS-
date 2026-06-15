@@ -27,6 +27,7 @@ import {
   Grid3X3,
   LayoutList,
   Film,
+  Search,
   HardDrive,
   CheckCircle2,
   CloudUpload,
@@ -99,6 +100,7 @@ export default function SuperAdminOttStudio() {
   const [catalogClassFilter, setCatalogClassFilter] = useState("all");
   const [catalogProductFilter, setCatalogProductFilter] = useState("all");
   const [catalogSubjectFilter, setCatalogSubjectFilter] = useState("all");
+  const [catalogSearch, setCatalogSearch] = useState("");
   const [catalogView, setCatalogView] = useState<"grid" | "list">("grid");
   const [studioTab, setStudioTab] = useState<"upload" | "restrictions" | "catalog">("upload");
   const [syncingId, setSyncingId] = useState<string | null>(null);
@@ -275,6 +277,7 @@ export default function SuperAdminOttStudio() {
   }, [schoolId]);
 
   const filteredVideos = useMemo(() => {
+    const term = catalogSearch.trim().toLowerCase();
     return videos.filter((v) => {
       if (
         catalogClassFilter !== "all" &&
@@ -291,9 +294,21 @@ export default function SuperAdminOttStudio() {
           return false;
         }
       }
+      if (term) {
+        const haystack = [
+          v.title,
+          v.subject?.name,
+          v.classNumber != null ? `class ${v.classNumber}` : "",
+          v.productCode,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(term)) return false;
+      }
       return true;
     });
-  }, [videos, catalogClassFilter, catalogProductFilter, catalogSubjectFilter]);
+  }, [videos, catalogClassFilter, catalogProductFilter, catalogSubjectFilter, catalogSearch]);
 
   const catalogSubjectNames = useMemo(() => {
     const names = new Set<string>();
@@ -1018,6 +1033,15 @@ export default function SuperAdminOttStudio() {
           ) : null}
           {videos.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-[240px]">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                  placeholder="Search title, subject, class…"
+                  className="h-9 pl-9"
+                />
+              </div>
               <Filter className="h-4 w-4 text-slate-400" />
               <div className="flex rounded-lg border border-slate-200 overflow-hidden h-9">
                 <Button

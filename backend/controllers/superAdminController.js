@@ -1763,11 +1763,15 @@ export const getAllTeachers = async (req, res) => {
 export const createTeacher = async (req, res) => {
   try {
     const { email, password, fullName, phone, department, qualifications, subjects, adminId, username: rawUsername } = req.body;
-    const { normalizeLoginId, normalizeOptionalContactEmail, buildAccountLookupFilter } = await import(
+    const { normalizeLoginId, normalizeOptionalContactEmail, buildAccountLookupFilter, ensureTeacherContactEmailIndex } = await import(
       '../utils/loginIdentity.js',
     );
-    const username = normalizeLoginId(rawUsername || email);
+    const username = normalizeLoginId(rawUsername);
     const contactEmail = normalizeOptionalContactEmail(email);
+
+    if (!contactEmail) {
+      await ensureTeacherContactEmailIndex(Teacher);
+    }
 
     const lookup = buildAccountLookupFilter(username);
     const existingTeacher = lookup ? await Teacher.findOne(lookup) : null;

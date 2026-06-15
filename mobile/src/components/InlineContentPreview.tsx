@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Video, ResizeMode, type AVPlaybackStatus } from 'expo-av';
+import { useEffect, useMemo } from 'react';
+import { BackHandler, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import { buildPdfWebViewHtml, pdfWebViewBaseUrl } from '@/src/lib/pdf-webview-html';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
+import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -18,6 +20,8 @@ type Props = {
   expanded?: boolean;
   /** Open in a native modal so ScrollView parents do not steal video control touches. */
   modal?: boolean;
+  /** When false, parent (e.g. LearningPathPreviewModal) owns landscape lock. */
+  manageOrientation?: boolean;
 };
 
 export function InlineContentPreview({
@@ -28,75 +32,65 @@ export function InlineContentPreview({
   openExternalUrl,
   expanded = false,
   modal = false,
+  manageOrientation = true,
 }: Props) {
-  const videoRef = useRef<Video>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const insets = useSafeAreaInsets();
+  useOttLandscape(manageOrientation && mode === 'video' && !shouldUseWebVideoFallback());
 
-  useOttLandscape(mode === 'video');
+  useEffect(() => {
+    if (!modal) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [modal, onClose]);
 
   const pdfSource = useMemo(() => {
     if (mode !== 'pdf' || !url) return null;
     return { html: buildPdfWebViewHtml(url), baseUrl: pdfWebViewBaseUrl() };
   }, [mode, url]);
 
-  useEffect(() => {
-    setIsPlaying(false);
-  }, [mode, url]);
-
-  const onVideoStatus = useCallback((status: AVPlaybackStatus) => {
-    if (!status.isLoaded) return;
-    setIsPlaying(status.isPlaying);
-  }, []);
-
-  const togglePlayback = useCallback(async () => {
-    const ref = videoRef.current;
-    if (!ref) return;
-    try {
-      const status = await ref.getStatusAsync();
-      if (!status.isLoaded) return;
-      if (status.isPlaying) {
-        await ref.pauseAsync();
-        setIsPlaying(false);
-      } else {
-        await ref.playAsync();
-        setIsPlaying(true);
-      }
-    } catch {
-      /* native controls remain available */
-    }
-  }, []);
-
   if (!mode || !url) return null;
 
   const external = openExternalUrl || url;
 
-  const body = (
-    <View style={[styles.wrap, expanded && styles.wrapExpanded, modal && styles.wrapModal]}>
-      <View style={styles.bar}>
-        <Text style={styles.barTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={styles.barActions}>
-          {mode === 'video' ? (
-            <Pressable onPress={() => void togglePlayback()} hitSlop={8} style={styles.barBtn}>
-              <Text style={styles.open}>{isPlaying ? 'Pause' : 'Play'}</Text>
-            </Pressable>
-          ) : null}
-          {mode === 'pdf' && external ? (
-            <Pressable
-              onPress={() => void Linking.openURL(external)}
-              hitSlop={8}
-              style={styles.barBtn}
-            >
-              <Text style={styles.open}>Open in browser</Text>
-            </Pressable>
-          ) : null}
-          <Pressable onPress={onClose} hitSlop={8}>
-            <Text style={styles.close}>Close</Text>
+  const headerBar = (
+    <View
+      style={[
+        styles.bar,
+        (modal || expanded) && { paddingTop: Math.max(insets.top, 10) },
+      ]}
+    >
+      <Text style={styles.barTitle} numberOfLines={1}>
+        {title}
+      </Text>
+      <View style={styles.barActions}>
+        {mode === 'pdf' && external ? (
+          <Pressable
+            onPress={() => void Linking.openURL(external)}
+            hitSlop={8}
+            style={styles.barBtn}
+          >
+            <Text style={styles.open}>Open in browser</Text>
           </Pressable>
-        </View>
+        ) : null}
+        <Pressable
+          onPress={onClose}
+          hitSlop={12}
+          style={styles.closeBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Close preview"
+        >
+          <Ionicons name="close" size={22} color={colors.emerald} />
+          <Text style={styles.close}>Close</Text>
+        </Pressable>
       </View>
-      <View style={[styles.mediaStage, expanded && styles.mediaStageExpanded]}>
+    </View>
+  );
+
+  const media = (
+    <View style={[styles.mediaStage, expanded && styles.mediaStageExpanded]}>
         {mode === 'youtube' ? (
           <WebView
             source={{ uri: url }}
@@ -121,28 +115,40 @@ export function InlineContentPreview({
             {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
           />
         ) : (
-          <Video
-            ref={videoRef}
-            source={{ uri: url }}
+          <ViswamVideoPlayer
+            uri={url}
+            title={title}
             style={styles.mediaFill}
-            useNativeControls
-            resizeMode={ResizeMode.CONTAIN}
-            onPlaybackStatusUpdate={onVideoStatus}
+            contentFit="contain"
+            nativeControls
           />
         )}
-      </View>
     </View>
   );
 
   if (modal) {
     return (
-      <Modal visible animationType="slide" onRequestClose={onClose}>
-        <SafeAreaView style={styles.modalRoot} edges={['top', 'bottom']}>
-          {body}
-        </SafeAreaView>
+      <Modal
+        visible
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={onClose}
+        statusBarTranslucent={false}
+      >
+        <View style={[styles.modalRoot, { paddingBottom: insets.bottom }]}>
+          {headerBar}
+          <View style={styles.modalBody}>{media}</View>
+        </View>
       </Modal>
     );
   }
+
+  const body = (
+    <View style={[styles.wrap, expanded && styles.wrapExpanded]}>
+      {headerBar}
+      {media}
+    </View>
+  );
 
   return body;
 }
@@ -172,19 +178,36 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.surface,
   },
+  modalBody: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: '#000',
+  },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     backgroundColor: colors.surfaceMint,
+    zIndex: 10,
   },
   barTitle: { flex: 1, fontWeight: '600', color: colors.text, marginRight: 8 },
   barActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   barBtn: {},
+  closeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   open: { color: colors.navy, fontWeight: '700', fontSize: 14 },
   close: { color: colors.emerald, fontWeight: '700', fontSize: 14 },
   mediaStage: {

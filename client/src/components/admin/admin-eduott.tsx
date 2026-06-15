@@ -37,6 +37,15 @@ import {
 } from '@/lib/subject-names';
 import type { OttVideo } from '@/lib/ott/types';
 import { AdminOttFeaturedHero } from '@/components/admin/AdminOttFeaturedHero';
+import { TeacherScopeFilters } from '@/components/teacher/TeacherScopeFilters';
+import {
+  teacherClassOptionsFromScope,
+  teacherSubjectOptionsFromScope,
+} from '@/lib/teacher-api';
+import {
+  buildSchoolAdminProductScope,
+  fetchAdminProductWorkspace,
+} from '@/lib/products';
 import { OttContentRow } from '@/components/viswam-ott/OttContentRow';
 import { OttEmptyState } from '@/components/viswam-ott/OttEmptyState';
 import { Progress } from '@/components/ui/progress';
@@ -137,6 +146,11 @@ function mapOttRowToVideo(content: Record<string, unknown>): AdminOttSourceRow |
     subjectId: String(subjectId),
     subjectName,
     classNumber: classNum,
+    productCode: String(
+      content.productCode || (content.subject as { productCode?: string })?.productCode || '',
+    )
+      .trim()
+      .toUpperCase(),
     size: Number(content.size ?? content.fileSizeBytes) || 0,
   };
 }
@@ -154,8 +168,12 @@ export default function AdminEduOTT() {
   const [loading, setLoading] = useState(true);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [videoProductFilter, setVideoProductFilter] = useState('all');
   const [videoClassFilter, setVideoClassFilter] = useState('all');
   const [videoSubjectFilter, setVideoSubjectFilter] = useState('all');
+  const [adminProductScope, setAdminProductScope] = useState(
+    () => null as ReturnType<typeof buildSchoolAdminProductScope>,
+  );
   const [sessionSearchTerm, setSessionSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [downloads, setDownloads] = useState<OttDownloadRecord[]>([]);
@@ -191,8 +209,19 @@ export default function AdminEduOTT() {
   }, [rawVideos]);
 
   useEffect(() => {
+    void fetchAdminProductWorkspace().then((workspace) => {
+      setAdminProductScope(buildSchoolAdminProductScope(workspace));
+    });
+  }, []);
+
+  useEffect(() => {
     setVideoSubjectFilter('all');
   }, [videoClassFilter]);
+
+  useEffect(() => {
+    setVideoClassFilter('all');
+    setVideoSubjectFilter('all');
+  }, [videoProductFilter]);
 
   const refreshAppStorage = useCallback(async () => {
     if (!isDesktopApp) return;
@@ -528,15 +557,39 @@ export default function AdminEduOTT() {
     };
   }, [mode]);
 
+  const productByVideoId = useMemo(() => {
+    const map = new Map<string, string>();
+    rawVideos.forEach((v) => {
+      if (v.productCode) map.set(String(v._id), String(v.productCode).toUpperCase());
+    });
+    return map;
+  }, [rawVideos]);
+
+  const videoProductOptions = useMemo(() => {
+    const set = new Set<string>();
+    rawVideos.forEach((v) => {
+      if (v.productCode) set.add(String(v.productCode).toUpperCase());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [rawVideos]);
+
   const videoClassOptions = useMemo(() => {
+    const fromScope = teacherClassOptionsFromScope(adminProductScope, videoProductFilter);
+    if (fromScope.length) return fromScope;
     const set = new Set<string>();
     ottVideos.forEach((v) => {
       if (v.classLabel) set.add(v.classLabel);
     });
     return Array.from(set).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-  }, [ottVideos]);
+  }, [adminProductScope, ottVideos, videoProductFilter]);
 
   const videoSubjectOptions = useMemo(() => {
+    const fromScope = teacherSubjectOptionsFromScope(
+      adminProductScope,
+      videoProductFilter,
+      videoClassFilter,
+    );
+    if (fromScope.length) return fromScope;
     const names = new Set<string>();
     ottVideos.forEach((v) => {
       if (videoClassFilter !== 'all' && !classFilterValuesMatch(v.classLabel, videoClassFilter)) {
@@ -545,21 +598,31 @@ export default function AdminEduOTT() {
       if (v.subjectName) names.add(v.subjectName);
     });
     return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [ottVideos, videoClassFilter]);
+  }, [adminProductScope, ottVideos, videoClassFilter, videoProductFilter]);
 
   const filteredVideos = useMemo(() => {
     return ottVideos.filter((video) => {
       const matchesSearch =
         video.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (video.description || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesProduct =
+        videoProductFilter === 'all' ||
+        productByVideoId.get(String(video.id)) === videoProductFilter;
       const matchesClass =
         videoClassFilter === 'all' || classFilterValuesMatch(video.classLabel, videoClassFilter);
       const matchesSubject =
         videoSubjectFilter === 'all' ||
         subjectNameMatchesFilter(video.subjectName, videoSubjectFilter);
-      return matchesSearch && matchesClass && matchesSubject;
+      return matchesSearch && matchesProduct && matchesClass && matchesSubject;
     });
-  }, [ottVideos, searchTerm, videoClassFilter, videoSubjectFilter]);
+  }, [
+    ottVideos,
+    searchTerm,
+    videoProductFilter,
+    productByVideoId,
+    videoClassFilter,
+    videoSubjectFilter,
+  ]);
 
   const featured = filteredVideos[0] || null;
 
@@ -795,6 +858,20 @@ export default function AdminEduOTT() {
               </div>
 
               <div className="ott-filters-wrap">
+                {adminProductScope?.products?.length ? (
+                  <TeacherScopeFilters
+                    productScope={adminProductScope}
+                    selectedProduct={videoProductFilter}
+                    selectedClass={videoClassFilter}
+                    selectedSubject={videoSubjectFilter}
+                    classOptions={videoClassOptions}
+                    subjectOptions={videoSubjectOptions}
+                    onProductChange={setVideoProductFilter}
+                    onClassChange={setVideoClassFilter}
+                    onSubjectChange={setVideoSubjectFilter}
+                    compact
+                  />
+                ) : null}
                 <div className="ott-filter-panel space-y-3">
                   <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end">
                     <div className="flex-1 min-w-[200px] relative">
@@ -806,32 +883,51 @@ export default function AdminEduOTT() {
                         className="pl-10 bg-white border-emerald-200/80 text-slate-800 placeholder:text-slate-400"
                       />
                     </div>
-                    <Select value={videoClassFilter} onValueChange={setVideoClassFilter}>
-                      <SelectTrigger className="w-full md:w-[180px] bg-white border-emerald-200/80 text-slate-800">
-                        <SelectValue placeholder="All classes" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All classes</SelectItem>
-                        {videoClassOptions.map((c) => (
-                          <SelectItem key={c} value={c}>
-                            Class {c}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Select value={videoSubjectFilter} onValueChange={setVideoSubjectFilter}>
-                      <SelectTrigger className="w-full md:w-[200px] bg-white border-emerald-200/80 text-slate-800">
-                        <SelectValue placeholder="All subjects" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All subjects</SelectItem>
-                        {videoSubjectOptions.map((name) => (
-                          <SelectItem key={name} value={name}>
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    {!adminProductScope?.products?.length && videoProductOptions.length > 1 ? (
+                      <Select value={videoProductFilter} onValueChange={setVideoProductFilter}>
+                        <SelectTrigger className="w-full md:w-[180px] bg-white border-emerald-200/80 text-slate-800">
+                          <SelectValue placeholder="All products" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All products</SelectItem>
+                          {videoProductOptions.map((code) => (
+                            <SelectItem key={code} value={code}>
+                              {code}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : null}
+                    {!adminProductScope?.products?.length ? (
+                      <>
+                        <Select value={videoClassFilter} onValueChange={setVideoClassFilter}>
+                          <SelectTrigger className="w-full md:w-[180px] bg-white border-emerald-200/80 text-slate-800">
+                            <SelectValue placeholder="All classes" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All classes</SelectItem>
+                            {videoClassOptions.map((c) => (
+                              <SelectItem key={c} value={c}>
+                                Class {c}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Select value={videoSubjectFilter} onValueChange={setVideoSubjectFilter}>
+                          <SelectTrigger className="w-full md:w-[200px] bg-white border-emerald-200/80 text-slate-800">
+                            <SelectValue placeholder="All subjects" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All subjects</SelectItem>
+                            {videoSubjectOptions.map((name) => (
+                              <SelectItem key={name} value={name}>
+                                {name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </>
+                    ) : null}
                   </div>
                 </div>
               </div>

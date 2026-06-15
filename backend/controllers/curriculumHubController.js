@@ -38,7 +38,9 @@ export async function listChannelContentHandler(req, res) {
       .sort({ createdAt: -1 })
       .lean();
     const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
+    const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
     rows = await enrichContentsWithFileSize(rows, { persist: true });
+    rows = rows.map((row) => mapContentMediaUrls(row));
     res.json({ success: true, data: rows });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to list content' });
@@ -598,6 +600,64 @@ export async function getOttCloudStatusHandler(req, res) {
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to read cloud status' });
+  }
+}
+
+/** GET /api/super-admin/ott/content/:id/preview — catalog playback (no school OTT restrictions). */
+export async function getSuperAdminOttCatalogPreviewHandler(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid id' });
+    }
+    const content = await Content.findById(id).lean();
+    if (!content || content.isActive === false || content.contentChannel !== 'ott') {
+      return res.status(404).json({ success: false, message: 'OTT video not found' });
+    }
+
+    const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+    const row = mapContentMediaUrls(content);
+    const streamVideoId = String(row.streamVideoId || '').trim();
+
+    if (streamVideoId) {
+      const { generateStreamPlaybackUrl } = await import('../services/bunnyOttService.js');
+      try {
+        const playback = await generateStreamPlaybackUrl(streamVideoId);
+        return res.json({
+          success: true,
+          data: {
+            mode: 'stream',
+            title: row.title || 'Video',
+            contentId: String(row._id),
+            ...playback,
+          },
+        });
+      } catch (streamErr) {
+        console.warn('[OTT_PREVIEW] stream fallback to file', id, streamErr?.message || streamErr);
+      }
+    }
+
+    const playbackSource = String(row.fileUrl || row.downloadUrl || '').trim();
+    if (!playbackSource) {
+      return res.status(404).json({
+        success: false,
+        message: 'No playable media for this video. Re-upload or provision it in OTT Studio.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        mode: 'file',
+        title: row.title || 'Video',
+        contentId: String(row._id),
+        fileUrl: row.fileUrl || '',
+        downloadUrl: row.downloadUrl || '',
+        playbackSource,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load preview' });
   }
 }
 

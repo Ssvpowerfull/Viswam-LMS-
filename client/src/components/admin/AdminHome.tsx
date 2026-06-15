@@ -159,7 +159,18 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+        <Card className="border-slate-200 shadow-sm">
+          <CardContent className="pt-5 pb-5 flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-emerald-50 flex items-center justify-center">
+              <Package className="h-5 w-5 text-emerald-700" />
+            </div>
+            <div>
+              <p className="text-xs text-slate-500">Products</p>
+              <p className="text-xl font-semibold text-slate-900">{assignments.length}</p>
+            </div>
+          </CardContent>
+        </Card>
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="pt-5 pb-5 flex items-center gap-3">
             <div className="h-10 w-10 rounded-lg bg-slate-100 flex items-center justify-center">
@@ -193,6 +204,43 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-medium text-slate-500 uppercase tracking-wide flex items-center gap-2">
+            <Package className="h-4 w-4" />
+            Assigned products
+            <span className="normal-case text-slate-400 font-normal">
+              ({assignments.length})
+            </span>
+          </h2>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {assignments.map((a) => {
+            const key = `chip-${a.productCode}-${a.classesFrom}-${a.classesTo}`;
+            return (
+              <div
+                key={key}
+                className="rounded-xl border border-slate-200 bg-gradient-to-br from-white to-emerald-50/40 p-4 shadow-sm"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="h-9 w-9 shrink-0 rounded-lg bg-emerald-100 flex items-center justify-center">
+                    <Package className="h-4 w-4 text-emerald-700" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 truncate">
+                      {productLabel(a.productCode, products)}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Classes {a.classesFrom}–{a.classesTo}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="space-y-3">

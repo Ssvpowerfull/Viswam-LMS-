@@ -30,8 +30,54 @@ export function resolveLoginIdFromBody(body) {
 
 /** Optional contact email — omit field when blank (avoids duplicate '' in MongoDB). */
 export function normalizeOptionalContactEmail(email) {
-  const v = String(email || '').trim().toLowerCase();
-  return v || undefined;
+  const v = String(email ?? '').trim().toLowerCase();
+  if (!v || v === 'null' || v === 'undefined') return undefined;
+  return v;
+}
+
+/** Remove legacy empty contact emails that break unique indexes. */
+export async function purgeEmptyContactEmails(Model, extraFilter = {}) {
+  if (!Model?.updateMany) return 0;
+  const res = await Model.updateMany(
+    {
+      ...extraFilter,
+      $or: [
+        { email: '' },
+        { email: null },
+        { email: { $exists: true, $regex: /^\s*$/ } },
+      ],
+    },
+    { $unset: { email: '' } },
+  );
+  return res.modifiedCount ?? 0;
+}
+
+/**
+ * Teachers log in with username — contact email is optional.
+ * Drop legacy unique email indexes (they break when email is omitted) and purge empty values.
+ */
+export async function ensureTeacherContactEmailIndex(Teacher) {
+  if (!Teacher?.collection) return;
+  await purgeEmptyContactEmails(Teacher);
+
+  const indexes = await Teacher.collection.indexes();
+  for (const idx of indexes) {
+    const name = idx.name;
+    if (name === '_id_') continue;
+    if (idx.key?.email === 1) {
+      try {
+        await Teacher.collection.dropIndex(name);
+      } catch {
+        /* already dropped */
+      }
+    }
+  }
+
+  // Non-unique sparse index only (lookup). Uniqueness when email is set is enforced in app code.
+  await Teacher.collection.createIndex(
+    { email: 1 },
+    { sparse: true, name: 'email_1_sparse' },
+  );
 }
 
 /** Validate contact email only when the user entered a value (field stays optional). */
@@ -49,6 +95,13 @@ export function formatDuplicateKeyError(err, labels = {}) {
     return labels.username || 'This username is already taken';
   }
   if (keys.includes('email')) {
+    const ev = err.keyValue?.email;
+    if (ev === '' || ev == null) {
+      return (
+        labels.emailEmpty ||
+        'Could not save teacher — retry once. If it still fails, restart the API server so it can repair the email index.'
+      );
+    }
     return labels.email || 'This contact email is already in use';
   }
   return labels.default || 'A record with this value already exists';

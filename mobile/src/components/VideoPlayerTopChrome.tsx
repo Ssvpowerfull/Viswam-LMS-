@@ -1,0 +1,104 @@
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+
+type Props = {
+  title: string;
+  onClose: () => void;
+  /** Dark bar over video (default) or light bar for light backgrounds. */
+  variant?: 'dark' | 'light';
+  closeLabel?: string;
+  style?: StyleProp<ViewStyle>;
+};
+
+/** Floating top bar — always below notch/status bar, above video WebViews. */
+export function VideoPlayerTopChrome({
+  title,
+  onClose,
+  variant = 'dark',
+  closeLabel = 'Close',
+  style,
+}: Props) {
+  const insets = useSafeAreaInsets();
+  const light = variant === 'light';
+
+  return (
+    <View
+      style={[styles.wrap, { paddingTop: Math.max(insets.top, 10) }, style]}
+      pointerEvents="box-none"
+    >
+      <View style={[styles.bar, light && styles.barLight]}>
+        <Pressable
+          onPress={onClose}
+          hitSlop={14}
+          style={[styles.closeBtn, light && styles.closeBtnLight]}
+          accessibilityRole="button"
+          accessibilityLabel="Close video"
+        >
+          <Ionicons name="close" size={22} color={light ? '#0B1F3A' : '#fff'} />
+          <Text style={[styles.closeText, light && styles.closeTextLight]}>{closeLabel}</Text>
+        </Pressable>
+        <Text style={[styles.title, light && styles.titleLight]} numberOfLines={2}>
+          {title || 'Video'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 200,
+    elevation: 200,
+  },
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+  },
+  barLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(15, 23, 42, 0.08)',
+  },
+  closeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    minWidth: 92,
+  },
+  closeBtnLight: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.12)',
+  },
+  closeText: {
+    color: '#fff',
+    fontWeight: '800',
+    fontSize: 15,
+  },
+  closeTextLight: {
+    color: '#0B1F3A',
+  },
+  title: {
+    flex: 1,
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  titleLight: {
+    color: '#0f172a',
+  },
+});

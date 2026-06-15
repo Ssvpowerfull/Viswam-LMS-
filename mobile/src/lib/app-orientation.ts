@@ -45,9 +45,9 @@ export async function syncDefaultOrientation(
   }
 }
 
-/** Landscape for video playback, abacus practice, etc. */
+/** Landscape for video playback — skipped on iOS (Expo Go crashes on forced rotation). */
 export async function lockLandscapePlayback(): Promise<void> {
-  if (Platform.OS === 'web') return;
+  if (Platform.OS === 'web' || Platform.OS === 'ios') return;
   playbackLockCount += 1;
   try {
     await ScreenOrientation.unlockAsync();
@@ -67,17 +67,12 @@ export async function lockLandscapePlayback(): Promise<void> {
   }
 }
 
-/** End landscape playback and restore device-appropriate default orientation. */
+/** End landscape playback and restore portrait on phones. */
 export async function releaseLandscapePlayback(): Promise<void> {
   if (Platform.OS === 'web') return;
   playbackLockCount = Math.max(0, playbackLockCount - 1);
   if (playbackLockCount > 0) return;
-  try {
-    await ScreenOrientation.unlockAsync();
-  } catch {
-    /* ignore */
-  }
-  await syncDefaultOrientation();
+  await lockAppPortrait();
 }
 
 /** Force portrait immediately (e.g. closing OTT video overlay). */

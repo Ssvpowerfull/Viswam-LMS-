@@ -7,12 +7,18 @@ import { DsText, useTheme } from '@/src/design-system';
 import { apiFetch } from '@/src/lib/api';
 import {
   fetchAdminCalendarEvents,
+  fetchAdminProductWorkspace,
   fetchAdminTeachers,
+  buildSchoolAdminProductScope,
   formatEventDate,
   upcomingAdminEvents,
   type AdminCalendarEvent,
   type AdminTeacherRow,
 } from '@/src/lib/admin-api';
+import {
+  teacherClassOptionsFromScope,
+  type TeacherProductScope,
+} from '@/src/lib/teacher-api';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { Colors } from '@/constants/Colors';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
@@ -38,18 +44,23 @@ export function AdminHomeHub() {
   const [stats, setStats] = useState<DashboardStats>({});
   const [events, setEvents] = useState<AdminCalendarEvent[]>([]);
   const [teachers, setTeachers] = useState<AdminTeacherRow[]>([]);
+  const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
+  const [classCount, setClassCount] = useState(0);
   const [teachersMenuOpen, setTeachersMenuOpen] = useState(false);
 
   const load = useCallback(async () => {
-    const [statsRes, calendarRows, teacherRows] = await Promise.all([
+    const [statsRes, calendarRows, teacherRows, workspace] = await Promise.all([
       apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats'),
       fetchAdminCalendarEvents(),
       fetchAdminTeachers(),
+      fetchAdminProductWorkspace(),
     ]);
     const body = statsRes.data as { data?: DashboardStats };
     setStats(body?.data ?? {});
     setEvents(upcomingAdminEvents(calendarRows));
     setTeachers(teacherRows);
+    setProductScope(buildSchoolAdminProductScope(workspace));
+    setClassCount(workspace?.classes?.length ?? body?.data?.totalClasses ?? 0);
     setLoading(false);
   }, []);
 
@@ -59,11 +70,13 @@ export function AdminHomeHub() {
 
   if (loading) return <LoadingView label="Loading dashboard…" />;
 
+  const productCount = productScope?.products?.length ?? 0;
+
   const cards = [
     { label: 'Students', value: stats.totalStudents ?? 0, icon: 'people-outline' as const },
     { label: 'Teachers', value: stats.totalTeachers ?? 0, icon: 'school-outline' as const },
-    { label: 'Classes', value: stats.totalClasses ?? 0, icon: 'layers-outline' as const },
-    { label: 'Exams', value: stats.totalExams ?? 0, icon: 'document-text-outline' as const },
+    { label: 'Classes', value: classCount || (stats.totalClasses ?? 0), icon: 'layers-outline' as const },
+    { label: 'Products', value: productCount, icon: 'cube-outline' as const },
   ];
 
   return (
@@ -96,6 +109,56 @@ export function AdminHomeHub() {
           </View>
         ))}
       </View>
+
+      <View style={styles.sectionHead}>
+        <View style={styles.sectionHeadText}>
+          <DsText variant="h3">Assigned products</DsText>
+          <DsText variant="caption" color="muted">
+            {productCount} licensed book product{productCount === 1 ? '' : 's'} for your school
+          </DsText>
+        </View>
+      </View>
+
+      {productCount === 0 ? (
+        <View style={[styles.emptyEvents, { borderColor: theme.colors.border }]}>
+          <Ionicons name="cube-outline" size={28} color={theme.colors.textMuted} />
+          <DsText variant="body" color="muted" style={styles.emptyText}>
+            No book products assigned yet. Contact your platform administrator to configure your
+            school license.
+          </DsText>
+        </View>
+      ) : (
+        productScope?.products.map((product) => {
+          const classNums = teacherClassOptionsFromScope(productScope, product.productCode);
+          return (
+            <View
+              key={product.productCode}
+              style={[styles.productCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
+            >
+              <View style={styles.productIcon}>
+                <Ionicons name="book-outline" size={22} color={Colors.primary} />
+              </View>
+              <View style={styles.productBody}>
+                <DsText variant="label">{product.productName}</DsText>
+                <DsText variant="caption" color="muted">
+                  {product.structureType === 'level_based' ? 'Level-based' : 'Class-based'}
+                  {classNums.length
+                    ? ` · ${classNums.map((n) => (product.structureType === 'level_based' ? `Level ${n}` : `Class ${n}`)).join(', ')}`
+                    : ''}
+                </DsText>
+                {product.slots.some((s) => s.subjects.length) ? (
+                  <DsText variant="caption" color="muted" numberOfLines={2}>
+                    {product.slots
+                      .filter((s) => s.subjects.length)
+                      .map((s) => `${s.label}: ${s.subjects.join(', ')}`)
+                      .join(' · ')}
+                  </DsText>
+                ) : null}
+              </View>
+            </View>
+          );
+        })
+      )}
 
       <View style={styles.sectionHead}>
         <View style={styles.sectionHeadText}>
@@ -335,6 +398,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   eventBody: { flex: 1, gap: 2 },
+  productCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: spacing['4'],
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  productIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Colors.accentLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  productBody: { flex: 1, gap: 4 },
   quickRow: {
     flexDirection: 'row',
     alignItems: 'center',

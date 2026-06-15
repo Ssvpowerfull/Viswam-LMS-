@@ -244,7 +244,11 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
     const productKey = normalizeProductCode(ctx.productCode);
     const periodIds = productKey ? periodContentByProduct.get(productKey) : null;
     if (periodIds?.size) {
-      rows = rows.filter((r) => periodIds.has(String(r._id)));
+      rows = rows.filter((r) => {
+        // OTT catalog videos are global per product/class/subject — not period-gated.
+        if (String(r.contentChannel || '').toLowerCase() === 'ott') return true;
+        return periodIds.has(String(r._id));
+      });
     }
 
     for (const row of rows) {

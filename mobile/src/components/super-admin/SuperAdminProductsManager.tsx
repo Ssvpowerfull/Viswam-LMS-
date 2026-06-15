@@ -30,9 +30,11 @@ import {
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
 import { colors, radius, spacing } from '@/src/theme';
+import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
 
 export function SuperAdminProductsManager() {
-  const [loading, setLoading] = useState(true);
+  const [bootLoading, setBootLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [editCatalog, setEditCatalog] = useState<Record<string, ProductCatalogEdit>>({});
   const [editMeta, setEditMeta] = useState<Record<string, ProductMetaEdit>>({});
@@ -47,19 +49,27 @@ export function SuperAdminProductsManager() {
   const [description, setDescription] = useState('');
   const [form, setForm] = useState<ProductCatalogEdit>(emptyProductCatalogEdit());
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const list = await fetchProducts();
-    setProducts(list);
-    const catalogMap: Record<string, ProductCatalogEdit> = {};
-    const metaMap: Record<string, ProductMetaEdit> = {};
-    list.forEach((p) => {
-      catalogMap[p.code] = productToEdit(p);
-      metaMap[p.code] = productToMetaEdit(p);
-    });
-    setEditCatalog(catalogMap);
-    setEditMeta(metaMap);
-    setLoading(false);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true;
+    if (silent) setRefreshing(true);
+    else setBootLoading(true);
+    try {
+      const list = await fetchProducts();
+      setProducts((prev) => mergeListOnRefresh(prev, list, silent));
+      const catalogMap: Record<string, ProductCatalogEdit> = {};
+      const metaMap: Record<string, ProductMetaEdit> = {};
+      list.forEach((p) => {
+        catalogMap[p.code] = productToEdit(p);
+        metaMap[p.code] = productToMetaEdit(p);
+      });
+      if (list.length) {
+        setEditCatalog(catalogMap);
+        setEditMeta(metaMap);
+      }
+    } finally {
+      setBootLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -96,7 +106,7 @@ export function SuperAdminProductsManager() {
     if (res.ok) {
       setMsg('Product created');
       resetForm();
-      await load();
+      await load({ silent: true });
     } else {
       setMsg(res.message || 'Create failed');
     }
@@ -138,7 +148,7 @@ export function SuperAdminProductsManager() {
     if (res.ok) {
       setEditingCode((code) => (code === p.code ? null : code));
       setMsg(`${meta.name.trim()} updated`);
-      await load();
+      await load({ silent: true });
     } else {
       setMsg(res.message || 'Save failed');
     }
@@ -154,7 +164,7 @@ export function SuperAdminProductsManager() {
           void (async () => {
             const res = await deleteProduct(p.code);
             if (res.ok) {
-              await load();
+              await load({ silent: true });
               setMsg('Deleted');
             } else {
               setMsg(res.message || 'Delete failed');
@@ -165,10 +175,11 @@ export function SuperAdminProductsManager() {
     ]);
   };
 
-  if (loading) return <LoadingView label="Loading products…" />;
+  if (bootLoading) return <LoadingView label="Loading products…" />;
 
   return (
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+      {refreshing ? <Text style={styles.refreshHint}>Refreshing…</Text> : null}
       <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
 
       {!showCreate ? (
@@ -315,6 +326,7 @@ export function SuperAdminProductsManager() {
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: 48 },
+  refreshHint: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginBottom: 4 },
   desc: { fontSize: 12, color: colors.textMuted, marginBottom: 12, lineHeight: 18 },
   miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 4 },
   productCard: {

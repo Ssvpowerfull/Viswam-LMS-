@@ -44,10 +44,72 @@ export type ChannelContent = {
   type?: string;
   contentChannel?: string;
   fileUrl?: string;
+  downloadUrl?: string;
+  streamVideoId?: string;
+  fileUrls?: string[];
   classNumber?: string;
   productCode?: string;
   subject?: string | { _id?: string; name?: string };
 };
+
+/** Prefer uploaded file path for inline preview (parity with web EduOTT player). */
+export function getOttCatalogMediaSource(item: {
+  fileUrl?: string;
+  downloadUrl?: string;
+  fileUrls?: string[];
+}): string {
+  const fromArray =
+    Array.isArray(item.fileUrls) && item.fileUrls.length
+      ? String(item.fileUrls[0] || '').trim()
+      : '';
+  return (item.fileUrl || fromArray || item.downloadUrl || '').trim();
+}
+
+export function hasOttCatalogPlayableSource(item: {
+  fileUrl?: string;
+  downloadUrl?: string;
+  fileUrls?: string[];
+  streamVideoId?: string;
+}): boolean {
+  return Boolean(getOttCatalogMediaSource(item) || String(item.streamVideoId || '').trim());
+}
+
+export type OttCatalogPreviewPayload =
+  | {
+      mode: 'stream';
+      title: string;
+      contentId: string;
+      playbackUrl: string;
+      hlsUrl?: string | null;
+      mp4Url?: string | null;
+      mp4Urls?: string[] | null;
+      nativePlaybackUrl?: string | null;
+      playbackUris?: string[];
+      streamVideoId?: string;
+    }
+  | {
+      mode: 'file';
+      title: string;
+      contentId: string;
+      fileUrl: string;
+      downloadUrl: string;
+      playbackSource: string;
+    };
+
+export async function fetchOttCatalogPreview(contentId: string): Promise<{
+  ok: boolean;
+  data?: OttCatalogPreviewPayload;
+  message?: string;
+}> {
+  const res = await saFetch<OttCatalogPreviewPayload>(
+    `/api/super-admin/ott/content/${encodeURIComponent(contentId)}/preview`,
+  );
+  return {
+    ok: res.ok && !!res.data,
+    data: res.data,
+    message: res.message,
+  };
+}
 
 export async function fetchChannelContent(
   channel: 'ott' | 'learning_path',
@@ -58,7 +120,11 @@ export async function fetchChannelContent(
   const res = await saFetch<ChannelContent[]>(
     `/api/super-admin/curriculum/channel-content?${q}`,
   );
-  return res.ok && Array.isArray(res.data) ? res.data : [];
+  if (!res.ok) {
+    console.warn('[fetchChannelContent]', res.status, res.message);
+    return [];
+  }
+  return Array.isArray(res.data) ? res.data : [];
 }
 
 export async function fetchSubjectContent(

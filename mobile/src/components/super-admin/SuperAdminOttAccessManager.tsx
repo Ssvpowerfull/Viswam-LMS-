@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { LoadingView } from '@/src/components/LoadingView';
 import { OttSchoolAccessEditor } from '@/src/components/OttSchoolAccessEditor';
@@ -28,6 +28,7 @@ import {
 import { formatBytes } from '@/src/lib/ott-offline';
 import { OTT_PLAN_OPTIONS, OTT_STATUS_OPTIONS } from '@/src/lib/school-form-options';
 import { colors, spacing } from '@/src/theme';
+import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
 
 const DEFAULT_GB = 10;
 
@@ -36,7 +37,8 @@ function schoolLabel(s: OttSchoolRow) {
 }
 
 export function SuperAdminOttAccessManager() {
-  const [loading, setLoading] = useState(true);
+  const [bootLoading, setBootLoading] = useState(true);
+  const schoolLoadGen = useRef(0);
   const [schools, setSchools] = useState<OttSchoolRow[]>([]);
   const [schoolId, setSchoolId] = useState('');
   const [restrictions, setRestrictions] = useState<OttRestrictionsPayload | null>(null);
@@ -49,11 +51,14 @@ export function SuperAdminOttAccessManager() {
   const [resetting, setResetting] = useState(false);
 
   const loadBase = useCallback(async () => {
-    setLoading(true);
-    const sch = await fetchOttSchools();
-    setSchools(sch);
-    setSchoolId((prev) => prev || sch[0]?._id || '');
-    setLoading(false);
+    setBootLoading(true);
+    try {
+      const sch = await fetchOttSchools();
+      setSchools(sch);
+      setSchoolId((prev) => prev || sch[0]?._id || '');
+    } finally {
+      setBootLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -68,19 +73,28 @@ export function SuperAdminOttAccessManager() {
       setVideosMessage('');
       return;
     }
+    setRestrictions(null);
+    setQuota(null);
+    setVideos([]);
+    setVideosMessage('');
+    const gen = ++schoolLoadGen.current;
     void (async () => {
       setMsg('');
       setVideosLoading(true);
-      const [data, q, access] = await Promise.all([
-        fetchSchoolOttRestrictions(schoolId),
-        fetchSchoolOttQuota(schoolId),
-        fetchSchoolOttAccessVideos(schoolId),
-      ]);
-      setRestrictions(data);
-      setQuota(q);
-      setVideos(access.videos);
-      setVideosMessage(access.message || '');
-      setVideosLoading(false);
+      try {
+        const [data, q, access] = await Promise.all([
+          fetchSchoolOttRestrictions(schoolId),
+          fetchSchoolOttQuota(schoolId),
+          fetchSchoolOttAccessVideos(schoolId),
+        ]);
+        if (gen !== schoolLoadGen.current) return;
+        setRestrictions(data);
+        setQuota(q);
+        setVideos((prev) => mergeListOnRefresh(prev, access.videos, true));
+        setVideosMessage(access.message || '');
+      } finally {
+        if (gen === schoolLoadGen.current) setVideosLoading(false);
+      }
     })();
   }, [schoolId]);
 
@@ -137,7 +151,7 @@ export function SuperAdminOttAccessManager() {
     );
   };
 
-  if (loading) return <LoadingView label="Loading schools…" />;
+  if (bootLoading) return <LoadingView label="Loading schools…" />;
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content}>

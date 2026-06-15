@@ -13,6 +13,7 @@ import { PremiumHeader } from '@/src/components/PremiumHeader';
 import { LoadingView } from '@/src/components/LoadingView';
 import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
+import { useRestorePortraitOnFocus } from '@/src/hooks/useRestorePortraitOnFocus';
 import {
   fetchAdminPeriods,
   fetchStudentPeriods,
@@ -51,6 +52,7 @@ function toItem(c: PeriodContentItem): LearningPathItem {
 
 export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }: Props) {
   const router = useRouter();
+  useRestorePortraitOnFocus();
   const isReadOnly = readOnly || mode === 'teacher';
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
   const [loading, setLoading] = useState(true);

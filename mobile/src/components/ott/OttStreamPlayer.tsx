@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Video, ResizeMode, type AVPlaybackStatus } from 'expo-av';
 import { WebView } from 'react-native-webview';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
+import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import { getToken } from '@/src/lib/api';
+import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import {
   buildBunnyEmbedHtml,
   dedupePlaybackUris,
@@ -27,7 +27,7 @@ function isIframeEmbed(url: string): boolean {
   return url.includes('iframe.mediadelivery.net');
 }
 
-/** Online OTT stream — native MP4/HLS first, Bunny embed WebView fallback on Android. */
+/** Online OTT stream — native MP4/HLS first, Bunny embed WebView fallback on iOS. */
 export function OttStreamPlayer({
   title,
   playbackUrl,
@@ -38,7 +38,6 @@ export function OttStreamPlayer({
   onPlaybackStarted,
 }: Props) {
   const startedRef = useRef(false);
-  const videoRef = useRef<Video>(null);
   const uriIndexRef = useRef(0);
   const [uriIndex, setUriIndex] = useState(0);
   const [playerMode, setPlayerMode] = useState<PlayerMode>('native');
@@ -69,7 +68,10 @@ export function OttStreamPlayer({
   useEffect(() => {
     uriIndexRef.current = 0;
     setUriIndex(0);
-    setPlayerMode(nativeUris.length > 0 ? 'native' : embedUrl ? 'embed' : 'native');
+    const preferEmbed = shouldUseWebVideoFallback() && Boolean(embedUrl);
+    setPlayerMode(
+      preferEmbed ? 'embed' : nativeUris.length > 0 ? 'native' : embedUrl ? 'embed' : 'native',
+    );
     setShouldPlay(true);
     setLoadError(null);
     setLoading(true);
@@ -111,29 +113,6 @@ export function OttStreamPlayer({
     onPlaybackStarted?.();
   }, [onPlaybackStarted]);
 
-  const onPlaybackStatusUpdate = useCallback(
-    (status: AVPlaybackStatus) => {
-      if (!status.isLoaded) return;
-      setShouldPlay(status.isPlaying);
-      if (status.isPlaying) {
-        setLoading(false);
-        notifyStart();
-      }
-    },
-    [notifyStart],
-  );
-
-  const startPlayback = useCallback(async () => {
-    const ref = videoRef.current;
-    if (!ref) return;
-    try {
-      setShouldPlay(true);
-      await ref.playAsync();
-    } catch {
-      /* native controls remain available */
-    }
-  }, []);
-
   const switchToEmbed = useCallback(() => {
     if (!embedUrl) return false;
     setPlayerMode('embed');
@@ -167,173 +146,131 @@ export function OttStreamPlayer({
     notifyStart();
   }, [notifyStart]);
 
+  let media: ReactNode = null;
+
   if (playerMode === 'embed' && embedHtml) {
-    return (
-      <SafeAreaView style={styles.root} edges={[]}>
-        <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={12} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color="#fff" />
-          </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {title}
-          </Text>
-        </View>
-        <View style={styles.nativeStage}>
-          <WebView
-            source={{ html: embedHtml }}
-            style={styles.web}
-            allowsFullscreenVideo
-            allowsInlineMediaPlayback
-            mediaPlaybackRequiresUserAction={false}
-            javaScriptEnabled
-            domStorageEnabled
-            setSupportMultipleWindows={false}
-            onLoadEnd={handleEmbedLoad}
-            onError={() => {
-              setLoadError('Could not load the online player. Check your connection and try again.');
-              setLoading(false);
-            }}
-          />
-          {loading && !loadError ? (
-            <View style={styles.loadingOverlay}>
-              <ActivityIndicator size="large" color="#34d399" />
-              <Text style={styles.loadingText}>Loading player…</Text>
-            </View>
-          ) : null}
-          {loadError ? (
-            <View style={styles.errorOverlay}>
-              <Text style={styles.errorText}>{loadError}</Text>
-              <Pressable onPress={onClose} style={styles.errorBtn}>
-                <Text style={styles.errorBtnText}>Close</Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-      </SafeAreaView>
+    media = (
+      <WebView
+        source={{ html: embedHtml }}
+        style={styles.media}
+        allowsFullscreenVideo
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
+        javaScriptEnabled
+        domStorageEnabled
+        setSupportMultipleWindows={false}
+        onLoadEnd={handleEmbedLoad}
+        onError={() => {
+          setLoadError('Could not load the online player. Check your connection and try again.');
+          setLoading(false);
+        }}
+      />
     );
-  }
-
-  if (useNative && nativeUri) {
-    return (
-      <SafeAreaView style={styles.root} edges={[]}>
-        <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={12} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color="#fff" />
-          </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {title}
-          </Text>
-        </View>
-        <View style={styles.nativeStage}>
-          <Video
-            key={nativeUri}
-            ref={videoRef}
-            source={{ uri: nativeUri, headers: videoHeaders }}
-            style={styles.video}
-            useNativeControls
-            resizeMode={ResizeMode.CONTAIN}
-            shouldPlay={shouldPlay}
-            onLoad={() => {
-              setLoading(false);
-              void startPlayback();
-            }}
-            onPlaybackStatusUpdate={onPlaybackStatusUpdate}
-            onError={handlePlaybackError}
-          />
-          {loading && !loadError ? (
-            <View style={styles.loadingOverlay}>
-              <ActivityIndicator size="large" color="#34d399" />
-              <Text style={styles.loadingText}>Starting playback…</Text>
-            </View>
-          ) : null}
-          {loadError ? (
-            <View style={styles.errorOverlay}>
-              <Text style={styles.errorText}>{loadError}</Text>
-              <Pressable
-                onPress={() => {
-                  if (switchToEmbed()) return;
-                  void startPlayback();
-                }}
-                style={styles.errorBtn}
-              >
-                <Text style={styles.errorBtnText}>{embedUrl ? 'Try online player' : 'Try again'}</Text>
-              </Pressable>
-              <Pressable onPress={onClose} style={styles.errorBtnSecondary}>
-                <Text style={styles.errorBtnSecondaryText}>Close</Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-      </SafeAreaView>
+  } else if (useNative && nativeUri) {
+    media = (
+      <ViswamVideoPlayer
+        key={nativeUri}
+        uri={nativeUri}
+        title={title}
+        headers={videoHeaders}
+        style={styles.media}
+        contentFit="contain"
+        nativeControls
+        shouldPlay={shouldPlay}
+        onReady={() => {
+          setLoading(false);
+          notifyStart();
+        }}
+        onPlayingChange={(playing) => {
+          if (playing) {
+            setLoading(false);
+            notifyStart();
+          }
+        }}
+        onError={handlePlaybackError}
+      />
     );
-  }
-
-  if (playbackUrl && isNativePlayableStreamUrl(playbackUrl)) {
-    return (
-      <SafeAreaView style={styles.root} edges={[]}>
-        <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={12} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={24} color="#fff" />
-          </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {title}
-          </Text>
-        </View>
-        <WebView
-          source={{ uri: playbackUrl }}
-          style={styles.web}
-          allowsFullscreenVideo
-          mediaPlaybackRequiresUserAction={false}
-          onLoadEnd={notifyStart}
-          javaScriptEnabled
-          domStorageEnabled
-          setSupportMultipleWindows={false}
-        />
-      </SafeAreaView>
+  } else if (playbackUrl && isNativePlayableStreamUrl(playbackUrl)) {
+    media = (
+      <WebView
+        source={{ uri: playbackUrl }}
+        style={styles.media}
+        allowsFullscreenVideo
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
+        onLoadEnd={notifyStart}
+        javaScriptEnabled
+        domStorageEnabled
+        setSupportMultipleWindows={false}
+      />
     );
-  }
-
-  return (
-    <SafeAreaView style={styles.root} edges={[]}>
-      <View style={styles.header}>
-        <Pressable onPress={onClose} hitSlop={12} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={24} color="#fff" />
-        </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {title}
-        </Text>
-      </View>
-      <View style={styles.errorOverlay}>
+  } else {
+    media = (
+      <View style={styles.unavailable}>
         <Text style={styles.errorText}>Stream unavailable for this device.</Text>
         <Pressable onPress={onClose} style={styles.errorBtn}>
           <Text style={styles.errorBtnText}>Close</Text>
         </Pressable>
       </View>
-    </SafeAreaView>
+    );
+  }
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.stage}>{media}</View>
+
+      <VideoPlayerTopChrome title={title} onClose={onClose} closeLabel="Back" />
+
+      {loading && !loadError ? (
+        <View style={styles.loadingOverlay} pointerEvents="none">
+          <ActivityIndicator size="large" color="#34d399" />
+          <Text style={styles.loadingText}>
+            {playerMode === 'embed' ? 'Loading player…' : 'Starting playback…'}
+          </Text>
+        </View>
+      ) : null}
+
+      {loadError ? (
+        <View style={styles.errorOverlay}>
+          <Text style={styles.errorText}>{loadError}</Text>
+          <Pressable
+            onPress={() => {
+              if (switchToEmbed()) return;
+              setShouldPlay(true);
+              setLoadError(null);
+              setLoading(true);
+            }}
+            style={styles.errorBtn}
+          >
+            <Text style={styles.errorBtnText}>{embedUrl ? 'Try online player' : 'Try again'}</Text>
+          </Pressable>
+          <Pressable onPress={onClose} style={styles.errorBtnSecondary}>
+            <Text style={styles.errorBtnSecondaryText}>Close</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
-  header: {
-    flexDirection: 'row',
+  stage: { flex: 1, minHeight: 0, backgroundColor: '#000' },
+  media: { flex: 1, width: '100%', height: '100%', backgroundColor: '#000' },
+  unavailable: {
+    flex: 1,
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
   },
-  backBtn: { padding: 4 },
-  headerTitle: { flex: 1, color: '#fff', fontWeight: '600', fontSize: 16 },
-  web: { flex: 1, backgroundColor: '#000' },
-  nativeStage: { flex: 1, backgroundColor: '#000' },
-  video: { flex: 1, width: '100%' },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.45)',
     gap: 12,
+    zIndex: 50,
   },
   loadingText: { color: '#fff', fontSize: 14 },
   errorOverlay: {
@@ -343,6 +280,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
     gap: 12,
+    zIndex: 150,
   },
   errorText: { color: '#fff', textAlign: 'center', fontSize: 15, lineHeight: 22 },
   errorBtn: {

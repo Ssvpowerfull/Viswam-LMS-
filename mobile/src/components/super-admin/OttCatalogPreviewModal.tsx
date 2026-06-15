@@ -1,0 +1,270 @@
+import { useEffect, useMemo } from 'react';
+import {
+  ActivityIndicator,
+  BackHandler,
+  Modal,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { WebView } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
+import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
+import { isBunnyStreamEmbedUrl } from '@/src/lib/media-url';
+import {
+  buildBunnyEmbedHtml,
+  dedupePlaybackUris,
+  isNativePlayableStreamUrl,
+} from '@/src/lib/ott-stream-playback';
+import type { OttCatalogPreviewPayload } from '@/src/lib/super-admin/content';
+import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
+import { colors, spacing } from '@/src/theme';
+
+type Props = {
+  visible: boolean;
+  title: string;
+  loading: boolean;
+  error: string | null;
+  mode: 'video' | 'youtube' | null;
+  url: string | null;
+  stream: OttCatalogPreviewPayload | null;
+  onClose: () => void;
+};
+
+function StreamPreviewBody({
+  stream,
+  title,
+}: {
+  stream: Extract<OttCatalogPreviewPayload, { mode: 'stream' }>;
+  title: string;
+}) {
+  const embedUrl = stream.playbackUrl.includes('iframe.mediadelivery.net')
+    ? stream.playbackUrl
+    : null;
+  const preferEmbed = shouldUseWebVideoFallback() && Boolean(embedUrl);
+
+  const nativeUris = useMemo(
+    () =>
+      dedupePlaybackUris([
+        ...(stream.playbackUris || []),
+        stream.nativePlaybackUrl,
+        stream.mp4Url,
+        ...(stream.mp4Urls || []),
+        stream.hlsUrl,
+      ]),
+    [stream],
+  );
+
+  const webProps = {
+    style: styles.media,
+    allowsFullscreenVideo: true,
+    allowsInlineMediaPlayback: true,
+    mediaPlaybackRequiresUserAction: false,
+    javaScriptEnabled: true,
+    domStorageEnabled: true,
+    scrollEnabled: false,
+    bounces: false,
+  } as const;
+
+  if (preferEmbed && embedUrl) {
+    return <WebView source={{ html: buildBunnyEmbedHtml(embedUrl) }} {...webProps} />;
+  }
+
+  const nativeUri = nativeUris[0] || null;
+  if (nativeUri) {
+    return (
+      <ViswamVideoPlayer
+        uri={nativeUri}
+        title={title}
+        style={styles.media}
+        contentFit="contain"
+        nativeControls
+      />
+    );
+  }
+
+  if (embedUrl) {
+    return <WebView source={{ html: buildBunnyEmbedHtml(embedUrl) }} {...webProps} />;
+  }
+
+  if (isNativePlayableStreamUrl(stream.playbackUrl)) {
+    return (
+      <ViswamVideoPlayer
+        uri={stream.playbackUrl}
+        title={title}
+        style={styles.media}
+        contentFit="contain"
+        nativeControls
+      />
+    );
+  }
+
+  return (
+    <View style={styles.centered}>
+      <Text style={styles.errorText}>Stream player could not start for this device.</Text>
+    </View>
+  );
+}
+
+function FilePreviewBody({
+  mode,
+  url,
+  title,
+}: {
+  mode: 'video' | 'youtube';
+  url: string;
+  title: string;
+}) {
+  const webProps = {
+    style: styles.media,
+    allowsFullscreenVideo: true,
+    allowsInlineMediaPlayback: true,
+    mediaPlaybackRequiresUserAction: false,
+    scrollEnabled: false,
+    bounces: false,
+  } as const;
+
+  if (mode === 'youtube') {
+    if (isBunnyStreamEmbedUrl(url)) {
+      return (
+        <WebView
+          source={{ html: buildBunnyEmbedHtml(url) }}
+          {...webProps}
+          javaScriptEnabled
+          domStorageEnabled
+        />
+      );
+    }
+    return <WebView source={{ uri: url }} {...webProps} />;
+  }
+
+  return (
+    <ViswamVideoPlayer
+      uri={url}
+      title={title}
+      style={styles.media}
+      contentFit="contain"
+      nativeControls
+    />
+  );
+}
+
+export function OttCatalogPreviewModal({
+  visible,
+  title,
+  loading,
+  error,
+  mode,
+  url,
+  stream,
+  onClose,
+}: Props) {
+  const insets = useSafeAreaInsets();
+  const streamPayload = stream?.mode === 'stream' ? stream : null;
+  const showMedia = !loading && !error && (streamPayload || (mode && url));
+
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={styles.root}>
+        {showMedia ? (
+          <View style={styles.mediaLayer}>
+            {streamPayload ? (
+              <StreamPreviewBody stream={streamPayload} title={title} />
+            ) : mode && url ? (
+              <FilePreviewBody mode={mode} url={url} title={title} />
+            ) : null}
+          </View>
+        ) : (
+          <View style={[styles.stateLayer, { paddingTop: insets.top + 72 }]}>
+            {loading ? (
+              <>
+                <ActivityIndicator size="large" color={colors.emerald} />
+                <Text style={styles.loadingText}>Preparing preview…</Text>
+              </>
+            ) : (
+              <>
+                <Ionicons name="alert-circle-outline" size={40} color={colors.textMuted} />
+                <Text style={styles.errorTitle}>Could not open video</Text>
+                <Text style={styles.errorText}>
+                  {error || 'No preview available for this video.'}
+                </Text>
+              </>
+            )}
+          </View>
+        )}
+
+        <VideoPlayerTopChrome
+          title={title}
+          onClose={onClose}
+          variant={showMedia ? 'dark' : 'light'}
+        />
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  mediaLayer: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000',
+  },
+  media: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#000',
+  },
+  stateLayer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+    backgroundColor: '#000',
+  },
+  loadingText: {
+    fontSize: 14,
+    color: colors.textMuted,
+    marginTop: 4,
+  },
+  errorTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.navy,
+    textAlign: 'center',
+  },
+  errorText: {
+    fontSize: 14,
+    color: colors.textMuted,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+});

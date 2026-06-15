@@ -40,6 +40,7 @@ import {
   type TeacherProductRow,
 } from '@/src/components/super-admin/TeacherProductAssignmentNative';
 import { colors, radius, spacing } from '@/src/theme';
+import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
 
 type TabId = 'classes' | 'students' | 'teachers';
 
@@ -54,7 +55,8 @@ type Props = { schoolAdminId: string };
 export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>('classes');
-  const [loading, setLoading] = useState(true);
+  const [bootLoading, setBootLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [profile, setProfile] = useState<{ schoolName?: string; name?: string; username?: string; email?: string; schoolCode?: string; status?: string } | null>(null);
   const [stats, setStats] = useState({ students: 0, teachers: 0 });
   const [classes, setClasses] = useState<SchoolClassRow[]>([]);
@@ -75,26 +77,33 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
     | null
   >(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const [detail, classRows, studentRows, teacherRows, licenses, catalog] = await Promise.all([
-      fetchSchoolWorkspaceDetail(schoolAdminId),
-      fetchSchoolClasses(schoolAdminId),
-      fetchSchoolStudents(schoolAdminId),
-      fetchSchoolTeachers(schoolAdminId),
-      fetchSchoolLicenseAssignments(schoolAdminId),
-      fetchProducts(),
-    ]);
-    setProfile(detail.profile);
-    setStats(detail.stats);
-    setClasses(classRows);
-    setStudents(studentRows);
-    setTeachers(teacherRows);
-    setProducts(catalog);
-    setSchoolAssignments(
-      licenses.length ? licenses : detail.productAssignments || [],
-    );
-    setLoading(false);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true;
+    if (silent) setRefreshing(true);
+    else setBootLoading(true);
+    try {
+      const [detail, classRows, studentRows, teacherRows, licenses, catalog] = await Promise.all([
+        fetchSchoolWorkspaceDetail(schoolAdminId),
+        fetchSchoolClasses(schoolAdminId),
+        fetchSchoolStudents(schoolAdminId),
+        fetchSchoolTeachers(schoolAdminId),
+        fetchSchoolLicenseAssignments(schoolAdminId),
+        fetchProducts(),
+      ]);
+      if (detail.profile) setProfile(detail.profile);
+      setStats(detail.stats);
+      setClasses((prev) => mergeListOnRefresh(prev, classRows, silent));
+      setStudents((prev) => mergeListOnRefresh(prev, studentRows, silent));
+      setTeachers((prev) => mergeListOnRefresh(prev, teacherRows, silent));
+      if (catalog.length) setProducts(catalog);
+      setSchoolAssignments((prev) => {
+        const next = licenses.length ? licenses : detail.productAssignments || [];
+        return mergeListOnRefresh(prev, next, silent);
+      });
+    } finally {
+      setBootLoading(false);
+      setRefreshing(false);
+    }
   }, [schoolAdminId]);
 
   useEffect(() => {
@@ -128,11 +137,11 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
     }
     setAssignOpen(false);
     setAssignTeacher(null);
-    await load();
+    await load({ silent: true });
     setMsg('Products assigned');
   };
 
-  if (loading) return <LoadingView label="Opening school workspace…" />;
+  if (bootLoading) return <LoadingView label="Opening school workspace…" />;
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -142,6 +151,9 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       />
 
       <ScrollView contentContainerStyle={styles.content}>
+        {refreshing ? (
+          <Text style={styles.refreshHint}>Refreshing…</Text>
+        ) : null}
         <SaPageHeader
           eyebrow="Premium school hub"
           title={schoolTitle}
@@ -324,7 +336,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         schoolAssignments={schoolAssignments}
         onClose={() => setAddTeacherOpen(false)}
         onCreated={async () => {
-          await load();
+          await load({ silent: true });
           setMsg('Teacher added — classes are ready for students.');
         }}
       />
@@ -336,7 +348,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         schoolAssignments={schoolAssignments}
         onClose={() => setAddStudentOpen(false)}
         onCreated={async () => {
-          await load();
+          await load({ silent: true });
           setMsg('Student added successfully.');
         }}
       />
@@ -386,6 +398,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: 48, gap: spacing.md },
   statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   adminLine: { fontSize: 12, color: colors.textMuted },
+  refreshHint: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginBottom: 4 },
   tabScroll: { maxHeight: 48 },
   tabRow: { flexDirection: 'row', gap: 8 },
   tab: {

@@ -17,6 +17,7 @@ import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewMo
 import { TeacherPeriodsPanelNative } from '@/src/components/teacher/TeacherPeriodsPanelNative';
 import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
 import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
+import { useRestorePortraitOnFocus } from '@/src/hooks/useRestorePortraitOnFocus';
 import { useAuth } from '@/src/lib/auth';
 import { subjectGradient } from '@/src/lib/gamification';
 import {
@@ -274,6 +275,7 @@ function ClassCard({
 export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const router = useRouter();
   const { user, signOut } = useAuth();
+  useRestorePortraitOnFocus();
   const isHome = tab === 'home';
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -323,7 +325,11 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const loadContent = useCallback(async () => {
     setContentLoading(true);
     const rows = await fetchTeacherLearningPaths();
-    setContentSubjects(rows.filter((s) => (s.vishwamEduContent?.length || 0) > 0));
+    const next = rows.filter((s) => (s.vishwamEduContent?.length || 0) > 0);
+    setContentSubjects((prev) => {
+      if (!rows.length && prev.length) return prev;
+      return next;
+    });
     setContentLoading(false);
   }, []);
 
@@ -335,9 +341,16 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     if (tab === 'content' || tab === 'home') void loadContent();
   }, [tab, loadContent]);
 
+  // Changing product clears the downstream class + subject.
+  useEffect(() => {
+    setSelectedClass('all');
+    setSelectedSubject('all');
+  }, [selectedProduct]);
+
+  // Changing class clears the downstream subject.
   useEffect(() => {
     setSelectedSubject('all');
-  }, [selectedClass, selectedProduct]);
+  }, [selectedClass]);
 
   const classOptions = useMemo(
     () => teacherClassOptionsFromScope(productScope, selectedProduct),

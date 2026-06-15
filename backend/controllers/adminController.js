@@ -562,8 +562,10 @@ export const createTeacher = async (req, res) => {
       buildAccountLookupFilter,
       normalizeOptionalContactEmail,
       isValidOptionalContactEmail,
+      purgeEmptyContactEmails,
+      ensureTeacherContactEmailIndex,
     } = await import('../utils/loginIdentity.js');
-    const username = normalizeLoginId(rawUsername || email);
+    const username = normalizeLoginId(rawUsername);
     const contactEmail = normalizeOptionalContactEmail(email);
 
     if (!isValidOptionalContactEmail(email)) {
@@ -571,6 +573,10 @@ export const createTeacher = async (req, res) => {
         success: false,
         message: 'Contact email is optional — enter a valid email or leave blank',
       });
+    }
+
+    if (!contactEmail) {
+      await ensureTeacherContactEmailIndex(Teacher);
     }
 
     if (!fullName || !username) {
@@ -740,7 +746,21 @@ export const createTeacher = async (req, res) => {
       adminId: validAdminId,
     });
     
-    await newTeacher.save();
+    const saveNewTeacher = async () => {
+      try {
+        await newTeacher.save();
+      } catch (saveErr) {
+        if (saveErr?.code === 11000 && saveErr.keyPattern?.email && !contactEmail) {
+          await ensureTeacherContactEmailIndex(Teacher);
+          newTeacher.email = undefined;
+          await newTeacher.save();
+          return;
+        }
+        throw saveErr;
+      }
+    };
+
+    await saveNewTeacher();
     console.log('createTeacher - Teacher saved successfully:', newTeacher._id);
 
     if (hasProducts) {

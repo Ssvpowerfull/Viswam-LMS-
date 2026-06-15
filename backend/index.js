@@ -192,6 +192,14 @@ mongoose.connect(MONGO_URI, {
   // Initialize boards (creates board structure only, no seed data)
   const { repairLegacyClassIndexes } = await import('./utils/repairLegacyClassIndexes.js');
   await repairLegacyClassIndexes();
+  try {
+    const Teacher = (await import('./models/Teacher.js')).default;
+    const { ensureTeacherContactEmailIndex } = await import('./utils/loginIdentity.js');
+    await ensureTeacherContactEmailIndex(Teacher);
+    console.log('✅ Teacher email index repaired (non-unique sparse)');
+  } catch (emailIndexErr) {
+    console.warn('⚠️ Teacher email index repair:', emailIndexErr?.message || emailIndexErr);
+  }
   const { initializeBoards } = await import('./controllers/boardController.js');
   await initializeBoards();
   if (process.env.SEED_DEFAULT_PRODUCTS === 'true') {

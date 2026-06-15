@@ -1,6 +1,8 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import {
   normalizeTeacherProductCode,
   type TeacherProductScope,
@@ -19,67 +21,6 @@ type Props = {
   onSubjectChange: (value: string) => void;
 };
 
-function FilterChip({
-  label,
-  active,
-  onPress,
-  icon,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-  icon?: keyof typeof Ionicons.glyphMap;
-}) {
-  if (active) {
-    return (
-      <Pressable onPress={onPress} style={styles.chipWrap}>
-        <LinearGradient
-          colors={['#059669', '#0d9488']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.chipActive}
-        >
-          {icon ? <Ionicons name={icon} size={13} color="#fff" /> : null}
-          <Text style={styles.chipTextActive} numberOfLines={1}>
-            {label}
-          </Text>
-        </LinearGradient>
-      </Pressable>
-    );
-  }
-
-  return (
-    <Pressable style={styles.chip} onPress={onPress}>
-      {icon ? <Ionicons name={icon} size={13} color={colors.emerald} /> : null}
-      <Text style={styles.chipText} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function FilterRow({
-  icon,
-  title,
-  children,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <View style={styles.row}>
-      <View style={styles.rowHead}>
-        <View style={styles.rowIcon}>
-          <Ionicons name={icon} size={14} color={colors.emerald} />
-        </View>
-        <Text style={styles.rowTitle}>{title}</Text>
-      </View>
-      {children}
-    </View>
-  );
-}
-
 export function TeacherScopeFiltersNative({
   productScope,
   selectedProduct,
@@ -97,6 +38,30 @@ export function TeacherScopeFiltersNative({
     selectedClass !== 'all',
     selectedSubject !== 'all',
   ].filter(Boolean).length;
+
+  const productOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All products' },
+      ...products.map((p) => ({ value: p.productCode, label: p.productName })),
+    ],
+    [products],
+  );
+
+  const classDropdownOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All classes' },
+      ...classOptions.map((c) => ({ value: c, label: `Class ${c}` })),
+    ],
+    [classOptions],
+  );
+
+  const subjectDropdownOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All subjects' },
+      ...subjectOptions.map((name) => ({ value: name, label: name })),
+    ],
+    [subjectOptions],
+  );
 
   return (
     <View style={styles.card}>
@@ -126,54 +91,28 @@ export function TeacherScopeFiltersNative({
         </View>
       </View>
 
-      <FilterRow icon="book-outline" title="Product">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          <FilterChip label="All" active={selectedProduct === 'all'} onPress={() => onProductChange('all')} />
-          {products.map((p) => (
-            <FilterChip
-              key={p.productCode}
-              label={p.productName}
-              active={
-                normalizeTeacherProductCode(p.productCode) ===
-                normalizeTeacherProductCode(selectedProduct)
-              }
-              onPress={() => onProductChange(p.productCode)}
-            />
-          ))}
-        </ScrollView>
-      </FilterRow>
-
-      <FilterRow icon="layers-outline" title="Assigned class">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          <FilterChip label="All classes" active={selectedClass === 'all'} onPress={() => onClassChange('all')} />
-          {classOptions.map((c) => (
-            <FilterChip
-              key={c}
-              label={`Class ${c}`}
-              active={selectedClass === c}
-              onPress={() => onClassChange(c)}
-            />
-          ))}
-        </ScrollView>
-      </FilterRow>
-
-      <FilterRow icon="library-outline" title="Assigned subject">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          <FilterChip
-            label="All subjects"
-            active={selectedSubject === 'all'}
-            onPress={() => onSubjectChange('all')}
+      <View style={styles.filterGrid}>
+        {productOptions.length > 1 ? (
+          <OttFilterDropdown
+            label="Product"
+            value={selectedProduct}
+            options={productOptions}
+            onChange={onProductChange}
           />
-          {subjectOptions.map((name) => (
-            <FilterChip
-              key={name}
-              label={name}
-              active={selectedSubject === name}
-              onPress={() => onSubjectChange(name)}
-            />
-          ))}
-        </ScrollView>
-      </FilterRow>
+        ) : null}
+        <OttFilterDropdown
+          label="Class"
+          value={selectedClass}
+          options={classDropdownOptions}
+          onChange={onClassChange}
+        />
+        <OttFilterDropdown
+          label="Subject"
+          value={selectedSubject}
+          options={subjectDropdownOptions}
+          onChange={onSubjectChange}
+        />
+      </View>
     </View>
   );
 }
@@ -226,44 +165,7 @@ const styles = StyleSheet.create({
   },
   badgeText: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
   badgeTextActive: { color: colors.emeraldDark },
-  row: { gap: 8 },
-  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  rowIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    backgroundColor: 'rgba(209, 250, 229, 0.65)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  filterGrid: {
+    gap: 10,
   },
-  rowTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  chipRow: { flexDirection: 'row', gap: 8, paddingRight: spacing.md },
-  chipWrap: { borderRadius: radius.pill, overflow: 'hidden' },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(203, 213, 225, 0.9)',
-    backgroundColor: 'rgba(255,255,255,0.92)',
-  },
-  chipActive: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-  },
-  chipText: { fontSize: 13, fontWeight: '600', color: colors.navy, maxWidth: 160 },
-  chipTextActive: { fontSize: 13, fontWeight: '700', color: '#fff', maxWidth: 160 },
 });

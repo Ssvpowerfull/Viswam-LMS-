@@ -2,10 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
-import { InlineContentPreview } from '@/src/components/InlineContentPreview';
+import { OttCatalogPreviewModal } from '@/src/components/super-admin/OttCatalogPreviewModal';
 import { LoadingView } from '@/src/components/LoadingView';
 import { getYouTubeEmbedUrl } from '@/src/lib/learning-path-content';
-import { resolveMediaUrl } from '@/src/lib/media-url';
+import {
+  isBunnyStreamEmbedUrl,
+  resolveMediaUrl,
+  resolveMobileVideoPlaybackUrl,
+} from '@/src/lib/media-url';
 import {
   ChipRow,
   SaButton,
@@ -17,8 +21,12 @@ import {
   createChannelContent,
   deleteChannelContent,
   fetchChannelContent,
+  fetchOttCatalogPreview,
+  getOttCatalogMediaSource,
+  hasOttCatalogPlayableSource,
   uploadContentFile,
   type ChannelContent,
+  type OttCatalogPreviewPayload,
 } from '@/src/lib/super-admin/content';
 import {
   fetchProductCurriculum,
@@ -31,10 +39,12 @@ import { buildSubjectSlots, dedupeChipItems } from '@/src/lib/super-admin/subjec
 import { OTT_MAX_QUALITY_OPTIONS } from '@/src/lib/school-form-options';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { colors, spacing } from '@/src/theme';
+import { findProductByCode, mergeListOnRefresh, sameProductCode } from '@/src/lib/super-admin/product-code';
 
 export function SuperAdminOttStudioManager() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [refreshingCatalog, setRefreshingCatalog] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [productCode, setProductCode] = useState('');
   const [videos, setVideos] = useState<ChannelContent[]>([]);
@@ -53,11 +63,25 @@ export function SuperAdminOttStudioManager() {
   const [previewMode, setPreviewMode] = useState<'video' | 'youtube' | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [localPreviewUri, setLocalPreviewUri] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [streamPreview, setStreamPreview] = useState<OttCatalogPreviewPayload | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const previewShellVisible = previewOpen || !!streamPreview;
 
   const selectedProduct = useMemo(
-    () => products.find((p) => p.code === productCode),
+    () => findProductByCode(products, productCode),
     [products, productCode],
   );
+
+  const handleProductChange = (code: string) => {
+    setProductCode(code);
+    setClassNum('');
+    setSubjectId('');
+    setCatalogClassFilter('all');
+  };
 
   const chipSubjects = useMemo(
     () =>
@@ -71,14 +95,30 @@ export function SuperAdminOttStudioManager() {
     [selectedProduct, classNum, subjects],
   );
 
+  const refreshVideos = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true;
+    if (!silent) setRefreshingCatalog(true);
+    try {
+      const rows = await fetchChannelContent('ott');
+      setVideos((prev) => mergeListOnRefresh(prev, rows, silent));
+    } catch {
+      setMsg('Could not refresh catalog — check connection and try again');
+    } finally {
+      setRefreshingCatalog(false);
+    }
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
-    const prods = await fetchProducts();
-    setProducts(prods);
-    if (prods.length && !productCode) setProductCode(prods[0].code);
-    setVideos(await fetchChannelContent('ott'));
-    setLoading(false);
-  }, [productCode]);
+    try {
+      const prods = await fetchProducts();
+      setProducts(prods);
+      setProductCode((prev) => prev || prods[0]?.code || '');
+      await refreshVideos({ silent: true });
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshVideos]);
 
   const syncCurriculum = useCallback(async () => {
     if (!productCode || !selectedProduct) return;
@@ -104,7 +144,7 @@ export function SuperAdminOttStudioManager() {
   }, [chipSubjects.length, classNum, productCode]);
 
   const filtered = videos.filter((v) => {
-    if (productCode && v.productCode !== productCode) return false;
+    if (productCode && !sameProductCode(v.productCode, productCode)) return false;
     if (catalogClassFilter !== 'all' && String(v.classNumber) !== catalogClassFilter) return false;
     return true;
   });
@@ -112,42 +152,139 @@ export function SuperAdminOttStudioManager() {
   const catalogClassChips = useMemo(() => {
     const nums = new Set<string>();
     videos.forEach((v) => {
-      if (productCode && v.productCode !== productCode) return;
+      if (productCode && !sameProductCode(v.productCode, productCode)) return;
       if (v.classNumber != null && v.classNumber !== '') nums.add(String(v.classNumber));
     });
     return ['all', ...[...nums].sort((a, b) => parseInt(a, 10) - parseInt(b, 10))];
   }, [videos, productCode]);
 
   const closePreview = () => {
+    setPreviewOpen(false);
     setPreviewTitle('');
     setPreviewMode(null);
     setPreviewUrl(null);
     setPreviewId(null);
+    setPreviewLoading(false);
+    setStreamPreview(null);
+    setPreviewError(null);
   };
 
-  const openVideoPreview = (item: ChannelContent) => {
-    const file = item.fileUrl?.trim();
-    if (!file) {
-      setMsg('No video file for this item');
-      return;
-    }
+  const beginVideoPreview = async (
+    file: string,
+    previewTitleText: string,
+    options?: {
+      localUri?: string | null;
+      contentId?: string | null;
+      alreadyOpen?: boolean;
+    },
+  ) => {
     const resolved = resolveMediaUrl(file);
     const yt = getYouTubeEmbedUrl(resolved);
     if (yt) {
-      setPreviewTitle(item.title || 'Video');
+      setPreviewTitle(previewTitleText);
       setPreviewMode('youtube');
       setPreviewUrl(yt);
-      setPreviewId(item._id);
+      setPreviewId(options?.contentId ?? null);
+      setPreviewOpen(true);
+      setPreviewLoading(false);
+      setPreviewError(null);
+      return;
+    }
+    if (isBunnyStreamEmbedUrl(resolved)) {
+      setPreviewTitle(previewTitleText);
+      setPreviewMode('youtube');
+      setPreviewUrl(resolved);
+      setPreviewId(options?.contentId ?? null);
+      setPreviewOpen(true);
+      setPreviewLoading(false);
+      setPreviewError(null);
       return;
     }
     if (file.includes('youtube') || file.includes('youtu.be')) {
-      setMsg('OTT catalog uses uploaded files — YouTube links cannot be previewed here');
+      const text = 'OTT catalog uses uploaded files — YouTube links cannot be previewed here';
+      setMsg(text);
+      setPreviewError(text);
+      setPreviewLoading(false);
       return;
     }
-    setPreviewTitle(item.title || 'Video');
+    setPreviewTitle(previewTitleText);
     setPreviewMode('video');
-    setPreviewUrl(resolved);
+    setPreviewId(options?.contentId ?? null);
+    if (!options?.alreadyOpen) {
+      setPreviewOpen(true);
+    }
+    setPreviewLoading(true);
+    setPreviewUrl(null);
+    try {
+      const playable = await resolveMobileVideoPlaybackUrl(
+        file,
+        previewTitleText,
+        options?.localUri,
+      );
+      if (!playable) {
+        setPreviewError('Could not load video preview URL');
+        return;
+      }
+      setPreviewUrl(playable);
+      setPreviewError(null);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Video preview failed';
+      setPreviewError(detail);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const openVideoPreview = async (item: ChannelContent) => {
+    setMsg('');
+    setStreamPreview(null);
+    setPreviewError(null);
+    setPreviewTitle(item.title || 'Video');
     setPreviewId(item._id);
+    setPreviewOpen(true);
+    setPreviewLoading(true);
+    setPreviewUrl(null);
+    setPreviewMode(null);
+
+    const localSource = getOttCatalogMediaSource(item);
+    const hasStream = Boolean(item.streamVideoId?.trim());
+
+    try {
+      if (hasStream) {
+        const api = await fetchOttCatalogPreview(item._id);
+        if (api.ok && api.data?.mode === 'stream' && api.data.playbackUrl) {
+          setPreviewLoading(false);
+          setStreamPreview(api.data);
+          return;
+        }
+        if (api.ok && api.data?.mode === 'file' && api.data.playbackSource) {
+          await beginVideoPreview(api.data.playbackSource, item.title || 'Video', {
+            contentId: item._id,
+            alreadyOpen: true,
+          });
+          return;
+        }
+      }
+
+      if (!localSource) {
+        setPreviewError(
+          hasStream
+            ? 'Stream preview is unavailable. Deploy the latest backend, or re-upload this video.'
+            : 'No video file for this item',
+        );
+        setPreviewLoading(false);
+        return;
+      }
+
+      await beginVideoPreview(localSource, item.title || 'Video', {
+        contentId: item._id,
+        alreadyOpen: true,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Video preview failed';
+      setPreviewError(detail);
+      setPreviewLoading(false);
+    }
   };
 
   const pickVideo = async () => {
@@ -177,11 +314,9 @@ export function SuperAdminOttStudioManager() {
       if (up.fileUrl) {
         setFileUrl(up.fileUrl);
         setFileSize(asset.size || 0);
-        setPreviewTitle(title.trim() || asset.name || 'Uploaded video');
-        setPreviewMode('video');
-        setPreviewUrl(resolveMediaUrl(up.fileUrl));
-        setPreviewId(null);
-        setMsg('Video uploaded — preview below, then save to catalog');
+        setLocalPreviewUri(asset.uri);
+        closePreview();
+        setMsg('Video uploaded — tap View uploaded video to preview, then Save to catalog');
       } else {
         setMsg(up.message || 'Upload failed');
       }
@@ -216,7 +351,9 @@ export function SuperAdminOttStudioManager() {
       setTitle('');
       setFileUrl('');
       setFileSize(0);
-      setVideos(await fetchChannelContent('ott'));
+      setLocalPreviewUri(null);
+      closePreview();
+      await refreshVideos({ silent: true });
       setMsg('Added to OTT catalog');
     } else {
       setMsg(res.message || 'Save failed');
@@ -233,7 +370,7 @@ export function SuperAdminOttStudioManager() {
           void (async () => {
             const res = await deleteChannelContent(id);
             if (res.ok) {
-              setVideos(await fetchChannelContent('ott'));
+              await refreshVideos({ silent: true });
               setMsg('Deleted');
             } else {
               setMsg(res.message || 'Delete failed');
@@ -260,7 +397,7 @@ export function SuperAdminOttStudioManager() {
           <ChipRow
             items={products.map((p) => ({ id: p.code, label: p.name }))}
             selected={productCode}
-            onSelect={setProductCode}
+            onSelect={handleProductChange}
           />
         </>
       ) : null}
@@ -289,29 +426,16 @@ export function SuperAdminOttStudioManager() {
             label="View uploaded video"
             variant="outline"
             onPress={() => {
-              setPreviewTitle(title.trim() || 'Uploaded video');
-              setPreviewMode('video');
-              setPreviewUrl(resolveMediaUrl(fileUrl));
-              setPreviewId(null);
+              void beginVideoPreview(fileUrl, title.trim() || 'Uploaded video', {
+                localUri: localPreviewUri,
+              });
             }}
           />
         ) : null}
         <SaButton label="Save to OTT catalog" onPress={() => void saveVideo()} loading={saving} />
       </SaPanel>
 
-      {previewMode && previewUrl ? (
-        <InlineContentPreview
-          title={previewTitle}
-          mode={previewMode}
-          url={previewUrl}
-          openExternalUrl={previewUrl}
-          onClose={closePreview}
-          modal
-          expanded
-        />
-      ) : null}
-
-      <SectionTitle>Catalog ({filtered.length})</SectionTitle>
+      <SectionTitle>Catalog ({filtered.length}{refreshingCatalog ? ' · updating…' : ''})</SectionTitle>
       {catalogClassChips.length > 1 ? (
         <>
           <Text style={styles.miniLabel}>Filter by class</Text>
@@ -338,14 +462,25 @@ export function SuperAdminOttStudioManager() {
             <SaButton
               label="View video"
               variant="outline"
-              onPress={() => openVideoPreview(v)}
-              disabled={!v.fileUrl}
+              onPress={() => void openVideoPreview(v)}
+              disabled={!hasOttCatalogPlayableSource(v)}
             />
             <SaButton label="Delete" variant="danger" onPress={() => removeVideo(v._id)} />
           </View>
         </View>
       ))}
       {!filtered.length ? <Text style={styles.empty}>No videos for this product.</Text> : null}
+
+      <OttCatalogPreviewModal
+        visible={previewShellVisible}
+        title={previewTitle}
+        loading={previewLoading}
+        error={previewError}
+        mode={previewMode}
+        url={previewUrl}
+        stream={streamPreview}
+        onClose={closePreview}
+      />
     </View>
   );
 }

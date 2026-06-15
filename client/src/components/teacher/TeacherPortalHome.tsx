@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import {
@@ -28,6 +28,22 @@ import {
   teacherSubjectOptionsFromScope,
   type TeacherProductScope,
 } from "@/lib/teacher-api";
+import { classFilterValuesMatch, subjectNameMatchesFilter } from "@/lib/subject-names";
+
+const TEACHER_FILTER_STORAGE_KEY = "viswam.teacher.scopeFilters";
+
+function readStoredTeacherFilter(field: "product" | "class" | "subject"): string {
+  if (typeof window === "undefined") return "all";
+  try {
+    const raw = window.localStorage.getItem(TEACHER_FILTER_STORAGE_KEY);
+    if (!raw) return "all";
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const value = parsed?.[field];
+    return typeof value === "string" && value ? value : "all";
+  } catch {
+    return "all";
+  }
+}
 
 type AssignedClass = {
   id: string;
@@ -55,10 +71,18 @@ export function TeacherPortalHome() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
   const [assignedClasses, setAssignedClasses] = useState<AssignedClass[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState<string>("all");
-  const [selectedClass, setSelectedClass] = useState<string>("all");
-  const [selectedSubject, setSelectedSubject] = useState<string>("all");
+  const [selectedProduct, setSelectedProduct] = useState<string>(() =>
+    readStoredTeacherFilter("product"),
+  );
+  const [selectedClass, setSelectedClass] = useState<string>(() =>
+    readStoredTeacherFilter("class"),
+  );
+  const [selectedSubject, setSelectedSubject] = useState<string>(() =>
+    readStoredTeacherFilter("subject"),
+  );
   const [expandedClassId, setExpandedClassId] = useState<string | null>(null);
+  const productCascadeReady = useRef(false);
+  const classCascadeReady = useRef(false);
 
   const teacherEmail = localStorage.getItem("userEmail") || "Teacher";
 
@@ -82,9 +106,42 @@ export function TeacherPortalHome() {
     }
   }, [loadDashboard]);
 
+  // Changing product clears the downstream class + subject (skip on first mount so
+  // restored filters survive a page refresh).
   useEffect(() => {
+    if (!productCascadeReady.current) {
+      productCascadeReady.current = true;
+      return;
+    }
+    setSelectedClass("all");
     setSelectedSubject("all");
-  }, [selectedClass, selectedProduct]);
+  }, [selectedProduct]);
+
+  // Changing class clears the downstream subject (skip first mount).
+  useEffect(() => {
+    if (!classCascadeReady.current) {
+      classCascadeReady.current = true;
+      return;
+    }
+    setSelectedSubject("all");
+  }, [selectedClass]);
+
+  // Persist filters so they survive navigation + refresh.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        TEACHER_FILTER_STORAGE_KEY,
+        JSON.stringify({
+          product: selectedProduct,
+          class: selectedClass,
+          subject: selectedSubject,
+        }),
+      );
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [selectedProduct, selectedClass, selectedSubject]);
 
   const classOptions = useMemo(
     () => teacherClassOptionsFromScope(productScope, selectedProduct),
@@ -95,6 +152,28 @@ export function TeacherPortalHome() {
     () => teacherSubjectOptionsFromScope(productScope, selectedProduct, selectedClass),
     [productScope, selectedProduct, selectedClass],
   );
+
+  // Drop a restored/stale class or subject that no longer exists in the loaded scope
+  // so the chips never end up pointing at something invisible.
+  useEffect(() => {
+    if (!productScope) return;
+    if (
+      selectedClass !== "all" &&
+      !classOptions.some((c) => classFilterValuesMatch(c, selectedClass))
+    ) {
+      setSelectedClass("all");
+    }
+  }, [productScope, classOptions, selectedClass]);
+
+  useEffect(() => {
+    if (!productScope) return;
+    if (
+      selectedSubject !== "all" &&
+      !subjectOptions.some((s) => subjectNameMatchesFilter(s, selectedSubject))
+    ) {
+      setSelectedSubject("all");
+    }
+  }, [productScope, subjectOptions, selectedSubject]);
 
   const scopeFilters = (
     <TeacherScopeFilters

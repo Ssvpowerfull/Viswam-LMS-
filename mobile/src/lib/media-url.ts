@@ -163,3 +163,23 @@ export async function getOttContentDownloadProxyUrl(
   if (token) q.set('token', token);
   return `${API_BASE_URL}/api/student/content-download?${q.toString()}`;
 }
+
+export function isBunnyStreamEmbedUrl(url: string): boolean {
+  return /iframe\.mediadelivery\.net/i.test(url?.trim() || '');
+}
+
+/** Local pick URI right after upload, else JWT proxy URL for in-app playback on mobile. */
+export async function resolveMobileVideoPlaybackUrl(
+  fileUrl: string,
+  title?: string,
+  localUri?: string | null,
+): Promise<string> {
+  const local = localUri?.trim();
+  if (local && /^(file|content|ph|assets-library):/i.test(local)) {
+    return local;
+  }
+  const stored = fileUrl?.trim();
+  if (!stored) return local || '';
+  const proxy = await getOttContentDownloadProxyUrl(stored, title);
+  return proxy || resolveMediaUrl(stored);
+}

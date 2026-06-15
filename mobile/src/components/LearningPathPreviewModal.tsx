@@ -1,7 +1,10 @@
+import { useCallback } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InlineContentPreview } from '@/src/components/InlineContentPreview';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
+import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
+import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import type { LearningPathPreviewState } from '@/src/lib/open-learning-path-preview';
 import { colors, spacing } from '@/src/theme';
 
@@ -12,8 +15,13 @@ type Props = {
 };
 
 export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
-  const isPlayback = !!preview && (preview.mode === 'video' || preview.mode === 'youtube');
+  const isPlayback = !!preview && preview.mode === 'video' && !shouldUseWebVideoFallback();
   useOttLandscape(isPlayback);
+
+  const handleClose = useCallback(() => {
+    void restorePortraitAfterPlayback();
+    onClose();
+  }, [onClose]);
 
   return (
     <Modal
@@ -21,10 +29,10 @@ export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
       animationType="slide"
       presentationStyle="fullScreen"
       onRequestClose={() => {
-        if (!loading) onClose();
+        if (!loading) handleClose();
       }}
     >
-      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.root} edges={['bottom']}>
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator size="large" color={colors.emerald} />
@@ -38,7 +46,8 @@ export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
               url={preview?.url ?? null}
               openExternalUrl={preview?.openExternalUrl}
               expanded
-              onClose={onClose}
+              manageOrientation={false}
+              onClose={handleClose}
             />
           </View>
         )}

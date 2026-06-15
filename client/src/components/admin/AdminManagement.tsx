@@ -9,9 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
-import { UsersIcon, UserPlusIcon, EditIcon, TrashIcon, Building2, GraduationCapIcon, BookOpenIcon, SearchIcon, Loader2, XIcon, EyeIcon, Eye, EyeOff } from "lucide-react";
+import { UsersIcon, UserPlusIcon, EditIcon, TrashIcon, Building2, GraduationCapIcon, BookOpenIcon, SearchIcon, Loader2, XIcon, EyeIcon, Eye, EyeOff, Upload, Download, FileSpreadsheet } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { API_BASE_URL } from "@/lib/api-config";
+import { downloadSchoolCsvTemplate, uploadSchoolsCsv } from "@/lib/school-csv";
 import { fetchProducts, productLabel, type Product } from "@/lib/products";
 import {
   SchoolProductAssignmentEditor,
@@ -274,6 +275,10 @@ export default function AdminManagement() {
   const [isAddingAdmin, setIsAddingAdmin] = useState(false);
   const addAdminSubmitLock = useRef(false);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isBulkDialogOpen, setIsBulkDialogOpen] = useState(false);
+  const [bulkCsvFile, setBulkCsvFile] = useState<File | null>(null);
+  const [isBulkUploading, setIsBulkUploading] = useState(false);
+  const bulkCsvInputRef = useRef<HTMLInputElement>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState<Admin | null>(null);
   const [isUpdatingAdmin, setIsUpdatingAdmin] = useState(false);
@@ -450,6 +455,43 @@ export default function AdminManagement() {
       return mapped;
     }
     return admins;
+  };
+
+  const handleBulkCsvUpload = async () => {
+    if (!bulkCsvFile) {
+      toast({
+        title: "No file selected",
+        description: "Choose a CSV or Excel file to upload.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setIsBulkUploading(true);
+    try {
+      const result = await uploadSchoolsCsv(bulkCsvFile);
+      if (!result.ok) {
+        throw new Error(result.message || "Upload failed");
+      }
+      const token = localStorage.getItem("authToken");
+      if (token) await refreshAdminsFromApi(token);
+      const errCount = result.data?.errors?.length || 0;
+      toast({
+        title: "Bulk import complete",
+        description: `Created ${result.data?.created ?? 0} of ${result.data?.totalRows ?? 0} school(s)${errCount ? ` · ${errCount} row error(s)` : ""}.`,
+        variant: errCount && !result.data?.created ? "destructive" : "default",
+      });
+      setBulkCsvFile(null);
+      if (bulkCsvInputRef.current) bulkCsvInputRef.current.value = "";
+      if (!errCount || (result.data?.created ?? 0) > 0) setIsBulkDialogOpen(false);
+    } catch (err) {
+      toast({
+        title: "Bulk import failed",
+        description: err instanceof Error ? err.message : "Upload failed",
+        variant: "destructive",
+      });
+    } finally {
+      setIsBulkUploading(false);
+    }
   };
 
   /**
@@ -1168,6 +1210,100 @@ export default function AdminManagement() {
               Clear
             </Button>
           ) : null}
+        <Dialog
+          open={isBulkDialogOpen}
+          onOpenChange={(open) => {
+            setIsBulkDialogOpen(open);
+            if (!open) {
+              setBulkCsvFile(null);
+              if (bulkCsvInputRef.current) bulkCsvInputRef.current.value = "";
+            }
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button variant="outline" className={SA_BTN_OUTLINE}>
+              <Upload className="mr-2 h-4 w-4" />
+              Bulk CSV upload
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Bulk upload schools</DialogTitle>
+              <DialogDescription>
+                Download the template, fill one row per school, then upload the CSV or Excel file here.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/80 p-4">
+                <div className="flex items-center gap-3">
+                  <FileSpreadsheet className="h-8 w-8 text-emerald-700" />
+                  <div>
+                    <p className="font-medium text-slate-900">CSV template</p>
+                    <p className="text-sm text-slate-600">Required columns with an example row</p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={SA_BTN_OUTLINE}
+                  onClick={downloadSchoolCsvTemplate}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Download
+                </Button>
+              </div>
+              <div>
+                <Label htmlFor="schools-csv-file" className="mb-2 block font-medium text-slate-700">
+                  Upload filled CSV / Excel
+                </Label>
+                <Input
+                  id="schools-csv-file"
+                  ref={bulkCsvInputRef}
+                  type="file"
+                  accept=".csv,.xlsx,.xls"
+                  onChange={(e) => setBulkCsvFile(e.target.files?.[0] ?? null)}
+                />
+                {bulkCsvFile ? (
+                  <p className="mt-2 text-sm font-medium text-[var(--brand-navy)]">{bulkCsvFile.name}</p>
+                ) : null}
+              </div>
+              {bulkCsvFile ? (
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={SA_BTN_OUTLINE}
+                    disabled={isBulkUploading}
+                    onClick={() => {
+                      setBulkCsvFile(null);
+                      if (bulkCsvInputRef.current) bulkCsvInputRef.current.value = "";
+                    }}
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    type="button"
+                    className={SA_BTN_PRIMARY}
+                    disabled={isBulkUploading}
+                    onClick={() => void handleBulkCsvUpload()}
+                  >
+                    {isBulkUploading ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Uploading…
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="mr-2 h-4 w-4" />
+                        Upload schools
+                      </>
+                    )}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </DialogContent>
+        </Dialog>
         <Dialog
           open={isAddDialogOpen}
           onOpenChange={(open) => {

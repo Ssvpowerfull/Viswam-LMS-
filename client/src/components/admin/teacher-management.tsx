@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { API_BASE_URL } from '@/lib/api-config';
 import { useToast } from '@/hooks/use-toast';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
+import { downloadTeacherCsvTemplate, uploadTeachersCsv } from '@/lib/teacher-csv';
 import {
   fetchAdminProductWorkspace,
   fetchProducts,
@@ -849,128 +850,41 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
     }
 
     setIsUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-    
-    console.log('Uploading teacher CSV file:', file.name, file.size, 'bytes');
-    console.log('API Base URL:', API_BASE_URL);
-    console.log('Upload endpoint:', `${adminApi('')}/teachers/upload`);
-    
     try {
-      const token = localStorage.getItem('authToken');
-      if (!token) {
-        toast({
-          title: 'Session expired',
-          description: 'Please log in again.',
-          variant: 'destructive',
-        });
-        setIsUploading(false);
-        return;
+      const result = await uploadTeachersCsv(file, schoolAdminId);
+      if (!result.ok) {
+        throw new Error(result.message || 'Upload failed');
       }
 
-      const response = await fetch(`${adminApi('')}/teachers/upload`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-        body: formData
-      });
-      
-      console.log('Upload response status:', response.status);
+      setIsUploadDialogOpen(false);
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      fetchTeachers();
+      fetchSubjects();
+      window.dispatchEvent(new CustomEvent('subjectsUpdated'));
 
-      if (response.ok) {
-        const result = await response.json();
-        setIsUploadDialogOpen(false);
-        setSelectedFile(null);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
-        fetchTeachers();
-        fetchSubjects();
-        window.dispatchEvent(new CustomEvent('subjectsUpdated'));
-
-        const newSubjects = result.createdSubjects?.length || 0;
-        let message =
-          result.message ||
-          `CSV uploaded successfully!\nCreated ${result.createdTeachers?.length || 0} teacher(s).`;
-        if (newSubjects > 0) {
-          message += `\n${newSubjects} new subject(s) added to Subject Management.`;
-        }
-
-        let description = message.replace(/\n/g, ' ');
-        if (result.errors && result.errors.length > 0) {
-          const errPreview = result.errors.slice(0, 3).join(' · ');
-          description += ` Some rows failed: ${errPreview}`;
-          if (result.errors.length > 3) {
-            description += ` (+${result.errors.length - 3} more)`;
-          }
-        }
-
-        toast({
-          title: 'CSV uploaded',
-          description,
-        });
-      } else {
-        let errorData;
-        try {
-          const text = await response.text();
-          console.log('Error response text:', text);
-          errorData = JSON.parse(text);
-        } catch (e) {
-          errorData = { 
-            message: `Server error (${response.status}): ${response.statusText}`,
-            hint: 'The server returned an error. Please check the console for details.'
-          };
-        }
-        
-        const errorMessage = errorData.message || 'Unknown error';
-        const errorHint = errorData.hint ? `\n\nHint: ${errorData.hint}` : '';
-        const fullError = errorData.error ? `${errorMessage}\n\nError details: ${errorData.error}${errorHint}` : `${errorMessage}${errorHint}`;
-        toast({
-          title: 'CSV upload failed',
-          description: fullError.replace(/\n/g, ' ').slice(0, 280),
-          variant: 'destructive',
-        });
+      const data = result.data;
+      const newSubjects = data?.createdSubjects?.length || 0;
+      let description =
+        data?.message ||
+        `Created ${data?.createdTeachers?.length || 0} teacher(s).`;
+      if (newSubjects > 0) {
+        description += ` ${newSubjects} new subject(s) added.`;
       }
+      if (data?.errors && data.errors.length > 0) {
+        description += ` Some rows failed: ${data.errors.slice(0, 3).join(' · ')}`;
+      }
+
+      toast({ title: 'CSV upload complete', description });
     } catch (error) {
-      console.error('Failed to upload CSV:', error);
-      console.error('Error details:', {
-        name: error instanceof Error ? error.name : 'Unknown',
-        message: error instanceof Error ? error.message : String(error),
-        stack: error instanceof Error ? error.stack : undefined
-      });
-      
-      let errorMessage = 'Network error';
-      if (error instanceof TypeError && error.message.includes('fetch')) {
-        errorMessage = `Cannot connect to server at ${API_BASE_URL}. Check that the backend is running.`;
-      } else if (error instanceof Error) {
-        errorMessage = error.message;
-      }
-      
       toast({
         title: 'CSV upload failed',
-        description: errorMessage,
+        description: error instanceof Error ? error.message : 'Network error',
         variant: 'destructive',
       });
     } finally {
       setIsUploading(false);
     }
-  };
-
-  const downloadTemplate = () => {
-    const csvContent = `name,username,password,phone,department,qualifications,subjects
-John Doe,johndoe,TeacherPass1,1234567890,Mathematics,PhD in Mathematics,Mathematics,Physics
-Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,Biology`;
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', 'teacher_template.csv');
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   const openProductAssignDialog = async (teacher: Teacher) => {
@@ -1101,51 +1015,51 @@ Jane Smith,janesmith,TeacherPass2,1234567891,Science,MSc in Chemistry,Chemistry,
               <DialogTrigger asChild>
                 <Button variant="outline" className="border-orange-200 text-orange-700 hover:bg-orange-50 rounded-xl">
                   <Upload className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
-                  Upload CSV
+                  Bulk CSV upload
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-md bg-white/95 border-orange-200 backdrop-blur-xl">
+              <DialogContent className="max-w-lg bg-white/95 border-orange-200 backdrop-blur-xl">
                 <DialogHeader>
                   <DialogTitle className="text-lg sm:text-xl font-bold bg-gradient-to-r from-orange-600 to-orange-400 bg-clip-text text-transparent">
-                    Upload Teachers CSV
+                    Bulk upload teachers
                   </DialogTitle>
                   <DialogDescription className="text-gray-600 text-xs sm:text-sm">
-                    Upload a CSV file to bulk import teachers. Download the template for the correct format.
+                    Download the template, fill one row per teacher, then upload the CSV or Excel file here.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
                   <div className="flex items-center justify-between p-4 bg-gradient-to-r from-orange-50 to-orange-100 rounded-xl border border-orange-200">
                     <div className="flex items-center gap-3">
-                      <FileSpreadsheet className="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-orange-600" />
+                      <FileSpreadsheet className="w-8 h-8 text-orange-600" />
                       <div>
-                        <p className="font-medium text-gray-900">CSV Template</p>
-                        <p className="text-xs sm:text-sm text-gray-600">Download the template file</p>
+                        <p className="font-medium text-gray-900">CSV template</p>
+                        <p className="text-xs sm:text-sm text-gray-600">
+                          name, username, password (+ optional phone, department, qualifications, subjects)
+                        </p>
                       </div>
                     </div>
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={downloadTemplate}
+                      onClick={downloadTeacherCsvTemplate}
                       className="border-orange-200 text-orange-700 hover:bg-orange-50"
                     >
-                      <Download className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
+                      <Download className="w-4 h-4 mr-2" />
                       Download
                     </Button>
                   </div>
                   <div>
-                    <Label htmlFor="csv-file" className="text-gray-700 font-medium mb-2 block">
-                      Select CSV File
+                    <Label htmlFor="teacher-csv-file" className="text-gray-700 font-medium mb-2 block">
+                      Upload filled CSV / Excel
                     </Label>
                     <Input
-                      id="csv-file"
+                      id="teacher-csv-file"
                       ref={fileInputRef}
                       type="file"
-                      accept=".csv"
+                      accept=".csv,.xlsx,.xls"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
-                        if (file) {
-                          setSelectedFile(file);
-                        }
+                        if (file) setSelectedFile(file);
                       }}
                       className="border-orange-200 focus:border-orange-400 rounded-xl"
                     />

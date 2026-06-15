@@ -48,6 +48,8 @@ import {
   getAdminAnalytics,
   getAdminSchoolDetail,
   createAdmin,
+  downloadSchoolsCsvTemplate,
+  uploadSchoolsCsv,
   updateAdmin,
   resetAdminPassword,
   deleteAdmin,
@@ -273,15 +275,21 @@ const csvUpload = multer({
   },
   fileFilter: (req, file, cb) => {
     const name = String(file.originalname || '').toLowerCase();
+    const mime = String(file.mimetype || '').toLowerCase();
     const allowedExt = name.endsWith('.csv') || name.endsWith('.xlsx') || name.endsWith('.xls');
-    const allowedMime = [
-      'text/csv',
-      'application/vnd.ms-excel',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'application/octet-stream', // browsers sometimes send this for .xlsx
-    ].includes(file.mimetype);
+    const allowedMime =
+      mime.startsWith('text/') ||
+      [
+        'text/csv',
+        'text/plain',
+        'application/csv',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/octet-stream',
+      ].includes(mime);
 
-    if (allowedExt || allowedMime) {
+    if (allowedExt || allowedMime || !name) {
+      // Mobile multipart uploads may omit originalname; accept and infer from buffer in controller.
       cb(null, true);
     } else {
       cb(new Error('Only CSV, XLSX, or XLS files are allowed'), false);
@@ -521,7 +529,19 @@ router.post('/admins/upload-school-photo', (req, res, next) => {
     });
   }
 });
+router.get('/admins/csv-template', downloadSchoolsCsvTemplate);
 router.post('/admins', createAdmin);
+router.post('/admins/upload', (req, res, next) => {
+  csvUpload.single('file')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'File upload rejected',
+      });
+    }
+    next();
+  });
+}, uploadSchoolsCsv);
 router.put('/admins/:id', updateAdmin);
 router.post('/admins/:id/reset-password', resetAdminPassword);
 router.delete('/admins/:id', deleteAdmin);

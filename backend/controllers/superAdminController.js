@@ -603,6 +603,55 @@ export const getAdminSchoolDetail = async (req, res) => {
   }
 };
 
+/** GET /api/super-admin/admins/csv-template — direct CSV template download */
+export const downloadSchoolsCsvTemplate = async (_req, res) => {
+  try {
+    const { buildSchoolCsvTemplateContent } = await import('../services/schoolCsvImport.js');
+    const csv = buildSchoolCsvTemplateContent();
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="schools-template.csv"');
+    res.send(csv);
+  } catch (error) {
+    console.error('downloadSchoolsCsvTemplate error:', error);
+    res.status(500).json({ success: false, message: 'Failed to generate CSV template' });
+  }
+};
+
+/** CSV/XLSX bulk upload: creates schools + admin login users */
+export const uploadSchoolsCsv = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+
+    const { processSchoolCsvUpload } = await import('../services/schoolCsvImport.js');
+    const actorUser = {
+      userId: req.user?.userId || req.user?.id,
+      id: req.user?.userId || req.user?.id,
+      username: req.user?.username || req.user?.fullName || 'Super Admin',
+    };
+
+    const result = await processSchoolCsvUpload(
+      req.file.buffer,
+      req.file.originalname || 'schools-upload.csv',
+      actorUser,
+    );
+
+    res.json({
+      success: true,
+      message: `Imported ${result.created} of ${result.totalRows} school(s)`,
+      ...result,
+    });
+  } catch (error) {
+    console.error('uploadSchoolsCsv error:', error);
+    res.status(400).json({
+      success: false,
+      message: error.message || 'Failed to process CSV file',
+      hint: 'Required columns: admin_name, username, password, school_name, school_code, city, district, state, product_code, classes_from, classes_to, max_students',
+    });
+  }
+};
+
 // Create New Admin (creates schools row + admin login user)
 export const createAdmin = async (req, res) => {
   try {

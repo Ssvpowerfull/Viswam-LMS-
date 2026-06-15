@@ -45,8 +45,11 @@ import streamRoutes from './routes/streams.js';
 import practiceProgressRoutes from './routes/practice-progress.js';
 import dashboardRoutes from './routes/dashboards.js';
 import timetableRoutes from './routes/timetable.js';
-import { verifyToken, verifySuperAdmin } from './middleware/auth.js';
+import { verifyToken, verifySuperAdmin, canAccessAdminData } from './middleware/auth.js';
 import { getCalendarEvents, createCalendarEvent } from './controllers/calendarController.js';
+import { uploadSchoolsCsv, downloadSchoolsCsvTemplate } from './controllers/superAdminController.js';
+import { uploadTeachersCsv, uploadStudentsCsv } from './controllers/adminController.js';
+import { injectSchoolAdminScope } from './middleware/schoolAdminScope.js';
 
 const buildSafeAppendQuestionPipeline = (questionId) => [
   {
@@ -896,6 +899,49 @@ app.post('/api/calendar/events', verifyToken, verifySuperAdmin, createCalendarEv
 // Same handlers under /api/super-admin (avoids 404 if sub-router order/load differs)
 app.get('/api/super-admin/calendar/events', verifyToken, verifySuperAdmin, getCalendarEvents);
 app.post('/api/super-admin/calendar/events', verifyToken, verifySuperAdmin, createCalendarEvent);
+
+const superAdminCsvUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const name = String(file.originalname || '').toLowerCase();
+    const mime = String(file.mimetype || '').toLowerCase();
+    const okExt = name.endsWith('.csv') || name.endsWith('.xlsx') || name.endsWith('.xls');
+    const okMime =
+      mime.startsWith('text/') ||
+      ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream'].includes(mime);
+    if (okExt || okMime || !name) cb(null, true);
+    else cb(new Error('Only CSV, XLSX, or XLS files are allowed'), false);
+  },
+}).single('file');
+
+app.get('/api/super-admin/admins/csv-template', verifyToken, verifySuperAdmin, downloadSchoolsCsvTemplate);
+app.post('/api/super-admin/admins/upload', verifyToken, verifySuperAdmin, (req, res, next) => {
+  superAdminCsvUpload(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message || 'File upload rejected' });
+    }
+    next();
+  });
+}, uploadSchoolsCsv);
+
+const superAdminSchoolCsvUpload = [
+  verifyToken,
+  verifySuperAdmin,
+  canAccessAdminData,
+  injectSchoolAdminScope,
+  (req, res, next) => {
+    superAdminCsvUpload(req, res, (err) => {
+      if (err) {
+        return res.status(400).json({ success: false, message: err.message || 'File upload rejected' });
+      }
+      next();
+    });
+  },
+];
+
+app.post('/api/super-admin/schools/:adminId/teachers/upload', ...superAdminSchoolCsvUpload, uploadTeachersCsv);
+app.post('/api/super-admin/schools/:adminId/students/upload', ...superAdminSchoolCsvUpload, uploadStudentsCsv);
 
 // Mount routes
 app.use('/api/internal', internalRoutes);

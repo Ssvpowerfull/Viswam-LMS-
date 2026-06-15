@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -41,6 +42,16 @@ import {
 } from '@/src/components/super-admin/TeacherProductAssignmentNative';
 import { colors, radius, spacing } from '@/src/theme';
 import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
+import {
+  downloadStudentCsvTemplate,
+  pickAndUploadStudentsCsv,
+  STUDENT_CSV_HEADERS,
+} from '@/src/lib/student-csv';
+import {
+  downloadTeacherCsvTemplate,
+  pickAndUploadTeachersCsv,
+  TEACHER_CSV_HEADERS,
+} from '@/src/lib/teacher-csv';
 
 type TabId = 'classes' | 'students' | 'teachers';
 
@@ -69,6 +80,8 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [assignOpen, setAssignOpen] = useState(false);
   const [addTeacherOpen, setAddTeacherOpen] = useState(false);
   const [addStudentOpen, setAddStudentOpen] = useState(false);
+  const [showBulkStudentUpload, setShowBulkStudentUpload] = useState(false);
+  const [showBulkTeacherUpload, setShowBulkTeacherUpload] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [resetTarget, setResetTarget] = useState<
@@ -139,6 +152,52 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
     setAssignTeacher(null);
     await load({ silent: true });
     setMsg('Products assigned');
+  };
+
+  const pickStudentBulkCsv = async () => {
+    setSaving(true);
+    setMsg('');
+    try {
+      const { canceled, result } = await pickAndUploadStudentsCsv(schoolAdminId);
+      if (canceled) {
+        setMsg('No file selected');
+        return;
+      }
+      await load({ silent: true });
+      const errCount = result?.errors?.length || 0;
+      const created = result?.created ?? 0;
+      setMsg(
+        `Imported ${created} student(s)${errCount ? ` · ${errCount} row error(s)` : ''}`,
+      );
+      if (!errCount || created > 0) setShowBulkStudentUpload(false);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'CSV upload failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const pickTeacherBulkCsv = async () => {
+    setSaving(true);
+    setMsg('');
+    try {
+      const { canceled, result } = await pickAndUploadTeachersCsv(schoolAdminId);
+      if (canceled) {
+        setMsg('No file selected');
+        return;
+      }
+      await load({ silent: true });
+      const errCount = result?.errors?.length || 0;
+      const created = result?.created ?? 0;
+      setMsg(
+        `Imported ${created} teacher(s)${errCount ? ` · ${errCount} row error(s)` : ''}`,
+      );
+      if (!errCount || created > 0) setShowBulkTeacherUpload(false);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'CSV upload failed');
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (bootLoading) return <LoadingView label="Opening school workspace…" />;
@@ -242,15 +301,58 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
 
         {tab === 'students' ? (
           <SaPanel title="Students" subtitle="Add students with class and login — same as web">
-            <SaButton
-              label="+ Add Student"
-              onPress={() => {
-                setAddStudentOpen(true);
-                setMsg('');
-              }}
-            />
+            {!showBulkStudentUpload ? (
+              <View style={styles.studentTopActions}>
+                <SaButton
+                  label="+ Add Student"
+                  onPress={() => {
+                    setAddStudentOpen(true);
+                    setMsg('');
+                  }}
+                />
+                <SaButton
+                  label="Bulk CSV upload"
+                  onPress={() => setShowBulkStudentUpload(true)}
+                  variant="outline"
+                />
+              </View>
+            ) : (
+              <>
+                <Text style={styles.bulkHint}>
+                  Download the template, fill one row per student, then upload the file here.
+                </Text>
+                <Text style={styles.csvHeaders}>{STUDENT_CSV_HEADERS}</Text>
+                <SaButton
+                  label="Download template"
+                  onPress={() => {
+                    void downloadStudentCsvTemplate()
+                      .then(() =>
+                        setMsg(
+                          Platform.OS === 'android'
+                            ? 'Template saved to Downloads'
+                            : 'Template ready — save to Files',
+                        ),
+                      )
+                      .catch((err) =>
+                        setMsg(err instanceof Error ? err.message : 'Download failed'),
+                      );
+                  }}
+                  variant="outline"
+                />
+                <SaButton
+                  label="Choose CSV / Excel file"
+                  onPress={() => void pickStudentBulkCsv()}
+                  loading={saving}
+                />
+                <SaButton
+                  label="Cancel"
+                  onPress={() => setShowBulkStudentUpload(false)}
+                  variant="outline"
+                />
+              </>
+            )}
             {students.length === 0 ? (
-              <Text style={styles.empty}>No students yet. Tap Add Student above.</Text>
+              <Text style={styles.empty}>No students yet. Add manually or upload CSV.</Text>
             ) : (
               students.map((s) => (
                 <View key={s.id} style={styles.rowCard}>
@@ -282,15 +384,58 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
 
         {tab === 'teachers' ? (
           <SaPanel title="Teachers" subtitle="Add teachers with product assignments — same flow as web">
-            <SaButton
-              label="+ Add Teacher"
-              onPress={() => {
-                setAddTeacherOpen(true);
-                setMsg('');
-              }}
-            />
+            {!showBulkTeacherUpload ? (
+              <View style={styles.studentTopActions}>
+                <SaButton
+                  label="+ Add Teacher"
+                  onPress={() => {
+                    setAddTeacherOpen(true);
+                    setMsg('');
+                  }}
+                />
+                <SaButton
+                  label="Bulk CSV upload"
+                  onPress={() => setShowBulkTeacherUpload(true)}
+                  variant="outline"
+                />
+              </View>
+            ) : (
+              <>
+                <Text style={styles.bulkHint}>
+                  Download the template, fill one row per teacher, then upload the file here.
+                </Text>
+                <Text style={styles.csvHeaders}>{TEACHER_CSV_HEADERS}</Text>
+                <SaButton
+                  label="Download template"
+                  onPress={() => {
+                    void downloadTeacherCsvTemplate()
+                      .then(() =>
+                        setMsg(
+                          Platform.OS === 'android'
+                            ? 'Template saved to Downloads'
+                            : 'Template ready — save to Files',
+                        ),
+                      )
+                      .catch((err) =>
+                        setMsg(err instanceof Error ? err.message : 'Download failed'),
+                      );
+                  }}
+                  variant="outline"
+                />
+                <SaButton
+                  label="Choose CSV / Excel file"
+                  onPress={() => void pickTeacherBulkCsv()}
+                  loading={saving}
+                />
+                <SaButton
+                  label="Cancel"
+                  onPress={() => setShowBulkTeacherUpload(false)}
+                  variant="outline"
+                />
+              </>
+            )}
             {teachers.length === 0 ? (
-              <Text style={styles.empty}>No teachers yet. Tap Add Teacher above.</Text>
+              <Text style={styles.empty}>No teachers yet. Add manually or upload CSV.</Text>
             ) : (
               teachers.map((t) => (
                 <View key={t.id} style={styles.rowCard}>
@@ -456,6 +601,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,168,107,0.08)',
   },
   assignBtnText: { fontSize: 12, fontWeight: '700', color: colors.emerald },
+  studentTopActions: { gap: spacing.sm, marginBottom: spacing.sm },
+  bulkHint: { fontSize: 12, color: colors.textMuted, marginBottom: 6, lineHeight: 17 },
+  csvHeaders: {
+    fontSize: 10,
+    color: colors.textMuted,
+    lineHeight: 14,
+    marginBottom: spacing.sm,
+    fontFamily: 'monospace',
+  },
   productChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   productChip: {
     backgroundColor: colors.navy,

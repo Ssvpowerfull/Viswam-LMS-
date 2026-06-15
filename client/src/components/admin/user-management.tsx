@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { API_BASE_URL } from '@/lib/api-config';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
+import { downloadStudentCsvTemplate, uploadStudentsCsv } from '@/lib/student-csv';
 import { fetchAdminProductWorkspace, fetchClassCapacity, productLabel } from '@/lib/products';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -357,125 +358,46 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
   };
 
   const handleCSVUpload = async (file: File) => {
-    if (isUploading) return; // Prevent multiple uploads
-    
+    if (isUploading) return;
+
     setIsUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-    
-    console.log('Uploading file:', file.name, file.size, 'bytes');
-      console.log('API Base URL:', API_BASE_URL);
-      console.log('Upload endpoint:', `${adminApi('')}/students/upload`);
-    
     try {
-      const token = localStorage.getItem('authToken');
-      if (!token) {
-        alert('You are not authenticated. Please log in again.');
-        setIsUploading(false);
-        return;
+      const result = await uploadStudentsCsv(file, schoolAdminId);
+      if (!result.ok) {
+        throw new Error(result.message || 'Upload failed');
       }
 
-      // Test connection first
-      try {
-        const healthCheck = await fetch(`${API_BASE_URL}/api/health`, {
-          method: 'GET',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          }
-        });
-        console.log('Health check response:', healthCheck.status);
-      } catch (healthError) {
-        console.warn('Health check failed, but continuing with upload:', healthError);
+      setIsUploadDialogOpen(false);
+      setSelectedFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      fetchStudents();
+      fetchClasses();
+
+      const data = result.data;
+      let description =
+        data?.message ||
+        `Created ${data?.createdUsers?.length || 0} student(s) with the passwords from your CSV.`;
+
+      if (data?.classesCreated && data.classesCreated > 0) {
+        description += ` Linked ${data.classesCreated} class section(s).`;
       }
 
-      // Check if API_BASE_URL is accessible
-      console.log('Making request to:', `${adminApi('')}/students/upload`);
-      
-      const response = await fetch(`${adminApi('')}/students/upload`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          // Don't set Content-Type for FormData - browser will set it with boundary
-        },
-        body: formData
-      });
-      
-      console.log('Upload response status:', response.status);
-      console.log('Upload response headers:', Object.fromEntries(response.headers.entries()));
-
-      if (response.ok) {
-        const result = await response.json();
-        setIsUploadDialogOpen(false);
-        setSelectedFile(null);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
-        fetchStudents();
-        
-        // Show detailed results
-        let description =
-          result.message ||
-          `Created ${result.createdUsers?.length || 0} student(s) with the passwords from your CSV.`;
-
-        if (result.classesCreated && result.classesCreated > 0) {
-          description += ` Linked ${result.classesCreated} class section(s).`;
-        }
-        
-        if (result.errors && result.errors.length > 0) {
-          description += `\n\nSome errors occurred:\n${result.errors.slice(0, 5).join('\n')}${result.errors.length > 5 ? `\n...and ${result.errors.length - 5} more` : ''}`;
-        }
-        
-        toast({
-          title: 'CSV Upload Successful',
-          description: description,
-          variant: result.errors && result.errors.length > 0 ? 'default' : 'default'
-        });
-      } else {
-        let errorData;
-        try {
-          const text = await response.text();
-          console.log('Error response text:', text);
-          errorData = JSON.parse(text);
-        } catch (e) {
-          errorData = { 
-            message: `Server error (${response.status}): ${response.statusText}`,
-            hint: 'The server returned an error. Please check the console for details.'
-          };
-        }
-        
-        const errorMessage = errorData.message || 'Unknown error';
-        const errorHint = errorData.hint || '';
-        
-        toast({
-          title: 'CSV Upload Failed',
-          description: `${errorMessage}${errorHint ? `\n\n${errorHint}` : ''}`,
-          variant: 'destructive'
-        });
+      if (data?.errors && data.errors.length > 0) {
+        description += `\n\nSome errors occurred:\n${data.errors.slice(0, 5).join('\n')}${data.errors.length > 5 ? `\n...and ${data.errors.length - 5} more` : ''}`;
       }
-    } catch (error) {
-      console.error('Failed to upload CSV:', error);
-      console.error('Error details:', {
-        name: error instanceof Error ? error.name : 'Unknown',
-        message: error instanceof Error ? error.message : String(error),
-        stack: error instanceof Error ? error.stack : undefined
-      });
-      
-      let errorMessage = 'Network error';
-      let description = 'Please check your connection and try again.';
-      
-      if (error instanceof TypeError && error.message.includes('fetch')) {
-        errorMessage = 'Cannot connect to server';
-        description = `Cannot connect to ${API_BASE_URL}. Please check:\n1. The backend server is running\n2. The API_BASE_URL is correct\n3. CORS is properly configured`;
-      } else if (error instanceof Error) {
-        errorMessage = error.message;
-        description =
-          'Please check:\n1. Book products and class copy counts are set under Products\n2. The CSV file format is correct\n3. Your internet connection is stable';
-      }
-      
+
       toast({
-        title: 'CSV Upload Failed',
-        description: description,
-        variant: 'destructive'
+        title: 'CSV upload complete',
+        description,
+      });
+    } catch (error: unknown) {
+      const errorMsg = error instanceof Error ? error.message : 'Network error. Please try again.';
+      toast({
+        title: 'CSV upload failed',
+        description: errorMsg,
+        variant: 'destructive',
       });
     } finally {
       setIsUploading(false);
@@ -950,112 +872,93 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               <DialogTrigger asChild>
                 <Button variant="outline" className={cn(adminPremiumOutlineBtn, 'h-10')}>
                   <Upload className="w-4 h-4 mr-2" />
-                  Upload CSV
+                  Bulk CSV upload
                 </Button>
               </DialogTrigger>
-                <DialogContent className={cn(SWS_DIALOG, 'max-w-md')}>
+                <DialogContent className={cn(SWS_DIALOG, 'max-w-lg')}>
                   <DialogHeader>
-                    <DialogTitle className="text-lg sm:text-xl font-semibold text-[var(--brand-navy)]">Upload Students CSV</DialogTitle>
+                    <DialogTitle className="text-lg sm:text-xl font-semibold text-[var(--brand-navy)]">
+                      Bulk upload students
+                    </DialogTitle>
                     <DialogDescription className="text-slate-600">
-                      Upload a CSV with student details. Each row must include its own password (min 6 characters) and section.
+                      Download the template, fill one row per student, then upload the CSV or Excel file here.
                     </DialogDescription>
                   </DialogHeader>
-                  <div className="space-y-3 sm:space-y-4 lg:space-y-6">
-                    <div className="border-2 border-dashed border-emerald-300 rounded-xl p-4 sm:p-6 lg:p-8 text-center hover:border-emerald-400 transition-colors bg-emerald-50/80 backdrop-blur-sm">
-                      <FileSpreadsheet className="w-16 h-16 text-emerald-700 mx-auto mb-4" />
-                      <p className="text-slate-800 mb-2 font-medium">Drop your CSV file here</p>
-                      <p className="text-xs sm:text-sm text-slate-600 mb-4">CSV Format (comma-separated):</p>
-                      <div className="bg-white/70 rounded-lg p-4 mb-4 text-left">
-                        <p className="text-xs text-emerald-700 mb-2 font-medium">Required columns:</p>
-                        <p className="text-xs text-slate-600">
-                          name, username, classnumber, section, phone, password (optional: email, productcode)
-                        </p>
-                        <p className="text-xs text-emerald-700 mt-2 font-medium">Example:</p>
-                        <p className="text-xs text-slate-600">
-                          John Doe, johndoe, 7, A, 9876543210, MyPass123, john@school.com, MATH_WORKBOOK_G6
-                        </p>
-                        <p className="text-xs text-emerald-700 mt-2 font-medium">
-                          Section is used for Class-wise and Section-wise views. Passwords are saved per student (not a shared default).
-                        </p>
-                        <div className="mt-3">
-                          <Button 
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="text-xs border-emerald-200 text-slate-600 hover:bg-emerald-50/80"
-                            onClick={() => {
-                              const link = document.createElement('a');
-                              link.href = '/student_template.csv';
-                              link.download = 'student_template.csv';
-                              link.click();
-                            }}
-                          >
-                            <Download className="w-3 h-3 mr-1" />
-                            Download Template
-                          </Button>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/80 p-4">
+                      <div className="flex items-center gap-3">
+                        <FileSpreadsheet className="h-8 w-8 text-emerald-700" />
+                        <div>
+                          <p className="font-medium text-slate-900">CSV template</p>
+                          <p className="text-sm text-slate-600">
+                            name, username, classnumber, section, phone, password (+ optional email, productcode)
+                          </p>
                         </div>
                       </div>
-                  <input
-                    type="file"
-                    accept=".csv"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        setSelectedFile(file);
-                      }
-                    }}
-                    className="mt-4 w-full"
-                    ref={fileInputRef}
-                  />
-                  
-                  {selectedFile && (
-                    <div className="mt-4 p-3 bg-emerald-50/80 rounded-lg border border-emerald-200">
-                      <p className="text-xs sm:text-sm text-slate-600 mb-2">Selected file:</p>
-                      <p className="text-xs sm:text-sm font-medium text-[var(--brand-navy)]">{selectedFile.name}</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="border-emerald-200 text-slate-600 hover:bg-emerald-50/80"
+                        onClick={downloadStudentCsvTemplate}
+                      >
+                        <Download className="mr-2 h-4 w-4" />
+                        Download
+                      </Button>
                     </div>
-                  )}
-                  
-                  <div className="flex justify-end space-x-3 mt-6">
-                    <Button 
-                      type="button" 
-                      variant="outline" 
-                      onClick={() => {
-                        setIsUploadDialogOpen(false);
-                        setSelectedFile(null);
-                        if (fileInputRef.current) {
-                          fileInputRef.current.value = '';
-                        }
-                      }}
-                      className="border-emerald-200 text-slate-600 hover:bg-emerald-50/80"
-                    >
-                      Cancel
-                    </Button>
-                    <Button 
-                      type="button"
-                      onClick={() => {
-                        if (selectedFile && !isUploading) {
-                          handleCSVUpload(selectedFile);
-                        }
-                      }}
-                      disabled={!selectedFile || isUploading}
-                      className="bg-gradient-to-r from-emerald-500 to-[var(--brand-emerald)] hover:opacity-95 text-white disabled:opacity-50"
-                    >
-                      {isUploading ? (
-                        <>
-                          <Loader2 className="w-3 h-3 sm:w-4 sm:h-4 mr-2 animate-spin" />
-                          Uploading...
-                        </>
-                      ) : (
-                        <>
-                          <Upload className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
-                          Upload Students
-                        </>
-                      )}
-                    </Button>
+                    <div>
+                      <Label htmlFor="students-csv-file" className="mb-2 block font-medium text-slate-700">
+                        Upload filled CSV / Excel
+                      </Label>
+                      <Input
+                        id="students-csv-file"
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".csv,.xlsx,.xls"
+                        onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                      />
+                      {selectedFile ? (
+                        <p className="mt-2 text-sm font-medium text-[var(--brand-navy)]">{selectedFile.name}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setIsUploadDialogOpen(false);
+                          setSelectedFile(null);
+                          if (fileInputRef.current) fileInputRef.current.value = '';
+                        }}
+                        className="border-emerald-200 text-slate-600 hover:bg-emerald-50/80"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          if (selectedFile && !isUploading) {
+                            handleCSVUpload(selectedFile);
+                          }
+                        }}
+                        disabled={!selectedFile || isUploading}
+                        className="bg-gradient-to-r from-emerald-500 to-[var(--brand-emerald)] hover:opacity-95 text-white disabled:opacity-50"
+                      >
+                        {isUploading ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Uploading…
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="mr-2 h-4 w-4" />
+                            Upload students
+                          </>
+                        )}
+                      </Button>
+                    </div>
                   </div>
-                </div>
-        </div>
-            </DialogContent>
+                </DialogContent>
           </Dialog>
           
           <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>

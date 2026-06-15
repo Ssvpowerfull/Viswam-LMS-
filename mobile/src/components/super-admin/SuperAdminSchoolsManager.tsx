@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
@@ -37,6 +37,11 @@ import {
 import { formatPhoneInputValue, isValidOptionalPhoneTenDigits } from '@/src/lib/phone';
 import { colors, radius, spacing } from '@/src/theme';
 import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
+import {
+  downloadSchoolCsvTemplate,
+  pickAndUploadSchoolsCsv,
+  SCHOOL_CSV_HEADERS,
+} from '@/src/lib/super-admin/school-csv';
 
 export function SuperAdminSchoolsManager() {
   const router = useRouter();
@@ -76,6 +81,7 @@ export function SuperAdminSchoolsManager() {
     newProductAssignmentRow(),
   ]);
   const [isActive, setIsActive] = useState(true);
+  const [showBulkUpload, setShowBulkUpload] = useState(false);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
@@ -267,14 +273,77 @@ export function SuperAdminSchoolsManager() {
     ]);
   };
 
+  const pickBulkCsv = async () => {
+    setSaving(true);
+    setMsg('');
+    try {
+      const { canceled, result } = await pickAndUploadSchoolsCsv();
+      if (canceled) {
+        setMsg('No file selected');
+        return;
+      }
+      await load({ silent: true });
+      const errCount = result?.errors?.length || 0;
+      setMsg(
+        `Imported ${result?.created ?? 0} of ${result?.totalRows ?? 0} school(s)${errCount ? ` · ${errCount} row error(s)` : ''}`,
+      );
+      if (!errCount || (result?.created ?? 0) > 0) setShowBulkUpload(false);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'CSV upload failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (bootLoading) return <LoadingView label="Loading schools…" />;
 
   return (
     <View style={styles.wrap}>
       {refreshing ? <Text style={styles.refreshHint}>Refreshing…</Text> : null}
-      <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
-      {!showForm ? (
-        <SaButton label="+ Add school" onPress={() => setShowForm(true)} />
+      <SaMessage
+        text={msg}
+        type={
+          msg.includes('fail') || msg.includes('required') || msg.includes('error') || msg.includes('rejected')
+            ? 'error'
+            : 'ok'
+        }
+      />
+      {!showForm && !showBulkUpload ? (
+        <View style={styles.topActions}>
+          <SaButton label="+ Add school" onPress={() => setShowForm(true)} />
+          <SaButton label="Bulk CSV upload" onPress={() => setShowBulkUpload(true)} variant="outline" />
+        </View>
+      ) : showBulkUpload ? (
+        <SaPanel title="Bulk CSV upload">
+          <Text style={styles.hint}>
+            Download the template, fill one row per school, then upload the file here.
+          </Text>
+          <Text style={styles.miniLabel}>Required columns</Text>
+          <Text style={styles.csvHeaders}>{SCHOOL_CSV_HEADERS}</Text>
+          <SaButton
+            label="Download template"
+            onPress={() => {
+              void downloadSchoolCsvTemplate()
+                .then(() =>
+                  setMsg(
+                    Platform.OS === 'android'
+                      ? 'Template saved to Downloads'
+                      : 'Template ready — save to Files',
+                  ),
+                )
+                .catch((err) =>
+                  setMsg(err instanceof Error ? err.message : 'Download failed'),
+                );
+            }}
+            variant="outline"
+          />
+          <SaButton
+            label="Choose CSV / Excel file"
+            onPress={() => void pickBulkCsv()}
+            loading={saving}
+          />
+          <SaButton label="Cancel" onPress={() => setShowBulkUpload(false)} variant="outline" />
+        </SaPanel>
       ) : (
         <SaPanel title={editId ? 'Edit school' : 'New school'}>
           <Text style={styles.sectionHead}>Administrator</Text>
@@ -476,6 +545,14 @@ export function SuperAdminSchoolsManager() {
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
+  topActions: { gap: spacing.sm, marginBottom: spacing.sm },
+  csvHeaders: {
+    fontSize: 10,
+    color: colors.textMuted,
+    lineHeight: 14,
+    marginBottom: spacing.sm,
+    fontFamily: 'monospace',
+  },
   refreshHint: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginBottom: 4 },
   sectionHead: {
     fontSize: 13,

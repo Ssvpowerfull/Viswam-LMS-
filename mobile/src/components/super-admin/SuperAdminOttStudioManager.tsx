@@ -20,6 +20,7 @@ import {
 import {
   createChannelContent,
   deleteChannelContent,
+  updateChannelContent,
   fetchChannelContent,
   fetchOttCatalogPreview,
   getOttCatalogMediaSource,
@@ -68,6 +69,9 @@ export function SuperAdminOttStudioManager() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [streamPreview, setStreamPreview] = useState<OttCatalogPreviewPayload | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const [savingTitle, setSavingTitle] = useState(false);
 
   const previewShellVisible = previewOpen || !!streamPreview;
 
@@ -360,6 +364,35 @@ export function SuperAdminOttStudioManager() {
     }
   };
 
+  const startEditVideo = (video: ChannelContent) => {
+    setEditingVideoId(video._id);
+    setEditingTitle(video.title || '');
+  };
+
+  const cancelEditVideo = () => {
+    setEditingVideoId(null);
+    setEditingTitle('');
+  };
+
+  const saveVideoTitle = async () => {
+    if (!editingVideoId) return;
+    const nextTitle = editingTitle.trim();
+    if (!nextTitle) {
+      setMsg('Video title is required');
+      return;
+    }
+    setSavingTitle(true);
+    const res = await updateChannelContent(editingVideoId, { title: nextTitle });
+    setSavingTitle(false);
+    if (res.ok) {
+      cancelEditVideo();
+      await refreshVideos({ silent: true });
+      setMsg('Video name updated');
+    } else {
+      setMsg(res.message || 'Could not update title');
+    }
+  };
+
   const removeVideo = (id: string) => {
     Alert.alert('Delete video', 'Remove from OTT catalog?', [
       { text: 'Cancel', style: 'cancel' },
@@ -451,22 +484,52 @@ export function SuperAdminOttStudioManager() {
       ) : null}
       {filtered.map((v) => (
         <View key={v._id} style={[styles.row, previewId === v._id && styles.rowActive]}>
-          <Text style={styles.rowTitle}>{v.title || 'Untitled'}</Text>
-          <Text style={styles.rowSub}>
-            Class {v.classNumber} · {v.productCode}
-            {(v as { maxStreamQuality?: string }).maxStreamQuality
-              ? ` · ${(v as { maxStreamQuality?: string }).maxStreamQuality}`
-              : ''}
-          </Text>
-          <View style={styles.rowActions}>
-            <SaButton
-              label="View video"
-              variant="outline"
-              onPress={() => void openVideoPreview(v)}
-              disabled={!hasOttCatalogPlayableSource(v)}
-            />
-            <SaButton label="Delete" variant="danger" onPress={() => removeVideo(v._id)} />
-          </View>
+          {editingVideoId === v._id ? (
+            <>
+              <SaField
+                label="Video title"
+                value={editingTitle}
+                onChangeText={setEditingTitle}
+              />
+              <View style={styles.rowActions}>
+                <SaButton
+                  label="Save name"
+                  onPress={() => void saveVideoTitle()}
+                  loading={savingTitle}
+                />
+                <SaButton
+                  label="Cancel"
+                  variant="outline"
+                  onPress={cancelEditVideo}
+                  disabled={savingTitle}
+                />
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.rowTitle}>{v.title || 'Untitled'}</Text>
+              <Text style={styles.rowSub}>
+                Class {v.classNumber} · {v.productCode}
+                {(v as { maxStreamQuality?: string }).maxStreamQuality
+                  ? ` · ${(v as { maxStreamQuality?: string }).maxStreamQuality}`
+                  : ''}
+              </Text>
+              <View style={styles.rowActions}>
+                <SaButton
+                  label="Edit name"
+                  variant="outline"
+                  onPress={() => startEditVideo(v)}
+                />
+                <SaButton
+                  label="View video"
+                  variant="outline"
+                  onPress={() => void openVideoPreview(v)}
+                  disabled={!hasOttCatalogPlayableSource(v)}
+                />
+                <SaButton label="Delete" variant="danger" onPress={() => removeVideo(v._id)} />
+              </View>
+            </>
+          )}
         </View>
       ))}
       {!filtered.length ? <Text style={styles.empty}>No videos for this product.</Text> : null}

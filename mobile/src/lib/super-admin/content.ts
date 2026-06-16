@@ -236,6 +236,17 @@ export async function createChannelContent(payload: Record<string, unknown>): Pr
   return { ok: res.ok, message: res.message };
 }
 
+export async function updateChannelContent(
+  id: string,
+  payload: { title?: string },
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`/api/super-admin/curriculum/channel-content/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
 export async function deleteChannelContent(id: string): Promise<{ ok: boolean; message?: string }> {
   const res = await saFetch(`/api/super-admin/curriculum/channel-content/${id}`, {
     method: 'DELETE',

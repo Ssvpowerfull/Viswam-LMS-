@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { LoadingView } from '@/src/components/LoadingView';
 import {
   ChipRow,
@@ -142,6 +142,7 @@ export function SuperAdminProductsManager() {
     const res = await updateProduct(p.code, {
       name: meta.name.trim(),
       description: meta.description.trim(),
+      periodUseSubtopics: meta.periodUseSubtopics,
       ...buildProductSavePayload(edit),
     });
     setSavingCatalogCode(null);
@@ -256,6 +257,21 @@ export function SuperAdminProductsManager() {
                       }
                       multiline
                     />
+                    <View style={styles.toggleRow}>
+                      <View style={styles.toggleText}>
+                        <Text style={styles.toggleLabel}>Period subtopics</Text>
+                        <Text style={styles.toggleHint}>
+                          On: Period → Subtopic → Videos. Off: Period → Videos (classic).
+                        </Text>
+                      </View>
+                      <Switch
+                        value={meta.periodUseSubtopics}
+                        onValueChange={(periodUseSubtopics) =>
+                          setEditMeta((m) => ({ ...m, [p.code]: { ...meta, periodUseSubtopics } }))
+                        }
+                        trackColor={{ false: colors.border, true: colors.emerald }}
+                      />
+                    </View>
                   </>
                 ) : (
                   <>
@@ -268,6 +284,9 @@ export function SuperAdminProductsManager() {
                   <Text style={styles.badge}>{levelBased ? 'Level based' : 'Class based'}</Text>
                   {p.isPremium !== false ? (
                     <Text style={[styles.badge, styles.badgePremium]}>Premium</Text>
+                  ) : null}
+                  {p.periodUseSubtopics ? (
+                    <Text style={[styles.badge, styles.badgeSubtopics]}>Subtopic periods</Text>
                   ) : null}
                 </View>
                 {!isEditing && edit.catalogClassNumbers.length > 0 ? (
@@ -363,5 +382,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   badgePremium: { color: colors.emerald },
+  badgeSubtopics: { color: '#7c3aed', backgroundColor: '#f3e8ff' },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 8,
+    paddingVertical: 8,
+  },
+  toggleText: { flex: 1 },
+  toggleLabel: { fontSize: 13, fontWeight: '700', color: colors.navy },
+  toggleHint: { fontSize: 11, color: colors.textMuted, marginTop: 2, lineHeight: 16 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.xl },
 });

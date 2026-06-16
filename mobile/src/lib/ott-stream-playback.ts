@@ -42,3 +42,15 @@ export function dedupePlaybackUris(uris: Array<string | null | undefined>): stri
   }
   return out;
 }
+
+/** Prefer progressive MP4 over HLS for faster first-frame on mobile native players. */
+export function prioritizePlaybackUris(uris: string[]): string[] {
+  const score = (url: string) => {
+    const lower = url.toLowerCase();
+    if (lower.includes('.mp4') || lower.includes('/original')) return 0;
+    if (lower.includes('content-download')) return 1;
+    if (lower.includes('.m3u8')) return 3;
+    return 2;
+  };
+  return [...uris].sort((a, b) => score(a) - score(b));
+}

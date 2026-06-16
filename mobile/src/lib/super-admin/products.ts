@@ -15,6 +15,7 @@ export type Product = {
   catalogSubjects?: string[];
   subjectsByClass?: SubjectsByClass;
   catalogCategories?: string[];
+  periodUseSubtopics?: boolean;
 };
 
 export type ProductCatalogEdit = {
@@ -85,12 +86,14 @@ export function getProductCatalogTags(product?: Product | null): string[] {
 export type ProductMetaEdit = {
   name: string;
   description: string;
+  periodUseSubtopics: boolean;
 };
 
 export function productToMetaEdit(p: Product): ProductMetaEdit {
   return {
     name: p.name || '',
     description: p.description || '',
+    periodUseSubtopics: !!p.periodUseSubtopics,
   };
 }
 

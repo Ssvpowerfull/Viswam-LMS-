@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Package, Plus, Loader2, Trash2, X, Save, Layers, GraduationCap, Pencil } from "lucide-react";
@@ -47,12 +48,14 @@ export type ProductCatalogEdit = {
 export type ProductMetaEdit = {
   name: string;
   description: string;
+  periodUseSubtopics: boolean;
 };
 
 function productToMetaEdit(p: Product): ProductMetaEdit {
   return {
     name: p.name || "",
     description: p.description || "",
+    periodUseSubtopics: !!p.periodUseSubtopics,
   };
 }
 
@@ -519,6 +522,7 @@ export default function ProductManagement() {
     const result = await updateProduct(p.code, {
       name: meta.name.trim(),
       description: meta.description.trim(),
+      periodUseSubtopics: meta.periodUseSubtopics,
       ...buildSavePayload(edit),
     });
     setSavingCatalogCode(null);
@@ -686,6 +690,24 @@ export default function ProductManagement() {
                             placeholder="Optional"
                           />
                         </div>
+                        <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-3">
+                          <div>
+                            <Label htmlFor={`period-subtopics-${p.code}`}>Period subtopics</Label>
+                            <p className="text-xs text-slate-500 mt-1">
+                              On: Period → Subtopic → Videos. Off: Period → Videos (classic layout).
+                            </p>
+                          </div>
+                          <Switch
+                            id={`period-subtopics-${p.code}`}
+                            checked={meta.periodUseSubtopics}
+                            onCheckedChange={(periodUseSubtopics) =>
+                              setEditMeta((m) => ({
+                                ...m,
+                                [p.code]: { ...meta, periodUseSubtopics },
+                              }))
+                            }
+                          />
+                        </div>
                       </div>
                     ) : (
                       <CardTitle className="text-base pr-2 text-[var(--brand-navy)]">{p.name}</CardTitle>
@@ -699,6 +721,11 @@ export default function ProductManagement() {
                       ) : (
                         <Badge variant="outline">Standard</Badge>
                       )}
+                      {p.periodUseSubtopics ? (
+                        <Badge variant="outline" className="border-violet-200 text-violet-800">
+                          Subtopic periods
+                        </Badge>
+                      ) : null}
                       {!isEditing ? (
                         <Button
                           type="button"

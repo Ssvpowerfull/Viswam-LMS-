@@ -168,6 +168,9 @@ export async function updateProduct(code, payload) {
   if (payload.catalogCategories !== undefined) {
     doc.catalogCategories = normalizeStringList(payload.catalogCategories);
   }
+  if (payload.periodUseSubtopics !== undefined) {
+    doc.periodUseSubtopics = !!payload.periodUseSubtopics;
+  }
   const effectiveStructure =
     doc.structureType === 'level_based' ? 'level_based' : 'class_based';
   assertClassBasedHasClasses(effectiveStructure, doc.catalogClassNumbers);

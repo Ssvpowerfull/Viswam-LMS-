@@ -14,6 +14,13 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Loader2,
   Plus,
   Trash2,
@@ -31,6 +38,7 @@ import {
   HardDrive,
   CheckCircle2,
   CloudUpload,
+  Pencil,
 } from "lucide-react";
 import { formatFileSize } from "@/lib/format-bytes";
 import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from "@/lib/ott/upload-limits";
@@ -104,6 +112,8 @@ export default function SuperAdminOttStudio() {
   const [catalogView, setCatalogView] = useState<"grid" | "list">("grid");
   const [studioTab, setStudioTab] = useState<"upload" | "restrictions" | "catalog">("upload");
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [editingVideo, setEditingVideo] = useState<{ id: string; title: string } | null>(null);
+  const [savingTitle, setSavingTitle] = useState(false);
 
   useEffect(() => {
     const applyOttTab = (raw: string | null) => {
@@ -187,6 +197,47 @@ export default function SuperAdminOttStudio() {
     if (sch.ok) {
       const j = await sch.json();
       setSchools(j.data || []);
+    }
+  };
+
+  const saveVideoTitle = async () => {
+    if (!editingVideo) return;
+    const nextTitle = editingVideo.title.trim();
+    if (!nextTitle) {
+      toast({
+        title: "Title required",
+        description: "Enter a video name before saving.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSavingTitle(true);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/super-admin/curriculum/channel-content/${editingVideo.id}`,
+        {
+          method: "PUT",
+          headers: jsonHeaders(),
+          body: JSON.stringify({ title: nextTitle }),
+        },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({
+          title: "Could not update title",
+          description: json.message || "Try again in a moment.",
+          variant: "destructive",
+        });
+        return;
+      }
+      if (previewVideo?._id === editingVideo.id) {
+        setPreviewVideo((prev) => (prev ? { ...prev, title: nextTitle } : null));
+      }
+      setEditingVideo(null);
+      toast({ title: "Video name updated" });
+      await loadVideosAndSchools();
+    } finally {
+      setSavingTitle(false);
     }
   };
 
@@ -1127,6 +1178,7 @@ export default function SuperAdminOttStudio() {
                   key={v._id}
                   row={v}
                   onWatch={() => setPreviewVideo(ottRowToPlayer(v))}
+                  onEdit={() => setEditingVideo({ id: v._id, title: v.title })}
                   onDelete={async () => {
                     if (!confirm(`Remove "${v.title}" from OTT catalog?`)) return;
                     await fetch(
@@ -1198,6 +1250,16 @@ export default function SuperAdminOttStudio() {
                               Sync
                             </Button>
                           ) : null}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8"
+                            onClick={() => setEditingVideo({ id: v._id, title: v.title })}
+                          >
+                            <Pencil className="h-4 w-4 mr-1" />
+                            Edit name
+                          </Button>
                           <Button
                             type="button"
                             size="sm"
@@ -1275,6 +1337,47 @@ export default function SuperAdminOttStudio() {
             : undefined
         }
       />
+
+      <Dialog
+        open={!!editingVideo}
+        onOpenChange={(open) => {
+          if (!open && !savingTitle) setEditingVideo(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit video name</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="ott-video-title">Video title</Label>
+            <Input
+              id="ott-video-title"
+              value={editingVideo?.title ?? ""}
+              onChange={(e) =>
+                setEditingVideo((prev) => (prev ? { ...prev, title: e.target.value } : null))
+              }
+              placeholder="Enter video title"
+              disabled={savingTitle}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void saveVideoTitle();
+              }}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={savingTitle}
+              onClick={() => setEditingVideo(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="button" disabled={savingTitle} onClick={() => void saveVideoTitle()}>
+              {savingTitle ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1282,10 +1385,12 @@ export default function SuperAdminOttStudio() {
 function OttCatalogCard({
   row,
   onWatch,
+  onEdit,
   onDelete,
 }: {
   row: OttRow;
   onWatch: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   const bytes = Number(row.size ?? row.fileSizeBytes) || 0;
@@ -1365,6 +1470,15 @@ function OttCatalogCard({
           >
             <Eye className="mr-2 h-4 w-4" />
             Preview
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={onEdit}
+            title="Edit video name"
+          >
+            <Pencil className="h-4 w-4" />
           </Button>
           <Button
             type="button"

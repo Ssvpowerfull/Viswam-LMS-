@@ -11,14 +11,25 @@ export type PeriodContentItem = {
   classNumber?: string;
 };
 
+export type PeriodSubtopic = {
+  id: string;
+  label: string;
+  sortOrder: number;
+  description?: string;
+  contents: PeriodContentItem[];
+  contentCount?: number;
+};
+
 export type SchoolPeriod = {
   id: string;
   productCode?: string;
   label: string;
   sortOrder: number;
   description?: string;
+  subtopics?: PeriodSubtopic[];
   contents: PeriodContentItem[];
   completedContentIds?: string[];
+  periodUseSubtopics?: boolean;
   completedCount?: number;
   isPeriodComplete?: boolean;
   canMarkPeriodComplete?: boolean;

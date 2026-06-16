@@ -1,4 +1,5 @@
-import type { ViswamNativeVideoProps } from '@/src/components/ViswamNativeVideo';
+import { forwardRef } from 'react';
+import type { ViswamNativeVideoHandle, ViswamNativeVideoProps } from '@/src/components/ViswamNativeVideo';
 import { ViswamNativeVideo } from '@/src/components/ViswamNativeVideo';
 import { ViswamWebVideo } from '@/src/components/ViswamWebVideo';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
@@ -12,9 +13,12 @@ function isLocalVideoUri(uri: string): boolean {
 }
 
 /** Local files use expo-video; remote on iOS uses WebView with proxy URL. */
-export function ViswamVideoPlayer({ title, ...props }: Props) {
+export const ViswamVideoPlayer = forwardRef<ViswamNativeVideoHandle, Props>(function ViswamVideoPlayer(
+  { title, ...props },
+  ref,
+) {
   if (isLocalVideoUri(props.uri)) {
-    return <ViswamNativeVideo {...props} />;
+    return <ViswamNativeVideo ref={ref} {...props} />;
   }
   if (shouldUseWebVideoFallback()) {
     return (
@@ -27,5 +31,5 @@ export function ViswamVideoPlayer({ title, ...props }: Props) {
       />
     );
   }
-  return <ViswamNativeVideo {...props} />;
-}
+  return <ViswamNativeVideo ref={ref} {...props} />;
+});

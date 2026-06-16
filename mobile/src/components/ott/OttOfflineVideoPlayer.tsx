@@ -1,26 +1,36 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
+import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
+import { OttCastButton } from '@/src/components/ott/OttCastButton';
 import { Colors } from '@/constants/Colors';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
+import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
 import { toPlaybackUri, type OfflineOttFile } from '@/src/lib/ott-offline';
 
 type Props = {
   file: OfflineOttFile;
   onClose: () => void;
+  screenProtectionEnabled?: boolean;
 };
 
 /** Full-screen offline player — landscape only while playing. */
-export function OttOfflineVideoPlayer({ file, onClose }: Props) {
+export function OttOfflineVideoPlayer({
+  file,
+  onClose,
+  screenProtectionEnabled = false,
+}: Props) {
   const insets = useSafeAreaInsets();
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showChrome, setShowChrome] = useState(true);
   const [shouldPlay, setShouldPlay] = useState(true);
   const [replayKey, setReplayKey] = useState(0);
+  const videoRef = useRef<ViswamNativeVideoHandle>(null);
   const playbackUri = toPlaybackUri(file.localUri);
+  const castingAllowed = !screenProtectionEnabled;
 
   useEffect(() => {
     setEnded(false);
@@ -46,13 +56,15 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
 
   return (
     <View style={styles.root}>
-      <Pressable style={styles.stage} onPress={() => setShowChrome((v) => !v)}>
+      <View style={styles.stage}>
         <ViswamVideoPlayer
+          ref={videoRef}
           key={`${file.contentId}-${replayKey}`}
           uri={playbackUri}
           title={file.title}
           contentFit="cover"
           nativeControls
+          castingAllowed={castingAllowed}
           shouldPlay={shouldPlay}
           onPlayingChange={setShouldPlay}
           onPlayToEnd={() => setEnded(true)}
@@ -96,7 +108,7 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
             </Pressable>
           </View>
         ) : null}
-      </Pressable>
+      </View>
 
       {showChrome ? (
         <VideoPlayerTopChrome title={file.title} onClose={onClose} closeLabel="Back" />
@@ -111,6 +123,14 @@ export function OttOfflineVideoPlayer({ file, onClose }: Props) {
           <Ionicons name="eye-outline" size={22} color="#fff" />
         </Pressable>
       )}
+
+      <OttScreenProtectionBadge visible={screenProtectionEnabled} />
+      <OttCastButton
+        visible={castingAllowed}
+        onEnterFullscreen={async () => {
+          await videoRef.current?.enterFullscreen();
+        }}
+      />
     </View>
   );
 }

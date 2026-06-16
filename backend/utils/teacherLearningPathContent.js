@@ -326,11 +326,28 @@ export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
 
   return periods
     .map((period) => {
-      const contents = (period.contents || []).filter((item) =>
-        allowedContentIds.has(String(item.id)),
-      );
+      const filterContents = (items) =>
+        (items || []).filter((item) => allowedContentIds.has(String(item.id)));
+
+      const subtopics = (period.subtopics || [])
+        .map((st) => {
+          const contents = filterContents(st.contents);
+          return {
+            ...st,
+            contents,
+            contentCount: contents.length,
+          };
+        })
+        .filter((st) => st.contents.length > 0);
+
+      const legacyContents = filterContents(period.contents);
+      const contents = subtopics.length
+        ? subtopics.flatMap((st) => st.contents)
+        : legacyContents;
+
       return {
         ...period,
+        subtopics,
         contents,
         contentCount: contents.length,
       };

@@ -34,6 +34,9 @@ import {
   superAdminUpdateProductPeriod,
   superAdminDeleteProductPeriod,
   superAdminSetProductPeriodContents,
+  superAdminCreateProductPeriodSubtopic,
+  superAdminDeleteProductPeriodSubtopic,
+  superAdminSetProductPeriodSubtopicContents,
 } from '../controllers/productPeriodController.js';
 import {
   createSuperAdminOperatorHandler,
@@ -423,6 +426,12 @@ router.post('/periods', superAdminCreateProductPeriod);
 router.put('/periods/:id', superAdminUpdateProductPeriod);
 router.delete('/periods/:id', superAdminDeleteProductPeriod);
 router.put('/periods/:id/contents', superAdminSetProductPeriodContents);
+router.post('/periods/:id/subtopics', superAdminCreateProductPeriodSubtopic);
+router.delete('/periods/:periodId/subtopics/:subtopicId', superAdminDeleteProductPeriodSubtopic);
+router.put(
+  '/periods/:periodId/subtopics/:subtopicId/contents',
+  superAdminSetProductPeriodSubtopicContents,
+);
 
 router.use('/ott', noStoreJson);
 router.use('/curriculum/channel-content', noStoreJson);

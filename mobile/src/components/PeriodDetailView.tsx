@@ -152,6 +152,53 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
   const documents = period.contents.filter((c) => isDocumentContent(toItem(c)));
   const pathVideos = period.contents.filter((c) => isLearningPathVideoContent(toItem(c)));
   const ottVideos = period.contents.filter((c) => isOttVideoContent(toItem(c)));
+  const hasSubtopics =
+    !!period.periodUseSubtopics && (period.subtopics?.length || 0) > 0;
+
+  const renderContentBlock = (contents: PeriodContentItem[], keyPrefix: string) => {
+    const docs = contents.filter((c) => isDocumentContent(toItem(c)));
+    const paths = contents.filter((c) => isLearningPathVideoContent(toItem(c)));
+    const ott = contents.filter((c) => isOttVideoContent(toItem(c)));
+    return (
+      <>
+        {docs.length > 0 ? (
+          <Section title="Textbooks" count={docs.length}>
+            {docs.map((c) => (
+              <MaterialRow
+                key={`${keyPrefix}-${c.id}`}
+                item={c}
+                done={doneSet.has(String(c.id))}
+                readOnly={isReadOnly || isComplete}
+                busy={busyId === c.id}
+                onOpen={() => openContent(c)}
+                onToggle={(v) => void handleToggle(c.id, v)}
+              />
+            ))}
+          </Section>
+        ) : null}
+        {paths.length + ott.length > 0 ? (
+          <Section
+            title="Videos"
+            count={paths.length + ott.length}
+            hint="Learning path plays here. OTT opens in the player."
+          >
+            {[...paths, ...ott].map((c) => (
+              <MaterialRow
+                key={`${keyPrefix}-${c.id}`}
+                item={c}
+                done={doneSet.has(String(c.id))}
+                readOnly={isReadOnly || isComplete}
+                busy={busyId === c.id}
+                onOpen={() => openContent(c)}
+                onToggle={(v) => void handleToggle(c.id, v)}
+                sub={isOttVideoContent(toItem(c)) ? 'Viswam OTT' : 'Learning path'}
+              />
+            ))}
+          </Section>
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
@@ -191,44 +238,18 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
         </View>
       )}
 
-      {documents.length > 0 ? (
-        <Section title="Textbooks" count={documents.length}>
-          {documents.map((c) => (
-            <MaterialRow
-              key={c.id}
-              item={c}
-              done={doneSet.has(String(c.id))}
-              readOnly={isReadOnly || isComplete}
-              busy={busyId === c.id}
-              onOpen={() => openContent(c)}
-              onToggle={(v) => void handleToggle(c.id, v)}
-            />
-          ))}
-        </Section>
-      ) : null}
-
-      {pathVideos.length + ottVideos.length > 0 ? (
-        <Section
-          title="Videos"
-          count={pathVideos.length + ottVideos.length}
-          hint="Learning path plays here. OTT opens in the player."
-        >
-          {[...pathVideos, ...ottVideos].map((c) => (
-            <MaterialRow
-              key={c.id}
-              item={c}
-              done={doneSet.has(String(c.id))}
-              readOnly={isReadOnly || isComplete}
-              busy={busyId === c.id}
-              onOpen={() => openContent(c)}
-              onToggle={(v) => void handleToggle(c.id, v)}
-              sub={
-                isOttVideoContent(toItem(c)) ? 'Viswam OTT' : 'Learning path'
-              }
-            />
-          ))}
-        </Section>
-      ) : null}
+      {hasSubtopics
+        ? period.subtopics!.map((st) => (
+            <View key={st.id} style={styles.subtopicBlock}>
+              <Text style={styles.subtopicHeading}>{st.label}</Text>
+              {st.contents.length === 0 ? (
+                <Text style={styles.empty}>No videos in this subtopic yet.</Text>
+              ) : (
+                renderContentBlock(st.contents, st.id)
+              )}
+            </View>
+          ))
+        : renderContentBlock(period.contents, 'flat')}
 
       <LearningPathPreviewModal
         preview={preview}
@@ -332,6 +353,20 @@ const styles = StyleSheet.create({
   btnOutline: { borderWidth: 1, borderColor: colors.border },
   btnOutlineText: { color: colors.text, fontWeight: '600' },
   section: { paddingHorizontal: spacing.md, marginTop: spacing.md },
+  subtopicBlock: {
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  subtopicHeading: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.navy,
+    marginBottom: spacing.sm,
+    marginTop: spacing.sm,
+  },
   sectionTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
   badge: { fontSize: 14, color: colors.emerald, fontWeight: '600' },
   hint: { fontSize: 12, color: colors.textMuted, marginTop: 4, marginBottom: 8 },

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
 import {
   Select,
   SelectContent,
@@ -19,17 +20,23 @@ import {
   productLabel,
   getProductClassNumbers,
   getSubjectsForClass,
+  updateProduct,
   type Product,
 } from '@/lib/products';
 import { extractPlainSubjectName } from '@/lib/subject-names';
 import {
   createProductPeriod,
+  createProductPeriodSubtopic,
   deleteProductPeriod,
+  deleteProductPeriodSubtopic,
   fetchProductPeriods,
+  periodContentIds,
   searchProductPeriodContentOptions,
+  setProductPeriodSubtopicContents,
   setProductPeriodContents,
   type PeriodAssignSource,
   type PeriodContentOption,
+  type PeriodSubtopic,
   type ProductPeriod,
 } from '@/lib/product-periods';
 import { SuperAdminEmptyState } from '@/components/super-admin/premium';
@@ -109,7 +116,9 @@ export default function SuperAdminProductPeriods() {
   const [periods, setPeriods] = useState<ProductPeriod[]>([]);
   const [loading, setLoading] = useState(true);
   const [newLabel, setNewLabel] = useState('');
+  const [newSubtopicLabel, setNewSubtopicLabel] = useState('');
   const [expandedPeriodId, setExpandedPeriodId] = useState<string | null>(null);
+  const [expandedSubtopicId, setExpandedSubtopicId] = useState<string | null>(null);
   const [editorByPeriod, setEditorByPeriod] = useState<Record<string, PeriodEditorState>>({});
 
   const [catalogClasses, setCatalogClasses] = useState<
@@ -122,6 +131,7 @@ export default function SuperAdminProductPeriods() {
   const [savingPick, setSavingPick] = useState(false);
   const [existingOptions, setExistingOptions] = useState<PeriodContentOption[]>([]);
   const [searchingExisting, setSearchingExisting] = useState(false);
+  const [togglingMode, setTogglingMode] = useState(false);
 
   const getEditor = (periodId: string): PeriodEditorState =>
     editorByPeriod[periodId] || emptyEditor();
@@ -179,6 +189,7 @@ export default function SuperAdminProductPeriods() {
     if (productCode) {
       syncCurriculum(productCode);
       setExpandedPeriodId(null);
+      setExpandedSubtopicId(null);
       setEditorByPeriod({});
     }
   }, [productCode, syncCurriculum]);
@@ -192,15 +203,30 @@ export default function SuperAdminProductPeriods() {
     [periods, expandedPeriodId],
   );
 
+  const expandedSubtopic = useMemo(
+    () => expandedPeriod?.subtopics?.find((st) => st.id === expandedSubtopicId) || null,
+    [expandedPeriod, expandedSubtopicId],
+  );
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.code === productCode),
+    [products, productCode],
+  );
+
+  const useSubtopics = !!selectedProduct?.periodUseSubtopics;
+
   const editor = expandedPeriodId ? getEditor(expandedPeriodId) : emptyEditor();
 
   useEffect(() => {
+    const subtopicReady = useSubtopics ? !!expandedSubtopicId : true;
     if (
       !expandedPeriodId ||
+      !subtopicReady ||
       !productCode ||
       !editor.assignSource ||
       !editor.selectedClass ||
-      !editor.selectedSubjectId
+      !editor.selectedSubjectId ||
+      !expandedPeriod
     ) {
       setExistingOptions([]);
       return;
@@ -213,9 +239,9 @@ export default function SuperAdminProductPeriods() {
           subjectId: editor.selectedSubjectId || undefined,
           source: editor.assignSource || undefined,
         });
-        const inPeriod = new Set(
-          (expandedPeriod?.contents || []).map((c) => c.id),
-        );
+        const inPeriod = useSubtopics
+          ? periodContentIds(expandedPeriod)
+          : new Set((expandedPeriod.contents || []).map((c) => c.id));
         setExistingOptions(opts.filter((o) => !inPeriod.has(o.id)));
       } finally {
         setSearchingExisting(false);
@@ -228,14 +254,11 @@ export default function SuperAdminProductPeriods() {
     editor.selectedClass,
     editor.selectedSubjectId,
     expandedPeriodId,
+    expandedSubtopicId,
     productCode,
-    expandedPeriod?.contents,
+    expandedPeriod,
+    useSubtopics,
   ]);
-
-  const selectedProduct = useMemo(
-    () => products.find((p) => p.code === productCode),
-    [products, productCode],
-  );
 
   const subjectSlotsForClass = useMemo(() => {
     if (!selectedProduct || !editor.selectedClass) return [];
@@ -272,7 +295,7 @@ export default function SuperAdminProductPeriods() {
       }
       toast({
         title: 'Period created',
-        description: `Add class, subject, and content inside ${newLabel.trim() || 'this period'}.`,
+        description: 'Add subtopics inside this period, then attach videos to each subtopic.',
       });
     } catch (e: unknown) {
       toast({
@@ -283,14 +306,77 @@ export default function SuperAdminProductPeriods() {
     }
   };
 
-  const handleSavePickedExisting = async (period: ProductPeriod) => {
+  const handleAddSubtopic = async (period: ProductPeriod) => {
+    if (!newSubtopicLabel.trim()) {
+      toast({ title: 'Enter a subtopic name', variant: 'destructive' });
+      return;
+    }
+    try {
+      const updated = await createProductPeriodSubtopic(period.id, {
+        label: newSubtopicLabel.trim(),
+      });
+      setNewSubtopicLabel('');
+      await loadPeriods();
+      const createdSt = updated?.subtopics?.[updated.subtopics.length - 1];
+      if (createdSt?.id) {
+        setExpandedSubtopicId(createdSt.id);
+        const firstClass = catalogClasses[0]?.classNumber || '';
+        setEditorByPeriod((prev) => ({
+          ...prev,
+          [period.id]: {
+            ...emptyEditor(),
+            selectedClass: prev[period.id]?.selectedClass || firstClass,
+          },
+        }));
+      }
+      toast({ title: 'Subtopic created', description: 'Add videos inside this subtopic.' });
+    } catch (e: unknown) {
+      toast({
+        title: 'Error',
+        description: e instanceof Error ? e.message : 'Failed',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const handleSavePickedExisting = async (period: ProductPeriod, subtopic: PeriodSubtopic) => {
     const ed = getEditor(period.id);
     if (!ed.pickExistingIds.length) return;
     setSavingPick(true);
     try {
-      const ids = [
-        ...new Set([...period.contents.map((c) => c.id), ...ed.pickExistingIds]),
-      ];
+      const ids = [...new Set([...subtopic.contents.map((c) => c.id), ...ed.pickExistingIds])];
+      await setProductPeriodSubtopicContents(period.id, subtopic.id, productCode, ids);
+      await loadPeriods();
+      patchEditor(period.id, { pickExistingIds: [], assignSource: null, searchQ: '' });
+      toast({ title: 'Videos added to subtopic' });
+    } catch (e: unknown) {
+      toast({
+        title: 'Error',
+        description: e instanceof Error ? e.message : 'Failed',
+        variant: 'destructive',
+      });
+    } finally {
+      setSavingPick(false);
+    }
+  };
+
+  const removeFromSubtopic = async (
+    period: ProductPeriod,
+    subtopic: PeriodSubtopic,
+    contentId: string,
+  ) => {
+    const ids = subtopic.contents.map((c) => c.id).filter((id) => id !== contentId);
+    await setProductPeriodSubtopicContents(period.id, subtopic.id, productCode, ids);
+    await loadPeriods();
+    toast({ title: 'Removed from subtopic' });
+  };
+
+  const handleSavePickedExistingFlat = async (period: ProductPeriod) => {
+    const ed = getEditor(period.id);
+    if (!ed.pickExistingIds.length) return;
+    setSavingPick(true);
+    try {
+      const ids = [...new Set([...period.contents.map((c) => c.id), ...ed.pickExistingIds])];
       await setProductPeriodContents(period.id, productCode, ids);
       await loadPeriods();
       patchEditor(period.id, { pickExistingIds: [], assignSource: null, searchQ: '' });
@@ -313,12 +399,45 @@ export default function SuperAdminProductPeriods() {
     toast({ title: 'Removed from period' });
   };
 
+  const handleTogglePeriodMode = async (enabled: boolean) => {
+    if (!selectedProduct || togglingMode) return;
+    setTogglingMode(true);
+    setExpandedPeriodId(null);
+    setExpandedSubtopicId(null);
+    setEditorByPeriod({});
+    try {
+      const res = await updateProduct(selectedProduct.code, { periodUseSubtopics: enabled });
+      if (!res.ok) {
+        toast({
+          title: res.message || 'Failed to update period mode',
+          variant: 'destructive',
+        });
+        return;
+      }
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.code === selectedProduct.code ? { ...p, periodUseSubtopics: enabled } : p,
+        ),
+      );
+      toast({
+        title: enabled
+          ? 'Subtopic mode: Period → Subtopic → Videos'
+          : 'Classic mode: Period → Videos directly',
+      });
+      await loadPeriods();
+    } finally {
+      setTogglingMode(false);
+    }
+  };
+
   const toggleExpand = (periodId: string) => {
     if (expandedPeriodId === periodId) {
       setExpandedPeriodId(null);
+      setExpandedSubtopicId(null);
       return;
     }
     setExpandedPeriodId(periodId);
+    setExpandedSubtopicId(null);
     const period = periods.find((p) => p.id === periodId);
     if (!editorByPeriod[periodId]) {
       const firstClass = catalogClasses[0]?.classNumber || '';
@@ -358,10 +477,24 @@ export default function SuperAdminProductPeriods() {
             </Select>
           </div>
           {selectedProduct ? (
-            <p className="text-sm text-slate-600 max-w-md">
-              Create <strong>periods for {productLabel(productCode, products)}</strong>, then open a
-              period and add content inside it.
-            </p>
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 max-w-md">
+              <div className="min-w-0">
+                <Label htmlFor="period-subtopics-toggle" className="text-sm font-semibold text-slate-800">
+                  Period subtopics
+                </Label>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {useSubtopics
+                    ? 'On: Period → Subtopic → Videos'
+                    : 'Off: Period → Videos directly (classic)'}
+                </p>
+              </div>
+              <Switch
+                id="period-subtopics-toggle"
+                checked={useSubtopics}
+                disabled={togglingMode}
+                onCheckedChange={(v) => void handleTogglePeriodMode(v)}
+              />
+            </div>
           ) : null}
         </div>
 
@@ -430,8 +563,10 @@ export default function SuperAdminProductPeriods() {
                     <div className="min-w-0">
                       <h3 className="text-lg font-bold text-[var(--brand-navy)]">{period.label}</h3>
                       <p className="text-xs text-slate-500">
-                        {period.contents.length} item{period.contents.length === 1 ? '' : 's'} in this
-                        period
+                        {useSubtopics
+                          ? `${period.subtopics?.length || 0} subtopic${(period.subtopics?.length || 0) === 1 ? '' : 's'} · `
+                          : ''}
+                        {period.contents.length} item{period.contents.length === 1 ? '' : 's'}
                       </p>
                     </div>
                   </button>
@@ -457,65 +592,322 @@ export default function SuperAdminProductPeriods() {
 
                 {isOpen ? (
                   <div className="border-t border-slate-100 px-5 pb-5 pt-4 space-y-5">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
-                        Content in {period.label}
-                      </p>
-                      {period.contents.length === 0 ? (
-                        <p className="text-sm text-slate-500 rounded-lg border border-dashed border-slate-200 p-4">
-                          No content yet — pick class and subject, then assign from Content Studio or
-                          Viswam OTT.
-                        </p>
-                      ) : (
-                        <ul className="space-y-2">
-                          {period.contents.map((c) => (
-                            <li
-                              key={c.id}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-white px-3 py-2 text-sm"
-                            >
-                              <div className="min-w-0">
-                                <span className="font-medium text-slate-900 block truncate">
-                                  {c.title}
-                                </span>
-                                <span className="text-xs text-slate-500">
-                                  {[c.subjectName, c.classNumber ? `Class ${c.classNumber}` : null]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </span>
-                              </div>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="shrink-0 text-slate-500 hover:text-red-600"
-                                onClick={() => void removeFromPeriod(period, c.id)}
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                    {useSubtopics ? (
+                      <>
+                    <p className="text-sm text-slate-600">
+                      Structure: <strong>Period → Subtopic → Videos</strong>. Create subtopics, then add
+                      videos inside each one.
+                    </p>
+
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                      <div className="flex-1">
+                        <Label htmlFor={`subtopic-${period.id}`}>New subtopic</Label>
+                        <Input
+                          id={`subtopic-${period.id}`}
+                          className={SA_INPUT}
+                          placeholder="e.g. Algebra basics"
+                          value={newSubtopicLabel}
+                          onChange={(e) => setNewSubtopicLabel(e.target.value)}
+                        />
+                      </div>
+                      <Button type="button" className={SA_BTN_ACCENT} onClick={() => void handleAddSubtopic(period)}>
+                        <Plus className="h-4 w-4 mr-2" />
+                        Add subtopic
+                      </Button>
                     </div>
 
-                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 space-y-4">
-                      <p className="text-sm font-semibold text-[var(--brand-navy)]">
-                        Add content inside {period.label}
+                    {!period.subtopics?.length ? (
+                      <p className="text-sm text-slate-500 rounded-lg border border-dashed border-slate-200 p-4">
+                        No subtopics yet. Add one above, open it, then assign videos from Content Studio
+                        or Viswam OTT.
                       </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {period.subtopics.map((st) => {
+                          const stOpen =
+                            expandedSubtopicId === st.id && expandedPeriodId === period.id;
+                          return (
+                            <div
+                              key={st.id}
+                              className={cn(
+                                'rounded-xl border p-4',
+                                stOpen ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200 bg-white',
+                              )}
+                            >
+                              <button
+                                type="button"
+                                className="flex w-full items-center gap-2 text-left"
+                                onClick={() => {
+                                  if (stOpen) {
+                                    setExpandedSubtopicId(null);
+                                  } else {
+                                    setExpandedSubtopicId(st.id);
+                                    if (!editorByPeriod[period.id]) {
+                                      const firstClass = catalogClasses[0]?.classNumber || '';
+                                      setEditorByPeriod((prev) => ({
+                                        ...prev,
+                                        [period.id]: { ...emptyEditor(), selectedClass: firstClass },
+                                      }));
+                                    }
+                                  }
+                                }}
+                              >
+                                {stOpen ? (
+                                  <ChevronDown className="h-4 w-4 text-emerald-700" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 text-slate-400" />
+                                )}
+                                <span className="font-semibold text-[var(--brand-navy)]">{st.label}</span>
+                                <span className="text-xs text-slate-500">
+                                  · {st.contents.length} video{st.contents.length === 1 ? '' : 's'}
+                                </span>
+                              </button>
 
-                      {curriculumLoading ? (
-                        <div className="flex items-center gap-2 text-sm text-slate-500">
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Loading classes…
-                        </div>
-                      ) : catalogClasses.length === 0 ? (
-                        <p className="text-sm text-slate-500">
-                          Set up classes for this product on the Products page first.
+                              {stOpen ? (
+                                <div className="mt-4 space-y-4">
+                                  {st.contents.length === 0 ? (
+                                    <p className="text-sm text-slate-500">No videos in this subtopic yet.</p>
+                                  ) : (
+                                    <ul className="space-y-2">
+                                      {st.contents.map((c) => (
+                                        <li
+                                          key={c.id}
+                                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-white px-3 py-2 text-sm"
+                                        >
+                                          <div className="min-w-0">
+                                            <span className="font-medium text-slate-900 block truncate">
+                                              {c.title}
+                                            </span>
+                                            <span className="text-xs text-slate-500">
+                                              {[c.subjectName, c.classNumber ? `Class ${c.classNumber}` : null]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                            </span>
+                                          </div>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="shrink-0 text-slate-500 hover:text-red-600"
+                                            onClick={() => void removeFromSubtopic(period, st, c.id)}
+                                          >
+                                            <X className="h-4 w-4" />
+                                          </Button>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+
+                                  <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 space-y-4">
+                                    <p className="text-sm font-semibold text-[var(--brand-navy)]">
+                                      Add videos to {st.label}
+                                    </p>
+                                    {curriculumLoading ? (
+                                      <div className="flex items-center gap-2 text-sm text-slate-500">
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        Loading classes…
+                                      </div>
+                                    ) : catalogClasses.length === 0 ? (
+                                      <p className="text-sm text-slate-500">
+                                        Set up classes for this product on the Products page first.
+                                      </p>
+                                    ) : (
+                                      <>
+                                        <div>
+                                          <Label className="text-xs text-slate-500 mb-2 block">Class</Label>
+                                          <div className="flex flex-wrap gap-2">
+                                            {catalogClasses.map((c) => (
+                                              <SelectionPill
+                                                key={c._id}
+                                                active={ed.selectedClass === c.classNumber}
+                                                onClick={() =>
+                                                  patchEditor(period.id, {
+                                                    selectedClass: c.classNumber,
+                                                    selectedSubjectId: null,
+                                                    assignSource: null,
+                                                    pickExistingIds: [],
+                                                  })
+                                                }
+                                              >
+                                                {c.label}
+                                              </SelectionPill>
+                                            ))}
+                                          </div>
+                                        </div>
+                                        {ed.selectedClass && subjectSlotsForClass.length > 0 ? (
+                                          <div>
+                                            <Label className="text-xs text-slate-500 mb-2 block">Subject</Label>
+                                            <div className="flex flex-wrap gap-2">
+                                              {subjectSlotsForClass.map((slot) => (
+                                                <SelectionPill
+                                                  key={slot.name}
+                                                  active={ed.selectedSubjectId === slot.subjectId}
+                                                  onClick={() =>
+                                                    patchEditor(period.id, {
+                                                      selectedSubjectId: slot.subjectId || null,
+                                                      assignSource: null,
+                                                      pickExistingIds: [],
+                                                    })
+                                                  }
+                                                >
+                                                  {slot.name}
+                                                </SelectionPill>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        ) : null}
+                                        {ed.selectedClass && ed.selectedSubjectId ? (
+                                          <div className="space-y-3 pt-2 border-t border-emerald-100">
+                                            <div className="flex flex-wrap gap-2">
+                                              <Button
+                                                type="button"
+                                                variant="outline"
+                                                className={cn(
+                                                  SA_BTN_OUTLINE,
+                                                  ed.assignSource === 'studio' &&
+                                                    'border-emerald-500 bg-emerald-50 text-emerald-900',
+                                                )}
+                                                onClick={() =>
+                                                  patchEditor(period.id, {
+                                                    assignSource:
+                                                      ed.assignSource === 'studio' ? null : 'studio',
+                                                    pickExistingIds: [],
+                                                    searchQ: '',
+                                                  })
+                                                }
+                                              >
+                                                <BookOpen className="h-4 w-4 mr-2" />
+                                                Content Studio
+                                              </Button>
+                                              <Button
+                                                type="button"
+                                                variant="outline"
+                                                className={cn(
+                                                  SA_BTN_OUTLINE,
+                                                  ed.assignSource === 'ott' &&
+                                                    'border-violet-400 bg-violet-50 text-violet-900',
+                                                )}
+                                                onClick={() =>
+                                                  patchEditor(period.id, {
+                                                    assignSource: ed.assignSource === 'ott' ? null : 'ott',
+                                                    pickExistingIds: [],
+                                                    searchQ: '',
+                                                  })
+                                                }
+                                              >
+                                                <Film className="h-4 w-4 mr-2" />
+                                                Viswam OTT
+                                              </Button>
+                                            </div>
+                                            {ed.assignSource ? (
+                                              <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                                                <Input
+                                                  className={SA_INPUT}
+                                                  placeholder="Search by title…"
+                                                  value={ed.searchQ}
+                                                  onChange={(e) =>
+                                                    patchEditor(period.id, { searchQ: e.target.value })
+                                                  }
+                                                />
+                                                <div className="max-h-48 overflow-y-auto border rounded-lg p-2">
+                                                  {searchingExisting ? (
+                                                    <p className="text-sm text-center py-4 text-slate-500">
+                                                      Searching…
+                                                    </p>
+                                                  ) : existingOptions.length === 0 ? (
+                                                    <p className="text-sm text-center py-4 text-slate-500">
+                                                      No items found — upload in Content Studio or OTT first.
+                                                    </p>
+                                                  ) : (
+                                                    existingOptions.map((o) => (
+                                                      <label
+                                                        key={o.id}
+                                                        className="flex gap-2 p-2 rounded hover:bg-slate-50 cursor-pointer text-sm"
+                                                      >
+                                                        <input
+                                                          type="checkbox"
+                                                          checked={ed.pickExistingIds.includes(o.id)}
+                                                          onChange={() => {
+                                                            const ids = ed.pickExistingIds.includes(o.id)
+                                                              ? ed.pickExistingIds.filter((x) => x !== o.id)
+                                                              : [...ed.pickExistingIds, o.id];
+                                                            patchEditor(period.id, { pickExistingIds: ids });
+                                                          }}
+                                                        />
+                                                        <span className="truncate font-medium">{o.title}</span>
+                                                      </label>
+                                                    ))
+                                                  )}
+                                                </div>
+                                                <Button
+                                                  className={SA_BTN_ACCENT}
+                                                  disabled={!ed.pickExistingIds.length || savingPick}
+                                                  onClick={() => void handleSavePickedExisting(period, st)}
+                                                >
+                                                  Add selected to {st.label}
+                                                </Button>
+                                              </div>
+                                            ) : null}
+                                          </div>
+                                        ) : null}
+                                      </>
+                                    )}
+                                  </div>
+
+                                  <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    onClick={async () => {
+                                      await deleteProductPeriodSubtopic(period.id, st.id);
+                                      if (expandedSubtopicId === st.id) setExpandedSubtopicId(null);
+                                      await loadPeriods();
+                                      toast({ title: 'Subtopic deleted' });
+                                    }}
+                                  >
+                                    Delete subtopic
+                                  </Button>
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm text-slate-600">
+                          Classic layout: add content directly inside this period.
                         </p>
-                      ) : (
-                        <>
-                          <div>
-                            <Label className="text-xs text-slate-500 mb-2 block">1. Class</Label>
+                        {period.contents.length === 0 ? (
+                          <p className="text-sm text-slate-500 rounded-lg border border-dashed border-slate-200 p-4">
+                            No content yet — pick class and subject below.
+                          </p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {period.contents.map((c) => (
+                              <li
+                                key={c.id}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-white px-3 py-2 text-sm"
+                              >
+                                <span className="font-medium truncate">{c.title}</span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => void removeFromPeriod(period, c.id)}
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {curriculumLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <>
                             <div className="flex flex-wrap gap-2">
                               {catalogClasses.map((c) => (
                                 <SelectionPill
@@ -534,11 +926,7 @@ export default function SuperAdminProductPeriods() {
                                 </SelectionPill>
                               ))}
                             </div>
-                          </div>
-
-                          {ed.selectedClass && subjectSlotsForClass.length > 0 ? (
-                            <div>
-                              <Label className="text-xs text-slate-500 mb-2 block">2. Subject</Label>
+                            {ed.selectedClass && subjectSlotsForClass.length > 0 ? (
                               <div className="flex flex-wrap gap-2">
                                 {subjectSlotsForClass.map((slot) => (
                                   <SelectionPill
@@ -556,143 +944,87 @@ export default function SuperAdminProductPeriods() {
                                   </SelectionPill>
                                 ))}
                               </div>
-                            </div>
-                          ) : null}
-
-                          {ed.selectedClass && ed.selectedSubjectId ? (
-                            <div className="space-y-3 pt-2 border-t border-emerald-100">
-                              <Label className="text-xs text-slate-500 block">3. Assign content</Label>
-                              <p className="text-xs text-slate-500">
-                                Uses the class and subject above to search Content Studio or Viswam OTT
-                                — no duplicate upload here.
-                              </p>
+                            ) : null}
+                            {ed.selectedClass && ed.selectedSubjectId ? (
                               <div className="flex flex-wrap gap-2">
                                 <Button
                                   type="button"
                                   variant="outline"
                                   className={cn(
                                     SA_BTN_OUTLINE,
-                                    ed.assignSource === 'studio' &&
-                                      'border-emerald-500 bg-emerald-50 text-emerald-900',
+                                    ed.assignSource === 'studio' && 'border-emerald-500 bg-emerald-50',
                                   )}
                                   onClick={() =>
                                     patchEditor(period.id, {
-                                      assignSource:
-                                        ed.assignSource === 'studio' ? null : 'studio',
+                                      assignSource: ed.assignSource === 'studio' ? null : 'studio',
                                       pickExistingIds: [],
-                                      searchQ: '',
                                     })
                                   }
                                 >
-                                  <BookOpen className="h-4 w-4 mr-2" />
-                                  {ed.assignSource === 'studio'
-                                    ? 'Close Content Studio'
-                                    : 'Assign from Content Studio'}
+                                  Content Studio
                                 </Button>
                                 <Button
                                   type="button"
                                   variant="outline"
                                   className={cn(
                                     SA_BTN_OUTLINE,
-                                    ed.assignSource === 'ott' &&
-                                      'border-violet-400 bg-violet-50 text-violet-900',
+                                    ed.assignSource === 'ott' && 'border-violet-400 bg-violet-50',
                                   )}
                                   onClick={() =>
                                     patchEditor(period.id, {
                                       assignSource: ed.assignSource === 'ott' ? null : 'ott',
                                       pickExistingIds: [],
-                                      searchQ: '',
                                     })
                                   }
                                 >
-                                  <Film className="h-4 w-4 mr-2" />
-                                  {ed.assignSource === 'ott'
-                                    ? 'Close Viswam OTT'
-                                    : 'Assign from Viswam OTT'}
+                                  Viswam OTT
                                 </Button>
                               </div>
-
-                              {ed.assignSource ? (
-                                <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-                                  <p className="text-xs font-medium text-slate-600">
-                                    {ed.assignSource === 'studio'
-                                      ? 'Content Studio (textbooks, workbooks, materials)'
-                                      : 'Viswam OTT (videos for this class & subject)'}
-                                  </p>
-                                  <Input
-                                    className={SA_INPUT}
-                                    placeholder="Search by title, topic…"
-                                    value={ed.searchQ}
-                                    onChange={(e) =>
-                                      patchEditor(period.id, { searchQ: e.target.value })
-                                    }
-                                  />
-                                  <div className="max-h-48 overflow-y-auto border rounded-lg p-2">
-                                    {searchingExisting ? (
-                                      <p className="text-sm text-center py-4 text-slate-500">
-                                        Searching…
-                                      </p>
-                                    ) : existingOptions.length === 0 ? (
-                                      <p className="text-sm text-center py-4 text-slate-500">
-                                        {ed.assignSource === 'ott'
-                                          ? 'No OTT videos for this class & subject — add them in Viswam OTT first.'
-                                          : 'No Content Studio items for this class & subject — add them in Content Studio first.'}
-                                      </p>
-                                    ) : (
-                                      existingOptions.map((o) => (
-                                        <label
-                                          key={o.id}
-                                          className="flex gap-2 p-2 rounded hover:bg-slate-50 cursor-pointer text-sm"
-                                        >
-                                          <input
-                                            type="checkbox"
-                                            checked={ed.pickExistingIds.includes(o.id)}
-                                            onChange={() => {
-                                              const ids = ed.pickExistingIds.includes(o.id)
-                                                ? ed.pickExistingIds.filter((x) => x !== o.id)
-                                                : [...ed.pickExistingIds, o.id];
-                                              patchEditor(period.id, { pickExistingIds: ids });
-                                            }}
-                                          />
-                                          <span className="min-w-0 flex-1">
-                                            <span className="block truncate font-medium text-slate-900">
-                                              {o.title}
-                                            </span>
-                                            <span className="text-xs text-slate-500">
-                                              {[o.type, o.topic].filter(Boolean).join(' · ')}
-                                            </span>
-                                          </span>
-                                        </label>
-                                      ))
-                                    )}
-                                  </div>
-                                  <Button
-                                    className={SA_BTN_ACCENT}
-                                    disabled={!ed.pickExistingIds.length || savingPick}
-                                    onClick={() => void handleSavePickedExisting(period)}
-                                  >
-                                    {savingPick ? (
-                                      <Loader2 className="h-4 w-4 animate-spin mr-1" />
-                                    ) : (
-                                      <Plus className="h-4 w-4 mr-1" />
-                                    )}
-                                    Add selected to {period.label}
-                                  </Button>
+                            ) : null}
+                            {ed.assignSource ? (
+                              <div className="space-y-2 rounded-lg border p-3">
+                                <Input
+                                  className={SA_INPUT}
+                                  placeholder="Search…"
+                                  value={ed.searchQ}
+                                  onChange={(e) =>
+                                    patchEditor(period.id, { searchQ: e.target.value })
+                                  }
+                                />
+                                <div className="max-h-48 overflow-y-auto border rounded-lg p-2">
+                                  {existingOptions.map((o) => (
+                                    <label key={o.id} className="flex gap-2 p-2 text-sm">
+                                      <input
+                                        type="checkbox"
+                                        checked={ed.pickExistingIds.includes(o.id)}
+                                        onChange={() => {
+                                          const ids = ed.pickExistingIds.includes(o.id)
+                                            ? ed.pickExistingIds.filter((x) => x !== o.id)
+                                            : [...ed.pickExistingIds, o.id];
+                                          patchEditor(period.id, { pickExistingIds: ids });
+                                        }}
+                                      />
+                                      {o.title}
+                                    </label>
+                                  ))}
                                 </div>
-                              ) : null}
-                            </div>
-                          ) : ed.selectedClass ? (
-                            <p className="text-sm text-slate-500 pt-2">
-                              Select a subject to assign from Content Studio or Viswam OTT.
-                            </p>
-                          ) : null}
-                        </>
-                      )}
-                    </div>
+                                <Button
+                                  className={SA_BTN_ACCENT}
+                                  disabled={!ed.pickExistingIds.length || savingPick}
+                                  onClick={() => void handleSavePickedExistingFlat(period)}
+                                >
+                                  Add selected to period
+                                </Button>
+                              </div>
+                            ) : null}
+                          </>
+                        )}
+                      </>
+                    )}
                   </div>
                 ) : (
                   <p className="px-5 pb-3 text-xs text-slate-500">
-                    Click the row to open and add content inside this period.
+                    Click the row to open and {useSubtopics ? 'add subtopics with videos' : 'add content'}.
                   </p>
                 )}
               </div>

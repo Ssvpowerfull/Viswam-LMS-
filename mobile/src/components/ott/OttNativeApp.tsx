@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
 import { OttStreamPlayer } from '@/src/components/ott/OttStreamPlayer';
+import { OttActiveDownloadsBanner } from '@/src/components/ott/OttActiveDownloadsBanner';
 import { LoadingView } from '@/src/components/LoadingView';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
@@ -45,7 +46,6 @@ import {
   formatBytes,
   getOfflineFile,
   listOfflineFiles,
-  removeOfflineOtt,
   toPlaybackUri,
   type OfflineOttFile,
 } from '@/src/lib/ott-offline';
@@ -60,7 +60,7 @@ import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 import { useAuth } from '@/src/lib/auth';
 import { resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
-import { dedupePlaybackUris } from '@/src/lib/ott-stream-playback';
+import { dedupePlaybackUris, prioritizePlaybackUris } from '@/src/lib/ott-stream-playback';
 import {
   parseOttDeepLinkAction,
   resolveDeepLinkOttAction,
@@ -78,7 +78,13 @@ import {
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
 
-type Tab = 'browse' | 'downloads' | 'usage';
+type Tab = 'browse' | 'usage';
+
+type DownloadProgressState = {
+  percent: number;
+  bytesWritten?: number;
+  bytesExpected?: number;
+};
 
 type Props = {
   audience?: OttAudience;
@@ -122,8 +128,7 @@ export function OttNativeApp({
   const [usageLoading, setUsageLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [streamingId, setStreamingId] = useState<string | null>(null);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
+  const [downloadProgress, setDownloadProgress] = useState<Record<string, DownloadProgressState>>({});
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -159,20 +164,24 @@ export function OttNativeApp({
 
   useHideRoleTabBar(!!playing || !!streaming);
 
-  useEffect(() => {
-    if (!showDownload && tab === 'downloads') {
-      setTab('browse');
-    }
-  }, [showDownload, tab]);
-
   const ottTabs = useMemo(() => {
     const tabs: { key: Tab; label: string }[] = [{ key: 'browse', label: 'Browse' }];
-    if (showDownload) {
-      tabs.push({ key: 'downloads', label: `Downloads (${offline.length})` });
-    }
     tabs.push({ key: 'usage', label: 'Usage' });
     return tabs;
-  }, [showDownload, offline.length]);
+  }, []);
+
+  const activeDownloads = useMemo(() => {
+    return Object.entries(downloadProgress).map(([id, row]) => {
+      const fromCatalog = catalog.find((v) => String(v._id) === id);
+      return {
+        id,
+        title: fromCatalog?.title || 'Video',
+        percent: row.percent,
+        bytesWritten: row.bytesWritten,
+        bytesExpected: row.bytesExpected,
+      };
+    });
+  }, [catalog, downloadProgress]);
 
   const load = useCallback(async (options?: { refresh?: boolean }) => {
     const isRefresh = options?.refresh === true;
@@ -240,28 +249,6 @@ export function OttNativeApp({
     });
     return () => sub.remove();
   }, [load]);
-
-  const removeDownload = useCallback(
-    async (item: OfflineOttFile) => {
-      if (audience === 'student') return;
-      Alert.alert(
-        'Delete download?',
-        `Remove "${item.title}" from this device? You can download it again later.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Delete',
-            style: 'destructive',
-            onPress: async () => {
-              await removeOfflineOtt(item.contentId, offlineScope);
-              await load({ refresh: true });
-            },
-          },
-        ],
-      );
-    },
-    [audience, offlineScope, load],
-  );
 
   const offlineIds = useMemo(() => new Set(offline.map((o) => o.contentId)), [offline]);
 
@@ -332,10 +319,23 @@ export function OttNativeApp({
 
   function subjectMatchesFilter(itemSubject: string | undefined, filter: string): boolean {
     if (filter === 'all') return true;
-    const plain = String(itemSubject || '')
-      .replace(/\s*\([^)]*\)\s*/g, '')
-      .trim();
-    return plain.toLowerCase() === filter.toLowerCase();
+    const normalize = (value: string) => {
+      const raw = String(value || '')
+        .replace(/\s*\([^)]*\)\s*/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+      const alias: Record<string, string> = {
+        maths: 'mathematics',
+        math: 'mathematics',
+        mathematics: 'mathematics',
+      };
+      return alias[raw] || raw;
+    };
+    const actual = normalize(itemSubject || '');
+    const want = normalize(filter);
+    if (!actual || !want) return false;
+    return actual === want || actual.includes(want) || want.includes(actual);
   }
 
   const filteredCatalog = useMemo(() => {
@@ -437,6 +437,7 @@ export function OttNativeApp({
       await playSavedOrAlert(id);
       return;
     }
+    if (downloadProgress[id]) return;
 
     if (quota?.downloadsEnabled === false) {
       Alert.alert('Downloads disabled', 'Contact super admin to enable OTT downloads for your school.');
@@ -450,8 +451,7 @@ export function OttNativeApp({
       return;
     }
 
-    setDownloadingId(id);
-    setDownloadProgress((prev) => ({ ...prev, [id]: 0 }));
+    setDownloadProgress((prev) => ({ ...prev, [id]: { percent: 0 } }));
     try {
       const res =
         audience === 'admin'
@@ -478,7 +478,14 @@ export function OttNativeApp({
       const title = payload?.title || item.title || 'Video';
       const proxyUrl = await getOttContentDownloadProxyUrl(downloadUrl, title);
       const local = await downloadOttToDevice(id, proxyUrl, title, offlineScope, (p) => {
-        setDownloadProgress((prev) => ({ ...prev, [id]: p.percent }));
+        setDownloadProgress((prev) => ({
+          ...prev,
+          [id]: {
+            percent: p.percent,
+            bytesWritten: p.bytesWritten,
+            bytesExpected: p.bytesExpected,
+          },
+        }));
       });
       const info = await FileSystem.getInfoAsync(local.localUri);
       const bytes =
@@ -502,14 +509,13 @@ export function OttNativeApp({
 
       await load();
       if (audience === 'student') {
-        Alert.alert('Downloaded', 'Saved for offline viewing. This download cannot be removed.');
+        Alert.alert('Downloaded', 'Saved for offline viewing. Tap Play offline on the video card.');
       } else {
-        Alert.alert('Downloaded', 'Saved on this device. Open the Downloads tab to play offline.');
+        Alert.alert('Downloaded', 'Saved on this device. Tap Play offline on the video card.');
       }
     } catch (e: unknown) {
       Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
-      setDownloadingId(null);
       setDownloadProgress((prev) => {
         const next = { ...prev };
         delete next[id];
@@ -532,6 +538,27 @@ export function OttNativeApp({
       };
       const payload = body?.data;
       if (!res.ok || !payload?.playbackUrl) {
+        const fallbackUris = dedupePlaybackUris([
+          item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
+          item.fileUrl ? resolveMediaUrl(item.fileUrl) : null,
+        ]);
+        const fallbackCode = body?.code || body?.error || '';
+        const canUseFallback =
+          fallbackUris.length > 0 &&
+          (fallbackCode === 'STREAM_NOT_CONFIGURED' ||
+            fallbackCode === 'STREAM_PROVIDER_UNAVAILABLE' ||
+            !payload?.playbackUrl);
+        if (canUseFallback) {
+          setStreaming({
+            contentId: id,
+            title: item.title || 'Video',
+            playbackUrl: fallbackUris[0],
+            hlsUrl: fallbackUris.find((u) => u.toLowerCase().includes('.m3u8')) || null,
+            nativePlaybackUrl: fallbackUris[0],
+            playbackUris: fallbackUris,
+          });
+          return;
+        }
         const code = body?.code || body?.error;
         Alert.alert(
           code === 'VIEW_LIMIT_REACHED' ? 'View limit reached' : 'Cannot play video',
@@ -548,16 +575,18 @@ export function OttNativeApp({
         ? await getOttContentDownloadProxyUrl(resolveMediaUrl(raw), title)
         : null;
 
-      const nativePlaybackUris = dedupePlaybackUris([
-        payload.downloadUrl,
-        ...(payload.mp4Urls || []),
-        payload.mp4Url,
-        item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
-        raw ? resolveMediaUrl(raw) : null,
-        proxyPlaybackUrl,
-        payload.hlsUrl,
-        payload.nativePlaybackUrl,
-      ]);
+      const nativePlaybackUris = prioritizePlaybackUris(
+        dedupePlaybackUris([
+          payload.downloadUrl,
+          ...(payload.mp4Urls || []),
+          payload.mp4Url,
+          item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
+          raw ? resolveMediaUrl(raw) : null,
+          proxyPlaybackUrl,
+          payload.hlsUrl,
+          payload.nativePlaybackUrl,
+        ]),
+      );
 
       setStreaming({
         ...payload,
@@ -602,7 +631,6 @@ export function OttNativeApp({
 
     if (resolved === 'download') {
       if (showDownload) {
-        setTab('downloads');
         void startDownload(catalogItem);
       }
       return;
@@ -610,7 +638,7 @@ export function OttNativeApp({
     void startStream(catalogItem);
   }, [initialContentId, initialAction, loading, catalog, quota, showDownload]);
 
-  const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : tab === 'downloads' ? offline : [];
+  const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : [];
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
   const listTopPad = Math.max(insets.top, 8);
   const horizontalPad = isWideLayout ? screenPadding : Layout.screenPadding;
@@ -737,9 +765,16 @@ export function OttNativeApp({
             </Pressable>
           ))}
         </View>
+
+        {activeDownloads.length > 0 ? (
+          <View style={{ marginHorizontal: horizontalPad, marginTop: 10 }}>
+            <OttActiveDownloadsBanner items={activeDownloads} />
+          </View>
+        ) : null}
       </View>
     ),
     [
+      activeDownloads,
       showBrowseFilters,
       loading,
       catalogError,
@@ -775,7 +810,11 @@ export function OttNativeApp({
     <ResponsiveShell style={styles.root} pad={false}>
       {playing ? (
         <View style={styles.playerOverlay} accessibilityViewIsModal>
-          <OttOfflineVideoPlayer file={playing} onClose={closeOfflinePlayback} />
+          <OttOfflineVideoPlayer
+            file={playing}
+            onClose={closeOfflinePlayback}
+            screenProtectionEnabled={screenProtectionOn}
+          />
         </View>
       ) : null}
       {streaming ? (
@@ -786,6 +825,7 @@ export function OttNativeApp({
             hlsUrl={streaming.hlsUrl}
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
+            screenProtectionEnabled={screenProtectionOn}
             onClose={closeStreamPlayback}
             onPlaybackStarted={() => {
               const contentId = streaming.contentId;
@@ -843,7 +883,7 @@ export function OttNativeApp({
                   : catalogError
                     ? 'Videos could not be loaded. Pull down to refresh.'
                     : 'No videos for your class yet.'
-                : 'No downloads yet.'}
+                : ''}
             </Text>
           )
         }
@@ -858,43 +898,12 @@ export function OttNativeApp({
         }
         renderItem={({ item }) => {
           const cardStyle = [styles.videoCard, gridMode && styles.videoCardGrid];
-          if (tab === 'downloads' && 'contentId' in item) {
-            const off = item;
-            return (
-              <View style={cardStyle}>
-                <View style={styles.thumb}>
-                  <Ionicons name="film-outline" size={28} color={Colors.muted} />
-                </View>
-                <View style={styles.videoBody}>
-                  <Text style={styles.videoTitle} numberOfLines={2}>
-                    {off.title}
-                  </Text>
-                  <Text style={Typography.meta}>{formatBytes(off.bytes)}</Text>
-                  <View style={styles.downloadActions}>
-                    <Pressable
-                      style={[Styles.btnPrimary, styles.downloadActionBtn]}
-                      onPress={() => void playOffline(off)}
-                    >
-                      <Text style={Styles.btnPrimaryText}>Play offline</Text>
-                    </Pressable>
-                    {audience === 'admin' || audience === 'teacher' ? (
-                      <Pressable
-                        style={[styles.deleteBtn, styles.downloadActionBtn]}
-                        onPress={() => void removeDownload(off)}
-                      >
-                        <Ionicons name="trash-outline" size={16} color="#fff" />
-                        <Text style={styles.deleteBtnText}>Delete</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
-              </View>
-            );
-          }
           const vid = item as OttCatalogItem;
           const id = String(vid._id);
           const saved = offlineIds.has(id);
           const isNew = !saved;
+          const dl = downloadProgress[id];
+          const isDownloading = Boolean(dl);
           return (
             <View style={cardStyle}>
               <Pressable
@@ -938,7 +947,7 @@ export function OttNativeApp({
                   {showStream ? (
                     <Pressable
                       style={[Styles.btnPrimary, styles.actionBtn, styles.streamBtn]}
-                      disabled={streamingId === id || downloadingId === id}
+                      disabled={streamingId === id || isDownloading}
                       onPress={() => void startStream(vid)}
                     >
                       {streamingId === id ? (
@@ -958,12 +967,12 @@ export function OttNativeApp({
                           saved && styles.btnSaved,
                           quota?.canDownloadMore === false && !saved && styles.btnDisabled,
                         ]}
-                        disabled={downloadingId === id || streamingId === id}
+                        disabled={isDownloading || streamingId === id}
                         onPress={() => void startDownload(vid)}
                       >
-                        {downloadingId === id ? (
+                        {isDownloading ? (
                           <Text style={Styles.btnPrimaryText}>
-                            Downloading {downloadProgress[id] ?? 0}%
+                            Downloading {dl?.percent ?? 0}%
                           </Text>
                         ) : (
                           <Text style={Styles.btnPrimaryText}>
@@ -975,12 +984,12 @@ export function OttNativeApp({
                           </Text>
                         )}
                       </Pressable>
-                      {downloadingId === id ? (
+                      {isDownloading ? (
                         <View style={styles.progressTrack}>
                           <View
                             style={[
                               styles.progressFill,
-                              { width: `${downloadProgress[id] ?? 0}%` },
+                              { width: `${dl?.percent ?? 0}%` },
                             ]}
                           />
                         </View>

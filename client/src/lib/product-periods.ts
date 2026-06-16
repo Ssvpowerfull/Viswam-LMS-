@@ -17,6 +17,15 @@ export type PeriodContentItem = {
   sortOrder?: number;
 };
 
+export type PeriodSubtopic = {
+  id: string;
+  label: string;
+  sortOrder: number;
+  description?: string;
+  contents: PeriodContentItem[];
+  contentCount?: number;
+};
+
 export type ProductPeriod = {
   id: string;
   productCode: string;
@@ -24,6 +33,8 @@ export type ProductPeriod = {
   sortOrder: number;
   description?: string;
   isActive?: boolean;
+  periodUseSubtopics?: boolean;
+  subtopics?: PeriodSubtopic[];
   contents: PeriodContentItem[];
   contentCount?: number;
 };
@@ -98,6 +109,60 @@ export async function deleteProductPeriod(id: string): Promise<void> {
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.message || 'Failed to delete period');
+}
+
+export async function createProductPeriodSubtopic(
+  periodId: string,
+  payload: { label: string; description?: string },
+): Promise<ProductPeriod | null> {
+  const res = await fetch(`${API_BASE_URL}/api/super-admin/periods/${periodId}/subtopics`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Failed to create subtopic');
+  return json.data || null;
+}
+
+export async function deleteProductPeriodSubtopic(
+  periodId: string,
+  subtopicId: string,
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/super-admin/periods/${periodId}/subtopics/${subtopicId}`,
+    { method: 'DELETE', headers: authHeaders() },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Failed to delete subtopic');
+}
+
+export async function setProductPeriodSubtopicContents(
+  periodId: string,
+  subtopicId: string,
+  productCode: string,
+  contentIds: string[],
+): Promise<ProductPeriod | null> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/super-admin/periods/${periodId}/subtopics/${subtopicId}/contents`,
+    {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ productCode, contentIds }),
+    },
+  );
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || 'Failed to save subtopic content');
+  return json.data || null;
+}
+
+export function periodContentIds(period: ProductPeriod): Set<string> {
+  const ids = new Set<string>();
+  for (const c of period.contents || []) ids.add(c.id);
+  for (const st of period.subtopics || []) {
+    for (const c of st.contents || []) ids.add(c.id);
+  }
+  return ids;
 }
 
 export async function setProductPeriodContents(

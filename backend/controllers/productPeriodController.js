@@ -5,6 +5,9 @@ import {
   updateProductPeriod,
   deleteProductPeriod,
   setProductPeriodContents,
+  createProductPeriodSubtopic,
+  deleteProductPeriodSubtopic,
+  setProductPeriodSubtopicContents,
   loadProductPeriodContentOptions,
 } from '../services/productPeriodService.js';
 import { getProductAssignmentsForAdmin } from '../services/productLicenseService.js';
@@ -81,6 +84,43 @@ export async function superAdminSetProductPeriodContents(req, res) {
     res.json({ success: true, data, message: 'Period content updated' });
   } catch (error) {
     const status = error.message === 'Period not found' ? 404 : 500;
+    res.status(status).json({ success: false, message: error.message || 'Failed to assign content' });
+  }
+}
+
+export async function superAdminCreateProductPeriodSubtopic(req, res) {
+  try {
+    const { label, description } = req.body;
+    const data = await createProductPeriodSubtopic(req.params.id, { label, description });
+    res.status(201).json({ success: true, data, message: 'Subtopic created' });
+  } catch (error) {
+    const status = /required|not found/i.test(error.message) ? 400 : 500;
+    res.status(status).json({ success: false, message: error.message || 'Failed to create subtopic' });
+  }
+}
+
+export async function superAdminDeleteProductPeriodSubtopic(req, res) {
+  try {
+    const data = await deleteProductPeriodSubtopic(req.params.periodId, req.params.subtopicId);
+    res.json({ success: true, data, message: 'Subtopic deleted' });
+  } catch (error) {
+    const status = error.message === 'Subtopic not found' ? 404 : 500;
+    res.status(status).json({ success: false, message: error.message || 'Failed to delete subtopic' });
+  }
+}
+
+export async function superAdminSetProductPeriodSubtopicContents(req, res) {
+  try {
+    const { contentIds = [], productCode } = req.body;
+    const data = await setProductPeriodSubtopicContents(
+      req.params.periodId,
+      req.params.subtopicId,
+      contentIds,
+      productCode,
+    );
+    res.json({ success: true, data, message: 'Subtopic content updated' });
+  } catch (error) {
+    const status = /not found|mismatch/i.test(error.message) ? 404 : 500;
     res.status(status).json({ success: false, message: error.message || 'Failed to assign content' });
   }
 }

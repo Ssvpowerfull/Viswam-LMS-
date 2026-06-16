@@ -33,7 +33,7 @@ function buildHtmlVideoPage(uri: string, title: string) {
   </style>
 </head>
 <body>
-  <video controls playsinline webkit-playsinline preload="metadata" src="${src}" title="${label}"></video>
+  <video controls playsinline webkit-playsinline preload="auto" src="${src}" title="${label}"></video>
 </body>
 </html>`;
 }

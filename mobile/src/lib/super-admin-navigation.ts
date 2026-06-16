@@ -1,3 +1,5 @@
+import { SUPER_ADMIN_MODULES } from '@/src/lib/super-admin-modules';
+
 type NavRouter = {
   push: (href: { pathname: string; params?: Record<string, string> }) => void;
   replace?: (href: { pathname: string; params?: Record<string, string> }) => void;
@@ -11,36 +13,14 @@ export type SuperAdminModuleTarget = {
   title: string;
 };
 
-const VIEW_TITLES: Record<string, string> = {
-  dashboard: 'Command center',
-  products: 'Products',
-  admins: 'School management',
-  abacus: 'Abacus',
-  'subjects-and-content': 'Content studio',
-  'viswam-ott-studio': 'Viswam OTT Studio',
-  'viswam-ott-access': 'OTT school access',
-  periods: 'Learning periods',
-  calendar: 'School calendar',
-  analytics: 'Analytics',
-  subscriptions: 'Subscriptions',
-  settings: 'System settings',
-};
+const VIEW_TITLES: Record<string, string> = Object.fromEntries(
+  SUPER_ADMIN_MODULES.map((m) => [m.id, m.label]),
+);
 
 /** Native expo-router paths — no WebView. */
-const NATIVE_MODULE_PATHS: Record<string, string> = {
-  dashboard: '/super-admin/(tabs)',
-  products: '/super-admin/products',
-  admins: '/super-admin/schools',
-  abacus: '/super-admin/abacus',
-  'subjects-and-content': '/super-admin/content',
-  'viswam-ott-studio': '/super-admin/ott-studio',
-  'viswam-ott-access': '/super-admin/ott-access',
-  periods: '/super-admin/periods',
-  calendar: '/super-admin/calendar',
-  analytics: '/super-admin/analytics',
-  subscriptions: '/super-admin/subscriptions',
-  settings: '/super-admin/settings',
-};
+const NATIVE_MODULE_PATHS: Record<string, string> = Object.fromEntries(
+  SUPER_ADMIN_MODULES.map((m) => [m.id, m.route]),
+);
 
 export function resolveSuperAdminModuleTarget(viewKey: string): SuperAdminModuleTarget {
   const nativePath = NATIVE_MODULE_PATHS[viewKey] ?? '/super-admin/(tabs)';

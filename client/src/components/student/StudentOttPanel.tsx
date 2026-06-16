@@ -16,6 +16,7 @@ import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
 import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { formatFileSize } from "@/lib/format-bytes";
 import { API_BASE_URL } from "@/lib/api-config";
 import {
@@ -45,7 +46,6 @@ import {
 import { useToast } from "@/hooks/use-toast";
 
 const STUDENT_SCOPE = "student" as const;
-type Tab = "browse" | "library";
 
 function resolveDownloadHref(url: string): string {
   if (!url) return "";
@@ -61,7 +61,6 @@ function resolveDownloadHref(url: string): string {
 /** Student Viswam OTT — desktop EXE parity with mobile OttNativeApp (browse, stream, offline). */
 export function StudentOttPanel() {
   const { toast } = useToast();
-  const [tab, setTab] = useState<Tab>("browse");
   const [loading, setLoading] = useState(true);
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(true);
@@ -69,7 +68,6 @@ export function StudentOttPanel() {
   const [downloads, setDownloads] = useState<{ contentId: string }[]>([]);
   const [localFiles, setLocalFiles] = useState<DesktopOfflineOttFile[]>([]);
   const [search, setSearch] = useState("");
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
@@ -130,11 +128,12 @@ export function StudentOttPanel() {
     });
   }, []);
 
-  useEffect(() => {
-    if (tab === "library") {
-      void refreshAppStorage();
-    }
-  }, [tab, refreshAppStorage]);
+  const activeDownloads = useMemo(() => {
+    return Object.entries(downloadProgress).map(([id, percent]) => {
+      const video = videos.find((v) => String(v._id) === id);
+      return { id, title: video?.title || "Video", percent };
+    });
+  }, [downloadProgress, videos]);
 
   const filteredBrowse = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -146,13 +145,6 @@ export function StudentOttPanel() {
         String(v.classNumber || "").includes(term),
     );
   }, [videos, search]);
-
-  const filteredLibrary = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const rows = localFiles;
-    if (!term) return rows;
-    return rows.filter((r) => r.title?.toLowerCase().includes(term));
-  }, [localFiles, search]);
 
   const playLocal = useCallback(
     async (contentId: string, title: string) => {
@@ -172,7 +164,10 @@ export function StudentOttPanel() {
 
   const saveVideoToApp = useCallback(
     async (video: TeacherOttVideo, autoPlay = true) => {
-      setDownloadingId(video._id);
+      const id = video._id;
+      if (downloadProgress[id] !== undefined) return false;
+
+      setDownloadProgress((prev) => ({ ...prev, [id]: 0 }));
       try {
         const req = await requestStudentOttDownload(video._id);
         if (!req.ok || !req.data?.downloadUrl) {
@@ -186,7 +181,6 @@ export function StudentOttPanel() {
 
         const bytes = req.data.bytes || video.size || 0;
         const href = resolveDownloadHref(req.data.downloadUrl);
-        setDownloadProgress((prev) => ({ ...prev, [video._id]: 0 }));
         await downloadDesktopOfflineOtt(
           video._id,
           href,
@@ -204,14 +198,13 @@ export function StudentOttPanel() {
         setDownloads(saved);
         const q = await fetchStudentOttQuota();
         setQuota(q);
-        setTab("library");
 
         if (autoPlay) {
           await playLocal(video._id, video.title || "Video");
         }
         toast({
           title: "Saved in app",
-          description: `${formatFileSize(bytes)} stored on this device for offline viewing.`,
+          description: `${formatFileSize(bytes)} stored on this device. Use Play offline anytime.`,
         });
         return true;
       } catch (err) {
@@ -222,15 +215,14 @@ export function StudentOttPanel() {
         });
         return false;
       } finally {
-        setDownloadingId(null);
         setDownloadProgress((prev) => {
           const next = { ...prev };
-          delete next[video._id];
+          delete next[id];
           return next;
         });
       }
     },
-    [playLocal, refreshAppStorage, toast],
+    [downloadProgress, playLocal, refreshAppStorage, toast],
   );
 
   const applyStreamConfirm = useCallback((contentId: string, result: OttStreamConfirmResult | null) => {
@@ -358,68 +350,24 @@ export function StudentOttPanel() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant={tab === "browse" ? "default" : "outline"}
-          className={tab === "browse" ? "bg-[#1A3557]" : ""}
-          onClick={() => setTab("browse")}
-        >
+        <Button type="button" variant="default" className="bg-[#1A3557]">
           Browse
-        </Button>
-        <Button
-          type="button"
-          variant={tab === "library" ? "default" : "outline"}
-          className={tab === "library" ? "bg-emerald-600 hover:bg-emerald-700" : ""}
-          onClick={() => setTab("library")}
-        >
-          <HardDrive className="h-4 w-4 mr-2" />
-          My Library ({appStorage.count || localFiles.length})
         </Button>
       </div>
 
       <div className="relative max-w-md">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <Input
-          placeholder={tab === "browse" ? "Search catalog…" : "Search your downloads…"}
+          placeholder="Search catalog…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-9 rounded-xl"
         />
       </div>
 
-      {tab === "library" ? (
-        filteredLibrary.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-12 text-center">
-            <HardDrive className="mx-auto mb-3 h-10 w-10 text-slate-400" />
-            <p className="font-medium text-slate-700">No videos saved on this device yet</p>
-            <p className="text-sm text-slate-500 mt-1">
-              Download a video from Browse to watch offline here.
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredLibrary.map((item) => {
-              const id = String(item.contentId);
-              return (
-                <button
-                  type="button"
-                  key={id}
-                  className="group relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-white shadow-lg aspect-video flex flex-col justify-end p-4 text-left"
-                  onClick={() => void playLocal(id, item.title || "Video")}
-                >
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/30">
-                    <Play className="h-14 w-14 fill-white text-white" />
-                  </div>
-                  <div className="relative z-10">
-                    <p className="font-semibold line-clamp-2">{item.title || "Video"}</p>
-                    <p className="text-xs text-white/70 mt-1">{formatOttBytes(item.bytes)}</p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )
-      ) : filteredBrowse.length === 0 ? (
+      {activeDownloads.length > 0 ? <OttActiveDownloadsBanner items={activeDownloads} /> : null}
+
+      {filteredBrowse.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
           <Tv className="mx-auto mb-4 h-12 w-12 text-slate-300" />
           <h3 className="text-lg font-semibold text-slate-700">No OTT videos in your library</h3>
@@ -430,7 +378,7 @@ export function StudentOttPanel() {
             const onDevice = localIds.has(video._id);
             const onServer = downloadedIds.has(video._id);
             const size = Number(video.size) || 0;
-            const busy = downloadingId === video._id;
+            const busy = downloadProgress[video._id] !== undefined;
             const streamBusy = streamBusyId === video._id;
             const progress = downloadProgress[video._id];
             const blocked =
@@ -474,7 +422,10 @@ export function StudentOttPanel() {
                     </Badge>
                   ) : null}
                   {busy && typeof progress === "number" ? (
-                    <Progress value={progress} className="h-2" />
+                    <div className="space-y-1">
+                      <Progress value={progress} className="h-2" />
+                      <p className="text-xs text-emerald-700 font-medium">Downloading {progress}%</p>
+                    </div>
                   ) : null}
                   <div className="flex gap-2 mt-auto">
                     {showStream ? (
@@ -501,7 +452,7 @@ export function StudentOttPanel() {
                         onClick={() => void playLocal(video._id, video.title || "Video")}
                       >
                         <Play className="h-4 w-4 mr-1 fill-current" />
-                        Play
+                        Play offline
                       </Button>
                     ) : null}
                     {showDownload ? (
@@ -516,11 +467,20 @@ export function StudentOttPanel() {
                         onClick={() => void handleVideoDownload(video)}
                       >
                         {busy ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          <>
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            {typeof progress === "number" ? `Downloading ${progress}%` : "Downloading…"}
+                          </>
                         ) : (
-                          <Download className="h-4 w-4 mr-2" />
+                          <>
+                            <Download className="h-4 w-4 mr-2" />
+                            {blocked
+                              ? "Quota full"
+                              : onDevice
+                                ? "Re-save"
+                                : "Download"}
+                          </>
                         )}
-                        {blocked ? "Quota full" : onDevice ? "Re-save" : "Save & watch"}
                       </Button>
                     ) : null}
                   </div>
@@ -541,6 +501,9 @@ export function StudentOttPanel() {
         open={Boolean(streaming)}
         title={streaming?.title || ""}
         playbackUrl={streaming?.playbackUrl || null}
+        screenProtectionEnabled={
+          (quota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false
+        }
         onClose={() => setStreaming(null)}
         onPlaybackStarted={() => {
           const contentId = streaming?.contentId;

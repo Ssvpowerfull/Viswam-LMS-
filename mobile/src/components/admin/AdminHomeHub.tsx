@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LoadingView } from '@/src/components/LoadingView';
 import { DsText, useTheme } from '@/src/design-system';
 import { apiFetch } from '@/src/lib/api';
+import { useAuth } from '@/src/lib/auth';
 import {
   fetchAdminCalendarEvents,
   fetchAdminProductWorkspace,
@@ -40,6 +41,7 @@ const EVENT_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 export function AdminHomeHub() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DashboardStats>({});
   const [events, setEvents] = useState<AdminCalendarEvent[]>([]);
@@ -71,6 +73,10 @@ export function AdminHomeHub() {
   if (loading) return <LoadingView label="Loading dashboard…" />;
 
   const productCount = productScope?.products?.length ?? 0;
+  const schoolName =
+    String(user?.schoolName || '').trim() ||
+    String(user?.fullName || '').trim() ||
+    'School';
 
   const cards = [
     { label: 'Students', value: stats.totalStudents ?? 0, icon: 'people-outline' as const },
@@ -87,6 +93,9 @@ export function AdminHomeHub() {
     >
       <View style={styles.header}>
         <ViswamLogo size="sm" showCompany={false} style={styles.brandRow} />
+        <DsText variant="body" color="primary">
+          Welcome, {schoolName}
+        </DsText>
         <DsText variant="h1">Dashboard</DsText>
         <DsText variant="body" color="muted" style={styles.sub}>
           School overview

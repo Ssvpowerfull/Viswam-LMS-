@@ -12,56 +12,94 @@ function sortPeriodItems(items = []) {
   return [...items].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 }
 
-export async function hydrateProductPeriodContents(periods, { activeIdSet } = {}) {
-  const allIds = new Set();
-  for (const p of periods) {
-    for (const it of p.items || []) {
-      if (it.contentId) allIds.add(String(it.contentId));
+function collectContentIdsFromPeriod(p) {
+  const ids = new Set();
+  for (const it of p.items || []) {
+    if (it.contentId) ids.add(String(it.contentId));
+  }
+  for (const st of p.subtopics || []) {
+    for (const it of st.items || []) {
+      if (it.contentId) ids.add(String(it.contentId));
     }
   }
-  if (!allIds.size) {
-    return periods.map((p) => formatPeriodRow(p, []));
+  return ids;
+}
+
+function mapItemsToContents(items, byId) {
+  return sortPeriodItems(items || [])
+    .map((it) => {
+      const row = byId.get(String(it.contentId));
+      if (!row) return null;
+      return {
+        id: String(row._id),
+        title: row.title,
+        description: row.description || '',
+        type: row.type,
+        contentChannel: row.contentChannel || 'curriculum',
+        fileUrl: row.fileUrl,
+        fileUrls: row.fileUrls,
+        thumbnailUrl: row.thumbnailUrl,
+        topic: row.topic,
+        chapter: row.chapter,
+        subjectId: String(row.subject?._id || row.subject || ''),
+        subjectName: row.subject?.name || '',
+        classNumber: row.classNumber || row.subject?.classNumber,
+        sortOrder: it.sortOrder,
+      };
+    })
+    .filter(Boolean);
+}
+
+export async function hydrateProductPeriodContents(periods, opts = {}) {
+  const allIds = new Set();
+  for (const p of periods) {
+    for (const id of collectContentIdsFromPeriod(p)) {
+      allIds.add(id);
+    }
   }
 
-  let rows = await Content.find({ _id: { $in: [...allIds] }, isActive: { $ne: false } })
-    .populate('subject', 'name classNumber productCode board isActive')
-    .lean();
+  let byId = new Map();
+  if (allIds.size) {
+    let rows = await Content.find({ _id: { $in: [...allIds] }, isActive: { $ne: false } })
+      .populate('subject', 'name classNumber productCode board isActive')
+      .lean();
 
-  if (activeIdSet) {
-    rows = filterContentRowsForActiveCatalog(rows, activeIdSet);
+    if (opts.activeIdSet) {
+      rows = filterContentRowsForActiveCatalog(rows, opts.activeIdSet);
+    }
+
+    byId = new Map(rows.map((r) => [String(r._id), r]));
   }
-
-  const byId = new Map(rows.map((r) => [String(r._id), r]));
 
   return periods.map((p) => {
-    const ordered = sortPeriodItems(p.items || []);
-    const contents = ordered
-      .map((it) => {
-        const row = byId.get(String(it.contentId));
-        if (!row) return null;
-        return {
-          id: String(row._id),
-          title: row.title,
-          description: row.description || '',
-          type: row.type,
-          contentChannel: row.contentChannel || 'curriculum',
-          fileUrl: row.fileUrl,
-          fileUrls: row.fileUrls,
-          thumbnailUrl: row.thumbnailUrl,
-          topic: row.topic,
-          chapter: row.chapter,
-          subjectId: String(row.subject?._id || row.subject || ''),
-          subjectName: row.subject?.name || '',
-          classNumber: row.classNumber || row.subject?.classNumber,
-          sortOrder: it.sortOrder,
-        };
-      })
-      .filter(Boolean);
-    return formatPeriodRow(p, contents);
+    const useSubtopics =
+      opts.periodModeByCode?.get(normalizeProductCode(p.productCode)) ?? !!opts.periodUseSubtopics;
+    return formatPeriodRow(p, byId, useSubtopics);
   });
 }
 
-function formatPeriodRow(p, contents) {
+function formatPeriodRow(p, byId, periodUseSubtopics = false) {
+  const legacyContents = mapItemsToContents(p.items, byId);
+  const allSubtopics = sortPeriodItems(p.subtopics || []).map((st) => {
+    const contents = mapItemsToContents(st.items, byId);
+    return {
+      id: String(st._id),
+      label: st.label,
+      sortOrder: st.sortOrder ?? 0,
+      description: st.description || '',
+      contents,
+      contentCount: contents.length,
+    };
+  });
+
+  const useSubtopicLayout = periodUseSubtopics && allSubtopics.length > 0;
+  const subtopics = useSubtopicLayout ? allSubtopics : [];
+  const contents = useSubtopicLayout
+    ? allSubtopics.flatMap((st) => st.contents)
+    : legacyContents.length
+      ? legacyContents
+      : allSubtopics.flatMap((st) => st.contents);
+
   return {
     id: String(p._id),
     productCode: p.productCode,
@@ -69,6 +107,8 @@ function formatPeriodRow(p, contents) {
     sortOrder: p.sortOrder ?? 0,
     description: p.description || '',
     isActive: p.isActive !== false,
+    periodUseSubtopics: !!periodUseSubtopics,
+    subtopics,
     contents,
     contentCount: contents.length,
   };
@@ -153,22 +193,31 @@ export async function loadProductPeriodContentOptions(
 export async function listProductPeriods(productCode) {
   const code = normalizeProductCode(productCode);
   if (!code) return [];
-  const periods = await ProductPeriod.find({ productCode: code })
-    .sort({ sortOrder: 1, createdAt: 1 })
-    .lean();
-  return hydrateProductPeriodContents(periods);
+  const [periods, product] = await Promise.all([
+    ProductPeriod.find({ productCode: code }).sort({ sortOrder: 1, createdAt: 1 }).lean(),
+    Product.findOne({ code }).select('periodUseSubtopics').lean(),
+  ]);
+  return hydrateProductPeriodContents(periods, {
+    periodUseSubtopics: !!product?.periodUseSubtopics,
+  });
 }
 
 export async function listProductPeriodsForProductCodes(productCodes = []) {
   const codes = [...new Set(productCodes.map(normalizeProductCode).filter(Boolean))];
   if (!codes.length) return [];
-  const periods = await ProductPeriod.find({
-    productCode: { $in: codes },
-    isActive: { $ne: false },
-  })
-    .sort({ productCode: 1, sortOrder: 1, createdAt: 1 })
-    .lean();
-  return hydrateProductPeriodContents(periods);
+  const [periods, products] = await Promise.all([
+    ProductPeriod.find({
+      productCode: { $in: codes },
+      isActive: { $ne: false },
+    })
+      .sort({ productCode: 1, sortOrder: 1, createdAt: 1 })
+      .lean(),
+    Product.find({ code: { $in: codes } }).select('code periodUseSubtopics').lean(),
+  ]);
+  const periodModeByCode = new Map(
+    products.map((p) => [normalizeProductCode(p.code), !!p.periodUseSubtopics]),
+  );
+  return hydrateProductPeriodContents(periods, { periodModeByCode });
 }
 
 export async function createProductPeriod({ productCode, label, description, sortOrder }) {
@@ -256,6 +305,69 @@ export async function setProductPeriodContents(id, contentIds = [], productCode)
     .map((contentId, index) => ({ contentId, sortOrder: index }));
 
   period.items = items;
+  await period.save();
+
+  const [data] = await hydrateProductPeriodContents([period.toObject()]);
+  return data;
+}
+
+export async function createProductPeriodSubtopic(periodId, { label, description }) {
+  const period = await ProductPeriod.findById(periodId);
+  if (!period) throw new Error('Period not found');
+  if (!label?.trim()) throw new Error('Subtopic label is required');
+
+  const count = (period.subtopics || []).length;
+  period.subtopics.push({
+    label: label.trim(),
+    description: String(description || '').trim(),
+    sortOrder: count,
+    items: [],
+  });
+  await period.save();
+
+  const [data] = await hydrateProductPeriodContents([period.toObject()]);
+  return data;
+}
+
+export async function deleteProductPeriodSubtopic(periodId, subtopicId) {
+  const period = await ProductPeriod.findById(periodId);
+  if (!period) throw new Error('Period not found');
+
+  const before = (period.subtopics || []).length;
+  period.subtopics = (period.subtopics || []).filter(
+    (st) => String(st._id) !== String(subtopicId),
+  );
+  if (period.subtopics.length === before) throw new Error('Subtopic not found');
+  await period.save();
+
+  const [data] = await hydrateProductPeriodContents([period.toObject()]);
+  return data;
+}
+
+export async function setProductPeriodSubtopicContents(
+  periodId,
+  subtopicId,
+  contentIds = [],
+  productCode,
+) {
+  const period = await ProductPeriod.findById(periodId);
+  if (!period) throw new Error('Period not found');
+
+  const subtopic = (period.subtopics || []).find((st) => String(st._id) === String(subtopicId));
+  if (!subtopic) throw new Error('Subtopic not found');
+
+  const code = normalizeProductCode(productCode || period.productCode);
+  if (code !== normalizeProductCode(period.productCode)) {
+    throw new Error('Product mismatch for this period');
+  }
+
+  const allowedSet = new Set(await contentIdsAllowedForProduct(code, contentIds));
+
+  subtopic.items = (Array.isArray(contentIds) ? contentIds : [])
+    .map((cid) => String(cid))
+    .filter((cid) => mongoose.Types.ObjectId.isValid(cid) && allowedSet.has(cid))
+    .map((contentId, index) => ({ contentId, sortOrder: index }));
+
   await period.save();
 
   const [data] = await hydrateProductPeriodContents([period.toObject()]);

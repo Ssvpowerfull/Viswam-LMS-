@@ -67,6 +67,11 @@ const productSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    /** When true, periods use Period → Subtopic → Videos; when false, Period → Videos (legacy). */
+    periodUseSubtopics: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );

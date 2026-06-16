@@ -12,6 +12,16 @@ const periodItemSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const periodSubtopicSchema = new mongoose.Schema(
+  {
+    label: { type: String, required: true, trim: true },
+    sortOrder: { type: Number, default: 0 },
+    description: { type: String, trim: true, default: '' },
+    items: { type: [periodItemSchema], default: [] },
+  },
+  { _id: true },
+);
+
 /** Platform-wide period slots per product — shared by every school licensed for that product. */
 const productPeriodSchema = new mongoose.Schema(
   {
@@ -25,7 +35,10 @@ const productPeriodSchema = new mongoose.Schema(
     label: { type: String, required: true, trim: true },
     sortOrder: { type: Number, default: 0 },
     description: { type: String, trim: true, default: '' },
+    /** @deprecated Prefer subtopics — kept for older periods without subtopic grouping */
     items: { type: [periodItemSchema], default: [] },
+    /** Named subtopics inside a period (e.g. "Algebra", "Fractions") each with their own videos */
+    subtopics: { type: [periodSubtopicSchema], default: [] },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true },

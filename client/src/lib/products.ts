@@ -21,6 +21,7 @@ export type Product = {
   catalogCategories?: string[];
   isActive?: boolean;
   sortOrder?: number;
+  periodUseSubtopics?: boolean;
 };
 
 export function normalizeClassNumber(value: string) {
@@ -300,6 +301,7 @@ export async function updateProduct(
       | "catalogCategories"
       | "structureType"
       | "isPremium"
+      | "periodUseSubtopics"
     >
   >,
 ): Promise<{ ok: boolean; data?: Product; message?: string }> {

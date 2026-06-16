@@ -9,12 +9,23 @@ export type PeriodContentItem = {
   classNumber?: string;
 };
 
+export type PeriodSubtopic = {
+  id: string;
+  label: string;
+  sortOrder: number;
+  description?: string;
+  contents: PeriodContentItem[];
+  contentCount?: number;
+};
+
 export type ProductPeriod = {
   id: string;
   productCode: string;
   label: string;
   sortOrder: number;
   description?: string;
+  periodUseSubtopics?: boolean;
+  subtopics?: PeriodSubtopic[];
   contents: PeriodContentItem[];
   contentCount?: number;
 };
@@ -71,6 +82,46 @@ export async function deleteProductPeriod(id: string): Promise<void> {
   if (!res.ok) throw new Error(res.message || 'Failed to delete');
 }
 
+export async function createProductPeriodSubtopic(
+  periodId: string,
+  payload: { label: string; description?: string },
+): Promise<ProductPeriod | null> {
+  const res = await saFetch<ProductPeriod>(`/api/super-admin/periods/${periodId}/subtopics`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(res.message || 'Failed to create subtopic');
+  return res.data as ProductPeriod;
+}
+
+export async function deleteProductPeriodSubtopic(
+  periodId: string,
+  subtopicId: string,
+): Promise<void> {
+  const res = await saFetch(
+    `/api/super-admin/periods/${periodId}/subtopics/${subtopicId}`,
+    { method: 'DELETE' },
+  );
+  if (!res.ok) throw new Error(res.message || 'Failed to delete subtopic');
+}
+
+export async function setProductPeriodSubtopicContents(
+  periodId: string,
+  subtopicId: string,
+  productCode: string,
+  contentIds: string[],
+): Promise<void> {
+  const res = await saFetch(
+    `/api/super-admin/periods/${periodId}/subtopics/${subtopicId}/contents`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ productCode, contentIds }),
+    },
+  );
+  if (!res.ok) throw new Error(res.message || 'Failed to save subtopic contents');
+}
+
+/** @deprecated Use subtopics — legacy flat period content */
 export async function setProductPeriodContents(
   periodId: string,
   productCode: string,
@@ -81,4 +132,13 @@ export async function setProductPeriodContents(
     body: JSON.stringify({ productCode, contentIds }),
   });
   if (!res.ok) throw new Error(res.message || 'Failed to save contents');
+}
+
+export function periodContentIds(period: ProductPeriod): Set<string> {
+  const ids = new Set<string>();
+  for (const c of period.contents || []) ids.add(c.id);
+  for (const st of period.subtopics || []) {
+    for (const c of st.contents || []) ids.add(c.id);
+  }
+  return ids;
 }

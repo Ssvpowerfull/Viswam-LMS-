@@ -115,17 +115,7 @@ async function loadStreamReadyOttContent(contentId) {
   let content = await loadOttContent(contentId);
   const { ensureOttContentFullyProvisioned } = await import('./ottVideoProvisionService.js');
   const result = await ensureOttContentFullyProvisioned(content);
-  content = result.content;
-  if (!contentHasStream(content)) {
-    const hint =
-      result.warnings?.filter(Boolean).join(' · ') ||
-      'Sync it in Super Admin → OTT Studio (Sync to cloud), or check Bunny Stream keys on the server.';
-    throw Object.assign(
-      new Error(`Streaming ID not available for this video. ${hint}`),
-      { status: 404, code: 'STREAM_NOT_CONFIGURED', data: { warnings: result.warnings } },
-    );
-  }
-  return content;
+  return result.content;
 }
 
 function withStreamDeliveryUrls(content, playback) {
@@ -136,6 +126,50 @@ function withStreamDeliveryUrls(content, playback) {
     downloadUrl: downloadUrl || mapped.fileUrl || undefined,
     fileUrl: mapped.fileUrl || undefined,
   };
+}
+
+function buildDirectPlaybackPayload(content) {
+  const mapped = mapContentMediaUrls(content);
+  const downloadUrl = resolveContentDownloadUrl(mapped, mapped.fileUrl || '');
+  const rawUrls = [
+    ...(Array.isArray(mapped.fileUrls) ? mapped.fileUrls : []),
+    mapped.downloadUrl,
+    downloadUrl,
+    mapped.fileUrl,
+  ]
+    .map((u) => String(u || '').trim())
+    .filter(Boolean);
+  const nativeUrls = [...new Set(rawUrls)];
+  const playbackUrl = nativeUrls[0] || '';
+  if (!playbackUrl) return null;
+  const hlsUrl = nativeUrls.find((u) => u.toLowerCase().includes('.m3u8')) || null;
+  const mp4Url = nativeUrls.find((u) => u.toLowerCase().includes('.mp4')) || null;
+  return {
+    playbackUrl,
+    hlsUrl,
+    mp4Url,
+    mp4Urls: mp4Url ? [mp4Url] : [],
+    nativePlaybackUrl: playbackUrl,
+    downloadUrl: downloadUrl || mapped.fileUrl || undefined,
+    fileUrl: mapped.fileUrl || undefined,
+  };
+}
+
+async function buildPlaybackForContent(content) {
+  if (contentHasStream(content)) {
+    return withStreamDeliveryUrls(
+      content,
+      await generateStreamPlaybackUrl(content.streamVideoId),
+    );
+  }
+  const fallback = buildDirectPlaybackPayload(content);
+  if (fallback) return fallback;
+  throw Object.assign(
+    new Error(
+      'Streaming source is unavailable for this video. Sync it in Super Admin → OTT Studio and try again.',
+    ),
+    { status: 404, code: 'STREAM_NOT_CONFIGURED' },
+  );
 }
 
 async function assertStudentStreamAccess(student, content) {
@@ -189,10 +223,7 @@ export async function requestStudentStream(userId, contentId) {
   const viewRow = await getViewRecord(userId, school._id, contentId, delivery.maxVideoViews);
   assertViewLimitNotReached(viewRow);
 
-  const playback = withStreamDeliveryUrls(
-    content,
-    await generateStreamPlaybackUrl(content.streamVideoId),
-  );
+  const playback = await buildPlaybackForContent(content);
 
   return {
     contentId: String(content._id),
@@ -280,10 +311,7 @@ export async function requestAdminStream(adminId, contentId) {
   const viewRow = await getViewRecord(adminId, school._id, contentId, delivery.maxVideoViews);
   assertViewLimitNotReached(viewRow);
 
-  const playback = withStreamDeliveryUrls(
-    content,
-    await generateStreamPlaybackUrl(content.streamVideoId),
-  );
+  const playback = await buildPlaybackForContent(content);
   return {
     contentId: String(content._id),
     title: content.title || 'Video',
@@ -324,10 +352,7 @@ export async function requestTeacherStream(teacherId, contentId) {
   const viewRow = await getViewRecord(teacherId, school._id, contentId, delivery.maxVideoViews);
   assertViewLimitNotReached(viewRow);
 
-  const playback = withStreamDeliveryUrls(
-    content,
-    await generateStreamPlaybackUrl(content.streamVideoId),
-  );
+  const playback = await buildPlaybackForContent(content);
   return {
     contentId: String(content._id),
     title: content.title || 'Video',

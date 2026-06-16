@@ -139,6 +139,21 @@ function plainSubjectName(name: string) {
   return String(name || '').replace(/\s*\([^)]*\)\s*/g, '').trim();
 }
 
+function normalizeSubjectToken(name: string): string {
+  const raw = plainSubjectName(name).toLowerCase();
+  if (!raw) return '';
+  const alias: Record<string, string> = {
+    maths: 'mathematics',
+    math: 'mathematics',
+    mathematics: 'mathematics',
+    phy: 'physics',
+    chem: 'chemistry',
+    bio: 'biology',
+  };
+  const collapsed = raw.replace(/[^a-z0-9]+/g, ' ').trim();
+  return alias[collapsed] || collapsed;
+}
+
 export function teacherPeriodMatchesFilters(
   period: { contents?: Array<{ classNumber?: string; subjectName?: string }> },
   classFilter: string,
@@ -173,8 +188,9 @@ export function teacherContentMatchesFilters(
     }
   }
   if (subjectFilter !== 'all') {
-    const name = plainSubjectName(subject.name || '');
-    if (name.toLowerCase() !== subjectFilter.toLowerCase()) return false;
+    const want = normalizeSubjectToken(subjectFilter);
+    const actual = normalizeSubjectToken(subject.name || '');
+    if (actual !== want && !actual.includes(want) && !want.includes(actual)) return false;
   }
   return true;
 }

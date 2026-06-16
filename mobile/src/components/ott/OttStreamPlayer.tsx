@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
+import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
+import { OttCastButton } from '@/src/components/ott/OttCastButton';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
+import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
 import { getToken } from '@/src/lib/api';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import {
   buildBunnyEmbedHtml,
   dedupePlaybackUris,
   isNativePlayableStreamUrl,
+  prioritizePlaybackUris,
 } from '@/src/lib/ott-stream-playback';
 
 type Props = {
@@ -19,6 +24,7 @@ type Props = {
   playbackUris?: string[];
   onClose: () => void;
   onPlaybackStarted?: () => void;
+  screenProtectionEnabled?: boolean;
 };
 
 type PlayerMode = 'native' | 'embed';
@@ -36,8 +42,13 @@ export function OttStreamPlayer({
   playbackUris,
   onClose,
   onPlaybackStarted,
+  screenProtectionEnabled = false,
 }: Props) {
+  const insets = useSafeAreaInsets();
   const startedRef = useRef(false);
+  const startedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chromeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const videoRef = useRef<ViswamNativeVideoHandle>(null);
   const uriIndexRef = useRef(0);
   const [uriIndex, setUriIndex] = useState(0);
   const [playerMode, setPlayerMode] = useState<PlayerMode>('native');
@@ -45,6 +56,7 @@ export function OttStreamPlayer({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [videoHeaders, setVideoHeaders] = useState<Record<string, string> | undefined>();
   const [loading, setLoading] = useState(true);
+  const [showChrome, setShowChrome] = useState(true);
 
   const embedUrl = isIframeEmbed(playbackUrl) ? playbackUrl : null;
   const embedHtml = useMemo(
@@ -54,16 +66,19 @@ export function OttStreamPlayer({
 
   const nativeUris = useMemo(
     () =>
-      dedupePlaybackUris([
-        ...(playbackUris || []),
-        nativePlaybackUrl,
-        ...(hlsUrl ? [hlsUrl] : []),
-      ]),
+      prioritizePlaybackUris(
+        dedupePlaybackUris([
+          ...(playbackUris || []),
+          nativePlaybackUrl,
+          ...(hlsUrl ? [hlsUrl] : []),
+        ]),
+      ),
     [playbackUris, nativePlaybackUrl, hlsUrl],
   );
 
   const nativeUri = playerMode === 'native' ? nativeUris[uriIndex] || null : null;
   const useNative = Platform.OS !== 'web' && playerMode === 'native' && Boolean(nativeUri);
+  const castingAllowed = !screenProtectionEnabled;
 
   useEffect(() => {
     uriIndexRef.current = 0;
@@ -75,6 +90,7 @@ export function OttStreamPlayer({
     setShouldPlay(true);
     setLoadError(null);
     setLoading(true);
+    setShowChrome(true);
     startedRef.current = false;
   }, [nativeUris.join('|'), embedUrl]);
 
@@ -85,10 +101,20 @@ export function OttStreamPlayer({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (!nativeUri || nativeUri.includes('token=')) {
-        if (!cancelled) setVideoHeaders(undefined);
-        return;
+      const token = await getToken();
+      if (!cancelled) {
+        setVideoHeaders(token ? { Authorization: `Bearer ${token}` } : undefined);
       }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!nativeUri || nativeUri.includes('token=')) return;
+    let cancelled = false;
+    (async () => {
       const token = await getToken();
       if (!cancelled) {
         setVideoHeaders(token ? { Authorization: `Bearer ${token}` } : undefined);
@@ -107,11 +133,59 @@ export function OttStreamPlayer({
     return () => sub.remove();
   }, [onClose]);
 
+  useEffect(
+    () => () => {
+      if (startedTimerRef.current) {
+        clearTimeout(startedTimerRef.current);
+        startedTimerRef.current = null;
+      }
+      if (chromeTimerRef.current) {
+        clearTimeout(chromeTimerRef.current);
+        chromeTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (loading || loadError || !showChrome) return;
+    if (chromeTimerRef.current) clearTimeout(chromeTimerRef.current);
+    chromeTimerRef.current = setTimeout(() => {
+      setShowChrome(false);
+      chromeTimerRef.current = null;
+    }, 2500);
+    return () => {
+      if (chromeTimerRef.current) {
+        clearTimeout(chromeTimerRef.current);
+        chromeTimerRef.current = null;
+      }
+    };
+  }, [loading, loadError, showChrome]);
+
   const notifyStart = useCallback(() => {
     if (startedRef.current) return;
     startedRef.current = true;
+    if (startedTimerRef.current) {
+      clearTimeout(startedTimerRef.current);
+      startedTimerRef.current = null;
+    }
     onPlaybackStarted?.();
   }, [onPlaybackStarted]);
+
+  const scheduleStartConfirm = useCallback(() => {
+    if (startedRef.current || startedTimerRef.current) return;
+    // Confirm only after sustained playback to avoid false "viewed" bumps.
+    startedTimerRef.current = setTimeout(() => {
+      startedTimerRef.current = null;
+      notifyStart();
+    }, 5000);
+  }, [notifyStart]);
+
+  const cancelStartConfirm = useCallback(() => {
+    if (!startedTimerRef.current) return;
+    clearTimeout(startedTimerRef.current);
+    startedTimerRef.current = null;
+  }, []);
 
   const switchToEmbed = useCallback(() => {
     if (!embedUrl) return false;
@@ -143,8 +217,7 @@ export function OttStreamPlayer({
 
   const handleEmbedLoad = useCallback(() => {
     setLoading(false);
-    notifyStart();
-  }, [notifyStart]);
+  }, []);
 
   let media: ReactNode = null;
 
@@ -169,6 +242,7 @@ export function OttStreamPlayer({
   } else if (useNative && nativeUri) {
     media = (
       <ViswamVideoPlayer
+        ref={videoRef}
         key={nativeUri}
         uri={nativeUri}
         title={title}
@@ -176,15 +250,17 @@ export function OttStreamPlayer({
         style={styles.media}
         contentFit="contain"
         nativeControls
+        castingAllowed={castingAllowed}
         shouldPlay={shouldPlay}
         onReady={() => {
           setLoading(false);
-          notifyStart();
         }}
         onPlayingChange={(playing) => {
           if (playing) {
             setLoading(false);
-            notifyStart();
+            scheduleStartConfirm();
+          } else {
+            cancelStartConfirm();
           }
         }}
         onError={handlePlaybackError}
@@ -198,7 +274,7 @@ export function OttStreamPlayer({
         allowsFullscreenVideo
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
-        onLoadEnd={notifyStart}
+        onLoadEnd={() => setLoading(false)}
         javaScriptEnabled
         domStorageEnabled
         setSupportMultipleWindows={false}
@@ -219,7 +295,29 @@ export function OttStreamPlayer({
     <View style={styles.root}>
       <View style={styles.stage}>{media}</View>
 
-      <VideoPlayerTopChrome title={title} onClose={onClose} closeLabel="Back" />
+      {showChrome ? (
+        <VideoPlayerTopChrome title={title} onClose={onClose} closeLabel="Back" />
+      ) : (
+        <Pressable
+          style={[styles.showChromeBtn, { top: Math.max(insets.top, 10) + 8 }]}
+          onPress={() => setShowChrome(true)}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Show video controls"
+        >
+          <Text style={styles.showChromeBtnText}>Back</Text>
+        </Pressable>
+      )}
+
+      <OttScreenProtectionBadge visible={screenProtectionEnabled} />
+
+      <OttCastButton
+        visible={castingAllowed}
+        embedMode={playerMode === 'embed'}
+        onEnterFullscreen={async () => {
+          await videoRef.current?.enterFullscreen();
+        }}
+      />
 
       {loading && !loadError ? (
         <View style={styles.loadingOverlay} pointerEvents="none">
@@ -256,6 +354,17 @@ export function OttStreamPlayer({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   stage: { flex: 1, minHeight: 0, backgroundColor: '#000' },
+  showChromeBtn: {
+    position: 'absolute',
+    left: 12,
+    zIndex: 200,
+    elevation: 200,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  showChromeBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   media: { flex: 1, width: '100%', height: '100%', backgroundColor: '#000' },
   unavailable: {
     flex: 1,

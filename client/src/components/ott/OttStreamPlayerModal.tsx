@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { X } from "lucide-react";
+import { Shield, X } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 type Props = {
@@ -8,10 +8,18 @@ type Props = {
   playbackUrl: string | null;
   onClose: () => void;
   onPlaybackStarted?: () => void;
+  screenProtectionEnabled?: boolean;
 };
 
 /** Bunny Stream embed player for online OTT streaming (web / desktop). */
-export function OttStreamPlayerModal({ open, title, playbackUrl, onClose, onPlaybackStarted }: Props) {
+export function OttStreamPlayerModal({
+  open,
+  title,
+  playbackUrl,
+  onClose,
+  onPlaybackStarted,
+  screenProtectionEnabled = false,
+}: Props) {
   const startedRef = useRef(false);
 
   const notifyStart = useCallback(() => {
@@ -58,6 +66,15 @@ export function OttStreamPlayerModal({ open, title, playbackUrl, onClose, onPlay
               Stream unavailable.
             </div>
           )}
+          {screenProtectionEnabled ? (
+            <div
+              className="absolute bottom-4 left-4 z-10 flex items-center gap-2 rounded-full border border-emerald-400/30 bg-black/70 px-3 py-1.5 text-xs font-semibold text-emerald-100"
+              aria-label="Screen sharing blocked"
+            >
+              <Shield className="h-3.5 w-3.5" />
+              Protected
+            </div>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

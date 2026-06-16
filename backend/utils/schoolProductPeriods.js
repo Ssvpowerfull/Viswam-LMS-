@@ -7,13 +7,30 @@ export async function filterProductPeriodsForSchoolAdmin(adminId, periods = []) 
   const allowed = await loadAdminAssignedLearningPathContents(adminId);
   const allowedSet = new Set(allowed.map((row) => String(row._id)));
 
+  const filterContents = (items = []) =>
+    items.filter((item) => allowedSet.has(String(item.id || item._id)));
+
   return periods
     .map((period) => {
-      const contents = (period.contents || []).filter((item) =>
-        allowedSet.has(String(item.id || item._id)),
-      );
+      const subtopics = (period.subtopics || [])
+        .map((st) => {
+          const contents = filterContents(st.contents || []);
+          return {
+            ...st,
+            contents,
+            contentCount: contents.length,
+          };
+        })
+        .filter((st) => st.contents.length > 0);
+
+      const legacyContents = filterContents(period.contents || []);
+      const contents = subtopics.length
+        ? subtopics.flatMap((st) => st.contents)
+        : legacyContents;
+
       return {
         ...period,
+        subtopics,
         contents,
         contentCount: contents.length,
       };

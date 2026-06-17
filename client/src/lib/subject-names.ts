@@ -72,6 +72,41 @@ export function subjectNameMatchesFilter(rowName: string, subjectFilter: string)
   );
 }
 
+/** Pull subject token from titles like "Class-7(R):Biology(Chapter-1)". */
+export function inferSubjectFromVideoTitle(title: string): string {
+  const t = String(title || '').trim();
+  if (!t) return '';
+  const colonMatch = t.match(/:([A-Za-z][A-Za-z0-9\s]*?)(?:\(|:|$|-)/);
+  if (colonMatch?.[1]) return colonMatch[1].trim();
+  return '';
+}
+
+export function resolveCatalogSubjectName(item: {
+  subjectName?: string;
+  title?: string;
+  subject?: { name?: string } | string | null;
+}): string {
+  const direct = String(item.subjectName || '').trim();
+  if (direct) return direct;
+  const subj = item.subject;
+  if (subj && typeof subj === "object" && "name" in subj) {
+    const name = String(subj.name || "").trim();
+    if (name) return name;
+  }
+  if (typeof subj === "string" && subj.trim()) return subj.trim();
+  return inferSubjectFromVideoTitle(item.title || "");
+}
+
+export function catalogItemMatchesSubjectFilter(
+  item: { subjectName?: string; title?: string; subject?: { name?: string } | string | null },
+  subjectFilter: string,
+): boolean {
+  if (subjectFilter === 'all') return true;
+  const resolved = resolveCatalogSubjectName(item);
+  if (!resolved) return false;
+  return subjectNameMatchesFilter(resolved, subjectFilter);
+}
+
 /** Stable key for deduping catalog rows (e.g. Biology_8). */
 export function subjectPickerNameKey(name: string): string {
   return String(name || '').split('__deleted__')[0].trim().toLowerCase();

@@ -99,6 +99,10 @@ import {
   requestAdminOttStreamHandler,
   confirmAdminOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
+import {
+  createAdminOttQuotaResetRequestHandler,
+  getAdminOttQuotaResetRequestHandler,
+} from '../controllers/ottQuotaResetRequestController.js';
 
 const router = express.Router();
 
@@ -191,6 +195,8 @@ router.use('/ott', noStoreJson);
 router.get('/ott/analytics', adminOttAnalyticsHandler);
 router.get('/ott/restrictions', getAdminOwnOttRestrictionsHandler);
 router.get('/ott/quota', getAdminOttQuotaHandler);
+router.get('/ott/quota-reset-request', getAdminOttQuotaResetRequestHandler);
+router.post('/ott/quota-reset-request', createAdminOttQuotaResetRequestHandler);
 router.get('/ott/usage', getAdminOttUsageHandler);
 router.get('/ott/usage/users', getAdminSchoolUsersOttUsageHandler);
 router.get('/ott/downloads', async (req, res) => {

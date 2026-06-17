@@ -42,6 +42,7 @@ import {
   pickAndUploadSchoolsCsv,
   SCHOOL_CSV_HEADERS,
 } from '@/src/lib/super-admin/school-csv';
+import { resetSchoolOttQuota } from '@/src/lib/super-admin/ott';
 
 export function SuperAdminSchoolsManager() {
   const router = useRouter();
@@ -271,6 +272,31 @@ export function SuperAdminSchoolsManager() {
         },
       },
     ]);
+  };
+
+  const handleResetQuota = (s: SchoolAdmin) => {
+    const schoolId = s.schoolId;
+    if (!schoolId) {
+      setMsg('School id missing — cannot reset quota');
+      return;
+    }
+    Alert.alert(
+      'Reset OTT quota?',
+      `Clears counted OTT downloads for ${s.schoolName || s.name || 'this school'} this month. Are you sure?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset quota',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              const res = await resetSchoolOttQuota(schoolId);
+              setMsg(res.ok ? res.message || 'Quota reset' : res.message || 'Reset failed');
+            })();
+          },
+        },
+      ],
+    );
   };
 
   const pickBulkCsv = async () => {
@@ -521,6 +547,9 @@ export function SuperAdminSchoolsManager() {
               onPress={() => setResetAdmin(s)}
               variant="outline"
             />
+            {s.schoolId ? (
+              <SaButton label="Reset OTT quota" onPress={() => handleResetQuota(s)} variant="outline" />
+            ) : null}
             <SaButton label="Delete" onPress={() => handleDelete(s)} variant="danger" />
           </View>
         </Pressable>

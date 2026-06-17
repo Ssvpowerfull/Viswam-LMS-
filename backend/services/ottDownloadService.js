@@ -674,40 +674,85 @@ function resolveContentFileUrl(row) {
 }
 
 export async function loadTeacherOttCatalog(teacherId) {
-  const { loadTeacherAssignedLearningPathContents } = await import(
-    '../utils/teacherLearningPathContent.js'
-  );
   const { matchesSchoolContentAccess } = await import('../utils/studentOttAccess.js');
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-  const restrictions = await getOttRestrictionsForTeacher(teacherId);
-  const rows = await loadTeacherAssignedLearningPathContents(teacherId);
+  const { normalizeClassNumberLabel } = await import('../utils/studentClassContent.js');
+  const {
+    getTeacherProductAssignments,
+    isClassLicensedForTeacher,
+    teacherSlotIncludesSubject,
+  } = await import('./teacherProductScope.js');
+  const { normalizeProductCode } = await import('../constants/products.js');
+
+  const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
+  if (!teacher?.adminId) return [];
+
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
+  if (!teacherAssignments.length) return [];
+
+  const productCodes = [
+    ...new Set(
+      teacherAssignments
+        .map((row) => normalizeProductCode(row.productCode))
+        .filter(Boolean),
+    ),
+  ];
+  if (!productCodes.length) return [];
+
+  const [restrictions, rows] = await Promise.all([
+    getOttRestrictionsForTeacher(teacherId),
+    Content.find({
+      contentChannel: 'ott',
+      isActive: { $ne: false },
+      productCode: { $in: productCodes },
+    })
+      .populate('subject', 'name classNumber productCode')
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+
   const items = [];
   const seen = new Set();
-  for (const subj of rows) {
-    for (const item of subj.vishwamEduContent || []) {
-      if (item.contentChannel !== 'ott') continue;
-      const id = String(item._id);
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const mapped = mapContentMediaUrls(item);
-      if (!matchesSchoolContentAccess(mapped, restrictions)) continue;
-      items.push({
-        _id: id,
-        title: mapped.title || 'Untitled',
-        description: mapped.description || '',
-        fileUrl: resolveContentFileUrl(mapped),
-        downloadUrl: toClientOttDownloadUrl(mapped) || '',
-        streamVideoId: mapped.streamVideoId || '',
-        size: Number(mapped.size) || 0,
-        classNumber: mapped.classNumber || subj.classNumber,
-        subjectName: subj.name || mapped.subject?.name || '',
-        productCode: mapped.productCode || subj.productCode,
-        thumbnailUrl: mapped.thumbnailUrl || '',
-        duration: mapped.duration || 0,
-        contentChannel: 'ott',
-      });
-    }
+
+  for (const row of rows) {
+    const id = String(row._id);
+    if (seen.has(id)) continue;
+
+    const classNum = normalizeClassNumberLabel(
+      row.classNumber || row.subject?.classNumber,
+    );
+    if (!classNum) continue;
+
+    const rowProductCode = normalizeProductCode(
+      row.productCode || row.subject?.productCode,
+    );
+    const slot = isClassLicensedForTeacher(classNum, rowProductCode, teacherAssignments);
+    if (!slot) continue;
+
+    const subjectName = String(row.subject?.name || row.subjectName || '').trim();
+    if (subjectName && !teacherSlotIncludesSubject(slot, subjectName)) continue;
+
+    const mapped = mapContentMediaUrls(row);
+    if (!matchesSchoolContentAccess(mapped, restrictions)) continue;
+
+    seen.add(id);
+    items.push({
+      _id: id,
+      title: mapped.title || 'Untitled',
+      description: mapped.description || '',
+      fileUrl: resolveContentFileUrl(mapped),
+      downloadUrl: toClientOttDownloadUrl(mapped) || '',
+      streamVideoId: mapped.streamVideoId || '',
+      size: Number(mapped.size) || 0,
+      classNumber: classNum,
+      subjectName: subjectName || mapped.subject?.name || '',
+      productCode: rowProductCode || mapped.productCode,
+      thumbnailUrl: mapped.thumbnailUrl || '',
+      duration: mapped.duration || 0,
+      contentChannel: 'ott',
+    });
   }
+
   const sorted = items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
   const { attachStreamViewStatsToCatalog } = await import('./ottUsageService.js');
   return attachStreamViewStatsToCatalog(teacherId, sorted);

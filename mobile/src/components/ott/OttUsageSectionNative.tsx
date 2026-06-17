@@ -1,7 +1,8 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatBytes } from '@/src/lib/ott-offline';
-import type { OttUsageReport } from '@/src/lib/ott-api';
+import type { OttQuotaResetRequest, OttUsageReport } from '@/src/lib/ott-api';
 import { Colors } from '@/constants/Colors';
 import { Typography } from '@/constants/Styles';
 
@@ -9,6 +10,10 @@ type Props = {
   usage: OttUsageReport | null;
   loading?: boolean;
   perUserGb?: number;
+  showRequestReset?: boolean;
+  pendingRequest?: OttQuotaResetRequest | null;
+  requesting?: boolean;
+  onRequestReset?: (message: string) => void;
 };
 
 function formatDate(iso: string | null | undefined) {
@@ -20,7 +25,16 @@ function formatDate(iso: string | null | undefined) {
   }
 }
 
-export function OttUsageSectionNative({ usage, loading, perUserGb }: Props) {
+export function OttUsageSectionNative({
+  usage,
+  loading,
+  perUserGb,
+  showRequestReset = false,
+  pendingRequest = null,
+  requesting = false,
+  onRequestReset,
+}: Props) {
+  const [message, setMessage] = useState('');
   if (loading) {
     return (
       <View style={styles.box}>
@@ -45,6 +59,39 @@ export function OttUsageSectionNative({ usage, loading, perUserGb }: Props) {
         Month {usage.downloads.monthKey}
         {perUserGb ? ` · ${perUserGb} GB/month limit` : ''}
       </Text>
+
+      {showRequestReset ? (
+        <View style={styles.requestBox}>
+          <Text style={styles.requestTitle}>Need more download quota this month?</Text>
+          {pendingRequest ? (
+            <Text style={styles.requestPending}>
+              Reset request pending. Super admin will review it from Requests.
+            </Text>
+          ) : (
+            <>
+              <TextInput
+                value={message}
+                onChangeText={setMessage}
+                placeholder="Optional message for super admin"
+                placeholderTextColor={Colors.muted}
+                style={styles.requestInput}
+                multiline
+              />
+              <Pressable
+                style={[styles.requestBtn, requesting && styles.requestBtnDisabled]}
+                disabled={requesting}
+                onPress={() => onRequestReset?.(message)}
+              >
+                {requesting ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <Text style={styles.requestBtnText}>Request quota reset</Text>
+                )}
+              </Pressable>
+            </>
+          )}
+        </View>
+      ) : null}
 
       <View style={styles.statRow}>
         <View style={styles.stat}>
@@ -150,4 +197,33 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 13, fontWeight: '600', color: Colors.text },
   rowMeta: { fontSize: 11, color: Colors.muted, marginTop: 4 },
   muted: { fontSize: 13, color: Colors.muted, textAlign: 'center' },
+  requestBox: {
+    backgroundColor: '#fffbeb',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    padding: 10,
+    gap: 8,
+  },
+  requestTitle: { fontSize: 13, fontWeight: '700', color: '#92400e' },
+  requestPending: { fontSize: 12, color: '#b45309', lineHeight: 18 },
+  requestInput: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    padding: 8,
+    fontSize: 13,
+    color: Colors.text,
+    minHeight: 56,
+    textAlignVertical: 'top',
+  },
+  requestBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  requestBtnDisabled: { opacity: 0.6 },
+  requestBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
 });

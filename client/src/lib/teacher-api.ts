@@ -89,7 +89,22 @@ export type TeacherSchoolPeriod = {
     title: string;
     subjectName?: string;
     classNumber?: string;
+    type?: string;
+    contentChannel?: string;
+    fileUrl?: string;
   }>;
+  subtopics?: Array<{
+    id: string;
+    label: string;
+    sortOrder: number;
+    description?: string;
+    contents: TeacherSchoolPeriod["contents"];
+  }>;
+  completedContentIds?: string[];
+  completedCount?: number;
+  isPeriodComplete?: boolean;
+  canMarkPeriodComplete?: boolean;
+  periodUseSubtopics?: boolean;
 };
 
 export async function fetchTeacherPeriods(productCode?: string): Promise<TeacherSchoolPeriod[]> {
@@ -103,6 +118,41 @@ export async function fetchTeacherPeriods(productCode?: string): Promise<Teacher
   if (!res.ok) return [];
   const json = await res.json();
   return Array.isArray(json.data) ? json.data : [];
+}
+
+export async function toggleTeacherPeriodContent(
+  periodId: string,
+  contentId: string,
+  completed: boolean,
+): Promise<TeacherSchoolPeriod[]> {
+  const res = await fetch(`${API_BASE_URL}/api/teacher/periods/${periodId}/progress`, {
+    method: "PUT",
+    headers: authHeaders(),
+    body: JSON.stringify({ contentId, completed }),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || "Failed to update");
+  return json.data || [];
+}
+
+export async function markTeacherPeriodComplete(periodId: string): Promise<TeacherSchoolPeriod[]> {
+  const res = await fetch(`${API_BASE_URL}/api/teacher/periods/${periodId}/mark-complete`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || "Failed to mark complete");
+  return json.data || [];
+}
+
+export async function restudyTeacherPeriod(periodId: string): Promise<TeacherSchoolPeriod[]> {
+  const res = await fetch(`${API_BASE_URL}/api/teacher/periods/${periodId}/restudy`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.message || "Failed to reset");
+  return json.data || [];
 }
 
 export async function saveTeacherProductAssignments(

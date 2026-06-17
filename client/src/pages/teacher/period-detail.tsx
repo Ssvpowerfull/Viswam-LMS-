@@ -6,24 +6,32 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PeriodDetailPanel } from "@/components/admin/period-detail-panel";
 import { fetchProducts, productLabel } from "@/lib/products";
-import { fetchTeacherPeriods } from "@/lib/teacher-api";
 import type { SchoolPeriod } from "@/lib/periods";
+import {
+  fetchTeacherPeriods,
+  markTeacherPeriodComplete,
+  restudyTeacherPeriod,
+  toggleTeacherPeriodContent,
+} from "@/lib/teacher-api";
+import { useToast } from "@/hooks/use-toast";
 import { usePageTitle } from "@/hooks/use-page-title";
 
 export default function TeacherPeriodDetailPage() {
   const [, setLocation] = useLocation();
   const [, params] = useRoute("/teacher/period/:id");
   const periodId = params?.id || "";
+  const { toast } = useToast();
   usePageTitle("Period");
 
   const [loading, setLoading] = useState(true);
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
   const [products, setProducts] = useState<Awaited<ReturnType<typeof fetchProducts>>>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     const [rows, catalog] = await Promise.all([fetchTeacherPeriods(), fetchProducts()]);
-    setPeriods(rows);
+    setPeriods(rows as SchoolPeriod[]);
     setProducts(catalog);
     setLoading(false);
   }, []);
@@ -41,6 +49,56 @@ export default function TeacherPeriodDetailPage() {
     () => new Set((period?.completedContentIds || []).map(String)),
     [period],
   );
+
+  const handleToggleItem = async (p: SchoolPeriod, contentId: string, completed: boolean) => {
+    setBusyId(`${p.id}-${contentId}`);
+    try {
+      const data = await toggleTeacherPeriodContent(p.id, contentId, completed);
+      setPeriods(data as SchoolPeriod[]);
+    } catch (e: unknown) {
+      toast({
+        title: "Error",
+        description: e instanceof Error ? e.message : "Failed",
+        variant: "destructive",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMarkDone = async (p: SchoolPeriod) => {
+    setBusyId(`done-${p.id}`);
+    try {
+      const data = await markTeacherPeriodComplete(p.id);
+      setPeriods(data as SchoolPeriod[]);
+      toast({ title: "Period marked complete", description: p.label });
+    } catch (e: unknown) {
+      toast({
+        title: "Not ready yet",
+        description: e instanceof Error ? e.message : "Complete every item first",
+        variant: "destructive",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRestudy = async (p: SchoolPeriod) => {
+    setBusyId(`restudy-${p.id}`);
+    try {
+      const data = await restudyTeacherPeriod(p.id);
+      setPeriods(data as SchoolPeriod[]);
+      toast({ title: "Re-study started", description: `${p.label} progress was reset.` });
+    } catch (e: unknown) {
+      toast({
+        title: "Error",
+        description: e instanceof Error ? e.message : "Failed",
+        variant: "destructive",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -87,15 +145,14 @@ export default function TeacherPeriodDetailPage() {
         <PeriodDetailPanel
           period={period}
           doneSet={doneSet}
-          readOnly
-          busyId={null}
+          busyId={busyId}
           onOpenOttVideo={(item: LearningPathItem) => {
             const id = String(item._id || item.id || "");
             if (id) setLocation(viswamOttWatchUrl(id));
           }}
-          onToggleItem={() => {}}
-          onMarkPeriod={() => {}}
-          onRestudy={() => {}}
+          onToggleItem={handleToggleItem}
+          onMarkPeriod={() => void handleMarkDone(period)}
+          onRestudy={() => void handleRestudy(period)}
         />
       </main>
     </div>

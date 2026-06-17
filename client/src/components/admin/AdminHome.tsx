@@ -11,6 +11,10 @@ import {
   BookOpen,
   Loader2,
   Lock,
+  Clock,
+  Tv,
+  Layers,
+  School,
 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api-config";
 import {
@@ -18,6 +22,7 @@ import {
   productLabel,
   type ProductWorkspace,
 } from "@/lib/products";
+import { teacherProductsLabel } from "@/lib/teacher-product-labels";
 import { cn } from "@/lib/utils";
 import { formatClassLabel } from "@/lib/class-display";
 
@@ -34,6 +39,9 @@ type TeacherRow = {
   fullName?: string;
   email?: string;
   department?: string;
+  productsLabel?: string;
+  productNames?: string[];
+  productAssignments?: { productCode: string }[];
 };
 
 export default function AdminHome({ schoolName, onNavigate }: Props) {
@@ -143,21 +151,60 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
 
   return (
     <div className="space-y-6 max-w-6xl">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            {schoolName || "Your school"}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            View your licensed classes, period plans, and assigned teachers and students.
-            To add or change anything, contact your platform administrator.
-          </p>
+      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B1F3A] via-[#153456] to-[#1e4a7a] p-6 sm:p-8 text-white shadow-lg">
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-300/90">
+              School admin
+            </p>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+              Welcome back, {schoolName || "your school"}
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-white/80 sm:text-base">
+              Manage students, teachers, licensed products, periods, and Viswam OTT for your school.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button
+                className="rounded-xl bg-white font-semibold text-[#0B1F3A] hover:bg-white/90"
+                size="sm"
+                onClick={() => onNavigate("classes")}
+              >
+                <Layers className="mr-2 h-4 w-4" />
+                Classes
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl border-white/30 bg-white/10 text-white hover:bg-white/20"
+                onClick={() => onNavigate("eduott")}
+              >
+                <Tv className="mr-2 h-4 w-4" />
+                Viswam OTT
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl border-white/30 bg-white/10 text-white hover:bg-white/20"
+                onClick={() => onNavigate("periods")}
+              >
+                <Clock className="mr-2 h-4 w-4" />
+                Periods
+              </Button>
+            </div>
+          </div>
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-md">
+            <div className="flex items-center gap-2 text-white/90">
+              <School className="h-4 w-4 text-amber-300" />
+              <span className="text-sm font-semibold">Your school</span>
+            </div>
+            <p className="mt-2 text-3xl font-bold text-white">{assignments.length}</p>
+            <p className="text-xs text-white/70">
+              licensed product{assignments.length !== 1 ? "s" : ""} · {stats.students} students ·{" "}
+              {stats.teachers} teachers · {classes.length} classes
+            </p>
+          </div>
         </div>
-        <Button size="sm" onClick={() => onNavigate("classes")}>
-          <GraduationCap className="mr-2 h-4 w-4" />
-          View classes
-        </Button>
-      </div>
+      </section>
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Card className="border-slate-200 shadow-sm">
@@ -268,7 +315,9 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
           </Card>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">
-            {teachers.slice(0, 8).map((t) => (
+            {teachers.slice(0, 8).map((t) => {
+              const productsLine = teacherProductsLabel(t, workspace?.products);
+              return (
               <Card key={t.id} className="border-slate-200 shadow-sm">
                 <CardContent className="py-3 px-4 flex items-start gap-3">
                   <div className="h-9 w-9 shrink-0 rounded-lg bg-emerald-50 flex items-center justify-center">
@@ -279,13 +328,14 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
                       {t.fullName || "Teacher"}
                     </p>
                     <p className="text-xs text-slate-500 truncate">{t.email || "—"}</p>
-                    {t.department ? (
-                      <p className="text-xs text-slate-400 mt-0.5 truncate">{t.department}</p>
+                    {productsLine ? (
+                      <p className="text-xs text-slate-400 mt-0.5 line-clamp-2">{productsLine}</p>
                     ) : null}
                   </div>
                 </CardContent>
               </Card>
-            ))}
+            );
+            })}
           </div>
         )}
 

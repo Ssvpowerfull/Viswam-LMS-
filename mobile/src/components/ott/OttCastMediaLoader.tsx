@@ -1,0 +1,42 @@
+import { useEffect, useRef } from 'react';
+import { useRemoteMediaClient } from 'react-native-google-cast';
+import { isCastableStreamUrl, resolveCastContentType } from '@/src/lib/ott-cast-media';
+
+type Props = {
+  mediaUrl: string | null | undefined;
+  title?: string;
+  posterUrl?: string;
+};
+
+/** Loads the current stream onto the selected Chromecast device. */
+export function OttCastMediaLoader({ mediaUrl, title, posterUrl }: Props) {
+  const client = useRemoteMediaClient();
+  const loadedUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!client || !isCastableStreamUrl(mediaUrl)) return;
+
+    const url = mediaUrl.trim();
+    if (loadedUrlRef.current === url) return;
+
+    loadedUrlRef.current = url;
+    void client
+      .loadMedia({
+        autoplay: true,
+        mediaInfo: {
+          contentUrl: url,
+          contentType: resolveCastContentType(url),
+          metadata: {
+            type: 'movie',
+            title: title || 'Video',
+            images: posterUrl ? [{ url: posterUrl }] : undefined,
+          },
+        },
+      })
+      .catch(() => {
+        loadedUrlRef.current = null;
+      });
+  }, [client, mediaUrl, title, posterUrl]);
+
+  return null;
+}

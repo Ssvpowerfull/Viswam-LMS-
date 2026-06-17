@@ -37,6 +37,7 @@ import {
   type TeacherLearningSubject,
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
+import { classFilterValuesMatch } from '@/src/lib/subject-names';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -374,8 +375,8 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       .filter((subject) => teacherContentMatchesFilters(subject, selectedClass, selectedSubject))
       .map((subject) => {
         if (selectedClass === 'all') return subject;
-        const items = (subject.vishwamEduContent || []).filter(
-          (item) => String(item.classNumber || subject.classNumber || '').trim() === selectedClass,
+        const items = (subject.vishwamEduContent || []).filter((item) =>
+          classFilterValuesMatch(String(item.classNumber || subject.classNumber || ''), selectedClass),
         );
         return { ...subject, vishwamEduContent: items };
       })

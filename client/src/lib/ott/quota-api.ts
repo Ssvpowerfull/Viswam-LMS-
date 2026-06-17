@@ -578,3 +578,88 @@ export async function fetchAdminSchoolUsersOttUsage(): Promise<{
   const json = await res.json();
   return json.data || null;
 }
+
+export type OttQuotaResetRequest = {
+  _id: string;
+  schoolId: string;
+  schoolName: string;
+  monthKey: string;
+  status: "pending" | "approved" | "rejected";
+  message?: string;
+  requestedByRole: "admin" | "teacher";
+  requestedByName?: string;
+  requestedByEmail?: string;
+  reviewedAt?: string | null;
+  reviewNote?: string;
+  createdAt?: string;
+};
+
+function quotaResetRequestPath(audience: "admin" | "teacher"): string {
+  return audience === "teacher"
+    ? "/api/teacher/ott/quota-reset-request"
+    : "/api/admin/ott/quota-reset-request";
+}
+
+export async function fetchOttQuotaResetRequest(
+  audience: "admin" | "teacher" = "admin",
+): Promise<OttQuotaResetRequest | null> {
+  const res = await ottGet(quotaResetRequestPath(audience));
+  if (!res.ok) return null;
+  const json = await res.json();
+  return json.data || null;
+}
+
+export async function submitOttQuotaResetRequest(
+  audience: "admin" | "teacher" = "admin",
+  message?: string,
+): Promise<{ ok: boolean; message?: string; data?: OttQuotaResetRequest | null }> {
+  const res = await fetch(`${API_BASE_URL}${quotaResetRequestPath(audience)}`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ message: message || "" }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return { ok: false, message: json.message || "Request failed" };
+  return { ok: true, message: json.message, data: json.data || null };
+}
+
+export async function fetchSuperAdminOttQuotaResetRequests(
+  status: "pending" | "approved" | "rejected" | "all" = "pending",
+): Promise<OttQuotaResetRequest[]> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/super-admin/ott/quota-reset-requests?status=${encodeURIComponent(status)}`,
+    { headers: authHeaders() },
+  );
+  if (!res.ok) return [];
+  const json = await res.json();
+  return Array.isArray(json.data) ? json.data : [];
+}
+
+export async function approveSuperAdminOttQuotaResetRequest(
+  requestId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/super-admin/ott/quota-reset-requests/${requestId}/approve`,
+    { method: "POST", headers: authHeaders(), body: JSON.stringify({}) },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return { ok: false, message: json.message || "Approve failed" };
+  return { ok: true, message: json.message };
+}
+
+export async function rejectSuperAdminOttQuotaResetRequest(
+  requestId: string,
+  reviewNote?: string,
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/super-admin/ott/quota-reset-requests/${requestId}/reject`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ reviewNote: reviewNote || "" }),
+    },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) return { ok: false, message: json.message || "Reject failed" };
+  return { ok: true, message: json.message };
+}

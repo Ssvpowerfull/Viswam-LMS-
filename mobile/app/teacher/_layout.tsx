@@ -47,10 +47,18 @@ export default function TeacherLayout() {
         }}
       />
       <Tabs.Screen
+        name="downloads"
+        options={{
+          title: 'Downloads',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="download-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="classes"
         options={{
-          title: 'Classes',
-          tabBarIcon: ({ color, size }) => <Ionicons name="people" size={size} color={color} />,
+          href: null,
         }}
       />
       <Tabs.Screen

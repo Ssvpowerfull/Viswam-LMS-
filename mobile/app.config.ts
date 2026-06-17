@@ -28,9 +28,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: 'dark',
   ios: {
     supportsTablet: true,
+    requireFullScreen: true,
     bundleIdentifier: 'com.akhilesh26.viswamlms',
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      UISupportedInterfaceOrientations: [
+        'UIInterfaceOrientationPortrait',
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
+      'UISupportedInterfaceOrientations~ipad': [
+        'UIInterfaceOrientationPortrait',
+        'UIInterfaceOrientationPortraitUpsideDown',
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
       NSAppTransportSecurity: {
         NSAllowsLocalNetworking: true,
         NSExceptionDomains: atsExceptionDomains(),
@@ -63,8 +75,25 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-secure-store',
-    'expo-screen-orientation',
-    'expo-video',
+    [
+      'expo-screen-orientation',
+      {
+        initialOrientation: 'ALL',
+      },
+    ],
+    [
+      'react-native-google-cast',
+      {
+        iosStartDiscoveryAfterFirstTapOnCastButton: true,
+      },
+    ],
+    [
+      'expo-video',
+      {
+        supportsBackgroundPlayback: false,
+        supportsPictureInPicture: true,
+      },
+    ],
     [
       'expo-build-properties',
       {

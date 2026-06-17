@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LoadingView } from '@/src/components/LoadingView';
 import { DsText, useTheme } from '@/src/design-system';
-import { fetchAdminTeachers, type AdminTeacherRow } from '@/src/lib/admin-api';
+import { fetchAdminTeachers, fetchAdminProductWorkspace, teacherProductsLabel, type AdminTeacherRow } from '@/src/lib/admin-api';
 import { Colors } from '@/constants/Colors';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -12,10 +12,16 @@ export function AdminTeachersScreen() {
   const { theme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [teachers, setTeachers] = useState<AdminTeacherRow[]>([]);
+  const [productCatalog, setProductCatalog] = useState<{ code?: string; name?: string }[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setTeachers(await fetchAdminTeachers());
+    const [rows, workspace] = await Promise.all([
+      fetchAdminTeachers(),
+      fetchAdminProductWorkspace(),
+    ]);
+    setTeachers(rows);
+    setProductCatalog(workspace?.products || []);
     setLoading(false);
   }, []);
 
@@ -42,7 +48,9 @@ export function AdminTeachersScreen() {
             No teachers yet. Add teachers from the web dashboard or ask super admin.
           </DsText>
         }
-        renderItem={({ item }) => (
+        renderItem={({ item }) => {
+          const productsLine = teacherProductsLabel(item, productCatalog);
+          return (
           <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
             <View style={styles.cardIcon}>
               <Ionicons name="person-outline" size={22} color={Colors.primary} />
@@ -52,14 +60,15 @@ export function AdminTeachersScreen() {
               <DsText variant="caption" color="muted" numberOfLines={1}>
                 {item.email || '—'}
               </DsText>
-              {item.department ? (
-                <DsText variant="caption" color="muted" numberOfLines={1}>
-                  {item.department}
+              {productsLine ? (
+                <DsText variant="caption" color="muted" numberOfLines={2}>
+                  {productsLine}
                 </DsText>
               ) : null}
             </View>
           </View>
-        )}
+        );
+        }}
       />
     </SafeAreaView>
   );

@@ -218,9 +218,6 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
   if (!teacherAssignments.length) return [];
 
   const schoolAssignments = await getProductAssignmentsForAdmin(teacher.adminId);
-  if (schoolAssignments.length) {
-    await syncLicensedCatalogSubjectsToAdminClasses(teacher.adminId, schoolAssignments);
-  }
 
   const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
   const adminRows = await loadAdminAssignedLearningPathContents(teacher.adminId, {
@@ -287,6 +284,54 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
   return [...bySubject.values()];
 }
 
+/** Whether a school content row is visible to this teacher's class/subject assignments. */
+export function teacherLearningPathRowMatchesAssignments(row, teacherAssignments) {
+  const classNum = normalizeClassNumberLabel(
+    row.classNumber || row.subject?.classNumber || classLabelFromContent(row),
+  );
+  if (!classNum) return false;
+
+  const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
+  const assignmentsToTry = rowProductCode
+    ? teacherAssignments.filter((a) => normalizeProductCode(a.productCode) === rowProductCode)
+    : teacherAssignments;
+
+  for (const assignment of assignmentsToTry) {
+    const slot = isClassLicensedForTeacher(classNum, assignment.productCode, teacherAssignments);
+    if (!slot) continue;
+    if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+    return true;
+  }
+  return false;
+}
+
+/** Content IDs visible to a teacher (lightweight — for period list filtering). */
+export async function loadTeacherAllowedLearningPathContentIds(teacherId) {
+  if (!teacherId || !mongoose.Types.ObjectId.isValid(String(teacherId))) {
+    return new Set();
+  }
+
+  const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
+  if (!teacher?.adminId) return new Set();
+
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
+  if (!teacherAssignments.length) return new Set();
+
+  const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
+  const adminRows = await loadAdminAssignedLearningPathContents(teacher.adminId, {
+    idsOnly: true,
+    skipClassSync: true,
+  });
+
+  const ids = new Set();
+  for (const row of adminRows) {
+    if (teacherLearningPathRowMatchesAssignments(row, teacherAssignments)) {
+      ids.add(String(row._id));
+    }
+  }
+  return ids;
+}
+
 /** Product periods visible to a teacher (scoped to assigned products + content access). */
 export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
   const { productCodeFilter = null } = options;
@@ -313,46 +358,14 @@ export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
     codes = [want];
   }
 
-  const { listProductPeriodsForProductCodes } = await import('../services/productPeriodService.js');
-  const periods = await listProductPeriodsForProductCodes(codes);
+  const { listProductPeriodsForProductCodesFiltered } = await import(
+    '../services/productPeriodService.js'
+  );
 
-  const learningRows = await loadTeacherAssignedLearningPathContents(teacherId);
-  const allowedContentIds = new Set();
-  for (const subj of learningRows) {
-    for (const item of subj.vishwamEduContent || []) {
-      allowedContentIds.add(String(item._id));
-    }
-  }
+  const allowedContentIds = await loadTeacherAllowedLearningPathContentIds(teacherId);
+  if (!allowedContentIds.size) return [];
 
-  return periods
-    .map((period) => {
-      const filterContents = (items) =>
-        (items || []).filter((item) => allowedContentIds.has(String(item.id)));
-
-      const subtopics = (period.subtopics || [])
-        .map((st) => {
-          const contents = filterContents(st.contents);
-          return {
-            ...st,
-            contents,
-            contentCount: contents.length,
-          };
-        })
-        .filter((st) => st.contents.length > 0);
-
-      const legacyContents = filterContents(period.contents);
-      const contents = subtopics.length
-        ? subtopics.flatMap((st) => st.contents)
-        : legacyContents;
-
-      return {
-        ...period,
-        subtopics,
-        contents,
-        contentCount: contents.length,
-      };
-    })
-    .filter((period) => period.contents.length > 0);
+  return listProductPeriodsForProductCodesFiltered(codes, allowedContentIds, { listOnly: true });
 }
 
 /** Subject ids a teacher may access (profile, classes, and product assignments). */

@@ -16,6 +16,7 @@ export default function SuperAdminRootLayout() {
       <Stack.Screen name="content" />
       <Stack.Screen name="ott-studio" />
       <Stack.Screen name="ott-access" />
+      <Stack.Screen name="quota-requests" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="abacus" />
       <Stack.Screen name="operators" />

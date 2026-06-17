@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
-import { Download, Eye, Loader2 } from "lucide-react";
+import { Download, Eye, Loader2, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import {
   fetchAdminSchoolUsersOttUsage,
+  fetchOttQuotaResetRequest,
   fetchOttUsage,
   formatOttBytes,
+  submitOttQuotaResetRequest,
+  type OttQuotaResetRequest,
   type OttUsageReport,
   type SchoolUserOttUsageRow,
 } from "@/lib/ott/quota-api";
+import { useToast } from "@/hooks/use-toast";
 
 type Props = {
   audience: "student" | "teacher" | "admin";
@@ -54,27 +60,35 @@ export function OttUsagePanel({
   compact = false,
   refreshKey = 0,
 }: Props) {
+  const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [usage, setUsage] = useState<OttUsageReport | null>(null);
   const [schoolUsers, setSchoolUsers] = useState<SchoolUserOttUsageRow[]>([]);
+  const [pendingRequest, setPendingRequest] = useState<OttQuotaResetRequest | null>(null);
+  const [requestMessage, setRequestMessage] = useState("");
+  const [submittingRequest, setSubmittingRequest] = useState(false);
+
+  const canRequestReset = audience === "admin" || audience === "teacher";
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       setLoading(true);
-      const [report, school] = await Promise.all([
+      const [report, school, pending] = await Promise.all([
         fetchOttUsage(audience),
         showSchoolUsers && audience === "admin" ? fetchAdminSchoolUsersOttUsage() : Promise.resolve(null),
+        canRequestReset ? fetchOttQuotaResetRequest(audience) : Promise.resolve(null),
       ]);
       if (cancelled) return;
       setUsage(report);
       setSchoolUsers(school?.users || []);
+      setPendingRequest(pending);
       setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [audience, showSchoolUsers, refreshKey]);
+  }, [audience, showSchoolUsers, refreshKey, canRequestReset]);
 
   if (loading) {
     return (
@@ -95,6 +109,26 @@ export function OttUsagePanel({
 
   const perUserGB = usage.quota?.userMonthlyDownloadGB ?? usage.quota?.schoolMonthlyDownloadGB ?? 0;
 
+  const handleRequestReset = async () => {
+    setSubmittingRequest(true);
+    const res = await submitOttQuotaResetRequest(audience, requestMessage);
+    setSubmittingRequest(false);
+    if (res.ok) {
+      setPendingRequest(res.data || null);
+      setRequestMessage("");
+      toast({
+        title: "Request sent",
+        description: res.message || "Super admin will review your quota reset request.",
+      });
+    } else {
+      toast({
+        title: "Could not submit request",
+        description: res.message,
+        variant: "destructive",
+      });
+    }
+  };
+
   return (
     <div className={`space-y-4 ${compact ? "" : "rounded-xl border border-[#E0D9CE] bg-white p-4 shadow-sm"}`}>
       <div>
@@ -103,6 +137,46 @@ export function OttUsagePanel({
           Month {usage.downloads.monthKey} · {perUserGB} GB/month limit per user
         </p>
       </div>
+
+      {canRequestReset ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3 space-y-2">
+          <p className="text-sm font-semibold text-amber-950">Need more download quota this month?</p>
+          {pendingRequest ? (
+            <p className="text-xs text-amber-900">
+              Reset request pending since{" "}
+              {pendingRequest.createdAt
+                ? new Date(pendingRequest.createdAt).toLocaleString()
+                : "recently"}
+              . Super admin will approve or reject it from Requests.
+            </p>
+          ) : (
+            <>
+              <Textarea
+                value={requestMessage}
+                onChange={(e) => setRequestMessage(e.target.value)}
+                placeholder="Optional message (e.g. exams next week, quota used up early)"
+                rows={2}
+                className="bg-white text-sm"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="border-amber-300 bg-white hover:bg-amber-100"
+                disabled={submittingRequest}
+                onClick={() => void handleRequestReset()}
+              >
+                {submittingRequest ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <RotateCcw className="mr-2 h-4 w-4" />
+                )}
+                Request quota reset
+              </Button>
+            </>
+          )}
+        </div>
+      ) : null}
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-sm">
         <div className="rounded-lg bg-[#F8F6F1] px-3 py-2 border border-[#E0D9CE]">

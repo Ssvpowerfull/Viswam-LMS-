@@ -23,9 +23,49 @@ export type OfflineOttFile = {
   title: string;
   bytes: number;
   downloadedAt: string;
+  /** Original download URL — used for Chromecast when still reachable on Wi‑Fi. */
+  sourceUrl?: string;
 };
 
 type Index = Record<string, OfflineOttFile>;
+
+function splitStorageScope(scope: OttOfflineStorageScope): {
+  role: OttOfflineScope;
+  accountId: string | null;
+} {
+  const raw = String(scope);
+  const colon = raw.indexOf(':');
+  if (colon === -1) return { role: raw as OttOfflineScope, accountId: null };
+  const accountId = raw.slice(colon + 1).trim();
+  return { role: raw.slice(0, colon) as OttOfflineScope, accountId: accountId || null };
+}
+
+function scopesForLookup(scope: OttOfflineStorageScope): OttOfflineStorageScope[] {
+  const { role, accountId } = splitStorageScope(scope);
+  if (accountId) return [`${role}:${accountId}`, role];
+  return [role];
+}
+
+/** Move role-only downloads into the signed-in account index (same files on disk). */
+async function migrateLegacyOfflineToScoped(
+  role: OttOfflineScope,
+  accountId: string,
+): Promise<void> {
+  const scoped: OttOfflineStorageScope = `${role}:${accountId}`;
+  const legacyIndex = await readIndex(role);
+  if (!Object.keys(legacyIndex).length) return;
+
+  const scopedIndex = await readIndex(scoped);
+  let changed = false;
+  for (const [contentId, row] of Object.entries(legacyIndex)) {
+    if (!row?.localUri || scopedIndex[contentId]) continue;
+    const info = await FileSystem.getInfoAsync(row.localUri);
+    if (!info.exists) continue;
+    scopedIndex[contentId] = row;
+    changed = true;
+  }
+  if (changed) await writeIndex(scopedIndex, scoped);
+}
 
 async function readIndex(scope: OttOfflineStorageScope = 'student'): Promise<Index> {
   const raw = await AsyncStorage.getItem(indexKey(scope));
@@ -59,37 +99,80 @@ export async function getOfflineFile(
   contentId: string,
   scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile | null> {
-  const index = await readIndex(scope);
-  const row = index[contentId];
-  if (!row?.localUri) return null;
-  const info = await FileSystem.getInfoAsync(row.localUri);
-  if (!info.exists) return null;
-  return row;
+  const { role, accountId } = splitStorageScope(scope);
+  if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
+
+  for (const lookupScope of scopesForLookup(scope)) {
+    const index = await readIndex(lookupScope);
+    const row = index[contentId];
+    if (!row?.localUri) continue;
+    const info = await FileSystem.getInfoAsync(row.localUri);
+    if (!info.exists) continue;
+
+    if (accountId && lookupScope === role) {
+      const scoped: OttOfflineStorageScope = `${role}:${accountId}`;
+      const scopedIndex = await readIndex(scoped);
+      if (!scopedIndex[contentId]) {
+        scopedIndex[contentId] = row;
+        await writeIndex(scopedIndex, scoped);
+      }
+    }
+    return row;
+  }
+  return null;
 }
 
 export async function listOfflineFiles(
   scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile[]> {
-  const index = await readIndex(scope);
+  const { role, accountId } = splitStorageScope(scope);
+  if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
+
+  const merged: Index = {};
+  const sourceByContentId = new Map<string, OttOfflineStorageScope>();
+
+  for (const lookupScope of scopesForLookup(scope)) {
+    const part = await readIndex(lookupScope);
+    for (const [contentId, row] of Object.entries(part)) {
+      if (!row?.localUri || merged[contentId]) continue;
+      merged[contentId] = row;
+      sourceByContentId.set(contentId, lookupScope);
+    }
+  }
+
   const valid: OfflineOttFile[] = [];
-  let pruned = false;
-  for (const [contentId, row] of Object.entries(index)) {
+  const pruneByScope = new Map<OttOfflineStorageScope, Index>();
+
+  for (const [contentId, row] of Object.entries(merged)) {
+    const sourceScope = sourceByContentId.get(contentId) || scope;
     if (!row?.localUri) {
+      const index = pruneByScope.get(sourceScope) ?? (await readIndex(sourceScope));
       delete index[contentId];
-      pruned = true;
+      pruneByScope.set(sourceScope, index);
       continue;
     }
     const info = await FileSystem.getInfoAsync(row.localUri);
     if (info.exists) {
       valid.push(row);
+      if (accountId && sourceScope === role) {
+        const scoped: OttOfflineStorageScope = `${role}:${accountId}`;
+        const scopedIndex = pruneByScope.get(scoped) ?? (await readIndex(scoped));
+        if (!scopedIndex[contentId]) {
+          scopedIndex[contentId] = row;
+          pruneByScope.set(scoped, scopedIndex);
+        }
+      }
     } else {
+      const index = pruneByScope.get(sourceScope) ?? (await readIndex(sourceScope));
       delete index[contentId];
-      pruned = true;
+      pruneByScope.set(sourceScope, index);
     }
   }
-  if (pruned) {
-    await writeIndex(index, scope);
+
+  for (const [pruneScope, index] of pruneByScope) {
+    await writeIndex(index, pruneScope);
   }
+
   return valid.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
 }
 
@@ -180,6 +263,7 @@ export async function downloadOttToDevice(
     title,
     bytes,
     downloadedAt: new Date().toISOString(),
+    sourceUrl: trimmed,
   };
 
   const index = await readIndex(scope);

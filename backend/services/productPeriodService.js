@@ -25,26 +25,36 @@ function collectContentIdsFromPeriod(p) {
   return ids;
 }
 
-function mapItemsToContents(items, byId) {
+function mapItemsToContents(items, byId, listOnly = false) {
   return sortPeriodItems(items || [])
     .map((it) => {
       const row = byId.get(String(it.contentId));
       if (!row) return null;
-      return {
+      const base = {
         id: String(row._id),
         title: row.title,
-        description: row.description || '',
         type: row.type,
         contentChannel: row.contentChannel || 'curriculum',
+        subjectId: String(row.subject?._id || row.subject || ''),
+        subjectName: row.subject?.name || '',
+        classNumber: row.classNumber || row.subject?.classNumber,
+        sortOrder: it.sortOrder,
+      };
+      if (listOnly) {
+        return {
+          ...base,
+          description: row.description || '',
+          fileUrl: row.fileUrl,
+        };
+      }
+      return {
+        ...base,
+        description: row.description || '',
         fileUrl: row.fileUrl,
         fileUrls: row.fileUrls,
         thumbnailUrl: row.thumbnailUrl,
         topic: row.topic,
         chapter: row.chapter,
-        subjectId: String(row.subject?._id || row.subject || ''),
-        subjectName: row.subject?.name || '',
-        classNumber: row.classNumber || row.subject?.classNumber,
-        sortOrder: it.sortOrder,
       };
     })
     .filter(Boolean);
@@ -60,7 +70,13 @@ export async function hydrateProductPeriodContents(periods, opts = {}) {
 
   let byId = new Map();
   if (allIds.size) {
-    let rows = await Content.find({ _id: { $in: [...allIds] }, isActive: { $ne: false } })
+    let contentQuery = Content.find({ _id: { $in: [...allIds] }, isActive: { $ne: false } });
+    if (opts.listOnly) {
+      contentQuery = contentQuery.select(
+        '_id title type contentChannel classNumber subject topic chapter description fileUrl fileUrls thumbnailUrl',
+      );
+    }
+    let rows = await contentQuery
       .populate('subject', 'name classNumber productCode board isActive')
       .lean();
 
@@ -74,14 +90,14 @@ export async function hydrateProductPeriodContents(periods, opts = {}) {
   return periods.map((p) => {
     const useSubtopics =
       opts.periodModeByCode?.get(normalizeProductCode(p.productCode)) ?? !!opts.periodUseSubtopics;
-    return formatPeriodRow(p, byId, useSubtopics);
+    return formatPeriodRow(p, byId, useSubtopics, !!opts.listOnly);
   });
 }
 
-function formatPeriodRow(p, byId, periodUseSubtopics = false) {
-  const legacyContents = mapItemsToContents(p.items, byId);
+function formatPeriodRow(p, byId, periodUseSubtopics = false, listOnly = false) {
+  const legacyContents = mapItemsToContents(p.items, byId, listOnly);
   const allSubtopics = sortPeriodItems(p.subtopics || []).map((st) => {
-    const contents = mapItemsToContents(st.items, byId);
+    const contents = mapItemsToContents(st.items, byId, listOnly);
     return {
       id: String(st._id),
       label: st.label,
@@ -202,7 +218,31 @@ export async function listProductPeriods(productCode) {
   });
 }
 
-export async function listProductPeriodsForProductCodes(productCodes = []) {
+function filterRawPeriodsByAllowedContent(periods, allowedSet) {
+  if (!allowedSet?.size) return [];
+  return periods
+    .map((p) => {
+      const items = (p.items || []).filter(
+        (it) => it?.contentId && allowedSet.has(String(it.contentId)),
+      );
+      const subtopics = (p.subtopics || [])
+        .map((st) => ({
+          ...st,
+          items: (st.items || []).filter(
+            (it) => it?.contentId && allowedSet.has(String(it.contentId)),
+          ),
+        }))
+        .filter((st) => (st.items || []).length > 0);
+      return { ...p, items, subtopics };
+    })
+    .filter(
+      (p) =>
+        (p.items || []).length > 0 ||
+        (p.subtopics || []).some((st) => (st.items || []).length > 0),
+    );
+}
+
+export async function listProductPeriodsForProductCodes(productCodes = [], opts = {}) {
   const codes = [...new Set(productCodes.map(normalizeProductCode).filter(Boolean))];
   if (!codes.length) return [];
   const [periods, products] = await Promise.all([
@@ -217,7 +257,42 @@ export async function listProductPeriodsForProductCodes(productCodes = []) {
   const periodModeByCode = new Map(
     products.map((p) => [normalizeProductCode(p.code), !!p.periodUseSubtopics]),
   );
-  return hydrateProductPeriodContents(periods, { periodModeByCode });
+  return hydrateProductPeriodContents(periods, { periodModeByCode, listOnly: opts.listOnly });
+}
+
+/** Licensed periods with content filtered to allowed IDs before hydration (faster list endpoints). */
+export async function listProductPeriodsForProductCodesFiltered(
+  productCodes = [],
+  allowedContentIds,
+  opts = {},
+) {
+  const codes = [...new Set(productCodes.map(normalizeProductCode).filter(Boolean))];
+  if (!codes.length) return [];
+
+  const allowedSet =
+    allowedContentIds instanceof Set
+      ? allowedContentIds
+      : new Set([...(allowedContentIds || [])].map(String));
+  if (!allowedSet.size) return [];
+
+  const [periods, products] = await Promise.all([
+    ProductPeriod.find({
+      productCode: { $in: codes },
+      isActive: { $ne: false },
+    })
+      .sort({ productCode: 1, sortOrder: 1, createdAt: 1 })
+      .lean(),
+    Product.find({ code: { $in: codes } }).select('code periodUseSubtopics').lean(),
+  ]);
+
+  const filtered = filterRawPeriodsByAllowedContent(periods, allowedSet);
+  const periodModeByCode = new Map(
+    products.map((p) => [normalizeProductCode(p.code), !!p.periodUseSubtopics]),
+  );
+  return hydrateProductPeriodContents(filtered, {
+    periodModeByCode,
+    listOnly: opts.listOnly !== false,
+  });
 }
 
 export async function createProductPeriod({ productCode, label, description, sortOrder }) {

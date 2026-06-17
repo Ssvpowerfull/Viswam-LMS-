@@ -1,0 +1,42 @@
+# Monorepo siblings — not needed for the Expo app (keep mobile/ intact for EAS path build/mobile/)
+/backend/
+/client/
+/viswam-desktop/
+/abacus-backend/
+/scripts/
+/.idea/
+/.git/
+
+# Installed fresh on EAS workers (.easignore replaces .gitignore)
+**/node_modules/
+
+# Local env / secrets
+**/.env
+**/.env.local
+**/.env.*.local
+
+# Android local build outputs (multi‑GB)
+mobile/android/app/build/
+mobile/android/app/.cxx/
+mobile/android/build/
+mobile/android/.gradle/
+mobile/**/*.apk
+mobile/**/*.aab
+
+# Dev caches
+mobile/.expo/
+mobile/.expo-tmp-export/
+mobile/.expo-test-bundle/
+mobile/dist/
+mobile/web-build/
+mobile/android-test/
+mobile/firebase-test-lab/
+mobile/.claude/
+mobile/.vscode/
+
+# Credentials
+**/*.jks
+**/*.p8
+**/*.p12
+**/*.key
+**/*.mobileprovision

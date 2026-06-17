@@ -1,11 +1,11 @@
-import { loadAdminAssignedLearningPathContents } from './adminLearningPathContent.js';
+import { loadAdminAllowedLearningPathContentIds } from './adminLearningPathContent.js';
 
 /** Keep only period rows whose content is licensed/assigned for this school admin. */
 export async function filterProductPeriodsForSchoolAdmin(adminId, periods = []) {
   if (!adminId || !Array.isArray(periods) || !periods.length) return [];
 
-  const allowed = await loadAdminAssignedLearningPathContents(adminId);
-  const allowedSet = new Set(allowed.map((row) => String(row._id)));
+  const allowedSet = await loadAdminAllowedLearningPathContentIds(adminId);
+  if (!allowedSet.size) return [];
 
   const filterContents = (items = []) =>
     items.filter((item) => allowedSet.has(String(item.id || item._id)));

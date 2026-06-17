@@ -8,6 +8,7 @@ import {
 } from '../services/productLicenseService.js';
 import {
   filterCatalogSubjectIdsByNames,
+  findCatalogSubjectIdsForClass,
   isClassLicensedByAssignments,
   licensedSubjectsForClass,
   resolveLicensedClassSubjectIds,
@@ -45,7 +46,7 @@ async function loadPeriodContentIdsByProduct(assignments = []) {
     productCode: { $in: codes },
     isActive: { $ne: false },
   })
-    .select('productCode items')
+    .select('productCode items subtopics')
     .lean();
 
   const byProduct = new Map();
@@ -53,9 +54,16 @@ async function loadPeriodContentIdsByProduct(assignments = []) {
     const code = normalizeProductCode(period.productCode);
     if (!code) continue;
     if (!byProduct.has(code)) byProduct.set(code, new Set());
+    const bucket = byProduct.get(code);
     for (const item of period.items || []) {
       const id = item?.contentId ? String(item.contentId) : '';
-      if (id) byProduct.get(code).add(id);
+      if (id) bucket.add(id);
+    }
+    for (const st of period.subtopics || []) {
+      for (const item of st.items || []) {
+        const id = item?.contentId ? String(item.contentId) : '';
+        if (id) bucket.add(id);
+      }
     }
   }
   return byProduct;
@@ -73,7 +81,7 @@ function rowMatchesSubjectFilter(row, subjectIdFilter) {
  * Batched DB reads for faster response.
  */
 export async function loadAdminAssignedLearningPathContents(adminId, options = {}) {
-  const { subjectIdFilter = null } = options;
+  const { subjectIdFilter = null, idsOnly = false, skipClassSync = false } = options;
 
   if (!adminId || !mongoose.Types.ObjectId.isValid(String(adminId))) {
     return [];
@@ -96,22 +104,68 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
     .populate('assignedSubjects', '_id name isActive')
     .lean();
 
-  if (!adminClasses.length && assignments.length > 0) {
-    const { syncLicensedCatalogSubjectsToAdminClasses } = await import(
-      './licensedCatalogSubjects.js'
-    );
-    await syncLicensedCatalogSubjectsToAdminClasses(adminId, assignments);
-    adminClasses = await Class.find({
-      assignedAdmin: adminId,
-      isActive: { $ne: false },
-    })
-      .select('_id classNumber assignedSubjects productCode')
-      .populate('assignedSubjects', '_id name isActive')
-      .lean();
-  }
-
   const contexts = [];
   const seenContextKeys = new Set();
+
+  if (!adminClasses.length && assignments.length > 0) {
+    if (skipClassSync) {
+      const boardUpperFast = resolveStudentContentBoard(admin, admin.board);
+      for (const assignment of assignments) {
+        const productCode = normalizeProductCode(assignment.productCode);
+        const slots = assignment.classLicenses?.length ? assignment.classLicenses : [];
+        for (const slot of slots) {
+          const classNum = normalizeClassNumberLabel(slot.classNumber);
+          if (!classNum) continue;
+          const key = `${productCode || 'none'}::${classNum}`;
+          if (seenContextKeys.has(key)) continue;
+          if (!isClassLicensedByAssignments(classNum, assignments)) continue;
+
+          let librarySubjectIds = await findCatalogSubjectIdsForClass(productCode, classNum);
+          librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
+          const licensedSubjectNames = licensedSubjectsForClass(assignments, productCode, classNum);
+          if (licensedSubjectNames?.length) {
+            librarySubjectIds = await filterCatalogSubjectIdsByNames(
+              librarySubjectIds,
+              licensedSubjectNames,
+            );
+          }
+          if (!librarySubjectIds.length) continue;
+
+          const contentSubjectIds = await resolveSubjectContentIdsMany(librarySubjectIds, {
+            board: boardUpperFast,
+          });
+          const queryIds = contentSubjectIds.length ? contentSubjectIds : librarySubjectIds;
+          if (subjectIdFilter) {
+            const filterOid = String(subjectIdFilter);
+            const inScope =
+              queryIds.some((id) => String(id) === filterOid) ||
+              librarySubjectIds.some((id) => String(id) === filterOid);
+            if (!inScope) continue;
+          }
+          seenContextKeys.add(key);
+          contexts.push({
+            classNum,
+            productCode,
+            librarySubjectIds,
+            queryIds,
+            activeIdSet: buildActiveSubjectIdSet(queryIds),
+          });
+        }
+      }
+    } else {
+      const { syncLicensedCatalogSubjectsToAdminClasses } = await import(
+        './licensedCatalogSubjects.js'
+      );
+      await syncLicensedCatalogSubjectsToAdminClasses(adminId, assignments);
+      adminClasses = await Class.find({
+        assignedAdmin: adminId,
+        isActive: { $ne: false },
+      })
+        .select('_id classNumber assignedSubjects productCode')
+        .populate('assignedSubjects', '_id name isActive')
+        .lean();
+    }
+  }
 
   const pushContext = async (classDoc, classNum, productCode) => {
     const code = normalizeProductCode(productCode);
@@ -157,37 +211,39 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
     });
   };
 
-  if (assignments.length) {
-    for (const assignment of assignments) {
-      const productCode = normalizeProductCode(assignment.productCode);
-      const slots = assignment.classLicenses?.length ? assignment.classLicenses : null;
-      if (slots?.length) {
-        for (const slot of slots) {
-          const classNum = normalizeClassNumberLabel(slot.classNumber);
-          if (!classNum) continue;
-          const classDoc = adminClasses.find(
-            (c) => normalizeClassNumberLabel(c.classNumber) === classNum,
-          );
-          if (!classDoc) continue;
-          await pushContext(classDoc, classNum, productCode);
-        }
-      } else {
-        for (const classDoc of adminClasses) {
-          const classNum = normalizeClassNumberLabel(classDoc.classNumber);
-          if (!classNum) continue;
-          if (!isClassLicensedByAssignments(classNum, [assignment])) continue;
-          await pushContext(classDoc, classNum, productCode);
+  if (!contexts.length) {
+    if (assignments.length) {
+      for (const assignment of assignments) {
+        const productCode = normalizeProductCode(assignment.productCode);
+        const slots = assignment.classLicenses?.length ? assignment.classLicenses : null;
+        if (slots?.length) {
+          for (const slot of slots) {
+            const classNum = normalizeClassNumberLabel(slot.classNumber);
+            if (!classNum) continue;
+            const classDoc = adminClasses.find(
+              (c) => normalizeClassNumberLabel(c.classNumber) === classNum,
+            );
+            if (!classDoc) continue;
+            await pushContext(classDoc, classNum, productCode);
+          }
+        } else {
+          for (const classDoc of adminClasses) {
+            const classNum = normalizeClassNumberLabel(classDoc.classNumber);
+            if (!classNum) continue;
+            if (!isClassLicensedByAssignments(classNum, [assignment])) continue;
+            await pushContext(classDoc, classNum, productCode);
+          }
         }
       }
-    }
-  } else {
-    for (const classDoc of adminClasses) {
-      const classNum = normalizeClassNumberLabel(classDoc.classNumber);
-      if (!classNum) continue;
-      if (!isClassLicensedByAssignments(classNum, assignments)) continue;
-      const productCode =
-        classDoc.productCode || resolveProductCodeForClassNumber(classNum, assignments);
-      await pushContext(classDoc, classNum, productCode);
+    } else {
+      for (const classDoc of adminClasses) {
+        const classNum = normalizeClassNumberLabel(classDoc.classNumber);
+        if (!classNum) continue;
+        if (!isClassLicensedByAssignments(classNum, assignments)) continue;
+        const productCode =
+          classDoc.productCode || resolveProductCodeForClassNumber(classNum, assignments);
+        await pushContext(classDoc, classNum, productCode);
+      }
     }
   }
 
@@ -220,11 +276,16 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
     ],
   };
 
-  let allRows = await Content.find(baseQuery)
-    .populate('subject', 'name isActive classNumber productCode board')
-    .sort({ createdAt: -1 })
-    .limit(800)
-    .lean();
+  let contentQuery = Content.find(baseQuery).populate(
+    'subject',
+    'name isActive classNumber productCode board',
+  );
+  if (idsOnly) {
+    contentQuery = contentQuery.select(
+      '_id subject contentChannel classNumber productCode createdAt',
+    );
+  }
+  let allRows = await contentQuery.sort({ createdAt: -1 }).limit(800).lean();
 
   const seen = new Set();
   const merged = [];
@@ -257,20 +318,42 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
       const key = String(row._id);
       if (seen.has(key)) continue;
       seen.add(key);
-      merged.push({
-        ...row,
-        classNumber: row.classNumber || ctx.classNum,
-        productCode:
-          productKey || normalizeProductCode(row.productCode || row.subject?.productCode) || '',
-      });
+      if (idsOnly) {
+        merged.push({
+          _id: row._id,
+          classNumber: row.classNumber || ctx.classNum,
+          productCode:
+            productKey || normalizeProductCode(row.productCode || row.subject?.productCode) || '',
+          subject: row.subject,
+          contentChannel: row.contentChannel,
+        });
+      } else {
+        merged.push({
+          ...row,
+          classNumber: row.classNumber || ctx.classNum,
+          productCode:
+            productKey || normalizeProductCode(row.productCode || row.subject?.productCode) || '',
+        });
+      }
     }
   }
 
-  merged.sort((a, b) => {
-    const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
-    return tb - ta;
-  });
+  if (!idsOnly) {
+    merged.sort((a, b) => {
+      const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta;
+    });
+  }
 
   return merged;
+}
+
+/** Content IDs licensed for this school admin (lightweight — for period list filtering). */
+export async function loadAdminAllowedLearningPathContentIds(adminId) {
+  const rows = await loadAdminAssignedLearningPathContents(adminId, {
+    idsOnly: true,
+    skipClassSync: true,
+  });
+  return new Set(rows.map((row) => String(row._id)));
 }

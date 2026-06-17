@@ -39,7 +39,7 @@ export async function listChannelContentHandler(req, res) {
       .lean();
     const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
     const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-    rows = await enrichContentsWithFileSize(rows, { persist: true });
+    rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
     rows = rows.map((row) => mapContentMediaUrls(row));
     res.json({ success: true, data: rows });
   } catch (err) {
@@ -70,7 +70,7 @@ export async function listAdminChannelContentHandler(req, res) {
         rows = rows.filter((r) => normalizeProductCode(r.productCode) === code);
       }
       const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
-      rows = await enrichContentsWithFileSize(rows, { persist: false });
+      rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
       return res.json({ success: true, data: rows });
     }
 
@@ -80,7 +80,12 @@ export async function listAdminChannelContentHandler(req, res) {
     }
 
     const { resolveProductCodesForAdmin } = await import('../services/productLicenseService.js');
-    const productCodes = new Set(await resolveProductCodesForAdmin(adminId));
+    const { getOttRestrictionsForAdmin } = await import('../services/ottRestrictionService.js');
+    const [productCodesList, restrictions] = await Promise.all([
+      resolveProductCodesForAdmin(adminId),
+      getOttRestrictionsForAdmin(adminId),
+    ]);
+    const productCodes = new Set(productCodesList);
 
     if (productCodes.size === 0) {
       return res.json({
@@ -90,8 +95,6 @@ export async function listAdminChannelContentHandler(req, res) {
       });
     }
 
-    const { getOttRestrictionsForAdmin } = await import('../services/ottRestrictionService.js');
-    const restrictions = await getOttRestrictionsForAdmin(adminId);
     if (restrictions.status === 'suspended' || restrictions.suspended) {
       return res.status(403).json({
         success: false,
@@ -117,10 +120,19 @@ export async function listAdminChannelContentHandler(req, res) {
 
     const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
     const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-    rows = await enrichContentsWithFileSize(rows, { persist: false });
+    rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
     rows = rows.map((row) => mapContentMediaUrls(row));
     const { matchesSchoolContentAccess } = await import('../utils/studentOttAccess.js');
-    rows = rows.filter((row) => matchesSchoolContentAccess(row, restrictions));
+    rows = rows
+      .filter((row) => matchesSchoolContentAccess(row, restrictions))
+      .map((row) => ({
+        ...row,
+        subjectName: row.subject?.name || row.subjectName || '',
+        classNumber: row.classNumber || row.subject?.classNumber || '',
+        productCode: row.productCode || row.subject?.productCode || '',
+      }));
+    const { attachStreamViewStatsToCatalog } = await import('../services/ottUsageService.js');
+    rows = await attachStreamViewStatsToCatalog(adminId, rows);
     res.json({ success: true, data: rows });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to list content' });
@@ -418,7 +430,7 @@ export async function listSchoolOttAccessVideosHandler(req, res) {
     rows = filterOttContentsForSchoolLicense(rows, school);
     const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
     const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-    rows = await enrichContentsWithFileSize(rows, { persist: false });
+    rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
     rows = rows.map((row) => mapContentMediaUrls(row));
 
     res.json({

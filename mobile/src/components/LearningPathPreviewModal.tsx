@@ -4,7 +4,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { InlineContentPreview } from '@/src/components/InlineContentPreview';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
-import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import type { LearningPathPreviewState } from '@/src/lib/open-learning-path-preview';
 import { colors, spacing } from '@/src/theme';
 
@@ -16,7 +15,9 @@ type Props = {
 
 export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
   const isPlayback =
-    !!preview && preview.mode === 'video' && !shouldUseWebVideoFallback();
+    !!preview && (preview.mode === 'video' || preview.mode === 'youtube');
+  const immersiveVideo =
+    !!preview && (preview.mode === 'video' || preview.mode === 'youtube');
   useOttLandscape(isPlayback);
 
   const handleClose = useCallback(() => {
@@ -33,14 +34,17 @@ export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
         if (!loading) handleClose();
       }}
     >
-      <SafeAreaView style={styles.root} edges={['bottom']}>
+      <SafeAreaView
+        style={[styles.root, immersiveVideo && styles.rootImmersive]}
+        edges={immersiveVideo ? [] : ['bottom']}
+      >
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator size="large" color={colors.emerald} />
             <Text style={styles.loadingText}>Loading preview…</Text>
           </View>
         ) : (
-          <View style={styles.previewShell}>
+          <View style={[styles.previewShell, immersiveVideo && styles.previewShellImmersive]}>
             <InlineContentPreview
               title={preview?.title || ''}
               mode={preview?.mode ?? null}
@@ -59,7 +63,9 @@ export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  rootImmersive: { backgroundColor: '#000' },
   previewShell: { flex: 1, minHeight: 0, paddingHorizontal: spacing.md, paddingBottom: spacing.md },
+  previewShellImmersive: { paddingHorizontal: 0, paddingBottom: 0 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   loadingText: { fontSize: 14, color: colors.textMuted },
 });

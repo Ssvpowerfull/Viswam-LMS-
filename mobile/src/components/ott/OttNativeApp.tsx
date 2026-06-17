@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
   ActivityIndicator,
@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
+import { OttPlaybackModal } from '@/src/components/ott/OttPlaybackModal';
 import { OttStreamPlayer } from '@/src/components/ott/OttStreamPlayer';
 import { OttActiveDownloadsBanner } from '@/src/components/ott/OttActiveDownloadsBanner';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -28,7 +29,10 @@ import {
   confirmTeacherOttDownload,
   fetchOttCatalogMobile,
   fetchOttQuota,
+  fetchOttQuotaResetRequest,
   fetchOttUsage,
+  submitOttQuotaResetRequest,
+  type OttQuotaResetRequest,
   type OttUsageReport,
   requestAdminOttDownload,
   requestOttDownload,
@@ -46,8 +50,10 @@ import {
   formatBytes,
   getOfflineFile,
   listOfflineFiles,
+  removeOfflineOtt,
   toPlaybackUri,
   type OfflineOttFile,
+  type OttOfflineStorageScope,
 } from '@/src/lib/ott-offline';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
@@ -56,10 +62,9 @@ import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
 import { ResponsiveShell } from '@/src/components/ResponsiveShell';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
-import { useOttLandscape } from '@/src/hooks/useOttLandscape';
-import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
+import { markPlaybackOrientationDesired, restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 import { useAuth } from '@/src/lib/auth';
-import { resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
+import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
 import { dedupePlaybackUris, prioritizePlaybackUris } from '@/src/lib/ott-stream-playback';
 import {
   parseOttDeepLinkAction,
@@ -77,6 +82,7 @@ import {
   teacherSubjectOptionsFromScope,
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
+import { classFilterValuesMatch, catalogItemMatchesSubjectFilter, resolveCatalogSubjectName } from '@/src/lib/subject-names';
 
 type Tab = 'browse' | 'usage';
 
@@ -107,10 +113,14 @@ export function OttNativeApp({
   initialContentId,
   initialAction = 'auto',
 }: Props) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const offlineRole: 'student' | 'admin' | 'teacher' =
     audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
-  const offlineScope = resolveOttOfflineScope(offlineRole, user?.id || user?._id);
+  const accountId = useMemo(() => normalizeOttAccountId(user), [user]);
+  const offlineScope = useMemo<OttOfflineStorageScope>(
+    () => resolveOttOfflineScope(offlineRole, accountId),
+    [offlineRole, accountId],
+  );
   const insets = useSafeAreaInsets();
   const { listColumns, screenPadding, isWideLayout, isLandscape, isTv } = useDeviceFormFactor();
   const gridMode = listColumns > 1;
@@ -126,6 +136,8 @@ export function OttNativeApp({
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);
   const [usage, setUsage] = useState<OttUsageReport | null>(null);
   const [usageLoading, setUsageLoading] = useState(true);
+  const [pendingQuotaRequest, setPendingQuotaRequest] = useState<OttQuotaResetRequest | null>(null);
+  const [submittingQuotaRequest, setSubmittingQuotaRequest] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, DownloadProgressState>>({});
@@ -134,13 +146,12 @@ export function OttNativeApp({
   const [searchFocused, setSearchFocused] = useState(false);
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
   const deepLinkHandled = useRef<string | null>(null);
+  const loadSeq = useRef(0);
 
   const usesScopeFilters = audience === 'admin' || audience === 'teacher';
 
   const screenProtectionOn = quota?.screenProtectionEnabled !== false;
   useOttScreenProtection(screenProtectionOn);
-
-  useOttLandscape(!!playing || !!streaming);
 
   const closeOfflinePlayback = useCallback(() => {
     void restorePortraitAfterPlayback();
@@ -150,7 +161,14 @@ export function OttNativeApp({
   const closeStreamPlayback = useCallback(() => {
     void restorePortraitAfterPlayback();
     setStreaming(null);
-  }, []);
+    void fetchOttUsage(audience).then(setUsage);
+  }, [audience]);
+
+  useLayoutEffect(() => {
+    if (playing || streaming) {
+      markPlaybackOrientationDesired(true);
+    }
+  }, [playing, streaming]);
 
   const ottMode = resolveOttMode(quota);
   const showDownload =
@@ -183,42 +201,83 @@ export function OttNativeApp({
     });
   }, [catalog, downloadProgress]);
 
+  const canRequestQuotaReset = audience === 'admin' || audience === 'teacher';
+
+  const handleQuotaResetRequest = useCallback(
+    (message: string) => {
+      void (async () => {
+        setSubmittingQuotaRequest(true);
+        const res = await submitOttQuotaResetRequest(audience, message);
+        setSubmittingQuotaRequest(false);
+        if (res.ok) {
+          setPendingQuotaRequest(res.data || null);
+          Alert.alert('Request sent', res.message || 'Super admin will review your quota reset request.');
+        } else {
+          Alert.alert('Request failed', res.message || 'Could not submit request');
+        }
+      })();
+    },
+    [audience],
+  );
+
   const load = useCallback(async (options?: { refresh?: boolean }) => {
     const isRefresh = options?.refresh === true;
-    const local = await listOfflineFiles(offlineScope);
-    setOffline(local);
+    const seq = ++loadSeq.current;
+    const scope = offlineScope;
+
+    void listOfflineFiles(scope).then((local) => {
+      if (seq === loadSeq.current) setOffline(local);
+    });
+
+    if (!isRefresh) setLoading(true);
+    setRefreshing(isRefresh);
 
     try {
-      setUsageLoading(true);
-      const [catalogRes, q, usageRes, scopeData] = await Promise.all([
-        fetchOttCatalogMobile(audience),
-        fetchOttQuota(audience),
-        fetchOttUsage(audience),
-        audience === 'admin'
-          ? fetchAdminProductWorkspace().then(buildSchoolAdminProductScope)
-          : audience === 'teacher'
-            ? fetchTeacherDashboard().then((d) => d?.productScope ?? null)
-            : Promise.resolve(null),
-      ]);
-      setProductScope(scopeData);
+      const catalogPromise = fetchOttCatalogMobile(audience, { bustCache: isRefresh });
+      const quotaPromise = fetchOttQuota(audience);
+
+      const catalogRes = await catalogPromise;
+      if (seq !== loadSeq.current) return;
       setCatalog((prev) => {
         if (catalogRes.items.length) return catalogRes.items;
         if (prev.length && catalogRes.error) return prev;
         return catalogRes.items;
       });
       setCatalogError(catalogRes.items.length ? null : catalogRes.error || null);
+      setLoading(false);
+
+      const q = await quotaPromise;
+      if (seq !== loadSeq.current) return;
       setQuota(q);
+
+      setUsageLoading(true);
+      const [usageRes, scopeData, pendingReq] = await Promise.all([
+        fetchOttUsage(audience),
+        audience === 'admin'
+          ? fetchAdminProductWorkspace().then(buildSchoolAdminProductScope)
+          : audience === 'teacher'
+            ? fetchTeacherDashboard().then((d) => d?.productScope ?? null)
+            : Promise.resolve(null),
+        audience === 'admin' || audience === 'teacher'
+          ? fetchOttQuotaResetRequest(audience)
+          : Promise.resolve(null),
+      ]);
+      if (seq !== loadSeq.current) return;
+      setProductScope(scopeData);
+      setPendingQuotaRequest(pendingReq);
       setUsage(usageRes);
-      setUsageLoading(false);
     } catch {
+      if (seq !== loadSeq.current) return;
       setCatalogError('Could not load videos. Pull down to refresh.');
       setUsage(null);
+      setLoading(false);
     } finally {
+      if (seq !== loadSeq.current) return;
       setUsageLoading(false);
-      if (!isRefresh) setLoading(false);
+      setLoading(false);
       setRefreshing(false);
     }
-  }, [audience, offlineScope, user?.id, user?._id]);
+  }, [audience, offlineScope]);
 
   const playOffline = useCallback(
     async (item: OfflineOttFile) => {
@@ -240,8 +299,9 @@ export function OttNativeApp({
   );
 
   useEffect(() => {
+    if (authLoading) return;
     void load();
-  }, [load]);
+  }, [load, authLoading]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
@@ -269,8 +329,18 @@ export function OttNativeApp({
         maxViews: row.maxViews,
       });
     }
+    for (const item of catalog) {
+      const id = String(item._id);
+      if (item.viewsUsed == null && item.maxViews == null) continue;
+      const prev = map.get(id) || {};
+      map.set(id, {
+        ...prev,
+        viewsUsed: Math.max(Number(prev.viewsUsed) || 0, Number(item.viewsUsed) || 0),
+        maxViews: prev.maxViews ?? item.maxViews ?? null,
+      });
+    }
     return map;
-  }, [usage]);
+  }, [usage, catalog]);
 
   const catalogClassOptions = useMemo(() => {
     const nums = new Set<string>();
@@ -300,7 +370,8 @@ export function OttNativeApp({
         }
       }
       if (classFilter !== 'all' && String(item.classNumber || '') !== classFilter) return;
-      if (item.subjectName) names.add(item.subjectName);
+      const sub = resolveCatalogSubjectName(item);
+      if (sub) names.add(sub);
     });
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [catalog, productFilter, classFilter]);
@@ -317,27 +388,6 @@ export function OttNativeApp({
     return fromScope.length ? fromScope : catalogSubjectOptions;
   }, [usesScopeFilters, productScope, productFilter, classFilter, catalogSubjectOptions]);
 
-  function subjectMatchesFilter(itemSubject: string | undefined, filter: string): boolean {
-    if (filter === 'all') return true;
-    const normalize = (value: string) => {
-      const raw = String(value || '')
-        .replace(/\s*\([^)]*\)\s*/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim();
-      const alias: Record<string, string> = {
-        maths: 'mathematics',
-        math: 'mathematics',
-        mathematics: 'mathematics',
-      };
-      return alias[raw] || raw;
-    };
-    const actual = normalize(itemSubject || '');
-    const want = normalize(filter);
-    if (!actual || !want) return false;
-    return actual === want || actual.includes(want) || want.includes(actual);
-  }
-
   const filteredCatalog = useMemo(() => {
     const q = query.trim().toLowerCase();
     return catalog.filter((item) => {
@@ -349,11 +399,10 @@ export function OttNativeApp({
           return false;
         }
       }
-      if (classFilter !== 'all') {
-        const cn = String(item.classNumber || '').trim();
-        if (cn !== classFilter) return false;
+      if (classFilter !== 'all' && !classFilterValuesMatch(String(item.classNumber || ''), classFilter)) {
+        return false;
       }
-      if (!subjectMatchesFilter(item.subjectName, subjectFilter)) return false;
+      if (!catalogItemMatchesSubjectFilter(item, subjectFilter)) return false;
       if (!q) return true;
       return (
         (item.title || '').toLowerCase().includes(q) ||
@@ -429,6 +478,42 @@ export function OttNativeApp({
       return false;
     },
     [load, offlineScope, playOffline],
+  );
+
+  const removeOfflineDownload = useCallback(
+    (item: OttCatalogItem) => {
+      const id = String(item._id);
+      const title = item.title || 'this video';
+      Alert.alert(
+        'Remove offline download?',
+        `Delete "${title}" from this device? You can download it again later when online.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () => {
+              void (async () => {
+                try {
+                  await removeOfflineOtt(id, offlineScope);
+                  if (playing?.contentId === id) {
+                    void restorePortraitAfterPlayback();
+                    setPlaying(null);
+                  }
+                  await load({ refresh: true });
+                } catch (e: unknown) {
+                  Alert.alert(
+                    'Could not delete',
+                    e instanceof Error ? e.message : 'Try again.',
+                  );
+                }
+              })();
+            },
+          },
+        ],
+      );
+    },
+    [load, offlineScope, playing?.contentId],
   );
 
   const startDownload = async (item: OttCatalogItem) => {
@@ -808,17 +893,17 @@ export function OttNativeApp({
 
   return (
     <ResponsiveShell style={styles.root} pad={false}>
-      {playing ? (
-        <View style={styles.playerOverlay} accessibilityViewIsModal>
+      <OttPlaybackModal visible={!!playing} onClose={closeOfflinePlayback}>
+        {playing ? (
           <OttOfflineVideoPlayer
             file={playing}
             onClose={closeOfflinePlayback}
             screenProtectionEnabled={screenProtectionOn}
           />
-        </View>
-      ) : null}
-      {streaming ? (
-        <View style={styles.playerOverlay} accessibilityViewIsModal>
+        ) : null}
+      </OttPlaybackModal>
+      <OttPlaybackModal visible={!!streaming} onClose={closeStreamPlayback}>
+        {streaming ? (
           <OttStreamPlayer
             title={streaming.title}
             playbackUrl={streaming.playbackUrl}
@@ -829,6 +914,7 @@ export function OttNativeApp({
             onClose={closeStreamPlayback}
             onPlaybackStarted={() => {
               const contentId = streaming.contentId;
+              const title = streaming.title;
               void confirmOttStreamStart(contentId, audience).then((result) => {
                 if (!result) return;
                 setCatalog((prev) =>
@@ -843,12 +929,31 @@ export function OttNativeApp({
                       : item,
                   ),
                 );
+                setUsage((prev) => {
+                  if (!prev) return prev;
+                  const items = [...(prev.streams?.items || [])];
+                  const idx = items.findIndex((row) => row.contentId === contentId);
+                  const nextRow = {
+                    contentId,
+                    title: idx >= 0 ? items[idx].title : title,
+                    viewsUsed: result.totalViews,
+                    maxViews: result.maxViews,
+                    viewsRemaining: result.viewsRemaining,
+                    lastViewedAt: new Date().toISOString(),
+                  };
+                  if (idx >= 0) items[idx] = { ...items[idx], ...nextRow };
+                  else items.unshift(nextRow);
+                  return {
+                    ...prev,
+                    streams: { ...prev.streams, items },
+                  };
+                });
                 void fetchOttUsage(audience).then(setUsage);
               });
             }}
           />
-        </View>
-      ) : null}
+        ) : null}
+      </OttPlaybackModal>
       <FlatList<OttListItem>
         key={`ott-grid-${listColumns}-${isLandscape ? 'landscape' : 'portrait'}`}
         style={styles.listFlex}
@@ -893,6 +998,10 @@ export function OttNativeApp({
               usage={usage}
               loading={usageLoading}
               perUserGb={quota?.schoolMonthlyDownloadGB}
+              showRequestReset={canRequestQuotaReset}
+              pendingRequest={pendingQuotaRequest}
+              requesting={submittingQuotaRequest}
+              onRequestReset={handleQuotaResetRequest}
             />
           ) : null
         }
@@ -927,22 +1036,23 @@ export function OttNativeApp({
                   {vid.subjectName ? `${vid.subjectName} · ` : ''}Class {vid.classNumber || '—'}
                   {vid.size ? ` · ${formatBytes(vid.size)}` : ''}
                 </Text>
-                {usageByVideo.get(id) ? (
-                  <Text style={styles.usageLine}>
-                    {usageByVideo.get(id)?.downloadBytes
-                      ? `Downloaded ${formatBytes(usageByVideo.get(id)!.downloadBytes!)}`
-                      : ''}
-                    {usageByVideo.get(id)?.viewsUsed != null
-                      ? `${usageByVideo.get(id)?.downloadBytes ? ' · ' : ''}Watched ${
-                          usageByVideo.get(id)!.viewsUsed
-                        }${
-                          usageByVideo.get(id)!.maxViews != null
-                            ? `/${usageByVideo.get(id)!.maxViews}`
-                            : ''
-                        } times`
-                      : ''}
-                  </Text>
-                ) : null}
+                {(() => {
+                  const usageRow = usageByVideo.get(id);
+                  const viewsUsed = usageRow?.viewsUsed;
+                  const hasDownload = Boolean(usageRow?.downloadBytes);
+                  const hasViews = viewsUsed != null && viewsUsed > 0;
+                  if (!hasDownload && !hasViews) return null;
+                  return (
+                    <Text style={styles.usageLine}>
+                      {hasDownload ? `Downloaded ${formatBytes(usageRow!.downloadBytes!)}` : ''}
+                      {hasViews
+                        ? `${hasDownload ? ' · ' : ''}Watched ${viewsUsed}${
+                            usageRow!.maxViews != null ? `/${usageRow!.maxViews}` : ''
+                          } times`
+                        : ''}
+                    </Text>
+                  );
+                })()}
                 <View style={styles.actionColumn}>
                   {showStream ? (
                     <Pressable
@@ -959,31 +1069,53 @@ export function OttNativeApp({
                   ) : null}
                   {showDownload ? (
                     <View style={styles.downloadBlock}>
-                      <Pressable
-                        style={[
-                          Styles.btnPrimary,
-                          styles.actionBtn,
-                          styles.downloadBtn,
-                          saved && styles.btnSaved,
-                          quota?.canDownloadMore === false && !saved && styles.btnDisabled,
-                        ]}
-                        disabled={isDownloading || streamingId === id}
-                        onPress={() => void startDownload(vid)}
-                      >
-                        {isDownloading ? (
-                          <Text style={Styles.btnPrimaryText}>
-                            Downloading {dl?.percent ?? 0}%
-                          </Text>
-                        ) : (
-                          <Text style={Styles.btnPrimaryText}>
-                            {saved
-                              ? 'Play offline'
-                              : quota?.canDownloadMore === false
-                                ? 'Quota full'
-                                : 'Download'}
-                          </Text>
-                        )}
-                      </Pressable>
+                      {saved && !isDownloading ? (
+                        <View style={styles.downloadActions}>
+                          <Pressable
+                            style={[
+                              Styles.btnPrimary,
+                              styles.actionBtn,
+                              styles.downloadBtn,
+                              styles.downloadActionBtn,
+                              styles.btnSaved,
+                            ]}
+                            disabled={streamingId === id}
+                            onPress={() => void playSavedOrAlert(id)}
+                          >
+                            <Text style={Styles.btnPrimaryText}>Play offline</Text>
+                          </Pressable>
+                          <Pressable
+                            style={[styles.deleteBtn, styles.downloadActionBtn]}
+                            disabled={streamingId === id}
+                            onPress={() => removeOfflineDownload(vid)}
+                            accessibilityLabel={`Delete offline download for ${vid.title || 'video'}`}
+                          >
+                            <Ionicons name="trash-outline" size={18} color="#fff" />
+                            <Text style={styles.deleteBtnText}>Delete</Text>
+                          </Pressable>
+                        </View>
+                      ) : (
+                        <Pressable
+                          style={[
+                            Styles.btnPrimary,
+                            styles.actionBtn,
+                            styles.downloadBtn,
+                            quota?.canDownloadMore === false && styles.btnDisabled,
+                          ]}
+                          disabled={isDownloading || streamingId === id}
+                          onPress={() => void startDownload(vid)}
+                        >
+                          {isDownloading ? (
+                            <Text style={Styles.btnPrimaryText}>
+                              Downloading {dl?.percent ?? 0}%
+                            </Text>
+                          ) : (
+                            <Text style={Styles.btnPrimaryText}>
+                              {quota?.canDownloadMore === false ? 'Quota full' : 'Download'}
+                            </Text>
+                          )}
+                        </Pressable>
+                      )}
                       {isDownloading ? (
                         <View style={styles.progressTrack}>
                           <View

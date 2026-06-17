@@ -9,6 +9,7 @@ const RESTORABLE_VIEWS: SuperAdminView[] = [
   "subjects-and-content",
   "subjects",
   "viswam-ott",
+  "requests",
   "calendar",
   "periods",
   "abacus",

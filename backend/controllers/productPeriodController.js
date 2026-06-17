@@ -1,6 +1,6 @@
 import {
   listProductPeriods,
-  listProductPeriodsForProductCodes,
+  listProductPeriodsForProductCodesFiltered,
   createProductPeriod,
   updateProductPeriod,
   deleteProductPeriod,
@@ -133,26 +133,35 @@ export async function listLicensedProductPeriods(req, res) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
-    const assignments = await getProductAssignmentsForAdmin(adminId);
+    const { loadAdminAllowedLearningPathContentIds } = await import(
+      '../utils/adminLearningPathContent.js'
+    );
+
+    const [assignments, allowedSet] = await Promise.all([
+      getProductAssignmentsForAdmin(adminId),
+      loadAdminAllowedLearningPathContentIds(adminId),
+    ]);
+
     const productCodes = [
       ...new Set(assignments.map((a) => normalizeProductCode(a.productCode)).filter(Boolean)),
     ];
 
     let data = [];
-    if (req.query.productCode) {
+    if (!productCodes.length || !allowedSet.size) {
+      data = [];
+    } else if (req.query.productCode) {
       const want = normalizeProductCode(req.query.productCode);
       if (!productCodes.includes(want)) {
         return res.json({ success: true, data: [] });
       }
-      data = await listProductPeriods(want);
+      data = await listProductPeriodsForProductCodesFiltered([want], allowedSet, {
+        listOnly: true,
+      });
     } else {
-      data = await listProductPeriodsForProductCodes(productCodes);
+      data = await listProductPeriodsForProductCodesFiltered(productCodes, allowedSet, {
+        listOnly: true,
+      });
     }
-
-    const { filterProductPeriodsForSchoolAdmin } = await import(
-      '../utils/schoolProductPeriods.js'
-    );
-    data = await filterProductPeriodsForSchoolAdmin(adminId, data);
 
     if (req.user?.role === 'admin' || req.user?.role === 'super-admin') {
       const {
@@ -213,6 +222,81 @@ export async function adminRestudyPeriod(req, res) {
     const { restudyPeriod } = await import('../services/productPeriodProgressService.js');
     await restudyPeriod(adminId, req.params.id);
     return listLicensedProductPeriods(req, res);
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message || 'Failed to reset period' });
+  }
+}
+
+async function loadTeacherPeriodsWithProgress(teacherId, productCode = null) {
+  const { loadTeacherAssignedPeriods } = await import('../utils/teacherLearningPathContent.js');
+  const { getProgressMapForTeacher, attachProgressToPeriods } = await import(
+    '../services/productPeriodProgressService.js'
+  );
+  let data = await loadTeacherAssignedPeriods(teacherId, { productCodeFilter: productCode });
+  const progressMap = await getProgressMapForTeacher(
+    teacherId,
+    data.map((p) => p.id),
+  );
+  data = attachProgressToPeriods(data, progressMap);
+  return data;
+}
+
+async function ensureTeacherPeriodAccess(teacherId, periodId, productCode = null) {
+  const periods = await loadTeacherPeriodsWithProgress(teacherId, productCode);
+  const period = periods.find((p) => String(p.id) === String(periodId));
+  if (!period) throw new Error('Period not found or not in your assignment');
+  return period;
+}
+
+function teacherProductCodeFromQuery(req) {
+  return req.query.productCode ? String(req.query.productCode) : null;
+}
+
+export async function teacherTogglePeriodContentProgress(req, res) {
+  try {
+    const teacherId = req.teacherId;
+    const { contentId, completed } = req.body;
+    const productCode = teacherProductCodeFromQuery(req);
+    const period = await ensureTeacherPeriodAccess(teacherId, req.params.id, productCode);
+    const cid = String(contentId || '');
+    if (!period.contents.some((c) => String(c.id) === cid)) {
+      throw new Error('Content not in this period');
+    }
+    const { toggleTeacherPeriodContentProgress } = await import(
+      '../services/productPeriodProgressService.js'
+    );
+    await toggleTeacherPeriodContentProgress(teacherId, req.params.id, contentId, !!completed);
+    const data = await loadTeacherPeriodsWithProgress(teacherId, productCode);
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message || 'Failed to update progress' });
+  }
+}
+
+export async function teacherMarkPeriodComplete(req, res) {
+  try {
+    const teacherId = req.teacherId;
+    const productCode = teacherProductCodeFromQuery(req);
+    const period = await ensureTeacherPeriodAccess(teacherId, req.params.id, productCode);
+    const total = period.contents?.length ?? 0;
+    const { markTeacherPeriodComplete } = await import('../services/productPeriodProgressService.js');
+    await markTeacherPeriodComplete(teacherId, req.params.id, total);
+    const data = await loadTeacherPeriodsWithProgress(teacherId, productCode);
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message || 'Failed to mark complete' });
+  }
+}
+
+export async function teacherRestudyPeriod(req, res) {
+  try {
+    const teacherId = req.teacherId;
+    const productCode = teacherProductCodeFromQuery(req);
+    await ensureTeacherPeriodAccess(teacherId, req.params.id, productCode);
+    const { restudyTeacherPeriod } = await import('../services/productPeriodProgressService.js');
+    await restudyTeacherPeriod(teacherId, req.params.id);
+    const data = await loadTeacherPeriodsWithProgress(teacherId, productCode);
+    res.json({ success: true, data });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message || 'Failed to reset period' });
   }

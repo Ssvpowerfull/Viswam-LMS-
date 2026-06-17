@@ -83,3 +83,32 @@ export async function restudyAdminPeriod(periodId: string): Promise<SchoolPeriod
   if (!res.ok) throw new Error(res.message || 'Failed to reset');
   return res.data?.data || [];
 }
+
+export async function toggleTeacherPeriodContent(
+  periodId: string,
+  contentId: string,
+  completed: boolean,
+): Promise<SchoolPeriod[]> {
+  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/progress`, {
+    method: 'PUT',
+    body: JSON.stringify({ contentId, completed }),
+  });
+  if (!res.ok) throw new Error(res.message || 'Failed to update');
+  return res.data?.data || [];
+}
+
+export async function markTeacherPeriodComplete(periodId: string): Promise<SchoolPeriod[]> {
+  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/mark-complete`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(res.message || 'Failed to mark complete');
+  return res.data?.data || [];
+}
+
+export async function restudyTeacherPeriod(periodId: string): Promise<SchoolPeriod[]> {
+  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/restudy`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(res.message || 'Failed to reset');
+  return res.data?.data || [];
+}

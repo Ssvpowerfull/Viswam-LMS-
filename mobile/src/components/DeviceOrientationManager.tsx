@@ -7,8 +7,12 @@ export function DeviceOrientationManager() {
   const { width, height } = useWindowDimensions();
 
   useEffect(() => {
-    if (isPlaybackOrientationLocked()) return;
-    void syncDefaultOrientation(width, height);
+    const timer = setTimeout(() => {
+      if (isPlaybackOrientationLocked()) return;
+      void syncDefaultOrientation(width, height);
+    }, 400);
+
+    return () => clearTimeout(timer);
   }, [width, height]);
 
   return null;

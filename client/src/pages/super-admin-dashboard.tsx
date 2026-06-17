@@ -16,6 +16,7 @@ const SuperAdminProductPeriods = lazy(() => import("@/components/super-admin/Sup
 const AbacusManagement = lazy(() => import("@/components/super-admin/AbacusManagement"));
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
 const SuperAdminOperatorsPanel = lazy(() => import("@/components/super-admin/SuperAdminOperatorsPanel"));
+const SuperAdminQuotaRequests = lazy(() => import("@/components/super-admin/SuperAdminQuotaRequests"));
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -843,6 +844,13 @@ export default function SuperAdminDashboard() {
         body = (
           <Suspense fallback={lazySectionFallback}>
             <SuperAdminOttStudio />
+          </Suspense>
+        );
+        break;
+      case "requests":
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <SuperAdminQuotaRequests />
           </Suspense>
         );
         break;

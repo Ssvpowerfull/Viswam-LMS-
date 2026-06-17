@@ -1,4 +1,5 @@
 import { apiFetch, unwrapApiData, withCacheBust } from '@/src/lib/api';
+import { inferSubjectFromVideoTitle } from '@/src/lib/subject-names';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 
 const CLIENT = 'mobile';
@@ -19,6 +20,9 @@ export type OttCatalogItem = {
   classNumber?: string;
   subjectName?: string;
   productCode?: string;
+  viewsUsed?: number;
+  maxViews?: number | null;
+  viewsRemaining?: number | null;
 };
 
 export type OttQuotaStatus = {
@@ -102,7 +106,25 @@ function isDownloadableOttRow(row: { fileUrl?: string }): boolean {
   return !url.includes('youtube.com') && !url.includes('youtu.be');
 }
 
-function mapOttCatalogRow(row: OttCatalogItem & { _id: string }): OttCatalogItem {
+function mapOttCatalogRow(
+  row: OttCatalogItem & {
+    _id: string;
+    subject?: { name?: string; classNumber?: string; productCode?: string } | string;
+  },
+): OttCatalogItem {
+  const subjectObj =
+    row.subject && typeof row.subject === 'object' ? row.subject : undefined;
+  const classNumber =
+    row.classNumber != null && String(row.classNumber).trim()
+      ? String(row.classNumber)
+      : subjectObj?.classNumber != null
+        ? String(subjectObj.classNumber)
+        : undefined;
+  const subjectName =
+    String(row.subjectName || '').trim() ||
+    String(subjectObj?.name || '').trim() ||
+    inferSubjectFromVideoTitle(row.title || '');
+
   return {
     _id: String(row._id),
     title: row.title,
@@ -112,9 +134,12 @@ function mapOttCatalogRow(row: OttCatalogItem & { _id: string }): OttCatalogItem
     thumbnailUrl: row.thumbnailUrl,
     duration: row.duration,
     size: row.size,
-    classNumber: row.classNumber,
-    subjectName: row.subjectName,
-    productCode: row.productCode,
+    classNumber,
+    subjectName: subjectName || undefined,
+    productCode: row.productCode || subjectObj?.productCode,
+    viewsUsed: row.viewsUsed,
+    maxViews: row.maxViews,
+    viewsRemaining: row.viewsRemaining,
   };
 }
 
@@ -207,8 +232,10 @@ export type OttCatalogFetchResult = {
 
 export async function fetchOttCatalogMobile(
   audience: OttAudience = 'student',
+  opts?: { bustCache?: boolean },
 ): Promise<OttCatalogFetchResult> {
-  const res = await apiFetch(withCacheBust(catalogPath(audience)));
+  const path = opts?.bustCache ? withCacheBust(catalogPath(audience)) : catalogPath(audience);
+  const res = await apiFetch(path);
   if (!res.ok) {
     if (audience === 'teacher') {
       const fallback = await fetchTeacherOttCatalogFromLearningPaths();
@@ -415,4 +442,51 @@ export async function confirmTeacherOttDownload(contentId: string, bytes: number
       body: JSON.stringify({ contentId, bytes }),
     },
   );
+}
+
+export type OttQuotaResetRequest = {
+  _id: string;
+  schoolId: string;
+  schoolName: string;
+  monthKey: string;
+  status: 'pending' | 'approved' | 'rejected';
+  message?: string;
+  requestedByRole: 'admin' | 'teacher';
+  createdAt?: string;
+};
+
+function quotaResetRequestPath(audience: OttAudience): string | null {
+  if (audience === 'admin') return '/api/admin/ott/quota-reset-request';
+  if (audience === 'teacher') return '/api/teacher/ott/quota-reset-request';
+  return null;
+}
+
+export async function fetchOttQuotaResetRequest(
+  audience: OttAudience,
+): Promise<OttQuotaResetRequest | null> {
+  const path = quotaResetRequestPath(audience);
+  if (!path) return null;
+  const res = await apiFetch<{ success?: boolean; data?: OttQuotaResetRequest | null }>(
+    withCacheBust(path),
+  );
+  const body = res.data as { data?: OttQuotaResetRequest | null };
+  return res.ok ? body?.data || null : null;
+}
+
+export async function submitOttQuotaResetRequest(
+  audience: OttAudience,
+  message?: string,
+): Promise<{ ok: boolean; message?: string; data?: OttQuotaResetRequest | null }> {
+  const path = quotaResetRequestPath(audience);
+  if (!path) return { ok: false, message: 'Not available for this role' };
+  const res = await apiFetch<{ success?: boolean; message?: string; data?: OttQuotaResetRequest }>(
+    path,
+    {
+      method: 'POST',
+      body: JSON.stringify({ message: message || '' }),
+    },
+  );
+  const body = res.data as { message?: string; data?: OttQuotaResetRequest };
+  if (!res.ok) return { ok: false, message: body?.message || res.message || 'Request failed' };
+  return { ok: true, message: body?.message, data: body?.data || null };
 }

@@ -10,6 +10,7 @@ import {
   CreditCard,
   SlidersHorizontal,
   GitCompare,
+  Inbox,
   Play,
   Calculator,
   Users,
@@ -47,6 +48,11 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     title: "Viswam OTT",
     description: "Upload streaming videos and manage per-school OTT restrictions.",
     icon: Play,
+  },
+  requests: {
+    title: "Requests",
+    description: "Review school OTT quota reset requests and approve or reject them.",
+    icon: Inbox,
   },
   subjects: {
     title: "Subjects",
@@ -107,6 +113,7 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "abacus", label: "Abacus", icon: Calculator, group: "core" },
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig, group: "content" },
   { id: "viswam-ott", label: "Viswam OTT", icon: Play, group: "content" },
+  { id: "requests", label: "Requests", icon: Inbox, group: "content" },
   { id: "periods", label: "Learning periods", icon: Clock, group: "content" },
   { id: "calendar", label: "School Calendar", icon: CalendarDays, group: "content" },
   { id: "analytics", label: "Analytics", icon: LineChart, group: "insights" },

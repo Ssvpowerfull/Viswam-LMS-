@@ -1,9 +1,9 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-/** expo-video + orientation lock can crash Expo Go on iOS — use WebView HTML5 instead. */
+/** WebView HTML5 fallback only in iOS Expo Go (native expo-video + fullscreen in dev/EAS builds). */
 export function shouldUseWebVideoFallback(): boolean {
-  return Platform.OS === 'ios';
+  return Platform.OS === 'ios' && Constants.appOwnership === 'expo';
 }
 
 export function isExpoGo(): boolean {

@@ -2,69 +2,139 @@ import { Dimensions, Platform } from 'react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { getDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
+const { OrientationLock } = ScreenOrientation;
+
 let playbackLockCount = 0;
+let playbackOrientationDesired = false;
+
+function canProgrammaticallyRotate(): boolean {
+  return Platform.OS !== 'web';
+}
+
+function isLandscapeOrientation(orientation: ScreenOrientation.Orientation): boolean {
+  const { Orientation } = ScreenOrientation;
+  return (
+    orientation === Orientation.LANDSCAPE_LEFT ||
+    orientation === Orientation.LANDSCAPE_RIGHT
+  );
+}
 
 /** True while OTT / abacus video locks landscape — blocks portrait reset. */
 export function isPlaybackOrientationLocked(): boolean {
-  return playbackLockCount > 0;
+  return playbackLockCount > 0 || playbackOrientationDesired;
+}
+
+export function markPlaybackOrientationDesired(active: boolean): void {
+  playbackOrientationDesired = active;
 }
 
 /** Phones only — portrait dashboards, login, lists. */
 export async function lockAppPortrait(): Promise<void> {
-  if (Platform.OS === 'web') return;
+  if (Platform.OS === 'web' || isPlaybackOrientationLocked()) return;
   try {
     await ScreenOrientation.unlockAsync();
-    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    await ScreenOrientation.lockAsync(OrientationLock.PORTRAIT_UP);
   } catch {
     /* device may block programmatic rotation */
   }
 }
 
 /**
- * Default orientation by device:
- * - Phone / tablet → portrait (lists, login, OTT browse)
- * - TV → landscape
- * Video playback uses lockLandscapePlayback() separately.
+ * Default orientation by device.
+ * iOS: do not globally lock portrait — it fights Modal + react-native-screens during video.
  */
 export async function syncDefaultOrientation(
   width = Dimensions.get('window').width,
   height = Dimensions.get('window').height,
 ): Promise<void> {
-  if (Platform.OS === 'web') return;
-  if (playbackLockCount > 0) return;
+  if (Platform.OS === 'web' || isPlaybackOrientationLocked()) return;
+
+  if (Platform.OS === 'ios') {
+    try {
+      await ScreenOrientation.unlockAsync();
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+
   const factor = getDeviceFormFactor(width, height);
   try {
     await ScreenOrientation.unlockAsync();
     if (factor === 'tv') {
-      await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+      await ScreenOrientation.lockAsync(OrientationLock.LANDSCAPE);
       return;
     }
-    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    await ScreenOrientation.lockAsync(OrientationLock.PORTRAIT_UP);
   } catch {
     /* device may block programmatic rotation */
   }
 }
 
-/** Landscape for video playback — skipped on iOS (Expo Go crashes on forced rotation). */
-export async function lockLandscapePlayback(): Promise<void> {
-  if (Platform.OS === 'web' || Platform.OS === 'ios') return;
-  playbackLockCount += 1;
+async function applyLandscapeLock(): Promise<boolean> {
+  if (await isDeviceLandscape()) return true;
+
   try {
     await ScreenOrientation.unlockAsync();
   } catch {
     /* ignore */
   }
-  try {
-    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
-    return;
-  } catch {
-    /* ignore */
+
+  const locks = [
+    OrientationLock.LANDSCAPE,
+    OrientationLock.LANDSCAPE_LEFT,
+    OrientationLock.LANDSCAPE_RIGHT,
+  ];
+
+  for (const lock of locks) {
+    try {
+      await ScreenOrientation.lockAsync(lock);
+      await new Promise((resolve) => setTimeout(resolve, Platform.OS === 'ios' ? 280 : 180));
+      const current = await ScreenOrientation.getOrientationAsync();
+      if (isLandscapeOrientation(current)) return true;
+      const { width, height } = Dimensions.get('window');
+      if (width > height) return true;
+    } catch {
+      /* try next lock mode */
+    }
   }
+
   try {
-    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE_LEFT);
+    const current = await ScreenOrientation.getOrientationAsync();
+    if (isLandscapeOrientation(current)) return true;
   } catch {
-    /* device may block programmatic rotation */
+    /* fall through */
   }
+
+  const { width, height } = Dimensions.get('window');
+  return width > height;
+}
+
+export async function forceLandscapeOrientation(): Promise<boolean> {
+  if (!canProgrammaticallyRotate()) return false;
+  const attempts = Platform.OS === 'ios' ? 10 : 6;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const ok = await applyLandscapeLock();
+    if (ok) return true;
+    await new Promise((resolve) => setTimeout(resolve, 180 * (attempt + 1)));
+  }
+  const { width, height } = Dimensions.get('window');
+  return width > height;
+}
+
+/** Landscape for video playback. */
+export async function lockLandscapePlayback(): Promise<boolean> {
+  if (!canProgrammaticallyRotate()) return false;
+
+  playbackLockCount += 1;
+  markPlaybackOrientationDesired(true);
+  return forceLandscapeOrientation();
+}
+
+/** Retry landscape without changing the playback lock counter. */
+export async function ensureLandscapeOrientation(): Promise<boolean> {
+  if (await isDeviceLandscape()) return true;
+  return forceLandscapeOrientation();
 }
 
 /** End landscape playback and restore portrait on phones. */
@@ -72,6 +142,8 @@ export async function releaseLandscapePlayback(): Promise<void> {
   if (Platform.OS === 'web') return;
   playbackLockCount = Math.max(0, playbackLockCount - 1);
   if (playbackLockCount > 0) return;
+  markPlaybackOrientationDesired(false);
+  if (!canProgrammaticallyRotate()) return;
   await lockAppPortrait();
 }
 
@@ -79,10 +151,26 @@ export async function releaseLandscapePlayback(): Promise<void> {
 export async function restorePortraitAfterPlayback(): Promise<void> {
   if (Platform.OS === 'web') return;
   playbackLockCount = 0;
+  markPlaybackOrientationDesired(false);
+  if (!canProgrammaticallyRotate()) return;
   try {
     await ScreenOrientation.unlockAsync();
-    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    if (Platform.OS === 'ios') {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+    await ScreenOrientation.lockAsync(OrientationLock.PORTRAIT_UP);
   } catch {
     /* device may block programmatic rotation */
+  }
+}
+
+export async function isDeviceLandscape(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  try {
+    const current = await ScreenOrientation.getOrientationAsync();
+    return isLandscapeOrientation(current);
+  } catch {
+    const { width, height } = Dimensions.get('window');
+    return width > height;
   }
 }

@@ -29,10 +29,18 @@ export default function AdminLayout() {
         }}
       />
       <Tabs.Screen
+        name="downloads"
+        options={{
+          title: 'Downloads',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="download-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="classes"
         options={{
-          title: 'Classes',
-          tabBarIcon: ({ color, size }) => <Ionicons name="layers-outline" size={size} color={color} />,
+          href: null,
         }}
       />
       <Tabs.Screen

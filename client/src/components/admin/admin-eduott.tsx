@@ -32,6 +32,7 @@ import { resolveContentDurationSeconds } from '@/lib/eduott-video-utils';
 import { AdminOttAnalyticsPanel } from '@/components/admin/AdminOttAnalyticsPanel';
 import { mapAdminRowToOttVideo, type AdminOttSourceRow } from '@/lib/ott/admin-map';
 import {
+  catalogItemMatchesSubjectFilter,
   classFilterValuesMatch,
   subjectNameMatchesFilter,
 } from '@/lib/subject-names';
@@ -599,7 +600,10 @@ export default function AdminEduOTT() {
         videoClassFilter === 'all' || classFilterValuesMatch(video.classLabel, videoClassFilter);
       const matchesSubject =
         videoSubjectFilter === 'all' ||
-        subjectNameMatchesFilter(video.subjectName, videoSubjectFilter);
+        catalogItemMatchesSubjectFilter(
+          { subjectName: video.subjectName, title: video.title },
+          videoSubjectFilter,
+        );
       return matchesSearch && matchesProduct && matchesClass && matchesSubject;
     });
   }, [

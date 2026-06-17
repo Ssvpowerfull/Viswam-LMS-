@@ -21,6 +21,11 @@ import {
   testTeacherData
 } from '../controllers/adminController.js';
 import {
+  teacherTogglePeriodContentProgress,
+  teacherMarkPeriodComplete,
+  teacherRestudyPeriod,
+} from '../controllers/productPeriodController.js';
+import {
   confirmTeacherOttDownloadHandler,
   getDesktopAppDownloadHandler,
   getTeacherOttCatalogHandler,
@@ -33,6 +38,10 @@ import {
   confirmTeacherOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
 import { getTeacherOttUsageHandler } from '../controllers/ottUsageController.js';
+import {
+  createTeacherOttQuotaResetRequestHandler,
+  getTeacherOttQuotaResetRequestHandler,
+} from '../controllers/ottQuotaResetRequestController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
 import Exam from '../models/Exam.js';
@@ -139,10 +148,15 @@ router.get('/dashboard', getTeacherDashboardStats);
 router.get('/product-scope', getTeacherProductScope);
 router.get('/learning-paths/content', getTeacherLearningPathsContent);
 router.get('/periods', getTeacherPeriods);
+router.put('/periods/:id/progress', teacherTogglePeriodContentProgress);
+router.post('/periods/:id/mark-complete', teacherMarkPeriodComplete);
+router.post('/periods/:id/restudy', teacherRestudyPeriod);
 
 // Viswam OTT — catalog, quota, offline downloads (school GB limit from super admin)
 router.use('/ott', noStoreJson);
 router.get('/ott/quota', getTeacherOttQuotaHandler);
+router.get('/ott/quota-reset-request', getTeacherOttQuotaResetRequestHandler);
+router.post('/ott/quota-reset-request', createTeacherOttQuotaResetRequestHandler);
 router.get('/ott/usage', getTeacherOttUsageHandler);
 router.get('/ott/catalog', getTeacherOttCatalogHandler);
 router.get('/ott/downloads', getTeacherOttDownloadsHandler);

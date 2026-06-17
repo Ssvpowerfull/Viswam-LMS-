@@ -161,7 +161,10 @@ export async function readLocalUploadBuffer(fileUrl) {
 }
 
 /** Fill missing `size` on content rows; optionally persist to MongoDB. */
-export async function enrichContentsWithFileSize(rows, { persist = true } = {}) {
+export async function enrichContentsWithFileSize(
+  rows,
+  { persist = true, probeRemote = true } = {},
+) {
   if (!Array.isArray(rows) || rows.length === 0) return rows;
 
   const Content = (await import('../models/Content.js')).default;
@@ -171,6 +174,26 @@ export async function enrichContentsWithFileSize(rows, { persist = true } = {}) 
       const existing = Number(row.size) || 0;
       if (existing > 0) {
         return { ...row, size: existing, fileSizeBytes: existing };
+      }
+
+      // List/catalog endpoints must not HEAD every CDN URL (minutes of latency).
+      if (!probeRemote) {
+        const localOnly = localPathFromFileUrl(row.fileUrl);
+        if (localOnly) {
+          try {
+            const stat = await fs.stat(localOnly);
+            if (stat.isFile() && stat.size > 0) {
+              const size = stat.size;
+              if (persist && row._id) {
+                Content.findByIdAndUpdate(row._id, { $set: { size } }).catch(() => {});
+              }
+              return { ...row, size, fileSizeBytes: size };
+            }
+          } catch {
+            /* skip */
+          }
+        }
+        return { ...row, size: 0, fileSizeBytes: 0 };
       }
 
       const probed = await resolveContentFileSizeBytes(row.fileUrl);

@@ -1,4 +1,5 @@
 import { apiFetch } from '@/src/lib/api';
+import { subjectNameMatchesFilter, classFilterValuesMatch } from '@/src/lib/subject-names';
 
 export type TeacherProductSlot = {
   classNumber: string;
@@ -135,25 +136,6 @@ export function teacherSubjectOptionsFromScope(
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
-function plainSubjectName(name: string) {
-  return String(name || '').replace(/\s*\([^)]*\)\s*/g, '').trim();
-}
-
-function normalizeSubjectToken(name: string): string {
-  const raw = plainSubjectName(name).toLowerCase();
-  if (!raw) return '';
-  const alias: Record<string, string> = {
-    maths: 'mathematics',
-    math: 'mathematics',
-    mathematics: 'mathematics',
-    phy: 'physics',
-    chem: 'chemistry',
-    bio: 'biology',
-  };
-  const collapsed = raw.replace(/[^a-z0-9]+/g, ' ').trim();
-  return alias[collapsed] || collapsed;
-}
-
 export function teacherPeriodMatchesFilters(
   period: { contents?: Array<{ classNumber?: string; subjectName?: string }> },
   classFilter: string,
@@ -163,11 +145,11 @@ export function teacherPeriodMatchesFilters(
   if (!contents.length) return false;
   if (classFilter === 'all' && subjectFilter === 'all') return true;
   return contents.some((item) => {
-    if (classFilter !== 'all' && String(item.classNumber || '') !== classFilter) return false;
-    if (subjectFilter !== 'all') {
-      const sub = plainSubjectName(String(item.subjectName || '')).trim();
-      const want = plainSubjectName(subjectFilter).trim();
-      if (sub.toLowerCase() !== want.toLowerCase()) return false;
+    if (classFilter !== 'all' && !classFilterValuesMatch(String(item.classNumber || ''), classFilter)) {
+      return false;
+    }
+    if (subjectFilter !== 'all' && !subjectNameMatchesFilter(String(item.subjectName || ''), subjectFilter)) {
+      return false;
     }
     return true;
   });
@@ -180,17 +162,20 @@ export function teacherContentMatchesFilters(
 ): boolean {
   if (classFilter !== 'all') {
     const classNum = String(subject.classNumber || '').trim();
-    if (classNum !== classFilter) {
+    if (classNum && !classFilterValuesMatch(classNum, classFilter)) {
       const items = subject.vishwamEduContent || [];
-      if (!items.some((item) => String(item.classNumber || '').trim() === classFilter)) {
+      if (!items.some((item) => classFilterValuesMatch(String(item.classNumber || ''), classFilter))) {
+        return false;
+      }
+    } else if (!classNum) {
+      const items = subject.vishwamEduContent || [];
+      if (!items.some((item) => classFilterValuesMatch(String(item.classNumber || ''), classFilter))) {
         return false;
       }
     }
   }
-  if (subjectFilter !== 'all') {
-    const want = normalizeSubjectToken(subjectFilter);
-    const actual = normalizeSubjectToken(subject.name || '');
-    if (actual !== want && !actual.includes(want) && !want.includes(actual)) return false;
+  if (subjectFilter !== 'all' && !subjectNameMatchesFilter(subject.name || '', subjectFilter)) {
+    return false;
   }
   return true;
 }

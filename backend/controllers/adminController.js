@@ -460,9 +460,14 @@ export const getTeachers = async (req, res) => {
       .sort({ createdAt: -1 })
       .limit(500) // Reasonable limit
       .lean(); // Faster, returns plain objects
+
+    const { enrichTeacherListWithProductLabels } = await import(
+      '../services/teacherProductScope.js'
+    );
+    const enrichedTeachers = await enrichTeacherListWithProductLabels(teachers);
     
     // Transform the data to match frontend expectations
-    const transformedTeachers = teachers.map(teacher => ({
+    const transformedTeachers = enrichedTeachers.map(teacher => ({
       _id: teacher._id,
       id: teacher._id,
       fullName: teacher.fullName,
@@ -470,6 +475,8 @@ export const getTeachers = async (req, res) => {
       email: teacher.email || '',
       phone: teacher.phone,
       department: teacher.department,
+      productsLabel: teacher.productsLabel,
+      productNames: teacher.productNames || [],
       qualifications: teacher.qualifications,
       subjects: (teacher.subjects || []).filter(
         (s) => s != null && s._id && s.isActive !== false
@@ -2340,10 +2347,18 @@ export const getTeacherPeriods = async (req, res) => {
     const { loadTeacherAssignedPeriods } = await import(
       '../utils/teacherLearningPathContent.js'
     );
+    const { getProgressMapForTeacher, attachProgressToPeriods } = await import(
+      '../services/productPeriodProgressService.js'
+    );
     const productCode = req.query.productCode ? String(req.query.productCode) : null;
-    const data = await loadTeacherAssignedPeriods(teacherId, {
+    let data = await loadTeacherAssignedPeriods(teacherId, {
       productCodeFilter: productCode,
     });
+    const progressMap = await getProgressMapForTeacher(
+      teacherId,
+      data.map((p) => p.id),
+    );
+    data = attachProgressToPeriods(data, progressMap);
     res.json({ success: true, data });
   } catch (error) {
     console.error('getTeacherPeriods:', error);

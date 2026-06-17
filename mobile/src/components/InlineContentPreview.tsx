@@ -36,7 +36,7 @@ export function InlineContentPreview({
   manageOrientation = true,
 }: Props) {
   const insets = useSafeAreaInsets();
-  useOttLandscape(manageOrientation && mode === 'video' && !shouldUseWebVideoFallback());
+  useOttLandscape(manageOrientation && (mode === 'video' || mode === 'youtube'));
 
   useEffect(() => {
     if (!modal) return;
@@ -56,7 +56,9 @@ export function InlineContentPreview({
 
   const external = openExternalUrl || url;
 
-  const headerBar = (
+  const immersiveVideo = expanded && (mode === 'video' || mode === 'youtube');
+
+  const headerBar = immersiveVideo ? null : (
     <View
       style={[
         styles.bar,
@@ -135,6 +137,18 @@ export function InlineContentPreview({
     </View>
   );
 
+  const floatingBack = immersiveVideo ? (
+    <Pressable
+      onPress={onClose}
+      hitSlop={16}
+      style={[styles.floatingBack, { top: Math.max(insets.top, 10) + 8 }]}
+      accessibilityRole="button"
+      accessibilityLabel="Go back"
+    >
+      <Ionicons name="chevron-back" size={26} color="#fff" />
+    </Pressable>
+  ) : null;
+
   if (modal) {
     return (
       <Modal
@@ -146,7 +160,10 @@ export function InlineContentPreview({
       >
         <View style={[styles.modalRoot, { paddingBottom: insets.bottom }]}>
           {headerBar}
-          <View style={styles.modalBody}>{media}</View>
+          <View style={styles.modalBody}>
+            {media}
+            {floatingBack}
+          </View>
         </View>
       </Modal>
     );
@@ -156,6 +173,7 @@ export function InlineContentPreview({
     <View style={[styles.wrap, expanded && styles.wrapExpanded]}>
       {headerBar}
       {media}
+      {floatingBack}
     </View>
   );
 
@@ -176,6 +194,7 @@ const styles = StyleSheet.create({
     marginTop: 0,
     minHeight: 0,
     borderRadius: radius.lg,
+    backgroundColor: '#000',
   },
   wrapModal: {
     flex: 1,
@@ -247,5 +266,13 @@ const styles = StyleSheet.create({
   mediaFill: {
     width: '100%',
     height: '100%',
+  },
+  floatingBack: {
+    position: 'absolute',
+    left: 8,
+    zIndex: 20,
+    padding: 8,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
 });

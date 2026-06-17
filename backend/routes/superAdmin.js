@@ -26,6 +26,11 @@ import {
   listSchoolsForOttHandler,
   listSchoolOttAccessVideosHandler,
 } from '../controllers/curriculumHubController.js';
+import {
+  approveSuperAdminOttQuotaResetRequestHandler,
+  listSuperAdminOttQuotaResetRequestsHandler,
+  rejectSuperAdminOttQuotaResetRequestHandler,
+} from '../controllers/ottQuotaResetRequestController.js';
 import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from '../constants/uploadLimits.js';
 import {
   superAdminListProductPeriods,
@@ -445,6 +450,9 @@ router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandle
 router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHandler);
 router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
 router.post('/ott/schools/:schoolId/quota/reset', resetSchoolOttQuotaHandler);
+router.get('/ott/quota-reset-requests', listSuperAdminOttQuotaResetRequestsHandler);
+router.post('/ott/quota-reset-requests/:id/approve', approveSuperAdminOttQuotaResetRequestHandler);
+router.post('/ott/quota-reset-requests/:id/reject', rejectSuperAdminOttQuotaResetRequestHandler);
 router.get('/ott/cloud-status', getOttCloudStatusHandler);
 router.get('/ott/content/:id/preview', getSuperAdminOttCatalogPreviewHandler);
 router.post('/ott/content/:id/provision', provisionOttContentHandler);

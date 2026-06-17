@@ -313,8 +313,65 @@ export async function syncTeacherLegacyFieldsFromProducts(teacher, productAssign
     classId: a.classId,
     subjectId: a.subjectId,
   }));
+
+  const codes = [
+    ...new Set(
+      productAssignments
+        .map((row) => normalizeProductCode(row.productCode))
+        .filter(Boolean),
+    ),
+  ];
+  if (codes.length) {
+    const products = await Product.find({ code: { $in: codes } }).select('code name').lean();
+    const nameByCode = new Map(products.map((p) => [p.code, p.name]));
+    teacher.department = codes.map((c) => nameByCode.get(c) || c).join(' · ');
+  }
+
   teacher.updatedAt = new Date();
   return teacher;
+}
+
+function productNamesFromAssignments(productAssignments, nameByCode) {
+  const codes = [
+    ...new Set(
+      normalizeTeacherProductAssignments(productAssignments)
+        .map((row) => normalizeProductCode(row.productCode))
+        .filter(Boolean),
+    ),
+  ];
+  if (!codes.length) return [];
+  return codes.map((c) => nameByCode.get(c) || c);
+}
+
+/** Resolve display labels for teacher product rows (batch-friendly). */
+export async function enrichTeacherListWithProductLabels(teachers) {
+  const rows = Array.isArray(teachers) ? teachers : [];
+  const allCodes = [
+    ...new Set(
+      rows.flatMap((t) =>
+        normalizeTeacherProductAssignments(t?.productAssignments)
+          .map((a) => normalizeProductCode(a.productCode))
+          .filter(Boolean),
+      ),
+    ),
+  ];
+  const products = allCodes.length
+    ? await Product.find({ code: { $in: allCodes } }).select('code name').lean()
+    : [];
+  const nameByCode = new Map(products.map((p) => [p.code, p.name]));
+
+  return rows.map((teacher) => {
+    const productNames = productNamesFromAssignments(teacher?.productAssignments, nameByCode);
+    const productsLabel = productNames.length
+      ? productNames.join(' · ')
+      : String(teacher?.department || '').trim();
+    return {
+      ...teacher,
+      productNames,
+      productsLabel,
+      department: productsLabel || teacher?.department || '',
+    };
+  });
 }
 
 /**

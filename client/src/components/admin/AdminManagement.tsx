@@ -5,11 +5,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
-import { UsersIcon, UserPlusIcon, EditIcon, TrashIcon, Building2, GraduationCapIcon, BookOpenIcon, SearchIcon, Loader2, XIcon, EyeIcon, Eye, EyeOff, Upload, Download, FileSpreadsheet } from "lucide-react";
+import { UsersIcon, UserPlusIcon, EditIcon, TrashIcon, Building2, GraduationCapIcon, BookOpenIcon, SearchIcon, Loader2, XIcon, EyeIcon, Eye, EyeOff, Upload, Download, FileSpreadsheet, RotateCcw } from "lucide-react";
+import { resetSuperAdminSchoolOttQuota } from "@/lib/ott/quota-api";
 import { useToast } from "@/hooks/use-toast";
 import { API_BASE_URL } from "@/lib/api-config";
 import { downloadSchoolCsvTemplate, uploadSchoolsCsv } from "@/lib/school-csv";
@@ -283,6 +295,7 @@ export default function AdminManagement() {
   const [editingAdmin, setEditingAdmin] = useState<Admin | null>(null);
   const [isUpdatingAdmin, setIsUpdatingAdmin] = useState(false);
   const [isDeletingAdmin, setIsDeletingAdmin] = useState(false);
+  const [resettingQuotaSchoolId, setResettingQuotaSchoolId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const DEFAULT_CURRICULUM_BOARD = "CBSE";
 
@@ -1097,6 +1110,30 @@ export default function AdminManagement() {
       });
     } finally {
       setIsUpdatingAdmin(false);
+    }
+  };
+
+  const handleResetSchoolQuota = async (schoolId: string, schoolName?: string) => {
+    if (!schoolId || resettingQuotaSchoolId) return;
+    setResettingQuotaSchoolId(schoolId);
+    try {
+      const res = await resetSuperAdminSchoolOttQuota(schoolId);
+      if (res.ok) {
+        toast({
+          title: "OTT quota reset",
+          description: res.message || `Monthly download quota cleared for ${schoolName || "school"}.`,
+        });
+      } else {
+        throw new Error(res.message || "Reset failed");
+      }
+    } catch (error) {
+      toast({
+        title: "Reset failed",
+        description: error instanceof Error ? error.message : "Could not reset quota",
+        variant: "destructive",
+      });
+    } finally {
+      setResettingQuotaSchoolId(null);
     }
   };
 
@@ -2611,6 +2648,45 @@ export default function AdminManagement() {
                       <UsersIcon className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
                       Manage school
                     </Button>
+                    {admin?.schoolId ? (
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="hover:bg-amber-50 hover:text-amber-900 border-amber-200"
+                            title="Reset OTT monthly download quota"
+                            disabled={resettingQuotaSchoolId === admin.schoolId}
+                          >
+                            {resettingQuotaSchoolId === admin.schoolId ? (
+                              <Loader2 className="h-3 w-3 sm:h-4 sm:w-4 animate-spin" />
+                            ) : (
+                              <RotateCcw className="h-3 w-3 sm:h-4 sm:w-4" />
+                            )}
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Reset OTT quota?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Clears all counted OTT downloads for{" "}
+                              <strong>{admin.schoolName || admin.name || "this school"}</strong> for the
+                              current calendar month. Users can download again within their personal GB
+                              limits. This cannot be undone.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              className="bg-amber-600 hover:bg-amber-700"
+                              onClick={() => void handleResetSchoolQuota(admin.schoolId!, admin.schoolName)}
+                            >
+                              Yes, reset quota
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    ) : null}
                     <Button 
                       size="sm" 
                       variant="outline"

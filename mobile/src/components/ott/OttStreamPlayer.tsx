@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
+import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
 import { getToken } from '@/src/lib/api';
+import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
+import { pickCastMediaUrl } from '@/src/lib/ott-cast-media';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import {
   buildBunnyEmbedHtml,
@@ -29,6 +31,9 @@ type Props = {
 
 type PlayerMode = 'native' | 'embed';
 
+/** Count a view after this much playback (wall-clock while player is open). */
+const VIEW_CONFIRM_MS = 3000;
+
 function isIframeEmbed(url: string): boolean {
   return url.includes('iframe.mediadelivery.net');
 }
@@ -47,8 +52,10 @@ export function OttStreamPlayer({
   const insets = useSafeAreaInsets();
   const startedRef = useRef(false);
   const startedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const chromeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playbackOpenedAtRef = useRef<number | null>(null);
+  const onPlaybackStartedRef = useRef(onPlaybackStarted);
   const videoRef = useRef<ViswamNativeVideoHandle>(null);
+  const landscapeFallbackRef = useRef(false);
   const uriIndexRef = useRef(0);
   const [uriIndex, setUriIndex] = useState(0);
   const [playerMode, setPlayerMode] = useState<PlayerMode>('native');
@@ -56,7 +63,6 @@ export function OttStreamPlayer({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [videoHeaders, setVideoHeaders] = useState<Record<string, string> | undefined>();
   const [loading, setLoading] = useState(true);
-  const [showChrome, setShowChrome] = useState(true);
 
   const embedUrl = isIframeEmbed(playbackUrl) ? playbackUrl : null;
   const embedHtml = useMemo(
@@ -79,6 +85,10 @@ export function OttStreamPlayer({
   const nativeUri = playerMode === 'native' ? nativeUris[uriIndex] || null : null;
   const useNative = Platform.OS !== 'web' && playerMode === 'native' && Boolean(nativeUri);
   const castingAllowed = !screenProtectionEnabled;
+  const castMediaUrl = useMemo(
+    () => pickCastMediaUrl([...nativeUris, nativePlaybackUrl, hlsUrl, playbackUrl]),
+    [nativeUris, nativePlaybackUrl, hlsUrl, playbackUrl],
+  );
 
   useEffect(() => {
     uriIndexRef.current = 0;
@@ -90,9 +100,46 @@ export function OttStreamPlayer({
     setShouldPlay(true);
     setLoadError(null);
     setLoading(true);
-    setShowChrome(true);
     startedRef.current = false;
+    playbackOpenedAtRef.current = null;
+    landscapeFallbackRef.current = false;
   }, [nativeUris.join('|'), embedUrl]);
+
+  const ensureLandscapePlayback = useCallback(async () => {
+    if (Platform.OS === 'web') return;
+
+    if (Platform.OS === 'ios' && videoRef.current) {
+      try {
+        await videoRef.current.enterFullscreen();
+        landscapeFallbackRef.current = true;
+        return;
+      } catch {
+        /* fall through to orientation lock */
+      }
+    }
+
+    if (await isDeviceLandscape()) {
+      landscapeFallbackRef.current = true;
+      return;
+    }
+    await ensureLandscapeOrientation();
+    if (await isDeviceLandscape()) {
+      landscapeFallbackRef.current = true;
+      return;
+    }
+    if (videoRef.current) {
+      try {
+        await videoRef.current.enterFullscreen();
+        landscapeFallbackRef.current = true;
+      } catch {
+        /* OttLandscapeStage rotates UI on iOS if OS won't turn */
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void ensureLandscapePlayback();
+  }, [ensureLandscapePlayback]);
 
   useEffect(() => {
     uriIndexRef.current = uriIndex;
@@ -133,34 +180,9 @@ export function OttStreamPlayer({
     return () => sub.remove();
   }, [onClose]);
 
-  useEffect(
-    () => () => {
-      if (startedTimerRef.current) {
-        clearTimeout(startedTimerRef.current);
-        startedTimerRef.current = null;
-      }
-      if (chromeTimerRef.current) {
-        clearTimeout(chromeTimerRef.current);
-        chromeTimerRef.current = null;
-      }
-    },
-    [],
-  );
-
   useEffect(() => {
-    if (loading || loadError || !showChrome) return;
-    if (chromeTimerRef.current) clearTimeout(chromeTimerRef.current);
-    chromeTimerRef.current = setTimeout(() => {
-      setShowChrome(false);
-      chromeTimerRef.current = null;
-    }, 2500);
-    return () => {
-      if (chromeTimerRef.current) {
-        clearTimeout(chromeTimerRef.current);
-        chromeTimerRef.current = null;
-      }
-    };
-  }, [loading, loadError, showChrome]);
+    onPlaybackStartedRef.current = onPlaybackStarted;
+  }, [onPlaybackStarted]);
 
   const notifyStart = useCallback(() => {
     if (startedRef.current) return;
@@ -169,23 +191,44 @@ export function OttStreamPlayer({
       clearTimeout(startedTimerRef.current);
       startedTimerRef.current = null;
     }
-    onPlaybackStarted?.();
-  }, [onPlaybackStarted]);
+    onPlaybackStartedRef.current?.();
+  }, []);
 
   const scheduleStartConfirm = useCallback(() => {
     if (startedRef.current || startedTimerRef.current) return;
-    // Confirm only after sustained playback to avoid false "viewed" bumps.
+    if (playbackOpenedAtRef.current == null) {
+      playbackOpenedAtRef.current = Date.now();
+    }
+    // Confirm after sustained engagement; do not reset on brief pause/buffer.
     startedTimerRef.current = setTimeout(() => {
       startedTimerRef.current = null;
       notifyStart();
-    }, 5000);
+    }, VIEW_CONFIRM_MS);
   }, [notifyStart]);
 
-  const cancelStartConfirm = useCallback(() => {
-    if (!startedTimerRef.current) return;
-    clearTimeout(startedTimerRef.current);
-    startedTimerRef.current = null;
-  }, []);
+  const markPlaybackEngaged = useCallback(() => {
+    if (playbackOpenedAtRef.current == null) {
+      playbackOpenedAtRef.current = Date.now();
+    }
+    scheduleStartConfirm();
+  }, [scheduleStartConfirm]);
+
+  useEffect(
+    () => () => {
+      if (startedTimerRef.current) {
+        clearTimeout(startedTimerRef.current);
+        startedTimerRef.current = null;
+      }
+      if (!startedRef.current && playbackOpenedAtRef.current != null) {
+        const watchedMs = Date.now() - playbackOpenedAtRef.current;
+        if (watchedMs >= VIEW_CONFIRM_MS) {
+          startedRef.current = true;
+          onPlaybackStartedRef.current?.();
+        }
+      }
+    },
+    [],
+  );
 
   const switchToEmbed = useCallback(() => {
     if (!embedUrl) return false;
@@ -217,7 +260,9 @@ export function OttStreamPlayer({
 
   const handleEmbedLoad = useCallback(() => {
     setLoading(false);
-  }, []);
+    markPlaybackEngaged();
+    void ensureLandscapePlayback();
+  }, [markPlaybackEngaged, ensureLandscapePlayback]);
 
   let media: ReactNode = null;
 
@@ -254,13 +299,13 @@ export function OttStreamPlayer({
         shouldPlay={shouldPlay}
         onReady={() => {
           setLoading(false);
+          void ensureLandscapePlayback();
         }}
         onPlayingChange={(playing) => {
           if (playing) {
             setLoading(false);
-            scheduleStartConfirm();
-          } else {
-            cancelStartConfirm();
+            markPlaybackEngaged();
+            void ensureLandscapePlayback();
           }
         }}
         onError={handlePlaybackError}
@@ -274,7 +319,11 @@ export function OttStreamPlayer({
         allowsFullscreenVideo
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
-        onLoadEnd={() => setLoading(false)}
+        onLoadEnd={() => {
+          setLoading(false);
+          markPlaybackEngaged();
+          void ensureLandscapePlayback();
+        }}
         javaScriptEnabled
         domStorageEnabled
         setSupportMultipleWindows={false}
@@ -295,28 +344,23 @@ export function OttStreamPlayer({
     <View style={styles.root}>
       <View style={styles.stage}>{media}</View>
 
-      {showChrome ? (
-        <VideoPlayerTopChrome title={title} onClose={onClose} closeLabel="Back" />
-      ) : (
-        <Pressable
-          style={[styles.showChromeBtn, { top: Math.max(insets.top, 10) + 8 }]}
-          onPress={() => setShowChrome(true)}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Show video controls"
-        >
-          <Text style={styles.showChromeBtnText}>Back</Text>
-        </Pressable>
-      )}
+      <Pressable
+        style={[styles.backBtn, { top: Math.max(insets.top, 10) + 6, left: Math.max(insets.left, 8) }]}
+        onPress={onClose}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+      >
+        <Ionicons name="chevron-back" size={26} color="#fff" />
+      </Pressable>
 
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
 
       <OttCastButton
         visible={castingAllowed}
         embedMode={playerMode === 'embed'}
-        onEnterFullscreen={async () => {
-          await videoRef.current?.enterFullscreen();
-        }}
+        mediaUrl={castMediaUrl}
+        title={title}
       />
 
       {loading && !loadError ? (
@@ -354,17 +398,14 @@ export function OttStreamPlayer({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   stage: { flex: 1, minHeight: 0, backgroundColor: '#000' },
-  showChromeBtn: {
+  backBtn: {
     position: 'absolute',
-    left: 12,
     zIndex: 200,
     elevation: 200,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    padding: 8,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
-  showChromeBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   media: { flex: 1, width: '100%', height: '100%', backgroundColor: '#000' },
   unavailable: {
     flex: 1,

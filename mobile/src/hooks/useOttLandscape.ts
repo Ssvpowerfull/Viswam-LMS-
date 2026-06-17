@@ -1,7 +1,12 @@
 import { useEffect } from 'react';
 import { InteractionManager, Platform, StatusBar } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { lockLandscapePlayback, releaseLandscapePlayback } from '@/src/lib/app-orientation';
+import {
+  forceLandscapeOrientation,
+  isDeviceLandscape,
+  lockLandscapePlayback,
+  releaseLandscapePlayback,
+} from '@/src/lib/app-orientation';
 
 const KEEP_AWAKE_TAG = 'viswam-ott-playback';
 
@@ -13,15 +18,27 @@ function releaseKeepAwake(tag: string) {
   }
 }
 
-/** Landscape + keep-awake while video plays; portrait when closed. */
+/**
+ * Landscape + keep-awake for inline previews (learning paths, period content).
+ * OTT stream/offline playback uses OttPlaybackModal instead — do not double-lock there.
+ */
 export function useOttLandscape(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
 
+    void lockLandscapePlayback();
+
     let cancelled = false;
+    void (async () => {
+      for (let attempt = 0; attempt < 8 && !cancelled; attempt += 1) {
+        if (await isDeviceLandscape()) return;
+        await forceLandscapeOrientation();
+        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+      }
+    })();
+
     const interaction = InteractionManager.runAfterInteractions(() => {
       if (cancelled) return;
-      void lockLandscapePlayback();
       void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
 
       if (Platform.OS === 'android') {

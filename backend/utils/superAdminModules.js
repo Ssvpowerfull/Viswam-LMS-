@@ -7,6 +7,7 @@ export const SUPER_ADMIN_MODULE_IDS = [
   'subjects-and-content',
   'viswam-ott-studio',
   'viswam-ott-access',
+  'requests',
   'periods',
   'calendar',
   'analytics',

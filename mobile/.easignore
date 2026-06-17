@@ -1,16 +1,26 @@
-# Never upload local dev env to EAS (production URLs come from eas.json)
+# Used when EAS_NO_VCS=1 and EAS_PROJECT_ROOT points at mobile/
+# (see npm run build:android / build:apk scripts)
+
+# Dependencies are installed on EAS workers
+node_modules/
+
+# Never upload local dev env (production URLs come from eas.json)
 .env
 .env.local
 .env.*.local
 
-# Dev / test artifacts not needed for cloud builds
+# Dev / test artifacts
+.expo/
 .expo-tmp-export/
 .expo-test-bundle/
 android-test/
 firebase-test-lab/
+dist/
+web-build/
 
-# Local Android build outputs (often 1–2 GB — causes EAS upload failures / ECONNRESET)
+# Local Android build outputs (multi‑GB — causes EAS upload failures)
 android/app/build/
+android/app/.cxx/
 android/build/
 android/.gradle/
 **/*.apk
@@ -18,4 +28,11 @@ android/.gradle/
 
 # Docs / scripts not needed on EAS
 DEPLOY-APK.md
-firebase-test-lab/
+scripts/
+
+# Credentials
+**/*.jks
+**/*.p8
+**/*.p12
+**/*.key
+**/*.mobileprovision

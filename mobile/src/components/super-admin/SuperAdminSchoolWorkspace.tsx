@@ -460,10 +460,10 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                         </Text>
                       </View>
                     ))}
-                    {t.department ? (
+                    {!(t.productAssignments || []).length && t.department ? (
                       <Text style={styles.rowMeta}>Product: {t.department}</Text>
                     ) : null}
-                    {!(t.productAssignments || []).length ? (
+                    {!(t.productAssignments || []).length && !t.department ? (
                       <Text style={styles.rowMeta}>No products assigned</Text>
                     ) : null}
                   </View>

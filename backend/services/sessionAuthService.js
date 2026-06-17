@@ -3,7 +3,9 @@ import AuthSession from '../models/AuthSession.js';
 
 export function accountKeyForRole(role, userId) {
   const id = String(userId || '').trim();
-  if (role === 'super-admin') return 'super-admin:super-admin-001';
+  if (role === 'super-admin') {
+    return `super-admin:${id || 'super-admin-001'}`;
+  }
   if (role === 'teacher') return `teacher:${id}`;
   return `user:${id}`;
 }

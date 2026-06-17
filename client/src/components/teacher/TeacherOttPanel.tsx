@@ -55,6 +55,7 @@ import { useToast } from "@/hooks/use-toast";
 import { PRODUCT_NAME } from "@/lib/brand";
 import {
   classFilterValuesMatch,
+  catalogItemMatchesSubjectFilter,
   subjectNameMatchesFilter,
 } from "@/lib/subject-names";
 
@@ -172,7 +173,7 @@ export function TeacherOttPanel({
       if (classFilter !== "all" && !classFilterValuesMatch(String(v.classNumber || ""), classFilter)) {
         return false;
       }
-      if (subjectFilter !== "all" && !subjectNameMatchesFilter(v.subjectName || "", subjectFilter)) {
+      if (subjectFilter !== "all" && !catalogItemMatchesSubjectFilter(v, subjectFilter)) {
         return false;
       }
       if (!term) return true;

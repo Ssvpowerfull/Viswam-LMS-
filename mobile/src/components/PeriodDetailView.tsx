@@ -19,8 +19,11 @@ import {
   fetchStudentPeriods,
   fetchTeacherPeriods,
   markAdminPeriodComplete,
+  markTeacherPeriodComplete,
   restudyAdminPeriod,
+  restudyTeacherPeriod,
   toggleAdminPeriodContent,
+  toggleTeacherPeriodContent,
   type PeriodContentItem,
   type SchoolPeriod,
 } from '@/src/lib/periods';
@@ -36,7 +39,7 @@ import { colors, radius, spacing } from '@/src/theme';
 type Props = {
   periodId: string;
   readOnly?: boolean;
-  /** admin uses admin API; student uses student periods; teacher read-only */
+  /** admin uses admin API; student uses student periods; teacher uses teacher API */
   mode?: 'admin' | 'student' | 'teacher';
 };
 
@@ -53,7 +56,7 @@ function toItem(c: PeriodContentItem): LearningPathItem {
 export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }: Props) {
   const router = useRouter();
   useRestorePortraitOnFocus();
-  const isReadOnly = readOnly || mode === 'teacher';
+  const isReadOnly = readOnly;
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -97,7 +100,10 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
     if (!period || isReadOnly) return;
     setBusyId(contentId);
     try {
-      const data = await toggleAdminPeriodContent(period.id, contentId, completed);
+      const data =
+        mode === 'teacher'
+          ? await toggleTeacherPeriodContent(period.id, contentId, completed)
+          : await toggleAdminPeriodContent(period.id, contentId, completed);
       setPeriods(data);
     } catch (e: unknown) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Failed');
@@ -110,7 +116,10 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
     if (!period || isReadOnly) return;
     setBusyId('period-done');
     try {
-      const data = await markAdminPeriodComplete(period.id);
+      const data =
+        mode === 'teacher'
+          ? await markTeacherPeriodComplete(period.id)
+          : await markAdminPeriodComplete(period.id);
       setPeriods(data);
       Alert.alert('Done', `${period.label} marked complete.`);
     } catch (e: unknown) {
@@ -124,7 +133,10 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
     if (!period || isReadOnly) return;
     setBusyId('restudy');
     try {
-      const data = await restudyAdminPeriod(period.id);
+      const data =
+        mode === 'teacher'
+          ? await restudyTeacherPeriod(period.id)
+          : await restudyAdminPeriod(period.id);
       setPeriods(data);
       Alert.alert('Re-study', `${period.label} progress was reset.`);
     } catch (e: unknown) {

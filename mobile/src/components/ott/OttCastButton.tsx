@@ -1,121 +1,167 @@
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoAirPlayButton } from 'expo-video';
+import { CastButton } from 'react-native-google-cast';
+import { OttCastMediaLoader } from '@/src/components/ott/OttCastMediaLoader';
+import { isCastableStreamUrl, isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
 
 type Props = {
-  /** When false, nothing is rendered (e.g. school screen-protection policy). */
   visible?: boolean;
-  /** Android: enter fullscreen so user can access Cast from the system player. */
-  onEnterFullscreen?: () => Promise<void>;
-  /** Bunny / WebView embed — in-player cast controls. */
   embedMode?: boolean;
+  mediaUrl?: string | null;
+  title?: string;
+  posterUrl?: string;
+  /** True when playing a downloaded offline file (enables LAN cast help text). */
+  offlineDownload?: boolean;
+  /** True while resolving a castable URL for an offline file. */
+  castPreparing?: boolean;
 };
 
+function castHelpMessage(
+  embedMode: boolean,
+  hasStream: boolean,
+  offlineDownload: boolean,
+  castPreparing: boolean,
+) {
+  if (!isGoogleCastNativeAvailable()) {
+    return 'Install the SkillHour app build (not Expo Go) to use one-tap Cast. Expo Go does not include Chromecast.';
+  }
+  if (!hasStream) {
+    if (offlineDownload) {
+      if (castPreparing) {
+        return 'Preparing your download for Cast. Keep Wi‑Fi on and use the same network as your TV.';
+      }
+      return 'Could not prepare Cast for this download. Connect to Wi‑Fi on the same network as your Chromecast, then try again.';
+    }
+    return 'Cast works for online streams. Downloaded offline videos play on this device only.';
+  }
+  if (embedMode) {
+    return Platform.OS === 'ios'
+      ? 'Tap the Cast button to pick a TV, or use AirPlay in the player controls.'
+      : 'Tap the Cast button to pick a Chromecast or smart TV on your Wi‑Fi.';
+  }
+  if (Platform.OS === 'ios') {
+    return 'Use AirPlay for Apple TV, or the Cast button for Chromecast devices.';
+  }
+  return 'Tap the Cast button to choose a Chromecast or Cast-enabled TV on your Wi‑Fi.';
+}
+
 /**
- * Cast control for OTT playback.
- * iOS: native AirPlay route picker (expo-video).
- * Android native: fullscreen ExoPlayer (Cast via Quick Settings / notification).
- * Embed: hint to use cast inside the online player.
+ * Cast control — top-right, away from back.
+ * iOS: AirPlay + Chromecast when native build includes Google Cast.
+ * Android: native Cast device picker (Chromecast / Cast TV).
  */
 export function OttCastButton({
   visible = true,
-  onEnterFullscreen,
   embedMode = false,
+  mediaUrl,
+  title,
+  posterUrl,
+  offlineDownload = false,
+  castPreparing = false,
 }: Props) {
+  const insets = useSafeAreaInsets();
+
   if (!visible) return null;
 
-  if (embedMode) {
-    return (
-      <Pressable
-        style={styles.androidBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Cast to TV"
-        onPress={() => {
-          Alert.alert(
-            'Cast to TV',
-            Platform.OS === 'ios'
-              ? 'Tap the video, then use the AirPlay icon in the player controls to stream to your TV.'
-              : 'Tap the video, then use Cast from the player menu or your device Quick Settings.',
-          );
-        }}
-      >
-        <Ionicons name="tv-outline" size={22} color="#fff" />
-      </Pressable>
-    );
-  }
+  const anchor = {
+    top: Math.max(insets.top, 10) + 6,
+    right: Math.max(insets.right, 10) + 8,
+  };
 
-  if (Platform.OS === 'ios') {
+  const castUrl = isCastableStreamUrl(mediaUrl) ? mediaUrl : null;
+  const googleCastReady = isGoogleCastNativeAvailable();
+  const showGoogleCast = googleCastReady && Boolean(castUrl);
+
+  const showCastHelp = () => {
+    Alert.alert(
+      'Cast to TV',
+      castHelpMessage(embedMode, Boolean(castUrl), offlineDownload, castPreparing),
+    );
+  };
+
+  const googleCastControl = showGoogleCast ? (
+    <>
+      {castUrl ? (
+        <OttCastMediaLoader mediaUrl={castUrl} title={title} posterUrl={posterUrl} />
+      ) : null}
+      <View style={styles.castBtnShell}>
+        <CastButton style={styles.googleCastBtn} tintColor="#ffffff" />
+      </View>
+    </>
+  ) : (
+    <Pressable
+      style={styles.castBtnShell}
+      accessibilityRole="button"
+      accessibilityLabel="Cast to TV"
+      onPress={showCastHelp}
+    >
+      <Ionicons name="tv-outline" size={22} color="#fff" />
+    </Pressable>
+  );
+
+  if (Platform.OS === 'ios' && !embedMode) {
     return (
-      <View style={styles.wrap} pointerEvents="box-none">
-        <VideoAirPlayButton
-          tint="#ffffff"
-          activeTint="#6ee7b7"
-          prioritizeVideoDevices
-          style={styles.airplay}
-        />
+      <View style={[styles.row, anchor]} pointerEvents="box-none">
+        <View style={styles.airplayShell}>
+          <VideoAirPlayButton
+            tint="#ffffff"
+            activeTint="#6ee7b7"
+            prioritizeVideoDevices
+            style={styles.airplay}
+          />
+        </View>
+        {googleCastControl}
       </View>
     );
   }
 
-  if (Platform.OS === 'android') {
-    return (
-      <Pressable
-        style={styles.androidBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Cast to TV"
-        onPress={() => {
-          void (async () => {
-            try {
-              if (onEnterFullscreen) {
-                await onEnterFullscreen();
-                return;
-              }
-              Alert.alert(
-                'Cast to TV',
-                'Open fullscreen, then use your device Cast icon (Quick Settings or notification) to send video to your TV.',
-              );
-            } catch {
-              Alert.alert(
-                'Cast to TV',
-                'Use your device Cast icon in Quick Settings while the video is playing.',
-              );
-            }
-          })();
-        }}
-      >
-        <Ionicons name="tv-outline" size={22} color="#fff" />
-      </Pressable>
-    );
-  }
-
-  return null;
+  return <View style={[styles.wrap, anchor]}>{googleCastControl}</View>;
 }
 
 const styles = StyleSheet.create({
   wrap: {
     position: 'absolute',
-    bottom: 20,
-    right: 16,
-    zIndex: 190,
-    elevation: 190,
+    zIndex: 210,
+    elevation: 210,
   },
-  airplay: {
-    width: 44,
-    height: 44,
-  },
-  androidBtn: {
+  row: {
     position: 'absolute',
-    bottom: 20,
-    right: 16,
-    zIndex: 190,
-    elevation: 190,
+    zIndex: 210,
+    elevation: 210,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  airplayShell: {
     width: 44,
     height: 44,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
+    overflow: 'hidden',
+  },
+  airplay: {
+    width: 44,
+    height: 44,
+  },
+  castBtnShell: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    overflow: 'hidden',
+  },
+  googleCastBtn: {
+    width: 44,
+    height: 44,
   },
 });

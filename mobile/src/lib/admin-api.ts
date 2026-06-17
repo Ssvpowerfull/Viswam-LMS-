@@ -95,9 +95,41 @@ export type AdminTeacherRow = {
   email?: string;
   phone?: string;
   department?: string;
+  productsLabel?: string;
+  productNames?: string[];
+  productAssignments?: { productCode: string; classLicenses?: { classNumber: string }[] }[];
   qualifications?: string;
   isActive?: boolean;
 };
+
+function teacherProductsLabelFromRow(
+  teacher: AdminTeacherRow,
+  catalog?: { code?: string; name?: string }[],
+): string {
+  if (teacher.productsLabel?.trim()) return teacher.productsLabel.trim();
+  if (teacher.productNames?.length) return teacher.productNames.join(' · ');
+  const codes = [
+    ...new Set(
+      (teacher.productAssignments || [])
+        .map((row) => String(row.productCode || '').trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ];
+  if (codes.length && catalog?.length) {
+    return codes
+      .map((code) => {
+        const hit = catalog.find(
+          (p) => String(p.code || '').trim().toUpperCase() === code,
+        );
+        return hit?.name || code;
+      })
+      .join(' · ');
+  }
+  if (codes.length) return codes.join(' · ');
+  return teacher.department?.trim() || '';
+}
+
+export { teacherProductsLabelFromRow as teacherProductsLabel };
 
 export async function fetchAdminTeachers(): Promise<AdminTeacherRow[]> {
   const res = await apiFetch<AdminTeacherRow[] | { data?: AdminTeacherRow[] }>('/api/admin/teachers');

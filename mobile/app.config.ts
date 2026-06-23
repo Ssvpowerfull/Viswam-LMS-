@@ -50,6 +50,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
   },
   android: {
+    label: 'SkillHour',
     adaptiveIcon: {
       backgroundColor: '#FFFFFF',
       foregroundImage: './assets/images/android-icon-foreground.png',
@@ -108,11 +109,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   extra: {
     router: {},
     eas: {
-<<<<<<< Updated upstream
       projectId: '29b4583c-ef73-4458-bbe5-870a563a179c',
-=======
-      projectId: 'def6de86-c9d4-451f-81d0-31091aecfee7',
->>>>>>> Stashed changes
     },
     productionUrls: PRODUCTION_URLS,
   },

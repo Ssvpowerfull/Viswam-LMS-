@@ -1,4 +1,3 @@
-<<<<<<< Updated upstream
 # Monorepo siblings — not needed for the Expo app (keep mobile/ intact for EAS path build/mobile/)
 /backend/
 /client/
@@ -41,10 +40,3 @@ mobile/.vscode/
 **/*.p12
 **/*.key
 **/*.mobileprovision
-=======
-# Monorepo: only the mobile app is needed for EAS Build
-backend/
-client/
-mobile/eas-archive-inspect/
-mobile/.expo-tmp-export/
->>>>>>> Stashed changes

@@ -1,4 +1,5 @@
-import { StyleSheet, View, type ViewProps } from 'react-native';
+import { Platform, StyleSheet, View, type ViewProps } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useTheme } from '../theme/ThemeProvider';
 import { useThemedStyles } from '../hooks/useThemedStyles';
 
@@ -8,9 +9,9 @@ type Props = ViewProps & {
   padding?: boolean;
 };
 
-/** Frosted glass panel — themed translucent surface (no native blur; avoids JitPack BlurView on Android builds). */
-export function DsGlassPanel({ children, padding = true, style, ...rest }: Props) {
-  useTheme();
+/** Frosted glass panel — iOS/Android blur with themed fallback. */
+export function DsGlassPanel({ children, intensity = 40, padding = true, style, ...rest }: Props) {
+  const { theme } = useTheme();
   const styles = useThemedStyles((t) => ({
     wrap: {
       borderRadius: t.radius.card,
@@ -27,9 +28,15 @@ export function DsGlassPanel({ children, padding = true, style, ...rest }: Props
     },
   }));
 
+  const tint = theme.isDark ? 'dark' : 'light';
+
   return (
     <View style={[styles.wrap, style]} {...rest}>
-      <View style={[StyleSheet.absoluteFill, styles.fallback]} />
+      {Platform.OS === 'web' ? (
+        <View style={[StyleSheet.absoluteFill, styles.fallback]} />
+      ) : (
+        <BlurView intensity={intensity} tint={tint} style={StyleSheet.absoluteFill} />
+      )}
       <View style={styles.inner}>{children}</View>
     </View>
   );

@@ -1,4 +1,4 @@
-import type { ConfigContext, ExpoConfig } from 'expo/config';
+import type { ConfigContext } from 'expo/config';
 
 /** HTTP LMS API host — keep in sync with `src/lib/api.ts` → PRODUCTION_URLS */
 const INSECURE_HTTP_HOSTS = ['68.183.90.4', '206.189.179.75', '192.168.200.220', 'localhost'] as const;
@@ -17,7 +17,7 @@ function atsExceptionDomains(): Record<string, { NSExceptionAllowsInsecureHTTPLo
   return domains;
 }
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
+export default ({ config }: ConfigContext) => ({
   ...config,
   name: 'SkillHour by Viswam Edutech',
   slug: 'viswam-lms',
@@ -50,7 +50,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
   },
   android: {
-    label: 'SkillHour',
     adaptiveIcon: {
       backgroundColor: '#FFFFFF',
       foregroundImage: './assets/images/android-icon-foreground.png',

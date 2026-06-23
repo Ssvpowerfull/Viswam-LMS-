@@ -76,14 +76,6 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/ott-access',
   },
   {
-    id: 'requests',
-    label: 'Requests',
-    description: 'OTT quota reset requests from schools',
-    group: 'content',
-    icon: 'mail-outline',
-    route: '/super-admin/quota-requests',
-  },
-  {
     id: 'periods',
     label: 'Learning periods',
     description: 'Product-wide period timetable',

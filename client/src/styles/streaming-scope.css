@@ -1,0 +1,159 @@
+/* Netflix-style dark shell — matches mobile admin/teacher streaming UI */
+.viswam-streaming-scope {
+  --streaming-bg: #0b0b0f;
+  --streaming-surface: #121218;
+  --streaming-border: rgba(255, 255, 255, 0.08);
+  --streaming-gold: #d4af5a;
+  --streaming-text: #ffffff;
+  --streaming-muted: rgba(255, 255, 255, 0.55);
+  color: var(--streaming-text);
+  background: var(--streaming-bg);
+  border-radius: 1rem;
+  border: 1px solid var(--streaming-border);
+  overflow: hidden;
+}
+
+.viswam-streaming-scope .streaming-page-title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--streaming-text);
+}
+
+.viswam-streaming-scope .streaming-page-sub {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--streaming-muted);
+}
+
+.viswam-streaming-scope .streaming-search {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid var(--streaming-border);
+  background: var(--streaming-surface);
+  color: var(--streaming-text);
+  padding: 0.75rem 0.875rem;
+  font-size: 0.9375rem;
+}
+
+.viswam-streaming-scope .streaming-search::placeholder {
+  color: var(--streaming-muted);
+}
+
+.viswam-streaming-scope .streaming-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--streaming-gold);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.viswam-streaming-scope .streaming-back:hover {
+  opacity: 0.9;
+}
+
+.viswam-streaming-scope .streaming-card {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  border: 1px solid var(--streaming-border);
+  background: var(--streaming-surface);
+  text-align: left;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.viswam-streaming-scope .streaming-card:hover {
+  border-color: rgba(212, 175, 90, 0.35);
+  transform: translateY(-1px);
+}
+
+.viswam-streaming-scope .streaming-card-icon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #0b1f3a, #153456);
+}
+
+.viswam-streaming-scope .streaming-card-icon--topic {
+  width: 2.75rem;
+  height: 2.75rem;
+  background: linear-gradient(135deg, #1a3557, #254a73);
+}
+
+.viswam-streaming-scope .streaming-card-title {
+  font-weight: 700;
+  color: var(--streaming-text);
+}
+
+.viswam-streaming-scope .streaming-card-sub {
+  font-size: 0.8125rem;
+  color: var(--streaming-muted);
+  margin-top: 0.125rem;
+}
+
+.viswam-streaming-scope .streaming-item-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--streaming-border);
+  background: var(--streaming-surface);
+}
+
+.viswam-streaming-scope .streaming-item-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.625rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(212, 175, 90, 0.12);
+  color: var(--streaming-gold);
+  flex-shrink: 0;
+}
+
+.viswam-streaming-scope .streaming-order-badge {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--streaming-gold);
+  border: 1px solid rgba(212, 175, 90, 0.35);
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  flex-shrink: 0;
+}
+
+.viswam-streaming-scope .streaming-empty {
+  text-align: center;
+  color: var(--streaming-muted);
+  padding: 2.5rem 1rem;
+}
+
+.viswam-streaming-scope .streaming-mode-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--streaming-border);
+  background: var(--streaming-surface);
+}
+
+.viswam-streaming-scope .streaming-mode-tab {
+  border-radius: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--streaming-muted);
+}
+
+.viswam-streaming-scope .streaming-mode-tab--active {
+  background: rgba(212, 175, 90, 0.15);
+  color: var(--streaming-gold);
+}

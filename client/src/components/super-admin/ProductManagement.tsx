@@ -662,9 +662,9 @@ export default function ProductManagement() {
                 )}
               >
                 <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="mb-2 flex items-start justify-between gap-2">
                     {isEditing ? (
-                      <div className="flex-1 space-y-3 pr-2">
+                      <div className="min-w-0 flex-1 space-y-3">
                         <div>
                           <Label>Name</Label>
                           <Input
@@ -710,9 +710,65 @@ export default function ProductManagement() {
                         </div>
                       </div>
                     ) : (
-                      <CardTitle className="text-base pr-2 text-[var(--brand-navy)]">{p.name}</CardTitle>
+                      <CardTitle className="min-w-0 flex-1 text-base leading-snug text-[var(--brand-navy)] line-clamp-2">
+                        {p.name}
+                      </CardTitle>
                     )}
-                    <div className="flex shrink-0 items-center gap-1 flex-wrap justify-end">
+                    {!isEditing ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 border-slate-200 text-[var(--brand-navy)] hover:bg-slate-50"
+                          onClick={() => startEdit(p)}
+                          aria-label={`Edit ${p.name}`}
+                          title="Edit product"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="icon"
+                              className="h-8 w-8 bg-red-600 text-white hover:bg-red-700 border-red-600"
+                              disabled={deletingCode === p.code}
+                              aria-label={`Delete ${p.name}`}
+                              title="Delete product"
+                            >
+                              {deletingCode === p.code ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Delete product?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                Remove <strong>{p.name}</strong> ({p.code}) from the catalog. Only
+                                delete if no schools are licensed on this product.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                className="bg-red-600 hover:bg-red-700"
+                                onClick={() => handleDelete(p)}
+                              >
+                                Delete
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
+                    ) : null}
+                  </div>
+                  {!isEditing ? (
+                    <div className="mb-2 flex flex-wrap gap-1">
                       <Badge variant="outline" className="text-xs">
                         {levelBased ? "Level based" : "Class based"}
                       </Badge>
@@ -726,55 +782,8 @@ export default function ProductManagement() {
                           Subtopic periods
                         </Badge>
                       ) : null}
-                      {!isEditing ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-slate-500 hover:text-[var(--brand-navy)] hover:bg-slate-100"
-                          onClick={() => startEdit(p)}
-                          aria-label={`Edit ${p.name}`}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                      ) : null}
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="icon"
-                            className="h-8 w-8"
-                            disabled={deletingCode === p.code}
-                            aria-label={`Delete ${p.name}`}
-                          >
-                            {deletingCode === p.code ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-4 w-4" />
-                            )}
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Delete product?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Remove <strong>{p.name}</strong> ({p.code}) from the catalog.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              className="bg-red-600 hover:bg-red-700"
-                              onClick={() => handleDelete(p)}
-                            >
-                              Delete
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
                     </div>
-                  </div>
+                  ) : null}
                   {!isEditing ? (
                     <>
                       <p className="text-xs font-mono text-slate-500">{p.code}</p>

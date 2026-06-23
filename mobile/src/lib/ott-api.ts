@@ -1,4 +1,7 @@
 import { apiFetch, unwrapApiData, withCacheBust } from '@/src/lib/api';
+import { compareCatalogOrder, sortByCatalogOrder } from '@/src/lib/catalog-order';
+import { getOttContentDownloadProxyUrl, resolveMediaUrl } from '@/src/lib/media-url';
+import { dedupePlaybackUris, prioritizePlaybackUris } from '@/src/lib/ott-stream-playback';
 import { inferSubjectFromVideoTitle } from '@/src/lib/subject-names';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 
@@ -20,6 +23,8 @@ export type OttCatalogItem = {
   classNumber?: string;
   subjectName?: string;
   productCode?: string;
+  catalogOrder?: number;
+  createdAt?: string;
   viewsUsed?: number;
   maxViews?: number | null;
   viewsRemaining?: number | null;
@@ -137,6 +142,9 @@ function mapOttCatalogRow(
     classNumber,
     subjectName: subjectName || undefined,
     productCode: row.productCode || subjectObj?.productCode,
+    catalogOrder:
+      typeof row.catalogOrder === 'number' && row.catalogOrder > 0 ? row.catalogOrder : undefined,
+    createdAt: row.createdAt ? String(row.createdAt) : undefined,
     viewsUsed: row.viewsUsed,
     maxViews: row.maxViews,
     viewsRemaining: row.viewsRemaining,
@@ -155,16 +163,44 @@ function streamStartPath(audience: OttAudience): string {
   return '/api/student/ott/stream/start';
 }
 
+export function normalizeOttQuota(raw: OttQuotaStatus | null): OttQuotaStatus | null {
+  if (!raw) return null;
+  const delivery = raw.delivery || {};
+  return {
+    ...raw,
+    ottMode: (raw.ottMode || delivery.mode) as OttDeliveryMode | undefined,
+    streamingEnabled: raw.streamingEnabled ?? delivery.streamingEnabled,
+    downloadsEnabled: raw.downloadsEnabled ?? delivery.downloadsEnabled,
+  };
+}
+
 export function resolveOttMode(quota: OttQuotaStatus | null): OttDeliveryMode {
-  return (
-    quota?.ottMode ||
-    quota?.delivery?.mode ||
-    (quota?.streamingEnabled && !quota?.downloadsEnabled
-      ? 'stream'
-      : quota?.downloadsEnabled && !quota?.streamingEnabled
-        ? 'download'
-        : 'hybrid')
-  );
+  const normalized = normalizeOttQuota(quota);
+  const explicit = normalized?.ottMode;
+  if (explicit === 'download' || explicit === 'stream' || explicit === 'hybrid') {
+    return explicit;
+  }
+
+  const streamOn = normalized?.streamingEnabled !== false;
+  const downloadOn = normalized?.downloadsEnabled !== false;
+  if (streamOn && !downloadOn) return 'stream';
+  if (downloadOn && !streamOn) return 'download';
+  if (streamOn && downloadOn) return 'hybrid';
+  return 'download';
+}
+
+/** Whether the school plan allows streaming on this device. */
+export function ottShowStream(quota: OttQuotaStatus | null): boolean {
+  const mode = resolveOttMode(quota);
+  if (mode === 'download') return false;
+  return normalizeOttQuota(quota)?.streamingEnabled !== false;
+}
+
+/** Whether the school plan allows downloads on this device. */
+export function ottShowDownload(quota: OttQuotaStatus | null): boolean {
+  const mode = resolveOttMode(quota);
+  if (mode === 'stream') return false;
+  return normalizeOttQuota(quota)?.downloadsEnabled !== false;
 }
 
 export async function requestOttStream(contentId: string, audience: OttAudience = 'student') {
@@ -178,6 +214,102 @@ export async function requestOttStream(contentId: string, audience: OttAudience 
     method: 'POST',
     body: JSON.stringify({ contentId }),
   });
+}
+
+/** Normalize stream API payload + catalog row into player-ready session. */
+export async function resolveOttStreamSession(
+  contentId: string,
+  audience: OttAudience,
+  item: Pick<OttCatalogItem, 'title' | 'fileUrl' | 'downloadUrl'>,
+  payload: OttStreamPayload,
+): Promise<OttStreamPayload> {
+  const title = payload.title || item.title || 'Video';
+  const raw = item.downloadUrl || item.fileUrl || payload.fileUrl || payload.downloadUrl;
+  const proxyPlaybackUrl = raw
+    ? await getOttContentDownloadProxyUrl(resolveMediaUrl(String(raw)), title)
+    : null;
+
+  const nativePlaybackUris = prioritizePlaybackUris(
+    dedupePlaybackUris([
+      ...(payload.mp4Urls || []),
+      payload.mp4Url,
+      payload.downloadUrl,
+      payload.hlsUrl,
+      payload.nativePlaybackUrl,
+      proxyPlaybackUrl,
+      item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
+      item.fileUrl ? resolveMediaUrl(item.fileUrl) : null,
+    ]),
+  );
+
+  return {
+    ...payload,
+    contentId,
+    title,
+    playbackUrl: payload.playbackUrl || nativePlaybackUris[0] || '',
+    hlsUrl: payload.hlsUrl,
+    nativePlaybackUrl: nativePlaybackUris[0] || null,
+    playbackUris: nativePlaybackUris,
+  };
+}
+
+export async function startOttStreamSession(
+  contentId: string,
+  audience: OttAudience,
+  item: Pick<OttCatalogItem, 'title' | 'fileUrl' | 'downloadUrl'>,
+): Promise<{ ok: true; session: OttStreamPayload } | { ok: false; message: string; code?: string }> {
+  const res = await requestOttStream(contentId, audience);
+  const body = res.data as {
+    success?: boolean;
+    data?: OttStreamPayload;
+    message?: string;
+    code?: string;
+    error?: string;
+  };
+  const payload = body?.data;
+  if (!res.ok || !payload?.playbackUrl) {
+    const fallbackUris = dedupePlaybackUris([
+      item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
+      item.fileUrl ? resolveMediaUrl(item.fileUrl) : null,
+    ]);
+    const fallbackCode = body?.code || body?.error || '';
+    if (
+      fallbackUris.length > 0 &&
+      (fallbackCode === 'STREAM_NOT_CONFIGURED' ||
+        fallbackCode === 'STREAM_PROVIDER_UNAVAILABLE' ||
+        !payload?.playbackUrl)
+    ) {
+      const proxy = item.downloadUrl || item.fileUrl
+        ? await getOttContentDownloadProxyUrl(
+            resolveMediaUrl(String(item.downloadUrl || item.fileUrl)),
+            item.title || 'Video',
+          )
+        : fallbackUris[0];
+      const uris = prioritizePlaybackUris(dedupePlaybackUris([proxy, ...fallbackUris]));
+      return {
+        ok: true,
+        session: {
+          contentId,
+          title: item.title || 'Video',
+          playbackUrl: uris[0] || fallbackUris[0],
+          hlsUrl: uris.find((u) => u.toLowerCase().includes('.m3u8')) || null,
+          nativePlaybackUrl: uris[0] || null,
+          playbackUris: uris,
+        },
+      };
+    }
+    return {
+      ok: false,
+      message:
+        body?.message ||
+        res.message ||
+        'Streaming is unavailable. Contact your administrator.',
+      code: body?.code || body?.error,
+    };
+  }
+
+  const session = await resolveOttStreamSession(contentId, audience, item, payload);
+  return { ok: true, session };
 }
 
 export async function confirmOttStreamStart(contentId: string, audience: OttAudience = 'student') {
@@ -215,6 +347,8 @@ async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem
         classNumber: subject.classNumber,
         subjectName: subject.name,
         productCode: subject.productCode,
+        catalogOrder: Number((r as { catalogOrder?: number }).catalogOrder) || 0,
+        createdAt: String((r as { createdAt?: string }).createdAt || ''),
         size: Number(r.size) || 0,
         duration: Number(r.duration) || 0,
         thumbnailUrl: String(r.thumbnailUrl || ''),
@@ -222,13 +356,28 @@ async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem
       if (isDownloadableOttRow(item)) items.push(mapOttCatalogRow(item as OttCatalogItem & { _id: string }));
     }
   }
-  return items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  return sortByCatalogOrder(items);
 }
 
 export type OttCatalogFetchResult = {
   items: OttCatalogItem[];
   error?: string;
 };
+
+export async function fetchRecentOttVideos(
+  audience: OttAudience = 'teacher',
+  limit = 12,
+): Promise<OttCatalogItem[]> {
+  const { items } = await fetchOttCatalogMobile(audience);
+  return [...items]
+    .sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (tb !== ta) return tb - ta;
+      return compareCatalogOrder(a, b);
+    })
+    .slice(0, limit);
+}
 
 export async function fetchOttCatalogMobile(
   audience: OttAudience = 'student',
@@ -263,7 +412,7 @@ export async function fetchOttCatalogMobile(
     if (fallback.length) items = fallback;
   }
 
-  return { items };
+  return { items: sortByCatalogOrder(items) };
 }
 
 export type OttUsageDownloadItem = {
@@ -323,7 +472,7 @@ export async function fetchOttQuota(
     withCacheBust(quotaPath(audience)),
   );
   const body = res.data as { data?: OttQuotaStatus };
-  return res.ok && body?.data ? body.data : null;
+  return res.ok && body?.data ? normalizeOttQuota(body.data) : null;
 }
 
 export async function fetchAdminOttRestrictions() {
@@ -442,6 +591,73 @@ export async function confirmTeacherOttDownload(contentId: string, bytes: number
       body: JSON.stringify({ contentId, bytes }),
     },
   );
+}
+
+export type OttWatchProgressEntry = {
+  videoId: string;
+  positionSeconds: number;
+  durationSeconds: number;
+  updatedAt?: string;
+  completed?: boolean;
+  progressPercent?: number;
+  watchTimeSeconds?: number;
+  title?: string;
+};
+
+export type OttProgressAudience = OttAudience | 'super-admin';
+
+function ottProgressPath(audience: OttProgressAudience): string | null {
+  if (audience === 'admin') return '/api/admin/ott/progress';
+  if (audience === 'teacher') return '/api/teacher/ott/progress';
+  if (audience === 'student') return '/api/student/ott/progress';
+  if (audience === 'super-admin') return '/api/super-admin/ott/progress';
+  return null;
+}
+
+function ottContinuePath(audience: OttProgressAudience): string | null {
+  if (audience === 'admin') return '/api/admin/ott/continue-watching';
+  if (audience === 'teacher') return '/api/teacher/ott/continue-watching';
+  if (audience === 'student') return '/api/student/ott/continue-watching';
+  if (audience === 'super-admin') return '/api/super-admin/ott/continue-watching';
+  return null;
+}
+
+export async function fetchOttProgressMap(
+  audience: OttProgressAudience,
+): Promise<Record<string, OttWatchProgressEntry>> {
+  const path = ottProgressPath(audience);
+  if (!path) return {};
+  const res = await apiFetch<{ success?: boolean; data?: Record<string, OttWatchProgressEntry> }>(path);
+  if (!res.ok) return {};
+  const body = res.data as { data?: Record<string, OttWatchProgressEntry> };
+  return body?.data || {};
+}
+
+export async function fetchContinueWatchingIds(audience: OttProgressAudience): Promise<string[]> {
+  const path = ottContinuePath(audience);
+  if (!path) return [];
+  const res = await apiFetch<{ success?: boolean; data?: string[] }>(path);
+  if (!res.ok) return [];
+  const body = res.data as { data?: string[] };
+  return (body?.data || []).map(String);
+}
+
+export async function postOttWatchProgress(
+  audience: OttProgressAudience,
+  payload: {
+    contentId: string;
+    positionSeconds: number;
+    durationSeconds: number;
+    watchTimeDelta?: number;
+    title?: string;
+  },
+): Promise<void> {
+  const path = ottProgressPath(audience);
+  if (!path) return;
+  await apiFetch(path, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 export type OttQuotaResetRequest = {

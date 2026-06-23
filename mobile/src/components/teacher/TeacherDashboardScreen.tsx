@@ -13,6 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { LoadingView } from '@/src/components/LoadingView';
+import {
+  buildWelcomeBannerSlides,
+  StreamingDashboardShell,
+} from '@/src/components/dashboard/StreamingDashboardShell';
 import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { TeacherPeriodsPanelNative } from '@/src/components/teacher/TeacherPeriodsPanelNative';
 import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
@@ -30,6 +34,9 @@ import {
 import {
   fetchTeacherDashboard,
   fetchTeacherLearningPaths,
+  getCachedTeacherDashboard,
+  getCachedTeacherLearningPaths,
+  invalidateTeacherContentCache,
   normalizeTeacherProductCode,
   teacherClassOptionsFromScope,
   teacherContentMatchesFilters,
@@ -38,8 +45,19 @@ import {
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
 import { classFilterValuesMatch } from '@/src/lib/subject-names';
-import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
+import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
+import {
+  peekStreamingLearningPathCatalog,
+  recentVideosFromLearningPathRows,
+} from '@/src/lib/learning-paths-catalog';
+import { type OttCatalogItem } from '@/src/lib/ott-api';
+import {
+  navigateToPathsContent,
+  navigateToPathsProduct,
+  openPathsBrowse,
+} from '@/src/lib/paths-navigation';
 import { colors, radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 export type TeacherDashboardTab = 'home' | 'content' | 'periods' | 'classes';
 
@@ -273,16 +291,28 @@ function ClassCard({
   );
 }
 
+function subjectsWithContent(rows: TeacherLearningSubject[]): TeacherLearningSubject[] {
+  return rows.filter((s) => (s.vishwamEduContent?.length || 0) > 0);
+}
+
 export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const router = useRouter();
   const { user, signOut } = useAuth();
   useRestorePortraitOnFocus();
+  const { colors } = useAppAppearance();
   const isHome = tab === 'home';
-  const [loading, setLoading] = useState(true);
+  const cachedDashboard = getCachedTeacherDashboard();
+  const [loading, setLoading] = useState(() => !cachedDashboard);
   const [refreshing, setRefreshing] = useState(false);
-  const [teacherEmail, setTeacherEmail] = useState('Teacher');
-  const [stats, setStats] = useState({ totalStudents: 0, totalClasses: 0, averagePerformance: 0 });
-  const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
+  const [teacherEmail, setTeacherEmail] = useState(() => cachedDashboard?.teacherEmail || 'Teacher');
+  const [stats, setStats] = useState(() => ({
+    totalStudents: cachedDashboard?.stats?.totalStudents ?? 0,
+    totalClasses: cachedDashboard?.stats?.totalClasses ?? 0,
+    averagePerformance: cachedDashboard?.stats?.averagePerformance ?? 0,
+  }));
+  const [productScope, setProductScope] = useState<TeacherProductScope | null>(
+    () => cachedDashboard?.productScope ?? null,
+  );
   const [assignedClasses, setAssignedClasses] = useState<
     Array<{
       id: string;
@@ -292,9 +322,21 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       schedule?: string;
       room?: string;
     }>
-  >([]);
-  const [contentSubjects, setContentSubjects] = useState<TeacherLearningSubject[]>([]);
-  const [contentLoading, setContentLoading] = useState(false);
+  >(() => (cachedDashboard?.assignedClasses as never) || []);
+  const [contentSubjects, setContentSubjects] = useState<TeacherLearningSubject[]>(() => {
+    const cached = getCachedTeacherLearningPaths();
+    return cached ? subjectsWithContent(cached) : [];
+  });
+  const [contentLoading, setContentLoading] = useState(() => !getCachedTeacherLearningPaths()?.length);
+  const cachedPathsCatalog = peekStreamingLearningPathCatalog('teacher');
+  const [recentVideos, setRecentVideos] = useState<OttCatalogItem[]>(() =>
+    cachedPathsCatalog?.items?.length
+      ? recentVideosFromLearningPathRows(cachedPathsCatalog.items)
+      : [],
+  );
+  const [recentVideosLoading, setRecentVideosLoading] = useState(
+    () => !cachedPathsCatalog?.items?.length,
+  );
   const [selectedProduct, setSelectedProduct] = useState('all');
   const [selectedClass, setSelectedClass] = useState('all');
   const [selectedSubject, setSelectedSubject] = useState('all');
@@ -303,11 +345,11 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   });
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
+    const refreshOpts = isRefresh ? ({ refresh: true } as const) : undefined;
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (isHome && getCachedTeacherDashboard() === undefined) setLoading(true);
 
-    const data = await fetchTeacherDashboard();
-
+    const data = await fetchTeacherDashboard(refreshOpts);
     if (data) {
       setStats({
         totalStudents: data.stats?.totalStudents ?? 0,
@@ -318,29 +360,42 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       setAssignedClasses(data.assignedClasses || []);
       if (data.teacherEmail) setTeacherEmail(data.teacherEmail);
     }
-
     setLoading(false);
     setRefreshing(false);
-  }, []);
 
-  const loadContent = useCallback(async () => {
-    setContentLoading(true);
-    const rows = await fetchTeacherLearningPaths();
-    const next = rows.filter((s) => (s.vishwamEduContent?.length || 0) > 0);
-    setContentSubjects((prev) => {
-      if (!rows.length && prev.length) return prev;
-      return next;
-    });
-    setContentLoading(false);
-  }, []);
+    if (tab === 'content') {
+      if (isRefresh || !getCachedTeacherLearningPaths()?.length) setContentLoading(true);
+      const contentRows = await fetchTeacherLearningPaths(undefined, refreshOpts);
+      const next = subjectsWithContent(contentRows);
+      setContentSubjects((prev) => {
+        if (!contentRows.length && prev.length) return prev;
+        return next;
+      });
+      setContentLoading(false);
+      return;
+    }
+
+    if (tab === 'home') {
+      const cachedCatalog = peekStreamingLearningPathCatalog('teacher');
+      if (cachedCatalog?.items?.length) {
+        setRecentVideos(recentVideosFromLearningPathRows(cachedCatalog.items));
+        setRecentVideosLoading(false);
+      } else {
+        setRecentVideosLoading(true);
+      }
+      void fetchTeacherLearningPaths(undefined, refreshOpts).then(() => {
+        const catalog = peekStreamingLearningPathCatalog('teacher');
+        setRecentVideos(
+          catalog?.items?.length ? recentVideosFromLearningPathRows(catalog.items) : [],
+        );
+        setRecentVideosLoading(false);
+      });
+    }
+  }, [tab, isHome]);
 
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
-
-  useEffect(() => {
-    if (tab === 'content' || tab === 'home') void loadContent();
-  }, [tab, loadContent]);
 
   // Changing product clears the downstream class + subject.
   useEffect(() => {
@@ -391,6 +446,28 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const displayName = teacherDisplayName(user?.fullName, teacherEmail || user?.email);
   const productCount = productScope?.products?.length ?? 0;
 
+  const goPaths = () => openPathsBrowse(router, 'teacher');
+
+  const assignedProducts = useMemo(
+    () =>
+      (productScope?.products || []).map((product) => ({
+        productCode: product.productCode,
+        productName: product.productName,
+        structureType: product.structureType,
+      })),
+    [productScope],
+  );
+
+  const { myPrograms, allPrograms } = useMemo(
+    () => buildDashboardProgramTiles(assignedProducts),
+    [assignedProducts],
+  );
+
+  const bannerSlides = useMemo(
+    () => buildWelcomeBannerSlides(myPrograms, { onOpenPaths: goPaths }),
+    [myPrograms, goPaths],
+  );
+
   const scopeFilters = (
     <TeacherScopeFiltersNative
       productScope={productScope}
@@ -414,92 +491,45 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     router.push(`/teacher/subject/${subjectId}`);
   };
 
-  const goContent = () => router.push('/teacher/content');
-  const goOtt = () => router.push('/teacher/ott');
-  const goPeriods = () => router.push('/teacher/periods');
-
-  if (loading) return <LoadingView label="Loading teacher dashboard…" icon="school-outline" />;
+  if (loading && isHome) return <LoadingView label="Loading teacher dashboard…" icon="school-outline" />;
 
   return (
-    <SafeAreaView style={styles.root} edges={['top']}>
+    <SafeAreaView
+      style={[styles.root, isHome && { backgroundColor: colors.bg }]}
+      edges={['top']}
+    >
       <ScrollView
         style={styles.body}
-        contentContainerStyle={styles.bodyContent}
+        contentContainerStyle={[styles.bodyContent, isHome && styles.bodyContentDark]}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void loadDashboard(true)} tintColor={colors.navy} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              invalidateTeacherContentCache();
+              void loadDashboard(true);
+            }}
+            tintColor={isHome ? colors.accent : colors.primary}
+          />
         }
       >
-        {isHome ? (
-          <>
-            <TeacherHero
-              name={displayName}
-              email={teacherEmail || user?.email || 'Teacher'}
-              productCount={productCount}
-              onContent={goContent}
-              onOtt={goOtt}
-              onPeriods={goPeriods}
-              onLogout={() => void handleLogout()}
-            />
-
-            <View style={styles.statsGrid}>
-              <StatChip
-                label="Students"
-                value={stats.totalStudents}
-                hint="Across your classes"
-                icon="people-outline"
-                iconColor={colors.emerald}
-              />
-              <StatChip
-                label="Classes"
-                value={stats.totalClasses}
-                hint="Assigned to you"
-                icon="layers-outline"
-                iconColor={colors.navy}
-              />
-              <StatChip
-                label="Products"
-                value={productCount}
-                hint="Book products"
-                icon="book-outline"
-                iconColor="#0369a1"
-              />
-              <StatChip
-                label="Avg score"
-                value={`${stats.averagePerformance}%`}
-                hint="Class performance"
-                icon="star-outline"
-                iconColor="#b45309"
-              />
-            </View>
-          </>
-        ) : null}
-
         {tab === 'home' ? (
-          <>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Assigned products</Text>
-              <Text style={styles.sectionSub}>Your book products, classes, and subjects</Text>
-            </View>
-            {!productScope?.products?.length ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="briefcase-outline" size={28} color={colors.textMuted} />
-                <Text style={styles.emptyTitle}>No products assigned yet</Text>
-                <Text style={styles.emptySub}>
-                  Ask your school admin to assign products in Teacher Management.
-                </Text>
-              </View>
-            ) : (
-              productScope.products.map((product) => (
-                <ProductCard
-                  key={product.productCode}
-                  productName={product.productName}
-                  structureType={product.structureType}
-                  slots={product.slots}
-                />
-              ))
-            )}
-          </>
+          <StreamingDashboardShell
+            welcomeName={displayName}
+            roleCaption={`${teacherEmail || user?.email || 'Teacher'} — classes, content & offline learning`}
+            slides={bannerSlides}
+            myPrograms={myPrograms}
+            allPrograms={allPrograms}
+            recentVideos={recentVideos}
+            recentVideosLoading={recentVideosLoading}
+            onLogout={() => void handleLogout()}
+            onOpenPaths={goPaths}
+            onOpenVideo={(contentId, productCode) =>
+              navigateToPathsContent(router, 'teacher', contentId, productCode)
+            }
+            onOpenProduct={(productCode) => navigateToPathsProduct(router, 'teacher', productCode)}
+            statsLine={`${productCount} products · ${stats.totalStudents} students · ${stats.totalClasses} classes · ${stats.averagePerformance}% avg`}
+          />
         ) : null}
 
         {tab === 'content' ? (
@@ -591,6 +621,17 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   body: { flex: 1 },
   bodyContent: { paddingBottom: spacing.xl },
+  bodyContentDark: { paddingBottom: spacing.xl },
+  homeFooter: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.lg,
+  },
+  homeFooterTitle: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: spacing.sm,
+  },
   hero: {
     marginHorizontal: spacing.md,
     marginTop: spacing.sm,

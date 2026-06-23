@@ -4,12 +4,17 @@ import { firstRouteParam, parseOttDeepLinkAction } from '@/src/lib/ott-navigatio
 
 /** School admin OTT — same card UI as teacher/student (Watch now + Download by school mode). */
 export default function AdminOtt() {
-  const params = useLocalSearchParams<{ contentId?: string | string[]; action?: string }>();
+  const params = useLocalSearchParams<{
+    contentId?: string | string[];
+    action?: string;
+    productCode?: string | string[];
+  }>();
   return (
     <OttNativeApp
       audience="admin"
       initialContentId={firstRouteParam(params.contentId)}
       initialAction={parseOttDeepLinkAction(params.action)}
+      initialProductCode={firstRouteParam(params.productCode)}
     />
   );
 }

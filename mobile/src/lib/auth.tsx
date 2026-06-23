@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { router } from 'expo-router';
 import {
   abacusLogin,
@@ -7,9 +7,11 @@ import {
   isAbacusLogin,
   persistAbacusLogin,
 } from './abacus-api';
-import { fetchAbacusPortalMe } from './abacus/portal';
+import { abacusFetch } from './abacus/fetch';
 import { abacusHomePath, isAbacusUser } from './abacus-auth';
 import { clearDashboardBootstrapCache } from './student';
+import { invalidateAdminContentCache } from './admin-api';
+import { invalidateTeacherContentCache } from './teacher-api';
 import {
   apiFetch,
   AuthUser,
@@ -19,10 +21,19 @@ import {
   getProductLine,
   getStoredUser,
   getToken,
+  onAuthExpired,
   onSessionSuperseded,
+  refreshAuthToken,
   setStoredUser,
   setToken,
 } from './api';
+import {
+  clearStaySignedIn,
+  isAuthRejection,
+  isNetworkAuthError,
+  readCachedSession,
+  setStaySignedIn,
+} from './session-persistence';
 
 type AuthState = {
   user: AuthUser | null;
@@ -41,6 +52,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const validateAbacusSession = useCallback(async (stored: AuthUser) => {
+    try {
+      const res = await abacusFetch('/portal/me');
+      if (res.ok) {
+        setUser(stored);
+        return;
+      }
+      if (isNetworkAuthError(res.status)) {
+        setUser(stored);
+        return;
+      }
+      if (isAuthRejection(res.status)) {
+        await clearAbacusAuthSession();
+        setUser(null);
+        return;
+      }
+      setUser(stored);
+    } catch {
+      setUser(stored);
+    }
+  }, []);
+
+  const validateLmsSession = useCallback(async (stored: AuthUser | null) => {
+    await refreshAuthToken();
+
+    const res = await apiFetch<{ success?: boolean; user?: AuthUser }>('/api/auth/me');
+    if (res.ok && res.data?.user) {
+      const u = { ...res.data.user, role: res.data.user.role || stored?.role } as AuthUser;
+      await setStoredUser(u);
+      setUser(u);
+      return;
+    }
+
+    if (isNetworkAuthError(res.status)) {
+      if (stored) setUser(stored);
+      return;
+    }
+
+    if (isAuthRejection(res.status)) {
+      await clearToken();
+      await clearStoredUser();
+      setUser(null);
+      return;
+    }
+
+    if (stored) setUser(stored);
+  }, []);
+
   const refreshUser = useCallback(async () => {
     const token = await getToken();
     if (!token) {
@@ -51,39 +110,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const stored = await getStoredUser();
     const productLine = await getProductLine();
 
+    if (stored) {
+      setUser(stored);
+    }
+
     if (productLine === 'ABACUS' || isAbacusUser(stored)) {
-      if (!token) {
+      if (!stored) {
         setUser(null);
         return;
       }
-      if (stored) {
-        try {
-          await fetchAbacusPortalMe();
-          setUser(stored);
-        } catch {
-          await clearAbacusAuthSession();
-          setUser(null);
-        }
-      }
+      await validateAbacusSession(stored);
       return;
     }
 
-    const res = await apiFetch<{ success?: boolean; user?: AuthUser }>('/api/auth/me');
-    if (res.ok && res.data?.user) {
-      const u = { ...res.data.user, role: res.data.user.role || stored?.role } as AuthUser;
-      await setStoredUser(u);
-      setUser(u);
-    } else if (stored) {
-      setUser(stored);
-    } else {
-      await clearToken();
-      setUser(null);
-    }
-  }, []);
+    await validateLmsSession(stored);
+  }, [validateAbacusSession, validateLmsSession]);
 
   useEffect(() => {
     (async () => {
       try {
+        const cached = await readCachedSession();
+        if (cached) {
+          setUser(cached.user);
+        }
         await refreshUser();
       } finally {
         setLoading(false);
@@ -94,12 +143,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     onSessionSuperseded(async () => {
       setUser(null);
-      router.replace('/login');
+      router.replace('/home');
       Alert.alert(
         'Signed out',
         'This account was used on another device or browser. Please sign in again.',
       );
     });
+  }, []);
+
+  useEffect(() => {
+    onAuthExpired(async () => {
+      setUser(null);
+      router.replace('/home');
+      Alert.alert(
+        'Session expired',
+        'Please sign in again to continue watching and using your account.',
+      );
+    });
+  }, []);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void refreshAuthToken();
+      }
+    });
+    return () => sub.remove();
   }, []);
 
   const signIn = useCallback(async (username: string, password: string) => {
@@ -117,6 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           token: data.token,
           user: data.user,
         });
+        await setStaySignedIn(true);
         setUser(u);
         return { ok: true, user: u };
       } catch (err) {
@@ -138,10 +208,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, message: res.message || res.data?.message || 'Login failed' };
     }
     await setToken(res.data.token);
+    await setStaySignedIn(true);
     const u = res.data.user;
     if (u) {
       await setStoredUser(u);
       setUser(u);
+      if (u.role === 'teacher') {
+        const { fetchTeacherDashboard, fetchTeacherLearningPaths } = await import(
+          '@/src/lib/teacher-api'
+        );
+        void fetchTeacherDashboard();
+        void fetchTeacherLearningPaths();
+      }
     }
     return { ok: true, user: u };
   }, []);
@@ -149,12 +227,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       await clearDashboardBootstrapCache();
+      invalidateTeacherContentCache();
+      invalidateAdminContentCache();
     } catch {
       // Cache clear is best-effort; logout must still proceed.
     }
     await clearToken();
     await clearStoredUser();
     await clearAbacusSession();
+    await clearStaySignedIn();
     setUser(null);
   }, []);
 

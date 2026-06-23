@@ -1,4 +1,5 @@
 import { apiFetch } from '@/src/lib/api';
+import { sortByCatalogOrder } from '@/src/lib/catalog-order';
 import {
   normalizeTeacherProductCode,
   teacherClassOptionsFromScope,
@@ -38,8 +39,50 @@ export type AdminLearningPathRow = {
   classNumber?: string;
   productCode?: string;
   contentChannel?: string;
-  subject?: { name?: string } | string;
+  catalogOrder?: number;
+  createdAt?: string;
+  chapter?: string;
+  module?: string;
+  subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };
+
+function chapterDigits(value: string): string {
+  return String(value || '').replace(/\D/g, '');
+}
+
+function extractChapterFromTitle(title: string): string {
+  const t = String(title || '').trim();
+  if (!t) return '';
+  const paren = t.match(/\(Chapter[\s-]*(\d+[^)]*)\)/i);
+  if (paren?.[1]) return chapterDigits(paren[1]) || paren[1].trim();
+  const prefix = t.match(/^Chapter[\s-]*(\d+)/i);
+  if (prefix?.[1]) return prefix[1];
+  const inline = t.match(/Chapter[\s-]*(\d+)/i);
+  if (inline?.[1]) return inline[1];
+  return '';
+}
+
+export function learningPathChapterKey(row: AdminLearningPathRow): string {
+  const fromField = String(row.chapter || '').trim();
+  if (fromField) {
+    const digits = chapterDigits(fromField);
+    return digits || fromField.toLowerCase();
+  }
+  const fromTitle = extractChapterFromTitle(row.title || '');
+  return fromTitle || 'general';
+}
+
+export function learningPathChapterLabel(row: AdminLearningPathRow): string {
+  const fromField = String(row.chapter || '').trim();
+  if (fromField) {
+    if (/^chapter/i.test(fromField)) return fromField;
+    const digits = chapterDigits(fromField);
+    return digits ? `Chapter ${digits}` : fromField;
+  }
+  const key = learningPathChapterKey(row);
+  if (key === 'general') return 'General';
+  return `Chapter ${key}`;
+}
 
 function currentMonthKey(): string {
   const d = new Date();
@@ -146,10 +189,36 @@ export async function fetchAdminTeachers(): Promise<AdminTeacherRow[]> {
   }));
 }
 
-export async function fetchAdminLearningPaths(): Promise<AdminLearningPathRow[]> {
+const ADMIN_CONTENT_CACHE_TTL_MS = 60_000;
+
+type AdminCacheEntry<T> = { at: number; data: T };
+
+let adminLearningPathsCache: AdminCacheEntry<AdminLearningPathRow[]> | null = null;
+let adminProductWorkspaceCache: AdminCacheEntry<AdminProductWorkspace | null> | null = null;
+
+export function invalidateAdminContentCache(): void {
+  adminLearningPathsCache = null;
+  adminProductWorkspaceCache = null;
+}
+
+export function getCachedAdminLearningPaths(): AdminLearningPathRow[] | undefined {
+  const hit = adminLearningPathsCache;
+  if (hit && Date.now() - hit.at < ADMIN_CONTENT_CACHE_TTL_MS) return hit.data;
+  return undefined;
+}
+
+export async function fetchAdminLearningPaths(opts?: { refresh?: boolean }): Promise<AdminLearningPathRow[]> {
+  if (!opts?.refresh) {
+    const cached = getCachedAdminLearningPaths();
+    if (cached !== undefined) return cached;
+  }
+
   const res = await apiFetch<{ data?: AdminLearningPathRow[] }>('/api/admin/learning-paths/content');
   const body = res.data as { data?: AdminLearningPathRow[] };
-  return res.ok && Array.isArray(body?.data) ? body.data : [];
+  const rows = res.ok && Array.isArray(body?.data) ? body.data : [];
+  const data = sortByCatalogOrder(rows);
+  adminLearningPathsCache = { at: Date.now(), data };
+  return data;
 }
 
 export type AdminProductAssignment = {
@@ -189,14 +258,27 @@ function normProductCode(code?: string | null): string {
   return String(code || '').trim().toUpperCase();
 }
 
-export async function fetchAdminProductWorkspace(): Promise<AdminProductWorkspace | null> {
+export function getCachedAdminProductWorkspace(): AdminProductWorkspace | null | undefined {
+  const hit = adminProductWorkspaceCache;
+  if (hit && Date.now() - hit.at < ADMIN_CONTENT_CACHE_TTL_MS) return hit.data;
+  return undefined;
+}
+
+export async function fetchAdminProductWorkspace(opts?: { refresh?: boolean }): Promise<AdminProductWorkspace | null> {
+  if (!opts?.refresh) {
+    const hit = adminProductWorkspaceCache;
+    if (hit && Date.now() - hit.at < ADMIN_CONTENT_CACHE_TTL_MS) return hit.data;
+  }
+
   const res = await apiFetch<{ data?: AdminProductWorkspace }>('/api/admin/products/workspace');
   if (!res.ok) return null;
   const body = res.data as { data?: AdminProductWorkspace } | AdminProductWorkspace;
-  if (body && typeof body === 'object' && 'data' in body && body.data) {
-    return body.data;
-  }
-  return (body as AdminProductWorkspace) || null;
+  const data =
+    body && typeof body === 'object' && 'data' in body && body.data
+      ? body.data
+      : (body as AdminProductWorkspace) || null;
+  adminProductWorkspaceCache = { at: Date.now(), data };
+  return data;
 }
 
 /** Licensed products/classes/subjects for school admin — same shape as teacher scope filters. */
@@ -288,9 +370,154 @@ export function groupLearningPathsByProduct(
       const filtered = licensedItems.filter(
         (row) => String((row as { productCode?: string }).productCode || '') === code,
       );
-      return { code, label, items: filtered };
+      return { code, label, items: sortByCatalogOrder(filtered) };
     })
     .filter((group) => group.items.length > 0);
+}
+
+export type LearningPathTopicGroup = {
+  key: string;
+  label: string;
+  subtitle: string;
+  items: AdminLearningPathRow[];
+};
+
+/** Group product content by subject (and class when present) for topic drill-down. */
+export function groupLearningPathsByTopic(items: AdminLearningPathRow[]): LearningPathTopicGroup[] {
+  const map = new Map<string, AdminLearningPathRow[]>();
+  for (const row of items) {
+    const subject = adminLearningPathSubjectName(row) || 'General';
+    const classNum = String(row.classNumber || '').trim();
+    const key = classNum ? `${classNum}::${subject.toLowerCase()}` : subject.toLowerCase();
+    const list = map.get(key) || [];
+    list.push(row);
+    map.set(key, list);
+  }
+
+  return [...map.entries()]
+    .map(([key, topicItems]) => {
+      const sample = topicItems[0];
+      const subject = adminLearningPathSubjectName(sample) || 'General';
+      const classNum = String(sample.classNumber || '').trim();
+      const countLabel = `${topicItems.length} item${topicItems.length === 1 ? '' : 's'}`;
+      return {
+        key,
+        label: subject,
+        subtitle: classNum ? `Class ${classNum} · ${countLabel}` : countLabel,
+        items: sortByCatalogOrder(topicItems),
+      };
+    })
+    .sort((a, b) => {
+      const classA = String(a.items[0]?.classNumber || '');
+      const classB = String(b.items[0]?.classNumber || '');
+      const na = parseInt(classA, 10);
+      const nb = parseInt(classB, 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+      return a.label.localeCompare(b.label, undefined, { numeric: true });
+    });
+}
+
+/** Group product content by class (Class 1, Class 2 …) for class-wise drill-down. */
+export function groupLearningPathsByClass(items: AdminLearningPathRow[]): LearningPathTopicGroup[] {
+  const map = new Map<string, AdminLearningPathRow[]>();
+  for (const row of items) {
+    const classNum = String(row.classNumber || '').trim();
+    const key = classNum || 'general';
+    const list = map.get(key) || [];
+    list.push(row);
+    map.set(key, list);
+  }
+
+  return Array.from(map.entries())
+    .map(([key, classItems]) => {
+      const classNum = String(classItems[0]?.classNumber || '').trim();
+      const subjects = new Set(
+        classItems.map((row) => adminLearningPathSubjectName(row) || 'General'),
+      );
+      const itemLabel = `${classItems.length} item${classItems.length === 1 ? '' : 's'}`;
+      const subjectLabel = `${subjects.size} subject${subjects.size === 1 ? '' : 's'}`;
+      const sorted = [...classItems].sort((a, b) => {
+        const sa = adminLearningPathSubjectName(a) || 'General';
+        const sb = adminLearningPathSubjectName(b) || 'General';
+        const cmp = sa.localeCompare(sb, undefined, { numeric: true });
+        if (cmp !== 0) return cmp;
+        return ((a as { catalogOrder?: number }).catalogOrder ?? 0) -
+          ((b as { catalogOrder?: number }).catalogOrder ?? 0);
+      });
+      return {
+        key,
+        label: classNum ? `Class ${classNum}` : 'General',
+        subtitle: `${subjectLabel} · ${itemLabel}`,
+        items: sorted,
+      };
+    })
+    .sort((a, b) => {
+      const na = parseInt(String(a.items[0]?.classNumber || ''), 10);
+      const nb = parseInt(String(b.items[0]?.classNumber || ''), 10);
+      const ca = Number.isNaN(na) ? Number.MAX_SAFE_INTEGER : na;
+      const cb = Number.isNaN(nb) ? Number.MAX_SAFE_INTEGER : nb;
+      if (ca !== cb) return ca - cb;
+      return a.label.localeCompare(b.label, undefined, { numeric: true });
+    });
+}
+
+/** Group class content by subject. */
+export function groupLearningPathsBySubject(items: AdminLearningPathRow[]): LearningPathTopicGroup[] {
+  const map = new Map<string, AdminLearningPathRow[]>();
+  for (const row of items) {
+    const subject = adminLearningPathSubjectName(row) || 'General';
+    const key = subject.toLowerCase();
+    const list = map.get(key) || [];
+    list.push(row);
+    map.set(key, list);
+  }
+
+  return [...map.entries()]
+    .map(([key, subjectItems]) => {
+      const subject = adminLearningPathSubjectName(subjectItems[0]) || 'General';
+      const chapters = new Set(subjectItems.map((row) => learningPathChapterKey(row)));
+      const chapterCount = chapters.has('general') ? chapters.size - 1 : chapters.size;
+      const chapterLabel = `${chapterCount || 1} chapter${chapterCount === 1 ? '' : 's'}`;
+      return {
+        key,
+        label: subject,
+        subtitle: `${chapterLabel} · ${subjectItems.length} item${subjectItems.length === 1 ? '' : 's'}`,
+        items: sortByCatalogOrder(subjectItems),
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
+
+/** Group subject content by chapter. */
+export function groupLearningPathsByChapter(items: AdminLearningPathRow[]): LearningPathTopicGroup[] {
+  const map = new Map<string, AdminLearningPathRow[]>();
+  for (const row of items) {
+    const key = learningPathChapterKey(row);
+    const list = map.get(key) || [];
+    list.push(row);
+    map.set(key, list);
+  }
+
+  return [...map.entries()]
+    .map(([key, chapterItems]) => {
+      const sample = chapterItems[0];
+      const label =
+        key === 'general' ? 'Other content' : learningPathChapterLabel(sample);
+      return {
+        key,
+        label,
+        subtitle: `${chapterItems.length} item${chapterItems.length === 1 ? '' : 's'}`,
+        items: sortByCatalogOrder(chapterItems),
+      };
+    })
+    .sort((a, b) => {
+      const na = parseInt(a.key, 10);
+      const nb = parseInt(b.key, 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+      if (a.key === 'general') return 1;
+      if (b.key === 'general') return -1;
+      return a.label.localeCompare(b.label, undefined, { numeric: true });
+    });
 }
 
 function plainSubjectName(name: string): string {

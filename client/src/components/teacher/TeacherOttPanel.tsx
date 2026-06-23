@@ -42,6 +42,7 @@ import { normalizeTeacherProductCode } from "@/lib/teacher-api";
 import { resolveOttOfflineScope } from "@/lib/ott-offline-scope";
 import {
   downloadDesktopOfflineOtt,
+  cancelDesktopOttDownload,
   getDesktopOttPlaybackUrl,
   getDesktopOttStorageStats,
   isDesktopOttAvailable,
@@ -52,6 +53,7 @@ import {
   type DesktopOfflineOttFile,
 } from "@/lib/desktop-ott-offline";
 import { useToast } from "@/hooks/use-toast";
+import { resolveMediaUrl } from "@/lib/media-url";
 import { PRODUCT_NAME } from "@/lib/brand";
 import {
   classFilterValuesMatch,
@@ -159,6 +161,15 @@ export function TeacherOttPanel({
     });
   }, [downloadProgress, videos]);
 
+  const cancelActiveDownload = useCallback((contentId: string) => {
+    void cancelDesktopOttDownload(contentId, offlineScope);
+    setDownloadProgress((prev) => {
+      const next = { ...prev };
+      delete next[contentId];
+      return next;
+    });
+  }, [offlineScope]);
+
   const scopedVideos = useMemo(() => {
     if (selectedProduct === "all") return videos;
     const want = normalizeTeacherProductCode(selectedProduct);
@@ -221,7 +232,11 @@ export function TeacherOttPanel({
 
         const bytes = req.data.bytes || video.size || 0;
         const href = normalizeOttDownloadUrl(req.data.downloadUrl);
-        await downloadDesktopOfflineOtt(video._id, href, video.title || "Video", offlineScope);
+        await downloadDesktopOfflineOtt(video._id, href, video.title || "Video", offlineScope, {
+          classNumber: video.classNumber,
+          subjectName: video.subjectName,
+          productCode: video.productCode,
+        });
 
         if (!req.data.alreadyDownloaded) {
           const confirm = await confirmTeacherOttDownload(video._id, bytes);
@@ -449,7 +464,9 @@ export function TeacherOttPanel({
         />
       </div>
 
-      {activeDownloads.length > 0 ? <OttActiveDownloadsBanner items={activeDownloads} /> : null}
+      {activeDownloads.length > 0 ? (
+        <OttActiveDownloadsBanner items={activeDownloads} onCancel={cancelActiveDownload} />
+      ) : null}
 
       {filteredBrowse.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
@@ -472,21 +489,33 @@ export function TeacherOttPanel({
               quota?.downloadsEnabled === false ||
               (quota?.canDownloadMore === false && !onDevice);
 
+            const thumb = video.thumbnailUrl ? resolveMediaUrl(video.thumbnailUrl) : "";
+
             return (
               <div
                 key={video._id}
-                className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm flex flex-col"
+                className="ott-mobile-card flex flex-col overflow-hidden rounded-xl border shadow-sm"
+                style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
               >
-                <div className="aspect-video bg-gradient-to-br from-[#1A3557] to-emerald-800 flex items-center justify-center relative">
-                  <Tv className="h-10 w-10 text-white/40" />
+                <div className="relative aspect-video bg-gradient-to-br from-[#1A3557] to-[#0B1F3A]">
+                  {thumb ? (
+                    <img src={thumb} alt={video.title} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <Tv className="h-10 w-10 text-white/40" />
+                    </div>
+                  )}
+                  <div className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full" style={{ background: "rgba(0,0,0,0.55)", border: "1px solid rgba(255,255,255,0.35)" }}>
+                    <Play className="h-5 w-5 fill-white text-white" />
+                  </div>
                   {onDevice ? (
-                    <CheckCircle2 className="absolute top-2 right-2 h-5 w-5 text-emerald-300" />
+                    <CheckCircle2 className="absolute right-2 top-2 h-5 w-5 text-emerald-300" />
                   ) : null}
                 </div>
-                <div className="p-4 flex flex-col gap-3 flex-1">
+                <div className="flex flex-1 flex-col gap-3 p-4">
                   <div>
-                    <p className="font-semibold text-slate-900 line-clamp-2">{video.title}</p>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="line-clamp-2 font-semibold" style={{ color: "var(--m-text)" }}>{video.title}</p>
+                    <p className="mt-1 text-xs" style={{ color: "var(--m-text-muted)" }}>
                       {video.subjectName}
                       {video.classNumber ? ` · Class ${video.classNumber}` : ""}
                     </p>

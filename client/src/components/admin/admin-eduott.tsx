@@ -74,6 +74,7 @@ import {
 } from '@/lib/ott/quota-api';
 import {
   downloadDesktopOfflineOtt,
+  cancelDesktopOttDownload,
   getDesktopOttPlaybackUrl,
   getDesktopOttStorageStats,
   isDesktopOttAvailable,
@@ -312,11 +313,17 @@ export default function AdminEduOTT() {
 
         const bytes = req.data.bytes || videoSizeById.get(videoId) || 0;
         const href = resolveOttDownloadHref(req.data.downloadUrl);
+        const video = videos.find((v) => String(v._id) === videoId);
         await downloadDesktopOfflineOtt(
           videoId,
           href,
           title || req.data.title || 'Video',
           ADMIN_OTT_SCOPE,
+          {
+            classNumber: video?.classNumber,
+            subjectName: video?.subjectName,
+            productCode: video?.productCode,
+          },
         );
 
         if (!req.data.alreadyDownloaded) {
@@ -352,8 +359,17 @@ export default function AdminEduOTT() {
         });
       }
     },
-    [downloadProgress, playLocal, refreshAppStorage, toast, videoSizeById],
+    [downloadProgress, playLocal, refreshAppStorage, toast, videoSizeById, videos],
   );
+
+  const cancelActiveDownload = useCallback((contentId: string) => {
+    void cancelDesktopOttDownload(contentId, ADMIN_OTT_SCOPE);
+    setDownloadProgress((prev) => {
+      const next = { ...prev };
+      delete next[contentId];
+      return next;
+    });
+  }, []);
 
   const blockWebPlayback = useCallback(() => {
     if (showStream) return;
@@ -727,7 +743,7 @@ export default function AdminEduOTT() {
         )}
 
         {isDesktopApp && activeDownloads.length > 0 ? (
-          <OttActiveDownloadsBanner items={activeDownloads} />
+          <OttActiveDownloadsBanner items={activeDownloads} onCancel={cancelActiveDownload} />
         ) : null}
 
         {downloads.length > 0 ? (

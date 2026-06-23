@@ -19,6 +19,16 @@ import {
   usernameFromEmail,
 } from '../utils/loginIdentity.js';
 
+export const STUDENT_CSV_HEADERS =
+  'name,username,password,classnumber,section,productcode,phone,email';
+
+export const STUDENT_CSV_EXAMPLE_ROW =
+  'John Doe,johndoe,MyPass123,7,A,VISWAM_PRIME,9876543210,john@school.com';
+
+export function buildStudentCsvTemplateContent() {
+  return `${STUDENT_CSV_HEADERS}\n${STUDENT_CSV_EXAMPLE_ROW}\n`;
+}
+
 const HEADER_ALIASES = {
   classnumb: 'classnumber',
   class: 'classnumber',
@@ -104,7 +114,13 @@ export function parseClassAndSection(classValue, sectionColumn) {
 }
 
 /** Find or create class + section for a school admin (manual add or CSV). */
-export async function getOrCreateClassForAdmin(admin, adminUserId, classNumber, section) {
+export async function getOrCreateClassForAdmin(
+  admin,
+  adminUserId,
+  classNumber,
+  section,
+  productCodeOverride,
+) {
   if (!classNumber || String(classNumber).trim() === '' || classNumber === 'Unassigned') {
     return null;
   }
@@ -119,28 +135,36 @@ export async function getOrCreateClassForAdmin(admin, adminUserId, classNumber, 
     assignedAdmin: validAdminId,
   });
 
-  if (!classDoc) {
-    const { getProductAssignmentsForAdmin, resolveProductCodeForClassNumber } = await import(
-      './productLicenseService.js'
-    );
-    const assignments = await getProductAssignmentsForAdmin(validAdminId);
-    const productCode = resolveProductCodeForClassNumber(classNum, assignments);
-    const legacyBoard =
-      admin.board ||
-      productCodeToLegacyBoard(productCode || resolvePrimaryProductCode(admin));
-    classDoc = await Class.create({
-      classNumber: classNum,
-      section: sectionNorm,
-      name: `Class ${classNum}-${sectionNorm}`,
-      description: 'Auto-created for student',
-      board: legacyBoard,
-      productCode: productCode || '',
-      school: admin.schoolName || '',
-      assignedAdmin: validAdminId,
-      isActive: true,
-      assignedSubjects: [],
-    });
+  const { getProductAssignmentsForAdmin, resolveProductCodeForClassNumber } = await import(
+    './productLicenseService.js'
+  );
+  const assignments = await getProductAssignmentsForAdmin(validAdminId);
+  const productCode =
+    normalizeProductCode(productCodeOverride) ||
+    resolveProductCodeForClassNumber(classNum, assignments);
+
+  if (classDoc) {
+    if (productCode && !normalizeProductCode(classDoc.productCode)) {
+      classDoc.productCode = productCode;
+      await classDoc.save();
+    }
+    return classDoc;
   }
+
+  const legacyBoard =
+    admin.board || productCodeToLegacyBoard(productCode || resolvePrimaryProductCode(admin));
+  classDoc = await Class.create({
+    classNumber: classNum,
+    section: sectionNorm,
+    name: `Class ${classNum}-${sectionNorm}`,
+    description: 'Auto-created for student',
+    board: legacyBoard,
+    productCode: productCode || '',
+    school: admin.schoolName || '',
+    assignedAdmin: validAdminId,
+    isActive: true,
+    assignedSubjects: [],
+  });
 
   return classDoc;
 }
@@ -200,15 +224,24 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
   const errors = [];
   const createdClasses = new Map();
 
-  const getOrCreateClass = async (classNumber, section) => {
-    const classKey = `${classNumber}-${section}`;
+  const getOrCreateClass = async (classNumber, section, productCode) => {
+    const classKey = `${classNumber}-${section}-${productCode || ''}`;
     if (createdClasses.has(classKey)) {
       return createdClasses.get(classKey);
     }
-    const classDoc = await getOrCreateClassForAdmin(admin, validAdminId, classNumber, section);
+    const classDoc = await getOrCreateClassForAdmin(
+      admin,
+      validAdminId,
+      classNumber,
+      section,
+      productCode,
+    );
     if (classDoc) createdClasses.set(classKey, classDoc);
     return classDoc;
   };
+
+  const allowed = (admin.productCodes || []).map(normalizeProductCode);
+  const needsExplicitProduct = allowed.length > 1;
 
   for (let i = 1; i < lines.length; i++) {
     try {
@@ -255,7 +288,12 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
       const { classNumber, section } = parseClassAndSection(classValue, row.section);
 
       const productCode = normalizeProductCode(row.productcode) || defaultProductCode;
-      const allowed = (admin.productCodes || []).map(normalizeProductCode);
+      if (needsExplicitProduct && !normalizeProductCode(row.productcode)) {
+        errors.push(
+          `Row ${i + 1}: productcode is required — school has multiple licensed products (${allowed.join(', ')})`,
+        );
+        continue;
+      }
       if (allowed.length && !allowed.includes(productCode)) {
         errors.push(`Row ${i + 1}: Product "${productCode}" is not licensed for this school`);
         continue;
@@ -264,7 +302,7 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
       let assignedClass = null;
       if (classNumber && classNumber !== 'Unassigned') {
         try {
-          assignedClass = await getOrCreateClass(classNumber, section);
+          assignedClass = await getOrCreateClass(classNumber, section, productCode);
         } catch (classError) {
           errors.push(
             `Row ${i + 1}: Failed to create class ${classNumber}-${section}: ${classError.message}`
@@ -316,6 +354,7 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
         email: newUser.email,
         classNumber: newUser.classNumber,
         section,
+        productCode,
         class: assignedClass
           ? `${assignedClass.classNumber}-${assignedClass.section}`
           : 'Unassigned',

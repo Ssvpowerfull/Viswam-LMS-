@@ -49,7 +49,9 @@ export type ChannelContent = {
   fileUrls?: string[];
   classNumber?: string;
   productCode?: string;
-  subject?: string | { _id?: string; name?: string };
+  subject?: string | { _id?: string; name?: string; classNumber?: string; productCode?: string };
+  catalogOrder?: number;
+  createdAt?: string;
 };
 
 /** Prefer uploaded file path for inline preview (parity with web EduOTT player). */
@@ -238,13 +240,41 @@ export async function createChannelContent(payload: Record<string, unknown>): Pr
 
 export async function updateChannelContent(
   id: string,
-  payload: { title?: string },
+  payload: {
+    title?: string;
+    subjectId?: string;
+    classNumber?: string;
+    productCode?: string;
+    catalogOrder?: number;
+  },
 ): Promise<{ ok: boolean; message?: string }> {
   const res = await saFetch(`/api/super-admin/curriculum/channel-content/${id}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
   });
   return { ok: res.ok, message: res.message };
+}
+
+export async function reorderChannelContent(
+  orderedIds: string[],
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch('/api/super-admin/curriculum/channel-content/reorder', {
+    method: 'PUT',
+    body: JSON.stringify({ orderedIds }),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
+export async function assignContentToTopic(
+  contentId: string,
+  payload: {
+    productCode: string;
+    subjectId: string;
+    classNumber: string;
+    catalogOrder?: number;
+  },
+): Promise<{ ok: boolean; message?: string }> {
+  return updateChannelContent(contentId, payload);
 }
 
 export async function deleteChannelContent(id: string): Promise<{ ok: boolean; message?: string }> {

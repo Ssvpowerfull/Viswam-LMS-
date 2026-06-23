@@ -1,0 +1,539 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  Archive,
+  CalendarDays,
+  ChevronRight,
+  CloudDownload,
+  Clock,
+  PlayCircle,
+  RotateCcw,
+  Search,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  fetchSchoolOttUsageDetail,
+  fetchSchoolsOttUsageAnalytics,
+  formatDataSize,
+  formatMonthKey,
+  formatWatch,
+  resetSchoolOttQuota,
+  type SchoolOttUsageDetail,
+  type SchoolOttUsageRow,
+  type SchoolsOttUsageAnalytics,
+} from "@/lib/super-admin/school-ott-analytics";
+import { useToast } from "@/hooks/use-toast";
+import { SaPageHeader, SuperAdminBackBar } from "./ui";
+
+type Accent = "navy" | "sky" | "gold" | "emerald";
+
+const ACCENT_HEX: Record<Accent, string> = {
+  navy: "#1A3557",
+  sky: "#0EA5E9",
+  gold: "#B8973A",
+  emerald: "#1E7B52",
+};
+
+function StatCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  accent,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  icon: LucideIcon;
+  accent: Accent;
+}) {
+  const color = ACCENT_HEX[accent];
+  return (
+    <div
+      className="rounded-2xl border p-4"
+      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+    >
+      <div
+        className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl"
+        style={{ background: `${color}1F` }}
+      >
+        <Icon className="h-5 w-5" style={{ color }} />
+      </div>
+      <div className="truncate text-xl font-extrabold" style={{ color: "var(--m-text)" }}>
+        {value}
+      </div>
+      <div className="mt-0.5 text-[13px] font-semibold" style={{ color: "var(--m-text)" }}>
+        {label}
+      </div>
+      <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+        {hint}
+      </div>
+    </div>
+  );
+}
+
+function SchoolUsageCard({
+  row,
+  rank,
+  maxMonthBytes,
+  onPress,
+}: {
+  row: SchoolOttUsageRow;
+  rank: number;
+  maxMonthBytes: number;
+  onPress: () => void;
+}) {
+  const share = maxMonthBytes > 0 ? Math.min(1, row.monthBytes / maxMonthBytes) : 0;
+  const hasActivity = row.monthBytes > 0 || row.totalStreams > 0 || row.totalDownloads > 0;
+
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      className="mb-3 w-full rounded-2xl border p-4 text-left transition-transform hover:-translate-y-0.5"
+      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+    >
+      <div className="mb-3.5 flex items-start gap-3">
+        <div
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-extrabold"
+          style={{ background: "rgba(26,53,87,0.1)", color: "#1A3557" }}
+        >
+          #{rank}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="font-extrabold leading-snug" style={{ color: "var(--m-text)" }}>
+            {row.schoolName}
+          </div>
+          <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+            {hasActivity ? "Active this month" : "No activity this month"}
+          </div>
+        </div>
+      </div>
+
+      <div
+        className="mb-3.5 h-1.5 overflow-hidden rounded-full"
+        style={{ background: "rgba(26,53,87,0.08)" }}
+      >
+        <div
+          className="h-full rounded-full"
+          style={{
+            width: `${Math.max(share * 100, share > 0 ? 4 : 0)}%`,
+            background: "linear-gradient(90deg, #1A3557, #254A73)",
+          }}
+        />
+      </div>
+
+      <div className="flex items-start">
+        <Metric label="Downloaded" value={formatDataSize(row.monthBytes)} sub={`${row.monthDownloads} this month`} />
+        <Divider />
+        <Metric label="Streamed" value={row.totalStreams.toLocaleString()} sub="total views" />
+        <Divider />
+        <Metric label="Watch time" value={formatWatch(row.watchMinutes)} sub="all time" />
+      </div>
+
+      <div
+        className="mt-3.5 flex items-center gap-1.5 border-t pt-3"
+        style={{ borderColor: "var(--m-border)" }}
+      >
+        <CloudDownload className="h-3.5 w-3.5" style={{ color: "var(--m-text-muted)" }} />
+        <span className="flex-1 truncate text-xs" style={{ color: "var(--m-text-muted)" }}>
+          All-time downloads: {formatDataSize(row.totalBytes)} · {row.totalDownloads} files
+        </span>
+        <ChevronRight className="h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
+      </div>
+    </button>
+  );
+}
+
+function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="flex-1">
+      <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+        {label}
+      </div>
+      <div className="text-[15px] font-extrabold" style={{ color: "var(--m-text)" }}>
+        {value}
+      </div>
+      <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+        {sub}
+      </div>
+    </div>
+  );
+}
+
+function Divider() {
+  return <div className="mx-2 self-stretch" style={{ width: 1, background: "var(--m-border)" }} />;
+}
+
+function MonthPill({ label }: { label: string }) {
+  return (
+    <div
+      className="mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5"
+      style={{ background: "rgba(26,53,87,0.08)" }}
+    >
+      <CalendarDays className="h-3.5 w-3.5" style={{ color: "#1A3557" }} />
+      <span className="text-xs font-bold" style={{ color: "#1A3557" }}>
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function formatWhen(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+/* ── Detail (drill-down) ── */
+function SchoolDetail({
+  schoolId,
+  schoolName,
+  onBack,
+}: {
+  schoolId: string;
+  schoolName: string;
+  onBack: () => void;
+}) {
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
+  const [resetting, setResetting] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setDetail(await fetchSchoolOttUsageDetail(schoolId));
+    setLoading(false);
+  }, [schoolId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleReset = async () => {
+    if (!window.confirm("Reset this school's counted downloads for the current month?")) return;
+    setResetting(true);
+    const res = await resetSchoolOttQuota(schoolId);
+    setResetting(false);
+    toast({
+      title: res.ok ? "Quota reset" : "Reset failed",
+      description: res.message || (res.ok ? "Counted downloads cleared." : "Try again."),
+      variant: res.ok ? "default" : "destructive",
+    });
+    if (res.ok) void load();
+  };
+
+  const s = detail?.summary;
+
+  return (
+    <div className="vd-content px-4 pb-24 pt-3 sm:px-6">
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-3 inline-flex items-center gap-1 text-sm font-bold"
+        style={{ color: "var(--m-accent)" }}
+      >
+        <ArrowLeft className="h-4 w-4" /> Back to analytics
+      </button>
+
+      <h1 className="text-[26px] font-extrabold leading-tight" style={{ color: "var(--m-text)" }}>
+        {detail?.schoolName || schoolName}
+      </h1>
+      <p className="mb-3 text-sm" style={{ color: "var(--m-text-muted)" }}>
+        OTT usage detail — downloads & streams
+      </p>
+
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <MonthPill label={`${formatMonthKey(detail?.monthKey || "")} quota period`} />
+        <button
+          type="button"
+          onClick={handleReset}
+          disabled={resetting}
+          className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+          style={{ background: "#C0392B" }}
+        >
+          <RotateCcw className="h-4 w-4" /> {resetting ? "Resetting…" : "Reset quota"}
+        </button>
+      </div>
+      <p className="mb-4 text-xs" style={{ color: "var(--m-text-muted)" }}>
+        Clears counted downloads for {formatMonthKey(detail?.monthKey || "")} only — streams are not affected.
+      </p>
+
+      {loading ? (
+        <div className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
+          Loading detail…
+        </div>
+      ) : !detail ? (
+        <div className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
+          Could not load this school&apos;s detail.
+        </div>
+      ) : (
+        <>
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard
+              label="Downloaded (month)"
+              value={`${s?.monthGB ?? 0} GB`}
+              hint={`${s?.monthDownloads ?? 0} files`}
+              icon={CloudDownload}
+              accent="navy"
+            />
+            <StatCard
+              label="All-time downloads"
+              value={`${s?.totalGB ?? 0} GB`}
+              hint={`${s?.totalDownloads ?? 0} files`}
+              icon={Archive}
+              accent="gold"
+            />
+            <StatCard
+              label="Total streams"
+              value={(s?.totalStreams ?? 0).toLocaleString()}
+              hint={`${s?.uniqueStreamedVideos ?? 0} videos`}
+              icon={PlayCircle}
+              accent="sky"
+            />
+            <StatCard
+              label="Watch time"
+              value={formatWatch(s?.watchMinutes ?? 0)}
+              hint="all time"
+              icon={Clock}
+              accent="emerald"
+            />
+          </div>
+
+          <SectionTitle title="Downloaded videos" count={detail.downloadedVideos.length} />
+          {detail.downloadedVideos.length === 0 ? (
+            <EmptyRow text="No downloads recorded." />
+          ) : (
+            detail.downloadedVideos.map((v) => (
+              <div
+                key={v.contentId}
+                className="mb-2 flex items-center gap-3 rounded-2xl border p-3.5"
+                style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+              >
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-xl"
+                  style={{ background: "rgba(26,53,87,0.1)" }}
+                >
+                  <CloudDownload className="h-5 w-5" style={{ color: "#1A3557" }} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-bold" style={{ color: "var(--m-text)" }}>
+                    {v.title}
+                  </div>
+                  <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                    {formatDataSize(v.totalBytes)} · {v.downloadCount} downloads · last {formatWhen(v.lastDownloadedAt)}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+
+          <div className="h-4" />
+          <SectionTitle title="Streamed videos" count={detail.streamedVideos.length} />
+          {detail.streamedVideos.length === 0 ? (
+            <EmptyRow text="No streams recorded." />
+          ) : (
+            detail.streamedVideos.map((v) => (
+              <div
+                key={v.contentId}
+                className="mb-2 flex items-center gap-3 rounded-2xl border p-3.5"
+                style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+              >
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-xl"
+                  style={{ background: "rgba(14,165,233,0.12)" }}
+                >
+                  <PlayCircle className="h-5 w-5" style={{ color: "#0EA5E9" }} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-bold" style={{ color: "var(--m-text)" }}>
+                    {v.title}
+                  </div>
+                  <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                    {v.streamViews.toLocaleString()} views · last {formatWhen(v.lastStreamedAt)}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SectionTitle({ title, count }: { title: string; count: number }) {
+  return (
+    <div className="mb-3 flex items-baseline justify-between">
+      <h3 className="text-base font-bold" style={{ color: "var(--m-text)" }}>
+        {title}
+      </h3>
+      <span className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+        {count} item{count === 1 ? "" : "s"}
+      </span>
+    </div>
+  );
+}
+
+function EmptyRow({ text }: { text: string }) {
+  return (
+    <div
+      className="rounded-2xl border border-dashed py-6 text-center text-sm"
+      style={{ borderColor: "var(--m-border)", color: "var(--m-text-muted)" }}
+    >
+      {text}
+    </div>
+  );
+}
+
+/* ── Main analytics screen ── */
+export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<SchoolsOttUsageAnalytics | null>(null);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<{ id: string; name: string } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem("saAnalyticsSchool");
+      if (raw) {
+        sessionStorage.removeItem("saAnalyticsSchool");
+        const parsed = JSON.parse(raw) as { id?: string; name?: string };
+        if (parsed?.id) return { id: parsed.id, name: parsed.name || "School" };
+      }
+    } catch {
+      /* ignore */
+    }
+    return null;
+  });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setData(await fetchSchoolsOttUsageAnalytics());
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    const rows = data?.schools ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((s) => s.schoolName.toLowerCase().includes(q));
+  }, [data?.schools, query]);
+
+  const maxMonthBytes = useMemo(
+    () => Math.max(...(data?.schools.map((s) => s.monthBytes) ?? [0]), 0),
+    [data?.schools],
+  );
+
+  if (selected) {
+    return (
+      <SchoolDetail
+        schoolId={selected.id}
+        schoolName={selected.name}
+        onBack={() => setSelected(null)}
+      />
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="vd-content px-4 py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
+        Loading analytics…
+      </div>
+    );
+  }
+
+  const platform = data?.platform;
+
+  return (
+    <div className="vd-content px-4 pb-24 pt-3 sm:px-6">
+      {onBack ? <SuperAdminBackBar onBack={onBack} /> : null}
+      <SaPageHeader
+        title="Analytics"
+        subtitle="Per-school OTT data — downloads, streams & watch time"
+      />
+
+      {platform ? (
+        <>
+          <MonthPill label={`${formatMonthKey(data?.monthKey || "")} · download quota period`} />
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard
+              label="Downloaded this month"
+              value={`${platform.monthGB} GB`}
+              hint={`${platform.monthDownloads} files all schools`}
+              icon={CloudDownload}
+              accent="navy"
+            />
+            <StatCard
+              label="Total streams"
+              value={platform.totalStreams.toLocaleString()}
+              hint="Stream views platform-wide"
+              icon={PlayCircle}
+              accent="sky"
+            />
+            <StatCard
+              label="All-time downloads"
+              value={`${platform.totalGB} GB`}
+              hint={`${platform.totalDownloads} files offline`}
+              icon={Archive}
+              accent="gold"
+            />
+            <StatCard
+              label="Watch time"
+              value={formatWatch(platform.totalWatchMinutes)}
+              hint="Combined streaming minutes"
+              icon={Clock}
+              accent="emerald"
+            />
+          </div>
+        </>
+      ) : null}
+
+      <div className="mb-3 flex items-baseline justify-between">
+        <h3 className="text-base font-bold" style={{ color: "var(--m-text)" }}>
+          School breakdown
+        </h3>
+        <span className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          {filtered.length} school{filtered.length === 1 ? "" : "s"}
+        </span>
+      </div>
+
+      <div className="relative mb-4">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+          style={{ color: "var(--m-text-muted)" }}
+        />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search schools"
+          className="w-full rounded-2xl border py-3 pl-9 pr-3 text-sm outline-none"
+          style={{
+            background: "var(--m-surface)",
+            borderColor: "var(--m-border)",
+            color: "var(--m-text)",
+          }}
+        />
+      </div>
+
+      {!data ? (
+        <EmptyRow text="Could not load analytics. Try again later." />
+      ) : filtered.length === 0 ? (
+        <EmptyRow text={query ? "No schools match your search." : "No schools registered yet."} />
+      ) : (
+        filtered.map((row, index) => (
+          <SchoolUsageCard
+            key={row.schoolId}
+            row={row}
+            rank={index + 1}
+            maxMonthBytes={maxMonthBytes}
+            onPress={() => setSelected({ id: row.schoolId, name: row.schoolName })}
+          />
+        ))
+      )}
+    </div>
+  );
+}

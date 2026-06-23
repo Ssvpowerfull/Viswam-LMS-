@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useEffect } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,6 +8,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {
+  OTHER_DISTRICT,
+  STATE_OPTIONS,
+  districtPickerItems,
+  getDistrictsForState,
+} from '@/src/lib/india-locations';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { colors, radius, spacing } from '@/src/theme';
 
 export function SaField({
@@ -158,6 +166,73 @@ export function SectionTitle({ children }: { children: ReactNode }) {
   return <Text style={styles.section}>{children}</Text>;
 }
 
+export function SaLocationFields({
+  state,
+  onStateChange,
+  district,
+  onDistrictChange,
+  customDistrict,
+  onCustomDistrictChange,
+  city,
+  onCityChange,
+}: {
+  state: string;
+  onStateChange: (value: string) => void;
+  district: string;
+  onDistrictChange: (value: string) => void;
+  customDistrict: string;
+  onCustomDistrictChange: (value: string) => void;
+  city: string;
+  onCityChange: (value: string) => void;
+}) {
+  const districtItems = districtPickerItems(state);
+  const showCustomDistrict = district === OTHER_DISTRICT || (!districtItems.length && !!state);
+  const hasDistrictList = districtItems.length > 0;
+
+  useEffect(() => {
+    if (!state) return;
+    if (!district) return;
+    if (district === OTHER_DISTRICT) return;
+    const list = getDistrictsForState(state);
+    if (list.length && !list.includes(district)) {
+      onDistrictChange('');
+    }
+  }, [state, district, onDistrictChange]);
+
+  return (
+    <>
+      <Text style={styles.sectionHeadInline}>Location (required)</Text>
+      <OttFilterDropdown
+        label="State *"
+        value={state}
+        options={STATE_OPTIONS.map((s) => ({ value: s, label: s }))}
+        onChange={(next) => {
+          onStateChange(next);
+          onDistrictChange('');
+          onCustomDistrictChange('');
+        }}
+      />
+      {state && hasDistrictList ? (
+        <OttFilterDropdown
+          label="District *"
+          value={district}
+          options={districtItems.map((d) => ({ value: d.id, label: d.label }))}
+          onChange={onDistrictChange}
+        />
+      ) : null}
+      {showCustomDistrict ? (
+        <SaField
+          label={hasDistrictList ? 'District name *' : 'District *'}
+          value={customDistrict}
+          onChangeText={onCustomDistrictChange}
+          placeholder="Enter district name"
+        />
+      ) : null}
+      <SaField label="City *" value={city} onChangeText={onCityChange} placeholder="e.g. Hyderabad" />
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   field: { marginBottom: spacing.sm },
   label: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginBottom: 4, textTransform: 'uppercase' },
@@ -219,4 +294,12 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: spacing.sm,
   },
+  sectionHeadInline: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.navy,
+    marginTop: spacing.sm,
+    marginBottom: 4,
+  },
+  miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 4 },
 });

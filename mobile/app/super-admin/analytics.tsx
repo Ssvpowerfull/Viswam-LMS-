@@ -1,8 +1,6 @@
-import { SuperAdminWebModule } from '@/src/components/super-admin/SuperAdminWebModule';
+import { SuperAdminAnalyticsManager } from '../../src/components/super-admin/SuperAdminAnalyticsManager';
 
-/** Analytics — web charts until native charts ship. */
+/** Native per-school OTT analytics — downloads, streams & data usage. */
 export default function SuperAdminAnalyticsScreen() {
-  return (
-    <SuperAdminWebModule viewKey="analytics" restoreView="analytics" title="Analytics" showBack />
-  );
+  return <SuperAdminAnalyticsManager />;
 }

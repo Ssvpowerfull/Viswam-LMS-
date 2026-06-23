@@ -29,6 +29,12 @@ const SCALAR_HEADER_KEYS = new Set([
   'qualification',
   'subjects',
   'subject',
+  'productcode',
+  'productcodes',
+  'product',
+  'classnumbers',
+  'classes',
+  'classnumber',
 ]);
 
 const HEADER_ALIASES = {
@@ -38,7 +44,58 @@ const HEADER_ALIASES = {
   qualification: 'qualifications',
   login: 'username',
   userid: 'username',
+  product: 'productcode',
+  products: 'productcode',
+  productcodes: 'productcode',
+  class: 'classnumbers',
+  classnumber: 'classnumbers',
+  classnos: 'classnumbers',
+  levels: 'classnumbers',
+  assignedclasses: 'classnumbers',
 };
+
+export const TEACHER_CSV_HEADERS =
+  'name,username,password,productcode,classnumbers,subjects,phone,email,qualifications';
+
+export const TEACHER_CSV_EXAMPLE_ROW =
+  'John Doe,johndoe,TeacherPass1,VISWAM_PRIME,"6,7","Mathematics,Science",9876543210,john@school.com,M.Sc Mathematics';
+
+export function buildTeacherCsvTemplateContent() {
+  return `${TEACHER_CSV_HEADERS}\n${TEACHER_CSV_EXAMPLE_ROW}\n`;
+}
+
+function parseDelimitedList(raw) {
+  return String(raw || '')
+    .split(/[,;|]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function normalizeClassNumberToken(raw) {
+  return String(raw || '')
+    .replace(/^class\s*[-_]?\s*/i, '')
+    .replace(/^level\s*[-_]?\s*/i, '')
+    .trim();
+}
+
+/** Build teacher productAssignments from CSV row columns. */
+export function buildTeacherProductAssignmentsFromRow(row) {
+  const productCodes = parseDelimitedList(row.productcode || row.productcodes);
+  const classNumbers = parseDelimitedList(row.classnumbers || row.classes)
+    .map(normalizeClassNumberToken)
+    .filter(Boolean);
+  const subjects = parseDelimitedList(row.subjects || row.subject);
+
+  if (!productCodes.length || !classNumbers.length) return [];
+
+  return productCodes.map((productCode) => ({
+    productCode,
+    classLicenses: classNumbers.map((classNumber) => ({
+      classNumber,
+      subjects,
+    })),
+  }));
+}
 
 function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -238,10 +295,31 @@ export async function processTeacherCsvUpload(fileBuffer, originalName, adminId)
       }
 
       const subjectNames = collectSubjectNamesFromRow(headers, values);
+      const productRows = buildTeacherProductAssignmentsFromRow(row);
+
+      if (!productRows.length && !subjectNames.length) {
+        errors.push(
+          `Row ${i + 1}: assign productcode + classnumbers + subjects, or legacy subjects column`,
+        );
+        continue;
+      }
+
       const subjectIds = [];
       const department = String(row.department || '').trim();
 
-      for (const subjectName of subjectNames) {
+      if (productRows.length) {
+        try {
+          const { validateTeacherProductAssignments } = await import(
+            './teacherProductScope.js'
+          );
+          await validateTeacherProductAssignments(validAdminId, productRows);
+        } catch (assignErr) {
+          errors.push(`Row ${i + 1}: ${assignErr.message}`);
+          continue;
+        }
+      }
+
+      for (const subjectName of productRows.length ? [] : subjectNames) {
         const key = `${board}::${subjectName.toLowerCase()}`;
         try {
           const { subject, created } = await findOrCreateSubjectForBoard(
@@ -284,14 +362,28 @@ export async function processTeacherCsvUpload(fileBuffer, originalName, adminId)
         role: 'teacher',
       });
 
+      if (productRows.length) {
+        const {
+          provisionClassesForTeacherProducts,
+          syncTeacherLegacyFieldsFromProducts,
+        } = await import('./teacherProductScope.js');
+        newTeacher.productAssignments = productRows;
+        await provisionClassesForTeacherProducts(validAdminId, productRows);
+        await syncTeacherLegacyFieldsFromProducts(newTeacher, productRows);
+      }
+
       await newTeacher.save();
       createdTeachers.push({
         id: newTeacher._id.toString(),
         name: newTeacher.fullName,
         email: newTeacher.email,
         department: newTeacher.department,
-        subjects: subjectIds.length,
+        subjects: newTeacher.subjects?.length ?? subjectIds.length,
         subjectNames: subjectNames,
+        productCodes: productRows.map((r) => r.productCode),
+        classNumbers: productRows.flatMap((r) =>
+          (r.classLicenses || []).map((s) => s.classNumber),
+        ),
       });
     } catch (error) {
       errors.push(`Row ${i + 1}: ${error.message}`);

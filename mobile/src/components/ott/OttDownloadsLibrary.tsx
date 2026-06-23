@@ -30,6 +30,8 @@ import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-off
 import type { OttAudience } from '@/src/lib/ott-api';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
+import { OfflineDownloadsRefineCard, type DownloadsSortKey } from '@/src/components/ott/OfflineDownloadsRefineCard';
 import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 
 type Props = {
@@ -46,11 +48,34 @@ function formatDownloadedAt(iso: string): string {
   }
 }
 
+function sortDownloads(files: OfflineOttFile[], sortBy: DownloadsSortKey): OfflineOttFile[] {
+  const rows = [...files];
+  rows.sort((a, b) => {
+    switch (sortBy) {
+      case 'oldest':
+        return a.downloadedAt.localeCompare(b.downloadedAt);
+      case 'title-asc':
+        return a.title.localeCompare(b.title);
+      case 'title-desc':
+        return b.title.localeCompare(a.title);
+      case 'size-desc':
+        return (b.bytes || 0) - (a.bytes || 0);
+      case 'size-asc':
+        return (a.bytes || 0) - (b.bytes || 0);
+      case 'newest':
+      default:
+        return b.downloadedAt.localeCompare(a.downloadedAt);
+    }
+  });
+  return rows;
+}
+
 /** Offline-only library — no API calls; works without internet. */
 export function OttDownloadsLibrary({ audience }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { colors, isDark } = useAppAppearance();
   const offlineScope = useMemo<OttOfflineStorageScope>(
     () => resolveOttOfflineScope(audience, normalizeOttAccountId(user)),
     [audience, user],
@@ -60,6 +85,10 @@ export function OttDownloadsLibrary({ audience }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
   const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState<DownloadsSortKey>('newest');
+  const [filterProduct, setFilterProduct] = useState('all');
+  const [filterClass, setFilterClass] = useState('all');
+  const [filterSubject, setFilterSubject] = useState('all');
   const [files, setFiles] = useState<OfflineOttFile[]>([]);
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
 
@@ -100,11 +129,59 @@ export function OttDownloadsLibrary({ audience }: Props) {
     }, [loadLocal]),
   );
 
+  const productOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of files) if (f.productCode?.trim()) set.add(f.productCode.trim());
+    return [...set].sort();
+  }, [files]);
+
+  const classOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of files) if (f.classNumber?.trim()) set.add(f.classNumber.trim());
+    return [...set].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [files]);
+
+  const subjectOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of files) {
+      if (filterClass !== 'all' && String(f.classNumber || '') !== filterClass) continue;
+      const name = (f.subjectName || '').trim();
+      if (name) set.add(name);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [files, filterClass]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return files;
-    return files.filter((f) => f.title.toLowerCase().includes(q));
-  }, [files, query]);
+    let rows = files;
+    if (filterProduct !== 'all') {
+      rows = rows.filter((f) => (f.productCode || '').toUpperCase() === filterProduct.toUpperCase());
+    }
+    if (filterClass !== 'all') {
+      rows = rows.filter((f) => String(f.classNumber || '') === filterClass);
+    }
+    if (filterSubject !== 'all') {
+      rows = rows.filter((f) => (f.subjectName || '').trim() === filterSubject);
+    }
+    if (q) {
+      rows = rows.filter(
+        (f) =>
+          f.title.toLowerCase().includes(q) ||
+          (f.subjectName || '').toLowerCase().includes(q) ||
+          (f.productCode || '').toLowerCase().includes(q),
+      );
+    }
+    return sortDownloads(rows, sortBy);
+  }, [files, query, sortBy, filterProduct, filterClass, filterSubject]);
+
+  useEffect(() => {
+    setFilterSubject('all');
+  }, [filterClass]);
+
+  useEffect(() => {
+    setFilterClass('all');
+    setFilterSubject('all');
+  }, [filterProduct]);
 
   const totalBytes = useMemo(
     () => files.reduce((sum, f) => sum + (f.bytes || 0), 0),
@@ -150,71 +227,173 @@ export function OttDownloadsLibrary({ audience }: Props) {
   );
 
   const goBrowseOtt = () => {
-    router.push(audience === 'admin' ? '/admin/ott' : '/teacher/ott');
+    router.push(audience === 'admin' ? '/admin/learning-paths' : '/teacher/learning-paths');
   };
 
   const listBottomPad = 24 + Math.max(insets.bottom, 8);
+
+  const themed = useMemo(
+    () =>
+      StyleSheet.create({
+        root: { flex: 1, backgroundColor: colors.bg },
+        title: { fontSize: 22, fontWeight: '800', color: colors.text },
+        subtitle: { fontSize: 14, lineHeight: 20, color: colors.textMuted },
+        meta: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
+        offlineBanner: {
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          gap: 10,
+          padding: 12,
+          borderRadius: 12,
+          backgroundColor: colors.accentMuted,
+          borderWidth: 1,
+          borderColor: colors.chipActiveBorder,
+        },
+        offlineBannerText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.accent, fontWeight: '600' },
+        search: {
+          marginTop: 4,
+          backgroundColor: colors.inputBg,
+          borderColor: colors.inputBorder,
+          color: colors.text,
+        },
+        emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
+        emptyText: { fontSize: 14, lineHeight: 21, color: colors.textMuted, textAlign: 'center' },
+        card: {
+          flexDirection: 'row',
+          gap: 12,
+          padding: 12,
+          marginBottom: 12,
+          borderRadius: 14,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.border,
+        },
+        thumb: {
+          width: 88,
+          height: 88,
+          borderRadius: 12,
+          backgroundColor: colors.chipBg,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        cardTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+        playBtn: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingHorizontal: 16,
+          paddingVertical: 8,
+          minHeight: 0,
+          borderRadius: 10,
+          backgroundColor: colors.accent,
+        },
+        playBtnText: { fontSize: 14, fontWeight: '700', color: colors.accentOnAccent },
+        deleteBtn: {
+          width: 40,
+          height: 40,
+          borderRadius: 20,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: 'rgba(248, 113, 113, 0.12)',
+          borderWidth: 1,
+          borderColor: 'rgba(248, 113, 113, 0.35)',
+        },
+        browseBtn: {
+          marginTop: 8,
+          paddingHorizontal: 24,
+          paddingVertical: 14,
+          borderRadius: 12,
+          backgroundColor: colors.accent,
+          alignItems: 'center',
+        },
+        browseBtnText: { fontSize: 15, fontWeight: '700', color: colors.accentOnAccent },
+      }),
+    [colors],
+  );
 
   if (loading) {
     return <LoadingView label="Loading your downloads…" icon="download-outline" />;
   }
 
   return (
-    <View style={styles.root}>
+    <View style={themed.root}>
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.contentId}
         contentContainerStyle={[styles.listContent, { paddingBottom: listBottomPad }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+            tintColor={colors.accent}
+          />
+        }
         ListHeaderComponent={
           <View style={[styles.header, { paddingTop: Math.max(insets.top, 8) + 8 }]}>
             <View style={styles.titleRow}>
-              <Ionicons name="download" size={28} color={Colors.primary} />
-              <Text style={styles.title}>My downloads</Text>
+              <Ionicons name="download" size={28} color={colors.accent} />
+              <Text style={themed.title}>My downloads</Text>
             </View>
-            <Text style={styles.subtitle}>
+            <Text style={themed.subtitle}>
               Saved on this device — play anytime without Wi‑Fi or mobile data.
             </Text>
 
             {online === false ? (
-              <View style={styles.offlineBanner}>
-                <Ionicons name="cloud-offline-outline" size={20} color="#0f766e" />
-                <Text style={styles.offlineBannerText}>
+              <View style={themed.offlineBanner}>
+                <Ionicons name="cloud-offline-outline" size={20} color={colors.accent} />
+                <Text style={themed.offlineBannerText}>
                   You're offline. Only your downloads are available.
                 </Text>
               </View>
             ) : null}
 
             {files.length > 0 ? (
-              <Text style={styles.meta}>
+              <Text style={themed.meta}>
                 {files.length} video{files.length === 1 ? '' : 's'}
                 {totalBytes > 0 ? ` · ${formatBytes(totalBytes)} on device` : ''}
               </Text>
             ) : null}
 
             {files.length > 0 ? (
-              <TextInput
-                style={[Styles.input, styles.search]}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search downloads"
-                placeholderTextColor={Colors.muted}
-              />
+              <>
+                <OfflineDownloadsRefineCard
+                  variant={isDark ? 'dark' : 'light'}
+                  productOptions={productOptions}
+                  classOptions={classOptions}
+                  subjectOptions={subjectOptions}
+                  selectedProduct={filterProduct}
+                  selectedClass={filterClass}
+                  selectedSubject={filterSubject}
+                  sortBy={sortBy}
+                  onProductChange={setFilterProduct}
+                  onClassChange={setFilterClass}
+                  onSubjectChange={setFilterSubject}
+                  onSortChange={setSortBy}
+                />
+
+                <TextInput
+                  style={[Styles.input, themed.search]}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search downloads"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </>
             ) : null}
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.emptyBox}>
-            <Ionicons name="film-outline" size={48} color={Colors.muted} />
-            <Text style={styles.emptyTitle}>No downloads yet</Text>
-            <Text style={styles.emptyText}>
+            <View style={styles.emptyBox}>
+            <Ionicons name="film-outline" size={48} color={colors.textMuted} />
+            <Text style={themed.emptyTitle}>No downloads yet</Text>
+            <Text style={themed.emptyText}>
               {online === false
                 ? 'Connect to the internet once to download videos from OTT. After that, watch them here without a network.'
-                : 'Open OTT, tap Download on a video, and it will appear here for offline viewing.'}
+                : 'Open My Classes, tap Download on a video, and it will appear here for offline viewing.'}
             </Text>
             {online !== false ? (
-              <Pressable style={[Styles.btnPrimary, styles.browseBtn]} onPress={goBrowseOtt}>
-                <Text style={Styles.btnPrimaryText}>Browse OTT</Text>
+              <Pressable style={themed.browseBtn} onPress={goBrowseOtt}>
+                <Text style={themed.browseBtnText}>Browse classes</Text>
               </Pressable>
             ) : null}
           </View>
@@ -222,37 +401,36 @@ export function OttDownloadsLibrary({ audience }: Props) {
         renderItem={({ item }) => {
           const savedOn = formatDownloadedAt(item.downloadedAt);
           return (
-            <View style={styles.card}>
+            <View style={themed.card}>
               <Pressable
-                style={styles.thumb}
+                style={themed.thumb}
                 onPress={() => void playFile(item)}
                 accessibilityRole="button"
                 accessibilityLabel={`Play ${item.title}`}
               >
-                <Ionicons name="play-circle" size={36} color={Colors.primary} />
+                <Ionicons name="play-circle" size={36} color={colors.accent} />
               </Pressable>
               <View style={styles.cardBody}>
-                <Text style={styles.cardTitle} numberOfLines={2}>
+                <Text style={themed.cardTitle} numberOfLines={2}>
                   {item.title}
                 </Text>
-                <Text style={Typography.meta}>
+                <Text style={[Typography.meta, { color: colors.textMuted }]}>
                   {item.bytes ? formatBytes(item.bytes) : 'Saved locally'}
                   {savedOn ? ` · ${savedOn}` : ''}
+                  {item.subjectName ? ` · ${item.subjectName}` : ''}
+                  {item.classNumber ? ` · Class ${item.classNumber}` : ''}
                 </Text>
                 <View style={styles.cardActions}>
-                  <Pressable
-                    style={[Styles.btnPrimary, styles.playBtn]}
-                    onPress={() => void playFile(item)}
-                  >
-                    <Ionicons name="play" size={16} color={Colors.primaryForeground} />
-                    <Text style={Styles.btnPrimaryText}>Play</Text>
+                  <Pressable style={themed.playBtn} onPress={() => void playFile(item)}>
+                    <Ionicons name="play" size={16} color={colors.accentOnAccent} />
+                    <Text style={themed.playBtnText}>Play</Text>
                   </Pressable>
                   <Pressable
-                    style={styles.deleteBtn}
+                    style={themed.deleteBtn}
                     onPress={() => deleteFile(item)}
                     accessibilityLabel={`Delete ${item.title}`}
                   >
-                    <Ionicons name="trash-outline" size={18} color="#b91c1c" />
+                    <Ionicons name="trash-outline" size={18} color={colors.danger} />
                   </Pressable>
                 </View>
               </View>
@@ -271,71 +449,15 @@ export function OttDownloadsLibrary({ audience }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.background },
   listContent: { paddingHorizontal: Layout.screenPadding, flexGrow: 1 },
   header: { paddingBottom: 12, gap: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 22, fontWeight: '800', color: Colors.text },
-  subtitle: { fontSize: 14, lineHeight: 20, color: Colors.muted },
-  offlineBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-  },
-  offlineBannerText: { flex: 1, fontSize: 13, lineHeight: 18, color: '#0f766e', fontWeight: '600' },
-  meta: { fontSize: 12, color: Colors.muted, fontWeight: '600' },
-  search: { marginTop: 4 },
   emptyBox: {
     alignItems: 'center',
     paddingVertical: 48,
     paddingHorizontal: 16,
     gap: 12,
   },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: Colors.text },
-  emptyText: { fontSize: 14, lineHeight: 21, color: Colors.muted, textAlign: 'center' },
-  browseBtn: { marginTop: 8, paddingHorizontal: 24 },
-  card: {
-    flexDirection: 'row',
-    gap: 12,
-    padding: 12,
-    marginBottom: 12,
-    borderRadius: 14,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  thumb: {
-    width: 88,
-    height: 88,
-    borderRadius: 12,
-    backgroundColor: 'rgba(11, 31, 58, 0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   cardBody: { flex: 1, minWidth: 0, gap: 6 },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: Colors.text },
   cardActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
-  playBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    minHeight: 0,
-  },
-  deleteBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fef2f2',
-    borderWidth: 1,
-    borderColor: '#fecaca',
-  },
 });

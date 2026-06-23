@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { LoadingView } from '@/src/components/LoadingView';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { OttSchoolAccessEditor } from '@/src/components/OttSchoolAccessEditor';
 import {
   ChipRow,
@@ -160,7 +161,12 @@ export function SuperAdminOttAccessManager() {
       {schoolItems.length ? (
         <>
           <SectionTitle>School</SectionTitle>
-          <ChipRow items={schoolItems} selected={schoolId} onSelect={setSchoolId} />
+          <OttFilterDropdown
+            label="Select school"
+            value={schoolId}
+            options={schoolItems.map((s) => ({ value: s.id, label: s.label }))}
+            onChange={setSchoolId}
+          />
         </>
       ) : (
         <Text style={styles.empty}>No schools with OTT access yet.</Text>

@@ -1,19 +1,20 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';import { Ionicons } from '@expo/vector-icons';
 import { formatBytes } from '@/src/lib/ott-offline';
-import type { OttQuotaResetRequest, OttUsageReport } from '@/src/lib/ott-api';
+import type { OttUsageReport } from '@/src/lib/ott-api';
 import { Colors } from '@/constants/Colors';
 import { Typography } from '@/constants/Styles';
+import {
+  STREAMING_BORDER,
+  STREAMING_GOLD,
+  STREAMING_SURFACE,
+  STREAMING_TEXT_MUTED,
+} from '@/src/theme/streaming';
 
 type Props = {
   usage: OttUsageReport | null;
   loading?: boolean;
   perUserGb?: number;
-  showRequestReset?: boolean;
-  pendingRequest?: OttQuotaResetRequest | null;
-  requesting?: boolean;
-  onRequestReset?: (message: string) => void;
+  variant?: 'light' | 'dark';
 };
 
 function formatDate(iso: string | null | undefined) {
@@ -29,85 +30,56 @@ export function OttUsageSectionNative({
   usage,
   loading,
   perUserGb,
-  showRequestReset = false,
-  pendingRequest = null,
-  requesting = false,
-  onRequestReset,
+  variant = 'light',
 }: Props) {
-  const [message, setMessage] = useState('');
+  const isDark = variant === 'dark';
   if (loading) {
     return (
-      <View style={styles.box}>
-        <ActivityIndicator color={Colors.primary} />
-        <Text style={styles.muted}>Loading usage…</Text>
+      <View style={[styles.box, isDark && styles.boxDark]}>
+        <ActivityIndicator color={isDark ? STREAMING_GOLD : Colors.primary} />
+        <Text style={[styles.muted, isDark && styles.mutedDark]}>Loading usage…</Text>
       </View>
     );
   }
 
   if (!usage) {
     return (
-      <View style={styles.box}>
-        <Text style={styles.muted}>Usage data unavailable.</Text>
+      <View style={[styles.box, isDark && styles.boxDark]}>
+        <Text style={[styles.muted, isDark && styles.mutedDark]}>Usage data unavailable.</Text>
       </View>
     );
   }
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.heading}>Your data usage</Text>
-      <Text style={styles.sub}>
+      <Text style={[styles.heading, isDark && styles.headingDark]}>Your data usage</Text>
+      <Text style={[styles.sub, isDark && styles.subDark]}>
         Month {usage.downloads.monthKey}
         {perUserGb ? ` · ${perUserGb} GB/month limit` : ''}
       </Text>
 
-      {showRequestReset ? (
-        <View style={styles.requestBox}>
-          <Text style={styles.requestTitle}>Need more download quota this month?</Text>
-          {pendingRequest ? (
-            <Text style={styles.requestPending}>
-              Reset request pending. Super admin will review it from Requests.
-            </Text>
-          ) : (
-            <>
-              <TextInput
-                value={message}
-                onChangeText={setMessage}
-                placeholder="Optional message for super admin"
-                placeholderTextColor={Colors.muted}
-                style={styles.requestInput}
-                multiline
-              />
-              <Pressable
-                style={[styles.requestBtn, requesting && styles.requestBtnDisabled]}
-                disabled={requesting}
-                onPress={() => onRequestReset?.(message)}
-              >
-                {requesting ? (
-                  <ActivityIndicator color="#fff" size="small" />
-                ) : (
-                  <Text style={styles.requestBtnText}>Request quota reset</Text>
-                )}
-              </Pressable>
-            </>
-          )}
+      <View style={styles.statRow}>        <View style={[styles.stat, isDark && styles.statDark]}>
+          <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>This month</Text>
+          <Text style={[styles.statValue, isDark && styles.statValueDark]}>
+            {formatBytes(usage.downloads.monthBytes)}
+          </Text>
+          <Text style={[styles.statHint, isDark && styles.statHintDark]}>
+            {usage.downloads.monthCount} download(s)
+          </Text>
         </View>
-      ) : null}
-
-      <View style={styles.statRow}>
-        <View style={styles.stat}>
-          <Text style={styles.statLabel}>This month</Text>
-          <Text style={styles.statValue}>{formatBytes(usage.downloads.monthBytes)}</Text>
-          <Text style={styles.statHint}>{usage.downloads.monthCount} download(s)</Text>
+        <View style={[styles.stat, isDark && styles.statDark]}>
+          <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>All-time DL</Text>
+          <Text style={[styles.statValue, isDark && styles.statValueDark]}>
+            {formatBytes(usage.downloads.allTimeBytes)}
+          </Text>
+          <Text style={[styles.statHint, isDark && styles.statHintDark]}>
+            {usage.downloads.count} video(s)
+          </Text>
         </View>
-        <View style={styles.stat}>
-          <Text style={styles.statLabel}>All-time DL</Text>
-          <Text style={styles.statValue}>{formatBytes(usage.downloads.allTimeBytes)}</Text>
-          <Text style={styles.statHint}>{usage.downloads.count} video(s)</Text>
-        </View>
-        <View style={[styles.stat, styles.statSky]}>
-          <Text style={styles.statLabel}>Stream views</Text>
-          <Text style={styles.statValue}>{usage.streams.totalViews}</Text>
-          <Text style={styles.statHint}>
+        <View style={[styles.stat, styles.statSky, isDark && styles.statDark]}>
+          <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>Stream views</Text>
+          <Text style={[styles.statValue, isDark && styles.statValueDark]}>{usage.streams.totalViews}</Text>
+          <Text style={[styles.statHint, isDark && styles.statHintDark]}>
             {usage.streams.maxViewsPerVideo != null
               ? `Limit ${usage.streams.maxViewsPerVideo}/video`
               : 'Unlimited/video'}
@@ -118,15 +90,15 @@ export function OttUsageSectionNative({
       {usage.downloads.items.length > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Ionicons name="download-outline" size={16} color={Colors.primary} />
-            <Text style={styles.sectionTitle}>Downloads by video</Text>
+            <Ionicons name="download-outline" size={16} color={isDark ? STREAMING_GOLD : Colors.primary} />
+            <Text style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>Downloads by video</Text>
           </View>
           {usage.downloads.items.map((row) => (
-            <View key={`dl-${row.contentId}`} style={styles.row}>
-              <Text style={styles.rowTitle} numberOfLines={2}>
+            <View key={`dl-${row.contentId}`} style={[styles.row, isDark && styles.rowDark]}>
+              <Text style={[styles.rowTitle, isDark && styles.rowTitleDark]} numberOfLines={2}>
                 {row.title}
               </Text>
-              <Text style={styles.rowMeta}>
+              <Text style={[styles.rowMeta, isDark && styles.rowMetaDark]}>
                 {formatBytes(row.bytes)} · {row.monthKey} · {formatDate(row.downloadedAt)}
               </Text>
             </View>
@@ -137,15 +109,15 @@ export function OttUsageSectionNative({
       {usage.streams.items.length > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <Ionicons name="eye-outline" size={16} color="#0369a1" />
-            <Text style={styles.sectionTitle}>Streams by video</Text>
+            <Ionicons name="eye-outline" size={16} color={isDark ? '#7dd3fc' : '#0369a1'} />
+            <Text style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>Streams by video</Text>
           </View>
           {usage.streams.items.map((row) => (
-            <View key={`st-${row.contentId}`} style={styles.row}>
-              <Text style={styles.rowTitle} numberOfLines={2}>
+            <View key={`st-${row.contentId}`} style={[styles.row, isDark && styles.rowDark]}>
+              <Text style={[styles.rowTitle, isDark && styles.rowTitleDark]} numberOfLines={2}>
                 {row.title}
               </Text>
-              <Text style={styles.rowMeta}>
+              <Text style={[styles.rowMeta, isDark && styles.rowMetaDark]}>
                 {row.maxViews != null
                   ? `${row.viewsUsed} / ${row.maxViews} views`
                   : `${row.viewsUsed} views (unlimited)`}
@@ -159,7 +131,7 @@ export function OttUsageSectionNative({
       ) : null}
 
       {usage.downloads.items.length === 0 && usage.streams.items.length === 0 ? (
-        <Text style={styles.muted}>No downloads or streams recorded yet.</Text>
+        <Text style={[styles.muted, isDark && styles.mutedDark]}>No downloads or streams recorded yet.</Text>
       ) : null}
     </View>
   );
@@ -168,8 +140,11 @@ export function OttUsageSectionNative({
 const styles = StyleSheet.create({
   wrap: { gap: 10, paddingBottom: 8 },
   box: { padding: 16, alignItems: 'center', gap: 8 },
+  boxDark: { backgroundColor: STREAMING_SURFACE, borderRadius: 12, borderWidth: 1, borderColor: STREAMING_BORDER },
   heading: { fontSize: 16, fontWeight: '800', color: Colors.primary },
+  headingDark: { color: '#fff' },
   sub: { ...Typography.meta, color: Colors.muted },
+  subDark: { color: STREAMING_TEXT_MUTED },
   statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stat: {
     flex: 1,
@@ -180,13 +155,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e0d9ce',
   },
+  statDark: {
+    backgroundColor: STREAMING_SURFACE,
+    borderColor: STREAMING_BORDER,
+  },
   statSky: { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' },
   statLabel: { fontSize: 10, fontWeight: '700', color: Colors.muted, textTransform: 'uppercase' },
+  statLabelDark: { color: STREAMING_TEXT_MUTED },
   statValue: { fontSize: 15, fontWeight: '800', color: Colors.primary, marginTop: 4 },
+  statValueDark: { color: STREAMING_GOLD },
   statHint: { fontSize: 10, color: Colors.muted, marginTop: 2 },
+  statHintDark: { color: STREAMING_TEXT_MUTED },
   section: { marginTop: 4, gap: 6 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sectionTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
+  sectionTitleDark: { color: '#fff' },
   row: {
     backgroundColor: Colors.card,
     borderRadius: 10,
@@ -194,36 +177,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  rowDark: {
+    backgroundColor: STREAMING_SURFACE,
+    borderColor: STREAMING_BORDER,
+  },
   rowTitle: { fontSize: 13, fontWeight: '600', color: Colors.text },
+  rowTitleDark: { color: '#fff' },
   rowMeta: { fontSize: 11, color: Colors.muted, marginTop: 4 },
+  rowMetaDark: { color: STREAMING_TEXT_MUTED },
   muted: { fontSize: 13, color: Colors.muted, textAlign: 'center' },
-  requestBox: {
-    backgroundColor: '#fffbeb',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#fcd34d',
-    padding: 10,
-    gap: 8,
-  },
-  requestTitle: { fontSize: 13, fontWeight: '700', color: '#92400e' },
-  requestPending: { fontSize: 12, color: '#b45309', lineHeight: 18 },
-  requestInput: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#fde68a',
-    padding: 8,
-    fontSize: 13,
-    color: Colors.text,
-    minHeight: 56,
-    textAlignVertical: 'top',
-  },
-  requestBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  requestBtnDisabled: { opacity: 0.6 },
-  requestBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  mutedDark: { color: STREAMING_TEXT_MUTED },
 });

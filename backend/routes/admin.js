@@ -99,10 +99,6 @@ import {
   requestAdminOttStreamHandler,
   confirmAdminOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
-import {
-  createAdminOttQuotaResetRequestHandler,
-  getAdminOttQuotaResetRequestHandler,
-} from '../controllers/ottQuotaResetRequestController.js';
 
 const router = express.Router();
 
@@ -195,8 +191,6 @@ router.use('/ott', noStoreJson);
 router.get('/ott/analytics', adminOttAnalyticsHandler);
 router.get('/ott/restrictions', getAdminOwnOttRestrictionsHandler);
 router.get('/ott/quota', getAdminOttQuotaHandler);
-router.get('/ott/quota-reset-request', getAdminOttQuotaResetRequestHandler);
-router.post('/ott/quota-reset-request', createAdminOttQuotaResetRequestHandler);
 router.get('/ott/usage', getAdminOttUsageHandler);
 router.get('/ott/usage/users', getAdminSchoolUsersOttUsageHandler);
 router.get('/ott/downloads', async (req, res) => {
@@ -214,6 +208,38 @@ router.get('/ott/downloads', async (req, res) => {
 });
 router.post('/ott/stream/request', requestAdminOttStreamHandler);
 router.post('/ott/stream/start', confirmAdminOttStreamStartHandler);
+router.get('/ott/progress', async (req, res) => {
+  try {
+    const { getProgressMap } = await import('../services/ottService.js');
+    const userId = req.adminId || req.userId;
+    const data = await getProgressMap(userId);
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Admin OTT progress get:', err);
+    res.status(500).json({ success: false, message: 'Failed to load watch progress' });
+  }
+});
+router.post('/ott/progress', async (req, res) => {
+  try {
+    const { upsertWatchProgress } = await import('../services/ottService.js');
+    const userId = req.adminId || req.userId;
+    const result = await upsertWatchProgress(userId, req.body);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    console.error('Admin OTT progress save:', err);
+    res.status(400).json({ success: false, message: err.message || 'Failed to save progress' });
+  }
+});
+router.get('/ott/continue-watching', async (req, res) => {
+  try {
+    const { getContinueWatching } = await import('../services/ottService.js');
+    const userId = req.adminId || req.userId;
+    const ids = await getContinueWatching(userId);
+    res.json({ success: true, data: ids });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to load continue watching' });
+  }
+});
 
 router.post('/ott/downloads/request', async (req, res) => {
   try {

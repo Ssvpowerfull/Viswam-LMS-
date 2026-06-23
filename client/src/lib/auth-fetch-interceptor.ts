@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/lib/api-config";
 import { clearAuthData } from "@/lib/auth-utils";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 import { isViswamNativeShell } from "@/lib/native-shell";
 
 let redirectScheduled = false;
@@ -50,14 +51,29 @@ function resolveUrlString(input: RequestInfo | URL, init?: RequestInit): string 
   return "";
 }
 
+function onAuthRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  const path = window.location.pathname;
+  return (
+    path === "/" ||
+    path === "/login" ||
+    path === "/signin" ||
+    path.startsWith("/auth/")
+  );
+}
+
 function silentLogoutRedirect(): void {
   // Native app injects JWT — don't replace WebView with web /signin on API errors.
   if (isViswamNativeShell()) return;
-  if (redirectScheduled) return;
+  if (redirectScheduled || onAuthRoute()) return;
   redirectScheduled = true;
   clearAuthData();
-  const target = loginPathForCurrentApp();
-  window.location.replace(target);
+  // Desktop EXE: reload at `/` (primary login route) — avoids blank /signin reload issues.
+  if (isDesktopApp()) {
+    window.location.href = "/";
+    return;
+  }
+  window.location.replace(loginPathForCurrentApp());
 }
 
 function invalidTokenMessage(text: string): boolean {

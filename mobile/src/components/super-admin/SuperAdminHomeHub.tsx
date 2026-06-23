@@ -14,7 +14,7 @@ import { SuperAdminPageShell } from './SuperAdminPageShell';
 import { openSuperAdminNativeModule } from '@/src/lib/super-admin-navigation';
 
 const QUICK_MODULES = SUPER_ADMIN_MODULES.filter((m) =>
-  ['admins', 'subjects-and-content', 'viswam-ott-studio', 'periods', 'analytics'].includes(m.id),
+  ['admins', 'subjects-and-content', 'viswam-ott-studio', 'analytics'].includes(m.id),
 );
 
 export function SuperAdminHomeHub() {

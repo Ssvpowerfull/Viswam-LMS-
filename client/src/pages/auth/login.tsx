@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useLocation, Link } from 'wouter';
+import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,9 +16,11 @@ import { setAuthToken, setUser } from '@/lib/auth-utils';
 import { invalidateAuthSessionCache } from '@/lib/auth-session';
 import { invalidateDashboardBootstrapCache, fetchDashboardBootstrap } from '@/lib/dashboard-bootstrap';
 import { AuthSplitLayout } from '@/components/layout/AuthSplitLayout';
+import { AuthDesktopLayout } from '@/components/layout/AuthDesktopLayout';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { PRODUCT_NAME } from '@/lib/brand';
 import { isViswamNativeShell } from '@/lib/native-shell';
+import { isDesktopApp } from '@/lib/is-desktop-app';
 
 const Login = () => {
   usePageTitle('Login');
@@ -28,6 +30,7 @@ const Login = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [nativeShell] = useState(() => isViswamNativeShell());
+  const desktopApp = isDesktopApp();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -164,11 +167,8 @@ const Login = () => {
     }
   };
 
-  return (
-    <AuthSplitLayout
-      title="Sign in"
-      description={`Welcome to ${PRODUCT_NAME}. Sign in with your institutional credentials.`}
-    >
+  const loginForm = (
+    <>
       {error && (
         <Alert variant="destructive" className="mb-4 border-red-200 bg-red-50">
           <AlertDescription>{error}</AlertDescription>
@@ -177,11 +177,20 @@ const Login = () => {
 
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="space-y-2">
-          <Label htmlFor="username" className="text-sm font-medium text-[var(--text-primary)]">
+          <Label
+            htmlFor="username"
+            className={desktopApp ? "text-sm font-medium" : "text-sm font-medium text-[var(--text-primary)]"}
+          >
             Username
           </Label>
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none" />
+            <Mail
+              className={
+                desktopApp
+                  ? "desktop-auth-icon absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 pointer-events-none"
+                  : "absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none"
+              }
+            />
             <Input
               id="username"
               name="username"
@@ -197,11 +206,20 @@ const Login = () => {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password" className="text-sm font-medium text-[var(--text-primary)]">
+          <Label
+            htmlFor="password"
+            className={desktopApp ? "text-sm font-medium" : "text-sm font-medium text-[var(--text-primary)]"}
+          >
             Password
           </Label>
           <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none" />
+            <Lock
+              className={
+                desktopApp
+                  ? "desktop-auth-icon absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 pointer-events-none"
+                  : "absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none"
+              }
+            />
             <Input
               id="password"
               name="password"
@@ -215,7 +233,11 @@ const Login = () => {
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--brand-navy)]"
+              className={
+                desktopApp
+                  ? "desktop-auth-icon absolute right-3 top-1/2 -translate-y-1/2 hover:opacity-80"
+                  : "absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--brand-navy)]"
+              }
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -224,20 +246,34 @@ const Login = () => {
         </div>
 
         <div className="flex items-center justify-between gap-3 text-sm">
-          <label className="flex items-center gap-2 text-[var(--text-secondary)] cursor-pointer">
+          <label
+            className={
+              desktopApp
+                ? "desktop-auth-remember flex cursor-pointer items-center gap-2"
+                : "flex items-center gap-2 text-[var(--text-secondary)] cursor-pointer"
+            }
+          >
             <input type="checkbox" className="rounded border-[var(--border)]" />
             Remember me
           </label>
           <button
             type="button"
-            className="font-medium text-[var(--brand-emerald)] hover:text-[var(--brand-emerald-hover)]"
+            className={
+              desktopApp
+                ? "desktop-auth-forgot font-medium"
+                : "font-medium text-[var(--brand-emerald)] hover:text-[var(--brand-emerald-hover)]"
+            }
             onClick={() => setError('Please contact your school administrator to reset your password.')}
           >
             Forgot password?
           </button>
         </div>
 
-        <Button type="submit" className="w-full h-11" disabled={isLoading}>
+        <Button
+          type="submit"
+          className={desktopApp ? "desktop-auth-submit h-11 w-full" : "w-full h-11"}
+          disabled={isLoading}
+        >
           {isLoading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -249,12 +285,21 @@ const Login = () => {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-[var(--text-secondary)]">
-        Need an account?{' '}
-        <Link href="/auth/register" className="font-semibold text-[var(--brand-navy)] hover:underline">
-          Register your school
-        </Link>
-      </p>
+    </>
+  );
+
+  const loginShellProps = {
+    title: 'Sign in',
+    description: `Welcome to ${PRODUCT_NAME}. Sign in with your institutional credentials.`,
+  };
+
+  if (desktopApp) {
+    return <AuthDesktopLayout {...loginShellProps}>{loginForm}</AuthDesktopLayout>;
+  }
+
+  return (
+    <AuthSplitLayout {...loginShellProps}>
+      {loginForm}
     </AuthSplitLayout>
   );
 };

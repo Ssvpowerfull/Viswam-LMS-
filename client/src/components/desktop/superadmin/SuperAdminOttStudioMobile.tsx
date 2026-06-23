@@ -1,0 +1,515 @@
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Pencil, PlayCircle, ShieldCheck, Trash2 } from "lucide-react";
+import { SuperAdminPageShell } from "./SuperAdminPageShell";
+import {
+  SaButton,
+  SaCatalogRow,
+  SaChipRow,
+  SaField,
+  SaLinkTile,
+  SaPanel,
+  SaSectionTitle,
+} from "./ui";
+import {
+  deleteChannelContent,
+  fetchChannelContent,
+  updateChannelContentTitle,
+  type CatalogRow,
+} from "@/lib/super-admin/content-catalog";
+import {
+  fetchProductCurriculum,
+  fetchProducts,
+  getProductClassNumbers,
+  provisionProductCurriculum,
+  type Product,
+} from "@/lib/products";
+import { API_BASE_URL, resolveLargeUploadApiBaseUrl } from "@/lib/api-config";
+import { useToast } from "@/hooks/use-toast";
+import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
+import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { useOttCatalogPreview } from "@/hooks/useOttCatalogPreview";
+import { extractPlainSubjectName } from "@/lib/subject-names";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+
+const OttSchoolAccessPanel = lazy(
+  () => import("@/components/super-admin/OttSchoolAccessPanel"),
+);
+
+const QUALITY_OPTIONS = ["480p", "720p", "1080p"];
+
+function authHeaders(): HeadersInit {
+  return {
+    Authorization: `Bearer ${localStorage.getItem("authToken") || ""}`,
+    "Content-Type": "application/json",
+  };
+}
+
+/** Desktop (.exe) OTT Studio — upload-first layout matching mobile SuperAdminOttStudioManager. */
+export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => void }) {
+  const { toast } = useToast();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const [mode, setMode] = useState<"studio" | "access">("studio");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [msg, setMsg] = useState("");
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productCode, setProductCode] = useState("");
+  const [videos, setVideos] = useState<CatalogRow[]>([]);
+  const [classes, setClasses] = useState<{ classNumber: string }[]>([]);
+  const [subjects, setSubjects] = useState<{ _id: string; name: string; classNumber?: string }[]>([]);
+
+  const [classNum, setClassNum] = useState("");
+  const [subjectId, setSubjectId] = useState("");
+  const [title, setTitle] = useState("");
+  const [fileUrl, setFileUrl] = useState("");
+  const [fileSize, setFileSize] = useState(0);
+  const [maxStreamQuality, setMaxStreamQuality] = useState("720p");
+  const [catalogClassFilter, setCatalogClassFilter] = useState("all");
+  const {
+    previewVideo,
+    streamPlayer,
+    previewLoading,
+    openPreview,
+    closePreview,
+  } = useOttCatalogPreview();
+  const [renameTarget, setRenameTarget] = useState<CatalogRow | null>(null);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [renaming, setRenaming] = useState(false);
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.code === productCode) ?? null,
+    [products, productCode],
+  );
+
+  const refreshVideos = useCallback(async () => {
+    setVideos(await fetchChannelContent("ott"));
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setMsg("");
+    try {
+      const prods = await fetchProducts();
+      setProducts(prods);
+      setProductCode((prev) => prev || prods[0]?.code || "");
+      await refreshVideos();
+    } catch {
+      setMsg("Could not load OTT studio. Check your connection and sign in again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshVideos]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!productCode || !selectedProduct) return;
+    let cancelled = false;
+    const sync = async () => {
+      const classNums = getProductClassNumbers(selectedProduct);
+      if (classNums.length) {
+        await provisionProductCurriculum(productCode, { classNumbers: classNums });
+      }
+      const data = await fetchProductCurriculum(productCode);
+      if (cancelled) return;
+      setClasses(data.classes.map((c) => ({ classNumber: c.classNumber })));
+      setSubjects(data.subjects);
+    };
+    void sync();
+    return () => {
+      cancelled = true;
+    };
+  }, [productCode, selectedProduct]);
+
+  const chipSubjects = useMemo(() => {
+    if (!classNum) return [];
+    const seen = new Set<string>();
+    return subjects
+      .filter((s) => String(s.classNumber || "") === classNum)
+      .map((s) => ({
+        id: s._id,
+        label: extractPlainSubjectName(s.name) || s.name,
+      }))
+      .filter((s) => {
+        if (seen.has(s.id)) return false;
+        seen.add(s.id);
+        return true;
+      });
+  }, [subjects, classNum]);
+
+  useEffect(() => {
+    if (chipSubjects.length) setSubjectId(chipSubjects[0].id);
+  }, [chipSubjects, classNum, productCode]);
+
+  const filtered = useMemo(
+    () =>
+      videos.filter((v) => {
+        if (productCode && String(v.productCode) !== productCode) return false;
+        if (catalogClassFilter !== "all" && String(v.classNumber) !== catalogClassFilter) return false;
+        return true;
+      }),
+    [videos, productCode, catalogClassFilter],
+  );
+
+  const catalogClassChips = useMemo(() => {
+    const nums = new Set<string>();
+    videos.forEach((v) => {
+      if (productCode && String(v.productCode) !== productCode) return;
+      if (v.classNumber != null && v.classNumber !== "") nums.add(String(v.classNumber));
+    });
+    return [
+      { id: "all", label: "All classes" },
+      ...Array.from(nums)
+        .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+        .map((c) => ({ id: c, label: `Class ${c}` })),
+    ];
+  }, [videos, productCode]);
+
+  const uploadFile = async (file: File): Promise<string | null> => {
+    const uploadBase = resolveLargeUploadApiBaseUrl();
+    const url = `${uploadBase}/api/super-admin/content/upload-file?contentType=Video`;
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      xhr.setRequestHeader("Authorization", `Bearer ${localStorage.getItem("authToken") || ""}`);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) setUploadPct(Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onload = () => {
+        try {
+          const json = JSON.parse(xhr.responseText || "{}");
+          resolve(json.fileUrl || json.data?.fileUrl || null);
+        } catch {
+          resolve(null);
+        }
+      };
+      xhr.onerror = () => resolve(null);
+      const fd = new FormData();
+      fd.append("file", file);
+      xhr.send(fd);
+    });
+  };
+
+  const isErrorMsg = (text: string) =>
+    /fail|required|upload video and fill/i.test(text);
+
+  const isSuccessMsg = (text: string) =>
+    /added to ott catalog|video uploaded|ready to publish/i.test(text);
+
+  const pickVideo = async (file: File | null) => {
+    if (!file) return;
+    setSaving(true);
+    setMsg(`Uploading video… 0%`);
+    setUploadPct(0);
+    const url = await uploadFile(file);
+    setSaving(false);
+    if (url) {
+      setFileUrl(url);
+      setFileSize(file.size);
+      setMsg("Video uploaded — tap Save to OTT catalog");
+    } else {
+      setMsg("Upload failed");
+    }
+  };
+
+  const saveVideo = async () => {
+    if (!productCode || !subjectId || !classNum || !title.trim() || !fileUrl) {
+      setMsg("Upload video and fill title, class, subject");
+      return;
+    }
+    setSaving(true);
+    const res = await fetch(`${API_BASE_URL}/api/super-admin/curriculum/channel-content`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        contentChannel: "ott",
+        productCode,
+        subjectId,
+        classNumber: classNum,
+        title: title.trim(),
+        fileUrl,
+        size: fileSize,
+        maxStreamQuality,
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    setSaving(false);
+    if (res.ok) {
+      setTitle("");
+      setFileUrl("");
+      setFileSize(0);
+      await refreshVideos();
+      setMsg("Added to OTT catalog");
+      toast({ title: "Added to OTT catalog" });
+    } else {
+      setMsg(json.message || "Save failed");
+    }
+  };
+
+  const rename = async (row: CatalogRow) => {
+    setRenameTarget(row);
+    setRenameTitle(row.title || "");
+  };
+
+  const submitRename = async () => {
+    if (!renameTarget) return;
+    const next = renameTitle.trim();
+    if (!next) {
+      toast({ title: "Title required", variant: "destructive" });
+      return;
+    }
+    setRenaming(true);
+    const res = await updateChannelContentTitle(renameTarget._id, next);
+    setRenaming(false);
+    if (res.ok) {
+      setRenameTarget(null);
+      setRenameTitle("");
+      toast({ title: "Video renamed" });
+      void refreshVideos();
+    } else {
+      toast({ title: "Could not rename", description: res.message || "Save failed", variant: "destructive" });
+    }
+  };
+
+  const remove = async (row: CatalogRow) => {
+    if (!window.confirm(`Delete "${row.title}" from the OTT catalog?`)) return;
+    const res = await deleteChannelContent(row._id);
+    if (res.ok) {
+      if (previewVideo?._id === row._id) closePreview();
+      void refreshVideos();
+    }
+  };
+
+  const previewRow = previewVideo ? videos.find((x) => x._id === previewVideo._id) : null;
+
+  const previewDialog = (
+    <>
+      <Dialog open={previewLoading} onOpenChange={() => {}}>
+        <DialogContent className="sm:max-w-xs">
+          <div className="flex flex-col items-center gap-3 py-4">
+            <p className="text-sm text-muted-foreground">Preparing video preview…</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <EduOTTVideoPlayerDialog
+        video={previewVideo}
+        open={Boolean(previewVideo)}
+        onOpenChange={(open) => {
+          if (!open) closePreview();
+        }}
+        meta={
+          previewRow
+            ? {
+                fileSizeBytes: Number(previewRow.size) || 0,
+                classNumber:
+                  previewRow.classNumber != null ? String(previewRow.classNumber) : undefined,
+                maxStreamQuality: previewRow.maxStreamQuality,
+                productCode: previewRow.productCode,
+              }
+            : undefined
+        }
+      />
+      <OttStreamPlayerModal
+        open={Boolean(streamPlayer)}
+        title={streamPlayer?.title || "Video"}
+        playbackUrl={streamPlayer?.playbackUrl || null}
+        onClose={closePreview}
+      />
+    </>
+  );
+
+  if (mode === "access") {
+    return (
+      <>
+        <SuperAdminPageShell
+          title="OTT school access"
+          subtitle="Hide classes & videos per school"
+          badge="OTT"
+          onBack={() => setMode("studio")}
+        >
+          <Suspense fallback={<div className="py-16 text-center text-sm">Loading…</div>}>
+            <OttSchoolAccessPanel
+              onBack={() => setMode("studio")}
+              onOpenCatalog={() => setMode("studio")}
+            />
+          </Suspense>
+        </SuperAdminPageShell>
+        {previewDialog}
+      </>
+    );
+  }
+
+  return (
+    <>
+    <SuperAdminPageShell
+      title="Viswam OTT Studio"
+      subtitle="Upload videos and manage the streaming catalog"
+      badge="OTT"
+      onBack={onBack}
+      showBack={Boolean(onBack)}
+    >
+      {msg ? (
+        <p
+          className="mb-3 rounded-xl px-3 py-2 text-sm"
+          style={{
+            background: isErrorMsg(msg)
+              ? "rgba(192,57,43,0.1)"
+              : isSuccessMsg(msg)
+                ? "rgba(30,123,82,0.12)"
+                : "var(--m-accent-muted)",
+            color: isErrorMsg(msg) ? "#C0392B" : isSuccessMsg(msg) ? "#1E7B52" : "var(--m-accent)",
+          }}
+        >
+          {msg}
+        </p>
+      ) : null}
+
+      <SaLinkTile
+        title="OTT school access"
+        subtitle="Hide classes & videos per school"
+        icon={ShieldCheck}
+        onClick={() => setMode("access")}
+      />
+
+      {products.length ? (
+        <>
+          <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+            Program filter
+          </div>
+          <SaChipRow
+            items={products.map((p) => ({ id: p.code, label: p.name }))}
+            selected={productCode}
+            onSelect={(code) => {
+              setProductCode(code);
+              setClassNum("");
+              setSubjectId("");
+              setCatalogClassFilter("all");
+            }}
+          />
+        </>
+      ) : null}
+
+      <SaPanel title="Upload OTT video" subtitle="Uploaded files only (not YouTube)">
+        {classes.length ? (
+          <SaChipRow
+            items={classes.map((c) => ({ id: c.classNumber, label: `Class ${c.classNumber}` }))}
+            selected={classNum}
+            onSelect={setClassNum}
+          />
+        ) : null}
+        {chipSubjects.length ? (
+          <SaChipRow items={chipSubjects} selected={subjectId} onSelect={setSubjectId} />
+        ) : null}
+        <SaField label="Video title" value={title} onChange={setTitle} placeholder="Enter video title" />
+        <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+          Max quality
+        </div>
+        <SaChipRow
+          items={QUALITY_OPTIONS.map((q) => ({ id: q, label: q }))}
+          selected={maxStreamQuality}
+          onSelect={setMaxStreamQuality}
+        />
+        <input
+          ref={fileRef}
+          type="file"
+          accept="video/*"
+          className="hidden"
+          onChange={(e) => void pickVideo(e.target.files?.[0] || null)}
+        />
+        <SaButton
+          label={saving && uploadPct > 0 ? `Uploading… ${uploadPct}%` : "Pick & upload video"}
+          onClick={() => fileRef.current?.click()}
+          loading={saving && !fileUrl}
+        />
+        <SaButton
+          label="Save to OTT catalog"
+          onClick={() => void saveVideo()}
+          loading={saving && !!fileUrl}
+          disabled={!fileUrl || !title.trim()}
+        />
+      </SaPanel>
+
+      <SaSectionTitle>
+        Catalog ({filtered.length})
+      </SaSectionTitle>
+
+      {catalogClassChips.length > 1 ? (
+        <>
+          <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+            Filter by class
+          </div>
+          <SaChipRow items={catalogClassChips} selected={catalogClassFilter} onSelect={setCatalogClassFilter} />
+        </>
+      ) : null}
+
+      {loading ? (
+        <div className="py-12 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
+          Loading catalog…
+        </div>
+      ) : filtered.length === 0 ? (
+        <div
+          className="rounded-2xl border border-dashed py-10 text-center text-sm"
+          style={{ borderColor: "var(--m-border)", color: "var(--m-text-muted)" }}
+        >
+          No videos for this filter.
+        </div>
+      ) : (
+        filtered.map((v) => (
+          <SaCatalogRow
+            key={v._id}
+            title={v.title || "Untitled"}
+            subtitle={`Class ${v.classNumber} · ${v.productCode}${v.maxStreamQuality ? ` · ${v.maxStreamQuality}` : ""}`}
+            actions={[
+              { icon: PlayCircle, label: "Preview", onClick: () => void openPreview(v) },
+              { icon: Pencil, label: "Rename", onClick: () => void rename(v) },
+              { icon: Trash2, label: "Delete", onClick: () => void remove(v), danger: true },
+            ]}
+          />
+        ))
+      )}
+    </SuperAdminPageShell>
+    {previewDialog}
+    <Dialog open={Boolean(renameTarget)} onOpenChange={(open) => !open && !renaming && setRenameTarget(null)}>
+      <DialogContent className="sm:max-w-md viswam-sa-light">
+        <DialogHeader>
+          <DialogTitle>Rename video</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-2 py-2">
+          <Label htmlFor="ott-rename-title">Video title</Label>
+          <Input
+            id="ott-rename-title"
+            value={renameTitle}
+            onChange={(e) => setRenameTitle(e.target.value)}
+            disabled={renaming}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void submitRename();
+            }}
+          />
+        </div>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" onClick={() => setRenameTarget(null)} disabled={renaming}>
+            Cancel
+          </Button>
+          <Button type="button" onClick={() => void submitRename()} disabled={renaming}>
+            {renaming ? "Saving…" : "Save"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
+  );
+}

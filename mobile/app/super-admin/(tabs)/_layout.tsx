@@ -31,6 +31,13 @@ export default function SuperAdminTabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="paths"
+        options={{
+          title: 'Paths',
+          tabBarIcon: ({ color, size }) => <Ionicons name="library-outline" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="ott"
         options={{
           title: 'OTT',

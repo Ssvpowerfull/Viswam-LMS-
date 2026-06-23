@@ -1,0 +1,138 @@
+import type { ImageSourcePropType } from 'react-native';
+import type { Ionicons } from '@expo/vector-icons';
+import { getProductPoster } from '@/src/lib/product-posters';
+
+export type PlatformProductCatalogEntry = {
+  key: string;
+  aliases: string[];
+  name: string;
+  subtitle: string;
+  gradient: [string, string];
+  icon: keyof typeof Ionicons.glyphMap;
+};
+
+/** Canonical SkillHour product lineup — used for dashboard rails and banners. */
+export const PLATFORM_PRODUCT_CATALOG: PlatformProductCatalogEntry[] = [
+  {
+    key: 'eel',
+    aliases: ['eel', 'experiential english', 'english learning'],
+    name: 'EEL',
+    subtitle: 'Experiential English Learning',
+    gradient: ['#4c1d95', '#7c3aed'],
+    icon: 'language-outline',
+  },
+  {
+    key: 'iit_prime',
+    aliases: ['iit prime', 'iit_prime', 'iitprime'],
+    name: 'IIT Prime',
+    subtitle: 'Strong foundations for competitive exams',
+    gradient: ['#0B1F3A', '#1e4a7a'],
+    icon: 'rocket-outline',
+  },
+  {
+    key: 'iit_risers',
+    aliases: ['iit risers', 'iit_risers', 'iitrisers'],
+    name: 'IIT Risers',
+    subtitle: 'Accelerate toward IIT goals',
+    gradient: ['#134e4a', '#0d9488'],
+    icon: 'trending-up-outline',
+  },
+  {
+    key: 'iit_winners',
+    aliases: ['iit winners', 'iit_winners', 'iitwinners'],
+    name: 'IIT Winners',
+    subtitle: 'Championship-level preparation',
+    gradient: ['#78350f', '#D4AF37'],
+    icon: 'trophy-outline',
+  },
+  {
+    key: 'financial_literacy',
+    aliases: ['financial literacy', 'entrepreneurship', 'financial_literacy'],
+    name: 'Financial Literacy & Entrepreneurship',
+    subtitle: 'Money skills & entrepreneurship',
+    gradient: ['#1e3a5f', '#0369a1'],
+    icon: 'cash-outline',
+  },
+  {
+    key: 'reasoning_aptitude',
+    aliases: ['reasoning', 'aptitude', 'reasoning & aptitude'],
+    name: 'Reasoning & Aptitude',
+    subtitle: 'Logic, problem solving & tests',
+    gradient: ['#581c87', '#9333ea'],
+    icon: 'extension-puzzle-outline',
+  },
+];
+
+export type DashboardProgramTile = PlatformProductCatalogEntry & {
+  productCode?: string;
+  productName?: string;
+  assigned: boolean;
+  structureType?: string;
+  /** Optional bundled poster artwork; falls back to gradient + icon. */
+  image?: ImageSourcePropType;
+};
+
+function productHaystack(code?: string, name?: string): string {
+  return `${code || ''} ${name || ''}`.toLowerCase().replace(/[_-]+/g, ' ');
+}
+
+export function matchPlatformProduct(code?: string, name?: string): PlatformProductCatalogEntry | null {
+  const hay = productHaystack(code, name);
+  if (!hay.trim()) return null;
+  return (
+    PLATFORM_PRODUCT_CATALOG.find((entry) =>
+      entry.aliases.some((alias) => hay.includes(alias.replace(/[_-]+/g, ' '))),
+    ) ?? null
+  );
+}
+
+export function buildDashboardProgramTiles(
+  assigned: Array<{ productCode: string; productName: string; structureType?: string }>,
+): { myPrograms: DashboardProgramTile[]; allPrograms: DashboardProgramTile[] } {
+  const myPrograms: DashboardProgramTile[] = assigned.map((product) => {
+    const catalog = matchPlatformProduct(product.productCode, product.productName);
+    if (catalog) {
+      return {
+        ...catalog,
+        productCode: product.productCode,
+        productName: product.productName,
+        assigned: true,
+        structureType: product.structureType,
+        image: getProductPoster(catalog.key),
+      };
+    }
+    return {
+      key: product.productCode,
+      aliases: [],
+      name: product.productName,
+      subtitle: product.structureType === 'level_based' ? 'Level-based program' : 'Class-based program',
+      gradient: ['#0B1F3A', '#153456'],
+      icon: 'book-outline',
+      productCode: product.productCode,
+      productName: product.productName,
+      assigned: true,
+      structureType: product.structureType,
+      image: getProductPoster(product.productCode),
+    };
+  });
+
+  const assignedKeys = new Set(
+    assigned.map((p) => matchPlatformProduct(p.productCode, p.productName)?.key || p.productCode),
+  );
+
+  const allPrograms: DashboardProgramTile[] = PLATFORM_PRODUCT_CATALOG.map((entry) => {
+    const match = assigned.find(
+      (p) => matchPlatformProduct(p.productCode, p.productName)?.key === entry.key,
+    );
+    return {
+      ...entry,
+      productCode: match?.productCode,
+      productName: match?.productName,
+      assigned: assignedKeys.has(entry.key),
+      structureType: match?.structureType,
+      image: getProductPoster(entry.key),
+    };
+  });
+
+  return { myPrograms, allPrograms };
+}

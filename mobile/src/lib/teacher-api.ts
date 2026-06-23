@@ -32,10 +32,14 @@ export type TeacherLearningSubject = {
     type?: string;
     contentType?: string;
     contentChannel?: string;
+    chapter?: string;
+    module?: string;
     size?: number;
     duration?: number;
     thumbnailUrl?: string;
     classNumber?: string;
+    catalogOrder?: number;
+    createdAt?: string;
   }>;
 };
 
@@ -67,15 +71,57 @@ function unwrapData<T>(payload: unknown): T | null {
   return (payload as T) ?? null;
 }
 
-export async function fetchTeacherDashboard(): Promise<TeacherDashboardData | null> {
+const TEACHER_CONTENT_CACHE_TTL_MS = 60_000;
+
+type CacheEntry<T> = { at: number; data: T };
+
+let dashboardCache: CacheEntry<TeacherDashboardData | null> | null = null;
+const learningPathsCache = new Map<string, CacheEntry<TeacherLearningSubject[]>>();
+
+function learningPathsCacheKey(subjectId?: string): string {
+  return subjectId && subjectId !== 'all' ? String(subjectId) : '__all__';
+}
+
+export function invalidateTeacherContentCache(): void {
+  dashboardCache = null;
+  learningPathsCache.clear();
+}
+
+export function getCachedTeacherDashboard(): TeacherDashboardData | null | undefined {
+  const hit = dashboardCache;
+  if (hit && Date.now() - hit.at < TEACHER_CONTENT_CACHE_TTL_MS) return hit.data;
+  return undefined;
+}
+
+export function getCachedTeacherLearningPaths(subjectId?: string): TeacherLearningSubject[] | undefined {
+  const hit = learningPathsCache.get(learningPathsCacheKey(subjectId));
+  if (hit && Date.now() - hit.at < TEACHER_CONTENT_CACHE_TTL_MS) return hit.data;
+  return undefined;
+}
+
+export async function fetchTeacherDashboard(opts?: { refresh?: boolean }): Promise<TeacherDashboardData | null> {
+  if (!opts?.refresh) {
+    const cached = getCachedTeacherDashboard();
+    if (cached !== undefined) return cached;
+  }
+
   const res = await apiFetch('/api/teacher/dashboard');
   if (!res.ok) return null;
-  return unwrapData<TeacherDashboardData>(res.data);
+  const data = unwrapData<TeacherDashboardData>(res.data);
+  dashboardCache = { at: Date.now(), data };
+  return data;
 }
 
 export async function fetchTeacherLearningPaths(
   subjectId?: string,
+  opts?: { refresh?: boolean },
 ): Promise<TeacherLearningSubject[]> {
+  const key = learningPathsCacheKey(subjectId);
+  if (!opts?.refresh) {
+    const cached = getCachedTeacherLearningPaths(subjectId);
+    if (cached !== undefined) return cached;
+  }
+
   const q =
     subjectId && subjectId !== 'all'
       ? `?subject=${encodeURIComponent(subjectId)}`
@@ -83,7 +129,9 @@ export async function fetchTeacherLearningPaths(
   const res = await apiFetch(`/api/teacher/learning-paths/content${q}`);
   if (!res.ok) return [];
   const rows = unwrapData<TeacherLearningSubject[]>(res.data);
-  return Array.isArray(rows) ? rows : [];
+  const data = Array.isArray(rows) ? rows : [];
+  learningPathsCache.set(key, { at: Date.now(), data });
+  return data;
 }
 
 export function normalizeTeacherProductCode(code?: string | null): string {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -14,6 +14,7 @@ import {
   SaEmptyState,
   SaPanel,
   SaSegmentTabs,
+  SaCatalogRow,
 } from '@/src/components/super-admin/premium-ui';
 import {
   CURRICULUM_CONTENT_TYPES,
@@ -134,6 +135,8 @@ export function SuperAdminContentStudioManager() {
   const [classNum, setClassNum] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [curriculumLoading, setCurriculumLoading] = useState(false);
+  const [contentLoading, setContentLoading] = useState(false);
+  const subjectLoadSeq = useRef(0);
   const [settingUpSubject, setSettingUpSubject] = useState<string | null>(null);
   const [items, setItems] = useState<ChannelContent[]>([]);
   const [learningItems, setLearningItems] = useState<ChannelContent[]>([]);
@@ -188,7 +191,6 @@ export function SuperAdminContentStudioManager() {
       const prods = await fetchProducts();
       setProducts(prods);
       setProductCode((prev) => prev || prods[0]?.code || '');
-      setLearningItems(await fetchChannelContent('learning_path'));
     } finally {
       setBootLoading(false);
     }
@@ -242,12 +244,20 @@ export function SuperAdminContentStudioManager() {
   const loadSubjectContent = useCallback(async () => {
     if (!subjectId) {
       setItems([]);
+      setContentLoading(false);
       return;
     }
-    const rows = await fetchSubjectContent(subjectId);
-    setItems(
-      rows.filter((c) => !c.contentChannel || c.contentChannel === 'curriculum'),
-    );
+    const seq = ++subjectLoadSeq.current;
+    setContentLoading(true);
+    try {
+      const rows = await fetchSubjectContent(subjectId);
+      if (seq !== subjectLoadSeq.current) return;
+      setItems(
+        rows.filter((c) => !c.contentChannel || c.contentChannel === 'curriculum'),
+      );
+    } finally {
+      if (seq === subjectLoadSeq.current) setContentLoading(false);
+    }
   }, [subjectId]);
 
   useEffect(() => {
@@ -262,6 +272,20 @@ export function SuperAdminContentStudioManager() {
   useEffect(() => {
     void loadSubjectContent();
   }, [loadSubjectContent]);
+
+  useEffect(() => {
+    if (hubTab !== 'learning' || !productCode) return;
+    void fetchChannelContent('learning_path', productCode).then(setLearningItems);
+  }, [hubTab, productCode]);
+
+  useEffect(() => {
+    if (!classNum || !subjectSlots.length) return;
+    const provisioned = subjectSlots.filter((s) => s.provisioned && s.subjectId);
+    const stillValid = provisioned.some((s) => s.subjectId === subjectId);
+    if (!stillValid) {
+      setSubjectId(provisioned[0]?.subjectId || '');
+    }
+  }, [classNum, subjectSlots, subjectId]);
 
   const resetForm = () => {
     setTitle('');
@@ -753,39 +777,36 @@ export function SuperAdminContentStudioManager() {
                       ) : null}
                     </View>
 
-                    {items.length > 0 ? (
+                    {contentLoading ? (
+                      <ActivityIndicator color={colors.emerald} style={styles.metaLoader} />
+                    ) : items.length > 0 ? (
                       <>
                         <SectionTitle>Chapters in this subject</SectionTitle>
                         {items.map((c) => (
-                          <View
+                          <SaCatalogRow
                             key={c._id}
-                            style={[
-                              styles.listRow,
-                              previewContentId === c._id && styles.listRowActive,
-                            ]}
-                          >
-                            <Text style={styles.listTitle}>{c.title || 'Untitled'}</Text>
-                            <Text style={styles.listSub}>
-                              {c.type}
-                              {isDocumentContent(c as LearningPathItem) ? ' · PDF' : ''}
-                              {(c as LearningPathItem).superAdminUsername
+                            title={c.title || 'Untitled'}
+                            subtitle={`${c.type}${isDocumentContent(c as LearningPathItem) ? ' · PDF' : ''}${
+                              (c as LearningPathItem).superAdminUsername
                                 ? ` · by ${(c as LearningPathItem).superAdminUsername}`
-                                : ''}
-                            </Text>
-                            <View style={styles.rowBtns}>
-                              <SaButton
-                                label="Preview"
-                                variant="outline"
-                                onPress={() => void openPreviewForItem(c)}
-                              />
-                              <SaButton label="Edit" variant="outline" onPress={() => startEdit(c)} />
-                              <SaButton
-                                label="Delete"
-                                variant="danger"
-                                onPress={() => removeItem(c._id, 'subject')}
-                              />
-                            </View>
-                          </View>
+                                : ''
+                            }`}
+                            active={previewContentId === c._id}
+                            actions={[
+                              {
+                                icon: 'eye-outline',
+                                label: 'Preview',
+                                onPress: () => void openPreviewForItem(c),
+                              },
+                              { icon: 'create-outline', label: 'Edit', onPress: () => startEdit(c) },
+                              {
+                                icon: 'trash-outline',
+                                label: 'Delete',
+                                onPress: () => removeItem(c._id, 'subject'),
+                                danger: true,
+                              },
+                            ]}
+                          />
                         ))}
                       </>
                     ) : (
@@ -848,18 +869,24 @@ export function SuperAdminContentStudioManager() {
           </SaPanel>
           <SaPanel title={`Learning path (${filteredLearning.length})`}>
             {filteredLearning.map((c) => (
-              <View key={c._id} style={styles.listRow}>
-                <Text style={styles.listTitle}>{c.title || 'Untitled'}</Text>
-                <Text style={styles.listSub}>Class {c.classNumber}</Text>
-                <View style={styles.rowBtns}>
-                  <SaButton
-                    label="Preview"
-                    variant="outline"
-                    onPress={() => void openPreviewForItem(c)}
-                  />
-                  <SaButton label="Delete" variant="danger" onPress={() => removeItem(c._id, 'learning')} />
-                </View>
-              </View>
+              <SaCatalogRow
+                key={c._id}
+                title={c.title || 'Untitled'}
+                subtitle={`Class ${c.classNumber} · YouTube`}
+                actions={[
+                  {
+                    icon: 'logo-youtube',
+                    label: 'Preview',
+                    onPress: () => void openPreviewForItem(c),
+                  },
+                  {
+                    icon: 'trash-outline',
+                    label: 'Delete',
+                    onPress: () => removeItem(c._id, 'learning'),
+                    danger: true,
+                  },
+                ]}
+              />
             ))}
           </SaPanel>
         </>
@@ -872,6 +899,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   wrap: { paddingBottom: spacing.xl },
   meta: { fontSize: 13, color: colors.textMuted, marginBottom: spacing.sm },
+  metaLoader: { marginVertical: spacing.md },
   fileOk: { color: colors.emerald, fontWeight: '700', marginBottom: 8 },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.sm },
   stepBadge: {

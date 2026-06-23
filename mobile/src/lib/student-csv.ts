@@ -3,10 +3,10 @@ import { saveCsvToDevice } from '@/src/lib/save-csv-download';
 import { pickSpreadsheetFile, uploadMultipartFile } from '@/src/lib/upload-csv-native';
 
 export const STUDENT_CSV_HEADERS =
-  'name,username,classnumber,section,phone,password,email,productcode';
+  'name,username,password,classnumber,section,productcode,phone,email';
 
 export const STUDENT_CSV_EXAMPLE_ROW =
-  'John Doe,johndoe,7,A,9876543210,MyPass123,john@school.com,MATH_WORKBOOK_G6';
+  'John Doe,johndoe,MyPass123,7,A,VISWAM_PRIME,9876543210,john@school.com';
 
 export const STUDENT_CSV_TEMPLATE_FILENAME = 'students-template.csv';
 

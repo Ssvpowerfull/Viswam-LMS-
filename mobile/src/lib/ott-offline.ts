@@ -25,9 +25,20 @@ export type OfflineOttFile = {
   downloadedAt: string;
   /** Original download URL — used for Chromecast when still reachable on Wi‑Fi. */
   sourceUrl?: string;
+  classNumber?: string;
+  subjectName?: string;
+  productCode?: string;
+};
+
+export type OfflineDownloadMeta = {
+  classNumber?: string;
+  subjectName?: string;
+  productCode?: string;
 };
 
 type Index = Record<string, OfflineOttFile>;
+
+const activeDownloadResumables = new Map<string, FileSystem.DownloadResumable>();
 
 function splitStorageScope(scope: OttOfflineStorageScope): {
   role: OttOfflineScope;
@@ -182,6 +193,24 @@ export type OttDownloadProgress = {
   bytesExpected: number;
 };
 
+/** Cancel an in-progress OTT download and remove partial file. */
+export async function cancelOttDownload(contentId: string): Promise<void> {
+  const resumable = activeDownloadResumables.get(contentId);
+  if (!resumable) return;
+  activeDownloadResumables.delete(contentId);
+  try {
+    const cancel = (resumable as FileSystem.DownloadResumable & { cancelAsync?: () => Promise<void> })
+      .cancelAsync;
+    if (typeof cancel === 'function') {
+      await cancel.call(resumable);
+      return;
+    }
+    await resumable.pauseAsync();
+  } catch {
+    /* best effort */
+  }
+}
+
 /** Save remote URL to app storage — use absolute http(s) URLs (often LMS content-download proxy). */
 export async function downloadOttToDevice(
   contentId: string,
@@ -189,6 +218,7 @@ export async function downloadOttToDevice(
   title: string,
   scope: OttOfflineStorageScope = 'student',
   onProgress?: (progress: OttDownloadProgress) => void,
+  meta?: OfflineDownloadMeta,
 ): Promise<OfflineOttFile> {
   const trimmed = remoteUrl?.trim();
   if (!trimmed) {
@@ -236,7 +266,13 @@ export async function downloadOttToDevice(
     },
   );
 
-  const result = await downloadResumable.downloadAsync();
+  activeDownloadResumables.set(contentId, downloadResumable);
+  let result: FileSystem.FileSystemDownloadResult | undefined;
+  try {
+    result = await downloadResumable.downloadAsync();
+  } finally {
+    activeDownloadResumables.delete(contentId);
+  }
   if (!result) {
     throw new Error('Download was interrupted');
   }
@@ -264,6 +300,9 @@ export async function downloadOttToDevice(
     bytes,
     downloadedAt: new Date().toISOString(),
     sourceUrl: trimmed,
+    classNumber: meta?.classNumber?.trim() || undefined,
+    subjectName: meta?.subjectName?.trim() || undefined,
+    productCode: meta?.productCode?.trim() || undefined,
   };
 
   const index = await readIndex(scope);
@@ -273,8 +312,8 @@ export async function downloadOttToDevice(
 }
 
 /** Normalize local path for expo-av on Android (file:// prefix). */
-export function toPlaybackUri(localUri: string): string {
-  const trimmed = localUri.trim();
+export function toPlaybackUri(localUri: string | null | undefined): string {
+  const trimmed = String(localUri || '').trim();
   if (!trimmed) return trimmed;
   if (trimmed.startsWith('file://')) return trimmed;
   if (trimmed.startsWith('/')) return `file://${trimmed}`;

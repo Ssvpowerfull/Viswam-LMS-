@@ -63,6 +63,7 @@ import {
   EyeOff,
   Layers,
   KeyRound,
+  Pencil,
 } from 'lucide-react';
 import { AdminTeacherDailyDialog } from '@/components/admin/AdminTeacherDailyDialog';
 import {
@@ -334,6 +335,10 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [showNewTeacherPassword, setShowNewTeacherPassword] = useState(false);
+  const [showEditPassword, setShowEditPassword] = useState(false);
+  const [editPassword, setEditPassword] = useState('');
+  const [editProductRows, setEditProductRows] = useState<TeacherProductRow[]>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
   const [assigningProductsTeacher, setAssigningProductsTeacher] = useState<Teacher | null>(null);
@@ -686,9 +691,43 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
     }
   };
 
+  const openEditTeacher = async (teacher: Teacher) => {
+    setEditingTeacher({
+      ...teacher,
+      phone: teacher.phone || '',
+      department: teacher.department || '',
+      qualifications: teacher.qualifications || '',
+    });
+    setEditPassword('');
+    setShowEditPassword(false);
+    setIsEditDialogOpen(true);
+
+    const { licenses, products } = await refreshSchoolLicenses();
+    const licenseRows = licenses.length ? licenses : schoolLicenseRows;
+    const productsForPicker = products.length ? products : catalogProducts;
+    const assignRows = teacherRowsFromApi(
+      teacher.productAssignments,
+      licenseRows,
+      productsForPicker,
+    );
+    setEditProductRows(
+      assignRows.length
+        ? assignRows
+        : licenseRows.length
+          ? [
+              newTeacherProductRow(
+                licenseRows[0].productCode,
+                findCatalogProduct(licenseRows[0].productCode, productsForPicker),
+                licenseRows[0],
+              ),
+            ]
+          : [],
+    );
+  };
+
   const handleEditTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingTeacher) return;
+    if (!editingTeacher || savingEdit) return;
 
     if (!isValidOptionalPhoneTenDigits(editingTeacher.phone || '')) {
       toast({
@@ -699,6 +738,27 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       return;
     }
 
+    const trimmedPassword = editPassword.trim();
+    if (trimmedPassword.length > 0 && trimmedPassword.length < 6) {
+      toast({
+        title: 'Password too short',
+        description: 'Use at least 6 characters, or leave blank to keep the current password.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const validProducts = editProductRows.filter((r) => isTeacherRowValid(r));
+    if (schoolAdminId && !validProducts.length) {
+      toast({
+        title: 'Incomplete assignment',
+        description: 'Enable at least one class/level per product and pick subjects or categories.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setSavingEdit(true);
     try {
       const token = localStorage.getItem('authToken');
       if (!token) {
@@ -712,9 +772,9 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
 
       const response = await fetch(`${adminApi('')}/teachers/${editingTeacher.id}`, {
         method: 'PUT',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           ...editingTeacher,
@@ -722,22 +782,61 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         }),
       });
 
-      if (response.ok) {
-        setEditingTeacher(null);
-        setIsEditDialogOpen(false);
-        fetchTeachers();
-        toast({
-          title: 'Teacher updated',
-          description: 'Changes were saved successfully.',
-        });
-      } else {
-        const errorData = await response.json();
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
         toast({
           title: 'Could not update teacher',
           description: errorData.message || 'Unknown error',
           variant: 'destructive',
         });
+        return;
       }
+
+      if (trimmedPassword.length >= 6) {
+        const resetRes = await fetch(adminApi(`/teachers/${editingTeacher.id}/reset-password`), {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ password: trimmedPassword }),
+        });
+        const resetData = await resetRes.json().catch(() => ({}));
+        if (!resetRes.ok) {
+          toast({
+            title: 'Profile saved, password not changed',
+            description: resetData.message || 'Could not reset password',
+            variant: 'destructive',
+          });
+        }
+      }
+
+      if (validProducts.length) {
+        const payload = validProducts
+          .map(teacherAssignmentToApi)
+          .filter((r): r is NonNullable<ReturnType<typeof teacherAssignmentToApi>> => !!r);
+        const assignRes = await saveTeacherProductAssignments(
+          editingTeacher.id,
+          payload,
+          schoolAdminId,
+        );
+        if (!assignRes.ok) {
+          toast({
+            title: 'Profile saved, products not updated',
+            description: assignRes.message || 'Try saving product assignments again.',
+            variant: 'destructive',
+          });
+        }
+      }
+
+      setEditingTeacher(null);
+      setEditPassword('');
+      setIsEditDialogOpen(false);
+      fetchTeachers();
+      toast({
+        title: 'Teacher updated',
+        description: 'Changes were saved successfully.',
+      });
     } catch (error) {
       console.error('Failed to update teacher:', error);
       toast({
@@ -745,6 +844,8 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         description: 'Please try again.',
         variant: 'destructive',
       });
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -1034,7 +1135,7 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
                       <div>
                         <p className="font-medium text-gray-900">CSV template</p>
                         <p className="text-xs sm:text-sm text-gray-600">
-                          name, username, password (+ optional phone, department, qualifications, subjects)
+                          name, username, password, productcode, classnumbers, subjects (+ optional phone, email, qualifications)
                         </p>
                       </div>
                     </div>
@@ -1491,6 +1592,15 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
                       <Button
                         size="sm"
                         variant="outline"
+                        className="border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl"
+                        onClick={() => openEditTeacher(teacher)}
+                        title="Edit teacher details"
+                      >
+                        <Pencil className="w-3 h-3 sm:w-4 sm:h-4" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
                         className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 rounded-xl"
                         onClick={() => setDailyDialogTeacher(teacher)}
                         title="View daily diary"
@@ -1578,6 +1688,206 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
                 </Button>
               </div>
             </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-gradient-to-b from-white to-slate-50/80 border-slate-200 rounded-2xl">
+            <DialogHeader className="border-b border-slate-100 pb-3">
+              <DialogTitle className="text-xl font-bold bg-gradient-to-r from-emerald-700 to-teal-600 bg-clip-text text-transparent">
+                Edit teacher
+              </DialogTitle>
+              <DialogDescription className="text-slate-600 text-sm">
+                Update login details, password, product assignments, and profile fields in one place.
+              </DialogDescription>
+            </DialogHeader>
+            {editingTeacher ? (
+              <form onSubmit={handleEditTeacher} className="space-y-4 pt-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="edit-fullName">Full name</Label>
+                    <Input
+                      id="edit-fullName"
+                      value={editingTeacher.fullName}
+                      onChange={(e) =>
+                        setEditingTeacher({ ...editingTeacher, fullName: e.target.value })
+                      }
+                      required
+                      className="rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-username">Username</Label>
+                    <Input
+                      id="edit-username"
+                      value={editingTeacher.username || ''}
+                      onChange={(e) =>
+                        setEditingTeacher({ ...editingTeacher, username: e.target.value })
+                      }
+                      className="rounded-xl font-mono"
+                      required
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-phone">Phone (10 digits, optional)</Label>
+                    <Input
+                      id="edit-phone"
+                      type="tel"
+                      maxLength={10}
+                      value={editingTeacher.phone || ''}
+                      onChange={(e) =>
+                        setEditingTeacher({
+                          ...editingTeacher,
+                          phone: formatPhoneInputValue(e.target.value),
+                        })
+                      }
+                      className="rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-department">Department / product</Label>
+                    {schoolLicenseRows.length > 0 ? (
+                      <Select
+                        value={editingTeacher.department || undefined}
+                        onValueChange={(value) =>
+                          setEditingTeacher({ ...editingTeacher, department: value })
+                        }
+                      >
+                        <SelectTrigger id="edit-department" className="rounded-xl">
+                          <SelectValue placeholder="Select product name" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {schoolLicenseRows.map((row) => {
+                            const name = productLabel(row.productCode, catalogProducts);
+                            return (
+                              <SelectItem key={row.productCode} value={name}>
+                                {name}
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Input
+                        id="edit-department"
+                        value={editingTeacher.department || ''}
+                        onChange={(e) =>
+                          setEditingTeacher({ ...editingTeacher, department: e.target.value })
+                        }
+                        className="rounded-xl"
+                      />
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="edit-password">New password</Label>
+                  <div className="relative">
+                    <Input
+                      id="edit-password"
+                      type={showEditPassword ? 'text' : 'password'}
+                      value={editPassword}
+                      onChange={(e) => setEditPassword(e.target.value)}
+                      className="rounded-xl pr-10"
+                      placeholder="Leave blank to keep current password"
+                      autoComplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEditPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 z-10 -translate-y-1/2 text-gray-400 hover:text-orange-600"
+                      aria-label={showEditPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showEditPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">Minimum 6 characters when changing password.</p>
+                </div>
+                <div>
+                  <Label htmlFor="edit-qualifications">Qualifications</Label>
+                  <Textarea
+                    id="edit-qualifications"
+                    value={editingTeacher.qualifications || ''}
+                    onChange={(e) =>
+                      setEditingTeacher({ ...editingTeacher, qualifications: e.target.value })
+                    }
+                    className="rounded-xl min-h-[80px]"
+                  />
+                </div>
+                {schoolAdminId ? (
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+                    <Label className="text-slate-800 font-semibold mb-1 block">
+                      Assigned products
+                    </Label>
+                    <p className="text-xs text-slate-500 mb-3">
+                      Products, classes, and subjects this teacher can access.
+                    </p>
+                    {loadingLicenses ? (
+                      <div className="flex items-center gap-2 text-sm text-slate-600 py-6 justify-center">
+                        <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                        Loading school products…
+                      </div>
+                    ) : schoolLicenseRows.length === 0 ? (
+                      <p className="text-sm text-slate-600">
+                        No licensed products for this school yet.
+                      </p>
+                    ) : (
+                      <TeacherProductAssignmentEditor
+                        rows={editProductRows}
+                        onChange={setEditProductRows}
+                        catalogProducts={catalogProducts}
+                        schoolAssignments={schoolLicenseRows}
+                      />
+                    )}
+                  </div>
+                ) : null}
+                <div className="flex items-center gap-2">
+                  <input
+                    id="edit-isActive"
+                    type="checkbox"
+                    checked={editingTeacher.isActive !== false}
+                    onChange={(e) =>
+                      setEditingTeacher({ ...editingTeacher, isActive: e.target.checked })
+                    }
+                    className="rounded border-slate-300"
+                  />
+                  <Label htmlFor="edit-isActive" className="font-normal">
+                    Active account
+                  </Label>
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setIsEditDialogOpen(false);
+                      setEditingTeacher(null);
+                      setEditPassword('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-xl"
+                  >
+                    {savingEdit ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Saving…
+                      </>
+                    ) : (
+                      'Save changes'
+                    )}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
           </DialogContent>
         </Dialog>
 

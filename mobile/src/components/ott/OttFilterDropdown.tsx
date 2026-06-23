@@ -5,8 +5,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 
@@ -20,11 +22,20 @@ type Props = {
   value: string;
   options: OttFilterOption[];
   onChange: (value: string) => void;
+  variant?: 'light' | 'dark';
 };
 
-export function OttFilterDropdown({ label, value, options, onChange }: Props) {
+export function OttFilterDropdown({ label, value, options, onChange, variant = 'light' }: Props) {
+  const isDark = variant === 'dark';
   const [open, setOpen] = useState(false);
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const selected = options.find((o) => o.value === value) ?? options[0];
+
+  const sheetMaxHeight = windowHeight * 0.68;
+  const headerHeight = 52;
+  const bottomPad = Math.max(insets.bottom, 12);
+  const listMaxHeight = Math.max(160, sheetMaxHeight - headerHeight - bottomPad - 8);
 
   const pick = (next: string) => {
     onChange(next);
@@ -33,29 +44,37 @@ export function OttFilterDropdown({ label, value, options, onChange }: Props) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, isDark && styles.labelDark]}>{label}</Text>
       <Pressable
-        style={styles.trigger}
+        style={[styles.trigger, isDark && styles.triggerDark]}
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${selected?.label || 'All'}`}
       >
-        <Text style={styles.triggerText} numberOfLines={1}>
+        <Text style={[styles.triggerText, isDark && styles.triggerTextDark]} numberOfLines={1}>
           {selected?.label || 'All'}
         </Text>
-        <Ionicons name="chevron-down" size={16} color={Colors.muted} />
+        <Ionicons name="chevron-down" size={16} color={isDark ? '#94a3b8' : Colors.muted} />
       </Pressable>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+        <View style={styles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setOpen(false)} />
+          <View style={[styles.sheet, { maxHeight: sheetMaxHeight, paddingBottom: bottomPad }]}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{label}</Text>
               <Pressable onPress={() => setOpen(false)} hitSlop={10}>
                 <Ionicons name="close" size={22} color={Colors.textSecondary} />
               </Pressable>
             </View>
-            <ScrollView style={styles.sheetList} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              style={{ maxHeight: listMaxHeight }}
+              contentContainerStyle={styles.sheetListContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator
+              nestedScrollEnabled
+              bounces
+            >
               {options.map((opt) => {
                 const active = opt.value === value;
                 return (
@@ -72,8 +91,8 @@ export function OttFilterDropdown({ label, value, options, onChange }: Props) {
                 );
               })}
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -92,6 +111,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
+  labelDark: { color: '#94a3b8' },
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -104,23 +124,26 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: Colors.surface,
   },
+  triggerDark: {
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
   triggerText: {
     flex: 1,
     fontSize: 13,
     fontWeight: '600',
     color: Colors.text,
   },
+  triggerTextDark: { color: '#fff' },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
     justifyContent: 'flex-end',
   },
   sheet: {
-    maxHeight: '62%',
     backgroundColor: Colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    paddingBottom: 16,
   },
   sheetHead: {
     flexDirection: 'row',
@@ -136,9 +159,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: Colors.text,
   },
-  sheetList: {
+  sheetListContent: {
     paddingHorizontal: 12,
     paddingTop: 8,
+    paddingBottom: 12,
   },
   option: {
     flexDirection: 'row',

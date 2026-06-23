@@ -34,13 +34,18 @@ export async function listChannelContentHandler(req, res) {
     const q = { contentChannel: channel, isActive: { $ne: false } };
     if (req.query.productCode) q.productCode = normalizeProductCode(req.query.productCode);
     let rows = await Content.find(q)
+      .select(
+        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality',
+      )
       .populate('subject', 'name classNumber productCode')
-      .sort({ createdAt: -1 })
+      .sort({ catalogOrder: 1, createdAt: 1 })
       .lean();
-    const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
     const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-    rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
     rows = rows.map((row) => mapContentMediaUrls(row));
+    if (channel === 'ott') {
+      const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
+      rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
+    }
     res.json({ success: true, data: rows });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to list content' });
@@ -115,7 +120,7 @@ export async function listAdminChannelContentHandler(req, res) {
 
     let rows = await Content.find(q)
       .populate('subject', 'name classNumber productCode')
-      .sort({ createdAt: -1 })
+      .sort({ catalogOrder: 1, createdAt: 1 })
       .lean();
 
     const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
@@ -207,6 +212,14 @@ export async function createChannelContentHandler(req, res) {
     }
 
     const fileSize = Math.max(0, Number(req.body.size) || Number(req.body.fileSizeBytes) || 0);
+    const { resolveCatalogOrderForCreate } = await import('../utils/catalogOrder.js');
+    const catalogOrder = await resolveCatalogOrderForCreate({
+      subjectId: subject._id,
+      classNumber: classNumber || subject.classNumber || '',
+      contentChannel: channel,
+      productCode: productCode || subject.productCode || '',
+      replacesContentId: req.body.replacesContentId,
+    });
     const doc = await Content.create({
       title: req.body.title?.trim() || 'Untitled',
       description: req.body.description?.trim() || '',
@@ -216,6 +229,7 @@ export async function createChannelContentHandler(req, res) {
       productCode: productCode || subject.productCode || '',
       subject: subject._id,
       classNumber: classNumber || subject.classNumber || '',
+      catalogOrder,
       date: req.body.date ? new Date(req.body.date) : new Date(),
       fileUrl,
       thumbnailUrl: req.body.thumbnailUrl || '',
@@ -333,6 +347,13 @@ export async function updateChannelContentHandler(req, res) {
       doc.description = String(req.body.description || '').trim();
     }
 
+    if (req.body.catalogOrder !== undefined) {
+      const n = Number(req.body.catalogOrder);
+      if (Number.isFinite(n) && n >= 1) {
+        doc.catalogOrder = Math.floor(n);
+      }
+    }
+
     const fileUrlChanged = req.body.fileUrl !== undefined;
     await doc.save();
 
@@ -392,6 +413,33 @@ export async function deleteChannelContentHandler(req, res) {
   }
 }
 
+/** Bulk set catalogOrder (1-based) for path topic sequencing. */
+export async function reorderChannelContentHandler(req, res) {
+  try {
+    const orderedIds = req.body?.orderedIds;
+    if (!Array.isArray(orderedIds) || !orderedIds.length) {
+      return res.status(400).json({ success: false, message: 'orderedIds array is required' });
+    }
+    const updates = [];
+    for (let i = 0; i < orderedIds.length; i += 1) {
+      const id = String(orderedIds[i] || '').trim();
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ success: false, message: `Invalid id at position ${i + 1}` });
+      }
+      updates.push(
+        Content.updateOne(
+          { _id: id, isActive: { $ne: false } },
+          { $set: { catalogOrder: i + 1 } },
+        ),
+      );
+    }
+    await Promise.all(updates);
+    res.json({ success: true, message: 'Order saved' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to reorder' });
+  }
+}
+
 export async function getSchoolOttRestrictionsHandler(req, res) {
   try {
     const school = await School.findById(req.params.schoolId).lean();
@@ -424,7 +472,7 @@ export async function listSchoolOttAccessVideosHandler(req, res) {
 
     let rows = await Content.find({ contentChannel: 'ott', isActive: { $ne: false } })
       .populate('subject', 'name classNumber productCode')
-      .sort({ createdAt: -1 })
+      .sort({ catalogOrder: 1, createdAt: 1 })
       .lean();
 
     rows = filterOttContentsForSchoolLicense(rows, school);

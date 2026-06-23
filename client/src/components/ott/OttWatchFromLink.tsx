@@ -66,7 +66,6 @@ export function OttWatchFromLink({ contentId }: Props) {
   const [showGate, setShowGate] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [pendingAutoDownload, setPendingAutoDownload] = useState(false);
 
   const ottMode = resolveOttMode(quota);
   const showDownload = ottMode === "download" || ottMode === "hybrid";
@@ -210,12 +209,6 @@ export function OttWatchFromLink({ contentId }: Props) {
         }
       }
 
-      if (desktop && canDownload && mode === "download") {
-        setPendingAutoDownload(true);
-        setLoading(false);
-        return;
-      }
-
       if (desktop && canDownload) {
         setShowActions(true);
         setLoading(false);
@@ -235,12 +228,6 @@ export function OttWatchFromLink({ contentId }: Props) {
       cancelled = true;
     };
   }, [contentId, desktop, loadQuota, role, scope]);
-
-  useEffect(() => {
-    if (!pendingAutoDownload || loading || busy) return;
-    setPendingAutoDownload(false);
-    void saveAndPlay();
-  }, [pendingAutoDownload, loading, busy, saveAndPlay]);
 
   if (loading) {
     return (

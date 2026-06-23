@@ -36,6 +36,7 @@ import {
 } from "@/lib/ott/quota-api";
 import {
   downloadDesktopOfflineOtt,
+  cancelDesktopOttDownload,
   getDesktopOttPlaybackUrl,
   getDesktopOttStorageStats,
   listDesktopOfflineOtt,
@@ -74,6 +75,7 @@ export function StudentOttPanel() {
   const [streamBusyId, setStreamBusyId] = useState<string | null>(null);
   const [appStorage, setAppStorage] = useState({ count: 0, bytes: 0 });
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const ottMode = resolveOttMode(quota);
   const showDownload = ottMode === "download" || ottMode === "hybrid";
@@ -102,20 +104,29 @@ export function StudentOttPanel() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     setQuotaLoading(true);
-    const [q, catalog, saved, local] = await Promise.all([
-      fetchStudentOttQuota(),
-      fetchStudentOttCatalog(),
-      fetchStudentOttDownloads(),
-      listDesktopOfflineOtt(STUDENT_SCOPE),
-    ]);
-    setQuota(q);
-    setVideos(catalog);
-    setDownloads(saved);
-    setLocalFiles(local);
-    const stats = await getDesktopOttStorageStats(STUDENT_SCOPE);
-    setAppStorage(stats);
-    setQuotaLoading(false);
-    setLoading(false);
+    setLoadError(null);
+    try {
+      const [q, catalog, saved, local] = await Promise.all([
+        fetchStudentOttQuota(),
+        fetchStudentOttCatalog(),
+        fetchStudentOttDownloads(),
+        listDesktopOfflineOtt(STUDENT_SCOPE).catch(() => [] as DesktopOfflineOttFile[]),
+      ]);
+      setQuota(q);
+      setVideos(catalog);
+      setDownloads(saved);
+      setLocalFiles(local);
+      const stats = await getDesktopOttStorageStats(STUDENT_SCOPE).catch(() => ({
+        count: local.length,
+        bytes: local.reduce((sum, f) => sum + (f.bytes || 0), 0),
+      }));
+      setAppStorage(stats);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not load OTT library");
+    } finally {
+      setQuotaLoading(false);
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -134,6 +145,15 @@ export function StudentOttPanel() {
       return { id, title: video?.title || "Video", percent };
     });
   }, [downloadProgress, videos]);
+
+  const cancelActiveDownload = useCallback((contentId: string) => {
+    void cancelDesktopOttDownload(contentId, STUDENT_SCOPE);
+    setDownloadProgress((prev) => {
+      const next = { ...prev };
+      delete next[contentId];
+      return next;
+    });
+  }, []);
 
   const filteredBrowse = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -186,6 +206,11 @@ export function StudentOttPanel() {
           href,
           video.title || "Video",
           STUDENT_SCOPE,
+          {
+            classNumber: video.classNumber,
+            subjectName: video.subjectName,
+            productCode: video.productCode,
+          },
         );
 
         if (!req.data.alreadyDownloaded) {
@@ -307,6 +332,19 @@ export function StudentOttPanel() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <Tv className="mx-auto mb-4 h-10 w-10 text-slate-400" />
+        <h2 className="text-lg font-bold text-slate-800">OTT could not load</h2>
+        <p className="mt-2 text-sm text-slate-600">{loadError}</p>
+        <Button type="button" className="mt-6" onClick={() => void loadAll()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 p-4 md:p-6 max-w-6xl mx-auto">
       <div className="rounded-xl border border-slate-200 bg-gradient-to-br from-[#0f172a] to-[#1A3557] p-5 text-white">
@@ -365,7 +403,9 @@ export function StudentOttPanel() {
         />
       </div>
 
-      {activeDownloads.length > 0 ? <OttActiveDownloadsBanner items={activeDownloads} /> : null}
+      {activeDownloads.length > 0 ? (
+        <OttActiveDownloadsBanner items={activeDownloads} onCancel={cancelActiveDownload} />
+      ) : null}
 
       {filteredBrowse.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">

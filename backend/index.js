@@ -1158,6 +1158,18 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+app.post('/api/auth/refresh', async (req, res) => {
+  try {
+    const bearer = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim();
+    const { refreshAccessToken } = await import('./services/authLoginService.js');
+    const result = await refreshAccessToken(bearer);
+    return res.status(result.status).json(result.body);
+  } catch (error) {
+    console.error('Token refresh error:', error);
+    res.status(500).json({ success: false, message: 'Could not refresh session' });
+  }
+});
+
 // Public routes
 app.get('/api/videos', async (req, res) => {
   try {

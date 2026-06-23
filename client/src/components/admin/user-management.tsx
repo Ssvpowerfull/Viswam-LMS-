@@ -891,7 +891,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                         <div>
                           <p className="font-medium text-slate-900">CSV template</p>
                           <p className="text-sm text-slate-600">
-                            name, username, classnumber, section, phone, password (+ optional email, productcode)
+                            name, username, password, classnumber, section, productcode (+ optional phone, email)
                           </p>
                         </div>
                       </div>

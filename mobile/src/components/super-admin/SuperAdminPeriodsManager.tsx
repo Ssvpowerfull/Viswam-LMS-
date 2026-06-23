@@ -35,6 +35,7 @@ import {
   fetchProductCurriculum,
   fetchProducts,
   getProductClassNumbers,
+  normalizeClassNumber,
   productLabel,
   provisionProductCurriculum,
   updateProduct,
@@ -126,12 +127,21 @@ export function SuperAdminPeriodsManager() {
     try {
       const classNums = getProductClassNumbers(selectedProduct);
       let data = await fetchProductCurriculum(productCode);
-      if (classNums.length) {
+      const existingClassNums = new Set(
+        (data?.classes || []).map((c) => normalizeClassNumber(String(c.classNumber))),
+      );
+      const needsProvision =
+        classNums.length > 0 &&
+        classNums.some((n) => !existingClassNums.has(normalizeClassNumber(n)));
+
+      if (needsProvision) {
         await provisionProductCurriculum(productCode, { classNumbers: classNums });
         data = await fetchProductCurriculum(productCode);
       }
-      setClasses(data.classes);
-      setSubjects(data.subjects);
+      if (data) {
+        setClasses(data.classes);
+        setSubjects(data.subjects);
+      }
     } finally {
       setCurriculumLoading(false);
     }

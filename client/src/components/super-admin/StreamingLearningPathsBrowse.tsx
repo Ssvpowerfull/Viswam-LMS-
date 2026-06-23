@@ -1,0 +1,439 @@
+import { useMemo, useState } from "react";
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  PlayCircle,
+  Search,
+  Tv,
+} from "lucide-react";
+import type { Product } from "@/lib/products";
+import {
+  groupLearningPathsByChapter,
+  groupLearningPathsByClass,
+  groupLearningPathsByProduct,
+  groupLearningPathsBySubject,
+  groupLearningPathsByTopic,
+  learningPathSubjectName,
+  type LearningPathContentRow,
+  type LearningPathTopicGroup,
+} from "@/lib/learning-path-groups";
+import { cn } from "@/lib/utils";
+
+type Props = {
+  items: LearningPathContentRow[];
+  products: Product[];
+  onOpen: (row: LearningPathContentRow) => void;
+  className?: string;
+  /** Admin/teacher use class → subject → chapter drill-down; super-admin paths use topic drill-down. */
+  drillDown?: "class" | "topic";
+  showSearch?: boolean;
+  productsPanelTitle?: string;
+  productsPanelSubtitle?: string;
+};
+
+function itemMeta(row: LearningPathContentRow): { icon: typeof PlayCircle; label: string } {
+  const channel = String(row.contentChannel || "").toLowerCase();
+  const subject = learningPathSubjectName(row);
+  if (channel === "ott") {
+    return { icon: Tv, label: subject ? `${subject} · OTT video` : "OTT video" };
+  }
+  if (row.fileUrl) {
+    return { icon: PlayCircle, label: subject ? `${subject} · Video` : "Video · tap to play" };
+  }
+  const classNum = row.classNumber ? `Class ${row.classNumber}` : "";
+  return {
+    icon: Layers,
+    label: [classNum, subject].filter(Boolean).join(" · ") || row.type || "Content",
+  };
+}
+
+function secondLevelGroups(
+  items: LearningPathContentRow[],
+  drillDown: "class" | "topic",
+): LearningPathTopicGroup[] {
+  return drillDown === "topic" ? groupLearningPathsByTopic(items) : groupLearningPathsByClass(items);
+}
+
+function GroupList({
+  groups,
+  emptyMessage,
+  onSelect,
+  icon = "class",
+}: {
+  groups: LearningPathTopicGroup[];
+  emptyMessage: string;
+  onSelect: (key: string) => void;
+  icon?: "class" | "subject" | "chapter";
+}) {
+  if (!groups.length) {
+    return <p className="streaming-empty">{emptyMessage}</p>;
+  }
+  return (
+    <div className="space-y-2">
+      {groups.map((grp) => (
+        <button
+          key={grp.key}
+          type="button"
+          className="streaming-card w-full"
+          onClick={() => onSelect(grp.key)}
+        >
+          <span
+            className={cn(
+              "streaming-card-icon",
+              icon !== "class" && "streaming-card-icon--topic",
+            )}
+          >
+            {icon === "class" ? (
+              <Layers className="h-5 w-5 text-white" />
+            ) : (
+              <BookOpen className="h-5 w-5 text-white" />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="streaming-card-title block">{grp.label}</span>
+            <span className="streaming-card-sub block">{grp.subtitle}</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-[var(--streaming-muted)]" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ItemList({
+  rows,
+  onOpen,
+}: {
+  rows: LearningPathContentRow[];
+  onOpen: (row: LearningPathContentRow) => void;
+}) {
+  if (!rows.length) {
+    return <p className="streaming-empty">No content here yet.</p>;
+  }
+  return (
+    <div className="space-y-2">
+      {rows.map((row, index) => {
+        const meta = itemMeta(row);
+        const Icon = meta.icon;
+        const order =
+          typeof row.catalogOrder === "number" && row.catalogOrder > 0
+            ? row.catalogOrder
+            : index + 1;
+        return (
+          <button
+            key={row._id}
+            type="button"
+            className="streaming-item-card w-full text-left"
+            onClick={() => onOpen(row)}
+          >
+            <span className="streaming-order-badge">#{order}</span>
+            <span className="streaming-item-icon">
+              <Icon className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="streaming-card-title block truncate">
+                {row.title || "Untitled"}
+              </span>
+              <span className="streaming-card-sub block truncate">{meta.label}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--streaming-muted)]" />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function StreamingLearningPathsBrowse({
+  items,
+  products,
+  onOpen,
+  className,
+  drillDown = "class",
+  showSearch = false,
+  productsPanelTitle = "Learning paths",
+  productsPanelSubtitle = "Choose a program, then class, subject, and chapter",
+}: Props) {
+  const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
+  const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
+  const [selectedSubjectKey, setSelectedSubjectKey] = useState<string | null>(null);
+  const [selectedChapterKey, setSelectedChapterKey] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+
+  const productGroups = useMemo(
+    () =>
+      groupLearningPathsByProduct(items, products).map((group) => ({
+        ...group,
+        subCount: secondLevelGroups(group.items, drillDown).length,
+      })),
+    [items, products, drillDown],
+  );
+
+  const selectedProduct = useMemo(
+    () => productGroups.find((g) => g.code === selectedProductCode) ?? null,
+    [productGroups, selectedProductCode],
+  );
+
+  const subGroups = useMemo(
+    () => (selectedProduct ? secondLevelGroups(selectedProduct.items, drillDown) : []),
+    [selectedProduct, drillDown],
+  );
+
+  const selectedClass = useMemo(
+    () => subGroups.find((t) => t.key === selectedGroupKey) ?? null,
+    [subGroups, selectedGroupKey],
+  );
+
+  const subjectGroups = useMemo(
+    () => (selectedClass ? groupLearningPathsBySubject(selectedClass.items) : []),
+    [selectedClass],
+  );
+
+  const selectedSubject = useMemo(
+    () => subjectGroups.find((g) => g.key === selectedSubjectKey) ?? null,
+    [subjectGroups, selectedSubjectKey],
+  );
+
+  const chapterGroups = useMemo(
+    () => (selectedSubject ? groupLearningPathsByChapter(selectedSubject.items) : []),
+    [selectedSubject],
+  );
+
+  const selectedChapter = useMemo(
+    () => chapterGroups.find((g) => g.key === selectedChapterKey) ?? null,
+    [chapterGroups, selectedChapterKey],
+  );
+
+  const selectedTopicGroup = useMemo(
+    () => subGroups.find((t) => t.key === selectedGroupKey) ?? null,
+    [subGroups, selectedGroupKey],
+  );
+
+  const q = query.trim().toLowerCase();
+
+  const filteredProducts = useMemo(() => {
+    if (!q) return productGroups;
+    return productGroups.filter(
+      (g) => g.label.toLowerCase().includes(q) || g.code.toLowerCase().includes(q),
+    );
+  }, [productGroups, q]);
+
+  const filteredSubGroups = useMemo(() => {
+    if (!q) return subGroups;
+    return subGroups.filter(
+      (t) => t.label.toLowerCase().includes(q) || t.subtitle.toLowerCase().includes(q),
+    );
+  }, [subGroups, q]);
+
+  const subLabel = drillDown === "topic" ? "topic" : "class";
+  const subLabelPlural = drillDown === "topic" ? "topics" : "classes";
+
+  const goProducts = () => {
+    setSelectedProductCode(null);
+    setSelectedGroupKey(null);
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+    setQuery("");
+  };
+
+  const goClasses = () => {
+    setSelectedGroupKey(null);
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+    setQuery("");
+  };
+
+  const goSubjects = () => {
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+    setQuery("");
+  };
+
+  const goChapters = () => {
+    setSelectedChapterKey(null);
+    setQuery("");
+  };
+
+  const renderSearch = (placeholder: string) => (
+    <div className="relative mb-4">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--streaming-muted)]" />
+      <input
+        className="streaming-search pl-10"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={placeholder}
+      />
+    </div>
+  );
+
+  const shellClass = cn("viswam-streaming-scope p-4 sm:p-6", className);
+
+  // Class drill-down: chapter → items
+  if (drillDown === "class" && selectedChapter && selectedSubject && selectedClass && selectedProduct) {
+    return (
+      <div className={shellClass}>
+        <button type="button" className="streaming-back mb-4" onClick={goChapters}>
+          <ChevronLeft className="h-4 w-4" />
+          {selectedSubject.label}
+        </button>
+        <div className="mb-4 space-y-1">
+          <h2 className="streaming-page-title">{selectedChapter.label}</h2>
+          <p className="streaming-page-sub">
+            {selectedClass.label} · {selectedSubject.label} · {selectedProduct.label}
+          </p>
+        </div>
+        <ItemList rows={selectedChapter.items} onOpen={onOpen} />
+      </div>
+    );
+  }
+
+  // Class drill-down: subject → chapters
+  if (drillDown === "class" && selectedSubject && selectedClass && selectedProduct) {
+    return (
+      <div className={shellClass}>
+        <button type="button" className="streaming-back mb-4" onClick={goSubjects}>
+          <ChevronLeft className="h-4 w-4" />
+          {selectedClass.label}
+        </button>
+        <div className="mb-4 space-y-1">
+          <h2 className="streaming-page-title">{selectedSubject.label}</h2>
+          <p className="streaming-page-sub">
+            {chapterGroups.length} chapter{chapterGroups.length === 1 ? "" : "s"} ·{" "}
+            {selectedProduct.label}
+          </p>
+        </div>
+        <GroupList
+          groups={chapterGroups}
+          emptyMessage="No chapters for this subject yet."
+          onSelect={setSelectedChapterKey}
+          icon="chapter"
+        />
+      </div>
+    );
+  }
+
+  // Class drill-down: class → subjects
+  if (drillDown === "class" && selectedClass && selectedProduct) {
+    return (
+      <div className={shellClass}>
+        <button type="button" className="streaming-back mb-4" onClick={goClasses}>
+          <ChevronLeft className="h-4 w-4" />
+          {selectedProduct.label}
+        </button>
+        <div className="mb-4 space-y-1">
+          <h2 className="streaming-page-title">{selectedClass.label}</h2>
+          <p className="streaming-page-sub">
+            {subjectGroups.length} subject{subjectGroups.length === 1 ? "" : "s"} ·{" "}
+            {selectedProduct.label}
+          </p>
+        </div>
+        <GroupList
+          groups={subjectGroups}
+          emptyMessage="No subjects in this class yet."
+          onSelect={setSelectedSubjectKey}
+          icon="subject"
+        />
+      </div>
+    );
+  }
+
+  // Topic drill-down: topic → items (legacy / super-admin)
+  if (drillDown === "topic" && selectedTopicGroup && selectedProduct) {
+    return (
+      <div className={shellClass}>
+        <button type="button" className="streaming-back mb-4" onClick={goClasses}>
+          <ChevronLeft className="h-4 w-4" />
+          {selectedProduct.label}
+        </button>
+        <div className="mb-4 space-y-1">
+          <h2 className="streaming-page-title">{selectedTopicGroup.label}</h2>
+          <p className="streaming-page-sub">
+            {selectedTopicGroup.subtitle} · {selectedProduct.label}
+          </p>
+        </div>
+        <ItemList rows={selectedTopicGroup.items} onOpen={onOpen} />
+      </div>
+    );
+  }
+
+  // Product → classes / topics
+  if (selectedProduct) {
+    return (
+      <div className={shellClass}>
+        <button type="button" className="streaming-back mb-4" onClick={goProducts}>
+          <ChevronLeft className="h-4 w-4" />
+          Programs
+        </button>
+        <div className="mb-4 space-y-1">
+          <h2 className="streaming-page-title">{selectedProduct.label}</h2>
+          <p className="streaming-page-sub">
+            {subGroups.length} {subGroups.length === 1 ? subLabel : subLabelPlural} ·{" "}
+            {selectedProduct.items.length} item{selectedProduct.items.length === 1 ? "" : "s"}
+          </p>
+        </div>
+        {showSearch ? renderSearch(`Search ${subLabelPlural}`) : null}
+        {filteredSubGroups.length === 0 ? (
+          <p className="streaming-empty">
+            {q
+              ? `No ${subLabelPlural} match your search.`
+              : `No ${subLabelPlural} for this program yet.`}
+          </p>
+        ) : (
+          <GroupList
+            groups={filteredSubGroups}
+            emptyMessage={`No ${subLabelPlural} for this program yet.`}
+            onSelect={setSelectedGroupKey}
+            icon="class"
+          />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={shellClass}>
+      <div className="mb-4 space-y-1">
+        <h2 className="streaming-page-title">{productsPanelTitle}</h2>
+        <p className="streaming-page-sub">{productsPanelSubtitle}</p>
+      </div>
+      {showSearch ? renderSearch("Search products…") : null}
+      <div className="space-y-2">
+        {filteredProducts.length === 0 ? (
+          <p className="streaming-empty">
+            {items.length
+              ? q
+                ? "No programs match your search."
+                : "No programs with content yet."
+              : "Add videos in Manage library to build your catalog."}
+          </p>
+        ) : (
+          filteredProducts.map((group) => (
+            <button
+              key={group.code}
+              type="button"
+              className="streaming-card w-full"
+              onClick={() => {
+                setSelectedProductCode(group.code);
+                setQuery("");
+              }}
+            >
+              <span className="streaming-card-icon">
+                <Layers className="h-5 w-5 text-white" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="streaming-card-title block">{group.label}</span>
+                <span className="streaming-card-sub block">
+                  {group.subCount} {group.subCount === 1 ? subLabel : subLabelPlural} ·{" "}
+                  {group.items.length} item{group.items.length === 1 ? "" : "s"}
+                </span>
+              </span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-[var(--streaming-muted)]" />
+            </button>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import { formatBytes } from '@/src/lib/ott-offline';
 
@@ -12,10 +13,11 @@ type ActiveDownload = {
 
 type Props = {
   items: ActiveDownload[];
+  onCancel?: (contentId: string) => void;
 };
 
 /** Summary of in-progress OTT downloads (supports multiple simultaneous saves). */
-export function OttActiveDownloadsBanner({ items }: Props) {
+export function OttActiveDownloadsBanner({ items, onCancel }: Props) {
   if (!items.length) return null;
 
   return (
@@ -29,7 +31,20 @@ export function OttActiveDownloadsBanner({ items }: Props) {
             <Text style={styles.title} numberOfLines={1}>
               {item.title}
             </Text>
-            <Text style={styles.percent}>{item.percent}%</Text>
+            <View style={styles.rowActions}>
+              <Text style={styles.percent}>{item.percent}%</Text>
+              {onCancel ? (
+                <Pressable
+                  onPress={() => onCancel(item.id)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Cancel download ${item.title}`}
+                  style={styles.cancelBtn}
+                >
+                  <Ionicons name="close" size={18} color="#b91c1c" />
+                </Pressable>
+              ) : null}
+            </View>
           </View>
           <View style={styles.track}>
             <View style={[styles.fill, { width: `${Math.max(0, Math.min(100, item.percent))}%` }]} />
@@ -78,6 +93,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#047857',
+  },
+  rowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cancelBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
   },
   track: {
     height: 6,

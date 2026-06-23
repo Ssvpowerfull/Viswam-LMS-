@@ -1,0 +1,398 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Download, Loader2, Play, Tv } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { extractPlainSubjectName } from "@/lib/subject-names";
+import type { LearningPathContentRow } from "@/lib/learning-path-groups";
+import {
+  getYouTubeEmbedUrl,
+  isLearningPathVideoContent,
+  isOttVideoContent,
+  type LearningPathItem,
+} from "@/lib/learning-path-content";
+import {
+  confirmTeacherOttDownload,
+  fetchTeacherOttQuota,
+  normalizeOttDownloadUrl,
+  requestTeacherOttDownload,
+  requestTeacherOttStream,
+  resolveOttMode,
+  type SchoolOttQuota,
+  type OttStreamPayload,
+} from "@/lib/ott/quota-api";
+import {
+  downloadDesktopOfflineOtt,
+  getDesktopOttPlaybackUrl,
+  isDesktopOttAvailable,
+  listDesktopOfflineOtt,
+  subscribeDesktopOttProgress,
+  notifyDesktopOttOfflineChanged,
+} from "@/lib/desktop-ott-offline";
+import { resolveOttOfflineScope } from "@/lib/ott-offline-scope";
+import { formatFileSize } from "@/lib/format-bytes";
+import { useToast } from "@/hooks/use-toast";
+
+function rowToItem(row: LearningPathContentRow): LearningPathItem {
+  const subject =
+    typeof row.subject === "object" && row.subject?.name
+      ? { name: row.subject.name }
+      : typeof row.subject === "string"
+        ? { name: row.subject }
+        : undefined;
+  return {
+    _id: row._id,
+    title: row.title,
+    type: row.type,
+    fileUrl: row.fileUrl,
+    contentChannel: row.contentChannel,
+    subject,
+  };
+}
+
+type Props = {
+  row: LearningPathContentRow | null;
+  open: boolean;
+  onClose: () => void;
+};
+
+export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
+  const { toast } = useToast();
+  const item = useMemo(() => (row ? rowToItem(row) : null), [row]);
+  const isOtt = item ? isOttVideoContent(item) : false;
+  const isVideo = item ? isLearningPathVideoContent(item) || isOtt : false;
+  const desktopApp = isDesktopOttAvailable();
+  const offlineScope = useMemo(() => resolveOttOfflineScope("teacher"), []);
+
+  const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
+  const [quotaLoading, setQuotaLoading] = useState(false);
+  const [onDevice, setOnDevice] = useState(false);
+  const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
+  const [streamBusy, setStreamBusy] = useState(false);
+  const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
+  const [localPlayer, setLocalPlayer] = useState<{ title: string; url: string } | null>(null);
+  const [youtubeEmbed, setYoutubeEmbed] = useState<string | null>(null);
+
+  const contentId = row?._id ? String(row._id) : "";
+
+  const refreshLocal = useCallback(async () => {
+    if (!contentId || !desktopApp) {
+      setOnDevice(false);
+      return;
+    }
+    const files = await listDesktopOfflineOtt(offlineScope);
+    setOnDevice(files.some((f) => f.contentId === contentId));
+  }, [contentId, desktopApp, offlineScope]);
+
+  useEffect(() => {
+    if (!open || !isOtt) return;
+    let cancelled = false;
+    void (async () => {
+      setQuotaLoading(true);
+      const q = await fetchTeacherOttQuota();
+      if (!cancelled) {
+        setQuota(q);
+        setQuotaLoading(false);
+      }
+      await refreshLocal();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isOtt, refreshLocal]);
+
+  useEffect(() => {
+    if (!open || !desktopApp || !contentId) return;
+    return subscribeDesktopOttProgress(({ contentId: id, percent }) => {
+      if (id === contentId) setDownloadPercent(percent);
+    });
+  }, [open, desktopApp, contentId]);
+
+  useEffect(() => {
+    if (!open) {
+      setDownloadPercent(null);
+      setStreamBusy(false);
+      setYoutubeEmbed(null);
+    }
+  }, [open]);
+
+  const ottMode = resolveOttMode(quota);
+  const showDownload = (ottMode === "download" || ottMode === "hybrid") && desktopApp;
+  const showStream =
+    (ottMode === "stream" || ottMode === "hybrid") && quota?.streamingEnabled !== false;
+
+  const subjectLabel =
+    typeof row?.subject === "object" && row.subject?.name
+      ? extractPlainSubjectName(row.subject.name)
+      : typeof row?.subject === "string"
+        ? extractPlainSubjectName(row.subject)
+        : "";
+
+  const startStream = async () => {
+    if (!row || !contentId) return;
+    setStreamBusy(true);
+    try {
+      const res = await requestTeacherOttStream(contentId);
+      if (!res.ok || !res.data?.playbackUrl) {
+        toast({
+          title: res.code === "VIEW_LIMIT_REACHED" ? "View limit reached" : "Cannot play video",
+          description: res.message || "Streaming is unavailable.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setStreaming({
+        ...res.data,
+        title: res.data.title || row.title || "Video",
+      });
+    } catch (err) {
+      toast({
+        title: "Stream failed",
+        description: err instanceof Error ? err.message : "Try again on Wi‑Fi",
+        variant: "destructive",
+      });
+    } finally {
+      setStreamBusy(false);
+    }
+  };
+
+  const startDownload = async () => {
+    if (!row || !contentId || downloadPercent !== null) return;
+    if (quota?.downloadsEnabled === false) {
+      toast({
+        title: "Downloads disabled",
+        description: "Contact your administrator to enable downloads.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (quota?.canDownloadMore === false && !onDevice) {
+      toast({
+        title: "Quota reached",
+        description: `Monthly limit of ${quota.schoolMonthlyDownloadGB} GB used.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setDownloadPercent(0);
+    try {
+      const req = await requestTeacherOttDownload(contentId);
+      if (!req.ok || !req.data?.downloadUrl) {
+        toast({
+          title: "Cannot save video",
+          description: req.message || "Download URL unavailable",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const bytes = req.data.bytes || 0;
+      const href = normalizeOttDownloadUrl(req.data.downloadUrl);
+      await downloadDesktopOfflineOtt(contentId, href, row.title || "Video", offlineScope, {
+        classNumber: row.classNumber,
+        subjectName: subjectLabel,
+        productCode: row.productCode,
+      });
+
+      if (!req.data.alreadyDownloaded) {
+        const confirm = await confirmTeacherOttDownload(contentId, bytes);
+        if (confirm.quota) setQuota(confirm.quota);
+      }
+
+      await refreshLocal();
+      notifyDesktopOttOfflineChanged(offlineScope);
+      toast({
+        title: "Saved on device",
+        description: "Open the Downloads tab to play offline anytime.",
+      });
+    } catch (err) {
+      toast({
+        title: "Download failed",
+        description: err instanceof Error ? err.message : "Try again on Wi‑Fi",
+        variant: "destructive",
+      });
+    } finally {
+      setDownloadPercent(null);
+    }
+  };
+
+  const playOffline = async () => {
+    if (!row || !contentId) return;
+    const url = await getDesktopOttPlaybackUrl(contentId, offlineScope);
+    if (!url) {
+      toast({
+        title: "File not found",
+        description: "Download again when you are online.",
+        variant: "destructive",
+      });
+      await refreshLocal();
+      return;
+    }
+    setLocalPlayer({ title: row.title || "Video", url });
+  };
+
+  const watchYoutubeOrFile = () => {
+    if (!item) return;
+    const embed = getYouTubeEmbedUrl(item.fileUrl || "");
+    if (embed) {
+      setYoutubeEmbed(embed);
+      return;
+    }
+    if (item.fileUrl) {
+      setLocalPlayer({ title: row?.title || "Video", url: item.fileUrl });
+      return;
+    }
+    toast({
+      title: "No playback URL",
+      description: "This item cannot be played yet.",
+      variant: "destructive",
+    });
+  };
+
+  if (!row || !item) return null;
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="max-w-md gap-0 overflow-hidden p-0">
+          <div className="relative aspect-video bg-gradient-to-br from-[#1A3557] to-[#0B1F3A]">
+            <div className="flex h-full w-full items-center justify-center">
+              <Tv className="h-12 w-12 text-white/40" />
+            </div>
+            <div className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/35 bg-black/55">
+              <Play className="h-5 w-5 fill-white text-white" />
+            </div>
+          </div>
+
+          <div className="space-y-4 p-5">
+            <DialogHeader>
+              <DialogTitle className="pr-6 text-left text-lg leading-snug">
+                {row.title || "Untitled"}
+              </DialogTitle>
+            </DialogHeader>
+
+            <p className="text-sm text-slate-500">
+              {[subjectLabel, row.classNumber ? `Class ${row.classNumber}` : "", row.productCode]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+
+            {isOtt && quotaLoading ? (
+              <div className="flex justify-center py-4">
+                <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+              </div>
+            ) : null}
+
+            {isOtt ? (
+              <div className="flex flex-col gap-2">
+                {onDevice ? (
+                  <Button
+                    type="button"
+                    className="w-full bg-emerald-700 hover:bg-emerald-800"
+                    onClick={() => void playOffline()}
+                  >
+                    <Play className="mr-2 h-4 w-4" />
+                    Play offline
+                  </Button>
+                ) : null}
+                {showStream ? (
+                  <Button
+                    type="button"
+                    className="w-full bg-sky-600 hover:bg-sky-700"
+                    disabled={streamBusy || downloadPercent !== null}
+                    onClick={() => void startStream()}
+                  >
+                    {streamBusy ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Play className="mr-2 h-4 w-4" />
+                    )}
+                    Watch now
+                  </Button>
+                ) : null}
+                {showDownload && !onDevice ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full border-[#1A3557] text-[#1A3557] hover:bg-slate-50"
+                    disabled={downloadPercent !== null || streamBusy}
+                    onClick={() => void startDownload()}
+                  >
+                    {downloadPercent !== null ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Downloading{downloadPercent > 0 ? ` · ${downloadPercent}%` : "…"}
+                      </>
+                    ) : (
+                      <>
+                        <Download className="mr-2 h-4 w-4" />
+                        Download
+                      </>
+                    )}
+                  </Button>
+                ) : null}
+                {downloadPercent !== null && downloadPercent > 0 ? (
+                  <Progress value={downloadPercent} className="h-2" />
+                ) : null}
+                {quota?.schoolMonthlyDownloadGB ? (
+                  <p className="text-xs text-slate-500">
+                    Monthly quota: {formatFileSize(quota.schoolBytesUsed || 0)} /{" "}
+                    {quota.schoolMonthlyDownloadGB} GB
+                  </p>
+                ) : null}
+              </div>
+            ) : isVideo ? (
+              <Button
+                type="button"
+                className="w-full bg-sky-600 hover:bg-sky-700"
+                onClick={watchYoutubeOrFile}
+              >
+                <Play className="mr-2 h-4 w-4" />
+                Watch now
+              </Button>
+            ) : (
+              <p className="text-sm text-slate-500">Open this item from your learning path materials.</p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              {row.classNumber ? <Badge>Class {row.classNumber}</Badge> : null}
+              {subjectLabel ? <Badge variant="outline">{subjectLabel}</Badge> : null}
+              {row.productCode ? <Badge variant="secondary">{row.productCode}</Badge> : null}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <OttStreamPlayerModal
+        open={!!streaming}
+        title={streaming?.title || row.title || "Video"}
+        playbackUrl={streaming?.playbackUrl || null}
+        onClose={() => setStreaming(null)}
+      />
+
+      <OttStreamPlayerModal
+        open={!!localPlayer}
+        title={localPlayer?.title || "Video"}
+        playbackUrl={localPlayer?.url || null}
+        onClose={() => setLocalPlayer(null)}
+      />
+
+      <Dialog open={!!youtubeEmbed} onOpenChange={(o) => !o && setYoutubeEmbed(null)}>
+        <DialogContent className="max-w-4xl gap-0 overflow-hidden p-0">
+          {youtubeEmbed ? (
+            <iframe
+              title={row.title || "Video"}
+              src={`${youtubeEmbed}?rel=0`}
+              className="aspect-video w-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

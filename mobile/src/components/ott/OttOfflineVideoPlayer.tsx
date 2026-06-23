@@ -10,11 +10,14 @@ import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo
 import { toPlaybackUri, type OfflineOttFile } from '@/src/lib/ott-offline';
 import { resolveOfflineCastMediaUrl, stopOfflineCastServer } from '@/src/lib/ott-offline-cast';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
+import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 
 type Props = {
   file: OfflineOttFile;
   onClose: () => void;
   screenProtectionEnabled?: boolean;
+  /** When true, Chromecast / AirPlay stay available even if screenshots are blocked. */
+  allowCasting?: boolean;
 };
 
 /** Full-screen offline player — landscape only while playing. */
@@ -22,6 +25,7 @@ export function OttOfflineVideoPlayer({
   file,
   onClose,
   screenProtectionEnabled = false,
+  allowCasting = false,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [ended, setEnded] = useState(false);
@@ -33,7 +37,8 @@ export function OttOfflineVideoPlayer({
   const videoRef = useRef<ViswamNativeVideoHandle>(null);
   const landscapeFallbackRef = useRef(false);
   const playbackUri = toPlaybackUri(file.localUri);
-  const castingAllowed = !screenProtectionEnabled;
+  const castingAllowed = allowCasting || !screenProtectionEnabled;
+  useOttScreenProtection(screenProtectionEnabled);
 
   useEffect(() => {
     setEnded(false);
@@ -122,7 +127,8 @@ export function OttOfflineVideoPlayer({
           key={`${file.contentId}-${replayKey}`}
           uri={playbackUri}
           title={file.title}
-          contentFit="cover"
+          style={styles.media}
+          contentFit="contain"
           nativeControls
           castingAllowed={castingAllowed}
           shouldPlay={shouldPlay}
@@ -130,7 +136,6 @@ export function OttOfflineVideoPlayer({
             void ensureLandscapePlayback();
           }}
           onPlayingChange={(playing) => {
-            setShouldPlay(playing);
             if (playing) void ensureLandscapePlayback();
           }}
           onPlayToEnd={() => setEnded(true)}
@@ -220,6 +225,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  media: { flex: 1, width: '100%', height: '100%', backgroundColor: '#000' },
   endOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.72)',

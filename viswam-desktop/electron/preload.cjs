@@ -12,8 +12,17 @@ contextBridge.exposeInMainWorld('viswamDesktop', {
   ottOffline: {
     list: (scope) => ipcRenderer.invoke('viswam-ott:list', scope),
     get: (scope, contentId) => ipcRenderer.invoke('viswam-ott:get', scope, contentId),
-    download: (scope, contentId, remoteUrl, title, authToken) =>
-      ipcRenderer.invoke('viswam-ott:download', scope, contentId, remoteUrl, title, authToken),
+    download: (scope, contentId, remoteUrl, title, authToken, meta) =>
+      ipcRenderer.invoke(
+        'viswam-ott:download',
+        scope,
+        contentId,
+        remoteUrl,
+        title,
+        authToken,
+        meta && typeof meta === 'object' ? meta : {},
+      ),
+    cancel: (scope, contentId) => ipcRenderer.invoke('viswam-ott:cancel', scope, contentId),
     getPlaybackUrl: (scope, contentId) =>
       ipcRenderer.invoke('viswam-ott:playback-url', scope, contentId),
     getStorageStats: (scope) => ipcRenderer.invoke('viswam-ott:storage-stats', scope),

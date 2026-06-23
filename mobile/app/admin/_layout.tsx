@@ -1,14 +1,29 @@
-import { Tabs } from 'expo-router';
+import { Tabs, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
+import { AppStatusBar } from '@/src/components/AppStatusBar';
+import { LoadingView } from '@/src/components/LoadingView';
+import { useAuth } from '@/src/lib/auth';
+import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
+import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function AdminLayout() {
-  const screenOptions = useRoleTabBarOptions();
+  const { user, loading } = useAuth();
+  const screenOptions = useStreamingTabBarOptions();
+
+  if (loading) {
+    return <LoadingView label="Checking session…" />;
+  }
+
+  if (!user || user.role !== 'admin') {
+    return <Redirect href="/home" />;
+  }
 
   return (
-    <Tabs screenOptions={screenOptions}>
+    <>
+      <AppStatusBar />
+      <Tabs screenOptions={screenOptions}>
       <Tabs.Screen
-        name="index"
+        name="(home)"
         options={{
           title: 'Dashboard',
           tabBarIcon: ({ color, size }) => <Ionicons name="grid" size={size} color={color} />,
@@ -17,15 +32,22 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="periods"
         options={{
-          title: 'Periods',
-          tabBarIcon: ({ color, size }) => <Ionicons name="time-outline" size={size} color={color} />,
+          href: null,
         }}
       />
       <Tabs.Screen
         name="learning-paths"
         options={{
-          title: 'Paths',
-          tabBarIcon: ({ color, size }) => <Ionicons name="map-outline" size={size} color={color} />,
+          title: MY_CLASSES_LABEL,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="school-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="ott"
+        options={{
+          href: null,
         }}
       />
       <Tabs.Screen
@@ -44,13 +66,6 @@ export default function AdminLayout() {
         }}
       />
       <Tabs.Screen
-        name="ott"
-        options={{
-          title: 'OTT',
-          tabBarIcon: ({ color, size }) => <Ionicons name="play-circle" size={size} color={color} />,
-        }}
-      />
-      <Tabs.Screen
         name="profile"
         options={{
           title: 'Account',
@@ -60,5 +75,6 @@ export default function AdminLayout() {
       <Tabs.Screen name="period/[id]" options={{ href: null }} />
       <Tabs.Screen name="teachers" options={{ href: null }} />
     </Tabs>
+    </>
   );
 }

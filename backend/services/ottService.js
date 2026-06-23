@@ -18,6 +18,7 @@ export async function getProgressMap(userId) {
       completed: !!r.completed,
       progressPercent: r.progressPercent || 0,
       watchTimeSeconds: r.watchTimeSeconds || 0,
+      title: r.title || '',
     };
   }
   return map;
@@ -317,5 +318,261 @@ export async function getPlatformOttAnalytics() {
       progressPercent: r.progressPercent,
       lastWatchedAt: r.lastWatchedAt,
     })),
+  };
+}
+
+function bytesToGb(bytes) {
+  return Number((Number(bytes || 0) / 1024 ** 3).toFixed(2));
+}
+
+/** Per-school OTT download, stream, and watch-time rollup for super-admin analytics. */
+export async function getSchoolsOttUsageAnalytics(opts = {}) {
+  const { currentMonthKey } = await import('./ottDownloadService.js');
+  const OttDownload = (await import('../models/OttDownload.js')).default;
+  const OttVideoView = (await import('../models/OttVideoView.js')).default;
+  const School = (await import('../models/School.js')).default;
+
+  const monthKey = String(opts.monthKey || currentMonthKey()).trim();
+
+  const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg] = await Promise.all([
+    School.find({ isActive: { $ne: false } })
+      .select('name')
+      .lean(),
+    OttDownload.aggregate([
+      { $match: { monthKey } },
+      {
+        $group: {
+          _id: '$schoolId',
+          monthDownloads: { $sum: 1 },
+          monthBytes: { $sum: '$bytes' },
+        },
+      },
+    ]),
+    OttDownload.aggregate([
+      {
+        $group: {
+          _id: '$schoolId',
+          totalDownloads: { $sum: 1 },
+          totalBytes: { $sum: '$bytes' },
+        },
+      },
+    ]),
+    OttVideoView.aggregate([
+      {
+        $group: {
+          _id: '$schoolId',
+          totalStreams: { $sum: '$totalViews' },
+        },
+      },
+    ]),
+    OttWatchProgress.aggregate([
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'user',
+        },
+      },
+      { $unwind: '$user' },
+      { $match: { 'user.schoolId': { $ne: null } } },
+      {
+        $group: {
+          _id: '$user.schoolId',
+          watchSeconds: { $sum: '$watchTimeSeconds' },
+        },
+      },
+    ]),
+  ]);
+
+  const monthBySchool = new Map(monthDownloadAgg.map((r) => [String(r._id), r]));
+  const totalDlBySchool = new Map(totalDownloadAgg.map((r) => [String(r._id), r]));
+  const streamBySchool = new Map(streamAgg.map((r) => [String(r._id), r]));
+  const watchBySchool = new Map(watchAgg.map((r) => [String(r._id), r]));
+
+  const schoolRows = schools.map((school) => {
+    const id = String(school._id);
+    const month = monthBySchool.get(id);
+    const totalDl = totalDlBySchool.get(id);
+    const streams = streamBySchool.get(id);
+    const watch = watchBySchool.get(id);
+    const monthBytes = month?.monthBytes || 0;
+    const totalBytes = totalDl?.totalBytes || 0;
+    return {
+      schoolId: id,
+      schoolName: school.name || 'School',
+      monthKey,
+      monthBytes,
+      monthGB: bytesToGb(monthBytes),
+      totalBytes,
+      totalGB: bytesToGb(totalBytes),
+      monthDownloads: month?.monthDownloads || 0,
+      totalDownloads: totalDl?.totalDownloads || 0,
+      totalStreams: streams?.totalStreams || 0,
+      watchMinutes: Math.round((watch?.watchSeconds || 0) / 60),
+    };
+  });
+
+  schoolRows.sort((a, b) => b.monthBytes - a.monthBytes || b.totalStreams - a.totalStreams);
+
+  const platformMonthBytes = schoolRows.reduce((sum, r) => sum + r.monthBytes, 0);
+  const platformTotalBytes = schoolRows.reduce((sum, r) => sum + r.totalBytes, 0);
+
+  return {
+    monthKey,
+    platform: {
+      monthBytes: platformMonthBytes,
+      monthGB: bytesToGb(platformMonthBytes),
+      totalBytes: platformTotalBytes,
+      totalGB: bytesToGb(platformTotalBytes),
+      totalDownloads: schoolRows.reduce((sum, r) => sum + r.totalDownloads, 0),
+      monthDownloads: schoolRows.reduce((sum, r) => sum + r.monthDownloads, 0),
+      totalStreams: schoolRows.reduce((sum, r) => sum + r.totalStreams, 0),
+      totalWatchMinutes: schoolRows.reduce((sum, r) => sum + r.watchMinutes, 0),
+    },
+    schools: schoolRows,
+  };
+}
+
+async function enrichContentTitles(contentIds) {
+  if (!contentIds.length) return new Map();
+  const Content = (await import('../models/Content.js')).default;
+  const rows = await Content.find({ _id: { $in: contentIds } })
+    .select('title')
+    .lean();
+  return new Map(rows.map((c) => [String(c._id), c.title || 'Untitled video']));
+}
+
+/** Per-school drill-down — downloaded & streamed video lists + quota snapshot. */
+export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
+  const { currentMonthKey, getQuotaStatusForSchool } = await import('./ottDownloadService.js');
+  const OttDownload = (await import('../models/OttDownload.js')).default;
+  const OttVideoView = (await import('../models/OttVideoView.js')).default;
+  const School = (await import('../models/School.js')).default;
+
+  if (!mongoose.Types.ObjectId.isValid(schoolId)) {
+    throw Object.assign(new Error('Invalid school id'), { status: 400 });
+  }
+
+  const school = await School.findById(schoolId).lean();
+  if (!school) throw Object.assign(new Error('School not found'), { status: 404 });
+
+  const monthKey = String(opts.monthKey || currentMonthKey()).trim();
+  const sid = new mongoose.Types.ObjectId(String(schoolId));
+
+  const [monthDlByContent, allDlByContent, streamByContent, watchAgg, quota] = await Promise.all([
+    OttDownload.aggregate([
+      { $match: { schoolId: sid, monthKey } },
+      {
+        $group: {
+          _id: '$contentId',
+          downloadCount: { $sum: 1 },
+          bytes: { $sum: '$bytes' },
+          title: { $first: '$title' },
+          lastDownloadedAt: { $max: '$createdAt' },
+        },
+      },
+      { $sort: { bytes: -1 } },
+    ]),
+    OttDownload.aggregate([
+      { $match: { schoolId: sid } },
+      {
+        $group: {
+          _id: '$contentId',
+          downloadCount: { $sum: 1 },
+          bytes: { $sum: '$bytes' },
+          title: { $first: '$title' },
+          lastDownloadedAt: { $max: '$createdAt' },
+        },
+      },
+      { $sort: { bytes: -1 } },
+    ]),
+    OttVideoView.aggregate([
+      { $match: { schoolId: sid } },
+      {
+        $group: {
+          _id: '$contentId',
+          streamViews: { $sum: '$totalViews' },
+          lastStreamedAt: { $max: '$lastViewedAt' },
+        },
+      },
+      { $sort: { streamViews: -1 } },
+    ]),
+    OttWatchProgress.aggregate([
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'user',
+        },
+      },
+      { $unwind: '$user' },
+      { $match: { 'user.schoolId': sid } },
+      { $group: { _id: null, watchSeconds: { $sum: '$watchTimeSeconds' } } },
+    ]),
+    getQuotaStatusForSchool(school),
+  ]);
+
+  const contentIds = [
+    ...new Set([
+      ...monthDlByContent.map((r) => String(r._id)),
+      ...allDlByContent.map((r) => String(r._id)),
+      ...streamByContent.map((r) => String(r._id)),
+    ]),
+  ];
+  const titleById = await enrichContentTitles(contentIds);
+
+  const resolveTitle = (contentId, fallback) =>
+    titleById.get(String(contentId)) || fallback || 'Untitled video';
+
+  const monthByContent = new Map(monthDlByContent.map((r) => [String(r._id), r]));
+
+  const downloadedVideos = allDlByContent.map((r) => {
+    const id = String(r._id);
+    const month = monthByContent.get(id);
+    return {
+      contentId: id,
+      title: resolveTitle(id, r.title),
+      downloadCount: r.downloadCount,
+      totalBytes: r.bytes,
+      monthDownloadCount: month?.downloadCount || 0,
+      monthBytes: month?.bytes || 0,
+      lastDownloadedAt: r.lastDownloadedAt,
+    };
+  });
+
+  const streamedVideos = streamByContent.map((r) => ({
+    contentId: String(r._id),
+    title: resolveTitle(r._id),
+    streamViews: r.streamViews,
+    lastStreamedAt: r.lastStreamedAt,
+  }));
+
+  const monthBytes = monthDlByContent.reduce((sum, r) => sum + (r.bytes || 0), 0);
+  const totalBytes = allDlByContent.reduce((sum, r) => sum + (r.bytes || 0), 0);
+  const monthDownloads = monthDlByContent.reduce((sum, r) => sum + (r.downloadCount || 0), 0);
+  const totalDownloads = allDlByContent.reduce((sum, r) => sum + (r.downloadCount || 0), 0);
+  const totalStreams = streamByContent.reduce((sum, r) => sum + (r.streamViews || 0), 0);
+
+  return {
+    schoolId: String(schoolId),
+    schoolName: school.name || 'School',
+    monthKey,
+    summary: {
+      monthBytes,
+      monthGB: bytesToGb(monthBytes),
+      totalBytes,
+      totalGB: bytesToGb(totalBytes),
+      monthDownloads,
+      totalDownloads,
+      totalStreams,
+      watchMinutes: Math.round((watchAgg[0]?.watchSeconds || 0) / 60),
+      uniqueDownloadedVideos: downloadedVideos.length,
+      uniqueStreamedVideos: streamedVideos.length,
+    },
+    quota,
+    downloadedVideos,
+    streamedVideos,
   };
 }

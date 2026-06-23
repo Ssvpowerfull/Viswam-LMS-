@@ -29,15 +29,14 @@ import {
   confirmTeacherOttDownload,
   fetchOttCatalogMobile,
   fetchOttQuota,
-  fetchOttQuotaResetRequest,
   fetchOttUsage,
-  submitOttQuotaResetRequest,
-  type OttQuotaResetRequest,
   type OttUsageReport,
   requestAdminOttDownload,
   requestOttDownload,
-  requestOttStream,
+  startOttStreamSession,
   requestTeacherOttDownload,
+  ottShowDownload,
+  ottShowStream,
   resolveOttMode,
   type OttAudience,
   type OttCatalogItem,
@@ -47,6 +46,7 @@ import {
 import { getOttContentDownloadProxyUrl, resolveMediaUrl } from '@/src/lib/media-url';
 import {
   downloadOttToDevice,
+  cancelOttDownload,
   formatBytes,
   getOfflineFile,
   listOfflineFiles,
@@ -58,6 +58,7 @@ import {
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 import { OttUsageSectionNative } from '@/src/components/ott/OttUsageSectionNative';
+import { OttStreamingVideoCard } from '@/src/components/ott/OttStreamingVideoCard';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
 import { ResponsiveShell } from '@/src/components/ResponsiveShell';
@@ -65,7 +66,6 @@ import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { markPlaybackOrientationDesired, restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 import { useAuth } from '@/src/lib/auth';
 import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
-import { dedupePlaybackUris, prioritizePlaybackUris } from '@/src/lib/ott-stream-playback';
 import {
   parseOttDeepLinkAction,
   resolveDeepLinkOttAction,
@@ -83,6 +83,14 @@ import {
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
 import { classFilterValuesMatch, catalogItemMatchesSubjectFilter, resolveCatalogSubjectName } from '@/src/lib/subject-names';
+import { sortByCatalogOrder } from '@/src/lib/catalog-order';
+import {
+  STREAMING_BG,
+  STREAMING_BORDER,
+  STREAMING_GOLD,
+  STREAMING_SURFACE,
+  STREAMING_TEXT_MUTED,
+} from '@/src/theme/streaming';
 
 type Tab = 'browse' | 'usage';
 
@@ -96,6 +104,7 @@ type Props = {
   audience?: OttAudience;
   initialContentId?: string;
   initialAction?: OttDeepLinkAction;
+  initialProductCode?: string;
 };
 
 type OttDownloadPayload = {
@@ -112,6 +121,7 @@ export function OttNativeApp({
   audience = 'student',
   initialContentId,
   initialAction = 'auto',
+  initialProductCode,
 }: Props) {
   const { user, loading: authLoading } = useAuth();
   const offlineRole: 'student' | 'admin' | 'teacher' =
@@ -136,8 +146,6 @@ export function OttNativeApp({
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);
   const [usage, setUsage] = useState<OttUsageReport | null>(null);
   const [usageLoading, setUsageLoading] = useState(true);
-  const [pendingQuotaRequest, setPendingQuotaRequest] = useState<OttQuotaResetRequest | null>(null);
-  const [submittingQuotaRequest, setSubmittingQuotaRequest] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, DownloadProgressState>>({});
@@ -145,13 +153,24 @@ export function OttNativeApp({
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
+  const [quotaReady, setQuotaReady] = useState(false);
+  const [highlightContentId, setHighlightContentId] = useState<string | null>(null);
   const deepLinkHandled = useRef<string | null>(null);
+  const listRef = useRef<FlatList<OttListItem>>(null);
   const loadSeq = useRef(0);
 
   const usesScopeFilters = audience === 'admin' || audience === 'teacher';
+  const streamingUi = usesScopeFilters;
+  const singleVideoFocus = initialAction === 'open' && !!String(initialContentId || '').trim();
+  const [showAllVideos, setShowAllVideos] = useState(!singleVideoFocus);
+  const videoFocusMode = singleVideoFocus && !showAllVideos;
+
+  useEffect(() => {
+    setShowAllVideos(!singleVideoFocus);
+  }, [singleVideoFocus, initialContentId]);
 
   const screenProtectionOn = quota?.screenProtectionEnabled !== false;
-  useOttScreenProtection(screenProtectionOn);
+  useOttScreenProtection(screenProtectionOn && (!!playing || !!streaming));
 
   const closeOfflinePlayback = useCallback(() => {
     void restorePortraitAfterPlayback();
@@ -171,22 +190,16 @@ export function OttNativeApp({
   }, [playing, streaming]);
 
   const ottMode = resolveOttMode(quota);
-  const showDownload =
-    ottMode === 'download' || ottMode === 'hybrid'
-      ? quota?.downloadsEnabled !== false
-      : false;
-  const showStream =
-    ottMode === 'stream' || ottMode === 'hybrid'
-      ? quota?.streamingEnabled !== false
-      : false;
+  const showDownload = ottShowDownload(quota);
+  const showStream = ottShowStream(quota);
 
   useHideRoleTabBar(!!playing || !!streaming);
 
   const ottTabs = useMemo(() => {
     const tabs: { key: Tab; label: string }[] = [{ key: 'browse', label: 'Browse' }];
-    tabs.push({ key: 'usage', label: 'Usage' });
+    if (!streamingUi) tabs.push({ key: 'usage', label: 'Usage' });
     return tabs;
-  }, []);
+  }, [streamingUi]);
 
   const activeDownloads = useMemo(() => {
     return Object.entries(downloadProgress).map(([id, row]) => {
@@ -201,25 +214,6 @@ export function OttNativeApp({
     });
   }, [catalog, downloadProgress]);
 
-  const canRequestQuotaReset = audience === 'admin' || audience === 'teacher';
-
-  const handleQuotaResetRequest = useCallback(
-    (message: string) => {
-      void (async () => {
-        setSubmittingQuotaRequest(true);
-        const res = await submitOttQuotaResetRequest(audience, message);
-        setSubmittingQuotaRequest(false);
-        if (res.ok) {
-          setPendingQuotaRequest(res.data || null);
-          Alert.alert('Request sent', res.message || 'Super admin will review your quota reset request.');
-        } else {
-          Alert.alert('Request failed', res.message || 'Could not submit request');
-        }
-      })();
-    },
-    [audience],
-  );
-
   const load = useCallback(async (options?: { refresh?: boolean }) => {
     const isRefresh = options?.refresh === true;
     const seq = ++loadSeq.current;
@@ -231,13 +225,17 @@ export function OttNativeApp({
 
     if (!isRefresh) setLoading(true);
     setRefreshing(isRefresh);
+    if (!isRefresh) setQuotaReady(false);
 
     try {
       const catalogPromise = fetchOttCatalogMobile(audience, { bustCache: isRefresh });
       const quotaPromise = fetchOttQuota(audience);
 
-      const catalogRes = await catalogPromise;
+      const [catalogRes, q] = await Promise.all([catalogPromise, quotaPromise]);
       if (seq !== loadSeq.current) return;
+
+      setQuota(q);
+      setQuotaReady(true);
       setCatalog((prev) => {
         if (catalogRes.items.length) return catalogRes.items;
         if (prev.length && catalogRes.error) return prev;
@@ -246,30 +244,23 @@ export function OttNativeApp({
       setCatalogError(catalogRes.items.length ? null : catalogRes.error || null);
       setLoading(false);
 
-      const q = await quotaPromise;
-      if (seq !== loadSeq.current) return;
-      setQuota(q);
-
       setUsageLoading(true);
-      const [usageRes, scopeData, pendingReq] = await Promise.all([
+      const [usageRes, scopeData] = await Promise.all([
         fetchOttUsage(audience),
         audience === 'admin'
           ? fetchAdminProductWorkspace().then(buildSchoolAdminProductScope)
           : audience === 'teacher'
             ? fetchTeacherDashboard().then((d) => d?.productScope ?? null)
             : Promise.resolve(null),
-        audience === 'admin' || audience === 'teacher'
-          ? fetchOttQuotaResetRequest(audience)
-          : Promise.resolve(null),
       ]);
       if (seq !== loadSeq.current) return;
       setProductScope(scopeData);
-      setPendingQuotaRequest(pendingReq);
       setUsage(usageRes);
     } catch {
       if (seq !== loadSeq.current) return;
       setCatalogError('Could not load videos. Pull down to refresh.');
       setUsage(null);
+      setQuotaReady(true);
       setLoading(false);
     } finally {
       if (seq !== loadSeq.current) return;
@@ -390,7 +381,7 @@ export function OttNativeApp({
 
   const filteredCatalog = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return catalog.filter((item) => {
+    let items = catalog.filter((item) => {
       if (productFilter !== 'all') {
         if (
           normalizeTeacherProductCode(item.productCode) !==
@@ -411,7 +402,17 @@ export function OttNativeApp({
         String(item.productCode || '').toLowerCase().includes(q)
       );
     });
-  }, [catalog, query, productFilter, classFilter, subjectFilter]);
+
+    if (videoFocusMode && initialContentId) {
+      const focusId = String(initialContentId).trim();
+      items = items.filter((item) => String(item._id) === focusId);
+      if (!items.length) {
+        items = [{ _id: focusId, title: 'Video' }];
+      }
+    }
+
+    return sortByCatalogOrder(items);
+  }, [catalog, query, productFilter, classFilter, subjectFilter, videoFocusMode, initialContentId]);
 
   const productOptions = useMemo(() => {
     if (usesScopeFilters && productScope?.products?.length) {
@@ -453,6 +454,15 @@ export function OttNativeApp({
     ],
     [subjectOptions],
   );
+
+  useEffect(() => {
+    const code = String(initialProductCode || '').trim();
+    if (code) {
+      setProductFilter(code);
+    } else if (streamingUi) {
+      setProductFilter('all');
+    }
+  }, [initialProductCode, streamingUi]);
 
   useEffect(() => {
     setClassFilter('all');
@@ -516,6 +526,17 @@ export function OttNativeApp({
     [load, offlineScope, playing?.contentId],
   );
 
+  const cancelDownload = useCallback((contentId: string) => {
+    void (async () => {
+      await cancelOttDownload(contentId);
+      setDownloadProgress((prev) => {
+        const next = { ...prev };
+        delete next[contentId];
+        return next;
+      });
+    })();
+  }, []);
+
   const startDownload = async (item: OttCatalogItem) => {
     const id = String(item._id);
     if (offlineIds.has(id)) {
@@ -562,16 +583,27 @@ export function OttNativeApp({
 
       const title = payload?.title || item.title || 'Video';
       const proxyUrl = await getOttContentDownloadProxyUrl(downloadUrl, title);
-      const local = await downloadOttToDevice(id, proxyUrl, title, offlineScope, (p) => {
-        setDownloadProgress((prev) => ({
-          ...prev,
-          [id]: {
-            percent: p.percent,
-            bytesWritten: p.bytesWritten,
-            bytesExpected: p.bytesExpected,
-          },
-        }));
-      });
+      const local = await downloadOttToDevice(
+        id,
+        proxyUrl,
+        title,
+        offlineScope,
+        (p) => {
+          setDownloadProgress((prev) => ({
+            ...prev,
+            [id]: {
+              percent: p.percent,
+              bytesWritten: p.bytesWritten,
+              bytesExpected: p.bytesExpected,
+            },
+          }));
+        },
+        {
+          classNumber: item.classNumber,
+          subjectName: item.subjectName,
+          productCode: item.productCode,
+        },
+      );
       const info = await FileSystem.getInfoAsync(local.localUri);
       const bytes =
         info.exists && 'size' in info && typeof info.size === 'number'
@@ -613,73 +645,16 @@ export function OttNativeApp({
     const id = String(item._id);
     setStreamingId(id);
     try {
-      const res = await requestOttStream(id, audience);
-      const body = res.data as {
-        success?: boolean;
-        data?: OttStreamPayload;
-        message?: string;
-        code?: string;
-        error?: string;
-      };
-      const payload = body?.data;
-      if (!res.ok || !payload?.playbackUrl) {
-        const fallbackUris = dedupePlaybackUris([
-          item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
-          item.fileUrl ? resolveMediaUrl(item.fileUrl) : null,
-        ]);
-        const fallbackCode = body?.code || body?.error || '';
-        const canUseFallback =
-          fallbackUris.length > 0 &&
-          (fallbackCode === 'STREAM_NOT_CONFIGURED' ||
-            fallbackCode === 'STREAM_PROVIDER_UNAVAILABLE' ||
-            !payload?.playbackUrl);
-        if (canUseFallback) {
-          setStreaming({
-            contentId: id,
-            title: item.title || 'Video',
-            playbackUrl: fallbackUris[0],
-            hlsUrl: fallbackUris.find((u) => u.toLowerCase().includes('.m3u8')) || null,
-            nativePlaybackUrl: fallbackUris[0],
-            playbackUris: fallbackUris,
-          });
-          return;
-        }
-        const code = body?.code || body?.error;
+      const result = await startOttStreamSession(id, audience, item);
+      if (!result.ok) {
+        const code = result.code;
         Alert.alert(
           code === 'VIEW_LIMIT_REACHED' ? 'View limit reached' : 'Cannot play video',
-          body?.message ||
-            res.message ||
-            'Streaming is unavailable. Contact your administrator.',
+          result.message,
         );
         return;
       }
-
-      const title = payload.title || item.title || 'Video';
-      const raw = item.downloadUrl || item.fileUrl;
-      const proxyPlaybackUrl = raw
-        ? await getOttContentDownloadProxyUrl(resolveMediaUrl(raw), title)
-        : null;
-
-      const nativePlaybackUris = prioritizePlaybackUris(
-        dedupePlaybackUris([
-          payload.downloadUrl,
-          ...(payload.mp4Urls || []),
-          payload.mp4Url,
-          item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
-          raw ? resolveMediaUrl(raw) : null,
-          proxyPlaybackUrl,
-          payload.hlsUrl,
-          payload.nativePlaybackUrl,
-        ]),
-      );
-
-      setStreaming({
-        ...payload,
-        title,
-        hlsUrl: payload.hlsUrl,
-        nativePlaybackUrl: nativePlaybackUris[0] || null,
-        playbackUris: nativePlaybackUris,
-      });
+      setStreaming(result.session);
     } catch (e: unknown) {
       Alert.alert('Stream failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
@@ -703,34 +678,89 @@ export function OttNativeApp({
   };
 
   useEffect(() => {
-    const contentId = String(initialContentId || '').trim();
-    if (!contentId || loading || deepLinkHandled.current === contentId) return;
+    deepLinkHandled.current = null;
+  }, [initialContentId, initialAction]);
 
-    const resolved = resolveDeepLinkOttAction(initialAction, quota);
-    if (!resolved) return;
+  useEffect(() => {
+    const contentId = String(initialContentId || '').trim();
+    if (!contentId || loading || !quotaReady || deepLinkHandled.current === contentId) return;
 
     deepLinkHandled.current = contentId;
-    const catalogItem =
-      catalog.find((entry) => String(entry._id) === contentId) ||
-      ({ _id: contentId, title: 'Video' } satisfies OttCatalogItem);
 
-    if (resolved === 'download') {
-      if (showDownload) {
-        void startDownload(catalogItem);
-      }
+    if (initialAction === 'auto') {
+      setTab('browse');
+      setQuery('');
+      setProductFilter('all');
+      setClassFilter('all');
+      setSubjectFilter('all');
+      setHighlightContentId(contentId);
       return;
     }
-    void startStream(catalogItem);
-  }, [initialContentId, initialAction, loading, catalog, quota, showDownload]);
+
+    if (initialAction === 'open') {
+      setTab('browse');
+      setQuery('');
+      setClassFilter('all');
+      setSubjectFilter('all');
+    }
+
+    const resolved = resolveDeepLinkOttAction(initialAction, quota, quotaReady);
+    if (!resolved) return;
+
+    void (async () => {
+      if (offlineIds.has(contentId)) {
+        await playSavedOrAlert(contentId);
+        return;
+      }
+
+      const catalogItem =
+        catalog.find((entry) => String(entry._id) === contentId) ||
+        ({ _id: contentId, title: 'Video' } satisfies OttCatalogItem);
+
+      if (resolved === 'download') {
+        if (showDownload) await startDownload(catalogItem);
+        return;
+      }
+      await startStream(catalogItem);
+    })();
+  }, [
+    initialContentId,
+    initialAction,
+    loading,
+    quotaReady,
+    catalog,
+    quota,
+    showDownload,
+    showStream,
+    offlineIds,
+    playSavedOrAlert,
+  ]);
 
   const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : [];
+
+  useEffect(() => {
+    if (!highlightContentId || tab !== 'browse') return;
+    const idx = listData.findIndex((item) => String((item as OttCatalogItem)._id) === highlightContentId);
+    if (idx < 0) return;
+    const timer = setTimeout(() => {
+      listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.25 });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [highlightContentId, listData, tab]);
+
+  useEffect(() => {
+    if (!highlightContentId) return;
+    const timer = setTimeout(() => setHighlightContentId(null), 10000);
+    return () => clearTimeout(timer);
+  }, [highlightContentId]);
+
   const listBottomPad = 24 + 56 + Math.max(insets.bottom, 8);
   const listTopPad = Math.max(insets.top, 8);
   const horizontalPad = isWideLayout ? screenPadding : Layout.screenPadding;
 
   const showBrowseFilters = useMemo(() => {
     if (tab !== 'browse' || loading) return false;
-    if (usesScopeFilters) return true;
+    if (streamingUi || usesScopeFilters) return true;
     if (catalog.length > 0) return true;
     return (
       productOptions.length > 1 ||
@@ -740,6 +770,7 @@ export function OttNativeApp({
   }, [
     tab,
     loading,
+    streamingUi,
     usesScopeFilters,
     catalog.length,
     productOptions.length,
@@ -750,20 +781,40 @@ export function OttNativeApp({
   const listHeader = useMemo(
     () => (
       <View>
-        <View style={[styles.headerBar, { paddingTop: listTopPad + 14 }]}>
-          <ViswamLogo size="md" showCompany={false} style={styles.headerBrand} />
-          <Text style={[Typography.meta, styles.headerMeta]}>
-            {showStream && showDownload
-              ? 'Watch online or download videos for offline viewing on this device'
-              : showStream
-                ? 'Stream videos on this device'
-                : 'Download videos to watch offline on this device'}
-          </Text>
-        </View>
+        {streamingUi ? (
+          <View style={[styles.streamingHeader, { paddingTop: listTopPad + 8, paddingHorizontal: horizontalPad }]}>
+            <Text style={styles.streamingTitle}>Videos</Text>
+            <Text style={styles.streamingSub}>
+              {filteredCatalog.length} video{filteredCatalog.length === 1 ? '' : 's'}
+              {' · '}
+              {showStream && showDownload
+                ? 'Stream or save offline'
+                : showStream
+                  ? 'Stream on this device'
+                  : 'Download to watch offline'}
+            </Text>
+          </View>
+        ) : (
+          <View style={[styles.headerBar, { paddingTop: listTopPad + 14 }]}>
+            <ViswamLogo size="md" showCompany={false} style={styles.headerBrand} />
+            <Text style={[Typography.meta, styles.headerMeta]}>
+              {showStream && showDownload
+                ? 'Watch online or download videos for offline viewing on this device'
+                : showStream
+                  ? 'Stream videos on this device'
+                  : 'Download videos to watch offline on this device'}
+            </Text>
+          </View>
+        )}
 
         {quota && !quota.canDownloadMore && quota.downloadsEnabled !== false && showDownload ? (
-          <View style={[styles.quotaWarnBanner, { marginHorizontal: horizontalPad }]}>
-            <Text style={styles.quotaWarnBannerText}>
+          <View
+            style={[
+              streamingUi ? styles.quotaWarnBannerDark : styles.quotaWarnBanner,
+              { marginHorizontal: horizontalPad },
+            ]}
+          >
+            <Text style={streamingUi ? styles.quotaWarnBannerTextDark : styles.quotaWarnBannerText}>
               Monthly download quota used ({formatBytes(quota.schoolBytesUsed)} /{' '}
               {quota.schoolMonthlyDownloadGB} GB). New downloads resume next month.
             </Text>
@@ -771,30 +822,54 @@ export function OttNativeApp({
         ) : null}
 
         {catalogError ? (
-          <View style={[styles.errorBanner, { marginHorizontal: horizontalPad }]}>
-            <Ionicons name="cloud-offline-outline" size={18} color="#b91c1c" />
-            <Text style={styles.errorBannerText}>{catalogError}</Text>
+          <View
+            style={[
+              streamingUi ? styles.errorBannerDark : styles.errorBanner,
+              { marginHorizontal: horizontalPad },
+            ]}
+          >
+            <Ionicons name="cloud-offline-outline" size={18} color={streamingUi ? '#fca5a5' : '#b91c1c'} />
+            <Text style={streamingUi ? styles.errorBannerTextDark : styles.errorBannerText}>
+              {catalogError}
+            </Text>
           </View>
         ) : null}
 
         <TextInput
           style={[
-            Styles.input,
-            searchFocused && Styles.inputFocused,
+            streamingUi ? styles.searchStreaming : Styles.input,
+            !streamingUi && searchFocused && Styles.inputFocused,
+            streamingUi && searchFocused && styles.searchStreamingFocused,
             styles.search,
             { marginHorizontal: horizontalPad },
           ]}
           value={query}
           onChangeText={setQuery}
           placeholder="Search videos"
-          placeholderTextColor={Colors.muted}
+          placeholderTextColor={streamingUi ? STREAMING_TEXT_MUTED : Colors.muted}
           onFocus={() => setSearchFocused(true)}
           onBlur={() => setSearchFocused(false)}
         />
 
+        {videoFocusMode ? (
+          <Pressable
+            style={[styles.browseAllBanner, { marginHorizontal: horizontalPad }]}
+            onPress={() => setShowAllVideos(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Show all videos"
+          >
+            <Ionicons name="albums-outline" size={18} color={STREAMING_GOLD} />
+            <Text style={styles.browseAllBannerText}>
+              Showing 1 video · Tap to browse all {catalog.length} videos
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={STREAMING_TEXT_MUTED} />
+          </Pressable>
+        ) : null}
+
         {showBrowseFilters ? (
           usesScopeFilters ? (
             <TeacherScopeFiltersNative
+              variant={streamingUi ? 'dark' : 'light'}
               productScope={productScope}
               selectedProduct={productFilter}
               selectedClass={classFilter}
@@ -833,27 +908,33 @@ export function OttNativeApp({
           )
         ) : null}
 
-        <View style={[styles.tabs, isTv && styles.tabsTv, { marginHorizontal: horizontalPad }]}>
-          {ottTabs.map((row) => (
-            <Pressable
-              key={row.key}
-              focusable={isTv}
-              style={({ focused }) => [
-                styles.tab,
-                isTv && styles.tabTv,
-                tab === row.key && styles.tabActive,
-                isTv && focused && styles.tabTvFocused,
-              ]}
-              onPress={() => setTab(row.key)}
-            >
-              <Text style={[styles.tabText, tab === row.key && styles.tabTextActive]}>{row.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        {ottTabs.length > 1 ? (
+          <View style={[styles.tabs, isTv && styles.tabsTv, { marginHorizontal: horizontalPad }]}>
+            {ottTabs.map((row) => (
+              <Pressable
+                key={row.key}
+                focusable={isTv}
+                style={(state) => {
+                  const focused =
+                    'focused' in state ? Boolean((state as { focused?: boolean }).focused) : false;
+                  return [
+                    styles.tab,
+                    isTv && styles.tabTv,
+                    tab === row.key && styles.tabActive,
+                    isTv && focused && styles.tabTvFocused,
+                  ];
+                }}
+                onPress={() => setTab(row.key)}
+              >
+                <Text style={[styles.tabText, tab === row.key && styles.tabTextActive]}>{row.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
 
         {activeDownloads.length > 0 ? (
           <View style={{ marginHorizontal: horizontalPad, marginTop: 10 }}>
-            <OttActiveDownloadsBanner items={activeDownloads} />
+            <OttActiveDownloadsBanner items={activeDownloads} onCancel={cancelDownload} />
           </View>
         ) : null}
       </View>
@@ -865,6 +946,7 @@ export function OttNativeApp({
       catalogError,
       classDropdownOptions,
       classFilter,
+      filteredCatalog.length,
       horizontalPad,
       isWideLayout,
       listTopPad,
@@ -884,21 +966,31 @@ export function OttNativeApp({
       tab,
       isTv,
       usesScopeFilters,
+      streamingUi,
+      videoFocusMode,
+      catalog.length,
     ],
   );
 
   if (loading) {
-    return <LoadingView label="Loading Viswam OTT…" icon="tv-outline" />;
+    return (
+      <LoadingView
+        label="Loading videos…"
+        icon="tv-outline"
+        variant={streamingUi ? 'dark' : 'light'}
+      />
+    );
   }
 
   return (
-    <ResponsiveShell style={styles.root} pad={false}>
+    <ResponsiveShell style={[styles.root, streamingUi && styles.rootStreaming]} pad={false}>
       <OttPlaybackModal visible={!!playing} onClose={closeOfflinePlayback}>
         {playing ? (
           <OttOfflineVideoPlayer
             file={playing}
             onClose={closeOfflinePlayback}
             screenProtectionEnabled={screenProtectionOn}
+            allowCasting
           />
         ) : null}
       </OttPlaybackModal>
@@ -911,6 +1003,7 @@ export function OttNativeApp({
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
             screenProtectionEnabled={screenProtectionOn}
+            allowCasting
             onClose={closeStreamPlayback}
             onPlaybackStarted={() => {
               const contentId = streaming.contentId;
@@ -955,17 +1048,23 @@ export function OttNativeApp({
         ) : null}
       </OttPlaybackModal>
       <FlatList<OttListItem>
-        key={`ott-grid-${listColumns}-${isLandscape ? 'landscape' : 'portrait'}`}
+        ref={listRef}
+        key={`ott-grid-${streamingUi ? 1 : listColumns}-${isLandscape ? 'landscape' : 'portrait'}`}
         style={styles.listFlex}
         data={listData}
-        numColumns={listColumns}
+        numColumns={streamingUi ? 1 : listColumns}
         keyExtractor={(item) => ('contentId' in item ? item.contentId : String(item._id))}
-        columnWrapperStyle={gridMode ? styles.columnWrap : undefined}
+        columnWrapperStyle={gridMode && !streamingUi ? styles.columnWrap : undefined}
         contentContainerStyle={[
           styles.list,
           { paddingBottom: listBottomPad, paddingHorizontal: horizontalPad },
         ]}
         keyboardShouldPersistTaps="handled"
+        onScrollToIndexFailed={(info) => {
+          setTimeout(() => {
+            listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.25 });
+          }, 100);
+        }}
         ListHeaderComponent={listHeader}
         refreshControl={
           <RefreshControl
@@ -974,12 +1073,12 @@ export function OttNativeApp({
               setRefreshing(true);
               void load({ refresh: true });
             }}
-            tintColor={Colors.primary}
+            tintColor={streamingUi ? '#fff' : Colors.primary}
           />
         }
         ListEmptyComponent={
           tab === 'usage' ? null : (
-            <Text style={styles.empty}>
+            <Text style={[styles.empty, streamingUi && styles.emptyStreaming]}>
               {tab === 'browse'
                 ? audience === 'teacher'
                   ? catalogError
@@ -993,26 +1092,49 @@ export function OttNativeApp({
           )
         }
         ListFooterComponent={
-          tab === 'usage' ? (
+          !streamingUi && tab === 'usage' ? (
             <OttUsageSectionNative
               usage={usage}
               loading={usageLoading}
               perUserGb={quota?.schoolMonthlyDownloadGB}
-              showRequestReset={canRequestQuotaReset}
-              pendingRequest={pendingQuotaRequest}
-              requesting={submittingQuotaRequest}
-              onRequestReset={handleQuotaResetRequest}
             />
           ) : null
         }
         renderItem={({ item }) => {
-          const cardStyle = [styles.videoCard, gridMode && styles.videoCardGrid];
           const vid = item as OttCatalogItem;
           const id = String(vid._id);
+          const highlighted = highlightContentId === id;
           const saved = offlineIds.has(id);
           const isNew = !saved;
           const dl = downloadProgress[id];
           const isDownloading = Boolean(dl);
+
+          if (streamingUi) {
+            return (
+              <OttStreamingVideoCard
+                item={vid}
+                saved={saved}
+                isNew={isNew}
+                isDownloading={isDownloading}
+                downloadPercent={dl?.percent}
+                streamingId={streamingId}
+                showStream={showStream}
+                showDownload={showDownload}
+                quotaFull={quota?.canDownloadMore === false}
+                onPlayPrimary={() => void handlePrimaryVideoAction(vid)}
+                onStream={() => void startStream(vid)}
+                onDownload={() => void startDownload(vid)}
+                onPlayOffline={() => void playSavedOrAlert(id)}
+                onDeleteOffline={() => removeOfflineDownload(vid)}
+              />
+            );
+          }
+
+          const cardStyle = [
+            styles.videoCard,
+            gridMode && styles.videoCardGrid,
+            highlighted && styles.videoCardHighlight,
+          ];
           return (
             <View style={cardStyle}>
               <Pressable
@@ -1140,6 +1262,7 @@ export function OttNativeApp({
 
 const styles = StyleSheet.create({
   root: { flex: 1, minHeight: 0, backgroundColor: Colors.background },
+  rootStreaming: { backgroundColor: STREAMING_BG },
   listFlex: { flex: 1 },
   headerBar: {
     ...Styles.headerBar,
@@ -1247,6 +1370,11 @@ const styles = StyleSheet.create({
     marginBottom: 0,
     minWidth: 0,
   },
+  videoCardHighlight: {
+    borderColor: Colors.primary,
+    borderWidth: 2,
+    backgroundColor: Colors.accentLight,
+  },
   thumb: {
     width: 88,
     height: 72,
@@ -1319,4 +1447,60 @@ const styles = StyleSheet.create({
   },
   policyText: { flex: 1, fontSize: 12, lineHeight: 18, color: Colors.textSecondary },
   empty: { textAlign: 'center', color: Colors.muted, marginTop: 32, fontSize: 14 },
+  emptyStreaming: { color: STREAMING_TEXT_MUTED },
+  streamingHeader: { marginBottom: 12, gap: 4 },
+  streamingTitle: { color: '#fff', fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  streamingSub: { color: STREAMING_TEXT_MUTED, fontSize: 13 },
+  browseAllBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: STREAMING_BORDER,
+  },
+  browseAllBannerText: {
+    flex: 1,
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  searchStreaming: {
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: STREAMING_BORDER,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: '#fff',
+    fontSize: 15,
+  },
+  searchStreamingFocused: {
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  quotaWarnBannerDark: {
+    marginBottom: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(239,68,68,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.35)',
+  },
+  quotaWarnBannerTextDark: { fontSize: 12, lineHeight: 17, color: '#fca5a5', fontWeight: '600' },
+  errorBannerDark: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(239,68,68,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.35)',
+  },
+  errorBannerTextDark: { flex: 1, fontSize: 13, lineHeight: 18, color: '#fca5a5' },
 });

@@ -16,7 +16,6 @@ const SuperAdminProductPeriods = lazy(() => import("@/components/super-admin/Sup
 const AbacusManagement = lazy(() => import("@/components/super-admin/AbacusManagement"));
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
 const SuperAdminOperatorsPanel = lazy(() => import("@/components/super-admin/SuperAdminOperatorsPanel"));
-const SuperAdminQuotaRequests = lazy(() => import("@/components/super-admin/SuperAdminQuotaRequests"));
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,6 +59,16 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import { getUser } from "@/lib/auth-utils";
+import { isDesktopApp } from "@/lib/is-desktop-app";
+import { SuperAdminMobileHome } from "@/components/desktop/superadmin/SuperAdminMobileHome";
+import { SuperAdminMobileTabBar } from "@/components/desktop/superadmin/SuperAdminMobileTabBar";
+import { SuperAdminAnalyticsMobile } from "@/components/desktop/superadmin/SuperAdminAnalyticsMobile";
+const SuperAdminSchoolsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminSchoolsMobile"));
+const SuperAdminOttStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOttStudioMobile"));
+const SuperAdminContentStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminContentStudioMobile"));
+const SuperAdminModulesMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminModulesMobile"));
+const SuperAdminPathsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminPathsMobile"));
+const SuperAdminLearningPaths = lazy(() => import("@/components/super-admin/super-admin-learning-paths"));
 import {
   clearSuperAdminDashboardQueryFromUrl,
   consumeSuperAdminViewRestore,
@@ -67,6 +76,11 @@ import {
   parseSuperAdminViewFromHash,
   parseSuperAdminViewFromQuery,
 } from "@/lib/super-admin-nav";
+import { SuperAdminPageShell } from "@/components/desktop/superadmin/SuperAdminPageShell";
+import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
+import { SUPER_ADMIN_VIEW_META } from "@/lib/super-admin-view-meta";
+
+const DESKTOP_APP = isDesktopApp();
 
 const lazySectionFallback = (
   <div className="sa-premium-loading">
@@ -145,6 +159,9 @@ export default function SuperAdminDashboard() {
     setCurrentView(next);
     clearSuperAdminDashboardQueryFromUrl();
   };
+
+  const backToModules = () => handleViewChange("modules");
+  const backToDashboard = () => handleViewChange("dashboard");
 
   // Fetch real dashboard stats
   useEffect(() => {
@@ -794,12 +811,27 @@ export default function SuperAdminDashboard() {
   const wrapWithSection = (view: SuperAdminView, node: React.ReactNode) => {
     if (
       view === "dashboard" ||
+      view === "modules" ||
+      view === "learning-paths" ||
       view === "products" ||
       view === "subjects-and-content" ||
       view === "content" ||
       view === "viswam-ott"
     ) {
       return node;
+    }
+    if (DESKTOP_APP) {
+      const meta = SUPER_ADMIN_VIEW_META[view];
+      return (
+        <SuperAdminPageShell
+          title={meta?.title || view}
+          subtitle={meta?.description}
+          onBack={backToModules}
+          showBack
+        >
+          {node}
+        </SuperAdminPageShell>
+      );
     }
     return (
       <SuperAdminSection view={view} flush>
@@ -813,16 +845,63 @@ export default function SuperAdminDashboard() {
     let body: React.ReactNode;
     switch (view) {
       case "dashboard":
+        if (DESKTOP_APP) {
+          return <SuperAdminMobileHome onOpenView={handleViewChange} />;
+        }
         body = renderDashboardContent();
+        break;
+      case "modules":
+        if (DESKTOP_APP) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminModulesMobile onOpenView={handleViewChange} />
+            </Suspense>
+          );
+        }
+        body = renderDashboardContent();
+        break;
+      case "learning-paths":
+        if (DESKTOP_APP) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminPathsMobile onBack={() => handleViewChange("dashboard")} />
+            </Suspense>
+          );
+        }
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <SuperAdminLearningPaths variant="super-admin" />
+          </Suspense>
+        );
         break;
       case "products":
         body = (
           <Suspense fallback={lazySectionFallback}>
-            <ProductManagement />
+            {DESKTOP_APP ? (
+              <SuperAdminPageShell
+                title={SUPER_ADMIN_VIEW_META.products?.title || "Products"}
+                subtitle={SUPER_ADMIN_VIEW_META.products?.description}
+          onBack={backToModules}
+              >
+                <ProductManagement />
+              </SuperAdminPageShell>
+            ) : (
+              <ProductManagement />
+            )}
           </Suspense>
         );
         break;
       case "admins":
+        if (DESKTOP_APP) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminSchoolsMobile
+                onBack={backToModules}
+                onOpenAnalytics={() => handleViewChange("analytics")}
+              />
+            </Suspense>
+          );
+        }
         body = renderAdminsContent();
         break;
       case "abacus":
@@ -834,6 +913,13 @@ export default function SuperAdminDashboard() {
         break;
       case "subjects-and-content":
       case "content":
+        if (DESKTOP_APP) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminContentStudioMobile onBack={backToModules} />
+            </Suspense>
+          );
+        }
         body = (
           <Suspense fallback={lazySectionFallback}>
             <ProductCurriculumHub />
@@ -841,16 +927,16 @@ export default function SuperAdminDashboard() {
         );
         break;
       case "viswam-ott":
+        if (DESKTOP_APP) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminOttStudioMobile onBack={backToDashboard} />
+            </Suspense>
+          );
+        }
         body = (
           <Suspense fallback={lazySectionFallback}>
             <SuperAdminOttStudio />
-          </Suspense>
-        );
-        break;
-      case "requests":
-        body = (
-          <Suspense fallback={lazySectionFallback}>
-            <SuperAdminQuotaRequests />
           </Suspense>
         );
         break;
@@ -862,13 +948,12 @@ export default function SuperAdminDashboard() {
         );
         break;
       case "periods":
-        return (
-          <SuperAdminSection view="periods" flush>
-            <Suspense fallback={lazySectionFallback}>
-              <SuperAdminProductPeriods />
-            </Suspense>
-          </SuperAdminSection>
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <SuperAdminProductPeriods />
+          </Suspense>
         );
+        break;
       case "calendar":
         body = (
           <Suspense fallback={lazySectionFallback}>
@@ -877,6 +962,7 @@ export default function SuperAdminDashboard() {
         );
         break;
       case "analytics":
+        if (DESKTOP_APP) return <SuperAdminAnalyticsMobile onBack={backToModules} />;
         body = renderAnalyticsContent();
         break;
       case "student-analytics":
@@ -887,12 +973,24 @@ export default function SuperAdminDashboard() {
         break;
       case "operators":
         body = (
-          <Suspense fallback={lazySectionFallback}>
-            <SuperAdminOperatorsPanel />
-          </Suspense>
+          <div className="viswam-sa-light rounded-2xl border p-2" style={{ borderColor: "var(--m-border)" }}>
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminOperatorsPanel />
+            </Suspense>
+          </div>
         );
         break;
       case "settings":
+        if (DESKTOP_APP) {
+          return (
+            <AccountScreenMobile
+              name={user.fullName}
+              email={user.email}
+              roleLabel="Super admin"
+              onLogout={handleLogout}
+            />
+          );
+        }
         return renderSettingsContent();
       default:
         body = renderDashboardContent();
@@ -993,29 +1091,29 @@ export default function SuperAdminDashboard() {
     </Dialog>
   );
 
-  if (isOttView) {
+  if (isOttView && !DESKTOP_APP) {
     return (
-      <div className="min-h-screen bg-[#f0fdf4]">
-        <header className="sticky top-0 z-50 border-b border-emerald-200/60 bg-white/90 backdrop-blur-md">
+      <div className="min-h-screen viswam-ott-admin-cinema">
+        <header className="sticky top-0 z-50 border-b border-[var(--ott-cinema-border)] bg-[var(--ott-cinema-bg)]/90 backdrop-blur-md">
           <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <Button
               type="button"
               variant="ghost"
-              className="text-emerald-900 hover:bg-emerald-50"
+              className="text-[var(--ott-cinema-text)] hover:bg-white/10"
               onClick={() => handleViewChange("dashboard")}
             >
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back to dashboard
             </Button>
-            <div className="flex items-center gap-2 text-emerald-950">
-              <Play className="h-5 w-5 text-emerald-600" />
+            <div className="flex items-center gap-2 text-[var(--ott-cinema-text)]">
+              <Play className="h-5 w-5 text-[var(--brand-gold)]" />
               <span className="text-sm font-semibold sm:text-base">Viswam OTT Studio</span>
             </div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+              className="border-[var(--ott-cinema-border)] text-[var(--ott-cinema-text)] hover:bg-white/10"
               onClick={handleLogout}
             >
               Sign out
@@ -1023,6 +1121,18 @@ export default function SuperAdminDashboard() {
           </div>
         </header>
         <main className="w-full">{renderContent()}</main>
+        {systemSettingsDialog}
+      </div>
+    );
+  }
+
+  if (DESKTOP_APP) {
+    return (
+      <div className="sa-premium-shell viswam-sa-light min-h-screen" style={{ background: "var(--m-bg)" }}>
+        <div className="flex min-h-screen flex-col overflow-x-hidden pb-20">
+          {renderContent()}
+        </div>
+        <SuperAdminMobileTabBar currentView={currentView} onOpenView={handleViewChange} />
         {systemSettingsDialog}
       </div>
     );

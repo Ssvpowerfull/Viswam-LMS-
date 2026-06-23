@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { HardDrive, Lock, Pause, Play, Video as VideoIcon } from 'lucide-react';
 import { extractYouTubeId, getEduOTTPlaybackUrl } from '@/lib/eduott-video-utils';
 import { formatFileSize } from '@/lib/format-bytes';
+import { isBunnyStreamEmbedUrl } from '@/lib/media-url';
 import { cn } from '@/lib/utils';
 import { SecureStreamVideo } from '@/components/eduott/SecureStreamVideo';
 import type { EduOTTVideoCardItem } from '@/components/eduott/EduOTTVideoCard';
@@ -136,6 +137,16 @@ export function EduOTTVideoPlayerDialog({
                     );
                   })()}
                 </div>
+              ) : isBunnyStreamEmbedUrl(playbackUrl) ? (
+                <div className="aspect-video w-full max-h-[min(68vh,76dvh)]">
+                  <iframe
+                    title={video.title}
+                    src={playbackUrl}
+                    className="h-full w-full border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                    allowFullScreen
+                  />
+                </div>
               ) : (
                 <div
                   className="mx-auto w-full max-w-full"
@@ -157,7 +168,7 @@ export function EduOTTVideoPlayerDialog({
                 </div>
               )}
             </div>
-            {!isYouTube && playbackUrl ? (
+            {!isYouTube && playbackUrl && !isBunnyStreamEmbedUrl(playbackUrl) ? (
               <div className="flex items-center gap-2 border-t border-white/10 bg-black/90 px-4 py-3">
                 <Button
                   type="button"

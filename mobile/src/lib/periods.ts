@@ -35,24 +35,36 @@ export type SchoolPeriod = {
   canMarkPeriodComplete?: boolean;
 };
 
+const PERIODS_CACHE_TTL_MS = 45_000;
+const periodsCache = new Map<string, { at: number; data: SchoolPeriod[] }>();
+
+export function invalidatePeriodsCache() {
+  periodsCache.clear();
+}
+
+async function fetchPeriodsCached(path: string): Promise<SchoolPeriod[]> {
+  const hit = periodsCache.get(path);
+  if (hit && Date.now() - hit.at < PERIODS_CACHE_TTL_MS) {
+    return hit.data;
+  }
+  const res = await apiFetch<{ data?: SchoolPeriod[] }>(path);
+  const rows = res.ok && Array.isArray(res.data?.data) ? res.data.data : [];
+  periodsCache.set(path, { at: Date.now(), data: rows });
+  return rows;
+}
+
 export async function fetchAdminPeriods(productCode?: string): Promise<SchoolPeriod[]> {
   const q = productCode && productCode !== 'all' ? `?productCode=${encodeURIComponent(productCode)}` : '';
-  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/admin/periods${q}`);
-  if (!res.ok) return [];
-  return res.data?.data || [];
+  return fetchPeriodsCached(`/api/admin/periods${q}`);
 }
 
 export async function fetchStudentPeriods(): Promise<SchoolPeriod[]> {
-  const res = await apiFetch<{ data?: SchoolPeriod[] }>('/api/student/periods');
-  if (!res.ok) return [];
-  return res.data?.data || [];
+  return fetchPeriodsCached('/api/student/periods');
 }
 
 export async function fetchTeacherPeriods(productCode?: string): Promise<SchoolPeriod[]> {
   const q = productCode && productCode !== 'all' ? `?productCode=${encodeURIComponent(productCode)}` : '';
-  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods${q}`);
-  if (!res.ok) return [];
-  return res.data?.data || [];
+  return fetchPeriodsCached(`/api/teacher/periods${q}`);
 }
 
 export async function toggleAdminPeriodContent(
@@ -65,6 +77,7 @@ export async function toggleAdminPeriodContent(
     body: JSON.stringify({ contentId, completed }),
   });
   if (!res.ok) throw new Error(res.message || 'Failed to update');
+  invalidatePeriodsCache();
   return res.data?.data || [];
 }
 
@@ -73,6 +86,7 @@ export async function markAdminPeriodComplete(periodId: string): Promise<SchoolP
     method: 'POST',
   });
   if (!res.ok) throw new Error(res.message || 'Failed to mark complete');
+  invalidatePeriodsCache();
   return res.data?.data || [];
 }
 
@@ -80,7 +94,8 @@ export async function restudyAdminPeriod(periodId: string): Promise<SchoolPeriod
   const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/admin/periods/${periodId}/restudy`, {
     method: 'POST',
   });
-  if (!res.ok) throw new Error(res.message || 'Failed to reset');
+  if (!res.ok) throw new Error(res.message || 'Failed to reset period');
+  invalidatePeriodsCache();
   return res.data?.data || [];
 }
 
@@ -88,27 +103,37 @@ export async function toggleTeacherPeriodContent(
   periodId: string,
   contentId: string,
   completed: boolean,
+  productCode?: string,
 ): Promise<SchoolPeriod[]> {
-  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/progress`, {
+  const q = productCode && productCode !== 'all' ? `?productCode=${encodeURIComponent(productCode)}` : '';
+  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/progress${q}`, {
     method: 'PUT',
     body: JSON.stringify({ contentId, completed }),
   });
   if (!res.ok) throw new Error(res.message || 'Failed to update');
+  invalidatePeriodsCache();
   return res.data?.data || [];
 }
 
-export async function markTeacherPeriodComplete(periodId: string): Promise<SchoolPeriod[]> {
-  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/mark-complete`, {
+export async function markTeacherPeriodComplete(
+  periodId: string,
+  productCode?: string,
+): Promise<SchoolPeriod[]> {
+  const q = productCode && productCode !== 'all' ? `?productCode=${encodeURIComponent(productCode)}` : '';
+  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/mark-complete${q}`, {
     method: 'POST',
   });
   if (!res.ok) throw new Error(res.message || 'Failed to mark complete');
+  invalidatePeriodsCache();
   return res.data?.data || [];
 }
 
-export async function restudyTeacherPeriod(periodId: string): Promise<SchoolPeriod[]> {
-  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/restudy`, {
+export async function restudyTeacherPeriod(periodId: string, productCode?: string): Promise<SchoolPeriod[]> {
+  const q = productCode && productCode !== 'all' ? `?productCode=${encodeURIComponent(productCode)}` : '';
+  const res = await apiFetch<{ data?: SchoolPeriod[] }>(`/api/teacher/periods/${periodId}/restudy${q}`, {
     method: 'POST',
   });
-  if (!res.ok) throw new Error(res.message || 'Failed to reset');
+  if (!res.ok) throw new Error(res.message || 'Failed to reset period');
+  invalidatePeriodsCache();
   return res.data?.data || [];
 }

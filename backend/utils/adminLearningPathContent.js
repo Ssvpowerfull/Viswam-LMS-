@@ -27,6 +27,25 @@ import {
 } from './studentClassContent.js';
 import { filterLearningContentsStrict } from './studentOttAccess.js';
 
+const ADMIN_LEARNING_PATH_CACHE_TTL_MS = 45_000;
+const adminLearningPathCache = new Map();
+
+function adminLearningPathCacheKey(adminId, options = {}) {
+  const { subjectIdFilter = null, idsOnly = false, skipClassSync = false } = options;
+  return `${adminId}::${subjectIdFilter || ''}::${idsOnly ? '1' : '0'}::${skipClassSync ? '1' : '0'}`;
+}
+
+export function invalidateAdminLearningPathContentCache(adminId) {
+  if (!adminId) {
+    adminLearningPathCache.clear();
+    return;
+  }
+  const prefix = `${String(adminId)}::`;
+  for (const key of adminLearningPathCache.keys()) {
+    if (key.startsWith(prefix)) adminLearningPathCache.delete(key);
+  }
+}
+
 /** Require an explicit product code on content when the school class has a licensed product. */
 function productCodeMatchesRow(productCode, row) {
   if (!productCode) return true;
@@ -86,6 +105,24 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
   if (!adminId || !mongoose.Types.ObjectId.isValid(String(adminId))) {
     return [];
   }
+
+  const cacheKey = adminLearningPathCacheKey(adminId, options);
+  const cached = adminLearningPathCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < ADMIN_LEARNING_PATH_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  const loadResult = await loadAdminAssignedLearningPathContentsUncached(adminId, {
+    subjectIdFilter,
+    idsOnly,
+    skipClassSync,
+  });
+  adminLearningPathCache.set(cacheKey, { at: Date.now(), data: loadResult });
+  return loadResult;
+}
+
+async function loadAdminAssignedLearningPathContentsUncached(adminId, options = {}) {
+  const { subjectIdFilter = null, idsOnly = false, skipClassSync = false } = options;
 
   const admin = await User.findById(adminId)
     .select('board curriculumBoard isAsliPrepExclusive')
@@ -285,7 +322,7 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
       '_id subject contentChannel classNumber productCode createdAt',
     );
   }
-  let allRows = await contentQuery.sort({ createdAt: -1 }).limit(800).lean();
+  let allRows = await contentQuery.sort({ catalogOrder: 1, createdAt: 1 }).limit(800).lean();
 
   const seen = new Set();
   const merged = [];
@@ -339,11 +376,8 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
   }
 
   if (!idsOnly) {
-    merged.sort((a, b) => {
-      const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
-      return tb - ta;
-    });
+    const { compareContentCatalogOrder } = await import('./catalogOrder.js');
+    merged.sort(compareContentCatalogOrder);
   }
 
   return merged;

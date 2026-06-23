@@ -42,7 +42,13 @@ export default function Index() {
   }, [loading, user]);
 
   if (loading || (user && destination === null)) {
-    return <LoadingView label={`Starting ${PRODUCT_NAME}…`} />;
+    const firstName = user?.fullName?.trim().split(/\s+/)[0];
+    const label = user
+      ? firstName
+        ? `Welcome back, ${firstName}…`
+        : 'Restoring your session…'
+      : `Starting ${PRODUCT_NAME}…`;
+    return <LoadingView label={label} variant={user ? 'dark' : 'light'} />;
   }
   if (!user) return <Redirect href="/home" />;
   return <Redirect href={destination!} />;

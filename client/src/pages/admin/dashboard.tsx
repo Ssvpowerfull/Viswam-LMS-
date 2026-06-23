@@ -23,7 +23,14 @@ const AdminEduOTT = lazy(() => import('@/components/admin/admin-eduott'));
 const AdminCalendar = lazy(() => import('@/components/admin/admin-calendar'));
 const TimetableManagement = lazy(() => import('@/components/admin/timetable-management'));
 const AdminHome = lazy(() => import('@/components/admin/AdminHome'));
+const AdminHomeMobile = lazy(() => import('@/components/desktop/admin/AdminHomeMobile'));
+const AdminLearningPathsStreaming = lazy(() => import('@/components/super-admin/super-admin-learning-paths'));
+const PeriodsListMobile = lazy(() => import('@/components/desktop/PeriodsListMobile'));
 import { ChangePasswordCard } from '@/components/auth/ChangePasswordCard';
+import { AccountScreenMobile } from '@/components/desktop/AccountScreenMobile';
+import { isDesktopApp } from '@/lib/is-desktop-app';
+
+const DESKTOP_APP = isDesktopApp();
 
 const lazySectionFallback = (
   <div className="rounded-xl border border-sky-100 bg-white p-3 sm:p-4 lg:p-6 text-xs sm:text-sm text-slate-600 shadow-sm">
@@ -176,6 +183,85 @@ const AdminDashboard = () => {
     return null;
   }
 
+  const nonOverviewSections = (
+    <>
+      {activeTab === 'classes' && (
+        <Suspense fallback={lazySectionFallback}>
+          <ClassDashboard readOnly />
+        </Suspense>
+      )}
+      {activeTab === 'teachers' && (
+        <Suspense fallback={lazySectionFallback}>
+          <TeacherManagement />
+        </Suspense>
+      )}
+      {activeTab === 'periods' && (
+        <Suspense fallback={lazySectionFallback}>
+          <PeriodManagement />
+        </Suspense>
+      )}
+      {activeTab === 'learning-paths' && <AdminLearningPaths />}
+      {activeTab === 'eduott' && (
+        <Suspense fallback={lazySectionFallback}>
+          <AdminEduOTT />
+        </Suspense>
+      )}
+      {activeTab === 'calendar' && (
+        <Suspense fallback={lazySectionFallback}>
+          <AdminCalendar />
+        </Suspense>
+      )}
+      {activeTab === 'timetable' && (
+        <Suspense fallback={lazySectionFallback}>
+          <TimetableManagement />
+        </Suspense>
+      )}
+      {activeTab === 'account' && (
+        <div className="space-y-4">
+          <h2 className="text-xl font-bold text-slate-900">Account</h2>
+          <p className="text-sm text-slate-600">
+            {userData?.schoolName || userData?.fullName || 'School admin'}
+          </p>
+          <ChangePasswordCard />
+        </div>
+      )}
+    </>
+  );
+
+  if (DESKTOP_APP) {
+    return (
+      <div className="viswam-desktop-frame pb-24">
+        <Suspense fallback={lazySectionFallback}>
+          {activeTab === 'overview' ? (
+            <AdminHomeMobile
+              schoolName={userData?.schoolName}
+              fullName={userData?.fullName}
+              onNavigate={setActiveTab}
+              onLogout={handleLogout}
+            />
+          ) : activeTab === 'account' ? (
+            <AccountScreenMobile
+              name={userData?.schoolName || userData?.fullName}
+              email={userData?.email}
+              roleLabel="School admin"
+              onLogout={handleLogout}
+              showUsage
+              ottAudience="admin"
+            />
+          ) : activeTab === 'learning-paths' ? (
+            <div className="vd-content pb-8">
+              <AdminLearningPathsStreaming variant="admin" />
+            </div>
+          ) : activeTab === 'periods' ? (
+            <PeriodsListMobile role="admin" />
+          ) : (
+            <div className="vd-content px-4 pb-8 pt-4 sm:px-6">{nonOverviewSections}</div>
+          )}
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
     <PremiumDashboardShell
       subtitle="School Admin"
@@ -204,48 +290,7 @@ const AdminDashboard = () => {
               />
             </Suspense>
           )}
-
-
-          {activeTab === 'classes' && (
-            <Suspense fallback={lazySectionFallback}>
-              <ClassDashboard readOnly />
-            </Suspense>
-          )}
-          {activeTab === 'teachers' && (
-            <Suspense fallback={lazySectionFallback}>
-              <TeacherManagement />
-            </Suspense>
-          )}
-          {activeTab === 'periods' && (
-            <Suspense fallback={lazySectionFallback}>
-              <PeriodManagement />
-            </Suspense>
-          )}
-          {activeTab === 'learning-paths' && <AdminLearningPaths />}
-          {activeTab === 'eduott' && (
-            <Suspense fallback={lazySectionFallback}>
-              <AdminEduOTT />
-            </Suspense>
-          )}
-          {activeTab === 'calendar' && (
-            <Suspense fallback={lazySectionFallback}>
-              <AdminCalendar />
-            </Suspense>
-          )}
-          {activeTab === 'timetable' && (
-            <Suspense fallback={lazySectionFallback}>
-              <TimetableManagement />
-            </Suspense>
-          )}
-          {activeTab === 'account' && (
-            <div className="space-y-4">
-              <h2 className="text-xl font-bold text-slate-900">Account</h2>
-              <p className="text-sm text-slate-600">
-                {userData?.schoolName || userData?.fullName || 'School admin'}
-              </p>
-              <ChangePasswordCard />
-            </div>
-          )}
+          {nonOverviewSections}
     </PremiumDashboardShell>
   );
 };

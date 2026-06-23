@@ -1,4 +1,5 @@
 import { Progress } from "@/components/ui/progress";
+import { X } from "lucide-react";
 
 type ActiveDownload = {
   id: string;
@@ -8,10 +9,11 @@ type ActiveDownload = {
 
 type Props = {
   items: ActiveDownload[];
+  onCancel?: (contentId: string) => void;
 };
 
 /** Summary banner for multiple simultaneous OTT downloads. */
-export function OttActiveDownloadsBanner({ items }: Props) {
+export function OttActiveDownloadsBanner({ items, onCancel }: Props) {
   if (!items.length) return null;
 
   return (
@@ -23,7 +25,19 @@ export function OttActiveDownloadsBanner({ items }: Props) {
         <div key={item.id} className="space-y-1.5">
           <div className="flex items-center justify-between gap-3 text-xs">
             <span className="font-medium text-emerald-950 truncate">{item.title}</span>
-            <span className="font-bold text-emerald-700 shrink-0">{item.percent}%</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-bold text-emerald-700">{item.percent}%</span>
+              {onCancel ? (
+                <button
+                  type="button"
+                  className="rounded-full p-1 text-red-600 hover:bg-red-50"
+                  aria-label={`Cancel download ${item.title}`}
+                  onClick={() => onCancel(item.id)}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
           </div>
           <Progress value={item.percent} className="h-2" />
         </div>

@@ -12,7 +12,7 @@ export function OttScreenProtectionBadge({ visible = true }: Props) {
   return (
     <View style={styles.badge} pointerEvents="none" accessibilityLabel="Screen sharing blocked">
       <Ionicons name="shield-checkmark" size={14} color="#6ee7b7" />
-      <Text style={styles.text}>Protected</Text>
+      <Text style={styles.text}>Screenshot blocked</Text>
     </View>
   );
 }

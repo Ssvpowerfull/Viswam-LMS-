@@ -1,6 +1,8 @@
 /** Super admin dashboard section ids (sidebar + main content switch). */
 export type SuperAdminView =
   | 'dashboard'
+  | 'modules'
+  | 'learning-paths'
   | 'admins'
   | 'analytics'
   | 'student-analytics'
@@ -16,5 +18,4 @@ export type SuperAdminView =
   | 'calendar'
   | 'periods'
   | 'abacus'
-  | 'operators'
-  | 'requests';
+  | 'operators';

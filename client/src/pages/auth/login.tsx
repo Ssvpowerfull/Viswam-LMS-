@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Eye, EyeOff, Mail, Lock, Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
-import { abacusLogin, isAbacusLogin, shouldTryAbacusAfterLmsFailure } from '@/lib/abacus-api';
+import { abacusLogin, shouldPreferAbacusLogin, shouldTryAbacusAfterLmsFailure } from '@/lib/abacus-api';
 import {
   abacusDashboardPath,
   clearAbacusPortalStorage,
@@ -75,7 +75,7 @@ const Login = () => {
     try {
       const username = formData.username.trim();
       const password = formData.password.trim();
-      let useAbacusApi = isAbacusLogin(username);
+      let useAbacusApi = shouldPreferAbacusLogin(username);
       let data: { token?: string; user?: { role: string; email?: string } };
 
       const completeLmsLogin = async () => {

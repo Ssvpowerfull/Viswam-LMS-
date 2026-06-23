@@ -4,8 +4,8 @@ import { router } from 'expo-router';
 import {
   abacusLogin,
   clearAbacusAuthSession,
-  isAbacusLogin,
   persistAbacusLogin,
+  shouldPreferAbacusLogin,
   shouldTryAbacusAfterLmsFailure,
 } from './abacus-api';
 import { abacusFetch } from './abacus/fetch';
@@ -180,7 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, message: 'Username and password are required' };
     }
 
-    if (isAbacusLogin(trimmed)) {
+    if (shouldPreferAbacusLogin(trimmed)) {
       try {
         const data = await abacusLogin(trimmed, pwd);
         const { user: u } = await persistAbacusLogin({

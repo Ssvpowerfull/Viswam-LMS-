@@ -16,8 +16,19 @@ export type AbacusSchool = {
   pin: string;
   schoolDetails: Record<string, string>;
   notes: string;
+  category?: string;
+  level?: string;
   isActive: boolean;
   stats?: { teachers: number; students: number };
+};
+
+export type CreateAbacusSchoolInput = {
+  name: string;
+  schoolCode: string;
+  category: string;
+  level: string;
+  username: string;
+  password: string;
 };
 
 export type AbacusTeacher = {
@@ -277,12 +288,17 @@ export function isAbacusLogin(login: string): boolean {
   return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
 }
 
-/** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
-export function shouldTryAbacusAfterLmsFailure(login: string): boolean {
+/** Bare username or legacy @abacus.com — try Abacus API before LMS. */
+export function shouldPreferAbacusLogin(login: string): boolean {
   const raw = String(login || '').trim();
   if (!raw) return false;
   if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
-  return isValidOptionalAbacusLogin(raw);
+  return isAbacusLogin(raw) || isValidOptionalAbacusLogin(raw);
+}
+
+/** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
+export function shouldTryAbacusAfterLmsFailure(login: string): boolean {
+  return shouldPreferAbacusLogin(login);
 }
 
 /** Login via standalone Abacus backend. */
@@ -349,7 +365,7 @@ export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
   return json.data || [];
 }
 
-export async function createAbacusSchool(body: Partial<AbacusSchool>): Promise<AbacusSchool> {
+export async function createAbacusSchool(body: CreateAbacusSchoolInput): Promise<AbacusSchool> {
   const json = await abacusFetch<{ data: AbacusSchool }>('/schools', {
     method: 'POST',
     body: JSON.stringify(body),

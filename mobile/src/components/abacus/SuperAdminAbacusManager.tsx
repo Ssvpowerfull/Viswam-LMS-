@@ -64,19 +64,19 @@ export function SuperAdminAbacusManager() {
 
   const [showSchoolForm, setShowSchoolForm] = useState(false);
   const [schoolName, setSchoolName] = useState('');
-  const [contactPerson, setContactPerson] = useState('');
-  const [schoolPhone, setSchoolPhone] = useState('');
-  const [place, setPlace] = useState('');
-  const [schoolState, setSchoolState] = useState('');
-  const [schoolPin, setSchoolPin] = useState('');
-  const [schoolCity, setSchoolCity] = useState('');
-  const [schoolNotes, setSchoolNotes] = useState('');
+  const [schoolCode, setSchoolCode] = useState('');
+  const [schoolCategory, setSchoolCategory] = useState('');
+  const [schoolLevel, setSchoolLevel] = useState('');
+  const [schoolUsername, setSchoolUsername] = useState('');
+  const [schoolPassword, setSchoolPassword] = useState('');
+  const [showSchoolPassword, setShowSchoolPassword] = useState(false);
 
   const [showTeacherForm, setShowTeacherForm] = useState(false);
   const [editTeacherId, setEditTeacherId] = useState<string | null>(null);
+  const [editTeacherLogin, setEditTeacherLogin] = useState('');
   const [teacherName, setTeacherName] = useState('');
-  const [teacherLoginId, setTeacherLoginId] = useState('');
   const [teacherUsername, setTeacherUsername] = useState('');
+  const [teacherSuggestedUsername, setTeacherSuggestedUsername] = useState('');
   const [teacherPassword, setTeacherPassword] = useState('');
   const [showTeacherPassword, setShowTeacherPassword] = useState(false);
   const [teacherPhone, setTeacherPhone] = useState('');
@@ -87,6 +87,7 @@ export function SuperAdminAbacusManager() {
   const [editStudentId, setEditStudentId] = useState<string | null>(null);
   const [studentName, setStudentName] = useState('');
   const [studentUsername, setStudentUsername] = useState('');
+  const [studentSuggestedUsername, setStudentSuggestedUsername] = useState('');
   const [studentPassword, setStudentPassword] = useState('');
   const [studentClass, setStudentClass] = useState('');
   const [studentCategory, setStudentCategory] = useState('');
@@ -119,10 +120,12 @@ export function SuperAdminAbacusManager() {
       const firstCat = catRows[0]?.name || '';
       setTeacherCategory((p) => p || firstCat);
       setStudentCategory((p) => p || firstCat);
+      setSchoolCategory((p) => p || firstCat);
       setNewLevelCat((p) => p || firstCat);
       const firstLevel = catRows[0]?.levels?.[0] || '';
       setTeacherLevel((p) => p || firstLevel);
       setStudentLevel((p) => p || firstLevel);
+      setSchoolLevel((p) => p || firstLevel);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Failed to load');
     } finally {
@@ -212,38 +215,62 @@ export function SuperAdminAbacusManager() {
     }
   };
 
+  const resetSchoolForm = () => {
+    const firstCat = catalog[0]?.name || '';
+    const firstLevel = catalog[0]?.levels?.[0] || '';
+    setSchoolName('');
+    setSchoolCode('');
+    setSchoolCategory(firstCat);
+    setSchoolLevel(firstLevel);
+    setSchoolUsername('');
+    setSchoolPassword('');
+    setShowSchoolPassword(false);
+  };
+
   const saveSchool = async () => {
-    if (!schoolName.trim()) {
+    const name = schoolName.trim();
+    const code = schoolCode.trim();
+    const username = schoolUsername.trim();
+    const password = schoolPassword.trim();
+    if (!name) {
       setMsg('School name is required');
       return;
     }
-    if (!isValidOptionalPhoneTenDigits(schoolPhone)) {
-      setMsg('Phone must be 10 digits or empty');
+    if (!code) {
+      setMsg('School code is required');
+      return;
+    }
+    if (!schoolCategory || !schoolLevel) {
+      setMsg('Select school abacus category and level');
+      return;
+    }
+    if (!username) {
+      setMsg('Username is required');
+      return;
+    }
+    if (!isValidOptionalAbacusLogin(username)) {
+      setMsg('Invalid username format');
+      return;
+    }
+    if (password.length < 6) {
+      setMsg('Password must be at least 6 characters');
       return;
     }
     setSaving(true);
     setMsg('');
     try {
       await createAbacusSchool({
-        name: schoolName.trim(),
-        contactPerson: contactPerson.trim(),
-        phone: formatPhoneInputValue(schoolPhone),
-        place: place.trim(),
-        pin: schoolPin.trim(),
-        notes: schoolNotes.trim(),
-        schoolDetails: { city: schoolCity.trim(), state: schoolState.trim() },
-      } as Partial<AbacusSchool>);
+        name,
+        schoolCode: code,
+        category: schoolCategory,
+        level: schoolLevel,
+        username: normalizeAbacusLoginId(username),
+        password,
+      });
       setShowSchoolForm(false);
-      setSchoolName('');
-      setContactPerson('');
-      setSchoolPhone('');
-      setPlace('');
-      setSchoolState('');
-      setSchoolPin('');
-      setSchoolCity('');
-      setSchoolNotes('');
+      resetSchoolForm();
       await loadBase();
-      setMsg('School created');
+      setMsg('School created with teacher login');
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Save failed');
     } finally {
@@ -252,35 +279,47 @@ export function SuperAdminAbacusManager() {
   };
 
   const openAddTeacher = () => {
+    const suggested = previewNextAbacusUsernameLocal('teacher', teachers, selectedSchool);
     setEditTeacherId(null);
+    setEditTeacherLogin('');
     setTeacherName('');
-    setTeacherLoginId('');
+    setTeacherSuggestedUsername(suggested);
+    setTeacherUsername(suggested);
     setTeacherPassword('');
     setShowTeacherPassword(false);
     setTeacherPhone('');
-    setTeacherUsername(previewNextAbacusUsernameLocal('teacher', teachers, selectedSchool));
     setShowTeacherForm(true);
     if (selectedSchool) {
       void fetchNextAbacusUsername(selectedSchool.id, 'teacher')
-        .then(setTeacherUsername)
+        .then((username) => {
+          setTeacherSuggestedUsername(username);
+          setTeacherUsername((u) => u || username);
+        })
         .catch(() => {
-          setTeacherUsername((u) => u || previewNextAbacusUsernameLocal('teacher', teachers, selectedSchool));
+          setTeacherSuggestedUsername((s) => s || suggested);
+          setTeacherUsername((u) => u || suggested);
         });
     }
   };
 
   const openAddStudent = () => {
+    const suggested = previewNextAbacusUsernameLocal('student', students, selectedSchool);
     setEditStudentId(null);
     setStudentName('');
+    setStudentSuggestedUsername(suggested);
+    setStudentUsername(suggested);
     setStudentPassword('');
     setStudentClass('');
-    setStudentUsername(previewNextAbacusUsernameLocal('student', students, selectedSchool));
     setShowStudentForm(true);
     if (selectedSchool) {
       void fetchNextAbacusUsername(selectedSchool.id, 'student')
-        .then(setStudentUsername)
+        .then((username) => {
+          setStudentSuggestedUsername(username);
+          setStudentUsername((u) => u || username);
+        })
         .catch(() => {
-          setStudentUsername((u) => u || previewNextAbacusUsernameLocal('student', students, selectedSchool));
+          setStudentSuggestedUsername((s) => s || suggested);
+          setStudentUsername((u) => u || suggested);
         });
     }
   };
@@ -288,9 +327,10 @@ export function SuperAdminAbacusManager() {
   const resetTeacherForm = () => {
     setShowTeacherForm(false);
     setEditTeacherId(null);
+    setEditTeacherLogin('');
     setTeacherName('');
-    setTeacherLoginId('');
     setTeacherUsername('');
+    setTeacherSuggestedUsername('');
     setTeacherPassword('');
     setShowTeacherPassword(false);
     setTeacherPhone('');
@@ -298,9 +338,11 @@ export function SuperAdminAbacusManager() {
 
   const startEditTeacher = (t: AbacusTeacher) => {
     setEditTeacherId(t.id);
+    const login = abacusDisplayUsername(t);
+    setEditTeacherLogin(login);
     setTeacherName(t.fullName);
-    setTeacherLoginId(abacusDisplayUsername(t));
-    setTeacherUsername(abacusDisplayUsername(t));
+    setTeacherSuggestedUsername(login);
+    setTeacherUsername(login);
     setTeacherPassword('');
     setShowTeacherPassword(false);
     setTeacherPhone(t.phone || '');
@@ -316,22 +358,23 @@ export function SuperAdminAbacusManager() {
       return;
     }
     if (name.includes('@')) {
-      setMsg('Use Name for full name, not email. Use Login ID if needed.');
+      setMsg('Use Name for full name, not an email address.');
       return;
     }
     if (!isValidOptionalPhoneTenDigits(teacherPhone)) {
       setMsg('Phone must be empty or 10 digits');
       return;
     }
-    const loginRaw = teacherLoginId.trim();
-    if (loginRaw && !isValidOptionalAbacusLogin(loginRaw)) {
-      setMsg('Login ID: 4–40 letters/numbers, or leave blank');
-      return;
-    }
     if (!editTeacherId && !teacherPassword.trim()) {
       setMsg('Password required for new teacher');
       return;
     }
+    const loginRaw = teacherUsername.trim() || teacherSuggestedUsername.trim();
+    if (!loginRaw || !isValidOptionalAbacusLogin(loginRaw)) {
+      setMsg('Username: 4–40 letters/numbers, or use the suggested value');
+      return;
+    }
+    const loginId = normalizeAbacusLoginId(loginRaw);
     setSaving(true);
     setMsg('');
     const body: Record<string, string> = {
@@ -340,18 +383,22 @@ export function SuperAdminAbacusManager() {
       category: teacherCategory,
       level: teacherLevel,
     };
-    const loginId = loginRaw ? normalizeAbacusLoginId(loginRaw) : '';
-    if (loginId) body.email = loginId;
     if (teacherPassword.trim()) body.password = teacherPassword.trim();
+    if (!editTeacherId) {
+      body.email = loginId;
+    } else if (loginId !== normalizeAbacusLoginId(editTeacherLogin)) {
+      body.email = loginId;
+    }
     try {
       if (editTeacherId) {
         await updateAbacusTeacher(editTeacherId, body);
+        setMsg('Teacher updated');
       } else {
-        await createAbacusTeacher(selectedSchool.id, body);
+        const created = await createAbacusTeacher(selectedSchool.id, body);
+        setMsg(`Teacher added · login ${abacusDisplayUsername(created)}`);
       }
       resetTeacherForm();
       await loadSchoolDetail(selectedSchool);
-      setMsg(editTeacherId ? 'Teacher updated' : 'Teacher added');
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Save failed');
     } finally {
@@ -364,14 +411,17 @@ export function SuperAdminAbacusManager() {
     setEditStudentId(null);
     setStudentName('');
     setStudentUsername('');
+    setStudentSuggestedUsername('');
     setStudentPassword('');
     setStudentClass('');
   };
 
   const startEditStudent = (s: AbacusStudent) => {
     setEditStudentId(s.id);
+    const login = abacusDisplayUsername(s);
     setStudentName(s.fullName);
-    setStudentUsername(abacusDisplayUsername(s));
+    setStudentSuggestedUsername(login);
+    setStudentUsername(login);
     setStudentPassword('');
     setStudentClass(s.className);
     setStudentCategory(s.category);
@@ -388,6 +438,12 @@ export function SuperAdminAbacusManager() {
       setMsg('Password required for new student');
       return;
     }
+    const loginRaw = studentUsername.trim() || studentSuggestedUsername.trim();
+    if (!editStudentId && (!loginRaw || !isValidOptionalAbacusLogin(loginRaw))) {
+      setMsg('Username: 4–40 letters/numbers, or use the suggested value');
+      return;
+    }
+    const loginId = loginRaw ? normalizeAbacusLoginId(loginRaw) : '';
     setSaving(true);
     setMsg('');
     const body: Record<string, string> = {
@@ -397,6 +453,11 @@ export function SuperAdminAbacusManager() {
       level: studentLevel,
     };
     if (studentPassword.trim()) body.password = studentPassword.trim();
+    if (!editStudentId) {
+      body.email = loginId;
+    } else if (loginId && loginId !== normalizeAbacusLoginId(studentSuggestedUsername)) {
+      body.email = loginId;
+    }
     try {
       if (editStudentId) {
         await updateAbacusStudent(editStudentId, body);
@@ -544,9 +605,10 @@ export function SuperAdminAbacusManager() {
               </View>
             ) : (
               <SaPanel title={editTeacherId ? 'Edit teacher' : 'New teacher'}>
-                {selectedSchool && !editTeacherId ? (
+                {!editTeacherId && teacherSuggestedUsername ? (
                   <Text style={styles.sub}>
-                    {selectedSchool.name} · {getTeacherUsernameBase(selectedSchool)}…
+                    Suggested: {teacherSuggestedUsername}
+                    {selectedSchool ? ` · ${getTeacherUsernameBase(selectedSchool)}…` : ''}
                   </Text>
                 ) : null}
                 <SaField
@@ -556,17 +618,12 @@ export function SuperAdminAbacusManager() {
                   placeholder="Not an email address"
                 />
                 <SaField
-                  label={editTeacherId ? 'Login ID' : 'Login ID (optional)'}
-                  value={teacherLoginId}
-                  onChangeText={setTeacherLoginId}
-                  placeholder={teacherUsername || 'Auto if blank'}
+                  label="Username (login)"
+                  value={teacherUsername}
+                  onChangeText={setTeacherUsername}
+                  placeholder={teacherSuggestedUsername || 'Enter username'}
+                  autoCapitalize="none"
                 />
-                {!editTeacherId ? (
-                  <>
-                    <Text style={styles.miniLabel}>Username (auto-generated)</Text>
-                    <Text style={styles.sub}>{teacherUsername || '—'}</Text>
-                  </>
-                ) : null}
                 <SaField
                   label={editTeacherId ? 'New password (optional)' : 'Password'}
                   value={teacherPassword}
@@ -644,16 +701,20 @@ export function SuperAdminAbacusManager() {
               </View>
             ) : (
               <SaPanel title={editStudentId ? 'Edit student' : 'New student'}>
-                {selectedSchool && !editStudentId ? (
+                {!editStudentId && studentSuggestedUsername ? (
                   <Text style={styles.sub}>
-                    {selectedSchool.name} · {getStudentUsernameBase(selectedSchool)}…
+                    Suggested: {studentSuggestedUsername}
+                    {selectedSchool ? ` · ${getStudentUsernameBase(selectedSchool)}…` : ''}
                   </Text>
                 ) : null}
                 <SaField label="Full name" value={studentName} onChangeText={setStudentName} />
-                <Text style={styles.miniLabel}>
-                  {editStudentId ? 'Username' : 'Username (auto-generated)'}
-                </Text>
-                <Text style={styles.sub}>{studentUsername || '—'}</Text>
+                <SaField
+                  label="Username (login)"
+                  value={studentUsername}
+                  onChangeText={setStudentUsername}
+                  placeholder={studentSuggestedUsername || 'Enter username'}
+                  autoCapitalize="none"
+                />
                 <SaField label={editStudentId ? 'New password (optional)' : 'Password'} value={studentPassword} onChangeText={setStudentPassword} secureTextEntry />
                 <SaField label="Class" value={studentClass} onChangeText={setStudentClass} />
                 {categoryChips.length ? (
@@ -725,23 +786,57 @@ export function SuperAdminAbacusManager() {
           ) : (
             <SaPanel title="New Abacus school">
               <Text style={styles.catalogHint}>
-                School code is auto-generated on the server (same as web).
+                Creates the school and a teacher login with the assigned abacus level ceiling.
               </Text>
               <SaField label="School name *" value={schoolName} onChangeText={setSchoolName} />
-              <SaField label="Contact person" value={contactPerson} onChangeText={setContactPerson} />
               <SaField
-                label="Phone"
-                value={schoolPhone}
-                onChangeText={(v) => setSchoolPhone(formatPhoneInputValue(v))}
-                keyboardType="numeric"
+                label="School code *"
+                value={schoolCode}
+                onChangeText={(v) => setSchoolCode(v.toUpperCase())}
+                autoCapitalize="characters"
               />
-              <SaField label="City / Place" value={place} onChangeText={setPlace} />
-              <SaField label="City (schoolDetails)" value={schoolCity} onChangeText={setSchoolCity} />
-              <SaField label="State" value={schoolState} onChangeText={setSchoolState} />
-              <SaField label="PIN" value={schoolPin} onChangeText={setSchoolPin} keyboardType="numeric" />
-              <SaField label="Notes" value={schoolNotes} onChangeText={setSchoolNotes} multiline />
+              <Text style={styles.miniLabel}>Abacus category *</Text>
+              <ChipRow
+                items={categoryChips}
+                selected={schoolCategory}
+                onSelect={(v) => {
+                  setSchoolCategory(v);
+                  const first = levelsFor(v)[0] || '';
+                  setSchoolLevel(first);
+                }}
+              />
+              <Text style={styles.miniLabel}>Abacus level *</Text>
+              <ChipRow
+                items={levelsFor(schoolCategory).map((l) => ({ id: l, label: l }))}
+                selected={schoolLevel}
+                onSelect={setSchoolLevel}
+              />
+              <SaField
+                label="Username *"
+                value={schoolUsername}
+                onChangeText={setSchoolUsername}
+                autoCapitalize="none"
+              />
+              <SaField
+                label="Password *"
+                value={schoolPassword}
+                onChangeText={setSchoolPassword}
+                secureTextEntry={!showSchoolPassword}
+              />
+              <SaButton
+                label={showSchoolPassword ? 'Hide password' : 'Show password'}
+                onPress={() => setShowSchoolPassword((p) => !p)}
+                variant="outline"
+              />
               <SaButton label="Create school" onPress={() => void saveSchool()} loading={saving} />
-              <SaButton label="Cancel" onPress={() => setShowSchoolForm(false)} variant="outline" />
+              <SaButton
+                label="Cancel"
+                onPress={() => {
+                  setShowSchoolForm(false);
+                  resetSchoolForm();
+                }}
+                variant="outline"
+              />
             </SaPanel>
           )}
           <SectionTitle>Abacus schools ({schools.length})</SectionTitle>

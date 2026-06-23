@@ -91,21 +91,6 @@ export async function addCatalogLevel(categoryName, levelName) {
   return getCatalogCategories();
 }
 
-async function generateSchoolCode(name) {
-  const base = String(name || 'SCHOOL')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '')
-    .slice(0, 8) || 'ABACUS';
-  let code = base;
-  let n = 1;
-  while (await AbacusSchool.findOne({ schoolCode: code })) {
-    code = `${base}${n}`;
-    n += 1;
-  }
-  return code;
-}
-
 function formatSchool(row) {
   return {
     id: row._id.toString(),
@@ -117,6 +102,8 @@ function formatSchool(row) {
     pin: row.pin || '',
     schoolDetails: row.schoolDetails || {},
     notes: row.notes || '',
+    category: row.category || '',
+    level: row.level || '',
     isActive: row.isActive !== false,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -194,16 +181,42 @@ export async function createSchool(body) {
   const name = String(body.name || body.schoolName || '').trim();
   if (!name) throw new Error('School name is required');
 
-  const schoolCode = body.schoolCode
-    ? String(body.schoolCode).trim().toUpperCase()
-    : await generateSchoolCode(name);
+  const schoolCode = String(body.schoolCode || '').trim().toUpperCase();
+  if (!schoolCode) throw new Error('School code is required');
+
+  const loginRaw = String(body.username || body.email || '').trim();
+  if (!loginRaw) throw new Error('Username is required');
+
+  const password = String(body.password || '').trim();
+  if (!password || password.length < 6) {
+    throw new Error('Password is required (min 6 characters)');
+  }
+
+  const categories = await getCatalogCategories();
+  const catCheck = validateCategoryLevel(
+    categories,
+    String(body.category || '').trim(),
+    String(body.level || '').trim(),
+  );
+  if (!catCheck.ok) throw new Error(catCheck.message);
 
   const existing = await AbacusSchool.findOne({ schoolCode });
   if (existing) throw new Error('School code already exists');
 
+  const login = normalizeAbacusLogin(loginRaw);
+  if (!isValidAbacusLogin(login)) throw new Error('Invalid username format');
+
+  const existingTeacher = await AbacusTeacher.findOne(abacusLoginLookupFilter(login));
+  if (existingTeacher) throw new Error('Username is already in use');
+
+  const existingStudent = await AbacusStudent.findOne(abacusLoginLookupFilter(login));
+  if (existingStudent) throw new Error('Username is already in use');
+
   const school = await AbacusSchool.create({
     name,
     schoolCode,
+    category: catCheck.category,
+    level: catCheck.level,
     contactPerson: String(body.contactPerson || '').trim(),
     phone: String(body.phone || '').trim(),
     place: String(body.place || '').trim(),
@@ -213,7 +226,26 @@ export async function createSchool(body) {
     isActive: true,
   });
 
-  return formatSchool(school.toObject());
+  try {
+    const teacherUsername = String(body.username || login).trim() || emailToUsername(login);
+    const hash = await bcrypt.hash(password, 12);
+    await AbacusTeacher.create({
+      fullName: name,
+      username: teacherUsername,
+      email: login,
+      password: hash,
+      phone: '',
+      category: catCheck.category,
+      level: catCheck.level,
+      schoolId: school._id,
+      isActive: true,
+    });
+  } catch (err) {
+    await AbacusSchool.findByIdAndDelete(school._id);
+    throw err;
+  }
+
+  return { ...formatSchool(school.toObject()), stats: { teachers: 1, students: 0 } };
 }
 
 export async function updateSchool(id, body) {
@@ -226,6 +258,8 @@ export async function updateSchool(id, body) {
   if (body.place !== undefined) school.place = String(body.place).trim();
   if (body.pin !== undefined) school.pin = String(body.pin).trim();
   if (body.notes !== undefined) school.notes = String(body.notes).trim();
+  if (body.category !== undefined) school.category = String(body.category).trim();
+  if (body.level !== undefined) school.level = String(body.level).trim();
   if (body.schoolDetails !== undefined) {
     school.schoolDetails = { ...(school.schoolDetails?.toObject?.() || school.schoolDetails || {}), ...body.schoolDetails };
   }

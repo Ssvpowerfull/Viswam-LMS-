@@ -13,8 +13,19 @@ export type AbacusSchool = {
   pin: string;
   schoolDetails: Record<string, string>;
   notes: string;
+  category?: string;
+  level?: string;
   isActive: boolean;
   stats?: { teachers: number; students: number };
+};
+
+export type CreateAbacusSchoolInput = {
+  name: string;
+  schoolCode: string;
+  category: string;
+  level: string;
+  username: string;
+  password: string;
 };
 
 export type AbacusTeacher = {

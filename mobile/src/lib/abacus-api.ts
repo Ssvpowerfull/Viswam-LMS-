@@ -41,12 +41,17 @@ export function isAbacusLogin(login: string): boolean {
   return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
 }
 
-/** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
-export function shouldTryAbacusAfterLmsFailure(login: string): boolean {
+/** Bare username or legacy @abacus.com — try Abacus API before LMS. */
+export function shouldPreferAbacusLogin(login: string): boolean {
   const raw = String(login || '').trim();
   if (!raw) return false;
   if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
-  return isValidOptionalAbacusLogin(raw);
+  return isAbacusLogin(raw) || isValidOptionalAbacusLogin(raw);
+}
+
+/** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
+export function shouldTryAbacusAfterLmsFailure(login: string): boolean {
+  return shouldPreferAbacusLogin(login);
 }
 
 export function isAbacusEmail(email: string): boolean {
@@ -63,13 +68,14 @@ export async function abacusLogin(loginId: string, password: string) {
     );
   }
   const id = normalizeAbacusLoginId(loginId);
-  if (!id || !password) {
+  const pwd = String(password || '').trim();
+  if (!id || !pwd) {
     throw new Error('Username and password are required');
   }
   const res = await fetch(`${ABACUS_API_BASE_URL}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: id, email: id, password }),
+    body: JSON.stringify({ username: id, email: id, password: pwd }),
   });
   const data = (await res.json().catch(() => ({}))) as {
     success?: boolean;

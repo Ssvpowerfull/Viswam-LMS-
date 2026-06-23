@@ -6,6 +6,7 @@ import type {
   AbacusStudent,
   AbacusTeacher,
   AbacusTeacherStudentCandidate,
+  CreateAbacusSchoolInput,
 } from './types';
 
 export const ABACUS_CSV_TEACHER_HEADERS = 'name,password,phone,category,level';
@@ -108,7 +109,7 @@ export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
   return rows || [];
 }
 
-export async function createAbacusSchool(body: Partial<AbacusSchool>): Promise<AbacusSchool> {
+export async function createAbacusSchool(body: CreateAbacusSchoolInput): Promise<AbacusSchool> {
   return abacusFetchData<AbacusSchool>('/abacus/schools', {
     method: 'POST',
     body: JSON.stringify(body),

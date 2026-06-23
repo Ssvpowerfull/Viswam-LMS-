@@ -35,9 +35,12 @@ export async function loginHandler(req, res) {
       return res.status(400).json({ success: false, message: 'Username and password are required' });
     }
 
-    const superCred = SUPER_ADMIN_CREDENTIALS_LIST.find(
-      (c) => c.email.toLowerCase() === String(loginId).toLowerCase() && c.password === password,
-    );
+    const superCred = SUPER_ADMIN_CREDENTIALS_LIST.find((c) => {
+      const id = String(loginId).trim().toLowerCase();
+      const credUser = String(c.username || c.email || '').trim().toLowerCase();
+      const credEmail = String(c.email || '').trim().toLowerCase();
+      return (credUser === id || credEmail === id) && c.password === password;
+    });
     if (superCred) {
       const token = signToken({
         id: 'super-admin-001',

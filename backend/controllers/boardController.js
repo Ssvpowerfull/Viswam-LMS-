@@ -1157,6 +1157,15 @@ export const uploadContent = async (req, res) => {
 
     const content = new Content(contentData);
 
+    const { resolveCatalogOrderForCreate } = await import('../utils/catalogOrder.js');
+    content.catalogOrder = await resolveCatalogOrderForCreate({
+      subjectId: subject,
+      classNumber: classNumber?.trim() || '',
+      contentChannel: contentData.contentChannel || 'curriculum',
+      productCode: contentData.productCode || '',
+      replacesContentId: req.body.replacesContentId,
+    });
+
     await content.save();
 
     console.log('✅ Content uploaded successfully:', {
@@ -1221,11 +1230,29 @@ export const getContentByBoard = async (req, res) => {
     // Include legacy rows with no isActive field; exclude only explicit soft-deletes.
     const query = showInactive ? {} : { isActive: { $ne: false } };
 
-    if (subject) query.subject = subject;
+    if (subject) {
+      const subjectId = String(subject).trim();
+      if (!mongoose.Types.ObjectId.isValid(subjectId)) {
+        return res.json({ success: true, data: [] });
+      }
+      query.subject = subjectId;
+    }
     if (type) query.type = type;
     if (topic) query.topic = { $regex: topic, $options: 'i' };
 
-    const rows = await Content.find(query).sort({ createdAt: -1 }).lean();
+    const contentSelect =
+      '_id title type fileUrl description contentChannel classNumber board subject topic chapter catalogOrder createdAt isActive superAdminUsername';
+
+    let contentQuery = Content.find(query)
+      .select(contentSelect)
+      .sort({ catalogOrder: 1, createdAt: 1 });
+    if (subject) {
+      contentQuery = contentQuery.limit(500);
+    } else {
+      contentQuery = contentQuery.limit(2000);
+    }
+    const rows = await contentQuery.lean();
+
     const subjectIds = [
       ...new Set(rows.map((r) => r.subject).filter(Boolean).map((id) => String(id))),
     ];

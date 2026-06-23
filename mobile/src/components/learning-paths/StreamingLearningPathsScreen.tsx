@@ -1,0 +1,812 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
+import { LoadingView } from '@/src/components/LoadingView';
+import { PathsOttVideoDetail } from '@/src/components/learning-paths/PathsOttVideoDetail';
+import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
+import {
+  adminLearningPathSubjectName,
+  groupLearningPathsByClass,
+  groupLearningPathsByChapter,
+  groupLearningPathsByProduct,
+  groupLearningPathsBySubject,
+  type AdminLearningPathRow,
+  type LearningPathTopicGroup,
+  type AdminProductAssignment,
+} from '@/src/lib/admin-api';
+import {
+  isDocumentContent,
+  isLearningPathVideoContent,
+  isOttVideoContent,
+  normalizeLearningPathItem,
+  type LearningPathItem,
+} from '@/src/lib/learning-path-content';
+import {
+  findTopicKeyForRow,
+  loadStreamingLearningPathCatalog,
+  peekStreamingLearningPathCatalog,
+  resolvePathRowProductCode,
+} from '@/src/lib/learning-paths-catalog';
+import { matchPlatformProduct } from '@/src/lib/product-catalog';
+import { MY_CLASSES_LABEL, type PathsAudience } from '@/src/lib/paths-navigation';
+import { layout, spacing } from '@/src/design-system/tokens/spacing';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
+import {
+  STREAMING_BG,
+  STREAMING_BORDER,
+  STREAMING_GOLD,
+  STREAMING_SURFACE,
+  STREAMING_TEXT_MUTED,
+} from '@/src/theme/streaming';
+
+type Props = {
+  audience?: PathsAudience;
+  /** My Classes tab — always reopen at programs list. */
+  resetOnFocus?: boolean;
+  /** Opened from Home stack — back at root returns to dashboard. */
+  fromHomeStack?: boolean;
+};
+
+function toLearningItem(row: AdminLearningPathRow): LearningPathItem {
+  return normalizeLearningPathItem({
+    _id: row._id,
+    title: row.title,
+    type: row.type,
+    fileUrl: row.fileUrl,
+    fileUrls: row.fileUrls,
+    contentChannel: row.contentChannel,
+  });
+}
+
+function itemMeta(row: AdminLearningPathRow): { icon: keyof typeof Ionicons.glyphMap; label: string } {
+  const learningItem = toLearningItem(row);
+  if (isOttVideoContent(learningItem)) {
+    return { icon: 'download-outline', label: 'OTT video · tap to download' };
+  }
+  if (isDocumentContent(learningItem)) {
+    return { icon: 'document-text-outline', label: 'Document · tap to open' };
+  }
+  if (isLearningPathVideoContent(learningItem)) {
+    return { icon: 'play-circle-outline', label: 'Video · tap to play' };
+  }
+  const subject = adminLearningPathSubjectName(row);
+  const classNum = row.classNumber ? `Class ${row.classNumber}` : '';
+  return {
+    icon: 'layers-outline',
+    label: [classNum, subject].filter(Boolean).join(' · ') || row.type || 'Content',
+  };
+}
+
+function ottAudience(audience: PathsAudience): 'admin' | 'teacher' {
+  return audience === 'teacher' ? 'teacher' : 'admin';
+}
+
+type ProductGroup = ReturnType<typeof groupLearningPathsByProduct>[number] & { topicCount?: number };
+
+function findProductGroupForRow(
+  row: AdminLearningPathRow,
+  groups: ProductGroup[],
+): { code: string; group: ProductGroup | null } {
+  const rowCode = resolvePathRowProductCode(row);
+  if (rowCode) {
+    const byCode = groups.find((g) => g.code === rowCode);
+    if (byCode) return { code: rowCode, group: byCode };
+  }
+  const containing = groups.find((g) => g.items.some((item) => String(item._id) === String(row._id)));
+  if (containing) return { code: containing.code, group: containing };
+  return { code: rowCode, group: null };
+}
+
+export function StreamingLearningPathsScreen({
+  audience = 'admin',
+  resetOnFocus = false,
+  fromHomeStack = false,
+}: Props) {
+  const router = useRouter();
+  const { colors } = useAppAppearance();
+  const params = useLocalSearchParams<{ contentId?: string; productCode?: string }>();
+  const initialContentId = String(params.contentId || '').trim();
+  const initialProductCode = String(params.productCode || '').trim();
+
+  const clearPathParams = useCallback(() => {
+    if (params.contentId || params.productCode) {
+      router.setParams({ contentId: '', productCode: '' });
+    }
+  }, [params.contentId, params.productCode, router]);
+
+  const cachedCatalog = useMemo(
+    () => peekStreamingLearningPathCatalog(audience),
+    [audience],
+  );
+
+  const [loading, setLoading] = useState(() => !cachedCatalog?.items.length);
+  const [products, setProducts] = useState<AdminProductAssignment[]>(() => cachedCatalog?.products ?? []);
+  const [items, setItems] = useState<AdminLearningPathRow[]>(() => cachedCatalog?.items ?? []);
+  const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
+  const [selectedClassKey, setSelectedClassKey] = useState<string | null>(null);
+  const [selectedSubjectKey, setSelectedSubjectKey] = useState<string | null>(null);
+  const [selectedChapterKey, setSelectedChapterKey] = useState<string | null>(null);
+  const [selectedOttRow, setSelectedOttRow] = useState<AdminLearningPathRow | null>(null);
+  const deepLinkHandledRef = useRef(false);
+  const productLinkHandledRef = useRef(false);
+  const openOttDetailRef = useRef<(row: AdminLearningPathRow) => void>(() => {});
+
+  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+    ottAudience: ottAudience(audience),
+    onOttContent: (item) => {
+      const row = items.find((r) => String(r._id) === String(item._id || item.id));
+      if (row) openOttDetailRef.current(row);
+    },
+  });
+
+  const load = useCallback(async () => {
+    const warm = peekStreamingLearningPathCatalog(audience);
+    if (!warm?.items.length) setLoading(true);
+
+    const catalog = await loadStreamingLearningPathCatalog(audience);
+    setProducts(catalog.products);
+    setItems(catalog.items);
+    setLoading(false);
+  }, [audience]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const resetBrowseState = useCallback(() => {
+    setSelectedProductCode(null);
+    setSelectedClassKey(null);
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+    setSelectedOttRow(null);
+    deepLinkHandledRef.current = false;
+    productLinkHandledRef.current = false;
+    closePreview();
+    clearPathParams();
+  }, [clearPathParams, closePreview]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!resetOnFocus) return;
+      resetBrowseState();
+    }, [resetBrowseState, resetOnFocus]),
+  );
+
+  const productGroups = useMemo(() => {
+    return groupLearningPathsByProduct(items, products).map((group) => ({
+      ...group,
+      classCount: groupLearningPathsByClass(group.items).length,
+    }));
+  }, [items, products]);
+
+  const selectedProduct = useMemo(
+    () => productGroups.find((g) => g.code === selectedProductCode) ?? null,
+    [productGroups, selectedProductCode],
+  );
+
+  const classGroups = useMemo(
+    () => (selectedProduct ? groupLearningPathsByClass(selectedProduct.items) : []),
+    [selectedProduct],
+  );
+
+  const selectedClass = useMemo(
+    () => classGroups.find((t) => t.key === selectedClassKey) ?? null,
+    [classGroups, selectedClassKey],
+  );
+
+  const subjectGroups = useMemo(
+    () => (selectedClass ? groupLearningPathsBySubject(selectedClass.items) : []),
+    [selectedClass],
+  );
+
+  const selectedSubject = useMemo(
+    () => subjectGroups.find((g) => g.key === selectedSubjectKey) ?? null,
+    [subjectGroups, selectedSubjectKey],
+  );
+
+  const chapterGroups = useMemo(
+    () => (selectedSubject ? groupLearningPathsByChapter(selectedSubject.items) : []),
+    [selectedSubject],
+  );
+
+  const selectedChapter = useMemo(
+    () => chapterGroups.find((g) => g.key === selectedChapterKey) ?? null,
+    [chapterGroups, selectedChapterKey],
+  );
+
+  const openOttDetail = useCallback((row: AdminLearningPathRow) => {
+    setSelectedOttRow(row);
+  }, []);
+  openOttDetailRef.current = openOttDetail;
+
+  const openRow = useCallback(
+    (row: AdminLearningPathRow) => {
+      const learningItem = toLearningItem(row);
+      if (isOttVideoContent(learningItem)) {
+        if (audience === 'super-admin') {
+          openLearningPathItem(learningItem);
+          return;
+        }
+        openOttDetail(row);
+        return;
+      }
+      openLearningPathItem(learningItem);
+    },
+    [audience, openLearningPathItem, openOttDetail],
+  );
+
+  useEffect(() => {
+    if (loading || !items.length) return;
+
+    if (initialProductCode && !productLinkHandledRef.current) {
+      const exists = productGroups.some((g) => g.code === initialProductCode);
+      if (exists) {
+        productLinkHandledRef.current = true;
+        setSelectedProductCode(initialProductCode);
+        if (!initialContentId) clearPathParams();
+      }
+    }
+
+    if (!initialContentId || deepLinkHandledRef.current) return;
+
+    const row = items.find((r) => String(r._id) === initialContentId);
+    if (!row) return;
+
+    deepLinkHandledRef.current = true;
+    const { code, group } = findProductGroupForRow(row, productGroups);
+    const resolvedCode = code || initialProductCode;
+    const opensOtt = isOttVideoContent(toLearningItem(row));
+    if (resolvedCode) {
+      setSelectedProductCode(resolvedCode);
+      if (group && !opensOtt) {
+        const classKey = findTopicKeyForRow(row, group.items);
+        if (classKey) setSelectedClassKey(classKey);
+      }
+    }
+    clearPathParams();
+    requestAnimationFrame(() => openRow(row));
+  }, [
+    loading,
+    items,
+    productGroups,
+    initialContentId,
+    initialProductCode,
+    openRow,
+    clearPathParams,
+  ]);
+
+  const goProducts = useCallback(() => {
+    const atProgramsRoot =
+      !selectedProductCode &&
+      !selectedClassKey &&
+      !selectedSubjectKey &&
+      !selectedChapterKey &&
+      !selectedOttRow;
+    if (fromHomeStack && atProgramsRoot) {
+      router.back();
+      return;
+    }
+    setSelectedProductCode(null);
+    setSelectedClassKey(null);
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+    setSelectedOttRow(null);
+    productLinkHandledRef.current = false;
+    clearPathParams();
+  }, [
+    clearPathParams,
+    fromHomeStack,
+    router,
+    selectedOttRow,
+    selectedProductCode,
+    selectedClassKey,
+    selectedSubjectKey,
+    selectedChapterKey,
+  ]);
+
+  const goClasses = useCallback(() => {
+    setSelectedClassKey(null);
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+    setSelectedOttRow(null);
+    clearPathParams();
+  }, [clearPathParams]);
+
+  const goSubjects = useCallback(() => {
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+    setSelectedOttRow(null);
+    clearPathParams();
+  }, [clearPathParams]);
+
+  const goChapters = useCallback(() => {
+    setSelectedChapterKey(null);
+    setSelectedOttRow(null);
+    clearPathParams();
+  }, [clearPathParams]);
+
+  const exitToHome = useCallback(() => {
+    router.back();
+  }, [router]);
+
+  // Hardware (phone) back: step back one level within My Classes instead of
+  // jumping straight to Home.
+  useFocusEffect(
+    useCallback(() => {
+      const onBack = () => {
+        if (selectedOttRow) {
+          setSelectedOttRow(null);
+          if (fromHomeStack && !selectedProductCode && !selectedClassKey) {
+            router.back();
+          }
+          return true;
+        }
+        if (selectedChapterKey) {
+          goChapters();
+          return true;
+        }
+        if (selectedSubjectKey) {
+          goSubjects();
+          return true;
+        }
+        if (selectedClassKey) {
+          goClasses();
+          return true;
+        }
+        if (selectedProductCode) {
+          goProducts();
+          return true;
+        }
+        return false;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
+      return () => sub.remove();
+    }, [
+      fromHomeStack,
+      goChapters,
+      goClasses,
+      goProducts,
+      goSubjects,
+      router,
+      selectedChapterKey,
+      selectedClassKey,
+      selectedOttRow,
+      selectedProductCode,
+      selectedSubjectKey,
+    ]),
+  );
+
+  const themeStyles = useMemo(
+    () => ({
+      pageTitle: { color: colors.text },
+      pageSub: { color: colors.textMuted },
+      backText: { color: colors.accent },
+      empty: { color: colors.textMuted },
+    }),
+    [colors],
+  );
+
+  const renderBack = (label: string, onPress: () => void) => (
+    <Pressable style={styles.backRow} onPress={onPress} accessibilityRole="button">
+      <Ionicons name="chevron-back" size={22} color={colors.accent} />
+      <Text style={[styles.backText, themeStyles.backText]}>{label}</Text>
+    </Pressable>
+  );
+
+  const renderContentCard = (row: AdminLearningPathRow) => {
+    const meta = itemMeta(row);
+    const learningItem = toLearningItem(row);
+    const canOpen =
+      isDocumentContent(learningItem) ||
+      isLearningPathVideoContent(learningItem) ||
+      isOttVideoContent(learningItem);
+
+    return (
+      <Pressable
+        key={String(row._id)}
+        style={styles.itemCard}
+        onPress={() => openRow(row)}
+        disabled={!canOpen}
+      >
+        <View style={styles.itemIcon}>
+          <Ionicons name={meta.icon} size={20} color={STREAMING_GOLD} />
+        </View>
+        <View style={styles.cardBody}>
+          <Text style={styles.itemTitle} numberOfLines={2}>
+            {row.title || 'Untitled'}
+          </Text>
+          <Text style={styles.itemMeta} numberOfLines={1}>
+            {meta.label}
+          </Text>
+        </View>
+        {canOpen ? <Ionicons name="chevron-forward" size={18} color={STREAMING_TEXT_MUTED} /> : null}
+      </Pressable>
+    );
+  };
+
+  const renderGroupCard = (
+    grp: LearningPathTopicGroup,
+    onPress: () => void,
+    gradient?: [string, string, ...string[]],
+  ) => (
+    <Pressable style={styles.topicCard} onPress={onPress}>
+      <LinearGradient
+        colors={gradient || ['#1A3557', '#254A73']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.topicIcon}
+      >
+        <Ionicons name="book-outline" size={22} color="#fff" />
+      </LinearGradient>
+      <View style={styles.cardBody}>
+        <Text style={styles.topicTitle}>{grp.label}</Text>
+        <Text style={styles.topicSub}>{grp.subtitle}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={STREAMING_TEXT_MUTED} />
+    </Pressable>
+  );
+
+  const previewModal = (
+    <LearningPathPreviewModal preview={preview} loading={previewLoading} onClose={closePreview} />
+  );
+
+  if (loading) {
+    return <LoadingView label={`Loading ${MY_CLASSES_LABEL.toLowerCase()}…`} variant="auto" />;
+  }
+
+  if (selectedOttRow && audience !== 'super-admin') {
+    const rowCode = resolvePathRowProductCode(selectedOttRow);
+    const productLabel =
+      selectedProduct?.label ||
+      products.find((p) => p.productCode === rowCode)?.productName ||
+      rowCode ||
+      'Program';
+    const topicLabel =
+      adminLearningPathSubjectName(selectedOttRow) ||
+      selectedClass?.label ||
+      'Content';
+    return (
+      <>
+        <PathsOttVideoDetail
+          row={selectedOttRow}
+          audience={ottAudience(audience)}
+          topicLabel={topicLabel}
+          productLabel={productLabel}
+          onBack={() => {
+            setSelectedOttRow(null);
+            if (fromHomeStack) {
+              router.back();
+            }
+          }}
+        />
+        {previewModal}
+      </>
+    );
+  }
+
+  if (selectedChapter && selectedSubject && selectedClass && selectedProduct) {
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        {renderBack(selectedSubject.label, goChapters)}
+        <View style={styles.header}>
+          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedChapter.label}</Text>
+          <Text style={[styles.pageSub, themeStyles.pageSub]}>
+            {selectedClass.label} · {selectedSubject.label} · {selectedProduct.label}
+          </Text>
+        </View>
+        <FlatList
+          data={selectedChapter.items}
+          keyExtractor={(item) => String(item._id)}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <Text style={[styles.empty, themeStyles.empty]}>No content in this chapter yet.</Text>
+          }
+          renderItem={({ item }) => renderContentCard(item)}
+        />
+        {previewModal}
+      </SafeAreaView>
+    );
+  }
+
+  if (selectedSubject && selectedClass && selectedProduct) {
+    const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        {renderBack(selectedClass.label, goSubjects)}
+        <View style={styles.header}>
+          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedSubject.label}</Text>
+          <Text style={[styles.pageSub, themeStyles.pageSub]}>
+            {chapterGroups.length} chapter{chapterGroups.length === 1 ? '' : 's'} ·{' '}
+            {selectedProduct.label}
+          </Text>
+        </View>
+        <FlatList
+          data={chapterGroups}
+          keyExtractor={(item) => item.key}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <Text style={[styles.empty, themeStyles.empty]}>No chapters for this subject yet.</Text>
+          }
+          renderItem={({ item: grp }) =>
+            renderGroupCard(grp, () => setSelectedChapterKey(grp.key), catalog?.gradient)
+          }
+        />
+        {previewModal}
+      </SafeAreaView>
+    );
+  }
+
+  if (selectedClass && selectedProduct) {
+    const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        {renderBack(selectedProduct.label, goClasses)}
+        <View style={styles.header}>
+          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedClass.label}</Text>
+          <Text style={[styles.pageSub, themeStyles.pageSub]}>
+            {subjectGroups.length} subject{subjectGroups.length === 1 ? '' : 'es'} ·{' '}
+            {selectedProduct.label}
+          </Text>
+        </View>
+        <FlatList
+          data={subjectGroups}
+          keyExtractor={(item) => item.key}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <Text style={[styles.empty, themeStyles.empty]}>No subjects in this class yet.</Text>
+          }
+          renderItem={({ item: grp }) =>
+            renderGroupCard(grp, () => setSelectedSubjectKey(grp.key), catalog?.gradient)
+          }
+        />
+        {previewModal}
+      </SafeAreaView>
+    );
+  }
+
+  if (selectedProduct) {
+    const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        {renderBack('Programs', goProducts)}
+        <View style={styles.header}>
+          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
+          <Text style={[styles.pageSub, themeStyles.pageSub]}>
+            {classGroups.length} class{classGroups.length === 1 ? '' : 'es'} ·{' '}
+            {selectedProduct.items.length} item{selectedProduct.items.length === 1 ? '' : 's'}
+          </Text>
+        </View>
+        <FlatList
+          data={classGroups}
+          keyExtractor={(item) => item.key}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <Text style={[styles.empty, themeStyles.empty]}>
+              No classes assigned for this program yet.
+            </Text>
+          }
+          renderItem={({ item: cls }) => (
+            <Pressable
+              style={styles.topicCard}
+              onPress={() => {
+                setSelectedOttRow(null);
+                setSelectedClassKey(cls.key);
+              }}
+            >
+              <LinearGradient
+                colors={catalog?.gradient || ['#1A3557', '#254A73']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.topicIcon}
+              >
+                <Ionicons name="book-outline" size={22} color="#fff" />
+              </LinearGradient>
+              <View style={styles.cardBody}>
+                <Text style={styles.topicTitle}>{cls.label}</Text>
+                <Text style={styles.topicSub}>{cls.subtitle}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={STREAMING_TEXT_MUTED} />
+            </Pressable>
+          )}
+        />
+        {previewModal}
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+      <FlatList
+        data={productGroups}
+        keyExtractor={(g) => g.code}
+        contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          <>
+            {fromHomeStack ? renderBack('Home', exitToHome) : null}
+            <View style={styles.header}>
+              <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{MY_CLASSES_LABEL}</Text>
+              <Text style={[styles.pageSub, themeStyles.pageSub]}>
+                Choose a program, then pick a class
+              </Text>
+            </View>
+          </>
+        }
+        ListEmptyComponent={
+          <Text style={[styles.empty, themeStyles.empty]}>
+            {items.length
+              ? 'No programs with content yet.'
+              : audience === 'super-admin'
+                ? 'No products configured yet.'
+                : 'No products licensed for your school yet.'}
+          </Text>
+        }
+        renderItem={({ item: group }) => {
+          const catalog = matchPlatformProduct(group.code, group.label);
+          return (
+            <Pressable
+              style={styles.productCard}
+              onPress={() => {
+                setSelectedProductCode(group.code);
+                setSelectedClassKey(null);
+                setSelectedOttRow(null);
+                clearPathParams();
+              }}
+            >
+              <LinearGradient
+                colors={catalog?.gradient || ['#0B1F3A', '#153456']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.productIcon}
+              >
+                <Ionicons name={catalog?.icon || 'cube-outline'} size={26} color="#fff" />
+              </LinearGradient>
+              <View style={styles.cardBody}>
+                <Text style={styles.productTitle}>{group.label}</Text>
+                <Text style={styles.productSub}>
+                  {group.classCount} class{group.classCount === 1 ? '' : 'es'} ·{' '}
+                  {group.items.length} item{group.items.length === 1 ? '' : 's'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={STREAMING_TEXT_MUTED} />
+            </Pressable>
+          );
+        }}
+      />
+      {previewModal}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: STREAMING_BG },
+  header: {
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing['4'],
+    paddingBottom: spacing['2'],
+    gap: 6,
+  },
+  pageTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  pageSub: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  backRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing['2'],
+    paddingBottom: spacing['1'],
+  },
+  backText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  list: {
+    paddingHorizontal: layout.screenPadding,
+    paddingBottom: 48,
+  },
+  productCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderRadius: 16,
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: STREAMING_BORDER,
+  },
+  productIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  productTitle: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  productSub: {
+    color: STREAMING_TEXT_MUTED,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  topicCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 14,
+    marginBottom: 10,
+    borderRadius: 14,
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: STREAMING_BORDER,
+  },
+  topicIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topicTitle: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  topicSub: {
+    color: STREAMING_TEXT_MUTED,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  itemCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    marginBottom: 10,
+    borderRadius: 14,
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: STREAMING_BORDER,
+  },
+  itemIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: 'rgba(212, 175, 90, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 90, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemTitle: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '700',
+    lineHeight: 20,
+  },
+  itemMeta: {
+    color: STREAMING_TEXT_MUTED,
+    fontSize: 12,
+    marginTop: 3,
+  },
+  cardBody: { flex: 1, gap: 2 },
+  empty: {
+    textAlign: 'center',
+    marginTop: 32,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+});

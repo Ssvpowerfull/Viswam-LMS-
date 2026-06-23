@@ -5,7 +5,7 @@ type ViswamLogoProps = {
   className?: string;
   subtitle?: string;
   variant?: "light" | "dark";
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl";
   showCompany?: boolean;
   /** Full horizontal wordmark only (default). */
   iconOnly?: boolean;
@@ -16,6 +16,7 @@ const sizeMap = {
   md: "h-16",
   lg: "h-24",
   xl: "h-28",
+  "2xl": "h-44",
 };
 
 export function ViswamLogo({

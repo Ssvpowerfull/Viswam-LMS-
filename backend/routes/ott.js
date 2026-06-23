@@ -8,6 +8,8 @@ import {
   getStudentOttAnalytics,
   getSchoolOttAnalytics,
   getPlatformOttAnalytics,
+  getSchoolsOttUsageAnalytics,
+  getSchoolOttUsageDetail,
 } from '../services/ottService.js';
 import {
   listStudentDownloads,
@@ -194,5 +196,29 @@ export async function superAdminOttAnalyticsHandler(req, res) {
   } catch (err) {
     console.error('Super admin OTT analytics:', err);
     res.status(500).json({ success: false, message: 'Failed to load platform OTT analytics' });
+  }
+}
+
+export async function superAdminSchoolsOttUsageHandler(req, res) {
+  try {
+    const data = await getSchoolsOttUsageAnalytics({ monthKey: req.query.monthKey });
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Super admin schools OTT usage:', err);
+    res.status(500).json({ success: false, message: 'Failed to load school OTT usage analytics' });
+  }
+}
+
+export async function superAdminSchoolOttUsageDetailHandler(req, res) {
+  try {
+    const data = await getSchoolOttUsageDetail(req.params.schoolId, { monthKey: req.query.monthKey });
+    res.json({ success: true, data });
+  } catch (err) {
+    const status = err.status || 500;
+    console.error('Super admin school OTT usage detail:', err);
+    res.status(status).json({
+      success: false,
+      message: err.message || 'Failed to load school OTT usage detail',
+    });
   }
 }

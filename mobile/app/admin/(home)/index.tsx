@@ -1,11 +1,11 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AdminHomeHub } from '@/src/components/admin/AdminHomeHub';
-import { Colors } from '@/constants/Colors';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
-/** Native dashboard — no web hamburger menu */
 export default function AdminDashboard() {
+  const { colors } = useAppAppearance();
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <AdminHomeHub />
     </SafeAreaView>
   );

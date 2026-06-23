@@ -84,7 +84,9 @@ export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string):
   }
 
   const cacheDir = FileSystem.cacheDirectory;
-  if (!cacheDir) return appendPdfViewerHash(proxyUrl);
+  if (!cacheDir) {
+    throw new Error('Device storage unavailable for PDF preview');
+  }
 
   const token = await getToken();
   const dest = `${cacheDir}lms-pdf-preview-${Date.now()}.pdf`;
@@ -93,15 +95,18 @@ export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string):
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     });
     if (status < 200 || status >= 300) {
-      return appendPdfViewerHash(proxyUrl);
+      throw new Error(`PDF preview failed (HTTP ${status})`);
     }
     const base64 = await FileSystem.readAsStringAsync(uri, {
       encoding: FileSystem.EncodingType.Base64,
     });
     await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
     return `data:application/pdf;base64,${base64}`;
-  } catch {
-    return appendPdfViewerHash(proxyUrl);
+  } catch (err) {
+    if (Platform.OS === 'web') {
+      return appendPdfViewerHash(proxyUrl);
+    }
+    throw err instanceof Error ? err : new Error('Could not load PDF preview');
   }
 }
 

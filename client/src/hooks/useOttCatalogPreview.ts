@@ -1,0 +1,137 @@
+import { useCallback, useState } from "react";
+import { useToast } from "@/hooks/use-toast";
+import type { EduOTTVideoCardItem } from "@/components/eduott/EduOTTVideoCard";
+import { isYoutubeContent } from "@/lib/learning-path-content";
+import { resolveMediaUrl } from "@/lib/media-url";
+import {
+  fetchOttCatalogPreview,
+  getOttCatalogMediaSource,
+  hasOttCatalogPlayableSource,
+  type CatalogRow,
+} from "@/lib/super-admin/content-catalog";
+
+export type OttCatalogPreviewRow = Pick<
+  CatalogRow,
+  "_id" | "title" | "fileUrl" | "downloadUrl" | "streamVideoId" | "fileUrls"
+>;
+
+export type OttStreamPreviewState = {
+  title: string;
+  playbackUrl: string;
+};
+
+function pickStreamPlaybackUrl(data: {
+  playbackUrl: string;
+  hlsUrl?: string | null;
+  mp4Url?: string | null;
+  nativePlaybackUrl?: string | null;
+}): string {
+  if (data.mp4Url) return data.mp4Url;
+  if (data.playbackUrl.includes("iframe.mediadelivery.net")) return data.playbackUrl;
+  const native = data.nativePlaybackUrl || "";
+  if (native && !native.includes(".m3u8")) return native;
+  return data.hlsUrl || data.playbackUrl || native;
+}
+
+function rowToPlayerItem(row: OttCatalogPreviewRow, source: string): EduOTTVideoCardItem {
+  const title = row.title || "Video";
+  return {
+    _id: row._id,
+    id: row._id,
+    title,
+    fileUrl: source,
+    videoUrl: resolveMediaUrl(source),
+  };
+}
+
+/** Super-admin OTT catalog preview — resolves Bunny stream + file URLs via preview API. */
+export function useOttCatalogPreview() {
+  const { toast } = useToast();
+  const [previewVideo, setPreviewVideo] = useState<EduOTTVideoCardItem | null>(null);
+  const [streamPlayer, setStreamPlayer] = useState<OttStreamPreviewState | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  const closePreview = useCallback(() => {
+    setPreviewVideo(null);
+    setStreamPlayer(null);
+    setPreviewLoading(false);
+  }, []);
+
+  const openPreview = useCallback(
+    async (row: OttCatalogPreviewRow) => {
+      if (!hasOttCatalogPlayableSource(row)) {
+        toast({
+          title: "No preview",
+          description: "This video has no playable file or stream yet. Try Sync after upload.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const title = row.title || "Video";
+
+      setPreviewLoading(true);
+      setPreviewVideo(null);
+      setStreamPlayer(null);
+
+      try {
+        const api = await fetchOttCatalogPreview(row._id);
+        if (api.ok && api.data?.mode === "stream" && api.data.playbackUrl) {
+          setStreamPlayer({
+            title,
+            playbackUrl: pickStreamPlaybackUrl(api.data),
+          });
+          return;
+        }
+        if (api.ok && api.data?.mode === "file" && api.data.playbackSource) {
+          setPreviewVideo(rowToPlayerItem(row, api.data.playbackSource));
+          return;
+        }
+
+        const localSource = getOttCatalogMediaSource(row);
+        if (!localSource) {
+          toast({
+            title: "Preview unavailable",
+            description:
+              api.message ||
+              "No video file is linked to this catalog item. Re-sync or re-upload if needed.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        if (isYoutubeContent({ fileUrl: localSource })) {
+          toast({
+            title: "Cannot preview",
+            description: "OTT catalog uses uploaded files — YouTube links cannot be previewed here.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        setPreviewVideo(rowToPlayerItem(row, localSource));
+      } catch (err) {
+        toast({
+          title: "Preview failed",
+          description: err instanceof Error ? err.message : "Try again in a moment.",
+          variant: "destructive",
+        });
+      } finally {
+        setPreviewLoading(false);
+      }
+    },
+    [toast],
+  );
+
+  const previewShellOpen = previewLoading || Boolean(previewVideo) || Boolean(streamPlayer);
+
+  return {
+    previewVideo,
+    streamPlayer,
+    previewLoading,
+    previewShellOpen,
+    openPreview,
+    closePreview,
+    setPreviewVideo,
+  };
+}

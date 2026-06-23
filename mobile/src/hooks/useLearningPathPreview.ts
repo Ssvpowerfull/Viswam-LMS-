@@ -4,8 +4,11 @@ import { Alert } from 'react-native';
 import {
   isOttVideoContent,
   normalizeLearningPathItem,
+  contentPlaybackUrl,
+  getYouTubeEmbedUrl,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
+import { resolveMediaUrl } from '@/src/lib/media-url';
 import type { OttAudience } from '@/src/lib/ott-api';
 import { navigateToOttContent } from '@/src/lib/ott-navigation';
 import {
@@ -14,7 +17,7 @@ import {
 } from '@/src/lib/open-learning-path-preview';
 
 type Options = {
-  onOtt?: () => void;
+  onOttContent?: (item: LearningPathItem) => void;
   ottAudience?: OttAudience;
 };
 
@@ -28,8 +31,8 @@ export function useLearningPathPreview(opts?: Options) {
     (row: LearningPathItem & { fileUrls?: string[] }) => {
       const item = normalizeLearningPathItem(row);
       if (isOttVideoContent(item)) {
-        if (opts?.onOtt) {
-          opts.onOtt();
+        if (opts?.onOttContent) {
+          opts.onOttContent(item);
           return;
         }
         const contentId = String(item._id || item.id || '').trim();
@@ -38,6 +41,19 @@ export function useLearningPathPreview(opts?: Options) {
           return;
         }
         navigateToOttContent(router, ottAudience, contentId);
+        return;
+      }
+
+      const url = contentPlaybackUrl(item);
+      const youtubeEmbed = url ? getYouTubeEmbedUrl(url) : '';
+      if (youtubeEmbed) {
+        setPreviewLoading(false);
+        setPreview({
+          title: row.title || 'Content',
+          mode: 'youtube',
+          url: youtubeEmbed,
+          openExternalUrl: url.startsWith('http') ? url : resolveMediaUrl(url),
+        });
         return;
       }
 
@@ -51,7 +67,7 @@ export function useLearningPathPreview(opts?: Options) {
         if (state) setPreview(state);
       })();
     },
-    [opts?.onOtt, ottAudience, router],
+    [opts?.onOttContent, ottAudience, router],
   );
 
   const closePreview = useCallback(() => setPreview(null), []);

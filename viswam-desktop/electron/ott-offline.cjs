@@ -69,7 +69,34 @@ function normalizeDownloadUrl(url) {
   }
 }
 
-function downloadRemote(url, destPath, headers, onProgress) {
+const activeDownloads = new Map();
+
+function activeKey(scope, contentId) {
+  return `${safeScopeSegment(scope)}::${String(contentId)}`;
+}
+
+function cancelDownload(userDataPath, scope, contentId) {
+  const key = activeKey(scope, contentId);
+  const active = activeDownloads.get(key);
+  if (active?.req) {
+    try {
+      active.req.destroy();
+    } catch {
+      /* ignore */
+    }
+  }
+  if (active?.destPath) {
+    try {
+      if (fs.existsSync(active.destPath)) fs.unlinkSync(active.destPath);
+    } catch {
+      /* ignore */
+    }
+  }
+  activeDownloads.delete(key);
+  return true;
+}
+
+function downloadRemote(url, destPath, headers, onProgress, trackKey) {
   return new Promise((resolve, reject) => {
     const absoluteUrl = normalizeDownloadUrl(url);
     if (!absoluteUrl) {
@@ -91,7 +118,7 @@ function downloadRemote(url, destPath, headers, onProgress) {
       { headers: headers || {}, timeout: 600000 },
       (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          downloadRemote(res.headers.location, destPath, headers, onProgress)
+          downloadRemote(res.headers.location, destPath, headers, onProgress, trackKey)
             .then(resolve)
             .catch(reject);
           return;
@@ -127,11 +154,26 @@ function downloadRemote(url, destPath, headers, onProgress) {
         file.on('error', reject);
       },
     );
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (trackKey) activeDownloads.delete(trackKey);
+      reject(err);
+    });
+    if (trackKey) {
+      activeDownloads.set(trackKey, { req, destPath });
+    }
   });
 }
 
-async function downloadToDevice(userDataPath, scope, contentId, remoteUrl, title, authToken, onProgress) {
+async function downloadToDevice(
+  userDataPath,
+  scope,
+  contentId,
+  remoteUrl,
+  title,
+  authToken,
+  onProgress,
+  meta = {},
+) {
   const id = String(contentId);
   const existing = getOffline(userDataPath, scope, id);
   if (existing) return existing;
@@ -145,7 +187,13 @@ async function downloadToDevice(userDataPath, scope, contentId, remoteUrl, title
     headers.Authorization = `Bearer ${authToken}`;
   }
 
-  const bytes = await downloadRemote(remoteUrl, destPath, headers, onProgress);
+  const trackKey = activeKey(scope, id);
+  let bytes;
+  try {
+    bytes = await downloadRemote(remoteUrl, destPath, headers, onProgress, trackKey);
+  } finally {
+    activeDownloads.delete(trackKey);
+  }
 
   const row = {
     contentId: id,
@@ -153,6 +201,9 @@ async function downloadToDevice(userDataPath, scope, contentId, remoteUrl, title
     title: title || 'Video',
     bytes,
     downloadedAt: new Date().toISOString(),
+    classNumber: String(meta.classNumber || '').trim() || undefined,
+    subjectName: String(meta.subjectName || '').trim() || undefined,
+    productCode: String(meta.productCode || '').trim() || undefined,
   };
 
   const index = readIndex(userDataPath, scope);
@@ -181,6 +232,7 @@ module.exports = {
   listOffline,
   getOffline,
   downloadToDevice,
+  cancelDownload,
   deleteOffline,
   getStorageStats(userDataPath, scope) {
     const rows = listOffline(userDataPath, scope);

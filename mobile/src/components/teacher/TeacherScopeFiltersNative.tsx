@@ -4,12 +4,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import {
-  normalizeTeacherProductCode,
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
 import { colors, radius, spacing } from '@/src/theme';
+import {
+  STREAMING_BORDER,
+  STREAMING_GOLD,
+  STREAMING_SURFACE,
+  STREAMING_TEXT_MUTED,
+} from '@/src/theme/streaming';
 
 type Props = {
+  variant?: 'light' | 'dark';
   productScope: TeacherProductScope | null;
   selectedProduct: string;
   selectedClass: string;
@@ -22,6 +28,7 @@ type Props = {
 };
 
 export function TeacherScopeFiltersNative({
+  variant = 'light',
   productScope,
   selectedProduct,
   selectedClass,
@@ -32,6 +39,7 @@ export function TeacherScopeFiltersNative({
   onClassChange,
   onSubjectChange,
 }: Props) {
+  const isDark = variant === 'dark';
   const products = productScope?.products || [];
   const activeCount = [
     selectedProduct !== 'all',
@@ -64,16 +72,25 @@ export function TeacherScopeFiltersNative({
   );
 
   return (
-    <View style={styles.card}>
-      <LinearGradient
-        colors={['#ffffff', '#f8fafc', '#ecfdf5']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[StyleSheet.absoluteFillObject, styles.cardBg]}
-      />
-      <View style={styles.header}>
+    <View style={[styles.card, isDark && styles.cardDark]}>
+      {!isDark ? (
         <LinearGradient
-          colors={['#059669', '#0d9488']}
+          colors={['#ffffff', '#f8fafc', '#ecfdf5']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[StyleSheet.absoluteFillObject, styles.cardBg]}
+        />
+      ) : (
+        <LinearGradient
+          colors={['#141414', '#1A1A1A', '#0B1F3A']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[StyleSheet.absoluteFillObject, styles.cardBg]}
+        />
+      )}
+      <View style={[styles.header, isDark && styles.headerDark]}>
+        <LinearGradient
+          colors={isDark ? ['#1A3557', '#254A73'] : ['#059669', '#0d9488']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.headerIcon}
@@ -81,11 +98,16 @@ export function TeacherScopeFiltersNative({
           <Ionicons name="options-outline" size={18} color="#fff" />
         </LinearGradient>
         <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>Refine your view</Text>
-          <Text style={styles.headerSub}>Product · class · subject</Text>
+          <Text style={[styles.headerTitle, isDark && styles.headerTitleDark]}>Refine your view</Text>
+          <Text style={[styles.headerSub, isDark && styles.headerSubDark]}>Product · class · subject</Text>
         </View>
-        <View style={[styles.badge, activeCount > 0 && styles.badgeActive]}>
-          <Text style={[styles.badgeText, activeCount > 0 && styles.badgeTextActive]}>
+        <View style={[styles.badge, activeCount > 0 && (isDark ? styles.badgeActiveDark : styles.badgeActive)]}>
+          <Text
+            style={[
+              styles.badgeText,
+              activeCount > 0 && (isDark ? styles.badgeTextActiveDark : styles.badgeTextActive),
+            ]}
+          >
             {activeCount > 0 ? `${activeCount} active` : 'All'}
           </Text>
         </View>
@@ -98,6 +120,7 @@ export function TeacherScopeFiltersNative({
             value={selectedProduct}
             options={productOptions}
             onChange={onProductChange}
+            variant={variant}
           />
         ) : null}
         <OttFilterDropdown
@@ -105,12 +128,14 @@ export function TeacherScopeFiltersNative({
           value={selectedClass}
           options={classDropdownOptions}
           onChange={onClassChange}
+          variant={variant}
         />
         <OttFilterDropdown
           label="Subject"
           value={selectedSubject}
           options={subjectDropdownOptions}
           onChange={onSubjectChange}
+          variant={variant}
         />
       </View>
     </View>
@@ -132,6 +157,12 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 3,
   },
+  cardDark: {
+    borderColor: STREAMING_BORDER,
+    backgroundColor: STREAMING_SURFACE,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -139,6 +170,9 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(148, 163, 184, 0.25)',
+  },
+  headerDark: {
+    borderBottomColor: STREAMING_BORDER,
   },
   headerIcon: {
     width: 36,
@@ -149,7 +183,9 @@ const styles = StyleSheet.create({
   },
   headerText: { flex: 1 },
   headerTitle: { fontSize: 15, fontWeight: '700', color: colors.navy },
+  headerTitleDark: { color: '#fff' },
   headerSub: { marginTop: 2, fontSize: 11, color: colors.textMuted },
+  headerSubDark: { color: STREAMING_TEXT_MUTED },
   badge: {
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -162,8 +198,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(209, 250, 229, 0.9)',
     borderColor: 'rgba(16, 185, 129, 0.35)',
   },
+  badgeActiveDark: {
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    borderColor: 'rgba(212, 175, 55, 0.45)',
+  },
   badgeText: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
   badgeTextActive: { color: colors.emeraldDark },
+  badgeTextActiveDark: { color: STREAMING_GOLD },
   cardBg: {
     borderRadius: radius.xl,
   },

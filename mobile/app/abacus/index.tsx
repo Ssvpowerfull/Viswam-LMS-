@@ -8,8 +8,8 @@ export default function AbacusIndex() {
   const { user, loading } = useAuth();
 
   if (loading) return <LoadingView label="Loading Abacus…" />;
-  if (!user) return <Redirect href="/login" />;
-  if (!isAbacusUser(user)) return <Redirect href="/login" />;
+  if (!user) return <Redirect href="/home" />;
+  if (!isAbacusUser(user)) return <Redirect href="/home" />;
 
   return <Redirect href={abacusHomePath(user.role) as Href} />;
 }

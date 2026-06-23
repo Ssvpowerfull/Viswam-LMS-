@@ -202,6 +202,25 @@ export async function resetSchoolTeacherPassword(
   return { ok: res.ok, message: res.message };
 }
 
+export async function updateSchoolTeacher(
+  schoolAdminId: string,
+  teacherId: string,
+  payload: {
+    fullName: string;
+    username?: string;
+    phone?: string;
+    department?: string;
+    qualifications?: string;
+    isActive?: boolean;
+  },
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`${schoolBase(schoolAdminId)}/teachers/${encodeURIComponent(teacherId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
 export async function fetchSchoolTeachers(schoolAdminId: string): Promise<SchoolTeacher[]> {
   const res = await saFetch<SchoolTeacher[] | SchoolTeacher[]>(`${schoolBase(schoolAdminId)}/teachers`);
   const raw = res.data;

@@ -1589,9 +1589,11 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
 
     console.log('📋 Content query:', JSON.stringify(query, null, 2));
 
+    const useCatalogOrder =
+      channel === 'ott' || channel === 'learning_path';
     let contents = await Content.find(query)
       .populate('subject', 'name isActive board classNumber productCode')
-      .sort({ createdAt: -1 })
+      .sort(useCatalogOrder ? { catalogOrder: 1, createdAt: 1 } : { createdAt: -1 })
       .lean();
 
     contents = filterContentRowsForActiveCatalog(contents, activeIdSet);
@@ -1681,6 +1683,11 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
       const client =
         String(req.query.client || req.headers['x-viswam-client'] || 'web').toLowerCase();
       contents = stripOttStreamUrlsForClient(contents, client);
+    }
+
+    if (useCatalogOrder) {
+      const { compareContentCatalogOrder } = await import('../utils/catalogOrder.js');
+      contents.sort(compareContentCatalogOrder);
     }
 
     res.json({

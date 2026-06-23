@@ -19,16 +19,17 @@ export default function ProductCurriculumHub() {
 
       <ProductCurriculumPanel />
 
-      <section className="space-y-6 border-t border-slate-200/80 pt-12">
+      <section className="space-y-4 border-t border-slate-200/80 pt-12">
         <div>
-          <p className="text-xs font-medium uppercase tracking-widest text-[var(--brand-emerald)] mb-1">
-            Step 4
+          <p className="text-xs font-medium uppercase tracking-widest text-[var(--brand-gold)] mb-1">
+            Step 4 · Browse
           </p>
           <h2 className="text-xl font-semibold text-[var(--brand-navy)] tracking-tight">
             Learning paths
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Add YouTube lesson links for the same product, class, and subject.
+            Same program → topic → content flow as the mobile app. Use Manage library to add or edit
+            YouTube links in catalog sequence order.
           </p>
         </div>
         <SuperAdminLearningPaths />

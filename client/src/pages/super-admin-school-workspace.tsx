@@ -110,6 +110,22 @@ export default function SuperAdminSchoolWorkspace() {
             <Loader2 className="h-10 w-10 animate-spin text-[var(--brand-emerald)]" />
             <p className="text-sm font-medium">Opening school workspace…</p>
           </div>
+        ) : !profile ? (
+          <div className="flex flex-col items-center gap-4 py-24 text-center">
+            <Building2 className="h-12 w-12 text-slate-400" />
+            <div>
+              <h2 className="text-lg font-semibold text-[var(--brand-navy)]">Could not open school</h2>
+              <p className="mt-2 text-sm text-slate-600">
+                This school workspace could not be loaded. Go back to School Management and try again.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => setLocation('/super-admin/dashboard?sa_view=admins')}
+            >
+              Back to schools
+            </Button>
+          </div>
         ) : (
           <div className="space-y-6">
             <section className="viswam-school-workspace-hero relative">

@@ -7,9 +7,24 @@ export function isNativePlayableStreamUrl(url: string): boolean {
     lower.includes('.mp4') ||
     lower.includes('/original') ||
     lower.includes('/content-download') ||
+    lower.includes('/uploads/') ||
     lower.includes('.b-cdn.net') ||
-    lower.includes('cdn.viswam.com')
+    lower.includes('cdn.viswam.com') ||
+    lower.includes('mediadelivery.net/play_')
   );
+}
+
+/** CDN and signed URLs must not get LMS Authorization headers (breaks expo-video). */
+export function shouldAttachPlaybackAuthHeaders(url: string): boolean {
+  const lower = String(url || '').trim().toLowerCase();
+  if (!lower.startsWith('http')) return false;
+  if (lower.includes('token=')) return false;
+  if (lower.includes('.b-cdn.net')) return false;
+  if (lower.includes('cdn.viswam.com')) return false;
+  if (lower.includes('mediadelivery.net')) return false;
+  if (lower.includes('/content-download')) return false;
+  if (lower.includes('/uploads/')) return false;
+  return false;
 }
 
 export function buildBunnyEmbedHtml(embedUrl: string): string {

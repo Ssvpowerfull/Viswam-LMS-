@@ -25,6 +25,11 @@ import { resetSuperAdminSchoolOttQuota } from "@/lib/ott/quota-api";
 import { useToast } from "@/hooks/use-toast";
 import { API_BASE_URL } from "@/lib/api-config";
 import { downloadSchoolCsvTemplate, uploadSchoolsCsv } from "@/lib/school-csv";
+import { SchoolLocationFields } from "@/components/admin/SchoolLocationFields";
+import {
+  resolveDistrictValue,
+  splitDistrictForEdit,
+} from "@/lib/india-locations";
 import { fetchProducts, productLabel, type Product } from "@/lib/products";
 import {
   SchoolProductAssignmentEditor,
@@ -280,7 +285,14 @@ function curriculumDisplayLabel(code?: string): string {
   return labels[u] || code || "";
 }
 
-export default function AdminManagement() {
+export default function AdminManagement({
+  initialEditSchoolId = null,
+  editOnly = false,
+}: {
+  initialEditSchoolId?: string | null;
+  /** When true, hide the school list and only show the edit/create dialogs. */
+  editOnly?: boolean;
+}) {
   const [, setLocation] = useLocation();
   const [admins, setAdmins] = useState<Admin[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -312,7 +324,8 @@ export default function AdminManagement() {
     schoolType: ''
   });
 
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const [newAdminCustomDistrict, setNewAdminCustomDistrict] = useState("");
+  const [editAdminCustomDistrict, setEditAdminCustomDistrict] = useState("");
   const [newProductAssignments, setNewProductAssignments] = useState<ProductAssignmentRow[]>([
     newProductAssignmentRow(),
   ]);
@@ -388,6 +401,8 @@ export default function AdminManagement() {
     );
     return {
       ...admin,
+      id: String(admin.id || admin._id || ""),
+      schoolId: admin.schoolId ? String(admin.schoolId) : admin.schoolId,
       productAssignments,
       permissions: Array.isArray(admin.permissions) ? admin.permissions : [],
       state: admin?.state || sd?.state || admin?.place || '',
@@ -437,6 +452,7 @@ export default function AdminManagement() {
         catalogProducts[0],
       ),
     ]);
+    setNewAdminCustomDistrict("");
     setShowNewAdminPassword(false);
     setIsAddDialogOpen(false);
     toast({
@@ -688,6 +704,7 @@ export default function AdminManagement() {
     if (isAddingAdmin || addAdminSubmitLock.current) return;
 
     const sd = newAdmin.schoolDetails;
+    const resolvedDistrict = resolveDistrictValue(sd.district, newAdminCustomDistrict);
     const validAssignments = newProductAssignments.filter((r) =>
       isAssignmentRowValid(r, catalogProducts),
     );
@@ -700,7 +717,7 @@ export default function AdminManagement() {
       !newAdmin.schoolName ||
       !isValidSchoolCodeInput(newAdmin.schoolCode) ||
       !sd.city?.trim() ||
-      !sd.district?.trim()
+      !resolvedDistrict
     ) {
       toast({
         title: "Error",
@@ -777,6 +794,7 @@ export default function AdminManagement() {
         permissions: resolvePortalPermissions(newAdmin.accessMode, newAdmin.limitedFeatures),
         schoolDetails: {
           ...sd,
+          district: resolvedDistrict,
           state: newAdmin.state
         }
       };
@@ -920,6 +938,11 @@ export default function AdminManagement() {
       admin.isVishwamEduExclusive === true ||
       isVishwamEduBoardCode(admin.board) ||
       primary === "VISWAM_PREP";
+    const split = splitDistrictForEdit(
+      normalizeStateValue(admin.state || admin.place || sd.state),
+      sd.district || '',
+    );
+    setEditAdminCustomDistrict(split.customDistrict);
     setEditAdmin({
       name: admin.name || '',
       username: admin.username || '',
@@ -936,7 +959,7 @@ export default function AdminManagement() {
       contactPerson: admin.contactPerson || '',
       secondaryContactPerson: admin.secondaryContactPerson || '',
       secondaryContactPhone: sanitizePhoneInput(admin.secondaryContactPhone || ''),
-      schoolDetails: { ...emptySchoolDetails(), ...sd },
+      schoolDetails: { ...emptySchoolDetails(), ...sd, district: split.district },
       isActive: admin.status === 'active' || admin.status === 'Active',
       accessMode: unlimited ? "unlimited" : "limited",
       limitedFeatures: unlimited
@@ -945,6 +968,35 @@ export default function AdminManagement() {
     });
     setIsEditDialogOpen(true);
   };
+
+  useEffect(() => {
+    const editId =
+      initialEditSchoolId ||
+      (() => {
+        try {
+          return sessionStorage.getItem("viswamSaEditSchoolId");
+        } catch {
+          return null;
+        }
+      })();
+    if (!editId || !admins.length) return;
+    try {
+      sessionStorage.removeItem("viswamSaEditSchoolId");
+    } catch {
+      /* ignore */
+    }
+    const admin = admins.find((a) => a.id === editId);
+    if (admin) {
+      handleEditClick(admin);
+    } else {
+      toast({
+        title: "Could not open school editor",
+        description: "Reload the school list and try again.",
+        variant: "destructive",
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open once when list loads
+  }, [admins, initialEditSchoolId]);
 
   const handleUpdateAdmin = async () => {
     if (isUpdatingAdmin) return;
@@ -959,6 +1011,7 @@ export default function AdminManagement() {
     }
 
     const esd = editAdmin.schoolDetails;
+    const resolvedEditDistrict = resolveDistrictValue(esd.district, editAdminCustomDistrict);
     const validEditAssignments = editProductAssignments.filter((r) =>
       isAssignmentRowValid(r, catalogProducts),
     );
@@ -970,7 +1023,7 @@ export default function AdminManagement() {
       !editAdmin.schoolName ||
       !isValidSchoolCodeInput(editAdmin.schoolCode) ||
       !esd.city?.trim() ||
-      !esd.district?.trim()
+      !resolvedEditDistrict
     ) {
       toast({
         title: "Error",
@@ -1034,6 +1087,7 @@ export default function AdminManagement() {
           pin: editAdmin.pin?.trim() || '',
           schoolDetails: {
             ...esd,
+            district: resolvedEditDistrict,
             state: editAdmin.state
           },
           isActive: editAdmin.isActive,
@@ -1222,7 +1276,7 @@ export default function AdminManagement() {
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading schools...</p>
+          <p className="text-gray-600">{editOnly ? "Opening school editor…" : "Loading schools..."}</p>
         </div>
       </div>
     );
@@ -1231,6 +1285,7 @@ export default function AdminManagement() {
   return (
     <SuperAdminInnerPage>
       <SuperAdminToolbar>
+        {!editOnly ? (
         <div className="relative min-w-0 flex-1 max-w-lg">
           <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
@@ -1550,54 +1605,29 @@ export default function AdminManagement() {
                     className={SCHOOL_FORM_FIELD_CLASS}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="city">City *</Label>
-                  <Input
-                    id="city"
-                    value={newAdmin.schoolDetails.city}
-                    onChange={(e) =>
-                      setNewAdmin({
-                        ...newAdmin,
-                        schoolDetails: { ...newAdmin.schoolDetails, city: e.target.value }
-                      })
-                    }
-                    placeholder="City"
-                    className={SCHOOL_FORM_FIELD_CLASS}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="district">District *</Label>
-                  <Input
-                    id="district"
-                    value={newAdmin.schoolDetails.district}
-                    onChange={(e) =>
-                      setNewAdmin({
-                        ...newAdmin,
-                        schoolDetails: { ...newAdmin.schoolDetails, district: e.target.value }
-                      })
-                    }
-                    placeholder="District"
-                    className={SCHOOL_FORM_FIELD_CLASS}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="state">State *</Label>
-                  <Select
-                    value={newAdmin.state}
-                    onValueChange={(value) => setNewAdmin({ ...newAdmin, state: value })}
-                  >
-                    <SelectTrigger id="state" className={SCHOOL_FORM_FIELD_CLASS}>
-                      <SelectValue placeholder="Select" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {stateOptions.map((state) => (
-                        <SelectItem key={state.value} value={state.value}>
-                          {state.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <SchoolLocationFields
+                  idPrefix="add-"
+                  fieldClass={SCHOOL_FORM_FIELD_CLASS}
+                  stateOptions={stateOptions}
+                  state={newAdmin.state}
+                  onStateChange={(value) => setNewAdmin({ ...newAdmin, state: value })}
+                  district={newAdmin.schoolDetails.district}
+                  onDistrictChange={(value) =>
+                    setNewAdmin({
+                      ...newAdmin,
+                      schoolDetails: { ...newAdmin.schoolDetails, district: value },
+                    })
+                  }
+                  customDistrict={newAdminCustomDistrict}
+                  onCustomDistrictChange={setNewAdminCustomDistrict}
+                  city={newAdmin.schoolDetails.city}
+                  onCityChange={(value) =>
+                    setNewAdmin({
+                      ...newAdmin,
+                      schoolDetails: { ...newAdmin.schoolDetails, city: value },
+                    })
+                  }
+                />
                 <div className="space-y-1.5">
                   <Label htmlFor="pin">Pincode</Label>
                   <Input
@@ -1890,6 +1920,8 @@ export default function AdminManagement() {
             </div>
           </DialogContent>
         </Dialog>
+        </div>
+        ) : null}
 
         {/* Edit Admin Dialog */}
         <Dialog
@@ -2143,52 +2175,29 @@ export default function AdminManagement() {
                     className={SCHOOL_FORM_FIELD_CLASS}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-city">City *</Label>
-                  <Input
-                    id="edit-city"
-                    value={editAdmin.schoolDetails.city}
-                    onChange={(e) =>
-                      setEditAdmin({
-                        ...editAdmin,
-                        schoolDetails: { ...editAdmin.schoolDetails, city: e.target.value }
-                      })
-                    }
-                    className={SCHOOL_FORM_FIELD_CLASS}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-district">District *</Label>
-                  <Input
-                    id="edit-district"
-                    value={editAdmin.schoolDetails.district}
-                    onChange={(e) =>
-                      setEditAdmin({
-                        ...editAdmin,
-                        schoolDetails: { ...editAdmin.schoolDetails, district: e.target.value }
-                      })
-                    }
-                    className={SCHOOL_FORM_FIELD_CLASS}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-state">State *</Label>
-                  <Select
-                    value={editAdmin.state}
-                    onValueChange={(value) => setEditAdmin({ ...editAdmin, state: value })}
-                  >
-                    <SelectTrigger id="edit-state" className={SCHOOL_FORM_FIELD_CLASS}>
-                      <SelectValue placeholder="Select" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {stateOptions.map((state) => (
-                        <SelectItem key={state.value} value={state.value}>
-                          {state.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <SchoolLocationFields
+                  idPrefix="edit-"
+                  fieldClass={SCHOOL_FORM_FIELD_CLASS}
+                  stateOptions={stateOptions}
+                  state={editAdmin.state}
+                  onStateChange={(value) => setEditAdmin({ ...editAdmin, state: value })}
+                  district={editAdmin.schoolDetails.district}
+                  onDistrictChange={(value) =>
+                    setEditAdmin({
+                      ...editAdmin,
+                      schoolDetails: { ...editAdmin.schoolDetails, district: value },
+                    })
+                  }
+                  customDistrict={editAdminCustomDistrict}
+                  onCustomDistrictChange={setEditAdminCustomDistrict}
+                  city={editAdmin.schoolDetails.city}
+                  onCityChange={(value) =>
+                    setEditAdmin({
+                      ...editAdmin,
+                      schoolDetails: { ...editAdmin.schoolDetails, city: value },
+                    })
+                  }
+                />
                 <div className="space-y-1.5">
                   <Label htmlFor="edit-pin">Pincode</Label>
                   <Input
@@ -2484,6 +2493,8 @@ export default function AdminManagement() {
         </div>
       </SuperAdminToolbar>
 
+      {!editOnly ? (
+      <>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <SuperAdminStatCard label="Total schools" value={admins?.length || 0} icon={Building2} accent="gold" />
         <SuperAdminStatCard
@@ -2738,6 +2749,11 @@ export default function AdminManagement() {
           </CardContent>
         </Card>
       )}
+
+      </>
+      ) : !isEditDialogOpen && !isAddDialogOpen ? (
+        <div className="py-16 text-center text-sm text-slate-600">Opening school editor…</div>
+      ) : null}
 
       {isMutationBusy && (
         <div

@@ -9,7 +9,7 @@ import {
   authorizeRoles
 } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
-import { superAdminOttAnalyticsHandler } from './ott.js';
+import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler } from './ott.js';
 import productRoutes, { superAdminProductRouter } from './products.js';
 import {
   listChannelContentHandler,
@@ -19,6 +19,7 @@ import {
   provisionOttContentHandler,
   updateChannelContentHandler,
   deleteChannelContentHandler,
+  reorderChannelContentHandler,
   getSchoolOttRestrictionsHandler,
   updateSchoolOttRestrictionsHandler,
   getSchoolOttQuotaHandler,
@@ -26,11 +27,6 @@ import {
   listSchoolsForOttHandler,
   listSchoolOttAccessVideosHandler,
 } from '../controllers/curriculumHubController.js';
-import {
-  approveSuperAdminOttQuotaResetRequestHandler,
-  listSuperAdminOttQuotaResetRequestsHandler,
-  rejectSuperAdminOttQuotaResetRequestHandler,
-} from '../controllers/ottQuotaResetRequestController.js';
 import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from '../constants/uploadLimits.js';
 import {
   superAdminListProductPeriods,
@@ -421,6 +417,7 @@ router.get('/dashboard/stats', getDashboardStats);
 router.get('/analytics', getAnalytics);
 router.get('/analytics/realtime', getRealTimeAnalytics);
 router.get('/ott/analytics', superAdminOttAnalyticsHandler);
+router.get('/ott/schools/usage-analytics', superAdminSchoolsOttUsageHandler);
 
 router.use('/products', productRoutes);
 router.use('/products', superAdminProductRouter);
@@ -442,6 +439,7 @@ router.use('/ott', noStoreJson);
 router.use('/curriculum/channel-content', noStoreJson);
 router.get('/curriculum/channel-content', listChannelContentHandler);
 router.post('/curriculum/channel-content', createChannelContentHandler);
+router.put('/curriculum/channel-content/reorder', reorderChannelContentHandler);
 router.put('/curriculum/channel-content/:id', updateChannelContentHandler);
 router.delete('/curriculum/channel-content/:id', deleteChannelContentHandler);
 router.get('/ott/schools', listSchoolsForOttHandler);
@@ -449,12 +447,39 @@ router.get('/ott/schools/:schoolId/access-videos', listSchoolOttAccessVideosHand
 router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandler);
 router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHandler);
 router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
+router.get('/ott/schools/:schoolId/usage-detail', superAdminSchoolOttUsageDetailHandler);
 router.post('/ott/schools/:schoolId/quota/reset', resetSchoolOttQuotaHandler);
-router.get('/ott/quota-reset-requests', listSuperAdminOttQuotaResetRequestsHandler);
-router.post('/ott/quota-reset-requests/:id/approve', approveSuperAdminOttQuotaResetRequestHandler);
-router.post('/ott/quota-reset-requests/:id/reject', rejectSuperAdminOttQuotaResetRequestHandler);
 router.get('/ott/cloud-status', getOttCloudStatusHandler);
 router.get('/ott/content/:id/preview', getSuperAdminOttCatalogPreviewHandler);
+router.get('/ott/progress', async (req, res) => {
+  try {
+    const { getProgressMap } = await import('../services/ottService.js');
+    const data = await getProgressMap(req.userId);
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Super admin OTT progress get:', err);
+    res.status(500).json({ success: false, message: 'Failed to load watch progress' });
+  }
+});
+router.post('/ott/progress', async (req, res) => {
+  try {
+    const { upsertWatchProgress } = await import('../services/ottService.js');
+    const result = await upsertWatchProgress(req.userId, req.body);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    console.error('Super admin OTT progress save:', err);
+    res.status(400).json({ success: false, message: err.message || 'Failed to save progress' });
+  }
+});
+router.get('/ott/continue-watching', async (req, res) => {
+  try {
+    const { getContinueWatching } = await import('../services/ottService.js');
+    const ids = await getContinueWatching(req.userId);
+    res.json({ success: true, data: ids });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to load continue watching' });
+  }
+});
 router.post('/ott/content/:id/provision', provisionOttContentHandler);
 
 // Admin Management

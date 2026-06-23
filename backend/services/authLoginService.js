@@ -14,10 +14,17 @@ function jwtSecret() {
   return process.env.JWT_SECRET || 'your-secret-key';
 }
 
-async function signAccountToken(payload) {
+function jwtExpiresIn() {
+  return process.env.JWT_EXPIRES_IN || '30d';
+}
+
+const REFRESH_GRACE_MS = 90 * 24 * 60 * 60 * 1000;
+
+async function signAccountToken(payload, opts = {}) {
   const userId = payload.userId || payload.id;
-  const sessionId = await rotateActiveSession(payload.role, userId);
-  return jwt.sign({ ...payload, sessionId }, jwtSecret(), { expiresIn: '24h' });
+  const sessionId =
+    opts.sessionId || (await rotateActiveSession(payload.role, userId));
+  return jwt.sign({ ...payload, sessionId }, jwtSecret(), { expiresIn: jwtExpiresIn() });
 }
 
 async function superAdminToken(cred) {
@@ -226,4 +233,67 @@ export async function authenticateWithUsernamePassword(reqBody) {
       },
     },
   };
+}
+
+/**
+ * Issue a fresh JWT for an existing login (stay signed in on mobile / web).
+ * Keeps the same server session id — only password login rotates sessions.
+ */
+export async function refreshAccessToken(bearerToken) {
+  const raw = String(bearerToken || '').trim();
+  if (!raw) {
+    return { status: 401, body: { success: false, message: 'No token provided' } };
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(raw, jwtSecret());
+  } catch (err) {
+    if (err?.name !== 'TokenExpiredError') {
+      return { status: 401, body: { success: false, message: 'Invalid or expired token.' } };
+    }
+    try {
+      decoded = jwt.verify(raw, jwtSecret(), { ignoreExpiration: true });
+    } catch {
+      return { status: 401, body: { success: false, message: 'Invalid or expired token.' } };
+    }
+    const expiredAt = (decoded.exp || 0) * 1000;
+    if (expiredAt && Date.now() - expiredAt > REFRESH_GRACE_MS) {
+      return {
+        status: 401,
+        body: { success: false, message: 'Session expired. Please log in again.' },
+      };
+    }
+  }
+
+  const { isActiveSession } = await import('./sessionAuthService.js');
+  const active = await isActiveSession(decoded);
+  if (!active) {
+    return {
+      status: 401,
+      body: {
+        success: false,
+        code: 'SESSION_SUPERSEDED',
+        message:
+          'Your session ended because this account signed in on another device or browser. Please log in again.',
+      },
+    };
+  }
+
+  const userId = decoded.userId || decoded.id;
+  const token = await signAccountToken(
+    {
+      userId,
+      id: userId,
+      username: decoded.username,
+      email: decoded.email || '',
+      fullName: decoded.fullName,
+      role: decoded.role,
+      isSuperAdminOwner: decoded.isSuperAdminOwner,
+      superAdminModules: decoded.superAdminModules,
+    },
+    { sessionId: decoded.sessionId },
+  );
+
+  return { status: 200, body: { success: true, token } };
 }

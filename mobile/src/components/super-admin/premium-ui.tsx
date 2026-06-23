@@ -229,6 +229,85 @@ export function SaEmptyState({ title, description }: { title: string; descriptio
   );
 }
 
+type CatalogAction = {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+};
+
+export function SaCatalogRow({
+  title,
+  subtitle,
+  active,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  active?: boolean;
+  actions: CatalogAction[];
+}) {
+  return (
+    <View style={[styles.catalogRow, active ? styles.catalogRowActive : null]}>
+      <View style={styles.catalogBody}>
+        <Text style={styles.catalogTitle} numberOfLines={2}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={styles.catalogSub} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      <View style={styles.catalogActions}>
+        {actions.map((action) => (
+          <Pressable
+            key={action.label}
+            style={[
+              styles.catalogActionBtn,
+              action.danger ? styles.catalogActionDanger : null,
+              action.disabled ? styles.catalogActionDisabled : null,
+            ]}
+            onPress={action.onPress}
+            disabled={action.disabled}
+            accessibilityRole="button"
+            accessibilityLabel={action.label}
+          >
+            <Ionicons
+              name={action.icon}
+              size={18}
+              color={action.disabled ? colors.textMuted : action.danger ? colors.danger : colors.navy}
+            />
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export function SaLinkTile({
+  title,
+  subtitle,
+  icon = 'chevron-forward',
+  onPress,
+}: {
+  title: string;
+  subtitle?: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={styles.linkTile} onPress={onPress}>
+      <View style={styles.linkTileBody}>
+        <Text style={styles.linkTileTitle}>{title}</Text>
+        {subtitle ? <Text style={styles.linkTileSub}>{subtitle}</Text> : null}
+      </View>
+      <Ionicons name={icon} size={20} color={colors.emerald} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   pageHeader: {
     paddingHorizontal: spacing.md,
@@ -422,4 +501,53 @@ const styles = StyleSheet.create({
     marginTop: 6,
     lineHeight: 20,
   },
+  catalogRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    marginBottom: 8,
+  },
+  catalogRowActive: {
+    borderColor: colors.emerald,
+    backgroundColor: colors.surfaceMint,
+  },
+  catalogBody: { flex: 1, minWidth: 0, gap: 3 },
+  catalogTitle: { fontSize: 14, fontWeight: '700', color: colors.text, lineHeight: 19 },
+  catalogSub: { fontSize: 11, color: colors.textMuted, lineHeight: 15 },
+  catalogActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  catalogActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bgGradientTop,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catalogActionDanger: {
+    borderColor: 'rgba(220,38,38,0.25)',
+    backgroundColor: '#fef2f2',
+  },
+  catalogActionDisabled: { opacity: 0.45 },
+  linkTile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: spacing.md,
+    backgroundColor: colors.surfaceMint,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.borderMint,
+    marginBottom: spacing.md,
+  },
+  linkTileBody: { flex: 1, gap: 3 },
+  linkTileTitle: { fontWeight: '800', color: colors.navy, fontSize: 15 },
+  linkTileSub: { fontSize: 12, color: colors.textMuted },
 });

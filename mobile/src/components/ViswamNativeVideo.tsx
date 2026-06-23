@@ -21,6 +21,7 @@ export type ViswamNativeVideoProps = {
   onError?: () => void;
   onPlayingChange?: (playing: boolean) => void;
   onPlayToEnd?: () => void;
+  onTimeUpdate?: (positionSeconds: number, durationSeconds: number) => void;
 };
 
 export type ViswamNativeVideoHandle = {
@@ -42,10 +43,12 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
       onError,
       onPlayingChange,
       onPlayToEnd,
+      onTimeUpdate,
     },
     ref,
   ) {
   const videoViewRef = useRef<VideoView>(null);
+  const shouldPlayRef = useRef(shouldPlay);
   const source = useMemo<VideoSource>(
     () => (headers ? { uri, headers } : uri),
     [uri, headers],
@@ -65,6 +68,10 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     }
   }, [player, castingAllowed]);
 
+  useEffect(() => {
+    shouldPlayRef.current = shouldPlay;
+  }, [shouldPlay]);
+
   useImperativeHandle(ref, () => ({
     enterFullscreen: async () => {
       await videoViewRef.current?.enterFullscreen();
@@ -72,17 +79,20 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
   }));
 
   useEffect(() => {
-    if (!shouldPlay) {
-      player.pause();
+    if (shouldPlay) {
+      player.play();
       return;
     }
-    player.play();
-  }, [player, shouldPlay, source]);
+    // Native controls own play/pause during scrubbing; forcing pause here breaks resume after seek.
+    if (!nativeControls) {
+      player.pause();
+    }
+  }, [player, shouldPlay, source, nativeControls]);
 
   useEventListener(player, 'statusChange', ({ status }) => {
     if (status === 'readyToPlay') {
       onReady?.();
-      if (shouldPlay) {
+      if (shouldPlayRef.current) {
         player.play();
       }
     }
@@ -97,6 +107,14 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
 
   useEventListener(player, 'playToEnd', () => {
     onPlayToEnd?.();
+  });
+
+  useEventListener(player, 'timeUpdate', () => {
+    const duration = player.duration || 0;
+    const position = player.currentTime || 0;
+    if (duration > 0 || position > 0) {
+      onTimeUpdate?.(position, duration);
+    }
   });
 
   return (

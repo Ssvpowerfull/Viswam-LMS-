@@ -8,6 +8,15 @@ export type DesktopOfflineOttFile = {
   title: string;
   bytes: number;
   downloadedAt: string;
+  classNumber?: string;
+  subjectName?: string;
+  productCode?: string;
+};
+
+export type DesktopDownloadMeta = {
+  classNumber?: string;
+  subjectName?: string;
+  productCode?: string;
 };
 
 export type OttDownloadProgress = {
@@ -30,7 +39,9 @@ declare global {
           remoteUrl: string,
           title: string,
           authToken: string,
+          meta?: DesktopDownloadMeta,
         ) => Promise<DesktopOfflineOttFile>;
+        cancel: (scope: string, contentId: string) => Promise<boolean>;
         getPlaybackUrl: (scope: string, contentId: string) => Promise<string | null>;
         getStorageStats: (scope?: string) => Promise<{ count: number; bytes: number }>;
         delete: (scope: string, contentId: string) => Promise<boolean>;
@@ -44,6 +55,14 @@ export function isDesktopOttAvailable(): boolean {
   return Boolean(
     typeof window !== 'undefined' && window.viswamDesktop?.isDesktopApp && window.viswamDesktop?.ottOffline,
   );
+}
+
+export function formatDesktopOttBytes(bytes: number): string {
+  if (!bytes || bytes < 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export async function listDesktopOfflineOtt(
@@ -66,9 +85,28 @@ export async function downloadDesktopOfflineOtt(
   remoteUrl: string,
   title: string,
   scope: OttDesktopScope = 'teacher',
+  meta?: DesktopDownloadMeta,
 ): Promise<DesktopOfflineOttFile> {
   const token = localStorage.getItem('authToken') || '';
-  return window.viswamDesktop!.ottOffline!.download(scope, contentId, remoteUrl, title, token);
+  return window.viswamDesktop!.ottOffline!.download(
+    scope,
+    contentId,
+    remoteUrl,
+    title,
+    token,
+    meta,
+  ).then((file) => {
+    notifyDesktopOttOfflineChanged(scope);
+    return file;
+  });
+}
+
+export async function cancelDesktopOttDownload(
+  contentId: string,
+  scope: OttDesktopScope = 'teacher',
+): Promise<void> {
+  if (!isDesktopOttAvailable()) return;
+  await window.viswamDesktop!.ottOffline!.cancel(scope, contentId);
 }
 
 export async function getDesktopOttPlaybackUrl(
@@ -97,7 +135,9 @@ export async function deleteDesktopOfflineOtt(
   scope: OttDesktopScope = 'teacher',
 ): Promise<boolean> {
   if (!isDesktopOttAvailable()) return false;
-  return window.viswamDesktop!.ottOffline!.delete(scope, contentId);
+  const ok = await window.viswamDesktop!.ottOffline!.delete(scope, contentId);
+  if (ok) notifyDesktopOttOfflineChanged(scope);
+  return ok;
 }
 
 export function subscribeDesktopOttProgress(
@@ -105,6 +145,15 @@ export function subscribeDesktopOttProgress(
 ): () => void {
   if (!isDesktopOttAvailable()) return () => {};
   return window.viswamDesktop!.ottOffline!.onProgress(callback);
+}
+
+export const DESKTOP_OTT_OFFLINE_CHANGED = "viswam-desktop-ott-offline-changed";
+
+export function notifyDesktopOttOfflineChanged(scope?: OttDesktopScope): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(DESKTOP_OTT_OFFLINE_CHANGED, { detail: { scope: scope || "teacher" } }),
+  );
 }
 
 export function promptOttInAppOnly(toast: (opts: {

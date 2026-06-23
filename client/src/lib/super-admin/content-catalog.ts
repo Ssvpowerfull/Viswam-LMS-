@@ -1,0 +1,206 @@
+import { apiFetch } from "@/lib/api-config";
+
+export type CatalogChannel = "ott" | "learning_path";
+
+export type CatalogRow = {
+  _id: string;
+  id?: string;
+  title?: string;
+  classNumber?: string | number;
+  productCode?: string;
+  subjectName?: string;
+  subject?: string | { _id?: string; name?: string; classNumber?: string; productCode?: string };
+  contentChannel?: string;
+  catalogOrder?: number;
+  createdAt?: string;
+  maxStreamQuality?: string;
+  size?: number;
+  fileUrl?: string;
+  downloadUrl?: string;
+  streamVideoId?: string;
+  fileUrls?: string[];
+  fileSizeBytes?: number;
+  type?: string;
+};
+
+/** Prefer uploaded file path for inline preview (parity with mobile OTT Studio). */
+export function getOttCatalogMediaSource(item: {
+  fileUrl?: string;
+  downloadUrl?: string;
+  fileUrls?: string[];
+}): string {
+  const fromArray =
+    Array.isArray(item.fileUrls) && item.fileUrls.length
+      ? String(item.fileUrls[0] || "").trim()
+      : "";
+  return (item.fileUrl || fromArray || item.downloadUrl || "").trim();
+}
+
+export function hasOttCatalogPlayableSource(item: {
+  fileUrl?: string;
+  downloadUrl?: string;
+  fileUrls?: string[];
+  streamVideoId?: string;
+}): boolean {
+  return Boolean(getOttCatalogMediaSource(item) || String(item.streamVideoId || "").trim());
+}
+
+export type OttCatalogPreviewPayload =
+  | {
+      mode: "stream";
+      title: string;
+      contentId: string;
+      playbackUrl: string;
+      hlsUrl?: string | null;
+      mp4Url?: string | null;
+      mp4Urls?: string[] | null;
+      nativePlaybackUrl?: string | null;
+      streamVideoId?: string;
+    }
+  | {
+      mode: "file";
+      title: string;
+      contentId: string;
+      fileUrl: string;
+      downloadUrl: string;
+      playbackSource: string;
+    };
+
+export async function fetchOttCatalogPreview(contentId: string): Promise<{
+  ok: boolean;
+  data?: OttCatalogPreviewPayload;
+  message?: string;
+}> {
+  try {
+    const res = await apiFetch(
+      `/api/super-admin/ott/content/${encodeURIComponent(contentId)}/preview`,
+    );
+    const json = await res.json().catch(() => ({}));
+    const data = json?.data as OttCatalogPreviewPayload | undefined;
+    return {
+      ok: res.ok && !!data,
+      data,
+      message: json?.message || (res.ok ? undefined : "Preview unavailable"),
+    };
+  } catch {
+    return { ok: false, message: "Preview request failed" };
+  }
+}
+
+export async function fetchChannelContent(channel: CatalogChannel): Promise<CatalogRow[]> {
+  try {
+    const res = await apiFetch(`/api/super-admin/curriculum/channel-content?channel=${channel}`);
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => ({}));
+    const rows = (json?.data as CatalogRow[]) || [];
+    return rows.map((r) => ({ ...r, _id: String(r._id || r.id || "") }));
+  } catch {
+    return [];
+  }
+}
+
+export async function createChannelContent(
+  payload: {
+    contentChannel: CatalogChannel;
+    productCode: string;
+    subjectId: string;
+    classNumber?: string;
+    title: string;
+    fileUrl: string;
+    catalogOrder?: number;
+  },
+): Promise<{ ok: boolean; message?: string; data?: CatalogRow }> {
+  try {
+    const res = await apiFetch("/api/super-admin/curriculum/channel-content", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok,
+      message: json?.message,
+      data: json?.data as CatalogRow | undefined,
+    };
+  } catch {
+    return { ok: false, message: "Create failed" };
+  }
+}
+
+export async function updateChannelContentTitle(
+  id: string,
+  title: string,
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const res = await apiFetch(`/api/super-admin/curriculum/channel-content/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ title }),
+    });
+    const json = await res.json().catch(() => ({}));
+    return { ok: res.ok, message: json?.message };
+  } catch {
+    return { ok: false, message: "Update failed" };
+  }
+}
+
+export async function updateChannelContent(
+  id: string,
+  payload: {
+    title?: string;
+    subjectId?: string;
+    classNumber?: string;
+    productCode?: string;
+    catalogOrder?: number;
+  },
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const res = await apiFetch(`/api/super-admin/curriculum/channel-content/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => ({}));
+    return { ok: res.ok, message: json?.message };
+  } catch {
+    return { ok: false, message: "Update failed" };
+  }
+}
+
+export async function reorderChannelContent(
+  orderedIds: string[],
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const res = await apiFetch("/api/super-admin/curriculum/channel-content/reorder", {
+      method: "PUT",
+      body: JSON.stringify({ orderedIds }),
+    });
+    const json = await res.json().catch(() => ({}));
+    return { ok: res.ok, message: json?.message };
+  } catch {
+    return { ok: false, message: "Reorder failed" };
+  }
+}
+
+export async function assignContentToTopic(
+  contentId: string,
+  payload: {
+    productCode: string;
+    subjectId: string;
+    classNumber: string;
+    catalogOrder?: number;
+  },
+): Promise<{ ok: boolean; message?: string }> {
+  return updateChannelContent(contentId, payload);
+}
+
+export async function deleteChannelContent(
+  id: string,
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const res = await apiFetch(`/api/super-admin/curriculum/channel-content/${id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json().catch(() => ({}));
+    return { ok: res.ok, message: json?.message };
+  } catch {
+    return { ok: false, message: "Delete failed" };
+  }
+}

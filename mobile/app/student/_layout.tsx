@@ -14,7 +14,7 @@ export default function StudentLayout() {
   }
 
   if (!user || user.role !== 'student') {
-    return <Redirect href="/login" />;
+    return <Redirect href="/home" />;
   }
 
   return (
@@ -36,8 +36,7 @@ export default function StudentLayout() {
       <Tabs.Screen
         name="periods"
         options={{
-          title: 'Periods',
-          tabBarIcon: ({ color, size }) => <Ionicons name="time" size={size} color={color} />,
+          href: null,
         }}
       />
       <Tabs.Screen

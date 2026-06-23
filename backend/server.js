@@ -95,6 +95,19 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+// Refresh JWT — extend stay-logged-in without re-entering password
+app.post('/api/auth/refresh', async (req, res) => {
+  try {
+    const bearer = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim();
+    const { refreshAccessToken } = await import('./services/authLoginService.js');
+    const result = await refreshAccessToken(bearer);
+    return res.status(result.status).json(result.body);
+  } catch (error) {
+    console.error('Token refresh error:', error);
+    res.status(500).json({ success: false, message: 'Could not refresh session' });
+  }
+});
+
 // Auth verification endpoint
 app.get('/api/auth/me', async (req, res) => {
   try {

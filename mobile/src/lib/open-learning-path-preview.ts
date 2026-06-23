@@ -10,12 +10,12 @@ import {
   normalizeLearningPathItem,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
+import { resolveMediaUrl } from '@/src/lib/media-url';
 import {
   fetchPdfPreviewAsDataUrl,
   getOttContentDownloadProxyUrl,
   getPdfContentDownloadProxyUrl,
   getPdfOpenUrl,
-  resolveMediaUrl,
 } from '@/src/lib/media-url';
 
 export type LearningPathPreviewState = {

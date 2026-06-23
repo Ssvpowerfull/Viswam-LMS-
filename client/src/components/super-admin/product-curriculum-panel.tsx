@@ -118,6 +118,7 @@ export default function ProductCurriculumPanel() {
   const [previewContentId, setPreviewContentId] = useState<string | null>(null);
   const [editingContentId, setEditingContentId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [contentLoading, setContentLoading] = useState(false);
   const [provisioning, setProvisioning] = useState(false);
   const [settingUpSubject, setSettingUpSubject] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -221,19 +222,27 @@ export default function ProductCurriculumPanel() {
   const reloadContents = async () => {
     if (!selectedSubjectId) {
       setContents([]);
+      setContentLoading(false);
       return;
     }
-    const res = await fetch(
-      `${API_BASE_URL}/api/super-admin/content?subject=${selectedSubjectId}&includeInactive=true`,
-      { headers: headers() },
-    );
-    if (res.ok) {
-      const json = await res.json();
-      const rows = (json.data || []).filter(
-        (c: ContentRow & { contentChannel?: string }) =>
-          !c.contentChannel || c.contentChannel === "curriculum",
+    setContentLoading(true);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/super-admin/content?subject=${selectedSubjectId}&includeInactive=true`,
+        { headers: headers() },
       );
-      setContents(rows);
+      if (res.ok) {
+        const json = await res.json();
+        const rows = (json.data || []).filter(
+          (c: ContentRow & { contentChannel?: string }) =>
+            !c.contentChannel || c.contentChannel === "curriculum",
+        );
+        setContents(rows);
+      } else {
+        setContents([]);
+      }
+    } finally {
+      setContentLoading(false);
     }
   };
 
@@ -310,6 +319,15 @@ export default function ProductCurriculumPanel() {
     });
     return slots;
   }, [catalogSubjectNames, subjects, selectedClass]);
+
+  useEffect(() => {
+    if (!selectedClass || !subjectSlotsForClass.length) return;
+    const provisioned = subjectSlotsForClass.filter((s) => s.provisioned && s.subjectId);
+    const stillValid = provisioned.some((s) => s.subjectId === selectedSubjectId);
+    if (!stillValid) {
+      setSelectedSubjectId(provisioned[0]?.subjectId || null);
+    }
+  }, [selectedClass, subjectSlotsForClass, selectedSubjectId]);
 
   const handleSubjectClick = async (slot: {
     name: string;
@@ -605,7 +623,7 @@ export default function ProductCurriculumPanel() {
                         {isSettingUp ? (
                           <Loader2 className="h-4 w-4 animate-spin inline mr-1" />
                         ) : null}
-                        {slot.name}
+                        {extractPlainSubjectName(slot.name) || slot.name}
                         {!slot.provisioned && !isSettingUp ? (
                           <span className="ml-1.5 text-xs opacity-80">· tap to set up</span>
                         ) : null}
@@ -646,8 +664,12 @@ export default function ProductCurriculumPanel() {
                         className="h-11"
                         value={contentForm.title}
                         onChange={(e) => setContentForm((f) => ({ ...f, title: e.target.value }))}
-                        placeholder="Chapter 1"
+                        placeholder="Enter chapter title (e.g. Chapter 1)"
+                        autoFocus={!editingContentId}
                       />
+                      <p className="text-xs text-slate-500">
+                        Enter your own title before saving — it is not taken from the file name.
+                      </p>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
@@ -747,11 +769,25 @@ export default function ProductCurriculumPanel() {
                         >
                           Cancel
                         </Button>
-                      ) : null}
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-11"
+                          onClick={resetContentForm}
+                        >
+                          Clear form
+                        </Button>
+                      )}
                     </div>
                   </form>
 
-                  {contents.length > 0 ? (
+                  {contentLoading ? (
+                    <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Loading chapters…
+                    </div>
+                  ) : contents.length > 0 ? (
                     <div className="pt-4 border-t border-slate-100 space-y-3">
                       <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                         Chapters in this subject

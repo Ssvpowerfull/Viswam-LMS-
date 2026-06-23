@@ -4,6 +4,8 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DesktopAppTabBar, DesktopAppPageShell } from "@/components/desktop/DesktopAppTabBar";
+import StudentPageLoader from "@/components/student/StudentPageLoader";
 const NotFound = lazy(() => import("@/pages/not-found"));
 const Dashboard = lazy(() => import("./pages/dashboard"));
 const LearningPaths = lazy(() => import("./pages/learning-paths"));
@@ -21,13 +23,12 @@ const TeacherPeriodDetailPage = lazy(() => import("./pages/teacher/period-detail
 const TeacherSubjectContent = lazy(() => import("./pages/teacher/subject-content"));
 const VishwamEduContentPage = lazy(() => import("./pages/vishwam-edu-content"));
 const SubjectContent = lazy(() => import("./pages/subject-content"));
-const EduOTT = lazy(() => import("./pages/edu-ott"));
+import EduOTT from "./pages/edu-ott";
 const EduOTTWatch = lazy(() => import("./pages/edu-ott-watch"));
 const EduOTTSearch = lazy(() => import("./pages/edu-ott-search"));
 const EduOTTCourse = lazy(() => import("./pages/edu-ott-course"));
 const EduOTTDownloads = lazy(() => import("./pages/edu-ott-downloads"));
 const EduOTTMyLearning = lazy(() => import("./pages/edu-ott-my-learning"));
-import StudentPageLoader from "@/components/student/StudentPageLoader";
 const QuizPage = lazy(() => import("./pages/quiz"));
 const SuperAdminDashboard = lazy(() => import("./pages/super-admin-dashboard"));
 const SuperAdminSchoolWorkspace = lazy(() => import("./pages/super-admin-school-workspace"));
@@ -48,6 +49,9 @@ const AbacusPracticeResultsPage = lazy(() => import("./pages/abacus/practice-res
 const AbacusResultsHistoryPage = lazy(() => import("./pages/abacus/results-history"));
 const AbacusChangePasswordPage = lazy(() => import("./pages/abacus/change-password"));
 const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
+const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
+const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
+const StudentPeriodsPage = lazy(() => import("./pages/student-periods"));
 
 function RouteFallback() {
   const [location] = useLocation();
@@ -83,6 +87,7 @@ function Router() {
       <Route path="/" component={Login} />
       <Route path="/login" component={Login} />
       <Route path="/dashboard" component={Dashboard} />
+      <Route path="/student/periods" component={StudentPeriodsPage} />
       <Route path="/learning-paths" component={LearningPaths} />
       <Route path="/tests" component={PracticeTests} />
       <Route path="/vishwam-edu-content" component={VishwamEduContentPage} />
@@ -100,10 +105,12 @@ function Router() {
       <Route path="/signin" component={Login} />
       <Route path="/auth/register" component={Register} />
       <Route path="/admin/dashboard" component={AdminDashboard} />
+      <Route path="/admin/downloads" component={AdminDownloadsPage} />
       <Route path="/admin/period/:id" component={AdminPeriodDetailPage} />
       <Route path="/admin/subject/:id" component={AdminSubjectContent} />
       <Route path="/admin/timetable" component={TimetableManagementPage} />
       <Route path="/teacher/dashboard" component={TeacherDashboard} />
+      <Route path="/teacher/downloads" component={TeacherDownloadsPage} />
       <Route path="/teacher/period/:id" component={TeacherPeriodDetailPage} />
       <Route path="/teacher/timetable" component={TeacherTimetablePage} />
       <Route path="/teacher/subject/:id" component={TeacherSubjectContent} />
@@ -141,7 +148,10 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <Router />
+        <DesktopAppPageShell>
+          <Router />
+        </DesktopAppPageShell>
+        <DesktopAppTabBar />
       </TooltipProvider>
     </QueryClientProvider>
   );

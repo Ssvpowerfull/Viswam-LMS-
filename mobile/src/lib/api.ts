@@ -91,9 +91,89 @@ export async function clearToken(): Promise<void> {
 }
 
 let sessionSupersededHandler: (() => void | Promise<void>) | null = null;
+let authExpiredHandler: (() => void | Promise<void>) | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
 
 export function onSessionSuperseded(handler: () => void | Promise<void>): void {
   sessionSupersededHandler = handler;
+}
+
+export function onAuthExpired(handler: () => void | Promise<void>): void {
+  authExpiredHandler = handler;
+}
+
+async function clearAuthSession(): Promise<void> {
+  await clearToken();
+  await clearStoredUser();
+}
+
+/** Silently renew JWT when still logged in (Netflix-style stay signed in). */
+export async function refreshAuthToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const token = await getToken();
+    if (!token) return false;
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        token?: string;
+        code?: string;
+        message?: string;
+      };
+
+      if (res.ok && json.token) {
+        await setToken(json.token);
+        return true;
+      }
+
+      if (res.status === 401 && json.code === 'SESSION_SUPERSEDED') {
+        await clearAuthSession();
+        if (sessionSupersededHandler) await sessionSupersededHandler();
+        return false;
+      }
+
+      if (res.status === 401) {
+        await clearAuthSession();
+        if (authExpiredHandler) await authExpiredHandler();
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+function isAuthRetry(options: RequestInit): boolean {
+  const headers = options.headers as Record<string, string> | undefined;
+  return headers?.['X-Auth-Retry'] === '1';
+}
+
+function withAuthRetry(options: RequestInit): RequestInit {
+  return {
+    ...options,
+    headers: {
+      ...(options.headers as Record<string, string>),
+      'X-Auth-Retry': '1',
+    },
+  };
+}
+
+function shouldRefreshAfter401(endpoint: string, status: number, json: unknown, retried: boolean): boolean {
+  if (retried || status !== 401) return false;
+  if (endpoint.includes('/api/auth/login') || endpoint.includes('/api/auth/refresh')) return false;
+  const code = (json as { code?: string })?.code;
+  if (code === 'SESSION_SUPERSEDED') return false;
+  return true;
 }
 
 export function withCacheBust(path: string): string {
@@ -170,6 +250,7 @@ export async function apiFetch<T = unknown>(
   const url = endpoint.startsWith('http')
     ? endpoint
     : `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  const retried = isAuthRetry(options);
 
   try {
     const res = await fetch(url, {
@@ -182,13 +263,27 @@ export async function apiFetch<T = unknown>(
     });
 
     const json = await res.json().catch(() => ({}));
+
     if (res.status === 401 && token && (json as { code?: string }).code === 'SESSION_SUPERSEDED') {
-      await clearToken();
-      await clearStoredUser();
+      await clearAuthSession();
       if (sessionSupersededHandler) {
         await sessionSupersededHandler();
       }
+      return {
+        ok: false,
+        status: res.status,
+        data: json as T,
+        message: (json as { message?: string }).message,
+      };
     }
+
+    if (shouldRefreshAfter401(endpoint, res.status, json, retried)) {
+      const refreshed = await refreshAuthToken();
+      if (refreshed) {
+        return apiFetch<T>(endpoint, withAuthRetry(options));
+      }
+    }
+
     return {
       ok: res.ok,
       status: res.status,

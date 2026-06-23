@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { API_BASE_URL } from '@/lib/api-config';
+import { getAuthToken, getUser } from '@/lib/auth-utils';
 import { cn } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
 
@@ -67,10 +69,11 @@ export default function SuperAdminOperatorsPanel() {
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE_URL}/api/super-admin/operators`, { headers });
-      const data = await res.json().catch(() => ({}));
+      const json = await res.json().catch(() => ({}));
       if (res.ok) {
-        setOperators(Array.isArray(data.operators) ? data.operators : []);
-        setModuleIds(Array.isArray(data.moduleIds) ? data.moduleIds : []);
+        const payload = json.data || json;
+        setOperators(Array.isArray(payload.operators) ? payload.operators : []);
+        setModuleIds(Array.isArray(payload.moduleIds) ? payload.moduleIds : []);
       }
     } finally {
       setLoading(false);
@@ -88,6 +91,10 @@ export default function SuperAdminOperatorsPanel() {
   };
 
   const create = async () => {
+    if (!selectedModules.length) {
+      setMessage('Select at least one module');
+      return;
+    }
     setSaving(true);
     setMessage('');
     try {
@@ -101,9 +108,9 @@ export default function SuperAdminOperatorsPanel() {
           superAdminModules: selectedModules,
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setMessage(data.message || 'Could not create super admin');
+        setMessage(json.message || 'Could not create super admin');
         return;
       }
       setUsername('');

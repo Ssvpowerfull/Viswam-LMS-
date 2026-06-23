@@ -11,6 +11,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useState, useEffect } from "react";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 
 const NAV_INITIALS_KEY = "viswam_lms_nav_initials";
 
@@ -53,6 +54,7 @@ function readInitialsForNav(): string {
 
 export default function Navigation() {
   usePageTitle("Student Portal");
+  if (isDesktopApp()) return null;
   const [location, setLocation] = useLocation();
   const isMobile = useIsMobile();
   const [isLoggingOut, setIsLoggingOut] = useState(false);

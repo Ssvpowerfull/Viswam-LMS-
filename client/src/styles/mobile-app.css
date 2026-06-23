@@ -1,0 +1,325 @@
+/*
+ * Desktop (.exe) → mobile-app parity shell.
+ * All rules are scoped under .viswam-desktop-app, which is added to <html>
+ * ONLY when running inside the Windows desktop shell (isDesktopApp()).
+ * The browser/web experience is completely unaffected.
+ *
+ * Tokens mirror mobile's mobile/src/theme/app-appearance.ts exactly.
+ */
+
+.viswam-desktop-app {
+  /* ── Light (default) — matches lightAppearance ── */
+  --m-bg: #f5f3ee;
+  --m-surface: #ffffff;
+  --m-surface-elevated: #fafaf8;
+  --m-border: rgba(26, 53, 87, 0.12);
+  --m-text: #1a2332;
+  --m-text-secondary: #3d4659;
+  --m-text-muted: #6b7280;
+  --m-accent: #b8973a;
+  --m-accent-muted: rgba(184, 151, 58, 0.12);
+  --m-accent-on-accent: #1a2332;
+  --m-primary: #1a3557;
+  --m-danger: #c0392b;
+  --m-input-bg: #ffffff;
+  --m-input-border: rgba(26, 53, 87, 0.14);
+  --m-tabbar: #ffffff;
+  --m-tabbar-border: rgba(26, 53, 87, 0.1);
+  --m-chip-bg: #f0ede6;
+  --m-chip-active-bg: rgba(184, 151, 58, 0.14);
+  --m-chip-active-border: rgba(184, 151, 58, 0.45);
+  --m-chip-active-text: #8a6d1f;
+  --m-stats-strip-bg: rgba(26, 53, 87, 0.06);
+
+  /* Desktop exe fills the whole window; content is laid out responsively. */
+  --m-frame-width: 100%;
+  --m-content-max: 1280px;
+
+  background: var(--m-bg);
+}
+
+/* ── Dark — matches darkAppearance (#1E2433 soft navy, not pure black) ── */
+.viswam-desktop-app.viswam-desktop-dark {
+  --m-bg: #1e2433;
+  --m-surface: #2a3142;
+  --m-surface-elevated: #323a4d;
+  --m-border: rgba(255, 255, 255, 0.14);
+  --m-text: #f4f5f7;
+  --m-text-secondary: #d1d5de;
+  --m-text-muted: #a8b0c0;
+  --m-accent: #d4af5a;
+  --m-accent-muted: rgba(212, 175, 90, 0.16);
+  --m-accent-on-accent: #1a2332;
+  --m-primary: #5b8fd4;
+  --m-danger: #f87171;
+  --m-input-bg: rgba(255, 255, 255, 0.08);
+  --m-input-border: rgba(255, 255, 255, 0.14);
+  --m-tabbar: #252b3a;
+  --m-tabbar-border: rgba(255, 255, 255, 0.1);
+  --m-chip-bg: rgba(255, 255, 255, 0.08);
+  --m-chip-active-bg: rgba(212, 175, 90, 0.14);
+  --m-chip-active-border: rgba(212, 175, 90, 0.45);
+  --m-chip-active-text: #d4af5a;
+  --m-stats-strip-bg: rgba(255, 255, 255, 0.06);
+}
+
+/* The exe window background sits behind the centered phone column. */
+.viswam-desktop-app,
+.viswam-desktop-app body {
+  background: var(--m-bg);
+}
+
+/* Subtle gutter backdrop so the centered app reads like a device on a desk. */
+.viswam-desktop-app body {
+  background-image:
+    radial-gradient(120% 60% at 50% 0%, rgba(26, 53, 87, 0.06), transparent 70%);
+}
+
+.viswam-desktop-dark body {
+  background-image:
+    radial-gradient(120% 60% at 50% 0%, rgba(0, 0, 0, 0.35), transparent 70%);
+}
+
+/* ── App frame: fills the whole desktop window ── */
+.viswam-desktop-frame {
+  width: 100%;
+  min-height: 100vh;
+  background: var(--m-bg);
+  position: relative;
+}
+
+/* Optional helper to keep wide screens readable (centered content column). */
+.viswam-desktop-app .vd-content {
+  width: 100%;
+  max-width: var(--m-content-max);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* ── Bottom tab bar — pill style matching mobile SuperAdminSwiggyTabBar ── */
+.viswam-desktop-tabbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: var(--m-bg);
+  border-top: none;
+  padding: 6px 12px calc(8px + env(safe-area-inset-bottom));
+}
+
+.viswam-desktop-tabbar-row {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+  max-width: var(--m-content-max);
+  margin: 0 auto;
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: 14px;
+  padding: 6px 4px;
+  box-shadow: 0 2px 8px rgba(26, 53, 87, 0.07);
+}
+
+.viswam-desktop-tab {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--m-text-muted);
+  border-radius: 10px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.viswam-desktop-tab:hover {
+  color: var(--m-text-secondary);
+}
+
+.viswam-desktop-tab--active {
+  color: var(--m-primary);
+  background: rgba(26, 53, 87, 0.08);
+  font-weight: 700;
+}
+
+.viswam-desktop-tab span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ===================================================================
+ * Super Admin mobile skin (.exe only)
+ * Mobile super-admin forces LIGHT mode (navy / gold / ivory), so we
+ * pin the light palette here and recolour the existing web screens.
+ * =================================================================== */
+
+/* Force the mobile light palette for the whole super-admin area. */
+.viswam-desktop-app .viswam-sa-light {
+  --m-bg: #f5f3ee;
+  --m-surface: #ffffff;
+  --m-surface-elevated: #fafaf8;
+  --m-border: rgba(26, 53, 87, 0.12);
+  --m-text: #1a2332;
+  --m-text-secondary: #3d4659;
+  --m-text-muted: #6b7280;
+  --m-accent: #b8973a;
+  --m-accent-muted: rgba(184, 151, 58, 0.12);
+  --m-primary: #1a3557;
+  --m-tabbar: #ffffff;
+  --m-tabbar-border: rgba(26, 53, 87, 0.1);
+}
+
+/* Re-map the web brand tokens to the mobile palette inside the exe. */
+.viswam-desktop-app .sa-premium-shell {
+  --brand-navy: #1a3557;
+  --brand-navy-hover: #254a73;
+  --brand-emerald: #1e7b52;
+  --brand-emerald-hover: #176844;
+  --brand-gold: #b8973a;
+  --primary: #1a3557;
+  --accent: #b8973a;
+  --ring: #b8973a;
+  background-color: #f5f3ee;
+  background-image: radial-gradient(120% 55% at 50% -8%, rgba(184, 151, 58, 0.1), transparent 60%);
+}
+
+/* Cards / panels → mobile surfaces with hairline navy borders. */
+.viswam-desktop-app .sa-premium-panel,
+.viswam-desktop-app .sa-premium-loading,
+.viswam-desktop-app .sa-premium-inner .sa-inner-card,
+.viswam-desktop-app .sa-premium-inner .sa-school-card,
+.viswam-desktop-app .sa-premium-scope .rounded-2xl.border,
+.viswam-desktop-app .sa-premium-scope .rounded-xl.border,
+.viswam-desktop-app .sa-premium-scope .rounded-lg.border {
+  background: #ffffff !important;
+  border-color: rgba(26, 53, 87, 0.12) !important;
+  box-shadow: 0 2px 14px rgba(26, 53, 87, 0.05) !important;
+  backdrop-filter: none;
+}
+
+/* Gold icon rings (mobile accent). */
+.viswam-desktop-app .sa-premium-icon-ring {
+  background: rgba(184, 151, 58, 0.14);
+  border-color: rgba(184, 151, 58, 0.4);
+}
+.viswam-desktop-app .sa-premium-icon-ring svg {
+  color: #b8973a !important;
+}
+
+/* Headings → navy ink. */
+.viswam-desktop-app .sa-premium-scope :where(h1, h2, h3) {
+  color: #1a2332;
+}
+
+/* Progress + tab indicators → gold/navy. */
+.viswam-desktop-app .sa-premium-progress > div {
+  background: linear-gradient(90deg, #b8973a, #d4af5a);
+}
+.viswam-desktop-app .sa-premium-inner [role="tab"][data-state="active"] {
+  color: #1a3557 !important;
+}
+
+/* Primary action buttons → navy with gold focus. */
+.viswam-desktop-app .sa-premium-scope .bg-\[var\(--brand-navy\)\],
+.viswam-desktop-app .sa-premium-inner .bg-blue-600 {
+  background: #1a3557 !important;
+}
+
+/* Table header → mobile navy. */
+.viswam-desktop-app .sa-premium-inner table thead tr {
+  background: linear-gradient(90deg, #1a3557, #254a73);
+}
+
+/* OTT studio (web "cinema" view) inside the exe → light, framed. */
+.viswam-desktop-app .viswam-ott-admin-cinema {
+  background: #f5f3ee;
+}
+
+/* ── Desktop login (.exe) — use mobile tokens so dark mode text is readable ── */
+.viswam-desktop-app .viswam-desktop-auth-shell {
+  background: var(--m-bg);
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .viswam-desktop-auth {
+  background: var(--m-surface);
+  border-color: var(--m-border);
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .desktop-auth-tagline {
+  color: var(--m-accent);
+}
+
+.viswam-desktop-app .desktop-auth-muted {
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .viswam-desktop-auth label {
+  color: var(--m-text-secondary) !important;
+}
+
+.viswam-desktop-app .viswam-desktop-auth input[type="text"],
+.viswam-desktop-app .viswam-desktop-auth input[type="password"],
+.viswam-desktop-app .viswam-desktop-auth input[type="email"] {
+  background: var(--m-input-bg) !important;
+  border-color: var(--m-input-border) !important;
+  color: var(--m-text) !important;
+  -webkit-text-fill-color: var(--m-text) !important;
+}
+
+.viswam-desktop-app .viswam-desktop-auth input::placeholder {
+  color: var(--m-text-muted) !important;
+  opacity: 1;
+}
+
+.viswam-desktop-app .viswam-sa-light input,
+.viswam-desktop-app .viswam-sa-light textarea,
+.viswam-desktop-app .viswam-sa-light select {
+  color: #1a2332 !important;
+  background: #ffffff !important;
+}
+
+.viswam-desktop-app .viswam-desktop-auth input:-webkit-autofill,
+.viswam-desktop-app .viswam-desktop-auth input:-webkit-autofill:hover,
+.viswam-desktop-app .viswam-desktop-auth input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--m-input-bg) inset !important;
+  -webkit-text-fill-color: var(--m-text) !important;
+  caret-color: var(--m-text);
+}
+
+.viswam-desktop-app .viswam-desktop-auth .desktop-auth-icon {
+  color: var(--m-text-muted) !important;
+}
+
+.viswam-desktop-app .viswam-desktop-auth .desktop-auth-forgot {
+  color: var(--m-accent) !important;
+}
+
+.viswam-desktop-app .viswam-desktop-auth .desktop-auth-remember {
+  color: var(--m-text-secondary) !important;
+}
+
+.viswam-desktop-app .viswam-desktop-auth .desktop-auth-remember input[type="checkbox"] {
+  accent-color: var(--m-accent);
+}
+
+.viswam-desktop-app .viswam-desktop-auth .desktop-auth-submit {
+  background: var(--m-primary) !important;
+  color: #ffffff !important;
+}
+
+.viswam-desktop-app .viswam-desktop-auth .desktop-auth-register {
+  color: var(--m-accent) !important;
+}
+
+.viswam-desktop-app .viswam-desktop-auth .desktop-auth-footer {
+  color: var(--m-text-muted) !important;
+}

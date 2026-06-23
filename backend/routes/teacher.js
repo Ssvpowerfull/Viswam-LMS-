@@ -38,10 +38,6 @@ import {
   confirmTeacherOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
 import { getTeacherOttUsageHandler } from '../controllers/ottUsageController.js';
-import {
-  createTeacherOttQuotaResetRequestHandler,
-  getTeacherOttQuotaResetRequestHandler,
-} from '../controllers/ottQuotaResetRequestController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
 import Exam from '../models/Exam.js';
@@ -155,8 +151,6 @@ router.post('/periods/:id/restudy', teacherRestudyPeriod);
 // Viswam OTT — catalog, quota, offline downloads (school GB limit from super admin)
 router.use('/ott', noStoreJson);
 router.get('/ott/quota', getTeacherOttQuotaHandler);
-router.get('/ott/quota-reset-request', getTeacherOttQuotaResetRequestHandler);
-router.post('/ott/quota-reset-request', createTeacherOttQuotaResetRequestHandler);
 router.get('/ott/usage', getTeacherOttUsageHandler);
 router.get('/ott/catalog', getTeacherOttCatalogHandler);
 router.get('/ott/downloads', getTeacherOttDownloadsHandler);
@@ -165,6 +159,38 @@ router.post('/ott/downloads/request', requestTeacherOttDownloadHandler);
 router.post('/ott/downloads/confirm', confirmTeacherOttDownloadHandler);
 router.post('/ott/stream/request', requestTeacherOttStreamHandler);
 router.post('/ott/stream/start', confirmTeacherOttStreamStartHandler);
+router.get('/ott/progress', async (req, res) => {
+  try {
+    const { getProgressMap } = await import('../services/ottService.js');
+    const userId = req.teacherId || req.userId;
+    const data = await getProgressMap(userId);
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Teacher OTT progress get:', err);
+    res.status(500).json({ success: false, message: 'Failed to load watch progress' });
+  }
+});
+router.post('/ott/progress', async (req, res) => {
+  try {
+    const { upsertWatchProgress } = await import('../services/ottService.js');
+    const userId = req.teacherId || req.userId;
+    const result = await upsertWatchProgress(userId, req.body);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    console.error('Teacher OTT progress save:', err);
+    res.status(400).json({ success: false, message: err.message || 'Failed to save progress' });
+  }
+});
+router.get('/ott/continue-watching', async (req, res) => {
+  try {
+    const { getContinueWatching } = await import('../services/ottService.js');
+    const userId = req.teacherId || req.userId;
+    const ids = await getContinueWatching(userId);
+    res.json({ success: true, data: ids });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to load continue watching' });
+  }
+});
 
 /** GET /api/teacher/calendar/events?month=yyyy-mm */
 router.get('/calendar/events', async (req, res) => {

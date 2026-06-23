@@ -162,10 +162,10 @@ export function isClassHidden(
 }
 
 export function normalizeClassKey(c: string): string {
-  const s = String(c || "")
-    .trim()
-    .replace(/^class\s+/i, "");
-  return /^\d+$/.test(s) ? String(parseInt(s, 10)) : s.toLowerCase();
+  if (c == null) return "";
+  const s = String(c).trim().replace(/^class\s+/i, "");
+  if (/^\d+$/.test(s)) return String(parseInt(s, 10));
+  return s;
 }
 
 export function toggleInList(list: string[], id: string, on: boolean): string[] {

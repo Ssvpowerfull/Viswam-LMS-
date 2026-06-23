@@ -31,6 +31,7 @@ import {
 } from '@/src/lib/school-workspace-api';
 import { AddStudentModalNative } from '@/src/components/super-admin/AddStudentModalNative';
 import { AddTeacherModalNative } from '@/src/components/super-admin/AddTeacherModalNative';
+import { EditTeacherModalNative } from '@/src/components/super-admin/EditTeacherModalNative';
 import { ResetPasswordModalNative } from '@/src/components/super-admin/ResetPasswordModalNative';
 import { productLabel, productLabelsForClassNumber } from '@/src/lib/super-admin/products';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
@@ -79,6 +80,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [assignRows, setAssignRows] = useState<TeacherProductRow[]>([]);
   const [assignOpen, setAssignOpen] = useState(false);
   const [addTeacherOpen, setAddTeacherOpen] = useState(false);
+  const [editTeacher, setEditTeacher] = useState<SchoolTeacher | null>(null);
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [showBulkStudentUpload, setShowBulkStudentUpload] = useState(false);
   const [showBulkTeacherUpload, setShowBulkTeacherUpload] = useState(false);
@@ -442,6 +444,10 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                   <Text style={styles.rowTitle}>{t.fullName}</Text>
                   <Text style={styles.rowMeta}>{t.username || t.email || '—'}</Text>
                   <View style={styles.rowActions}>
+                    <Pressable style={styles.resetBtn} onPress={() => setEditTeacher(t)}>
+                      <Ionicons name="create-outline" size={16} color={colors.navy} />
+                      <Text style={styles.resetBtnText}>Edit</Text>
+                    </Pressable>
                     <Pressable style={styles.resetBtn} onPress={() => setResetTarget({ kind: 'teacher', id: t.id, name: t.fullName })}>
                       <Ionicons name="key-outline" size={16} color={colors.navy} />
                       <Text style={styles.resetBtnText}>Reset</Text>
@@ -483,6 +489,19 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         onCreated={async () => {
           await load({ silent: true });
           setMsg('Teacher added — classes are ready for students.');
+        }}
+      />
+
+      <EditTeacherModalNative
+        visible={!!editTeacher}
+        schoolAdminId={schoolAdminId}
+        teacher={editTeacher}
+        products={products}
+        schoolAssignments={schoolAssignments}
+        onClose={() => setEditTeacher(null)}
+        onSaved={async () => {
+          await load({ silent: true });
+          setMsg('Teacher updated');
         }}
       />
 

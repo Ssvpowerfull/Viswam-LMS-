@@ -8,6 +8,7 @@ import {
   ChipRow,
   SaButton,
   SaField,
+  SaLocationFields,
   SaMessage,
   SectionTitle,
 } from '@/src/components/super-admin/form-ui';
@@ -32,7 +33,9 @@ import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
 import {
   MEDIUM_OPTIONS,
   SCHOOL_TYPE_OPTIONS,
-  STATE_OPTIONS,
+  getDistrictsForState,
+  resolveDistrictValue,
+  splitDistrictForEdit,
 } from '@/src/lib/school-form-options';
 import { formatPhoneInputValue, isValidOptionalPhoneTenDigits } from '@/src/lib/phone';
 import { colors, radius, spacing } from '@/src/theme';
@@ -71,6 +74,7 @@ export function SuperAdminSchoolsManager() {
   const [area, setArea] = useState('');
   const [city, setCity] = useState('');
   const [district, setDistrict] = useState('');
+  const [customDistrict, setCustomDistrict] = useState('');
   const [state, setState] = useState('');
   const [pin, setPin] = useState('');
   const [medium, setMedium] = useState('');
@@ -117,6 +121,7 @@ export function SuperAdminSchoolsManager() {
     setArea('');
     setCity('');
     setDistrict('');
+    setCustomDistrict('');
     setState('');
     setPin('');
     setMedium('');
@@ -148,8 +153,14 @@ export function SuperAdminSchoolsManager() {
     setStreet(sd.street || '');
     setArea(sd.area || '');
     setCity(s.city || sd.city || '');
-    setDistrict(s.district || sd.district || '');
-    setState(s.state || sd.state || '');
+    const savedState = s.state || sd.state || '';
+    setState(savedState);
+    const { district: d, customDistrict: cd } = splitDistrictForEdit(
+      savedState,
+      s.district || sd.district || '',
+    );
+    setDistrict(d);
+    setCustomDistrict(cd);
     setPin(s.pin || '');
     setMedium(sd.medium || '');
     setClassesFrom(sd.classesFrom || '');
@@ -178,7 +189,15 @@ export function SuperAdminSchoolsManager() {
     return rows;
   };
 
+  const resolvedDistrict = () => {
+    if (getDistrictsForState(state).length) {
+      return resolveDistrictValue(district, customDistrict);
+    }
+    return customDistrict.trim();
+  };
+
   const buildPayload = (rows = resolveAssignmentRows()): Record<string, unknown> => {
+    const districtValue = resolvedDistrict();
     const { productCodes, primaryProductCode, validAssignments } =
       deriveProductsFromAssignments(rows);
     return {
@@ -188,7 +207,7 @@ export function SuperAdminSchoolsManager() {
       schoolCode: schoolCode.trim().toUpperCase(),
       state: state.trim(),
       city: city.trim(),
-      district: district.trim(),
+      district: districtValue,
       contactPerson: contactPerson.trim(),
       phone: phone.trim(),
       secondaryContactPerson: secondaryContactPerson.trim(),
@@ -201,7 +220,7 @@ export function SuperAdminSchoolsManager() {
       status: isActive ? 'active' : 'inactive',
       schoolDetails: {
         city: city.trim(),
-        district: district.trim(),
+        district: districtValue,
         state: state.trim(),
         doorNo: doorNo.trim(),
         street: street.trim(),
@@ -221,8 +240,8 @@ export function SuperAdminSchoolsManager() {
       setMsg('Admin name, username, school name, and school code are required');
       return;
     }
-    if (!city.trim() || !district.trim() || !state.trim()) {
-      setMsg('Fill in City, District, and State under Location (required)');
+    if (!city.trim() || !resolvedDistrict() || !state.trim()) {
+      setMsg('Fill in State, District, and City under Location (required)');
       return;
     }
     if (!editId && !password.trim()) {
@@ -272,6 +291,40 @@ export function SuperAdminSchoolsManager() {
         },
       },
     ]);
+  };
+
+  const openSchoolMenu = (s: SchoolAdmin) => {
+    const label = s.schoolName || s.name || 'School';
+    const options: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [
+      {
+        text: 'Open workspace',
+        onPress: () => router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools'),
+      },
+      { text: 'Edit school', onPress: () => startEdit(s) },
+      { text: 'Reset password', onPress: () => setResetAdmin(s) },
+    ];
+    if (s.schoolId) {
+      options.push({
+        text: 'OTT analytics',
+        onPress: () =>
+          router.push({
+            pathname: '/super-admin/analytics/[schoolId]',
+            params: { schoolId: s.schoolId!, schoolName: label },
+          }),
+      });
+      options.push({
+        text: 'Reset OTT quota',
+        style: 'destructive',
+        onPress: () => handleResetQuota(s),
+      });
+    }
+    options.push({
+      text: 'Delete school',
+      style: 'destructive',
+      onPress: () => handleDelete(s),
+    });
+    options.push({ text: 'Cancel', style: 'cancel' });
+    Alert.alert(label, 'Choose an action', options);
   };
 
   const handleResetQuota = (s: SchoolAdmin) => {
@@ -336,8 +389,14 @@ export function SuperAdminSchoolsManager() {
       />
       {!showForm && !showBulkUpload ? (
         <View style={styles.topActions}>
-          <SaButton label="+ Add school" onPress={() => setShowForm(true)} />
-          <SaButton label="Bulk CSV upload" onPress={() => setShowBulkUpload(true)} variant="outline" />
+          <Pressable style={styles.primaryPill} onPress={() => setShowForm(true)}>
+            <Ionicons name="add-circle-outline" size={20} color="#fff" />
+            <Text style={styles.primaryPillText}>Add school</Text>
+          </Pressable>
+          <Pressable style={styles.secondaryPill} onPress={() => setShowBulkUpload(true)}>
+            <Ionicons name="document-text-outline" size={18} color={colors.navy} />
+            <Text style={styles.secondaryPillText}>Bulk CSV</Text>
+          </Pressable>
         </View>
       ) : showBulkUpload ? (
         <SaPanel title="Bulk CSV upload">
@@ -422,19 +481,15 @@ export function SuperAdminSchoolsManager() {
             placeholder="e.g. ABC_HIGH_SCHOOL"
           />
 
-          <Text style={styles.sectionHead}>Location (required)</Text>
-          <SaField label="City *" value={city} onChangeText={setCity} placeholder="e.g. Hyderabad" />
-          <SaField
-            label="District *"
-            value={district}
-            onChangeText={setDistrict}
-            placeholder="e.g. Rangareddy"
-          />
-          <Text style={styles.miniLabel}>State *</Text>
-          <ChipRow
-            items={STATE_OPTIONS.map((s) => ({ id: s, label: s }))}
-            selected={state}
-            onSelect={setState}
+          <SaLocationFields
+            state={state}
+            onStateChange={setState}
+            district={district}
+            onDistrictChange={setDistrict}
+            customDistrict={customDistrict}
+            onCustomDistrictChange={setCustomDistrict}
+            city={city}
+            onCityChange={setCity}
           />
 
           <Text style={styles.sectionHead}>Address (optional)</Text>
@@ -517,43 +572,53 @@ export function SuperAdminSchoolsManager() {
       )}
 
       <SectionTitle>Schools ({schools.length})</SectionTitle>
-      {schools.map((s) => (
-        <Pressable
-          key={s._id}
-          style={styles.row}
-          onPress={() => router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools')}
-        >
-          <View style={styles.rowHead}>
-            <Text style={styles.title}>{s.schoolName || s.name}</Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.emerald} />
-          </View>
-          <Text style={styles.sub}>{s.username || s.email || 'No username'}</Text>
-          <Text style={styles.sub}>
-            {[s.city, s.district, s.state].filter(Boolean).join(' · ') || '—'}
-          </Text>
-          {s.createdBySuperAdminUsername ? (
-            <Text style={styles.audit}>Added by {s.createdBySuperAdminUsername}</Text>
-          ) : null}
-          <Text style={styles.badge}>{s.status || 'active'}</Text>
-          <View style={styles.rowActions}>
-            <SaButton
-              label="Workspace"
-              onPress={() => router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools')}
-              variant="outline"
-            />
-            <SaButton label="Edit" onPress={() => startEdit(s)} variant="outline" />
-            <SaButton
-              label="Reset password"
-              onPress={() => setResetAdmin(s)}
-              variant="outline"
-            />
-            {s.schoolId ? (
-              <SaButton label="Reset OTT quota" onPress={() => handleResetQuota(s)} variant="outline" />
-            ) : null}
-            <SaButton label="Delete" onPress={() => handleDelete(s)} variant="danger" />
-          </View>
-        </Pressable>
-      ))}
+      {schools.map((s) => {
+        const active = s.status !== 'inactive' && s.isActive !== false;
+        const location = [s.city, s.district, s.state].filter(Boolean).join(' · ');
+        return (
+          <Pressable
+            key={s._id}
+            style={styles.schoolCard}
+            onPress={() => router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools')}
+          >
+            <View style={styles.schoolCardTop}>
+              <View style={styles.schoolAvatar}>
+                <Ionicons name="business-outline" size={22} color={colors.navy} />
+              </View>
+              <View style={styles.schoolInfo}>
+                <Text style={styles.title} numberOfLines={2}>
+                  {s.schoolName || s.name}
+                </Text>
+                <Text style={styles.sub}>{s.username || s.email || 'No username'}</Text>
+                <Text style={styles.loc} numberOfLines={1}>
+                  {location || 'Location not set'}
+                </Text>
+              </View>
+              <Pressable
+                style={styles.menuBtn}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  openSchoolMenu(s);
+                }}
+                hitSlop={10}
+              >
+                <Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <View style={styles.schoolMeta}>
+              <View style={[styles.statusPill, !active && styles.statusPillInactive]}>
+                <Text style={[styles.statusText, !active && styles.statusTextInactive]}>
+                  {s.status || 'active'}
+                </Text>
+              </View>
+              {s.createdBySuperAdminUsername ? (
+                <Text style={styles.audit}>Added by {s.createdBySuperAdminUsername}</Text>
+              ) : null}
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+            </View>
+          </Pressable>
+        );
+      })}
       {!schools.length ? <Text style={styles.empty}>No schools yet.</Text> : null}
 
       <ResetPasswordModalNative
@@ -574,7 +639,31 @@ export function SuperAdminSchoolsManager() {
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
-  topActions: { gap: spacing.sm, marginBottom: spacing.sm },
+  topActions: { flexDirection: 'row', gap: 10, marginBottom: spacing.sm },
+  primaryPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.navy,
+    borderRadius: 14,
+    paddingVertical: 14,
+  },
+  primaryPillText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  secondaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  secondaryPillText: { color: colors.navy, fontWeight: '700', fontSize: 14 },
   csvHeaders: {
     fontSize: 10,
     color: colors.textMuted,
@@ -600,19 +689,52 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   switchLabel: { fontSize: 14, fontWeight: '600', color: colors.text },
-  row: {
-    marginBottom: 8,
+  schoolCard: {
+    marginBottom: 10,
     padding: spacing.md,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  rowHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontWeight: '700', color: colors.text, fontSize: 15, flex: 1 },
-  sub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-  audit: { fontSize: 11, color: colors.emerald, marginTop: 4, fontWeight: '600' },
-  badge: { fontSize: 11, color: colors.emerald, fontWeight: '600', marginTop: 4 },
-  rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  schoolCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  schoolAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceMint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  schoolInfo: { flex: 1, minWidth: 0 },
+  menuBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  schoolMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceMint,
+  },
+  statusPillInactive: { backgroundColor: '#fef2f2' },
+  statusText: { fontSize: 11, fontWeight: '700', color: colors.emerald, textTransform: 'capitalize' },
+  statusTextInactive: { color: colors.danger },
+  title: { fontWeight: '800', color: colors.text, fontSize: 15, lineHeight: 20 },
+  sub: { fontSize: 12, color: colors.textMuted, marginTop: 3 },
+  loc: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  audit: { fontSize: 11, color: colors.textMuted, flex: 1 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.xl },
 });

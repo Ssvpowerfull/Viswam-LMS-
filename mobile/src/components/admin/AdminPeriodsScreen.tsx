@@ -33,6 +33,12 @@ export function AdminPeriodsScreen() {
     setProductScope(buildSchoolAdminProductScope(workspace));
   }, []);
 
+  useEffect(() => {
+    setSelectedClass('all');
+    setSelectedSubject('all');
+    setPeriods([]);
+  }, [selectedProduct]);
+
   const loadPeriods = useCallback(async () => {
     setLoading(true);
     const rows = await fetchAdminPeriods(
@@ -49,11 +55,6 @@ export function AdminPeriodsScreen() {
   useEffect(() => {
     void loadPeriods();
   }, [loadPeriods]);
-
-  useEffect(() => {
-    setSelectedClass('all');
-    setSelectedSubject('all');
-  }, [selectedProduct]);
 
   useEffect(() => {
     setSelectedSubject('all');

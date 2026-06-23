@@ -75,7 +75,7 @@ export function InlineContentPreview({
             hitSlop={8}
             style={styles.barBtn}
           >
-            <Text style={styles.open}>Open in browser</Text>
+            <Text style={styles.open}>Download</Text>
           </Pressable>
         ) : null}
         <Pressable

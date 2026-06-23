@@ -349,9 +349,14 @@ function registerOttOfflineIpc() {
     return true;
   });
 
+  ipcMain.handle('viswam-ott:cancel', (_event, scope, contentId) => {
+    ottOffline.cancelDownload(userData(), scope || 'teacher', contentId);
+    return true;
+  });
+
   ipcMain.handle(
     'viswam-ott:download',
-    async (event, scope, contentId, remoteUrl, title, authToken) => {
+    async (event, scope, contentId, remoteUrl, title, authToken, meta) => {
       const win = BrowserWindow.fromWebContents(event.sender);
       return ottOffline.downloadToDevice(
         userData(),
@@ -366,6 +371,7 @@ function registerOttOfflineIpc() {
             ...progress,
           });
         },
+        meta && typeof meta === 'object' ? meta : {},
       );
     },
   );

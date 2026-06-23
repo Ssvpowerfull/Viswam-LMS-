@@ -52,15 +52,29 @@ export function OttStreamPlayerModal({
             </button>
           </div>
           {playbackUrl ? (
-            <iframe
-              key={playbackUrl}
-              title={title}
-              src={playbackUrl}
-              className="h-full w-full border-0 bg-black"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen
-              onLoad={notifyStart}
-            />
+            playbackUrl.startsWith("viswam-ott://") ||
+            playbackUrl.endsWith(".mp4") ||
+            !playbackUrl.includes("iframe.mediadelivery.net") ? (
+              <video
+                key={playbackUrl}
+                src={playbackUrl}
+                className="h-full w-full bg-black object-contain"
+                controls
+                autoPlay
+                playsInline
+                onPlay={notifyStart}
+              />
+            ) : (
+              <iframe
+                key={playbackUrl}
+                title={title}
+                src={playbackUrl}
+                className="h-full w-full border-0 bg-black"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                allowFullScreen
+                onLoad={notifyStart}
+              />
+            )
           ) : (
             <div className="flex flex-1 items-center justify-center text-white/70 text-sm">
               Stream unavailable.

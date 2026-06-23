@@ -129,7 +129,7 @@ export function teacherRowsFromApi(
 
 export function teacherAssignmentToApi(row: TeacherProductRow): TeacherProductApi | null {
   if (!row.productCode?.trim()) return null;
-  const enabled = row.classSlots.filter((s) => s.enabled && s.subjects.length > 0);
+  const enabled = row.classSlots.filter((s) => s.enabled);
   if (!enabled.length) return null;
   return {
     productCode: row.productCode,

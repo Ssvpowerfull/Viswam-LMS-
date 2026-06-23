@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "wouter";
+import { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from "react";
+import { useLocation, useSearch } from "wouter";
 import { motion } from "framer-motion";
 import {
   BookOpen,
@@ -30,6 +30,17 @@ import {
 } from "@/lib/teacher-api";
 import { classFilterValuesMatch, subjectNameMatchesFilter } from "@/lib/subject-names";
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
+import { getUser } from "@/lib/auth-utils";
+import { isDesktopApp } from "@/lib/is-desktop-app";
+import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
+
+const TeacherHomeMobile = lazy(() => import("@/components/desktop/teacher/TeacherHomeMobile"));
+const TeacherLearningPathsStreaming = lazy(
+  () => import("@/components/desktop/teacher/TeacherLearningPathsStreaming"),
+);
+const PeriodsListMobile = lazy(() => import("@/components/desktop/PeriodsListMobile"));
+
+const DESKTOP_APP = isDesktopApp();
 
 const TEACHER_FILTER_STORAGE_KEY = "viswam.teacher.scopeFilters";
 
@@ -67,6 +78,7 @@ type DashboardStats = {
 
 export function TeacherPortalHome() {
   const [, setLocation] = useLocation();
+  const search = useSearch() || "";
   const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -85,7 +97,10 @@ export function TeacherPortalHome() {
   const productCascadeReady = useRef(false);
   const classCascadeReady = useRef(false);
 
-  const teacherEmail = localStorage.getItem("userEmail") || "Teacher";
+  const storedUser = getUser();
+  const teacherEmail = storedUser?.email || localStorage.getItem("userEmail") || "Teacher";
+  const teacherFullName = storedUser?.fullName || undefined;
+  const teacherDisplayName = teacherFullName?.trim() || teacherEmail;
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -100,12 +115,26 @@ export function TeacherPortalHome() {
 
   useEffect(() => {
     void loadDashboard();
-    const params = new URLSearchParams(window.location.search);
-    const tabParam = params.get("tab");
-    if (tabParam === "content" || tabParam === "periods" || tabParam === "classes" || tabParam === "overview" || tabParam === "ott" || tabParam === "account") {
-      setTab(tabParam);
-    }
   }, [loadDashboard]);
+
+  // Keep the active tab in sync with the URL (?tab=) so the desktop bottom bar works.
+  useEffect(() => {
+    const raw = search || "";
+    const q = raw.startsWith("?") ? raw.slice(1) : raw;
+    const tabParam = new URLSearchParams(q).get("tab");
+    if (
+      tabParam === "content" ||
+      tabParam === "periods" ||
+      tabParam === "classes" ||
+      tabParam === "overview" ||
+      tabParam === "ott" ||
+      tabParam === "account"
+    ) {
+      setTab(tabParam);
+    } else if (!tabParam) {
+      setTab("overview");
+    }
+  }, [search]);
 
   // Changing product clears the downstream class + subject (skip on first mount so
   // restored filters survive a page refresh).
@@ -196,6 +225,103 @@ export function TeacherPortalHome() {
     localStorage.removeItem("userEmail");
     setLocation("/auth/login");
   };
+
+  const navigateTab = useCallback(
+    (next: string) => {
+      if (!DESKTOP_APP) {
+        setTab(next);
+        return;
+      }
+      const base = "/teacher/dashboard";
+      if (next === "overview") {
+        setLocation(base);
+      } else {
+        setLocation(`${base}?tab=${encodeURIComponent(next)}`);
+      }
+    },
+    [setLocation],
+  );
+
+  if (DESKTOP_APP) {
+    return (
+      <div className="viswam-desktop-frame pb-28">
+        {tab === "overview" ? (
+          <Suspense fallback={null}>
+            <TeacherHomeMobile
+              email={teacherEmail}
+              fullName={teacherFullName}
+              onNavigate={navigateTab}
+              onLogout={handleLogout}
+            />
+          </Suspense>
+        ) : tab === "account" ? (
+          <AccountScreenMobile
+            email={teacherEmail}
+            name={teacherDisplayName}
+            roleLabel="Teacher"
+            onLogout={handleLogout}
+            showUsage
+            ottAudience="teacher"
+          />
+        ) : tab === "content" ? (
+          <Suspense fallback={null}>
+            <TeacherLearningPathsStreaming productScope={productScope} />
+          </Suspense>
+        ) : tab === "periods" ? (
+          <Suspense fallback={null}>
+            <PeriodsListMobile
+              role="teacher"
+              products={(productScope?.products || []).map((p) => ({
+                code: p.productCode,
+                name: p.productName,
+              }))}
+            />
+          </Suspense>
+        ) : (
+          <div className="vd-content px-4 pb-8 pt-4 sm:px-6">
+            {loading ? (
+              <div className="flex justify-center py-24">
+                <Loader2 className="h-8 w-8 animate-spin" style={{ color: "var(--m-accent)" }} />
+              </div>
+            ) : tab === "ott" ? (
+              <div className="space-y-4">
+                {scopeFilters}
+                <TeacherOttPanel
+                  selectedProduct={selectedProduct}
+                  classFilter={selectedClass}
+                  subjectFilter={selectedSubject}
+                />
+              </div>
+            ) : tab === "classes" ? (
+              assignedClasses.length === 0 ? (
+                <p className="py-12 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
+                  No classes assigned yet.
+                </p>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {assignedClasses.map((cls) => (
+                    <ClassCard
+                      key={cls.id}
+                      name={cls.name}
+                      subject={cls.subject || "General"}
+                      studentCount={cls.studentCount ?? 0}
+                      schedule={cls.schedule || "Not scheduled"}
+                      room={cls.room || "—"}
+                      expanded={expandedClassId === cls.id}
+                      onToggleStudents={() =>
+                        setExpandedClassId((prev) => (prev === cls.id ? null : cls.id))
+                      }
+                      students={[]}
+                    />
+                  ))}
+                </div>
+              )
+            ) : null}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (loading) {
     return (

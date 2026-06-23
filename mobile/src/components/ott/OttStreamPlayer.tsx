@@ -11,11 +11,13 @@ import { getToken } from '@/src/lib/api';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { pickCastMediaUrl } from '@/src/lib/ott-cast-media';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
+import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import {
   buildBunnyEmbedHtml,
   dedupePlaybackUris,
   isNativePlayableStreamUrl,
   prioritizePlaybackUris,
+  shouldAttachPlaybackAuthHeaders,
 } from '@/src/lib/ott-stream-playback';
 
 type Props = {
@@ -26,13 +28,16 @@ type Props = {
   playbackUris?: string[];
   onClose: () => void;
   onPlaybackStarted?: () => void;
+  onPlaybackProgress?: (positionSeconds: number, durationSeconds: number) => void;
   screenProtectionEnabled?: boolean;
+  allowCasting?: boolean;
 };
 
 type PlayerMode = 'native' | 'embed';
 
 /** Count a view after this much playback (wall-clock while player is open). */
 const VIEW_CONFIRM_MS = 3000;
+const PLAYBACK_START_TIMEOUT_MS = 8000;
 
 function isIframeEmbed(url: string): boolean {
   return url.includes('iframe.mediadelivery.net');
@@ -47,7 +52,9 @@ export function OttStreamPlayer({
   playbackUris,
   onClose,
   onPlaybackStarted,
+  onPlaybackProgress,
   screenProtectionEnabled = false,
+  allowCasting = false,
 }: Props) {
   const insets = useSafeAreaInsets();
   const startedRef = useRef(false);
@@ -84,7 +91,13 @@ export function OttStreamPlayer({
 
   const nativeUri = playerMode === 'native' ? nativeUris[uriIndex] || null : null;
   const useNative = Platform.OS !== 'web' && playerMode === 'native' && Boolean(nativeUri);
-  const castingAllowed = !screenProtectionEnabled;
+
+  const playbackHeaders = useMemo(() => {
+    if (!nativeUri || !shouldAttachPlaybackAuthHeaders(nativeUri)) return undefined;
+    return videoHeaders;
+  }, [nativeUri, videoHeaders]);
+  const castingAllowed = allowCasting || !screenProtectionEnabled;
+  useOttScreenProtection(screenProtectionEnabled);
   const castMediaUrl = useMemo(
     () => pickCastMediaUrl([...nativeUris, nativePlaybackUrl, hlsUrl, playbackUrl]),
     [nativeUris, nativePlaybackUrl, hlsUrl, playbackUrl],
@@ -94,8 +107,9 @@ export function OttStreamPlayer({
     uriIndexRef.current = 0;
     setUriIndex(0);
     const preferEmbed = shouldUseWebVideoFallback() && Boolean(embedUrl);
+    const hasNative = nativeUris.length > 0;
     setPlayerMode(
-      preferEmbed ? 'embed' : nativeUris.length > 0 ? 'native' : embedUrl ? 'embed' : 'native',
+      preferEmbed ? 'embed' : hasNative ? 'native' : embedUrl ? 'embed' : 'native',
     );
     setShouldPlay(true);
     setLoadError(null);
@@ -103,7 +117,7 @@ export function OttStreamPlayer({
     startedRef.current = false;
     playbackOpenedAtRef.current = null;
     landscapeFallbackRef.current = false;
-  }, [nativeUris.join('|'), embedUrl]);
+  }, [nativeUris.join('|'), embedUrl, playbackUrl]);
 
   const ensureLandscapePlayback = useCallback(async () => {
     if (Platform.OS === 'web') return;
@@ -157,20 +171,6 @@ export function OttStreamPlayer({
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!nativeUri || nativeUri.includes('token=')) return;
-    let cancelled = false;
-    (async () => {
-      const token = await getToken();
-      if (!cancelled) {
-        setVideoHeaders(token ? { Authorization: `Bearer ${token}` } : undefined);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [nativeUri]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -258,6 +258,14 @@ export function OttStreamPlayer({
     setLoading(false);
   }, [switchToEmbed, tryNextUri]);
 
+  useEffect(() => {
+    if (!loading || loadError) return;
+    const timer = setTimeout(() => {
+      handlePlaybackError();
+    }, PLAYBACK_START_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [loading, loadError, nativeUri, playerMode, handlePlaybackError]);
+
   const handleEmbedLoad = useCallback(() => {
     setLoading(false);
     markPlaybackEngaged();
@@ -291,7 +299,7 @@ export function OttStreamPlayer({
         key={nativeUri}
         uri={nativeUri}
         title={title}
-        headers={videoHeaders}
+        headers={playbackHeaders}
         style={styles.media}
         contentFit="contain"
         nativeControls
@@ -308,6 +316,7 @@ export function OttStreamPlayer({
             void ensureLandscapePlayback();
           }
         }}
+        onTimeUpdate={onPlaybackProgress}
         onError={handlePlaybackError}
       />
     );

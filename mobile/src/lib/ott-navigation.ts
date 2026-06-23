@@ -1,7 +1,7 @@
 import type { Router } from 'expo-router';
-import { resolveOttMode, type OttAudience, type OttQuotaStatus } from '@/src/lib/ott-api';
+import { ottShowDownload, ottShowStream, resolveOttMode, type OttAudience, type OttQuotaStatus } from '@/src/lib/ott-api';
 
-export type OttDeepLinkAction = 'auto' | 'download' | 'stream';
+export type OttDeepLinkAction = 'auto' | 'open' | 'download' | 'stream';
 
 export function ottScreenPath(audience: OttAudience): string {
   if (audience === 'admin') return '/admin/ott';
@@ -9,12 +9,12 @@ export function ottScreenPath(audience: OttAudience): string {
   return '/student/ott';
 }
 
-/** Open Viswam OTT from learning paths — auto download or stream per school mode. */
+/** Open OTT focused on one video — auto stream or download based on school mode. */
 export function navigateToOttContent(
   router: Router,
   audience: OttAudience,
   contentId: string,
-  action: OttDeepLinkAction = 'auto',
+  action: OttDeepLinkAction = 'open',
 ) {
   const id = String(contentId || '').trim();
   if (!id) return;
@@ -24,8 +24,23 @@ export function navigateToOttContent(
   } as never);
 }
 
+/** Open OTT browse (full catalog, no deep-link params). */
+export function openOttBrowse(router: Router, audience: OttAudience) {
+  router.replace(ottScreenPath(audience) as never);
+}
+
+/** Open OTT filtered to an assigned product. */
+export function navigateToOttProduct(router: Router, audience: OttAudience, productCode: string) {
+  const code = String(productCode || '').trim();
+  if (!code) return;
+  router.push({
+    pathname: ottScreenPath(audience),
+    params: { productCode: code },
+  } as never);
+}
+
 export function parseOttDeepLinkAction(raw?: string): OttDeepLinkAction {
-  if (raw === 'download' || raw === 'stream') return raw;
+  if (raw === 'open' || raw === 'download' || raw === 'stream') return raw;
   return 'auto';
 }
 
@@ -37,21 +52,25 @@ export function firstRouteParam(value?: string | string[]): string | undefined {
 export function resolveDeepLinkOttAction(
   action: OttDeepLinkAction,
   quota: OttQuotaStatus | null,
+  quotaReady = true,
 ): 'download' | 'stream' | null {
+  if ((action === 'auto' || action === 'open') && !quotaReady) return null;
+  if ((action === 'auto' || action === 'open') && !quota) return null;
+
   const mode = resolveOttMode(quota);
   if (action === 'download') {
-    return quota?.downloadsEnabled === false ? null : 'download';
+    return ottShowDownload(quota) ? 'download' : null;
   }
   if (action === 'stream') {
-    return quota?.streamingEnabled === false ? null : 'stream';
+    return ottShowStream(quota) ? 'stream' : null;
   }
   if (mode === 'download') {
-    return quota?.downloadsEnabled === false ? null : 'download';
+    return ottShowDownload(quota) ? 'download' : null;
   }
   if (mode === 'stream') {
-    return quota?.streamingEnabled === false ? null : 'stream';
+    return ottShowStream(quota) ? 'stream' : null;
   }
-  if (quota?.streamingEnabled !== false) return 'stream';
-  if (quota?.downloadsEnabled !== false) return 'download';
+  if (ottShowStream(quota)) return 'stream';
+  if (ottShowDownload(quota)) return 'download';
   return null;
 }

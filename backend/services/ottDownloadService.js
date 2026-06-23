@@ -342,6 +342,14 @@ export async function requestAdminDownload(adminId, contentId) {
 
   content = await ensureOttContentDualAssets(content);
 
+  const restrictions = await getOttRestrictionsForAdmin(adminId);
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const mapped = mapContentMediaUrls(content);
+  const { matchesSchoolContentAccess } = await import('../utils/studentOttAccess.js');
+  if (!matchesSchoolContentAccess(mapped, restrictions)) {
+    throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
+  }
+
   const contentProduct = normalizeProductCode(content.productCode);
   if (contentProduct && !productCodes.has(contentProduct)) {
     throw Object.assign(new Error('Video not available for your school products'), {
@@ -354,8 +362,6 @@ export async function requestAdminDownload(adminId, contentId) {
     throw Object.assign(new Error('No downloadable file for this video'), { status: 400 });
   }
 
-  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-  const mapped = mapContentMediaUrls(content);
   const bytes = await resolveOttContentBytes(mapped);
   if (!bytes) {
     throw Object.assign(
@@ -645,19 +651,49 @@ export async function assertCanDownloadContentForTeacher(teacherId, content) {
   return { restrictions, status, estimatedBytes: need };
 }
 
-async function teacherCanAccessOttContent(teacherId, contentId) {
-  const { loadTeacherAssignedLearningPathContents } = await import(
-    '../utils/teacherLearningPathContent.js'
+/** Same visibility rules as loadTeacherOttCatalog — keeps browse list and download access in sync. */
+async function teacherOttRowAllowedInCatalog(row, teacherAssignments, restrictions) {
+  const { matchesSchoolContentAccess } = await import('../utils/studentOttAccess.js');
+  const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
+  const { normalizeClassNumberLabel } = await import('../utils/studentClassContent.js');
+  const { isClassLicensedForTeacher, teacherSlotIncludesSubject } = await import(
+    './teacherProductScope.js'
   );
-  const rows = await loadTeacherAssignedLearningPathContents(teacherId);
-  for (const subj of rows) {
-    for (const item of subj.vishwamEduContent || []) {
-      if (String(item._id) === String(contentId) && item.contentChannel === 'ott') {
-        return true;
-      }
-    }
-  }
-  return false;
+  const { normalizeProductCode } = await import('../constants/products.js');
+
+  const classNum = normalizeClassNumberLabel(row.classNumber || row.subject?.classNumber);
+  if (!classNum) return false;
+
+  const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
+  const slot = isClassLicensedForTeacher(classNum, rowProductCode, teacherAssignments);
+  if (!slot) return false;
+
+  const subjectName = String(row.subject?.name || row.subjectName || '').trim();
+  if (subjectName && !teacherSlotIncludesSubject(slot, subjectName)) return false;
+
+  const mapped = mapContentMediaUrls(row);
+  return matchesSchoolContentAccess(mapped, restrictions);
+}
+
+async function teacherCanAccessOttContent(teacherId, contentId) {
+  const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
+  if (!teacher?.adminId) return false;
+
+  const { getTeacherProductAssignments } = await import('./teacherProductScope.js');
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
+  if (!teacherAssignments.length) return false;
+
+  const content = await Content.findOne({
+    _id: contentId,
+    contentChannel: 'ott',
+    isActive: { $ne: false },
+  })
+    .populate('subject', 'name classNumber productCode')
+    .lean();
+  if (!content) return false;
+
+  const restrictions = await getOttRestrictionsForTeacher(teacherId);
+  return teacherOttRowAllowedInCatalog(content, teacherAssignments, restrictions);
 }
 
 function resolveContentFileUrl(row) {
@@ -674,20 +710,15 @@ function resolveContentFileUrl(row) {
 }
 
 export async function loadTeacherOttCatalog(teacherId) {
-  const { matchesSchoolContentAccess } = await import('../utils/studentOttAccess.js');
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
   const { normalizeClassNumberLabel } = await import('../utils/studentClassContent.js');
-  const {
-    getTeacherProductAssignments,
-    isClassLicensedForTeacher,
-    teacherSlotIncludesSubject,
-  } = await import('./teacherProductScope.js');
+  const { getTeacherProductAssignments } = await import('./teacherProductScope.js');
   const { normalizeProductCode } = await import('../constants/products.js');
 
   const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
   if (!teacher?.adminId) return [];
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
   if (!teacherAssignments.length) return [];
 
   const productCodes = [
@@ -707,7 +738,7 @@ export async function loadTeacherOttCatalog(teacherId) {
       productCode: { $in: productCodes },
     })
       .populate('subject', 'name classNumber productCode')
-      .sort({ createdAt: -1 })
+      .sort({ catalogOrder: 1, createdAt: 1 })
       .lean(),
   ]);
 
@@ -717,23 +748,12 @@ export async function loadTeacherOttCatalog(teacherId) {
   for (const row of rows) {
     const id = String(row._id);
     if (seen.has(id)) continue;
-
-    const classNum = normalizeClassNumberLabel(
-      row.classNumber || row.subject?.classNumber,
-    );
-    if (!classNum) continue;
-
-    const rowProductCode = normalizeProductCode(
-      row.productCode || row.subject?.productCode,
-    );
-    const slot = isClassLicensedForTeacher(classNum, rowProductCode, teacherAssignments);
-    if (!slot) continue;
-
-    const subjectName = String(row.subject?.name || row.subjectName || '').trim();
-    if (subjectName && !teacherSlotIncludesSubject(slot, subjectName)) continue;
+    if (!(await teacherOttRowAllowedInCatalog(row, teacherAssignments, restrictions))) continue;
 
     const mapped = mapContentMediaUrls(row);
-    if (!matchesSchoolContentAccess(mapped, restrictions)) continue;
+    const classNum = normalizeClassNumberLabel(row.classNumber || row.subject?.classNumber);
+    const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
+    const subjectName = String(row.subject?.name || row.subjectName || '').trim();
 
     seen.add(id);
     items.push({
@@ -750,10 +770,13 @@ export async function loadTeacherOttCatalog(teacherId) {
       thumbnailUrl: mapped.thumbnailUrl || '',
       duration: mapped.duration || 0,
       contentChannel: 'ott',
+      catalogOrder: typeof mapped.catalogOrder === 'number' ? mapped.catalogOrder : 0,
+      createdAt: mapped.createdAt || row.createdAt || null,
     });
   }
 
-  const sorted = items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  const { compareContentCatalogOrder } = await import('../utils/catalogOrder.js');
+  const sorted = items.sort(compareContentCatalogOrder);
   const { attachStreamViewStatsToCatalog } = await import('./ottUsageService.js');
   return attachStreamViewStatsToCatalog(teacherId, sorted);
 }

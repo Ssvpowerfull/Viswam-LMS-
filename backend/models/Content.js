@@ -54,6 +54,11 @@ const contentSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  /** Stable catalog sequence within subject/class/channel (survives delete + re-upload). */
+  catalogOrder: {
+    type: Number,
+    default: 0,
+  },
   topic: {
     type: String,
     trim: true
@@ -182,6 +187,7 @@ contentSchema.index({ teacherId: 1 });
 contentSchema.index({ createdBy: 1 });
 contentSchema.index({ contentChannel: 1 });
 contentSchema.index({ productCode: 1, contentChannel: 1 });
+contentSchema.index({ subject: 1, contentChannel: 1, classNumber: 1, catalogOrder: 1 });
 
 export default mongoose.model('Content', contentSchema);
 

@@ -54,6 +54,9 @@ import { cn } from "@/lib/utils";
 import ProductSubjectPicker, {
   type ProductSubjectSelection,
 } from "@/components/super-admin/ProductSubjectPicker";
+import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
+import { compareCatalogOrder, sortByCatalogOrder } from "@/lib/catalog-order";
+import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 
 const PAGE_SIZES = [24, 48, 96] as const;
 
@@ -63,7 +66,9 @@ type LinkRow = {
   fileUrl: string;
   classNumber?: string;
   productCode?: string;
+  catalogOrder?: number;
   createdAt?: string;
+  contentChannel?: string;
   subject?: { _id?: string; name?: string; classNumber?: string };
 };
 
@@ -112,13 +117,19 @@ export default function SuperAdminLearningPaths({
   const isSchoolAdmin = variant === "admin";
   const readOnly = isSchoolAdmin;
   const apiBase = isSchoolAdmin ? "/api/admin" : "/api/super-admin";
+  const linksCacheKey = `lp-browse-links:${variant}`;
+  const productsCacheKey = `lp-browse-products:${variant}`;
   const { toast } = useToast();
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>(
+    () => readUiCache<Product[]>(productsCacheKey) ?? [],
+  );
   const [productCode, setProductCode] = useState("");
   const [classes, setClasses] = useState<{ classNumber: string; label: string }[]>([]);
   const [subjects, setSubjects] = useState<{ _id: string; name: string; classNumber?: string }[]>([]);
-  const [links, setLinks] = useState<LinkRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [links, setLinks] = useState<LinkRow[]>(() => readUiCache<LinkRow[]>(linksCacheKey) ?? []);
+  const [loading, setLoading] = useState(
+    () => !(readUiCache<LinkRow[]>(linksCacheKey)?.length && readUiCache<Product[]>(productsCacheKey)?.length),
+  );
   const [saving, setSaving] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -130,7 +141,8 @@ export default function SuperAdminLearningPaths({
   const [search, setSearch] = useState("");
   const [filterClass, setFilterClass] = useState("all");
   const [filterSubject, setFilterSubject] = useState("all");
-  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "title">("newest");
+  const [sortBy, setSortBy] = useState<"sequence" | "newest" | "oldest" | "title">("sequence");
+  const [screenMode, setScreenMode] = useState<"browse" | "manage">("browse");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(48);
@@ -160,15 +172,16 @@ export default function SuperAdminLearningPaths({
     );
     if (res.ok) {
       const j = await res.json();
-      setLinks(j.data || []);
+      const sorted = sortByCatalogOrder(j.data || []);
+      setLinks(sorted);
+      if (!productCode) writeUiCache(linksCacheKey, sorted);
       if (isSchoolAdmin && j.message && !(j.data || []).length) {
         toast({ title: j.message, variant: "destructive" });
       }
     }
-  }, [productCode, headers, apiBase, isSchoolAdmin, toast]);
+  }, [productCode, headers, apiBase, isSchoolAdmin, toast, linksCacheKey]);
 
   const load = useCallback(async () => {
-    setLoading(true);
     if (isSchoolAdmin) {
       const ws = await fetchAdminProductWorkspace();
       const codes = new Set(
@@ -177,17 +190,20 @@ export default function SuperAdminLearningPaths({
           ...(ws?.admin?.productCodes || []),
         ].filter(Boolean) as string[],
       );
-      setProducts((ws?.products || []).filter((p) => codes.has(p.code)));
+      const licensed = (ws?.products || []).filter((p) => codes.has(p.code));
+      setProducts(licensed);
+      writeUiCache(productsCacheKey, licensed);
       if (!productCode && ws?.admin?.primaryProductCode) {
         setProductCode(ws.admin.primaryProductCode);
       }
     } else {
       const p = await fetchProducts();
       setProducts(p);
+      writeUiCache(productsCacheKey, p);
     }
     await loadLinks();
     setLoading(false);
-  }, [loadLinks, isSchoolAdmin, productCode]);
+  }, [loadLinks, isSchoolAdmin, productCode, productsCacheKey]);
 
   useEffect(() => {
     load();
@@ -259,6 +275,7 @@ export default function SuperAdminLearningPaths({
       });
     }
     rows.sort((a, b) => {
+      if (sortBy === "sequence") return compareCatalogOrder(a, b);
       if (sortBy === "title") return (a.title || "").localeCompare(b.title || "");
       const ta = new Date(a.createdAt || 0).getTime();
       const tb = new Date(b.createdAt || 0).getTime();
@@ -515,6 +532,56 @@ export default function SuperAdminLearningPaths({
 
   return (
     <div className="space-y-0 -mx-1 sm:-mx-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
+        <div className="viswam-streaming-scope streaming-mode-tabs">
+          <button
+            type="button"
+            className={cn(
+              "streaming-mode-tab",
+              screenMode === "browse" && "streaming-mode-tab--active",
+            )}
+            onClick={() => setScreenMode("browse")}
+          >
+            Browse
+          </button>
+          <button
+            type="button"
+            className={cn(
+              "streaming-mode-tab",
+              screenMode === "manage" && "streaming-mode-tab--active",
+            )}
+            onClick={() => setScreenMode("manage")}
+          >
+            Manage library
+          </button>
+        </div>
+        {screenMode === "manage" && !readOnly ? (
+          <Button
+            size="sm"
+            className="bg-[var(--brand-emerald)] hover:bg-[var(--brand-emerald-hover)] text-white"
+            onClick={() => setAddOpen(true)}
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Add videos
+          </Button>
+        ) : null}
+      </div>
+
+      {screenMode === "browse" ? (
+        loading ? (
+          <div className="viswam-streaming-scope flex flex-col items-center justify-center gap-3 py-24">
+            <Loader2 className="h-10 w-10 animate-spin text-[var(--streaming-gold)]" />
+            <p className="text-sm text-[var(--streaming-muted)]">Loading learning paths…</p>
+          </div>
+        ) : (
+          <StreamingLearningPathsBrowse
+            items={links}
+            products={products}
+            onOpen={(row) => setPreview(row as LinkRow)}
+          />
+        )
+      ) : (
+        <>
       {/* Hero — Viswam navy / emerald / gold */}
       <div className="relative overflow-hidden rounded-2xl bg-[var(--brand-navy)] text-white p-6 sm:p-8 shadow-xl border border-[var(--brand-emerald)]/25">
         <div
@@ -630,6 +697,7 @@ export default function SuperAdminLearningPaths({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="sequence">Catalog sequence</SelectItem>
                 <SelectItem value="newest">Newest</SelectItem>
                 <SelectItem value="oldest">Oldest</SelectItem>
                 <SelectItem value="title">Title A–Z</SelectItem>
@@ -930,7 +998,10 @@ export default function SuperAdminLearningPaths({
         </Sheet>
       )}
 
-      {/* Preview dialog */}
+        </>
+      )}
+
+      {/* Preview dialog — browse + manage */}
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
         <DialogContent className="max-w-4xl p-0 overflow-hidden gap-0">
           {preview && (

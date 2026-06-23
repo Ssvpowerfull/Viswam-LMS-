@@ -4,7 +4,7 @@ import { PRODUCT_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 
 const LOGO_IMAGE = require('@/assets/skillhour.jpeg');
 
-type Size = 'sm' | 'md' | 'lg' | 'xl';
+type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 type Props = {
   size?: Size;
@@ -15,11 +15,12 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const sizeMap: Record<Size, { height: number; sub: number }> = {
-  sm: { height: 52, sub: 11 },
-  md: { height: 72, sub: 12 },
-  lg: { height: 104, sub: 13 },
-  xl: { height: 120, sub: 14 },
+const sizeMap: Record<Size, { height: number; sub: number; widthFactor: number }> = {
+  xs: { height: 28, sub: 10, widthFactor: 2.6 },
+  sm: { height: 52, sub: 11, widthFactor: 3.2 },
+  md: { height: 72, sub: 12, widthFactor: 3.2 },
+  lg: { height: 104, sub: 13, widthFactor: 3.2 },
+  xl: { height: 120, sub: 14, widthFactor: 3.2 },
 };
 
 export function ViswamLogo({
@@ -38,7 +39,7 @@ export function ViswamLogo({
     <View style={[styles.wrap, style]} accessibilityRole="image" accessibilityLabel={PRODUCT_NAME}>
       <Image
         source={LOGO_IMAGE}
-        style={{ height: s.height, width: s.height * 3.2, maxWidth: '100%' }}
+        style={{ height: s.height, width: s.height * s.widthFactor, maxWidth: size === 'xs' ? 96 : '100%' }}
         resizeMode="contain"
         accessibilityIgnoresInvertColors
       />

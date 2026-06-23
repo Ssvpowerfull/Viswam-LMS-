@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import Navigation from "@/components/navigation";
 import { StudentEcosystemHeader, StudentBottomNav } from "@/components/learning-ecosystem";
+import { isDesktopApp } from "@/lib/is-desktop-app";
+import { cn } from "@/lib/utils";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { PRODUCT_NAME } from "@/lib/brand";
 import {
@@ -1620,7 +1622,7 @@ export default function Dashboard() {
   const recommendedVideos = [];
 
   return (
-    <div className="viswam-student-app">
+    <div className={cn("viswam-student-app", isDesktopApp() && "pb-20")}>
       <Navigation />
       <div className="viswam-student-main relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-responsive">
         <div className="mt-4 sm:mt-6">

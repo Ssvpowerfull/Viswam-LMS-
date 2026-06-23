@@ -1,5 +1,14 @@
 /** Mirrors web AdminManagement school form selects. */
 
+export {
+  OTHER_DISTRICT,
+  STATE_OPTIONS,
+  districtPickerItems,
+  getDistrictsForState,
+  resolveDistrictValue,
+  splitDistrictForEdit,
+} from '@/src/lib/india-locations';
+
 export const MEDIUM_OPTIONS = [
   'English',
   'Hindi',
@@ -20,45 +29,6 @@ export const SCHOOL_TYPE_OPTIONS = [
   'Aided',
   'International',
   'Other',
-] as const;
-
-export const STATE_OPTIONS = [
-  'Andhra Pradesh',
-  'Arunachal Pradesh',
-  'Assam',
-  'Bihar',
-  'Chhattisgarh',
-  'Goa',
-  'Gujarat',
-  'Haryana',
-  'Himachal Pradesh',
-  'Jharkhand',
-  'Karnataka',
-  'Kerala',
-  'Madhya Pradesh',
-  'Maharashtra',
-  'Manipur',
-  'Meghalaya',
-  'Mizoram',
-  'Nagaland',
-  'Odisha',
-  'Punjab',
-  'Rajasthan',
-  'Sikkim',
-  'Tamil Nadu',
-  'Telangana',
-  'Tripura',
-  'Uttar Pradesh',
-  'Uttarakhand',
-  'West Bengal',
-  'Andaman and Nicobar Islands',
-  'Chandigarh',
-  'Dadra and Nagar Haveli and Daman and Diu',
-  'Delhi',
-  'Jammu and Kashmir',
-  'Ladakh',
-  'Lakshadweep',
-  'Puducherry',
 ] as const;
 
 export const OTT_PLAN_OPTIONS = ['basic', 'standard', 'premium', 'enterprise'] as const;

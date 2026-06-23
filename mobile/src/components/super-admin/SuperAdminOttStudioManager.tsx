@@ -38,7 +38,7 @@ import {
 } from '@/src/lib/super-admin/products';
 import { buildSubjectSlots, dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
 import { OTT_MAX_QUALITY_OPTIONS } from '@/src/lib/school-form-options';
-import { SaPanel } from '@/src/components/super-admin/premium-ui';
+import { SaPanel, SaCatalogRow, SaLinkTile } from '@/src/components/super-admin/premium-ui';
 import { colors, spacing } from '@/src/theme';
 import { findProductByCode, mergeListOnRefresh, sameProductCode } from '@/src/lib/super-admin/product-code';
 
@@ -419,10 +419,12 @@ export function SuperAdminOttStudioManager() {
   return (
     <View style={styles.wrap}>
       <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
-      <Pressable style={styles.linkTile} onPress={() => router.push('/super-admin/ott-access')}>
-        <Text style={styles.linkTitle}>OTT school access</Text>
-        <Text style={styles.linkSub}>Hide classes & videos per school</Text>
-      </Pressable>
+      <SaLinkTile
+        title="OTT school access"
+        subtitle="Hide classes & videos per school"
+        icon="shield-outline"
+        onPress={() => router.push('/super-admin/ott-access')}
+      />
 
       {products.length ? (
         <>
@@ -482,56 +484,47 @@ export function SuperAdminOttStudioManager() {
           />
         </>
       ) : null}
-      {filtered.map((v) => (
-        <View key={v._id} style={[styles.row, previewId === v._id && styles.rowActive]}>
-          {editingVideoId === v._id ? (
-            <>
-              <SaField
-                label="Video title"
-                value={editingTitle}
-                onChangeText={setEditingTitle}
+      {filtered.map((v) =>
+        editingVideoId === v._id ? (
+          <View key={v._id} style={styles.editBlock}>
+            <SaField label="Video title" value={editingTitle} onChangeText={setEditingTitle} />
+            <View style={styles.rowActions}>
+              <SaButton
+                label="Save name"
+                onPress={() => void saveVideoTitle()}
+                loading={savingTitle}
               />
-              <View style={styles.rowActions}>
-                <SaButton
-                  label="Save name"
-                  onPress={() => void saveVideoTitle()}
-                  loading={savingTitle}
-                />
-                <SaButton
-                  label="Cancel"
-                  variant="outline"
-                  onPress={cancelEditVideo}
-                  disabled={savingTitle}
-                />
-              </View>
-            </>
-          ) : (
-            <>
-              <Text style={styles.rowTitle}>{v.title || 'Untitled'}</Text>
-              <Text style={styles.rowSub}>
-                Class {v.classNumber} · {v.productCode}
-                {(v as { maxStreamQuality?: string }).maxStreamQuality
-                  ? ` · ${(v as { maxStreamQuality?: string }).maxStreamQuality}`
-                  : ''}
-              </Text>
-              <View style={styles.rowActions}>
-                <SaButton
-                  label="Edit name"
-                  variant="outline"
-                  onPress={() => startEditVideo(v)}
-                />
-                <SaButton
-                  label="View video"
-                  variant="outline"
-                  onPress={() => void openVideoPreview(v)}
-                  disabled={!hasOttCatalogPlayableSource(v)}
-                />
-                <SaButton label="Delete" variant="danger" onPress={() => removeVideo(v._id)} />
-              </View>
-            </>
-          )}
-        </View>
-      ))}
+              <SaButton
+                label="Cancel"
+                variant="outline"
+                onPress={cancelEditVideo}
+                disabled={savingTitle}
+              />
+            </View>
+          </View>
+        ) : (
+          <SaCatalogRow
+            key={v._id}
+            title={v.title || 'Untitled'}
+            subtitle={`Class ${v.classNumber} · ${v.productCode}${
+              (v as { maxStreamQuality?: string }).maxStreamQuality
+                ? ` · ${(v as { maxStreamQuality?: string }).maxStreamQuality}`
+                : ''
+            }`}
+            active={previewId === v._id}
+            actions={[
+              {
+                icon: 'play-circle-outline',
+                label: 'View video',
+                onPress: () => void openVideoPreview(v),
+                disabled: !hasOttCatalogPlayableSource(v),
+              },
+              { icon: 'create-outline', label: 'Edit name', onPress: () => startEditVideo(v) },
+              { icon: 'trash-outline', label: 'Delete', onPress: () => removeVideo(v._id), danger: true },
+            ]}
+          />
+        ),
+      )}
       {!filtered.length ? <Text style={styles.empty}>No videos for this product.</Text> : null}
 
       <OttCatalogPreviewModal
@@ -551,38 +544,14 @@ export function SuperAdminOttStudioManager() {
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 8 },
-  linkTile: {
-    padding: spacing.md,
-    backgroundColor: colors.surfaceMint,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.borderMint,
-    marginBottom: spacing.md,
-  },
-  linkTitle: { fontWeight: '800', color: colors.navy, fontSize: 15 },
-  linkSub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-  panel: {
-    padding: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
+  editBlock: {
+    marginBottom: 10,
+    padding: spacing.sm,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: spacing.md,
+    backgroundColor: colors.surface,
   },
-  row: {
-    marginBottom: 10,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  rowActive: {
-    backgroundColor: colors.surfaceMint,
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    marginHorizontal: -8,
-  },
-  rowTitle: { fontWeight: '700', color: colors.text },
-  rowSub: { fontSize: 11, color: colors.textMuted, marginBottom: 8 },
-  rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.lg },
 });

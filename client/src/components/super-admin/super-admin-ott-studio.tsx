@@ -45,7 +45,8 @@ import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from "@/lib/ott/u
 import { API_BASE_URL, resolveLargeUploadApiBaseUrl } from "@/lib/api-config";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
-import type { EduOTTVideoCardItem } from "@/components/eduott/EduOTTVideoCard";
+import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { useOttCatalogPreview } from "@/hooks/useOttCatalogPreview";
 import { fetchProducts, productLabel, type Product } from "@/lib/products";
 import {
   classFilterValuesMatch,
@@ -67,6 +68,7 @@ import {
   type VideoForAccess,
 } from "@/lib/ott-restrictions";
 import { isYoutubeContent } from "@/lib/learning-path-content";
+import { sortByCatalogOrder } from "@/lib/catalog-order";
 
 type SchoolRow = { _id: string; name: string; adminEmail?: string; restrictions: OttRestrictionsPayload };
 type OttRow = {
@@ -81,6 +83,7 @@ type OttRow = {
   productCode?: string;
   subject?: { name?: string };
   classNumber?: string;
+  catalogOrder?: number;
   createdAt?: string;
 };
 
@@ -114,6 +117,7 @@ export default function SuperAdminOttStudio() {
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [editingVideo, setEditingVideo] = useState<{ id: string; title: string } | null>(null);
   const [savingTitle, setSavingTitle] = useState(false);
+  const [replaceOrderContentId, setReplaceOrderContentId] = useState<string | null>(null);
 
   useEffect(() => {
     const applyOttTab = (raw: string | null) => {
@@ -144,7 +148,14 @@ export default function SuperAdminOttStudio() {
     classNumber: string;
     sizeLabel: string;
   } | null>(null);
-  const [previewVideo, setPreviewVideo] = useState<EduOTTVideoCardItem | null>(null);
+  const {
+    previewVideo,
+    streamPlayer,
+    previewLoading,
+    openPreview,
+    closePreview,
+    setPreviewVideo,
+  } = useOttCatalogPreview();
   const [contentTarget, setContentTarget] = useState<Partial<ProductSubjectSelection>>({});
   const [form, setForm] = useState({
     title: "",
@@ -192,7 +203,7 @@ export default function SuperAdminOttStudio() {
           return probed > 0 ? { ...row, size: probed } : row;
         }),
       );
-      setVideos(enriched);
+      setVideos(sortByCatalogOrder(enriched));
     }
     if (sch.ok) {
       const j = await sch.json();
@@ -329,7 +340,7 @@ export default function SuperAdminOttStudio() {
 
   const filteredVideos = useMemo(() => {
     const term = catalogSearch.trim().toLowerCase();
-    return videos.filter((v) => {
+    const filtered = videos.filter((v) => {
       if (
         catalogClassFilter !== "all" &&
         !classFilterValuesMatch(String(v.classNumber || ""), catalogClassFilter)
@@ -359,6 +370,7 @@ export default function SuperAdminOttStudio() {
       }
       return true;
     });
+    return sortByCatalogOrder(filtered);
   }, [videos, catalogClassFilter, catalogProductFilter, catalogSubjectFilter, catalogSearch]);
 
   const catalogSubjectNames = useMemo(() => {
@@ -390,14 +402,6 @@ export default function SuperAdminOttStudio() {
       .sort()
       .map((code) => ({ code, label: productLabel(code, products) || code }));
   }, [videos, products]);
-
-  const ottRowToPlayer = (v: OttRow): EduOTTVideoCardItem => ({
-    _id: v._id,
-    id: v._id,
-    title: v.title,
-    fileUrl: v.fileUrl,
-    videoUrl: resolveMediaUrl(v.fileUrl),
-  });
 
   const previewMeta = (v: OttRow) => ({
     fileSizeBytes: Number(v.size ?? v.fileSizeBytes) || 0,
@@ -529,26 +533,10 @@ export default function SuperAdminOttStudio() {
     let fileUrl = form.fileUrl.trim();
     let fileSizeBytes = form.fileSizeBytes;
 
-    if (!fileUrl && file) {
-      setSaving(true);
-      setUploading(true);
-      setUploadProgress(0);
-      const uploaded = await uploadVideoFile(file);
-      setUploading(false);
-      setUploadProgress(0);
-      if (!uploaded) {
-        setSaving(false);
-        return;
-      }
-      fileUrl = uploaded.fileUrl;
-      fileSizeBytes = uploaded.fileSizeBytes;
-      setForm((f) => ({ ...f, fileUrl, fileSizeBytes }));
-    }
-
     if (!fileUrl) {
       toast({
         title: "Upload required",
-        description: "Choose a video file first. Upload runs automatically when you add to the catalog.",
+        description: "Upload the video file first, then add it to the catalog.",
         variant: "destructive",
       });
       return;
@@ -574,11 +562,13 @@ export default function SuperAdminOttStudio() {
         fileUrl,
         size: fileSizeBytes,
         maxStreamQuality: form.maxStreamQuality,
+        replacesContentId: replaceOrderContentId || undefined,
       }),
     });
     setSaving(false);
     const json = await res.json().catch(() => ({}));
     if (res.ok) {
+      setReplaceOrderContentId(null);
       const addedTitle = form.title.trim() || "Untitled";
       const productName =
         products.find((p) => p.code === contentTarget.productCode)?.name ||
@@ -608,7 +598,7 @@ export default function SuperAdminOttStudio() {
         description: publishFailed
           ? `${addedTitle} was saved. Open Catalog and use Sync to finish publishing.`
           : `${addedTitle} · Class ${classLabel} · ${subjectLabel}.`,
-        variant: publishFailed ? "destructive" : "default",
+        className: publishFailed ? undefined : "border-emerald-200 bg-emerald-50 text-emerald-900",
       });
 
       setForm((f) => ({ ...f, title: "", fileUrl: "", fileSizeBytes: 0 }));
@@ -670,7 +660,7 @@ export default function SuperAdminOttStudio() {
   const statusMeta = STATUSES.find((s) => s.value === restrictions?.status);
 
   return (
-    <div className="viswam-ott-admin-cinema viswam-ott-admin-cinema-light">
+    <div className="viswam-ott-admin-cinema">
       <section className="viswam-ott-admin-hero">
         <div className="viswam-ott-admin-hero-inner">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-400/90 mb-2">
@@ -729,8 +719,8 @@ export default function SuperAdminOttStudio() {
         <div className="viswam-ott-admin-panel max-w-2xl mx-auto">
         <Card className="border-0 bg-transparent shadow-none">
           <CardHeader className="px-0 pt-0 pb-4">
-            <CardTitle className="viswam-ott-upload-title text-lg flex items-center justify-center gap-2 text-emerald-800">
-              <Play className="h-5 w-5 text-emerald-600" />
+            <CardTitle className="viswam-ott-upload-title text-lg flex items-center justify-center gap-2">
+              <Play className="h-5 w-5 text-[var(--brand-gold)]" />
               Upload OTT video
             </CardTitle>
             <p className="viswam-ott-upload-sub text-sm font-normal text-center">
@@ -1076,9 +1066,12 @@ export default function SuperAdminOttStudio() {
             OTT catalog ({filteredVideos.length}
             {filteredVideos.length !== videos.length ? ` of ${videos.length}` : ""})
           </CardTitle>
+          <p className="text-center text-xs text-[var(--ott-cinema-muted)]">
+            Videos appear in catalog sequence order (#1, #2, …) — same as mobile OTT browse.
+          </p>
           {catalogTotalBytes > 0 ? (
-            <p className="text-sm font-semibold text-[var(--brand-navy)] flex items-center gap-2">
-              <HardDrive className="h-4 w-4 text-[var(--brand-emerald)]" />
+            <p className="text-sm font-semibold text-[var(--ott-cinema-text)] flex items-center gap-2">
+              <HardDrive className="h-4 w-4 text-[var(--brand-gold)]" />
               Total storage: {formatFileSize(catalogTotalBytes)}
             </p>
           ) : null}
@@ -1173,11 +1166,16 @@ export default function SuperAdminOttStudio() {
             <p className="text-sm text-slate-500 text-center py-6">No videos match these filters.</p>
           ) : catalogView === "grid" ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {filteredVideos.map((v) => (
+              {filteredVideos.map((v, index) => (
                 <OttCatalogCard
                   key={v._id}
                   row={v}
-                  onWatch={() => setPreviewVideo(ottRowToPlayer(v))}
+                  order={
+                    typeof v.catalogOrder === "number" && v.catalogOrder > 0
+                      ? v.catalogOrder
+                      : index + 1
+                  }
+                  onWatch={() => void openPreview(v)}
                   onEdit={() => setEditingVideo({ id: v._id, title: v.title })}
                   onDelete={async () => {
                     if (!confirm(`Remove "${v.title}" from OTT catalog?`)) return;
@@ -1185,7 +1183,8 @@ export default function SuperAdminOttStudio() {
                       `${API_BASE_URL}/api/super-admin/curriculum/channel-content/${v._id}`,
                       { method: "DELETE", headers: jsonHeaders() },
                     );
-                    if (previewVideo?._id === v._id) setPreviewVideo(null);
+                    setReplaceOrderContentId(v._id);
+                    if (previewVideo?._id === v._id) closePreview();
                     loadVideosAndSchools();
                   }}
                 />
@@ -1205,7 +1204,7 @@ export default function SuperAdminOttStudio() {
                     <button
                       type="button"
                       className="relative sm:w-56 shrink-0 aspect-video bg-slate-900 flex items-center justify-center group"
-                      onClick={() => setPreviewVideo(ottRowToPlayer(v))}
+                      onClick={() => void openPreview(v)}
                     >
                       <Film className="h-10 w-10 text-slate-600" />
                       <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -1264,7 +1263,7 @@ export default function SuperAdminOttStudio() {
                             type="button"
                             size="sm"
                             className="bg-[var(--brand-emerald)] hover:bg-[var(--brand-emerald-hover)] h-8"
-                            onClick={() => setPreviewVideo(ottRowToPlayer(v))}
+                            onClick={() => void openPreview(v)}
                           >
                             <Eye className="h-4 w-4 mr-1" />
                             Watch
@@ -1280,6 +1279,7 @@ export default function SuperAdminOttStudio() {
                                 `${API_BASE_URL}/api/super-admin/curriculum/channel-content/${v._id}`,
                                 { method: "DELETE", headers: jsonHeaders() },
                               );
+                              setReplaceOrderContentId(v._id);
                               loadVideosAndSchools();
                             }}
                           >
@@ -1321,10 +1321,19 @@ export default function SuperAdminOttStudio() {
       )}
       </div>
 
+      <Dialog open={previewLoading} onOpenChange={() => {}}>
+        <DialogContent className="sm:max-w-xs">
+          <div className="flex flex-col items-center gap-3 py-4">
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
+            <p className="text-sm text-muted-foreground">Preparing video preview…</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <EduOTTVideoPlayerDialog
         video={previewVideo}
         open={!!previewVideo}
-        onOpenChange={(open) => !open && setPreviewVideo(null)}
+        onOpenChange={(open) => !open && closePreview()}
         meta={
           previewVideo
             ? previewMeta(
@@ -1338,13 +1347,20 @@ export default function SuperAdminOttStudio() {
         }
       />
 
+      <OttStreamPlayerModal
+        open={Boolean(streamPlayer)}
+        title={streamPlayer?.title || "Video"}
+        playbackUrl={streamPlayer?.playbackUrl || null}
+        onClose={closePreview}
+      />
+
       <Dialog
         open={!!editingVideo}
         onOpenChange={(open) => {
           if (!open && !savingTitle) setEditingVideo(null);
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md viswam-sa-light">
           <DialogHeader>
             <DialogTitle>Edit video name</DialogTitle>
           </DialogHeader>
@@ -1384,11 +1400,13 @@ export default function SuperAdminOttStudio() {
 
 function OttCatalogCard({
   row,
+  order,
   onWatch,
   onEdit,
   onDelete,
 }: {
   row: OttRow;
+  order: number;
   onWatch: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -1397,7 +1415,7 @@ function OttCatalogCard({
   const sizeLabel = formatFileSize(bytes);
   const hasSize = bytes > 0;
   return (
-    <article className="group overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--brand-emerald)]/40 hover:shadow-xl">
+    <article className="group overflow-hidden rounded-2xl border border-[var(--ott-cinema-border)] bg-[var(--ott-cinema-surface)] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--brand-gold)]/40 hover:shadow-xl">
       <button
         type="button"
         className="relative w-full aspect-video bg-gradient-to-br from-[var(--brand-navy)] via-slate-800 to-teal-900 flex items-center justify-center"
@@ -1410,6 +1428,7 @@ function OttCatalogCard({
           </span>
         </span>
         <div className="absolute top-2 left-2 flex flex-wrap gap-1">
+          <Badge className="bg-black/75 text-white border-0 shadow">#{order}</Badge>
           <Badge className="bg-black/75 text-white border-0 shadow">Class {row.classNumber || "—"}</Badge>
           <Badge className="bg-[var(--brand-gold)]/95 text-[var(--brand-navy)] border-0 shadow">
             {row.maxStreamQuality || "720p"}
@@ -1428,25 +1447,25 @@ function OttCatalogCard({
         </div>
       </button>
       <div className="space-y-3 p-4">
-        <h3 className="font-bold leading-snug text-[var(--brand-navy)] line-clamp-2 min-h-[2.75rem]">
+        <h3 className="font-bold leading-snug text-[var(--ott-cinema-text)] line-clamp-2 min-h-[2.75rem]">
           {row.title}
         </h3>
         <div
           className={cn(
             "flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5",
             hasSize
-              ? "border-[var(--brand-navy)]/15 bg-[var(--brand-navy)]/5"
-              : "border-amber-200 bg-amber-50",
+              ? "border-[var(--ott-cinema-border)] bg-black/20"
+              : "border-amber-500/30 bg-amber-500/10",
           )}
         >
-          <span className="flex items-center gap-2 text-sm font-medium text-slate-600">
-            <HardDrive className="h-4 w-4 text-[var(--brand-emerald)]" />
+          <span className="flex items-center gap-2 text-sm font-medium text-[var(--ott-cinema-muted)]">
+            <HardDrive className="h-4 w-4 text-[var(--brand-gold)]" />
             File size
           </span>
           <span
             className={cn(
               "text-base font-bold tabular-nums",
-              hasSize ? "text-[var(--brand-navy)]" : "text-amber-700",
+              hasSize ? "text-[var(--ott-cinema-text)]" : "text-amber-300",
             )}
           >
             {sizeLabel}

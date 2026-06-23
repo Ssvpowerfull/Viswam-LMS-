@@ -177,8 +177,9 @@ export async function loadProductPeriodContentOptions(
     isActive: { $ne: false },
     contentChannel: channelFilter,
   })
+    .select('_id title type contentChannel classNumber subject topic chapter description updatedAt')
     .populate('subject', 'name classNumber productCode')
-    .sort({ updatedAt: -1 })
+    .sort({ catalogOrder: 1, updatedAt: -1 })
     .limit(200)
     .lean();
 
@@ -215,6 +216,7 @@ export async function listProductPeriods(productCode) {
   ]);
   return hydrateProductPeriodContents(periods, {
     periodUseSubtopics: !!product?.periodUseSubtopics,
+    listOnly: true,
   });
 }
 

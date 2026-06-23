@@ -20,6 +20,7 @@ import {
   productLabel,
   getProductClassNumbers,
   getSubjectsForClass,
+  normalizeClassNumber,
   updateProduct,
   type Product,
 } from '@/lib/products';
@@ -159,16 +160,25 @@ export default function SuperAdminProductPeriods() {
     const product = products.find((p) => p.code === code);
     const classNums = product ? getProductClassNumbers(product) : [];
     setCurriculumLoading(true);
-    let data = await fetchProductCurriculum(code);
-    if (classNums.length) {
-      await provisionProductCurriculum(code, { classNumbers: classNums });
-      data = await fetchProductCurriculum(code);
+    try {
+      let data = await fetchProductCurriculum(code);
+      const existingClassNums = new Set(
+        (data?.classes || []).map((c) => normalizeClassNumber(String(c.classNumber))),
+      );
+      const needsProvision =
+        classNums.length > 0 &&
+        classNums.some((n) => !existingClassNums.has(normalizeClassNumber(n)));
+      if (needsProvision) {
+        await provisionProductCurriculum(code, { classNumbers: classNums });
+        data = await fetchProductCurriculum(code);
+      }
+      if (data) {
+        setCatalogClasses(data.classes);
+        setSubjects(data.subjects);
+      }
+    } finally {
+      setCurriculumLoading(false);
     }
-    if (data) {
-      setCatalogClasses(data.classes);
-      setSubjects(data.subjects);
-    }
-    setCurriculumLoading(false);
   }, [products]);
 
   const loadPeriods = useCallback(async () => {

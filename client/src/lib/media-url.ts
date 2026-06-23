@@ -22,6 +22,10 @@ export function isAbsoluteMediaUrl(url: string): boolean {
   return t.startsWith("http://") || t.startsWith("https://") || t.startsWith("//");
 }
 
+export function isBunnyStreamEmbedUrl(url: string): boolean {
+  return /iframe\.mediadelivery\.net/i.test(url?.trim() || "");
+}
+
 export function isCdnHostedUrl(url: string): boolean {
   if (!isAbsoluteMediaUrl(url)) return false;
   try {

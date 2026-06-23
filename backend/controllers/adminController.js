@@ -905,7 +905,7 @@ export const resetTeacherPassword = async (req, res) => {
 export const updateTeacher = async (req, res) => {
   try {
     const { id } = req.params;
-    const { fullName, phone, department, qualifications, subjects, isActive } = req.body;
+    const { fullName, username, phone, department, qualifications, subjects, isActive } = req.body;
     const adminId = req.adminId;
 
     if (!isValidOptionalPhoneTenDigits(phone)) {
@@ -914,25 +914,48 @@ export const updateTeacher = async (req, res) => {
         message: 'Phone must be exactly 10 digits, or left empty',
       });
     }
-    
-    // Build update filter
+
     const filter = { _id: id };
     if (adminId) {
       filter.adminId = adminId;
     }
-    
-    const updatedTeacher = await Teacher.findOneAndUpdate(
-      filter,
-      {
-        fullName,
-        phone: normalizePhoneTenDigits(phone || ''),
-        department,
-        qualifications,
-        subjects,
-        isActive,
-      },
-      { new: true }
-    ).select('-password');
+
+    const existingTeacher = await Teacher.findOne(filter);
+    if (!existingTeacher) {
+      return res.status(404).json({
+        success: false,
+        message: 'Teacher not found or access denied',
+      });
+    }
+
+    const updates = {
+      fullName,
+      phone: normalizePhoneTenDigits(phone || ''),
+      department,
+      qualifications,
+      subjects,
+      isActive,
+    };
+
+    if (username !== undefined) {
+      const nextUsername = String(username || '').trim().toLowerCase();
+      if (!nextUsername) {
+        return res.status(400).json({ success: false, message: 'Username is required' });
+      }
+      const clash = await Teacher.findOne({
+        username: nextUsername,
+        _id: { $ne: id },
+      }).select('_id');
+      if (clash) {
+        return res.status(400).json({
+          success: false,
+          message: 'A teacher with this username already exists',
+        });
+      }
+      updates.username = nextUsername;
+    }
+
+    const updatedTeacher = await Teacher.findOneAndUpdate(filter, updates, { new: true }).select('-password');
     
     if (!updatedTeacher) {
       return res.status(404).json({ 
@@ -3678,7 +3701,7 @@ export const uploadStudentsCsv = async (req, res) => {
       message: error.message || 'Failed to process CSV file',
       hint: error.message?.includes('product')
         ? 'Assign book products and max students to the school in School Management (super admin)'
-        : 'Required columns: name, username, classnumber, section, phone, password. Optional: email (contact), productcode',
+        : 'Required: name, username, password, classnumber, section, productcode. Optional: phone, email',
     });
   }
 };
@@ -3718,7 +3741,7 @@ export const uploadTeachersCsv = async (req, res) => {
       message: error.message || 'Failed to upload CSV',
       hint: error.message?.includes('Admin')
         ? 'Ensure you are logged in as a school admin'
-        : 'Check CSV format: required columns name, username, password; optional email (contact), subjects',
+        : 'Check CSV format: required columns name, username, password, productcode, classnumbers, subjects',
     });
   }
 };

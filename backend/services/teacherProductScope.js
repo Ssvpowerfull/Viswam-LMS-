@@ -421,7 +421,7 @@ export async function formatTeacherProductScopeForApi(teacherId) {
   const teacher = await Teacher.findById(teacherId).select('productAssignments adminId fullName').lean();
   if (!teacher) return null;
 
-  const rows = await getTeacherProductAssignments(teacher, { strict: true });
+  const rows = await getTeacherProductAssignments(teacher, { strict: false });
   const products = await Product.find({
     code: { $in: rows.map((r) => r.productCode) },
     isActive: { $ne: false },

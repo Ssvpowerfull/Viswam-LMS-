@@ -229,11 +229,9 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
   const merged = [];
 
   for (const row of adminRows) {
-    const classNum = normalizeClassNumberLabel(
+    let classNum = normalizeClassNumberLabel(
       row.classNumber || row.subject?.classNumber || classLabelFromContent(row),
     );
-    if (!classNum) continue;
-
     const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
     const assignmentsToTry = rowProductCode
       ? teacherAssignments.filter(
@@ -243,25 +241,46 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
 
     let matchedSlot = null;
     let matchedProductCode = '';
+    let matchedClassNum = classNum;
+
     for (const assignment of assignmentsToTry) {
-      const slot = isClassLicensedForTeacher(
-        classNum,
-        assignment.productCode,
-        teacherAssignments,
-      );
-      if (!slot) continue;
-      if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
-      matchedSlot = slot;
-      matchedProductCode = normalizeProductCode(assignment.productCode);
-      break;
+      if (classNum) {
+        const slot = isClassLicensedForTeacher(
+          classNum,
+          assignment.productCode,
+          teacherAssignments,
+        );
+        if (!slot) continue;
+        if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+        matchedSlot = slot;
+        matchedProductCode = normalizeProductCode(assignment.productCode);
+        break;
+      }
+
+      for (const slot of assignment.classLicenses || []) {
+        const slotClass = normalizeClassNumberLabel(slot.classNumber);
+        if (!slotClass) continue;
+        if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+        const licensed = isClassLicensedForTeacher(
+          slotClass,
+          assignment.productCode,
+          teacherAssignments,
+        );
+        if (!licensed) continue;
+        matchedSlot = licensed;
+        matchedProductCode = normalizeProductCode(assignment.productCode);
+        matchedClassNum = slotClass;
+        break;
+      }
+      if (matchedSlot) break;
     }
     if (!matchedSlot) continue;
 
     merged.push({
       ...row,
-      classNumber: classNum,
+      classNumber: matchedClassNum || classNum,
       productCode: matchedProductCode || rowProductCode || row.productCode,
-      teacherClassLabel: `Class ${classNum}`,
+      teacherClassLabel: matchedClassNum ? `Class ${matchedClassNum}` : row.teacherClassLabel,
     });
   }
 
@@ -281,26 +300,43 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
     bySubject.get(sid).vishwamEduContent.push(row);
   }
 
+  const { compareContentCatalogOrder } = await import('./catalogOrder.js');
+  for (const group of bySubject.values()) {
+    group.vishwamEduContent.sort(compareContentCatalogOrder);
+  }
+
   return [...bySubject.values()];
 }
 
 /** Whether a school content row is visible to this teacher's class/subject assignments. */
 export function teacherLearningPathRowMatchesAssignments(row, teacherAssignments) {
-  const classNum = normalizeClassNumberLabel(
+  let classNum = normalizeClassNumberLabel(
     row.classNumber || row.subject?.classNumber || classLabelFromContent(row),
   );
-  if (!classNum) return false;
-
   const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
   const assignmentsToTry = rowProductCode
     ? teacherAssignments.filter((a) => normalizeProductCode(a.productCode) === rowProductCode)
     : teacherAssignments;
 
+  if (classNum) {
+    for (const assignment of assignmentsToTry) {
+      const slot = isClassLicensedForTeacher(classNum, assignment.productCode, teacherAssignments);
+      if (!slot) continue;
+      if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+      return true;
+    }
+    return false;
+  }
+
   for (const assignment of assignmentsToTry) {
-    const slot = isClassLicensedForTeacher(classNum, assignment.productCode, teacherAssignments);
-    if (!slot) continue;
-    if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
-    return true;
+    for (const slot of assignment.classLicenses || []) {
+      const slotClass = normalizeClassNumberLabel(slot.classNumber);
+      if (!slotClass) continue;
+      if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+      const licensed = isClassLicensedForTeacher(slotClass, assignment.productCode, teacherAssignments);
+      if (!licensed) continue;
+      return true;
+    }
   }
   return false;
 }

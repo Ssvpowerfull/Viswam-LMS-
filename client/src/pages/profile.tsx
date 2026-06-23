@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import Navigation from "@/components/navigation";
+import { isDesktopApp } from "@/lib/is-desktop-app";
+import { cn } from "@/lib/utils";
 import { 
   User, 
   Settings, 
@@ -418,7 +420,7 @@ export default function Profile() {
   return (
     <>
       <Navigation />
-      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-8">
+      <div className={cn("w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24", isDesktopApp() ? "pb-20" : "pb-8")}>
         
         {/* Profile Header */}
         <Card className="mb-8 overflow-visible min-w-0">

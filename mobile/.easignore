@@ -15,8 +15,19 @@ node_modules/
 .expo-test-bundle/
 android-test/
 firebase-test-lab/
+<<<<<<< Updated upstream
 dist/
 web-build/
+=======
+eas-archive-inspect/
+
+# Instrumentation tests are for local/Firebase Test Lab only — not needed for release APK
+android/app/src/androidTest/
+
+# Sibling monorepo packages (also listed in repo-root .easignore)
+../backend/
+../client/
+>>>>>>> Stashed changes
 
 # Local Android build outputs (multi‑GB — causes EAS upload failures)
 android/app/build/

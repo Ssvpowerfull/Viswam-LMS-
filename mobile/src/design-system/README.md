@@ -55,7 +55,7 @@ Open route: **`/design-system`** in Expo Router (dev build).
 | `DsSettingsGroup` | Settings sections |
 | `DsCourseCard` | LMS course tiles |
 | `DsVideoPlayerShell` | Video / OTT player layout |
-| `DsGlassPanel` | Frosted panels (`expo-blur`) |
+| `DsGlassPanel` | Frosted panels (themed translucent surface) |
 | `DsCard` | Standard elevated card |
 | `DsButton` | Primary actions |
 | `DsTabs` | Segmented tabs |

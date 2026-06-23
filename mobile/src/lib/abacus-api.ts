@@ -14,8 +14,8 @@ import { ABACUS_API_BASE_URL, API_BASE_URL } from './api';
 
 export { ABACUS_API_BASE_URL };
 
-const ABACUS_STUDENT_LOGIN = /^([a-z]{4}abs|abs)\d{5}$/i;
-const ABACUS_TEACHER_LOGIN = /^([a-z]{4}abstech|abstech)\d{3}$/i;
+const ABACUS_STUDENT_LOGIN = /abs\d{5}$/i;
+const ABACUS_TEACHER_LOGIN = /abstech\d{3}$/i;
 
 export function normalizeAbacusLoginId(login: string): string {
   const t = String(login || '').trim().toLowerCase();
@@ -37,8 +37,16 @@ export function isAbacusLogin(login: string): boolean {
   const raw = String(login || '').trim();
   if (!raw) return false;
   if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
-  const bare = normalizeAbacusLoginId(raw);
+  const bare = normalizeAbacusLoginId(raw).replace(/[^a-z0-9]/gi, '');
   return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
+}
+
+/** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
+export function shouldTryAbacusAfterLmsFailure(login: string): boolean {
+  const raw = String(login || '').trim();
+  if (!raw) return false;
+  if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
+  return isValidOptionalAbacusLogin(raw);
 }
 
 export function isAbacusEmail(email: string): boolean {

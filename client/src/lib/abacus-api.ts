@@ -277,6 +277,14 @@ export function isAbacusLogin(login: string): boolean {
   return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
 }
 
+/** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
+export function shouldTryAbacusAfterLmsFailure(login: string): boolean {
+  const raw = String(login || '').trim();
+  if (!raw) return false;
+  if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
+  return isValidOptionalAbacusLogin(raw);
+}
+
 /** Login via standalone Abacus backend. */
 export async function abacusLogin(loginId: string, password: string) {
   if (!ABACUS_API_BASE_URL) {

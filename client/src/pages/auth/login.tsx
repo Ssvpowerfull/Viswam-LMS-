@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Eye, EyeOff, Mail, Lock, Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
-import { abacusLogin, isAbacusLogin } from '@/lib/abacus-api';
+import { abacusLogin, isAbacusLogin, shouldTryAbacusAfterLmsFailure } from '@/lib/abacus-api';
 import {
   abacusDashboardPath,
   clearAbacusPortalStorage,
@@ -104,7 +104,7 @@ const Login = () => {
         }
         if (!response.ok) {
           const msg = parsed.message || 'Login failed';
-          if (response.status === 401 && isAbacusLogin(username)) {
+          if (response.status === 401 && shouldTryAbacusAfterLmsFailure(username)) {
             useAbacusApi = true;
             return abacusLogin(username, password);
           }

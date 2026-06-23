@@ -6,6 +6,7 @@ import {
   clearAbacusAuthSession,
   isAbacusLogin,
   persistAbacusLogin,
+  shouldTryAbacusAfterLmsFailure,
 } from './abacus-api';
 import { abacusFetch } from './abacus/fetch';
 import { abacusHomePath, isAbacusUser } from './abacus-auth';
@@ -205,6 +206,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
     );
     if (!res.ok || !res.data?.token) {
+      if (res.status === 401 && shouldTryAbacusAfterLmsFailure(trimmed)) {
+        try {
+          const data = await abacusLogin(trimmed, pwd);
+          const { user: u } = await persistAbacusLogin({
+            token: data.token,
+            user: data.user,
+          });
+          setUser(u);
+          return { ok: true, user: u };
+        } catch (err) {
+          return {
+            ok: false,
+            message: err instanceof Error ? err.message : 'Login failed',
+          };
+        }
+      }
       return { ok: false, message: res.message || res.data?.message || 'Login failed' };
     }
     await setToken(res.data.token);

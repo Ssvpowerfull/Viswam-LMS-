@@ -58,6 +58,9 @@ export function PremiumAuthExperience({
 
   const scrollRef = useRef<ScrollView>(null);
   const passwordRef = useRef<TextInput>(null);
+  const formOffsetY = useRef(0);
+  const usernameOffsetY = useRef(0);
+  const passwordOffsetY = useRef(0);
   const logoScale = useRef(new Animated.Value(skipIntro ? 0.85 : 0.28)).current;
   const logoOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
   const taglineOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
@@ -167,14 +170,25 @@ export function PremiumAuthExperience({
     };
   }, []);
 
-  const scrollToFormField = useCallback((field: 'password' | 'end' = 'end') => {
-    requestAnimationFrame(() => {
-      if (field === 'password') {
-        passwordRef.current?.focus();
-      }
-      scrollRef.current?.scrollToEnd({ animated: true });
-    });
+  const scrollToField = useCallback((field: 'username' | 'password') => {
+    const offset =
+      field === 'username'
+        ? formOffsetY.current + usernameOffsetY.current
+        : formOffsetY.current + passwordOffsetY.current;
+    const delay = Platform.OS === 'android' ? 80 : 0;
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, offset - 12), animated: true });
+    }, delay);
   }, []);
+
+  useEffect(() => {
+    if (!keyboardOpen) return;
+    if (passwordFocused) {
+      scrollToField('password');
+    } else if (usernameFocused) {
+      scrollToField('username');
+    }
+  }, [keyboardHeight, keyboardOpen, passwordFocused, usernameFocused, scrollToField]);
 
   const handleSubmit = async () => {
     setError('');
@@ -191,7 +205,7 @@ export function PremiumAuthExperience({
   const loginPhoneLayout = phase === 'login' && isPhone && !wideLandscape;
 
   return (
-    <PremiumAuthBackground>
+    <PremiumAuthBackground hideDecorations={keyboardOpen && loginPhoneLayout}>
       <StatusBar style="light" />
       <Animated.View
         pointerEvents="none"
@@ -233,8 +247,8 @@ export function PremiumAuthExperience({
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={insets.top + 8}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 8 : 0}
       >
         <ScrollView
           ref={scrollRef}
@@ -244,8 +258,8 @@ export function PremiumAuthExperience({
             wideLandscape && styles.scrollWide,
             keyboardOpen && loginPhoneLayout && styles.scrollKeyboardOpen,
             {
-              paddingTop: insets.top + (phase === 'intro' ? 48 : loginPhoneLayout ? 52 : 16),
-              paddingBottom: 40 + insets.bottom + (Platform.OS === 'android' ? keyboardHeight : 0),
+              paddingTop: insets.top + (phase === 'intro' ? 48 : loginPhoneLayout ? (keyboardOpen ? 12 : 52) : 16),
+              paddingBottom: 24 + insets.bottom,
               paddingHorizontal: horizontalPad,
             },
             isWideLayout && contentMaxWidth
@@ -254,35 +268,37 @@ export function PremiumAuthExperience({
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={keyboardOpen || Platform.OS === 'android'}
+          showsVerticalScrollIndicator={keyboardOpen}
           nestedScrollEnabled
         >
-          <Animated.View
-            style={[
-              styles.logoStage,
-              wideLandscape && phase === 'login' && styles.logoStageWide,
-              loginPhoneLayout && keyboardOpen && styles.logoStageCompact,
-              {
-                opacity: logoOpacity,
-                transform: [{ scale: logoScale }],
-              },
-            ]}
-          >
-            <ViswamLogo
-              size={loginPhoneLayout && keyboardOpen ? 'md' : 'xl'}
-              variant="light"
-              showCompany={false}
-              style={styles.logo}
-            />
-            {!keyboardOpen ? (
+          {!keyboardOpen || !loginPhoneLayout ? (
+            <Animated.View
+              style={[
+                styles.logoStage,
+                wideLandscape && phase === 'login' && styles.logoStageWide,
+                {
+                  opacity: logoOpacity,
+                  transform: [{ scale: logoScale }],
+                },
+              ]}
+            >
+              <ViswamLogo
+                size="xl"
+                variant="light"
+                showCompany={false}
+                style={styles.logo}
+              />
               <Animated.Text style={[styles.tagline, { opacity: taglineOpacity }]}>
                 {PRODUCT_TAGLINE}
               </Animated.Text>
-            ) : null}
-          </Animated.View>
+            </Animated.View>
+          ) : null}
 
           {phase === 'login' ? (
             <Animated.View
+              onLayout={(event) => {
+                formOffsetY.current = event.nativeEvent.layout.y;
+              }}
               style={{
                 opacity: formOpacity,
                 transform: [{ translateY: formTranslate }],
@@ -297,14 +313,22 @@ export function PremiumAuthExperience({
                 ) : null}
                 <View style={styles.glassOverlay} />
 
-                <View style={styles.formInner}>
-                  <Text testID="login_screen_title" style={styles.formEyebrow}>
-                    Welcome back
-                  </Text>
-                  <Text style={styles.formTitle}>Sign in to continue learning</Text>
-                  <Text style={styles.formHint}>
-                    Sign in once — you stay signed in on this device until you sign out.
-                  </Text>
+                <View style={[styles.formInner, keyboardOpen && loginPhoneLayout && styles.formInnerCompact]}>
+                  {!keyboardOpen || !loginPhoneLayout ? (
+                    <>
+                      <Text testID="login_screen_title" style={styles.formEyebrow}>
+                        Welcome back
+                      </Text>
+                      <Text style={styles.formTitle}>Sign in to continue learning</Text>
+                      <Text style={styles.formHint}>
+                        Sign in once — you stay signed in on this device until you sign out.
+                      </Text>
+                    </>
+                  ) : (
+                    <Text testID="login_screen_title" style={styles.formTitleCompact}>
+                      Sign in
+                    </Text>
+                  )}
 
                   {error ? (
                     <View
@@ -317,64 +341,79 @@ export function PremiumAuthExperience({
                     </View>
                   ) : null}
 
-                  <Text style={styles.fieldLabel}>Username</Text>
-                  <TextInput
-                    testID="username_input"
-                    accessibilityLabel="username_input"
-                    style={[styles.input, usernameFocused && styles.inputFocused]}
-                    value={username}
-                    onChangeText={setUsername}
-                    autoCapitalize="none"
-                    keyboardType="default"
-                    returnKeyType="next"
-                    blurOnSubmit={false}
-                    placeholder="Enter username"
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    onFocus={() => {
-                      setUsernameFocused(true);
-                      scrollToFormField('end');
+                  <View
+                    onLayout={(event) => {
+                      usernameOffsetY.current = event.nativeEvent.layout.y;
                     }}
-                    onBlur={() => setUsernameFocused(false)}
-                    onSubmitEditing={() => scrollToFormField('password')}
-                  />
-
-                  <Text style={styles.fieldLabel}>Password</Text>
-                  <View style={styles.passwordWrap}>
+                  >
+                    <Text style={styles.fieldLabel}>Username</Text>
                     <TextInput
-                      ref={passwordRef}
-                      testID="password_input"
-                      accessibilityLabel="password_input"
-                      style={[
-                        styles.input,
-                        passwordFocused && styles.inputFocused,
-                        styles.passwordInput,
-                      ]}
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry={!showPassword}
-                      returnKeyType="done"
-                      placeholder="••••••••"
+                      testID="username_input"
+                      accessibilityLabel="username_input"
+                      style={[styles.input, usernameFocused && styles.inputFocused]}
+                      value={username}
+                      onChangeText={setUsername}
+                      autoCapitalize="none"
+                      keyboardType="default"
+                      returnKeyType="next"
+                      blurOnSubmit={false}
+                      placeholder="Enter username"
                       placeholderTextColor="rgba(255,255,255,0.35)"
                       onFocus={() => {
-                        setPasswordFocused(true);
-                        scrollToFormField('end');
+                        setUsernameFocused(true);
+                        scrollToField('username');
                       }}
-                      onBlur={() => setPasswordFocused(false)}
-                      onSubmitEditing={() => void handleSubmit()}
+                      onBlur={() => setUsernameFocused(false)}
+                      onSubmitEditing={() => {
+                        passwordRef.current?.focus();
+                        scrollToField('password');
+                      }}
                     />
-                    <Pressable
-                      testID="login_toggle_password"
-                      accessibilityLabel={showPassword ? 'hide_password' : 'show_password'}
-                      accessibilityRole="button"
-                      style={styles.passwordToggle}
-                      onPress={() => setShowPassword((v) => !v)}
-                    >
-                      <Ionicons
-                        name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                        size={22}
-                        color="rgba(255,255,255,0.55)"
+                  </View>
+
+                  <View
+                    onLayout={(event) => {
+                      passwordOffsetY.current = event.nativeEvent.layout.y;
+                    }}
+                  >
+                    <Text style={styles.fieldLabel}>Password</Text>
+                    <View style={styles.passwordWrap}>
+                      <TextInput
+                        ref={passwordRef}
+                        testID="password_input"
+                        accessibilityLabel="password_input"
+                        style={[
+                          styles.input,
+                          passwordFocused && styles.inputFocused,
+                          styles.passwordInput,
+                        ]}
+                        value={password}
+                        onChangeText={setPassword}
+                        secureTextEntry={!showPassword}
+                        returnKeyType="done"
+                        placeholder="••••••••"
+                        placeholderTextColor="rgba(255,255,255,0.35)"
+                        onFocus={() => {
+                          setPasswordFocused(true);
+                          scrollToField('password');
+                        }}
+                        onBlur={() => setPasswordFocused(false)}
+                        onSubmitEditing={() => void handleSubmit()}
                       />
-                    </Pressable>
+                      <Pressable
+                        testID="login_toggle_password"
+                        accessibilityLabel={showPassword ? 'hide_password' : 'show_password'}
+                        accessibilityRole="button"
+                        style={styles.passwordToggle}
+                        onPress={() => setShowPassword((v) => !v)}
+                      >
+                        <Ionicons
+                          name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                          size={22}
+                          color="rgba(255,255,255,0.55)"
+                        />
+                      </Pressable>
+                    </View>
                   </View>
 
                   <Pressable
@@ -395,24 +434,28 @@ export function PremiumAuthExperience({
                     )}
                   </Pressable>
 
-                  <View style={styles.trustRow}>
-                    <View style={styles.trustItem}>
-                      <Ionicons name="shield-checkmark" size={16} color="#D4AF5A" />
-                      <Text style={styles.trustText}>Secure</Text>
+                  {!keyboardOpen || !loginPhoneLayout ? (
+                    <View style={styles.trustRow}>
+                      <View style={styles.trustItem}>
+                        <Ionicons name="shield-checkmark" size={16} color="#D4AF5A" />
+                        <Text style={styles.trustText}>Secure</Text>
+                      </View>
+                      <View style={styles.trustItem}>
+                        <Ionicons name="download-outline" size={16} color="#D4AF5A" />
+                        <Text style={styles.trustText}>Offline ready</Text>
+                      </View>
+                      <View style={styles.trustItem}>
+                        <Ionicons name="log-in-outline" size={16} color="#D4AF5A" />
+                        <Text style={styles.trustText}>One-time login</Text>
+                      </View>
                     </View>
-                    <View style={styles.trustItem}>
-                      <Ionicons name="download-outline" size={16} color="#D4AF5A" />
-                      <Text style={styles.trustText}>Offline ready</Text>
-                    </View>
-                    <View style={styles.trustItem}>
-                      <Ionicons name="log-in-outline" size={16} color="#D4AF5A" />
-                      <Text style={styles.trustText}>One-time login</Text>
-                    </View>
-                  </View>
+                  ) : null}
                 </View>
               </View>
 
-              <Text style={styles.footer}>{COMPANY_NAME}</Text>
+              {!keyboardOpen || !loginPhoneLayout ? (
+                <Text style={styles.footer}>{COMPANY_NAME}</Text>
+              ) : null}
             </Animated.View>
           ) : null}
         </ScrollView>
@@ -477,9 +520,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
-  logoStageCompact: {
-    marginBottom: 4,
-  },
   logoStageWide: {
     flex: 1,
     justifyContent: 'center',
@@ -511,6 +551,11 @@ const styles = StyleSheet.create({
   formInner: {
     padding: 22,
   },
+  formInnerCompact: {
+    paddingTop: 16,
+    paddingBottom: 16,
+    paddingHorizontal: 18,
+  },
   formEyebrow: {
     color: '#D4AF5A',
     fontSize: 12,
@@ -525,6 +570,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.2,
     marginBottom: 8,
+  },
+  formTitleCompact: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+    marginBottom: 12,
   },
   formHint: {
     color: 'rgba(255,255,255,0.58)',

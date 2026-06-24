@@ -679,10 +679,6 @@ export function SuperAdminAbacusManager() {
             <Text style={styles.schoolTitle}>{selectedSchool.name}</Text>
             <Text style={styles.schoolSub}>{selectedSchool.schoolCode}</Text>
           </View>
-          <View style={styles.rowActions}>
-            <SaButton label="Edit" onPress={() => startEditSchool(selectedSchool)} variant="outline" />
-            <SaButton label="Delete" onPress={() => removeSchool(selectedSchool)} variant="danger" />
-          </View>
         </View>
         <SaSegmentTabs
           tabs={[

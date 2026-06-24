@@ -206,13 +206,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
     );
     if (!res.ok || !res.data?.token) {
-      if (res.status === 401 && shouldTryAbacusAfterLmsFailure(trimmed)) {
+      if (shouldTryAbacusAfterLmsFailure(trimmed)) {
         try {
           const data = await abacusLogin(trimmed, pwd);
           const { user: u } = await persistAbacusLogin({
             token: data.token,
             user: data.user,
           });
+          await setStaySignedIn(true);
           setUser(u);
           return { ok: true, user: u };
         } catch (err) {
@@ -224,6 +225,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: false, message: res.message || res.data?.message || 'Login failed' };
     }
+
+    await clearAbacusSession();
     await setToken(res.data.token);
     await setStaySignedIn(true);
     const u = res.data.user;

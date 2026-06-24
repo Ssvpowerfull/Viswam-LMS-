@@ -75,7 +75,7 @@ const Login = () => {
     try {
       const username = formData.username.trim();
       const password = formData.password.trim();
-      let useAbacusApi = shouldPreferAbacusLogin(username);
+      let useAbacusApi = false;
       let data: { token?: string; user?: { role: string; email?: string } };
 
       const completeLmsLogin = async () => {
@@ -104,7 +104,7 @@ const Login = () => {
         }
         if (!response.ok) {
           const msg = parsed.message || 'Login failed';
-          if (response.status === 401 && shouldTryAbacusAfterLmsFailure(username)) {
+          if (shouldTryAbacusAfterLmsFailure(username)) {
             useAbacusApi = true;
             return abacusLogin(username, password);
           }
@@ -114,8 +114,9 @@ const Login = () => {
         return parsed;
       };
 
-      if (useAbacusApi) {
+      if (shouldPreferAbacusLogin(username)) {
         data = await abacusLogin(username, password);
+        useAbacusApi = true;
       } else {
         const lmsData = await completeLmsLogin();
         if (!lmsData) return;

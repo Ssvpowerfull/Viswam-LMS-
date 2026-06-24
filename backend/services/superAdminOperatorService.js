@@ -5,7 +5,12 @@ import {
   SUPER_ADMIN_MODULE_IDS,
   normalizeSuperAdminModules,
 } from '../utils/superAdminModules.js';
-import { normalizeLoginId, buildAccountLookupFilter } from '../utils/loginIdentity.js';
+import {
+  normalizeLoginId,
+  buildAccountLookupFilter,
+  normalizeOptionalContactEmail,
+  ensureUserOptionalEmailIndex,
+} from '../utils/loginIdentity.js';
 
 export function formatSuperAdminOperator(user) {
   const row = user?.toObject?.() || user;
@@ -23,6 +28,8 @@ export function formatSuperAdminOperator(user) {
 }
 
 export async function ensurePrimarySuperAdminUsers() {
+  await ensureUserOptionalEmailIndex(User);
+
   for (const cred of SUPER_ADMIN_CREDENTIALS_LIST) {
     const username = normalizeLoginId(cred.username || cred.email);
     if (!username) continue;
@@ -30,6 +37,7 @@ export async function ensurePrimarySuperAdminUsers() {
     let user = lookup ? await User.findOne(lookup) : null;
     const password = String(cred.password || '');
     if (!user) {
+      const contactEmail = normalizeOptionalContactEmail(cred.email);
       user = new User({
         username,
         fullName: cred.fullName || 'Super Admin',
@@ -38,9 +46,15 @@ export async function ensurePrimarySuperAdminUsers() {
         isActive: true,
         isSuperAdminOwner: true,
         superAdminModules: undefined,
+        ...(contactEmail ? { email: contactEmail } : {}),
       });
-      if (cred.email) user.email = cred.email;
-      await user.save();
+      try {
+        await user.save();
+      } catch (err) {
+        if (err?.code !== 11000) throw err;
+        user = lookup ? await User.findOne(lookup) : null;
+        if (!user) throw err;
+      }
       continue;
     }
     if (user.role !== 'super-admin') continue;

@@ -15,13 +15,14 @@ import {
   validateCategoryLevel,
 } from '../constants/abacusCatalog.js';
 import {
-  abacusLoginLookupFilter,
   allocateStudentUsername,
   allocateTeacherUsername,
+  assertAbacusLoginAvailable,
   emailToUsername,
   normalizeAbacusIdentityFields,
   previewStudentUsername,
   previewTeacherUsername,
+  releaseAbacusLoginIdentity,
   usernameToEmail,
 } from './abacusUsername.js';
 
@@ -189,6 +190,7 @@ export async function listSchools() {
   return schools.map((s, i) => ({
     ...formatSchool(s),
     stats: counts[i],
+    loginReady: (counts[i]?.teachers || 0) > 0,
   }));
 }
 
@@ -207,10 +209,7 @@ async function resolveSchoolTeacherIdentity(school, body) {
   if (loginRaw) {
     const identity = normalizeAbacusIdentityFields(loginRaw, body.username || loginRaw);
     if (!isValidAbacusLogin(identity.email)) throw new Error('Invalid username format');
-    const existingTeacher = await AbacusTeacher.findOne(abacusLoginLookupFilter(identity.email));
-    if (existingTeacher) throw new Error('Username is already in use');
-    const existingStudent = await AbacusStudent.findOne(abacusLoginLookupFilter(identity.email));
-    if (existingStudent) throw new Error('Username is already in use');
+    await assertAbacusLoginAvailable(identity.email);
     return identity;
   }
 
@@ -270,10 +269,11 @@ export async function createSchool(body) {
   });
 
   let teacherIdentity;
+  let createdTeacherId = null;
   try {
     teacherIdentity = await resolveSchoolTeacherIdentity(school, body);
     const hash = await bcrypt.hash(password, 12);
-    await AbacusTeacher.create({
+    const teacher = await AbacusTeacher.create({
       fullName: name,
       username: teacherIdentity.username,
       email: teacherIdentity.email,
@@ -284,8 +284,10 @@ export async function createSchool(body) {
       schoolId: school._id,
       isActive: true,
     });
+    createdTeacherId = teacher._id;
   } catch (err) {
     await AbacusSchool.findByIdAndDelete(school._id);
+    if (createdTeacherId) await AbacusTeacher.findByIdAndDelete(createdTeacherId);
     throw err;
   }
 
@@ -323,8 +325,21 @@ export async function deleteSchool(id) {
   if (!school) throw new Error('School not found');
   school.isActive = false;
   await school.save();
-  await AbacusTeacher.updateMany({ schoolId: id }, { isActive: false });
-  await AbacusStudent.updateMany({ schoolId: id }, { isActive: false });
+
+  const teachers = await AbacusTeacher.find({ schoolId: id, isActive: { $ne: false } });
+  for (const teacher of teachers) {
+    teacher.isActive = false;
+    releaseAbacusLoginIdentity(teacher);
+    await teacher.save();
+  }
+
+  const students = await AbacusStudent.find({ schoolId: id, isActive: { $ne: false } });
+  for (const student of students) {
+    student.isActive = false;
+    releaseAbacusLoginIdentity(student);
+    await student.save();
+  }
+
   return { success: true };
 }
 
@@ -435,11 +450,7 @@ export async function createTeacher(schoolId, body) {
 
   const { username, email } = await resolveNewTeacherIdentity(school, fields, body);
 
-  const existing = await AbacusTeacher.findOne(abacusLoginLookupFilter(email));
-  if (existing) throw new Error('Teacher with this username already exists');
-
-  const dupUser = await AbacusStudent.findOne(abacusLoginLookupFilter(email));
-  if (dupUser) throw new Error('This username is already used by a student');
+  await assertAbacusLoginAvailable(email);
 
   const hash = await bcrypt.hash(fields.password, 12);
   const teacher = await AbacusTeacher.create({
@@ -465,13 +476,7 @@ export async function updateTeacher(id, body) {
 
     if (fields.email && normalizeAbacusLogin(fields.email) !== normalizeAbacusLogin(teacher.email)) {
       const identity = normalizeAbacusIdentityFields(fields.email, fields.email);
-      const existing = await AbacusTeacher.findOne({
-        ...abacusLoginLookupFilter(identity.email),
-        _id: { $ne: id },
-      });
-      if (existing) throw new Error('Teacher with this username already exists');
-      const dupUser = await AbacusStudent.findOne(abacusLoginLookupFilter(identity.email));
-      if (dupUser) throw new Error('This username is already used by a student');
+      await assertAbacusLoginAvailable(identity.email, { excludeTeacherId: id });
       teacher.email = identity.email;
       teacher.username = identity.username;
     }
@@ -491,6 +496,7 @@ export async function deleteTeacher(id) {
   const teacher = await AbacusTeacher.findById(id);
   if (!teacher) throw new Error('Teacher not found');
   teacher.isActive = false;
+  releaseAbacusLoginIdentity(teacher);
   await teacher.save();
   return { success: true };
 }
@@ -515,11 +521,7 @@ export async function createStudent(schoolId, body) {
 
   const { username, email } = await resolveNewStudentIdentity(school, fields, body);
 
-  const existing = await AbacusStudent.findOne(abacusLoginLookupFilter(email));
-  if (existing) throw new Error('Student with this username already exists');
-
-  const dupTeacher = await AbacusTeacher.findOne(abacusLoginLookupFilter(email));
-  if (dupTeacher) throw new Error('This username is already used by a teacher');
+  await assertAbacusLoginAvailable(email);
 
   const hash = await bcrypt.hash(fields.password, 12);
   const student = await AbacusStudent.create({
@@ -545,13 +547,7 @@ export async function updateStudent(id, body) {
 
   if (fields.email && normalizeAbacusLogin(fields.email) !== normalizeAbacusLogin(student.email)) {
     const identity = normalizeAbacusIdentityFields(fields.email, fields.email);
-    const existing = await AbacusStudent.findOne({
-      ...abacusLoginLookupFilter(identity.email),
-      _id: { $ne: id },
-    });
-    if (existing) throw new Error('Student with this username already exists');
-    const dupTeacher = await AbacusTeacher.findOne(abacusLoginLookupFilter(identity.email));
-    if (dupTeacher) throw new Error('This username is already used by a teacher');
+    await assertAbacusLoginAvailable(identity.email, { excludeStudentId: id });
     student.email = identity.email;
     student.username = identity.username;
   }
@@ -594,6 +590,7 @@ export async function deleteStudent(id) {
   const student = await AbacusStudent.findById(id);
   if (!student) throw new Error('Student not found');
   student.isActive = false;
+  releaseAbacusLoginIdentity(student);
   await student.save();
   return { success: true };
 }

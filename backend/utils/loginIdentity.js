@@ -52,6 +52,40 @@ export async function purgeEmptyContactEmails(Model, extraFilter = {}) {
   return res.modifiedCount ?? 0;
 }
 
+async function dropLegacyEmailIndexes(collection) {
+  const indexes = await collection.indexes();
+  for (const idx of indexes) {
+    const name = idx.name;
+    if (name === '_id_') continue;
+    if (idx.key?.email === 1) {
+      try {
+        await collection.dropIndex(name);
+      } catch {
+        /* already dropped */
+      }
+    }
+  }
+  for (const legacyName of ['email_1', 'email_1_sparse']) {
+    try {
+      await collection.dropIndex(legacyName);
+    } catch {
+      /* missing */
+    }
+  }
+}
+
+async function ensureSparseEmailIndex(collection) {
+  await dropLegacyEmailIndexes(collection);
+  try {
+    await collection.createIndex(
+      { email: 1 },
+      { sparse: true, unique: false, name: 'email_1_sparse' },
+    );
+  } catch (err) {
+    if (!/already exists/i.test(String(err?.message || ''))) throw err;
+  }
+}
+
 /**
  * Teachers log in with username — contact email is optional.
  * Drop legacy unique email indexes (they break when email is omitted) and purge empty values.
@@ -59,49 +93,14 @@ export async function purgeEmptyContactEmails(Model, extraFilter = {}) {
 export async function ensureTeacherContactEmailIndex(Teacher) {
   if (!Teacher?.collection) return;
   await purgeEmptyContactEmails(Teacher);
-
-  const indexes = await Teacher.collection.indexes();
-  for (const idx of indexes) {
-    const name = idx.name;
-    if (name === '_id_') continue;
-    if (idx.key?.email === 1) {
-      try {
-        await Teacher.collection.dropIndex(name);
-      } catch {
-        /* already dropped */
-      }
-    }
-  }
-
-  // Non-unique sparse index only (lookup). Uniqueness when email is set is enforced in app code.
-  await Teacher.collection.createIndex(
-    { email: 1 },
-    { sparse: true, name: 'email_1_sparse' },
-  );
+  await ensureSparseEmailIndex(Teacher.collection);
 }
 
 /** Admins/students: drop blank emails and rebuild email index (non-unique sparse). */
 export async function ensureUserOptionalEmailIndex(User) {
   if (!User?.collection) return;
   await purgeEmptyContactEmails(User);
-
-  const indexes = await User.collection.indexes();
-  for (const idx of indexes) {
-    const name = idx.name;
-    if (name === '_id_') continue;
-    if (idx.key?.email === 1) {
-      try {
-        await User.collection.dropIndex(name);
-      } catch {
-        /* already dropped */
-      }
-    }
-  }
-
-  await User.collection.createIndex(
-    { email: 1 },
-    { sparse: true, name: 'email_1_sparse' },
-  );
+  await ensureSparseEmailIndex(User.collection);
 }
 
 /** Validate contact email only when the user entered a value (field stays optional). */

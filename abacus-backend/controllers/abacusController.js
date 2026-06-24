@@ -31,7 +31,10 @@ import AbacusStudent from '../models/AbacusStudent.js';
 function abacusErrorMessage(err) {
   if (err?.code === 11000) {
     const m = String(err.message).match(/email: "([^"]+)"/);
-    return m ? `Login ${m[1]} is already in use` : 'This login is already in use';
+    if (m) {
+      return `Login ${m[1]} is already in use by an active Abacus account`;
+    }
+    return 'This login is already in use by an active Abacus account';
   }
   return err.message;
 }
@@ -99,7 +102,7 @@ export async function createSchoolHandler(req, res) {
     const school = await createSchool(req.body);
     res.status(201).json({ success: true, data: school });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(400).json({ success: false, message: abacusErrorMessage(err) });
   }
 }
 

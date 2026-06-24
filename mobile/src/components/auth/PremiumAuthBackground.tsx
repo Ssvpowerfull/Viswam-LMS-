@@ -22,10 +22,12 @@ const FLOAT_ICONS: Array<{ name: keyof typeof Ionicons.glyphMap; top: `${number}
 
 type Props = {
   children: React.ReactNode;
+  /** Hide bottom product chips when the keyboard is open. */
+  hideDecorations?: boolean;
 };
 
 /** Cinematic dark backdrop with soft gradients and educational motifs. */
-export function PremiumAuthBackground({ children }: Props) {
+export function PremiumAuthBackground({ children, hideDecorations = false }: Props) {
   const drift = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0)).current;
 
@@ -121,13 +123,15 @@ export function PremiumAuthBackground({ children }: Props) {
         </View>
       ))}
 
-      <View style={styles.productRail} pointerEvents="none">
-        {PRODUCTS.map((product) => (
-          <View key={product} style={styles.productChip}>
-            <Text style={styles.productText}>{product}</Text>
-          </View>
-        ))}
-      </View>
+      {!hideDecorations ? (
+        <View style={styles.productRail} pointerEvents="none">
+          {PRODUCTS.map((product) => (
+            <View key={product} style={styles.productChip}>
+              <Text style={styles.productText}>{product}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {children}
     </View>

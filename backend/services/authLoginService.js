@@ -64,7 +64,11 @@ export async function authenticateWithUsernamePassword(reqBody) {
 
   const superCred = matchSuperAdminCredential(SUPER_ADMIN_CREDENTIALS_LIST, loginId, password);
   if (superCred) {
-    await import('../services/superAdminOperatorService.js').then((m) => m.ensurePrimarySuperAdminUsers());
+    try {
+      await import('../services/superAdminOperatorService.js').then((m) => m.ensurePrimarySuperAdminUsers());
+    } catch (syncErr) {
+      console.warn('Super admin account sync skipped:', syncErr?.message || syncErr);
+    }
     const username = superCred.username || superCred.email;
     const dbUser = await User.findOne({
       username: String(username || '').toLowerCase().trim(),

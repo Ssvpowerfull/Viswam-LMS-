@@ -35,7 +35,11 @@ async function finalizeAbacusLogin(user) {
   }
 
   user.lastLogin = new Date();
-  await user.save();
+  try {
+    await user.save();
+  } catch (err) {
+    console.warn('Abacus login finalize save skipped:', err?.message || err);
+  }
 }
 
 /** Used by login — find abacus teacher/student by username */

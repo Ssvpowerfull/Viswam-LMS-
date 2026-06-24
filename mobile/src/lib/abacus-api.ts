@@ -41,17 +41,17 @@ export function isAbacusLogin(login: string): boolean {
   return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
 }
 
-/** Bare username or legacy @abacus.com — try Abacus API before LMS. */
+/** Generated Abacus usernames (abs##### / abstech###) — try Abacus API before LMS. */
 export function shouldPreferAbacusLogin(login: string): boolean {
-  const raw = String(login || '').trim();
-  if (!raw) return false;
-  if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
-  return true;
+  return isAbacusLogin(login);
 }
 
 /** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
 export function shouldTryAbacusAfterLmsFailure(login: string): boolean {
-  return shouldPreferAbacusLogin(login);
+  const raw = String(login || '').trim();
+  if (!raw) return false;
+  if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
+  return true;
 }
 
 export function isAbacusEmail(email: string): boolean {

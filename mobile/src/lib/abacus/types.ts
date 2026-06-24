@@ -24,8 +24,23 @@ export type CreateAbacusSchoolInput = {
   schoolCode: string;
   category: string;
   level: string;
-  username: string;
+  username?: string;
   password: string;
+};
+
+export type CreateAbacusSchoolResult = AbacusSchool & {
+  teacherLogin?: { username: string; email: string };
+};
+
+export type UpdateAbacusSchoolInput = {
+  name?: string;
+  category?: string;
+  level?: string;
+  contactPerson?: string;
+  phone?: string;
+  place?: string;
+  pin?: string;
+  notes?: string;
 };
 
 export type AbacusTeacher = {

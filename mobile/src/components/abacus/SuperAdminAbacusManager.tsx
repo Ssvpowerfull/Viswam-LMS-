@@ -17,9 +17,11 @@ import {
   createAbacusSchool,
   createAbacusStudent,
   createAbacusTeacher,
+  deleteAbacusSchool,
   deleteAbacusStudent,
   deleteAbacusTeacher,
   fetchAbacusCatalog,
+  fetchPreviewSchoolLoginUsername,
   fetchAbacusSchools,
   fetchAbacusStudents,
   fetchAbacusTeachers,
@@ -29,6 +31,7 @@ import {
   getTeacherUsernameBase,
   getStudentUsernameBase,
   previewNextAbacusUsernameLocal,
+  updateAbacusSchool,
   updateAbacusStudent,
   updateAbacusTeacher,
   uploadAbacusStudentsCsv,
@@ -42,6 +45,8 @@ import type {
   AbacusStudent,
   AbacusTeacher,
   AbacusTeacherStudentCandidate,
+  CreateAbacusSchoolInput,
+  UpdateAbacusSchoolInput,
 } from '@/src/lib/abacus/types';
 import { isValidOptionalAbacusLogin, normalizeAbacusLoginId } from '@/src/lib/abacus-api';
 import { formatPhoneInputValue, isValidOptionalPhoneTenDigits } from '@/src/lib/phone';
@@ -63,6 +68,7 @@ export function SuperAdminAbacusManager() {
   const [saving, setSaving] = useState(false);
 
   const [showSchoolForm, setShowSchoolForm] = useState(false);
+  const [editSchoolId, setEditSchoolId] = useState<string | null>(null);
   const [schoolName, setSchoolName] = useState('');
   const [schoolCode, setSchoolCode] = useState('');
   const [schoolCategory, setSchoolCategory] = useState('');
@@ -154,6 +160,25 @@ export function SuperAdminAbacusManager() {
     if (selectedSchool) void loadSchoolDetail(selectedSchool);
   }, [selectedSchool, loadSchoolDetail]);
 
+  useEffect(() => {
+    if (!showSchoolForm || editSchoolId) return;
+    const name = schoolName.trim();
+    const code = schoolCode.trim();
+    if (!name || code.length < 2) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void fetchPreviewSchoolLoginUsername(name, code, 'teacher')
+        .then((username) => {
+          if (!cancelled) setSchoolUsername(username);
+        })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [showSchoolForm, editSchoolId, schoolName, schoolCode]);
+
   const openSchool = (school: AbacusSchool) => {
     setSelectedSchool(school);
     setSchoolTab('teachers');
@@ -218,6 +243,7 @@ export function SuperAdminAbacusManager() {
   const resetSchoolForm = () => {
     const firstCat = catalog[0]?.name || '';
     const firstLevel = catalog[0]?.levels?.[0] || '';
+    setEditSchoolId(null);
     setSchoolName('');
     setSchoolCode('');
     setSchoolCategory(firstCat);
@@ -225,6 +251,47 @@ export function SuperAdminAbacusManager() {
     setSchoolUsername('');
     setSchoolPassword('');
     setShowSchoolPassword(false);
+  };
+
+  const startEditSchool = (school: AbacusSchool) => {
+    setEditSchoolId(school.id);
+    setSchoolName(school.name);
+    setSchoolCode(school.schoolCode);
+    setSchoolCategory(school.category || catalog[0]?.name || '');
+    setSchoolLevel(school.level || catalog[0]?.levels?.[0] || '');
+    setSchoolUsername('');
+    setSchoolPassword('');
+    setShowSchoolPassword(false);
+    setShowSchoolForm(true);
+  };
+
+  const removeSchool = (school: AbacusSchool) => {
+    Alert.alert(
+      'Delete school',
+      `Delete "${school.name}"? Teachers and students will be deactivated.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setSaving(true);
+              try {
+                await deleteAbacusSchool(school.id);
+                setSchools((prev) => prev.filter((s) => s.id !== school.id));
+                if (selectedSchool?.id === school.id) setSelectedSchool(null);
+                setMsg('School deleted');
+              } catch (err) {
+                setMsg(err instanceof Error ? err.message : 'Delete failed');
+              } finally {
+                setSaving(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
   };
 
   const saveSchool = async () => {
@@ -236,19 +303,38 @@ export function SuperAdminAbacusManager() {
       setMsg('School name is required');
       return;
     }
-    if (!code) {
-      setMsg('School code is required');
-      return;
-    }
     if (!schoolCategory || !schoolLevel) {
       setMsg('Select school abacus category and level');
       return;
     }
-    if (!username) {
-      setMsg('Username is required');
+    if (editSchoolId) {
+      setSaving(true);
+      setMsg('');
+      try {
+        const updated = await updateAbacusSchool(editSchoolId, {
+          name,
+          category: schoolCategory,
+          level: schoolLevel,
+        });
+        setSchools((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)));
+        if (selectedSchool?.id === updated.id) {
+          setSelectedSchool((prev) => (prev ? { ...prev, ...updated } : prev));
+        }
+        setShowSchoolForm(false);
+        resetSchoolForm();
+        setMsg('School updated');
+      } catch (err) {
+        setMsg(err instanceof Error ? err.message : 'Update failed');
+      } finally {
+        setSaving(false);
+      }
       return;
     }
-    if (!isValidOptionalAbacusLogin(username)) {
+    if (!code) {
+      setMsg('School code is required');
+      return;
+    }
+    if (username && !isValidOptionalAbacusLogin(username)) {
       setMsg('Invalid username format');
       return;
     }
@@ -259,17 +345,22 @@ export function SuperAdminAbacusManager() {
     setSaving(true);
     setMsg('');
     try {
-      await createAbacusSchool({
+      const created = await createAbacusSchool({
         name,
         schoolCode: code,
         category: schoolCategory,
         level: schoolLevel,
-        username: normalizeAbacusLoginId(username),
+        ...(username ? { username: normalizeAbacusLoginId(username) } : {}),
         password,
       });
       setShowSchoolForm(false);
       resetSchoolForm();
       await loadBase();
+      const loginUsername = created.teacherLogin?.username || username;
+      Alert.alert(
+        'School created',
+        `Sign in to Abacus with teacher login:\n\n${loginUsername}\n\nUse the password you just set. Student IDs (e.g. DEMOABS00001) are not school logins.`,
+      );
       setMsg('School created with teacher login');
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Save failed');
@@ -370,11 +461,15 @@ export function SuperAdminAbacusManager() {
       return;
     }
     const loginRaw = teacherUsername.trim() || teacherSuggestedUsername.trim();
-    if (!loginRaw || !isValidOptionalAbacusLogin(loginRaw)) {
+    if (!editTeacherId && (!loginRaw || !isValidOptionalAbacusLogin(loginRaw))) {
       setMsg('Username: 4–40 letters/numbers, or use the suggested value');
       return;
     }
-    const loginId = normalizeAbacusLoginId(loginRaw);
+    if (editTeacherId && loginRaw && !isValidOptionalAbacusLogin(loginRaw)) {
+      setMsg('Username: 4–40 letters/numbers');
+      return;
+    }
+    const loginId = loginRaw ? normalizeAbacusLoginId(loginRaw) : '';
     setSaving(true);
     setMsg('');
     const body: Record<string, string> = {
@@ -386,7 +481,7 @@ export function SuperAdminAbacusManager() {
     if (teacherPassword.trim()) body.password = teacherPassword.trim();
     if (!editTeacherId) {
       body.email = loginId;
-    } else if (loginId !== normalizeAbacusLoginId(editTeacherLogin)) {
+    } else if (loginId && loginId !== normalizeAbacusLoginId(editTeacherLogin)) {
       body.email = loginId;
     }
     try {
@@ -579,8 +674,16 @@ export function SuperAdminAbacusManager() {
         <Pressable onPress={() => setSelectedSchool(null)}>
           <Text style={styles.back}>← All schools</Text>
         </Pressable>
-        <Text style={styles.schoolTitle}>{selectedSchool.name}</Text>
-        <Text style={styles.schoolSub}>{selectedSchool.schoolCode}</Text>
+        <View style={styles.schoolHeader}>
+          <View style={styles.schoolHeaderText}>
+            <Text style={styles.schoolTitle}>{selectedSchool.name}</Text>
+            <Text style={styles.schoolSub}>{selectedSchool.schoolCode}</Text>
+          </View>
+          <View style={styles.rowActions}>
+            <SaButton label="Edit" onPress={() => startEditSchool(selectedSchool)} variant="outline" />
+            <SaButton label="Delete" onPress={() => removeSchool(selectedSchool)} variant="danger" />
+          </View>
+        </View>
         <SaSegmentTabs
           tabs={[
             { id: 'teachers', label: `Teachers (${teachers.length})` },
@@ -782,19 +885,33 @@ export function SuperAdminAbacusManager() {
       {topTab === 'schools' ? (
         <>
           {!showSchoolForm ? (
-            <SaButton label="+ Add school" onPress={() => setShowSchoolForm(true)} />
+            <SaButton
+              label="+ Add school"
+              onPress={() => {
+                resetSchoolForm();
+                setShowSchoolForm(true);
+              }}
+            />
           ) : (
-            <SaPanel title="New Abacus school">
+            <SaPanel title={editSchoolId ? 'Edit Abacus school' : 'New Abacus school'}>
               <Text style={styles.catalogHint}>
-                Creates the school and a teacher login with the assigned abacus level ceiling.
+                {editSchoolId
+                  ? 'Update school name and abacus level. School code cannot be changed.'
+                  : 'Creates the school and a teacher login with the assigned abacus level ceiling.'}
               </Text>
               <SaField label="School name *" value={schoolName} onChangeText={setSchoolName} />
-              <SaField
-                label="School code *"
-                value={schoolCode}
-                onChangeText={(v) => setSchoolCode(v.toUpperCase())}
-                autoCapitalize="characters"
-              />
+              {editSchoolId ? (
+                <>
+                  <Text style={styles.miniLabel}>School code</Text>
+                  <Text style={styles.sub}>{schoolCode}</Text>
+                </>
+              ) : (
+                <SaField
+                  label="School code *"
+                  value={schoolCode}
+                  onChangeText={(v) => setSchoolCode(v.toUpperCase())}
+                />
+              )}
               <Text style={styles.miniLabel}>Abacus category *</Text>
               <ChipRow
                 items={categoryChips}
@@ -811,24 +928,37 @@ export function SuperAdminAbacusManager() {
                 selected={schoolLevel}
                 onSelect={setSchoolLevel}
               />
-              <SaField
-                label="Username *"
-                value={schoolUsername}
-                onChangeText={setSchoolUsername}
-                autoCapitalize="none"
-              />
-              <SaField
-                label="Password *"
-                value={schoolPassword}
-                onChangeText={setSchoolPassword}
-                secureTextEntry={!showSchoolPassword}
-              />
+              {!editSchoolId ? (
+                <>
+                  <SaField
+                    label="Teacher login username"
+                    value={schoolUsername}
+                    onChangeText={setSchoolUsername}
+                    autoCapitalize="none"
+                    placeholder="e.g. DEMOABStech001"
+                  />
+                  <Text style={styles.catalogHint}>
+                    Use this exact username on the Abacus sign-in screen — not a student ID like
+                    DEMOABS00001.
+                  </Text>
+                  <SaField
+                    label="Password *"
+                    value={schoolPassword}
+                    onChangeText={setSchoolPassword}
+                    secureTextEntry={!showSchoolPassword}
+                  />
+                  <SaButton
+                    label={showSchoolPassword ? 'Hide password' : 'Show password'}
+                    onPress={() => setShowSchoolPassword((p) => !p)}
+                    variant="outline"
+                  />
+                </>
+              ) : null}
               <SaButton
-                label={showSchoolPassword ? 'Hide password' : 'Show password'}
-                onPress={() => setShowSchoolPassword((p) => !p)}
-                variant="outline"
+                label={editSchoolId ? 'Update school' : 'Create school'}
+                onPress={() => void saveSchool()}
+                loading={saving}
               />
-              <SaButton label="Create school" onPress={() => void saveSchool()} loading={saving} />
               <SaButton
                 label="Cancel"
                 onPress={() => {
@@ -841,13 +971,19 @@ export function SuperAdminAbacusManager() {
           )}
           <SectionTitle>Abacus schools ({schools.length})</SectionTitle>
           {schools.map((s) => (
-            <Pressable key={s.id} style={styles.row} onPress={() => openSchool(s)}>
-              <Text style={styles.title}>{s.name}</Text>
-              <Text style={styles.sub}>{s.schoolCode} · {s.place || '—'}</Text>
-              <Text style={styles.badge}>
-                {s.stats?.teachers ?? 0} teachers · {s.stats?.students ?? 0} students
-              </Text>
-            </Pressable>
+            <View key={s.id} style={styles.row}>
+              <Pressable onPress={() => openSchool(s)}>
+                <Text style={styles.title}>{s.name}</Text>
+                <Text style={styles.sub}>{s.schoolCode} · {s.place || '—'}</Text>
+                <Text style={styles.badge}>
+                  {s.stats?.teachers ?? 0} teachers · {s.stats?.students ?? 0} students
+                </Text>
+              </Pressable>
+              <View style={styles.rowActions}>
+                <SaButton label="Edit" onPress={() => startEditSchool(s)} variant="outline" />
+                <SaButton label="Delete" onPress={() => removeSchool(s)} variant="danger" />
+              </View>
+            </View>
           ))}
         </>
       ) : (
@@ -889,6 +1025,8 @@ const styles = StyleSheet.create({
   back: { color: colors.emerald, fontWeight: '700', marginBottom: 8 },
   schoolTitle: { fontSize: 20, fontWeight: '800', color: colors.navy },
   schoolSub: { color: colors.textMuted, marginBottom: spacing.sm },
+  schoolHeader: { marginBottom: spacing.sm },
+  schoolHeaderText: { marginBottom: spacing.sm },
   miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 4 },
   catalogHint: {
     fontSize: 12,

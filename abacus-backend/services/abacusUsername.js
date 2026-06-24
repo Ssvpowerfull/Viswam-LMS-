@@ -38,12 +38,25 @@ export function abacusLoginLookupFilter(loginId) {
   if (!login) return null;
   const legacy = legacyAbacusEmail(login);
   const escaped = login.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const caseInsensitive = { $regex: new RegExp(`^${escaped}$`, 'i') };
   return {
     $or: [
       { email: login },
       { email: legacy },
-      { username: { $regex: new RegExp(`^${escaped}$`, 'i') } },
+      { email: caseInsensitive },
+      { username: caseInsensitive },
     ],
+  };
+}
+
+/** Normalize stored login fields after lookup (email bare lowercase, username display form). */
+export function normalizeAbacusIdentityFields(email, username) {
+  const normalizedEmail = normalizeAbacusLogin(email || username);
+  const displayUsername =
+    String(username || '').trim() || emailToUsername(normalizedEmail) || normalizedEmail;
+  return {
+    email: normalizedEmail,
+    username: emailToUsername(normalizedEmail) || displayUsername,
   };
 }
 

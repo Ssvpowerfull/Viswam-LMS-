@@ -9,15 +9,62 @@ import {
   createStudent,
 } from './abacusService.js';
 import { normalizeAbacusLogin } from '../constants/abacusCatalog.js';
-import { abacusLoginLookupFilter } from './abacusUsername.js';
+import {
+  abacusLoginLookupFilter,
+  normalizeAbacusIdentityFields,
+} from './abacusUsername.js';
+
+async function verifyAbacusPassword(candidate, storedHash) {
+  const pwd = String(candidate || '');
+  const hash = String(storedHash || '');
+  if (!hash) return false;
+  if (/^\$2[aby]\$/.test(hash)) {
+    return bcrypt.compare(pwd, hash);
+  }
+  return hash === pwd;
+}
 
 async function finalizeAbacusLogin(user) {
-  const bare = normalizeAbacusLogin(user.email);
-  if (bare && user.email !== bare) {
-    user.email = bare;
+  const identity = normalizeAbacusIdentityFields(user.email, user.username);
+  if (identity.email) user.email = identity.email;
+  if (identity.username) user.username = identity.username;
+
+  const stored = String(user.password || '');
+  if (stored && !/^\$2[aby]\$/.test(stored)) {
+    user.password = await bcrypt.hash(stored, 12);
   }
+
   user.lastLogin = new Date();
   await user.save();
+}
+
+/** Used by login — find abacus teacher/student by username */
+export async function findAbacusTeacherForLogin(loginId, password) {
+  const lookup = abacusLoginLookupFilter(loginId);
+  if (!lookup) return null;
+  const teacher = await AbacusTeacher.findOne({
+    isActive: { $ne: false },
+    ...lookup,
+  });
+  if (!teacher) return null;
+  const ok = await verifyAbacusPassword(password, teacher.password || '');
+  if (!ok) return null;
+  await finalizeAbacusLogin(teacher);
+  return teacher;
+}
+
+export async function findAbacusStudentForLogin(loginId, password) {
+  const lookup = abacusLoginLookupFilter(loginId);
+  if (!lookup) return null;
+  const student = await AbacusStudent.findOne({
+    isActive: { $ne: false },
+    ...lookup,
+  });
+  if (!student) return null;
+  const ok = await verifyAbacusPassword(password, student.password || '');
+  if (!ok) return null;
+  await finalizeAbacusLogin(student);
+  return student;
 }
 
 const HEADER_ALIASES = {
@@ -150,29 +197,4 @@ export async function importAbacusStudentsCsv(schoolId, fileBuffer, originalName
   }
 
   return { created: created.length, errors, students: created };
-}
-
-/** Used by login — find abacus teacher/student by username */
-export async function findAbacusTeacherForLogin(loginId, password) {
-  const teacher = await AbacusTeacher.findOne({
-    isActive: { $ne: false },
-    ...abacusLoginLookupFilter(loginId),
-  });
-  if (!teacher) return null;
-  const ok = await bcrypt.compare(String(password || ''), teacher.password || '');
-  if (!ok) return null;
-  await finalizeAbacusLogin(teacher);
-  return teacher;
-}
-
-export async function findAbacusStudentForLogin(loginId, password) {
-  const student = await AbacusStudent.findOne({
-    isActive: { $ne: false },
-    ...abacusLoginLookupFilter(loginId),
-  });
-  if (!student) return null;
-  const ok = await bcrypt.compare(String(password || ''), student.password || '');
-  if (!ok) return null;
-  await finalizeAbacusLogin(student);
-  return student;
 }

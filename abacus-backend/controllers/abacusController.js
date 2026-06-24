@@ -19,6 +19,7 @@ import {
   listStudentsForTeacher,
   listStudentCandidatesForTeacher,
   suggestNextUsername,
+  previewLoginUsername,
 } from '../services/abacusService.js';
 import {
   importAbacusTeachersCsv,
@@ -77,6 +78,19 @@ export async function getSchoolHandler(req, res) {
     res.json({ success: true, data: school });
   } catch (err) {
     res.status(404).json({ success: false, message: err.message });
+  }
+}
+
+export async function previewLoginUsernameHandler(req, res) {
+  try {
+    const username = await previewLoginUsername({
+      name: req.query.name,
+      schoolCode: req.query.schoolCode,
+      role: req.query.role,
+    });
+    res.json({ success: true, data: { username, role: String(req.query.role || '').trim().toLowerCase() } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
   }
 }
 

@@ -46,7 +46,7 @@ export function shouldPreferAbacusLogin(login: string): boolean {
   const raw = String(login || '').trim();
   if (!raw) return false;
   if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
-  return isAbacusLogin(raw) || isValidOptionalAbacusLogin(raw);
+  return true;
 }
 
 /** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
@@ -90,7 +90,7 @@ export async function abacusLogin(loginId: string, password: string) {
         'Abacus login hit the wrong server. Set EXPO_PUBLIC_ABACUS_API_URL to the Abacus API (port 5001), not the LMS API (5000).',
       );
     }
-    if (msg === 'Invalid credentials') {
+    if (msg === 'Invalid credentials' || msg.includes('Invalid username or password')) {
       throw new Error(
         'Invalid username or password. Use the exact username from Abacus Management and the password set when the account was created.',
       );

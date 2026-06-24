@@ -7,9 +7,11 @@ import {
   DEFAULT_ABACUS_CATEGORIES,
   formatAllowedAccessSummary,
   getGlobalRank,
+  isInvalidCatalogLevel,
   isValidAbacusLogin,
   isWithinRankCeiling,
   normalizeAbacusLogin,
+  sanitizeCatalogCategories,
   validateCategoryLevel,
 } from '../constants/abacusCatalog.js';
 import {
@@ -17,12 +19,26 @@ import {
   allocateStudentUsername,
   allocateTeacherUsername,
   emailToUsername,
+  normalizeAbacusIdentityFields,
   previewStudentUsername,
   previewTeacherUsername,
   usernameToEmail,
 } from './abacusUsername.js';
 
 const CATALOG_ID = 'default';
+
+function applyCatalogSanitize(doc) {
+  const before = JSON.stringify(
+    doc.categories.map((c) => ({ name: c.name, levels: [...(c.levels || [])] })),
+  );
+  const sanitized = sanitizeCatalogCategories(
+    doc.categories.map((c) => ({ name: c.name, levels: [...(c.levels || [])] })),
+  );
+  const after = JSON.stringify(sanitized);
+  if (before === after) return false;
+  doc.categories = sanitized;
+  return true;
+}
 
 export async function ensureAbacusCatalog() {
   let doc = await AbacusCatalog.findById(CATALOG_ID);
@@ -53,15 +69,20 @@ export async function ensureAbacusCatalog() {
       await doc.save();
     }
   }
+  if (applyCatalogSanitize(doc)) {
+    await doc.save();
+  }
   return doc;
 }
 
 export async function getCatalogCategories() {
   const doc = await ensureAbacusCatalog();
-  return doc.categories.map((c) => ({
-    name: c.name,
-    levels: [...(c.levels || [])],
-  }));
+  return sanitizeCatalogCategories(
+    doc.categories.map((c) => ({
+      name: c.name,
+      levels: [...(c.levels || [])],
+    })),
+  );
 }
 
 export async function addCatalogCategory(name) {
@@ -83,6 +104,10 @@ export async function addCatalogLevel(categoryName, levelName) {
   const doc = await ensureAbacusCatalog();
   const cat = doc.categories.find((c) => c.name.toLowerCase() === catName.toLowerCase());
   if (!cat) throw new Error('Category not found');
+  const categoryNames = new Set(doc.categories.map((c) => c.name.toLowerCase()));
+  if (isInvalidCatalogLevel(level, categoryNames)) {
+    throw new Error('Invalid level name');
+  }
   if (cat.levels.some((l) => l.toLowerCase() === level.toLowerCase())) {
     throw new Error('Level already exists in this category');
   }
@@ -177,15 +202,42 @@ export async function getSchoolById(id) {
   return { ...formatSchool(school), stats: { teachers, students } };
 }
 
+async function resolveSchoolTeacherIdentity(school, body) {
+  const loginRaw = String(body.username || body.email || '').trim();
+  if (loginRaw) {
+    const identity = normalizeAbacusIdentityFields(loginRaw, body.username || loginRaw);
+    if (!isValidAbacusLogin(identity.email)) throw new Error('Invalid username format');
+    const existingTeacher = await AbacusTeacher.findOne(abacusLoginLookupFilter(identity.email));
+    if (existingTeacher) throw new Error('Username is already in use');
+    const existingStudent = await AbacusStudent.findOne(abacusLoginLookupFilter(identity.email));
+    if (existingStudent) throw new Error('Username is already in use');
+    return identity;
+  }
+
+  const username = await allocateTeacherUsername(school);
+  const email = usernameToEmail(username);
+  return { username, email };
+}
+
+export async function previewLoginUsername({ name, schoolCode, role }) {
+  const stub = {
+    name: String(name || '').trim(),
+    schoolCode: String(schoolCode || '').trim().toUpperCase(),
+  };
+  if (!stub.name) throw new Error('School name is required');
+  if (!stub.schoolCode) throw new Error('School code is required');
+  const kind = String(role || '').trim().toLowerCase();
+  if (kind === 'teacher') return previewTeacherUsername(stub);
+  if (kind === 'student') return previewStudentUsername(stub);
+  throw new Error('role must be student or teacher');
+}
+
 export async function createSchool(body) {
   const name = String(body.name || body.schoolName || '').trim();
   if (!name) throw new Error('School name is required');
 
   const schoolCode = String(body.schoolCode || '').trim().toUpperCase();
   if (!schoolCode) throw new Error('School code is required');
-
-  const loginRaw = String(body.username || body.email || '').trim();
-  if (!loginRaw) throw new Error('Username is required');
 
   const password = String(body.password || '').trim();
   if (!password || password.length < 6) {
@@ -203,15 +255,6 @@ export async function createSchool(body) {
   const existing = await AbacusSchool.findOne({ schoolCode });
   if (existing) throw new Error('School code already exists');
 
-  const login = normalizeAbacusLogin(loginRaw);
-  if (!isValidAbacusLogin(login)) throw new Error('Invalid username format');
-
-  const existingTeacher = await AbacusTeacher.findOne(abacusLoginLookupFilter(login));
-  if (existingTeacher) throw new Error('Username is already in use');
-
-  const existingStudent = await AbacusStudent.findOne(abacusLoginLookupFilter(login));
-  if (existingStudent) throw new Error('Username is already in use');
-
   const school = await AbacusSchool.create({
     name,
     schoolCode,
@@ -226,13 +269,14 @@ export async function createSchool(body) {
     isActive: true,
   });
 
+  let teacherIdentity;
   try {
-    const teacherUsername = String(body.username || login).trim() || emailToUsername(login);
+    teacherIdentity = await resolveSchoolTeacherIdentity(school, body);
     const hash = await bcrypt.hash(password, 12);
     await AbacusTeacher.create({
       fullName: name,
-      username: teacherUsername,
-      email: login,
+      username: teacherIdentity.username,
+      email: teacherIdentity.email,
       password: hash,
       phone: '',
       category: catCheck.category,
@@ -245,7 +289,14 @@ export async function createSchool(body) {
     throw err;
   }
 
-  return { ...formatSchool(school.toObject()), stats: { teachers: 1, students: 0 } };
+  return {
+    ...formatSchool(school.toObject()),
+    stats: { teachers: 1, students: 0 },
+    teacherLogin: {
+      username: emailToUsername(teacherIdentity.email) || teacherIdentity.username,
+      email: teacherIdentity.email,
+    },
+  };
 }
 
 export async function updateSchool(id, body) {
@@ -363,9 +414,7 @@ export async function listTeachers(schoolId) {
 
 async function resolveNewTeacherIdentity(school, fields, body) {
   if (fields.email) {
-    const login = normalizeAbacusLogin(fields.email);
-    const username = String(body.username || body.email || login).trim() || emailToUsername(login);
-    return { username, email: login };
+    return normalizeAbacusIdentityFields(fields.email, body.username || body.email || fields.email);
   }
   const username = await allocateTeacherUsername(school);
   return { username, email: usernameToEmail(username) };
@@ -373,9 +422,7 @@ async function resolveNewTeacherIdentity(school, fields, body) {
 
 async function resolveNewStudentIdentity(school, fields, body) {
   if (fields.email) {
-    const login = normalizeAbacusLogin(fields.email);
-    const username = String(body.username || body.email || login).trim() || emailToUsername(login);
-    return { username, email: login };
+    return normalizeAbacusIdentityFields(fields.email, body.username || body.email || fields.email);
   }
   const username = await allocateStudentUsername(school);
   return { username, email: usernameToEmail(username) };
@@ -416,18 +463,18 @@ export async function updateTeacher(id, body) {
   const categories = await getCatalogCategories();
   const fields = await validatePersonFields(body, categories, { requirePassword: false, isUpdate: true });
 
-  if (fields.email && normalizeAbacusLogin(fields.email) !== normalizeAbacusLogin(teacher.email)) {
-    const login = normalizeAbacusLogin(fields.email);
-    const existing = await AbacusTeacher.findOne({
-      ...abacusLoginLookupFilter(login),
-      _id: { $ne: id },
-    });
-    if (existing) throw new Error('Teacher with this username already exists');
-    const dupUser = await AbacusStudent.findOne(abacusLoginLookupFilter(login));
-    if (dupUser) throw new Error('This username is already used by a student');
-    teacher.email = login;
-    teacher.username = emailToUsername(login);
-  }
+    if (fields.email && normalizeAbacusLogin(fields.email) !== normalizeAbacusLogin(teacher.email)) {
+      const identity = normalizeAbacusIdentityFields(fields.email, fields.email);
+      const existing = await AbacusTeacher.findOne({
+        ...abacusLoginLookupFilter(identity.email),
+        _id: { $ne: id },
+      });
+      if (existing) throw new Error('Teacher with this username already exists');
+      const dupUser = await AbacusStudent.findOne(abacusLoginLookupFilter(identity.email));
+      if (dupUser) throw new Error('This username is already used by a student');
+      teacher.email = identity.email;
+      teacher.username = identity.username;
+    }
 
   teacher.fullName = fields.fullName;
   teacher.phone = fields.phone;
@@ -497,16 +544,16 @@ export async function updateStudent(id, body) {
   const fields = await validatePersonFields(body, categories, { requirePassword: false, isUpdate: true });
 
   if (fields.email && normalizeAbacusLogin(fields.email) !== normalizeAbacusLogin(student.email)) {
-    const login = normalizeAbacusLogin(fields.email);
+    const identity = normalizeAbacusIdentityFields(fields.email, fields.email);
     const existing = await AbacusStudent.findOne({
-      ...abacusLoginLookupFilter(login),
+      ...abacusLoginLookupFilter(identity.email),
       _id: { $ne: id },
     });
     if (existing) throw new Error('Student with this username already exists');
-    const dupTeacher = await AbacusTeacher.findOne(abacusLoginLookupFilter(login));
+    const dupTeacher = await AbacusTeacher.findOne(abacusLoginLookupFilter(identity.email));
     if (dupTeacher) throw new Error('This username is already used by a teacher');
-    student.email = login;
-    student.username = emailToUsername(login);
+    student.email = identity.email;
+    student.username = identity.username;
   }
 
   const categoryOrLevelChanged =

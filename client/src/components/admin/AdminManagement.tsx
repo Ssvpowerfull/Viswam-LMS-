@@ -1286,6 +1286,7 @@ export default function AdminManagement({
     <SuperAdminInnerPage>
       <SuperAdminToolbar>
         {!editOnly ? (
+        <>
         <div className="relative min-w-0 flex-1 max-w-lg">
           <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
@@ -1921,6 +1922,7 @@ export default function AdminManagement({
           </DialogContent>
         </Dialog>
         </div>
+        </>
         ) : null}
 
         {/* Edit Admin Dialog */}
@@ -2490,7 +2492,6 @@ export default function AdminManagement({
             </div>
           </DialogContent>
         </Dialog>
-        </div>
       </SuperAdminToolbar>
 
       {!editOnly ? (

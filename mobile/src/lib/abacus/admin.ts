@@ -7,10 +7,29 @@ import type {
   AbacusTeacher,
   AbacusTeacherStudentCandidate,
   CreateAbacusSchoolInput,
+  CreateAbacusSchoolResult,
+  UpdateAbacusSchoolInput,
 } from './types';
 
 export const ABACUS_CSV_TEACHER_HEADERS = 'name,password,phone,category,level';
 export const ABACUS_CSV_STUDENT_HEADERS = 'name,password,class,category,level';
+
+const INVALID_CATALOG_LEVELS = new Set(['l1']);
+
+export function sanitizeAbacusCatalog(categories: AbacusCategory[]): AbacusCategory[] {
+  const categoryNames = new Set(
+    categories.map((c) => c.name.trim().toLowerCase()).filter(Boolean),
+  );
+  return categories.map((c) => ({
+    name: c.name,
+    levels: (c.levels || []).filter((level) => {
+      const norm = level.trim();
+      if (!norm) return false;
+      const lower = norm.toLowerCase();
+      return !categoryNames.has(lower) && !INVALID_CATALOG_LEVELS.has(lower);
+    }),
+  }));
+}
 
 export function abacusDisplayUsername(person: { username?: string; email?: string }): string {
   if (person.username) return person.username;
@@ -85,7 +104,7 @@ export async function fetchNextAbacusUsername(
 
 export async function fetchAbacusCatalog(): Promise<AbacusCategory[]> {
   const rows = await abacusFetchData<AbacusCategory[]>('/abacus/catalog');
-  return rows || [];
+  return sanitizeAbacusCatalog(rows || []);
 }
 
 export async function addAbacusCategory(name: string): Promise<AbacusCategory[]> {
@@ -93,7 +112,7 @@ export async function addAbacusCategory(name: string): Promise<AbacusCategory[]>
     method: 'POST',
     body: JSON.stringify({ name }),
   });
-  return rows || [];
+  return sanitizeAbacusCatalog(rows || []);
 }
 
 export async function addAbacusLevel(category: string, level: string): Promise<AbacusCategory[]> {
@@ -101,7 +120,7 @@ export async function addAbacusLevel(category: string, level: string): Promise<A
     method: 'POST',
     body: JSON.stringify({ category, level }),
   });
-  return rows || [];
+  return sanitizeAbacusCatalog(rows || []);
 }
 
 export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
@@ -109,11 +128,45 @@ export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
   return rows || [];
 }
 
-export async function createAbacusSchool(body: CreateAbacusSchoolInput): Promise<AbacusSchool> {
-  return abacusFetchData<AbacusSchool>('/abacus/schools', {
+export async function fetchPreviewSchoolLoginUsername(
+  name: string,
+  schoolCode: string,
+  role: 'teacher' | 'student' = 'teacher',
+): Promise<string> {
+  const params = new URLSearchParams({
+    name: name.trim(),
+    schoolCode: schoolCode.trim().toUpperCase(),
+    role,
+  });
+  const data = await abacusFetchData<{ username?: string }>(
+    `/abacus/preview-login-username?${params.toString()}`,
+  );
+  const username = String(data?.username || '').trim();
+  if (!username) throw new Error('Username preview unavailable');
+  return username;
+}
+
+export async function createAbacusSchool(body: CreateAbacusSchoolInput): Promise<CreateAbacusSchoolResult> {
+  const payload = { ...body };
+  if (!payload.username?.trim()) delete payload.username;
+  return abacusFetchData<CreateAbacusSchoolResult>('/abacus/schools', {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAbacusSchool(
+  id: string,
+  body: UpdateAbacusSchoolInput,
+): Promise<AbacusSchool> {
+  return abacusFetchData<AbacusSchool>(`/abacus/schools/${id}`, {
+    method: 'PUT',
     body: JSON.stringify(body),
   });
+}
+
+export async function deleteAbacusSchool(id: string): Promise<void> {
+  await abacusFetchData(`/abacus/schools/${id}`, { method: 'DELETE' });
 }
 
 export async function uploadAbacusTeachersCsv(

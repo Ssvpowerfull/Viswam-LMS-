@@ -29,8 +29,9 @@ function signToken(payload) {
 
 export async function loginHandler(req, res) {
   try {
-    const { email, password } = req.body || {};
+    const { email, password: rawPassword } = req.body || {};
     const loginId = req.body?.username || email;
+    const password = String(rawPassword || '').trim();
     if (!loginId || !password) {
       return res.status(400).json({ success: false, message: 'Username and password are required' });
     }

@@ -6,6 +6,24 @@ export type AbacusCategory = {
   levels: string[];
 };
 
+const INVALID_CATALOG_LEVELS = new Set(['l1']);
+
+/** Drop mistaken levels (category names reused as levels, legacy L1). */
+export function sanitizeAbacusCatalog(categories: AbacusCategory[]): AbacusCategory[] {
+  const categoryNames = new Set(
+    categories.map((c) => c.name.trim().toLowerCase()).filter(Boolean),
+  );
+  return categories.map((c) => ({
+    name: c.name,
+    levels: (c.levels || []).filter((level) => {
+      const norm = level.trim();
+      if (!norm) return false;
+      const lower = norm.toLowerCase();
+      return !categoryNames.has(lower) && !INVALID_CATALOG_LEVELS.has(lower);
+    }),
+  }));
+}
+
 export type AbacusSchool = {
   id: string;
   name: string;
@@ -27,8 +45,23 @@ export type CreateAbacusSchoolInput = {
   schoolCode: string;
   category: string;
   level: string;
-  username: string;
+  username?: string;
   password: string;
+};
+
+export type CreateAbacusSchoolResult = AbacusSchool & {
+  teacherLogin?: { username: string; email: string };
+};
+
+export type UpdateAbacusSchoolInput = {
+  name?: string;
+  category?: string;
+  level?: string;
+  contactPerson?: string;
+  phone?: string;
+  place?: string;
+  pin?: string;
+  notes?: string;
 };
 
 export type AbacusTeacher = {
@@ -292,8 +325,9 @@ export function isAbacusLogin(login: string): boolean {
 export function shouldPreferAbacusLogin(login: string): boolean {
   const raw = String(login || '').trim();
   if (!raw) return false;
+  // Real email addresses (not legacy @abacus.com) belong to the LMS login flow.
   if (raw.includes('@') && !/@abacus\.com$/i.test(raw)) return false;
-  return isAbacusLogin(raw) || isValidOptionalAbacusLogin(raw);
+  return true;
 }
 
 /** After LMS rejects login, try Abacus for bare usernames (incl. legacy @abacus.com). */
@@ -341,7 +375,7 @@ export function isAbacusEmail(email: string): boolean {
 
 export async function fetchAbacusCatalog(): Promise<AbacusCategory[]> {
   const json = await abacusFetch<{ data: AbacusCategory[] }>('/catalog');
-  return json.data || [];
+  return sanitizeAbacusCatalog(json.data || []);
 }
 
 export async function addAbacusCategory(name: string): Promise<AbacusCategory[]> {
@@ -349,7 +383,7 @@ export async function addAbacusCategory(name: string): Promise<AbacusCategory[]>
     method: 'POST',
     body: JSON.stringify({ name }),
   });
-  return json.data || [];
+  return sanitizeAbacusCatalog(json.data || []);
 }
 
 export async function addAbacusLevel(category: string, level: string): Promise<AbacusCategory[]> {
@@ -357,7 +391,7 @@ export async function addAbacusLevel(category: string, level: string): Promise<A
     method: 'POST',
     body: JSON.stringify({ category, level }),
   });
-  return json.data || [];
+  return sanitizeAbacusCatalog(json.data || []);
 }
 
 export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
@@ -365,12 +399,47 @@ export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
   return json.data || [];
 }
 
-export async function createAbacusSchool(body: CreateAbacusSchoolInput): Promise<AbacusSchool> {
-  const json = await abacusFetch<{ data: AbacusSchool }>('/schools', {
+export async function fetchPreviewSchoolLoginUsername(
+  name: string,
+  schoolCode: string,
+  role: 'teacher' | 'student' = 'teacher',
+): Promise<string> {
+  const params = new URLSearchParams({
+    name: name.trim(),
+    schoolCode: schoolCode.trim().toUpperCase(),
+    role,
+  });
+  const json = await abacusFetch<{ data?: { username?: string } }>(
+    `/preview-login-username?${params.toString()}`,
+  );
+  const username = String(json.data?.username || '').trim();
+  if (!username) throw new Error('Username preview unavailable');
+  return username;
+}
+
+export async function createAbacusSchool(body: CreateAbacusSchoolInput): Promise<CreateAbacusSchoolResult> {
+  const payload = { ...body };
+  if (!payload.username?.trim()) delete payload.username;
+  const json = await abacusFetch<{ data: CreateAbacusSchoolResult }>('/schools', {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return json.data;
+}
+
+export async function updateAbacusSchool(
+  id: string,
+  body: UpdateAbacusSchoolInput,
+): Promise<AbacusSchool> {
+  const json = await abacusFetch<{ data: AbacusSchool }>(`/schools/${id}`, {
+    method: 'PUT',
     body: JSON.stringify(body),
   });
   return json.data;
+}
+
+export async function deleteAbacusSchool(id: string): Promise<void> {
+  await abacusFetch(`/schools/${id}`, { method: 'DELETE' });
 }
 
 export async function fetchAbacusTeachers(schoolId: string): Promise<AbacusTeacher[]> {

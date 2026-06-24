@@ -23,6 +23,7 @@ import {
   importStudentsCsvHandler,
   assignTeacherStudentsHandler,
   listTeacherStudentsHandler,
+  previewLoginUsernameHandler,
 } from '../controllers/abacusController.js';
 
 const router = express.Router();
@@ -38,6 +39,7 @@ router.post('/catalog/categories', addCategoryHandler);
 router.post('/catalog/levels', addLevelHandler);
 
 router.get('/schools', listSchoolsHandler);
+router.get('/preview-login-username', previewLoginUsernameHandler);
 router.post('/schools', createSchoolHandler);
 router.get('/schools/:id', getSchoolHandler);
 router.put('/schools/:id', updateSchoolHandler);

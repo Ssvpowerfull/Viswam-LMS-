@@ -59,6 +59,7 @@ import {
   createAbacusSchool,
   createAbacusStudent,
   createAbacusTeacher,
+  deleteAbacusSchool,
   deleteAbacusStudent,
   deleteAbacusTeacher,
   fetchAbacusCatalog,
@@ -67,13 +68,14 @@ import {
   fetchAbacusTeachers,
   fetchAbacusTeacherStudents,
   fetchNextAbacusUsername,
+  fetchPreviewSchoolLoginUsername,
   abacusDisplayUsername,
   isValidOptionalAbacusLogin,
   normalizeAbacusLoginId,
   getSchoolLetterPrefix,
   getStudentUsernameBase,
-  getTeacherUsernameBase,
   previewNextAbacusUsernameLocal,
+  updateAbacusSchool,
   updateAbacusStudent,
   updateAbacusTeacher,
   uploadAbacusStudentsCsv,
@@ -256,6 +258,7 @@ export default function AbacusManagement() {
   const [students, setStudents] = useState<AbacusStudent[]>([]);
   const [tab, setTab] = useState('teachers');
   const [schoolDialogOpen, setSchoolDialogOpen] = useState(false);
+  const [editingSchoolId, setEditingSchoolId] = useState<string | null>(null);
   const [showSchoolPassword, setShowSchoolPassword] = useState(false);
   const [teacherDialogOpen, setTeacherDialogOpen] = useState(false);
   const [studentDialogOpen, setStudentDialogOpen] = useState(false);
@@ -351,6 +354,27 @@ export default function AbacusManagement() {
   }, [catalog, schoolForm.category]);
 
   useEffect(() => {
+    if (!schoolDialogOpen || editingSchoolId) return;
+    const name = schoolForm.name.trim();
+    const code = schoolForm.schoolCode.trim();
+    if (!name || code.length < 2) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void fetchPreviewSchoolLoginUsername(name, code, 'teacher')
+        .then((username) => {
+          if (!cancelled) {
+            setSchoolForm((f) => ({ ...f, username }));
+          }
+        })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [schoolDialogOpen, editingSchoolId, schoolForm.name, schoolForm.schoolCode]);
+
+  useEffect(() => {
     if (selectedSchool?.id) void loadSchoolPeople(selectedSchool.id);
   }, [selectedSchool?.id, loadSchoolPeople]);
 
@@ -362,6 +386,7 @@ export default function AbacusManagement() {
   const resetSchoolForm = () => {
     const firstCat = catalog[0]?.name || '';
     const firstLevel = catalog[0]?.levels?.[0] || '';
+    setEditingSchoolId(null);
     setSchoolForm({
       name: '',
       schoolCode: '',
@@ -373,28 +398,89 @@ export default function AbacusManagement() {
     setShowSchoolPassword(false);
   };
 
+  const openEditSchool = (school: AbacusSchool) => {
+    setEditingSchoolId(school.id);
+    setSchoolForm({
+      name: school.name,
+      schoolCode: school.schoolCode,
+      category: school.category || catalog[0]?.name || '',
+      level: school.level || catalog[0]?.levels?.[0] || '',
+      username: '',
+      password: '',
+    });
+    setShowSchoolPassword(false);
+    setSchoolDialogOpen(true);
+  };
+
+  const removeSchool = async (school: AbacusSchool) => {
+    if (
+      !window.confirm(
+        `Delete "${school.name}"? Teachers and students under this school will be deactivated.`,
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await deleteAbacusSchool(school.id);
+      setSchools((prev) => prev.filter((s) => s.id !== school.id));
+      if (selectedSchool?.id === school.id) setSelectedSchool(null);
+      toast({ title: 'School deleted', description: school.name });
+    } catch (e: unknown) {
+      toast({
+        title: 'Could not delete school',
+        description: e instanceof Error ? e.message : 'Error',
+        variant: 'destructive',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const saveSchool = async () => {
     const name = schoolForm.name.trim();
     const schoolCode = schoolForm.schoolCode.trim();
-    const username = schoolForm.username.trim();
+    const username = schoolForm.username?.trim() || '';
     const password = schoolForm.password.trim();
     if (!name) {
       toast({ title: 'School name required', variant: 'destructive' });
-      return;
-    }
-    if (!schoolCode) {
-      toast({ title: 'School code required', variant: 'destructive' });
       return;
     }
     if (!schoolForm.category || !schoolForm.level) {
       toast({ title: 'Abacus level required', description: 'Select category and level.', variant: 'destructive' });
       return;
     }
-    if (!username) {
-      toast({ title: 'Username required', variant: 'destructive' });
+    if (editingSchoolId) {
+      setSaving(true);
+      try {
+        const updated = await updateAbacusSchool(editingSchoolId, {
+          name,
+          category: schoolForm.category,
+          level: schoolForm.level,
+        });
+        setSchools((prev) => prev.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)));
+        if (selectedSchool?.id === updated.id) {
+          setSelectedSchool((prev) => (prev ? { ...prev, ...updated } : prev));
+        }
+        setSchoolDialogOpen(false);
+        resetSchoolForm();
+        toast({ title: 'School updated', description: updated.name });
+      } catch (e: unknown) {
+        toast({
+          title: 'Could not update school',
+          description: e instanceof Error ? e.message : 'Error',
+          variant: 'destructive',
+        });
+      } finally {
+        setSaving(false);
+      }
       return;
     }
-    if (!isValidOptionalAbacusLogin(username)) {
+    if (!schoolCode) {
+      toast({ title: 'School code required', variant: 'destructive' });
+      return;
+    }
+    if (username && !isValidOptionalAbacusLogin(username)) {
       toast({ title: 'Invalid username', variant: 'destructive' });
       return;
     }
@@ -409,15 +495,16 @@ export default function AbacusManagement() {
         schoolCode,
         category: schoolForm.category,
         level: schoolForm.level,
-        username: normalizeAbacusLoginId(username),
+        ...(username ? { username: normalizeAbacusLoginId(username) } : {}),
         password,
       });
       setSchools((prev) => [...prev, created]);
       setSchoolDialogOpen(false);
       resetSchoolForm();
+      const loginUsername = created.teacherLogin?.username || username;
       toast({
         title: 'Abacus school created',
-        description: `${created.name} · login ${username}`,
+        description: `Sign in to Abacus with teacher login ${loginUsername} and the password you set.`,
       });
       openSchool(created);
     } catch (e: unknown) {
@@ -451,7 +538,7 @@ export default function AbacusManagement() {
       return;
     }
     const loginRaw = teacherForm.username.trim() || teacherForm.suggestedUsername.trim();
-    if (!loginRaw || !isValidOptionalAbacusLogin(loginRaw)) {
+    if (!editingTeacherId && (!loginRaw || !isValidOptionalAbacusLogin(loginRaw))) {
       toast({
         title: 'Invalid username',
         description: 'Use 4–40 letters and numbers, or keep the suggested username.',
@@ -459,7 +546,15 @@ export default function AbacusManagement() {
       });
       return;
     }
-    const loginId = normalizeAbacusLoginId(loginRaw);
+    if (editingTeacherId && loginRaw && !isValidOptionalAbacusLogin(loginRaw)) {
+      toast({
+        title: 'Invalid username',
+        description: 'Use 4–40 letters and numbers.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const loginId = loginRaw ? normalizeAbacusLoginId(loginRaw) : '';
     setSaving(true);
     try {
       const phone = formatPhoneInputValue(teacherForm.phone);
@@ -471,7 +566,7 @@ export default function AbacusManagement() {
           level: teacherForm.level,
         };
         const originalLogin = normalizeAbacusLoginId(teacherForm.email || teacherForm.suggestedUsername);
-        if (loginId !== originalLogin) payload.email = loginId;
+        if (loginId && loginId !== originalLogin) payload.email = loginId;
         if (teacherForm.password.trim()) payload.password = teacherForm.password.trim();
         const updated = await updateAbacusTeacher(editingTeacherId, payload);
         setTeachers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
@@ -811,6 +906,22 @@ export default function AbacusManagement() {
                 {selectedSchool.schoolCode} · Teachers & students login with username and password
               </p>
             </div>
+            <Button
+              variant="outline"
+              className={SA_BTN_OUTLINE}
+              onClick={() => openEditSchool(selectedSchool)}
+            >
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit school
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={saving}
+              onClick={() => void removeSchool(selectedSchool)}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </Button>
           </SuperAdminToolbar>
         }
       >
@@ -1051,9 +1162,7 @@ export default function AbacusManagement() {
               <DialogDescription>
                 {editingTeacherId
                   ? 'Update teacher details. Leave password blank to keep the current one.'
-                  : selectedSchool
-                    ? `Suggested pattern: ${getTeacherUsernameBase(selectedSchool)}001 — you can edit the username below.`
-                    : 'Suggested username is shown below — edit it to use a custom login.'}
+                  : 'Suggested username is shown below — edit the login field to use a custom username.'}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
@@ -1087,9 +1196,7 @@ export default function AbacusManagement() {
                   autoComplete="username"
                 />
                 <p className="text-xs text-slate-500">
-                  {editingTeacherId
-                    ? 'Edit only if you need to change the login username.'
-                    : 'Pre-filled from suggestion — change anytime before saving.'}
+                  Pre-filled from suggestion — change anytime before saving.
                 </p>
               </div>
               <div className="space-y-2">
@@ -1324,23 +1431,47 @@ export default function AbacusManagement() {
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {schools.map((school) => (
-          <button
+          <div
             key={school.id}
-            type="button"
-            onClick={() => openSchool(school)}
-            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-emerald-300 hover:shadow-md"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-emerald-300 hover:shadow-md"
           >
-            <div className="mb-3 flex items-start justify-between gap-2">
-              <Building2 className="h-8 w-8 text-emerald-600" />
-              <Badge variant="outline">{school.schoolCode}</Badge>
+            <button
+              type="button"
+              onClick={() => openSchool(school)}
+              className="w-full text-left"
+            >
+              <div className="mb-3 flex items-start justify-between gap-2">
+                <Building2 className="h-8 w-8 text-emerald-600" />
+                <Badge variant="outline">{school.schoolCode}</Badge>
+              </div>
+              <h3 className="font-semibold text-slate-900">{school.name}</h3>
+              <p className="mt-1 text-sm text-slate-500">{school.place || school.contactPerson || 'Abacus school'}</p>
+              <div className="mt-4 flex gap-4 text-xs text-slate-600">
+                <span>{school.stats?.teachers ?? 0} teachers</span>
+                <span>{school.stats?.students ?? 0} students</span>
+              </div>
+            </button>
+            <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
+              <Button
+                variant="outline"
+                size="sm"
+                className={SA_BTN_OUTLINE}
+                onClick={() => openEditSchool(school)}
+              >
+                <Pencil className="mr-1 h-3.5 w-3.5" />
+                Edit
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={saving}
+                onClick={() => void removeSchool(school)}
+              >
+                <Trash2 className="mr-1 h-3.5 w-3.5" />
+                Delete
+              </Button>
             </div>
-            <h3 className="font-semibold text-slate-900">{school.name}</h3>
-            <p className="mt-1 text-sm text-slate-500">{school.place || school.contactPerson || 'Abacus school'}</p>
-            <div className="mt-4 flex gap-4 text-xs text-slate-600">
-              <span>{school.stats?.teachers ?? 0} teachers</span>
-              <span>{school.stats?.students ?? 0} students</span>
-            </div>
-          </button>
+          </div>
         ))}
         {!schools.length && (
           <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 py-16 text-center text-slate-500">
@@ -1349,12 +1480,20 @@ export default function AbacusManagement() {
         )}
       </div>
 
-      <Dialog open={schoolDialogOpen} onOpenChange={setSchoolDialogOpen}>
+      <Dialog
+        open={schoolDialogOpen}
+        onOpenChange={(open) => {
+          setSchoolDialogOpen(open);
+          if (!open) resetSchoolForm();
+        }}
+      >
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>Create Abacus school</DialogTitle>
+            <DialogTitle>{editingSchoolId ? 'Edit Abacus school' : 'Create Abacus school'}</DialogTitle>
             <DialogDescription>
-              Creates the school and a teacher login with the assigned abacus level ceiling.
+              {editingSchoolId
+                ? 'Update school name and abacus level. School code and login credentials cannot be changed here.'
+                : 'Creates the school and a teacher login with the assigned abacus level ceiling.'}
             </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1369,13 +1508,15 @@ export default function AbacusManagement() {
             <div className="space-y-2 sm:col-span-2">
               <Label>School code *</Label>
               <Input
-                className={FIELD}
+                className={`${FIELD}${editingSchoolId ? ' bg-slate-50' : ''}`}
                 value={schoolForm.schoolCode}
                 onChange={(e) => setSchoolForm((f) => ({ ...f, schoolCode: e.target.value.toUpperCase() }))}
                 placeholder="e.g. VISWAM01"
+                readOnly={Boolean(editingSchoolId)}
               />
             </div>
             <div className="sm:col-span-2">
+              <p className="mb-2 text-sm font-medium text-slate-900">School abacus level *</p>
               <CategoryLevelFields
                 catalog={catalog}
                 category={schoolForm.category}
@@ -1385,39 +1526,47 @@ export default function AbacusManagement() {
                 onCatalogUpdated={setCatalog}
               />
             </div>
-            <div className="space-y-2 sm:col-span-2">
-              <Label>Username *</Label>
-              <Input
-                className={FIELD}
-                value={schoolForm.username}
-                onChange={(e) => setSchoolForm((f) => ({ ...f, username: e.target.value }))}
-                placeholder="School login ID"
-                autoComplete="off"
-              />
-            </div>
-            <div className="space-y-2 sm:col-span-2">
-              <Label>Password *</Label>
-              <div className="relative">
-                <Input
-                  className={FIELD}
-                  type={showSchoolPassword ? 'text' : 'password'}
-                  value={schoolForm.password}
-                  onChange={(e) => setSchoolForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder="Min 6 characters"
-                  autoComplete="new-password"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2"
-                  onClick={() => setShowSchoolPassword((p) => !p)}
-                  aria-label={showSchoolPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showSchoolPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
+            {!editingSchoolId ? (
+              <>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Teacher login username</Label>
+                  <Input
+                    className={FIELD}
+                    value={schoolForm.username}
+                    onChange={(e) => setSchoolForm((f) => ({ ...f, username: e.target.value }))}
+                    placeholder="e.g. DEMOABStech001"
+                    autoComplete="off"
+                  />
+                  <p className="text-xs text-slate-500">
+                    Auto-filled for the school teacher account. Use this exact username on the Abacus sign-in
+                    screen — not a student ID like DEMOABS00001.
+                  </p>
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Password *</Label>
+                  <div className="relative">
+                    <Input
+                      className={FIELD}
+                      type={showSchoolPassword ? 'text' : 'password'}
+                      value={schoolForm.password}
+                      onChange={(e) => setSchoolForm((f) => ({ ...f, password: e.target.value }))}
+                      placeholder="Min 6 characters"
+                      autoComplete="new-password"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2"
+                      onClick={() => setShowSchoolPassword((p) => !p)}
+                      aria-label={showSchoolPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showSchoolPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSchoolDialogOpen(false)}>Cancel</Button>
@@ -1426,15 +1575,15 @@ export default function AbacusManagement() {
               disabled={
                 saving ||
                 !schoolForm.name.trim() ||
-                !schoolForm.schoolCode.trim() ||
                 !schoolForm.category ||
                 !schoolForm.level ||
-                !schoolForm.username.trim() ||
-                schoolForm.password.trim().length < 6
+                (!editingSchoolId &&
+                  (!schoolForm.schoolCode.trim() ||
+                    schoolForm.password.trim().length < 6))
               }
               onClick={() => void saveSchool()}
             >
-              Save school
+              {editingSchoolId ? 'Update school' : 'Save school'}
             </Button>
           </DialogFooter>
         </DialogContent>

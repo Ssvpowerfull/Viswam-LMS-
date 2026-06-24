@@ -69,6 +69,35 @@ export function slugFromName(name) {
     .replace(/^\.+|\.+$/g, '');
 }
 
+const INVALID_CATALOG_LEVELS = new Set(['l1']);
+
+/** Drop mistaken levels (e.g. category names or legacy L1) from catalog rows. */
+export function sanitizeCatalogCategories(categories = []) {
+  const categoryNames = new Set(
+    categories
+      .map((c) => String(c.name || '').trim().toLowerCase())
+      .filter(Boolean),
+  );
+  return categories.map((c) => ({
+    name: c.name,
+    levels: (c.levels || []).filter((level) => {
+      const norm = String(level || '').trim();
+      if (!norm) return false;
+      const lower = norm.toLowerCase();
+      if (categoryNames.has(lower)) return false;
+      if (INVALID_CATALOG_LEVELS.has(lower)) return false;
+      return true;
+    }),
+  }));
+}
+
+export function isInvalidCatalogLevel(level, categoryNames = new Set()) {
+  const norm = String(level || '').trim();
+  if (!norm) return true;
+  const lower = norm.toLowerCase();
+  return categoryNames.has(lower) || INVALID_CATALOG_LEVELS.has(lower);
+}
+
 export function findLevelsForCategory(categories, categoryName) {
   const cat = categories.find(
     (c) => c.name.toLowerCase() === String(categoryName || '').trim().toLowerCase(),

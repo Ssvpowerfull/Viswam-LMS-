@@ -52,30 +52,27 @@ export async function purgeEmptyContactEmails(Model, extraFilter = {}) {
   return res.modifiedCount ?? 0;
 }
 
-async function dropLegacyEmailIndexes(collection) {
+export async function dropLegacyEmailIndexes(collection) {
   const indexes = await collection.indexes();
   for (const idx of indexes) {
     const name = idx.name;
     if (name === '_id_') continue;
-    if (idx.key?.email === 1) {
-      try {
-        await collection.dropIndex(name);
-      } catch {
-        /* already dropped */
-      }
-    }
-  }
-  for (const legacyName of ['email_1', 'email_1_sparse']) {
+    if (idx.key?.email !== 1) continue;
+    if (name === 'email_1_sparse' && idx.sparse && !idx.unique) continue;
+    if (!idx.unique && name !== 'email_1') continue;
     try {
-      await collection.dropIndex(legacyName);
-    } catch {
-      /* missing */
+      await collection.dropIndex(name);
+      console.log(`Dropped legacy email index: ${collection.collectionName}.${name}`);
+    } catch (err) {
+      console.warn(
+        `Could not drop ${collection.collectionName}.${name}:`,
+        err?.message || err,
+      );
     }
   }
 }
 
-async function ensureSparseEmailIndex(collection) {
-  await dropLegacyEmailIndexes(collection);
+export async function ensureSparseEmailIndex(collection) {
   try {
     await collection.createIndex(
       { email: 1 },
@@ -92,6 +89,7 @@ async function ensureSparseEmailIndex(collection) {
  */
 export async function ensureTeacherContactEmailIndex(Teacher) {
   if (!Teacher?.collection) return;
+  await dropLegacyEmailIndexes(Teacher.collection);
   await purgeEmptyContactEmails(Teacher);
   await ensureSparseEmailIndex(Teacher.collection);
 }
@@ -99,6 +97,7 @@ export async function ensureTeacherContactEmailIndex(Teacher) {
 /** Admins/students: drop blank emails and rebuild email index (non-unique sparse). */
 export async function ensureUserOptionalEmailIndex(User) {
   if (!User?.collection) return;
+  await dropLegacyEmailIndexes(User.collection);
   await purgeEmptyContactEmails(User);
   await ensureSparseEmailIndex(User.collection);
 }

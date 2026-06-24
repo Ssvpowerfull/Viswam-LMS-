@@ -109,7 +109,8 @@ teacherSchema.pre('save', function(next) {
 
 // Create indexes for better performance
 teacherSchema.index({ username: 1 });
-teacherSchema.index({ email: 1 }, { sparse: true });
+// Optional contact email — non-unique sparse (many accounts have no email).
+teacherSchema.index({ email: 1 }, { sparse: true, unique: false, name: 'email_1_sparse' });
 teacherSchema.index({ adminId: 1 });
 teacherSchema.index({ isActive: 1 });
 teacherSchema.index({ adminId: 1, isActive: 1 }); // Compound for admin's active teachers

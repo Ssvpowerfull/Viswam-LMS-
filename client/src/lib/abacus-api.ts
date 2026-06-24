@@ -321,8 +321,10 @@ export function isAbacusLogin(login: string): boolean {
   return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
 }
 
-/** Generated Abacus usernames (abs##### / abstech###) — try Abacus API before LMS. */
+/** Generated Abacus usernames or legacy @abacus.com — try Abacus API before LMS. */
 export function shouldPreferAbacusLogin(login: string): boolean {
+  const raw = String(login || '').trim();
+  if (/@abacus\.com$/i.test(raw)) return true;
   return isAbacusLogin(login);
 }
 

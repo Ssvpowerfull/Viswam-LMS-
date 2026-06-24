@@ -8,6 +8,8 @@ function readApiDirectUrl() {
 contextBridge.exposeInMainWorld('viswamDesktop', {
   platform: 'windows',
   isDesktopApp: true,
+  /** Same-origin /api — proxied by electron/main.cjs to VISWAM_API_URL */
+  apiBaseUrl: '',
   apiDirectUrl: readApiDirectUrl(),
   ottOffline: {
     list: (scope) => ipcRenderer.invoke('viswam-ott:list', scope),

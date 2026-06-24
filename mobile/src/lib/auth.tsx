@@ -15,6 +15,7 @@ import { invalidateAdminContentCache } from './admin-api';
 import { invalidateTeacherContentCache } from './teacher-api';
 import {
   apiFetch,
+  API_BASE_URL,
   AuthUser,
   clearAbacusSession,
   clearStoredUser,
@@ -198,15 +199,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const res = await apiFetch<{ token?: string; user?: AuthUser; message?: string }>(
-      '/api/auth/login',
-      {
-        method: 'POST',
-        body: JSON.stringify({ username: trimmed, email: trimmed, password: pwd }),
-      },
-    );
-    if (!res.ok || !res.data?.token) {
-      if (shouldTryAbacusAfterLmsFailure(trimmed)) {
+    const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: trimmed, email: trimmed, password: pwd }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      token?: string;
+      user?: AuthUser;
+      message?: string;
+    };
+    if (!res.ok || !json?.token) {
+      const lmsMessage = json?.message || 'Login failed';
+      if (shouldTryAbacusAfterLmsFailure(trimmed) && res.status === 401) {
         try {
           const data = await abacusLogin(trimmed, pwd);
           const { user: u } = await persistAbacusLogin({
@@ -216,20 +221,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await setStaySignedIn(true);
           setUser(u);
           return { ok: true, user: u };
-        } catch (err) {
-          return {
-            ok: false,
-            message: err instanceof Error ? err.message : 'Login failed',
-          };
+        } catch {
+          return { ok: false, message: lmsMessage };
         }
       }
-      return { ok: false, message: res.message || res.data?.message || 'Login failed' };
+      return { ok: false, message: lmsMessage };
     }
 
     await clearAbacusSession();
-    await setToken(res.data.token);
+    await setToken(json.token);
     await setStaySignedIn(true);
-    const u = res.data.user;
+    const u = json.user;
     if (u) {
       await setStoredUser(u);
       setUser(u);

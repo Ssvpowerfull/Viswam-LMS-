@@ -104,9 +104,14 @@ const Login = () => {
         }
         if (!response.ok) {
           const msg = parsed.message || 'Login failed';
-          if (shouldTryAbacusAfterLmsFailure(username)) {
-            useAbacusApi = true;
-            return abacusLogin(username, password);
+          if (shouldTryAbacusAfterLmsFailure(username) && response.status === 401) {
+            try {
+              useAbacusApi = true;
+              return abacusLogin(username, password);
+            } catch {
+              setError(msg);
+              return null;
+            }
           }
           setError(msg);
           return null;
@@ -115,8 +120,13 @@ const Login = () => {
       };
 
       if (shouldPreferAbacusLogin(username)) {
-        data = await abacusLogin(username, password);
-        useAbacusApi = true;
+        try {
+          data = await abacusLogin(username, password);
+          useAbacusApi = true;
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Login failed');
+          return;
+        }
       } else {
         const lmsData = await completeLmsLogin();
         if (!lmsData) return;

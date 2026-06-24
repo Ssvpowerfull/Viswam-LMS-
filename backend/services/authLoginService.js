@@ -18,6 +18,16 @@ function jwtExpiresIn() {
   return process.env.JWT_EXPIRES_IN || '30d';
 }
 
+async function touchLastLogin(doc) {
+  if (!doc) return;
+  try {
+    doc.lastLogin = new Date();
+    await doc.save();
+  } catch (err) {
+    console.warn('lastLogin update skipped:', err?.message || err);
+  }
+}
+
 const REFRESH_GRACE_MS = 90 * 24 * 60 * 60 * 1000;
 
 async function signAccountToken(payload, opts = {}) {
@@ -79,7 +89,7 @@ export async function authenticateWithUsernamePassword(reqBody) {
       const ok = await bcrypt.compare(password, dbUser.password || '');
       if (ok) {
         dbUser.lastLogin = new Date();
-        await dbUser.save();
+        await touchLastLogin(dbUser);
         const token = await signAccountToken({
           userId: dbUser._id.toString(),
           id: dbUser._id.toString(),
@@ -127,7 +137,7 @@ export async function authenticateWithUsernamePassword(reqBody) {
     const ok = await bcrypt.compare(password, superAdminUserRow.password || '');
     if (ok) {
       superAdminUserRow.lastLogin = new Date();
-      await superAdminUserRow.save();
+      await touchLastLogin(superAdminUserRow);
       const token = await signAccountToken({
         userId: superAdminUserRow._id.toString(),
         id: superAdminUserRow._id.toString(),
@@ -161,10 +171,18 @@ export async function authenticateWithUsernamePassword(reqBody) {
   const teacherFilter = buildAccountLookupFilter(loginId);
   const teacher = teacherFilter ? await Teacher.findOne(teacherFilter) : null;
   if (teacher) {
+    if (!teacher.isActive) {
+      return {
+        status: 401,
+        body: { success: false, message: 'This teacher account is inactive. Contact your school admin.' },
+      };
+    }
     const ok = await bcrypt.compare(password, teacher.password || '');
-    if (ok && teacher.isActive) {
-      teacher.lastLogin = new Date();
-      await teacher.save();
+    if (!ok) {
+      return { status: 401, body: { success: false, message: 'Invalid username or password' } };
+    }
+    teacher.lastLogin = new Date();
+    await touchLastLogin(teacher);
       let subjects = [];
       try {
         const withSubjects = await Teacher.findById(teacher._id).populate('subjects');
@@ -195,22 +213,37 @@ export async function authenticateWithUsernamePassword(reqBody) {
           },
         },
       };
-    }
   }
 
   const userFilter = buildAccountLookupFilter(loginId);
   const user = userFilter ? await User.findOne(userFilter) : null;
   if (!user) {
-    return { status: 401, body: { success: false, message: 'Invalid username or password' } };
+    const hint =
+      loginId === 'viswam'
+        ? ' Super-admin login uses username Viswamott-2026 (not Viswam).'
+        : '';
+    return {
+      status: 401,
+      body: {
+        success: false,
+        message: `Invalid username or password.${hint} Use the username set when your account was created.`,
+      },
+    };
   }
 
   const ok = await bcrypt.compare(password, user.password || '');
-  if (!ok || !user.isActive) {
+  if (!user.isActive) {
+    return {
+      status: 401,
+      body: { success: false, message: 'This account is inactive. Contact your school admin.' },
+    };
+  }
+  if (!ok) {
     return { status: 401, body: { success: false, message: 'Invalid username or password' } };
   }
 
   user.lastLogin = new Date();
-  await user.save();
+  await touchLastLogin(user);
 
   const token = await signAccountToken({
     userId: user._id.toString(),

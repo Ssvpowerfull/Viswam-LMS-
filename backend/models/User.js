@@ -280,6 +280,6 @@ userSchema.index({ role: 1, assignedAdmin: 1, isActive: 1 }); // Compound for ad
 userSchema.index({ assignedClass: 1 }); // For class-based queries
 userSchema.index({ username: 1 });
 // Optional contact email — non-unique sparse (many accounts have no email).
-userSchema.index({ email: 1 }, { sparse: true, name: 'email_1_sparse' });
+userSchema.index({ email: 1 }, { sparse: true, unique: false, name: 'email_1_sparse' });
 
 export default mongoose.model('User', userSchema);

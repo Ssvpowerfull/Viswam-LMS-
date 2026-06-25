@@ -18,8 +18,6 @@ const env = {
   VITE_DESKTOP_BUILD: 'true',
   // Override in .env or shell before running if your APIs differ
   VITE_API_URL_PROD: process.env.VITE_API_URL_PROD || '',
-  // Empty → client uses same-origin /abacus-api (Electron main.cjs proxy → abacusProxyTarget).
-  VITE_ABACUS_API_URL_PROD: process.env.VITE_ABACUS_API_URL_PROD || '',
   VITE_MEDIA_BASE_URL:
     process.env.VITE_MEDIA_BASE_URL || 'http://68.183.90.4:5000',
 };
@@ -46,7 +44,6 @@ async function main() {
 
   console.log('Building web client for desktop bundle…');
   console.log('  VITE_API_URL_PROD =', env.VITE_API_URL_PROD);
-  console.log('  VITE_ABACUS_API_URL_PROD =', env.VITE_ABACUS_API_URL_PROD);
 
   await run('npm', ['run', 'build'], clientRoot);
 

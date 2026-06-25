@@ -73,6 +73,11 @@ export async function abacusLogin(loginId: string, password: string) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: id, email: id, password: pwd }),
+  }).catch((err) => {
+    const msg = err instanceof Error ? err.message : 'Network request failed';
+    throw new Error(
+      `${msg}. Cannot reach ${ABACUS_API_BASE_URL} — run ipconfig on your PC, update EXPO_PUBLIC_API_URL in mobile/.env, ensure backend is running, then npx expo start -c.`,
+    );
   });
   const data = (await res.json().catch(() => ({}))) as {
     success?: boolean;

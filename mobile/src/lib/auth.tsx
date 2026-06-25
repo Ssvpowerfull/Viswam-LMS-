@@ -167,7 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        void refreshAuthToken();
+        void refreshAuthToken().catch(() => {});
       }
     });
     return () => sub.remove();
@@ -199,51 +199,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: trimmed, email: trimmed, password: pwd }),
-    });
-    const json = (await res.json().catch(() => ({}))) as {
-      token?: string;
-      user?: AuthUser;
-      message?: string;
-    };
-    if (!res.ok || !json?.token) {
-      const lmsMessage = json?.message || 'Login failed';
-      if (shouldTryAbacusAfterLmsFailure(trimmed) && res.status === 401) {
-        try {
-          const data = await abacusLogin(trimmed, pwd);
-          const { user: u } = await persistAbacusLogin({
-            token: data.token,
-            user: data.user,
-          });
-          await setStaySignedIn(true);
-          setUser(u);
-          return { ok: true, user: u };
-        } catch {
-          return { ok: false, message: lmsMessage };
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: trimmed, email: trimmed, password: pwd }),
+      }).catch((err) => {
+        const msg = err instanceof Error ? err.message : 'Network request failed';
+        throw new Error(
+          `${msg}. Cannot reach ${API_BASE_URL} — run ipconfig on your PC, update EXPO_PUBLIC_API_URL in mobile/.env, ensure backend is running, then npx expo start -c.`,
+        );
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        user?: AuthUser;
+        message?: string;
+      };
+      if (!res.ok || !json?.token) {
+        const lmsMessage = json?.message || 'Login failed';
+        if (shouldTryAbacusAfterLmsFailure(trimmed) && res.status === 401) {
+          try {
+            const data = await abacusLogin(trimmed, pwd);
+            const { user: u } = await persistAbacusLogin({
+              token: data.token,
+              user: data.user,
+            });
+            await setStaySignedIn(true);
+            setUser(u);
+            return { ok: true, user: u };
+          } catch {
+            return { ok: false, message: lmsMessage };
+          }
+        }
+        return { ok: false, message: lmsMessage };
+      }
+
+      await clearAbacusSession();
+      await setToken(json.token);
+      await setStaySignedIn(true);
+      const u = json.user;
+      if (u) {
+        await setStoredUser(u);
+        setUser(u);
+        if (u.role === 'teacher') {
+          const { fetchTeacherDashboard, fetchTeacherLearningPaths } = await import(
+            '@/src/lib/teacher-api'
+          );
+          void fetchTeacherDashboard().catch(() => {});
+          void fetchTeacherLearningPaths().catch(() => {});
         }
       }
-      return { ok: false, message: lmsMessage };
+      return { ok: true, user: u };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Login failed',
+      };
     }
-
-    await clearAbacusSession();
-    await setToken(json.token);
-    await setStaySignedIn(true);
-    const u = json.user;
-    if (u) {
-      await setStoredUser(u);
-      setUser(u);
-      if (u.role === 'teacher') {
-        const { fetchTeacherDashboard, fetchTeacherLearningPaths } = await import(
-          '@/src/lib/teacher-api'
-        );
-        void fetchTeacherDashboard();
-        void fetchTeacherLearningPaths();
-      }
-    }
-    return { ok: true, user: u };
   }, []);
 
   const signOut = useCallback(async () => {

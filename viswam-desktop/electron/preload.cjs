@@ -8,7 +8,7 @@ function readApiDirectUrl() {
 contextBridge.exposeInMainWorld('viswamDesktop', {
   platform: 'windows',
   isDesktopApp: true,
-  /** Same-origin /api — proxied by electron/main.cjs to VISWAM_API_URL */
+  /** Same-origin /api — proxied by electron/main.cjs to VISWAM_API_URL (LMS + Abacus) */
   apiBaseUrl: '',
   apiDirectUrl: readApiDirectUrl(),
   ottOffline: {

@@ -62,11 +62,10 @@ npm run build:client
 npm run build:win
 ```
 
-Set API URLs when building the client bundle:
+Set API URL when building the client bundle (Abacus uses the same backend):
 
 ```powershell
 $env:VITE_API_URL_PROD="http://68.183.90.4:5000"
-$env:VITE_ABACUS_API_URL_PROD="https://viswam-abacus-backend-production.up.railway.app"
 npm run build:client
 ```
 
@@ -77,6 +76,7 @@ Copy `.env.example` → `.env`:
 | Variable | Purpose |
 |----------|---------|
 | `VISWAM_WEB_APP_URL` | Web app URL (default: Vercel production) |
+| `VISWAM_API_URL` | LMS API (port 5000) — same-origin `/api` proxy in bundled mode; includes Abacus |
 | `VISWAM_START_PATH` | Initial path, e.g. `/login` |
 | `VISWAM_USE_BUNDLED_WEB` | `1` = use `web-dist/` instead of live URL |
 | `VISWAM_WEB_APP_URL=http://localhost:5173` | Dev against local Vite |

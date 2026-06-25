@@ -56,12 +56,6 @@ function loadConfig() {
       process.env.VISWAM_API_URL?.trim() ||
       defaults.apiProxyTarget ||
       'http://68.183.90.4:5000',
-    abacusProxyTarget:
-      process.env.VISWAM_ABACUS_API_URL?.trim() ||
-      process.env.VISWAM_API_URL?.trim() ||
-      defaults.abacusProxyTarget ||
-      defaults.apiProxyTarget ||
-      'http://68.183.90.4:5000',
     useLiveWebWithDirectApi: false,
   };
 }
@@ -77,7 +71,7 @@ function bundledDistDir() {
   return path.join(__dirname, '..', 'web-dist');
 }
 
-async function startBundledStaticServer(port, apiProxyTarget, abacusProxyTarget) {
+async function startBundledStaticServer(port, apiProxyTarget) {
   const distDir = bundledDistDir();
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     throw new Error(
@@ -149,19 +143,17 @@ async function startBundledStaticServer(port, apiProxyTarget, abacusProxyTarget)
   }
 
   const proxyToApi = createProxyHandler(proxyTarget, (url) => url);
-  const proxyToAbacusApi = createProxyHandler(
-    (abacusProxyTarget || proxyTarget).replace(/\/$/, ''),
-    (url) => {
-      const rest = String(url || '').replace(/^\/abacus-api/, '');
-      return rest.startsWith('/api/') ? rest : `/api${rest}`;
-    },
-  );
+  /** Legacy bundled builds used /abacus-api — Abacus now lives on the same LMS /api backend. */
+  const proxyLegacyAbacusApi = createProxyHandler(proxyTarget, (url) => {
+    const rest = String(url || '').replace(/^\/abacus-api/, '');
+    return rest.startsWith('/api/') ? rest : `/api${rest}`;
+  });
 
   const express = require('express');
   const serverApp = express();
   serverApp.use('/api', proxyToApi);
   serverApp.use('/uploads', proxyToApi);
-  serverApp.use('/abacus-api', proxyToAbacusApi);
+  serverApp.use('/abacus-api', proxyLegacyAbacusApi);
   serverApp.use(express.static(distDir, { index: 'index.html' }));
   serverApp.get('*', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
@@ -429,11 +421,7 @@ if (!gotLock) {
 
     if (cfg.useBundledWeb) {
       try {
-        await startBundledStaticServer(
-          cfg.bundledWebPort,
-          cfg.apiProxyTarget,
-          cfg.abacusProxyTarget,
-        );
+        await startBundledStaticServer(cfg.bundledWebPort, cfg.apiProxyTarget);
       } catch (err) {
         await dialog.showErrorBox(
           'VISWAM LMS — bundled web missing',

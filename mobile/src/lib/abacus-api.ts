@@ -10,7 +10,7 @@ import {
   setStoredUser,
   setToken,
 } from './api';
-import { ABACUS_API_BASE_URL, API_BASE_URL } from './api';
+import { ABACUS_API_BASE_URL } from './api';
 
 export { ABACUS_API_BASE_URL };
 
@@ -62,12 +62,7 @@ export function isAbacusEmail(email: string): boolean {
 
 export async function abacusLogin(loginId: string, password: string) {
   if (!ABACUS_API_BASE_URL) {
-    throw new Error('Abacus API URL is not configured (EXPO_PUBLIC_ABACUS_API_URL)');
-  }
-  if (ABACUS_API_BASE_URL.replace(/\/$/, '') === API_BASE_URL.replace(/\/$/, '')) {
-    throw new Error(
-      'Abacus API URL must not be the same as the LMS API. Set EXPO_PUBLIC_ABACUS_API_URL to port 5001 (e.g. http://YOUR_PC_IP:5001).',
-    );
+    throw new Error('API URL is not configured (EXPO_PUBLIC_API_URL)');
   }
   const id = normalizeAbacusLoginId(loginId);
   const pwd = String(password || '').trim();
@@ -87,12 +82,7 @@ export async function abacusLogin(loginId: string, password: string) {
   };
   if (!res.ok) {
     const msg = data.message || 'Login failed';
-    if (msg === 'Email and password are required') {
-      throw new Error(
-        'Abacus login hit the wrong server. Set EXPO_PUBLIC_ABACUS_API_URL to the Abacus API (port 5001), not the LMS API (5000).',
-      );
-    }
-    if (msg === 'Invalid credentials' || msg.includes('Invalid username or password')) {
+    if (msg.includes('Invalid username or password')) {
       throw new Error(
         'Invalid username or password. Use the exact username from Abacus Management and the password set when the account was created.',
       );

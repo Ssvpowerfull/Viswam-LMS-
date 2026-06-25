@@ -6,5 +6,5 @@
   "bundledWebPort": 4173,
   "openDevToolsOnStart": false,
   "apiProxyTarget": "http://192.168.200.220:5000",
-  "abacusProxyTarget": "http://192.168.200.220:5001"
+  "abacusProxyTarget": "http://192.168.200.220:5000"
 }

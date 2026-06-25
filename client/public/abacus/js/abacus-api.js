@@ -1,7 +1,7 @@
-/** Abacus portal API — proxied via Vite `/abacus-api` → abacus-backend. */
+/** Abacus portal API — same backend as main LMS (`/api`). */
 window.AbacusAPI = {
   base() {
-    return `${window.location.origin}/abacus-api`;
+    return `${window.location.origin}`;
   },
   token() {
     return localStorage.getItem('authToken') || '';

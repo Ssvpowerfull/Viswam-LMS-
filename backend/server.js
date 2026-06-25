@@ -9,6 +9,8 @@ import { dirname, join } from 'path';
 import connectDB from './config/database.js';
 import superAdminRoutes from './routes/superAdmin.js';
 import adminRoutes from './routes/admin.js';
+import abacusRoutes from './routes/abacus.js';
+import abacusPortalRoutes from './routes/abacusPortal.js';
 import { verifyToken, verifySuperAdmin } from './middleware/auth.js';
 import { getCalendarEvents, createCalendarEvent } from './controllers/calendarController.js';
 import User from './models/User.js';
@@ -156,6 +158,8 @@ app.post('/api/calendar/events', verifyToken, verifySuperAdmin, createCalendarEv
 app.get('/api/super-admin/calendar/events', verifyToken, verifySuperAdmin, getCalendarEvents);
 app.post('/api/super-admin/calendar/events', verifyToken, verifySuperAdmin, createCalendarEvent);
 // Super Admin Routes
+app.use('/api/abacus', abacusRoutes);
+app.use('/api', abacusPortalRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 
 // Protected routes (require authentication)

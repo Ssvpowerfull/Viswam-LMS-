@@ -58,8 +58,10 @@ function loadConfig() {
       'http://68.183.90.4:5000',
     abacusProxyTarget:
       process.env.VISWAM_ABACUS_API_URL?.trim() ||
+      process.env.VISWAM_API_URL?.trim() ||
       defaults.abacusProxyTarget ||
-      'https://viswam-abacus-backend-production.up.railway.app',
+      defaults.apiProxyTarget ||
+      'http://68.183.90.4:5000',
     useLiveWebWithDirectApi: false,
   };
 }
@@ -148,10 +150,7 @@ async function startBundledStaticServer(port, apiProxyTarget, abacusProxyTarget)
 
   const proxyToApi = createProxyHandler(proxyTarget, (url) => url);
   const proxyToAbacusApi = createProxyHandler(
-    (abacusProxyTarget || 'https://viswam-abacus-backend-production.up.railway.app').replace(
-      /\/$/,
-      '',
-    ),
+    (abacusProxyTarget || proxyTarget).replace(/\/$/, ''),
     (url) => {
       const rest = String(url || '').replace(/^\/abacus-api/, '');
       return rest.startsWith('/api/') ? rest : `/api${rest}`;

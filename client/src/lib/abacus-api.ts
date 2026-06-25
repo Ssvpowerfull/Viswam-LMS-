@@ -113,7 +113,7 @@ async function abacusPortalFetch<T>(path: string, init?: RequestInit): Promise<T
     throw new Error('Abacus portal session required');
   }
   if (!ABACUS_API_BASE_URL) {
-    throw new Error('Abacus API URL is not configured (VITE_ABACUS_API_URL)');
+    throw new Error('API URL is not configured');
   }
   const res = await fetch(`${ABACUS_API_BASE_URL}/api${path}`, {
     ...init,
@@ -259,7 +259,7 @@ export async function fetchAbacusTeacherDashboard(): Promise<AbacusTeacherDashbo
 }
 
 export async function fetchAbacusStudentDashboard(): Promise<AbacusStudentDashboard> {
-  const json = await abacusPortalFetch<{ data: AbacusStudentDashboard }>('/student/dashboard');
+  const json = await abacusPortalFetch<{ data: AbacusStudentDashboard }>('/portal/student/dashboard');
   return json.data;
 }
 
@@ -283,7 +283,7 @@ export async function fetchAbacusQuestionSet(id: string): Promise<AbacusQuestion
 
 async function abacusFetch<T>(path: string, init?: RequestInit): Promise<T> {
   if (!ABACUS_API_BASE_URL) {
-    throw new Error('Abacus API URL is not configured (VITE_ABACUS_API_URL)');
+    throw new Error('API URL is not configured');
   }
   const res = await fetch(`${ABACUS_API_BASE_URL}/api/abacus${path}`, {
     ...init,
@@ -366,7 +366,7 @@ export async function abacusLogin(loginId: string, password: string) {
     const msg = data.message || 'Login failed';
     if (msg === 'Email and password are required' || msg === 'User not found') {
       throw new Error(
-        'Abacus login reached the LMS server instead of the Abacus API. Rebuild the desktop app (npm run build:client in viswam-desktop) or contact your administrator.',
+        'Login failed. Check your username and password, or contact your administrator.',
       );
     }
     if (msg === 'Invalid credentials') {

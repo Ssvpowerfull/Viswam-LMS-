@@ -10,7 +10,6 @@ import { handleSessionSuperseded } from "./session-auth";
  * HTTP API URLs in env are ignored in production to prevent mixed-content blocks.
  */
 const PRODUCTION_API_PROXY = "";
-const PRODUCTION_ABACUS_PROXY = "/abacus-api";
 
 declare global {
   interface Window {
@@ -40,18 +39,6 @@ function resolveProductionApiBaseUrl(): string {
   const fromEnv = import.meta.env.VITE_API_URL_PROD?.trim() ?? "";
   if (fromEnv.startsWith("https://")) return fromEnv.replace(/\/$/, "");
   return PRODUCTION_API_PROXY;
-}
-
-function resolveProductionAbacusBaseUrl(): string {
-  // Bundled desktop EXE: same-origin /abacus-api → Electron proxy (avoids CORS / direct Railway calls).
-  if (import.meta.env.VITE_DESKTOP_BUILD === "true") {
-    return PRODUCTION_ABACUS_PROXY;
-  }
-  const fromEnv = import.meta.env.VITE_ABACUS_API_URL_PROD?.trim() ?? "";
-  if (fromEnv.startsWith("https://")) return fromEnv.replace(/\/$/, "");
-  if (fromEnv.startsWith("http://")) return PRODUCTION_ABACUS_PROXY;
-  if (fromEnv.startsWith("/")) return fromEnv.replace(/\/$/, "");
-  return PRODUCTION_ABACUS_PROXY;
 }
 
 function resolveDevApiBaseUrl(): string {
@@ -106,14 +93,8 @@ export const MEDIA_BASE_URL =
   DEV_DIRECT_API ||
   "http://68.183.90.4:5000";
 
-/** Standalone Abacus API (port 5001 locally). Same DB, separate server. */
-export const ABACUS_API_BASE_URL =
-  import.meta.env.MODE === "production"
-    ? resolveProductionAbacusBaseUrl()
-    : (import.meta.env.VITE_ABACUS_API_URL || "http://localhost:5001").replace(
-        /\/$/,
-        "",
-      );
+/** Abacus API — same backend as main LMS. */
+export const ABACUS_API_BASE_URL = API_BASE_URL;
 
 /** PDFs on our hosts can load in an iframe without the student proxy. */
 export function isOurBackendPdfUrl(url: string): boolean {

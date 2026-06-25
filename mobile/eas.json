@@ -37,8 +37,7 @@
       "distribution": "store",
       "env": {
         "EXPO_PUBLIC_API_URL": "http://68.183.90.4:5000",
-        "EXPO_PUBLIC_WEB_APP_URL": "https://viswam-lms-frontend.vercel.app",
-        "EXPO_PUBLIC_ABACUS_API_URL": "https://viswam-abacus-backend-production.up.railway.app"
+        "EXPO_PUBLIC_WEB_APP_URL": "https://viswam-lms-frontend.vercel.app"
       },
       "android": {
         "buildType": "app-bundle"

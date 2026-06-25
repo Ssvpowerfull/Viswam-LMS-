@@ -28,12 +28,79 @@ async function touchLastLogin(doc) {
   }
 }
 
+async function tryAbacusLogin(loginId, password) {
+  const { findAbacusTeacherForLogin, findAbacusStudentForLogin } = await import(
+    './abacusCsvImport.js'
+  );
+  const { normalizeAbacusLogin } = await import('../constants/abacusCatalog.js');
+  const { emailToUsername } = await import('./abacusUsername.js');
+
+  const publicAbacusUser = (doc, role, extra = {}) => {
+    const id = doc._id.toString();
+    const login = normalizeAbacusLogin(doc.email);
+    return {
+      id,
+      username: doc.username || emailToUsername(doc.email),
+      email: login,
+      fullName: doc.fullName,
+      role,
+      productLine: 'ABACUS',
+      category: doc.category,
+      level: doc.level,
+      ...extra,
+    };
+  };
+
+  const teacher = await findAbacusTeacherForLogin(loginId, password);
+  if (teacher) {
+    const id = teacher._id.toString();
+    const login = normalizeAbacusLogin(teacher.email);
+    const token = await signAccountToken({
+      userId: id,
+      id,
+      email: login,
+      role: 'teacher',
+      productLine: 'ABACUS',
+      abacusSchoolId: teacher.schoolId.toString(),
+    });
+    return {
+      status: 200,
+      body: { success: true, token, user: publicAbacusUser(teacher, 'teacher') },
+    };
+  }
+
+  const student = await findAbacusStudentForLogin(loginId, password);
+  if (student) {
+    const id = student._id.toString();
+    const login = normalizeAbacusLogin(student.email);
+    const token = await signAccountToken({
+      userId: id,
+      id,
+      email: login,
+      role: 'student',
+      productLine: 'ABACUS',
+      abacusSchoolId: student.schoolId.toString(),
+    });
+    return {
+      status: 200,
+      body: {
+        success: true,
+        token,
+        user: publicAbacusUser(student, 'student', { className: student.className }),
+      },
+    };
+  }
+
+  return null;
+}
+
 const REFRESH_GRACE_MS = 90 * 24 * 60 * 60 * 1000;
 
 async function signAccountToken(payload, opts = {}) {
   const userId = payload.userId || payload.id;
   const sessionId =
-    opts.sessionId || (await rotateActiveSession(payload.role, userId));
+    opts.sessionId ||
+    (await rotateActiveSession(payload.role, userId, payload.productLine));
   return jwt.sign({ ...payload, sessionId }, jwtSecret(), { expiresIn: jwtExpiresIn() });
 }
 
@@ -218,6 +285,9 @@ export async function authenticateWithUsernamePassword(reqBody) {
   const userFilter = buildAccountLookupFilter(loginId);
   const user = userFilter ? await User.findOne(userFilter) : null;
   if (!user) {
+    const abacusResult = await tryAbacusLogin(loginId, password);
+    if (abacusResult) return abacusResult;
+
     const hint =
       loginId === 'viswam'
         ? ' Super-admin login uses username Viswamott-2026 (not Viswam).'
@@ -326,6 +396,8 @@ export async function refreshAccessToken(bearerToken) {
       email: decoded.email || '',
       fullName: decoded.fullName,
       role: decoded.role,
+      productLine: decoded.productLine,
+      abacusSchoolId: decoded.abacusSchoolId,
       isSuperAdminOwner: decoded.isSuperAdminOwner,
       superAdminModules: decoded.superAdminModules,
     },

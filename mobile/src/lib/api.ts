@@ -6,16 +6,14 @@ import * as SecureStore from 'expo-secure-store';
 // ---------------------------------------------------------------------------
 
 export const PRODUCTION_URLS = {
-  /** LMS backend (login, periods, super-admin, uploads) */
+  /** LMS backend (login, periods, super-admin, uploads, abacus) */
   API: 'http://68.183.90.4:5000',
   /** Web client loaded in WebView */
   WEB_APP: 'https://viswam-lms-frontend.vercel.app',
-  /** Abacus API (Railway) */
-  ABACUS_API: 'https://viswam-abacus-backend-production.up.railway.app',
 } as const;
 
 function readExpoPublicEnv(
-  key: 'EXPO_PUBLIC_API_URL' | 'EXPO_PUBLIC_WEB_APP_URL' | 'EXPO_PUBLIC_ABACUS_API_URL',
+  key: 'EXPO_PUBLIC_API_URL' | 'EXPO_PUBLIC_WEB_APP_URL',
   fallback: string,
 ): string {
   const raw = process.env[key]?.trim();
@@ -32,11 +30,8 @@ export const PRODUCTION_API_URL = PRODUCTION_URLS.API;
 /** Web app base URL — override with EXPO_PUBLIC_WEB_APP_URL */
 export const WEB_APP_URL = readExpoPublicEnv('EXPO_PUBLIC_WEB_APP_URL', PRODUCTION_URLS.WEB_APP);
 
-/** Abacus API — override with EXPO_PUBLIC_ABACUS_API_URL */
-export const ABACUS_API_BASE_URL = readExpoPublicEnv(
-  'EXPO_PUBLIC_ABACUS_API_URL',
-  PRODUCTION_URLS.ABACUS_API,
-);
+/** Abacus API — same backend as main LMS. */
+export const ABACUS_API_BASE_URL = API_BASE_URL;
 
 export const INSECURE_HTTP_HOSTS = ['68.183.90.4', '206.189.179.75'] as const;
 

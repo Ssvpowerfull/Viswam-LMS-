@@ -60,15 +60,6 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
-      '/abacus-api': {
-        target: process.env.VITE_ABACUS_BACKEND_URL || 'http://localhost:5001',
-        changeOrigin: true,
-        secure: false,
-        rewrite: (path) => {
-          const rest = path.replace(/^\/abacus-api/, '');
-          return rest.startsWith('/api/') ? rest : `/api${rest}`;
-        },
-      },
     },
   },
 });

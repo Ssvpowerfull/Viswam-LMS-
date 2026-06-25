@@ -13,10 +13,6 @@
       "destination": "http://68.183.90.4:5000/uploads/:path*"
     },
     {
-      "source": "/abacus-api/api/:path*",
-      "destination": "https://viswam-abacus-backend-production.up.railway.app/api/:path*"
-    },
-    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

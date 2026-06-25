@@ -17,7 +17,7 @@ export async function abacusFetch<T = unknown>(
       ok: false,
       status: 0,
       data: {} as T,
-      message: 'Abacus API URL is not configured (EXPO_PUBLIC_ABACUS_API_URL)',
+      message: 'API URL is not configured (EXPO_PUBLIC_API_URL)',
     };
   }
 
@@ -25,14 +25,28 @@ export async function abacusFetch<T = unknown>(
   const isFormData = options.body instanceof FormData;
   const url = `${ABACUS_API_BASE_URL}/api${path.startsWith('/') ? path : `/${path}`}`;
 
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(options.headers as Record<string, string>),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(options.headers as Record<string, string>),
+      },
+    });
+  } catch (err) {
+    const hint =
+      err instanceof TypeError
+        ? ` Cannot reach ${ABACUS_API_BASE_URL}. On Expo Go, set EXPO_PUBLIC_API_URL in mobile/.env to your PC LAN IP (ipconfig), then run: npx expo start -c`
+        : '';
+    return {
+      ok: false,
+      status: 0,
+      data: {} as T,
+      message: `${err instanceof Error ? err.message : 'Network request failed'}.${hint}`,
+    };
+  }
 
   const json = await res.json().catch(() => ({}));
   const payload = json as { success?: boolean; data?: T; message?: string };

@@ -45,6 +45,8 @@ import streamRoutes from './routes/streams.js';
 import practiceProgressRoutes from './routes/practice-progress.js';
 import dashboardRoutes from './routes/dashboards.js';
 import timetableRoutes from './routes/timetable.js';
+import abacusRoutes from './routes/abacus.js';
+import abacusPortalRoutes from './routes/abacusPortal.js';
 import { verifyToken, verifySuperAdmin, canAccessAdminData } from './middleware/auth.js';
 import { getCalendarEvents, createCalendarEvent } from './controllers/calendarController.js';
 import { uploadSchoolsCsv, downloadSchoolsCsvTemplate } from './controllers/superAdminController.js';
@@ -205,6 +207,17 @@ mongoose.connect(MONGO_URI, {
     const { ensurePrimarySuperAdminUsers } = await import('./services/superAdminOperatorService.js');
     await ensurePrimarySuperAdminUsers();
     console.log('✅ Super admin accounts synced');
+    try {
+      const { repairReleasedInactiveAbacusLogins } = await import('./services/abacusUsername.js');
+      const repaired = await repairReleasedInactiveAbacusLogins();
+      if (repaired.teachers || repaired.students) {
+        console.log(
+          `✅ Abacus login repair: released ${repaired.teachers} teacher(s), ${repaired.students} student(s)`,
+        );
+      }
+    } catch (repairErr) {
+      console.warn('⚠️ Abacus login repair skipped:', repairErr?.message || repairErr);
+    }
   } catch (emailIndexErr) {
     console.warn('⚠️ Teacher email index repair:', emailIndexErr?.message || emailIndexErr);
   }
@@ -953,7 +966,52 @@ const superAdminSchoolCsvUpload = [
 app.post('/api/super-admin/schools/:adminId/teachers/upload', ...superAdminSchoolCsvUpload, uploadTeachersCsv);
 app.post('/api/super-admin/schools/:adminId/students/upload', ...superAdminSchoolCsvUpload, uploadStudentsCsv);
 
+// Auth login/refresh — register before generic app.use('/api', ...) so portal routers cannot shadow them.
+app.options('/api/auth/login', (req, res) => {
+  res.header('Access-Control-Allow-Origin', req.headers.origin || '*');
+  res.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.header('Access-Control-Allow-Credentials', 'true');
+  res.sendStatus(200);
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ message: 'Database not connected. Please try again.' });
+    }
+    if (!req.body) {
+      return res.status(400).json({ message: 'Invalid request body' });
+    }
+
+    const { authenticateWithUsernamePassword } = await import('./services/authLoginService.js');
+    const result = await authenticateWithUsernamePassword(req.body);
+    return res.status(result.status).json(result.body);
+  } catch (error) {
+    console.error('Login error:', error);
+    console.error('Error stack:', error.stack);
+    res.status(500).json({
+      message: 'Internal server error',
+      error: error.message,
+      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined,
+    });
+  }
+});
+
+app.post('/api/auth/refresh', async (req, res) => {
+  try {
+    const bearer = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim();
+    const { refreshAccessToken } = await import('./services/authLoginService.js');
+    const result = await refreshAccessToken(bearer);
+    return res.status(result.status).json(result.body);
+  } catch (error) {
+    console.error('Token refresh error:', error);
+    res.status(500).json({ success: false, message: 'Could not refresh session' });
+  }
+});
+
 // Mount routes
+app.use('/api/abacus', abacusRoutes);
 app.use('/api/internal', internalRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/admin', adminRoutes);
@@ -964,6 +1022,7 @@ app.use('/api', streamRoutes);
 app.use('/api', practiceProgressRoutes);
 app.use('/api', dashboardRoutes);
 app.use('/api/timetable', timetableRoutes);
+app.use('/api', abacusPortalRoutes);
 
 // Serve static files
 // Session configuration
@@ -1135,50 +1194,6 @@ app.post('/api/auth/register', async (req, res) => {
 
 import { changeOwnPassword } from './controllers/passwordController.js';
 app.post('/api/auth/change-password', requireAuth, changeOwnPassword);
-
-// Handle CORS preflight requests
-app.options('/api/auth/login', (req, res) => {
-  res.header('Access-Control-Allow-Origin', req.headers.origin || '*');
-  res.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.header('Access-Control-Allow-Credentials', 'true');
-  res.sendStatus(200);
-});
-
-app.post('/api/auth/login', async (req, res) => {
-  try {
-    if (mongoose.connection.readyState !== 1) {
-      return res.status(503).json({ message: 'Database not connected. Please try again.' });
-    }
-    if (!req.body) {
-      return res.status(400).json({ message: 'Invalid request body' });
-    }
-
-    const { authenticateWithUsernamePassword } = await import('./services/authLoginService.js');
-    const result = await authenticateWithUsernamePassword(req.body);
-    return res.status(result.status).json(result.body);
-  } catch (error) {
-    console.error('Login error:', error);
-    console.error('Error stack:', error.stack);
-    res.status(500).json({ 
-      message: 'Internal server error', 
-      error: error.message,
-      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-    });
-  }
-});
-
-app.post('/api/auth/refresh', async (req, res) => {
-  try {
-    const bearer = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim();
-    const { refreshAccessToken } = await import('./services/authLoginService.js');
-    const result = await refreshAccessToken(bearer);
-    return res.status(result.status).json(result.body);
-  } catch (error) {
-    console.error('Token refresh error:', error);
-    res.status(500).json({ success: false, message: 'Could not refresh session' });
-  }
-});
 
 // Public routes
 app.get('/api/videos', async (req, res) => {

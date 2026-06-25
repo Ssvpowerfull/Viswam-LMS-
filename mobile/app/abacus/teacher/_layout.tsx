@@ -34,6 +34,12 @@ export default function AbacusTeacherLayout() {
         }}
       />
       <Tabs.Screen
+        name="teachers"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
         name="students"
         options={{
           title: 'Students',

@@ -63,6 +63,7 @@ import {
   deleteAbacusStudent,
   deleteAbacusTeacher,
   fetchAbacusCatalog,
+  fetchAbacusSchool,
   fetchAbacusSchools,
   fetchAbacusStudents,
   fetchAbacusTeachers,
@@ -338,6 +339,16 @@ export default function AbacusManagement() {
     }
   }, [toast]);
 
+  const refreshSchoolStats = useCallback(async (schoolId: string) => {
+    try {
+      const school = await fetchAbacusSchool(schoolId);
+      setSchools((prev) => prev.map((s) => (s.id === schoolId ? { ...s, ...school } : s)));
+      setSelectedSchool((prev) => (prev?.id === schoolId ? { ...prev, ...school } : prev));
+    } catch {
+      /* counts refresh is best-effort */
+    }
+  }, []);
+
   useEffect(() => {
     void loadBase();
   }, [loadBase]);
@@ -582,6 +593,7 @@ export default function AbacusManagement() {
         };
         const created = await createAbacusTeacher(selectedSchool.id, body);
         setTeachers((prev) => [...prev, created]);
+        void refreshSchoolStats(selectedSchool.id);
         toast({
           title: 'Teacher saved',
           description: `Login: ${abacusDisplayUsername(created)}`,
@@ -650,6 +662,7 @@ export default function AbacusManagement() {
         };
         const created = await createAbacusStudent(selectedSchool.id, body);
         setStudents((prev) => [...prev, created]);
+        void refreshSchoolStats(selectedSchool.id);
         toast({ title: 'Student saved', description: abacusDisplayUsername(created) });
       }
       setStudentDialogOpen(false);
@@ -745,8 +758,8 @@ export default function AbacusManagement() {
       suggestedUsername: suggested,
       password: '',
       phone: '',
-      category: '',
-      level: '',
+      category: selectedSchool?.category || catalog[0]?.name || '',
+      level: selectedSchool?.level || catalog[0]?.levels?.[0] || '',
     });
     setTeacherDialogOpen(true);
   };
@@ -777,8 +790,8 @@ export default function AbacusManagement() {
       suggestedUsername: suggested,
       password: '',
       className: '',
-      category: '',
-      level: '',
+      category: selectedSchool?.category || catalog[0]?.name || '',
+      level: selectedSchool?.level || catalog[0]?.levels?.[0] || '',
     });
     setStudentDialogOpen(true);
   };
@@ -824,6 +837,7 @@ export default function AbacusManagement() {
     try {
       await assignAbacusStudentsToTeacher(assignTeacher.id, assignSelectedIds);
       await loadSchoolPeople(selectedSchool.id);
+      void refreshSchoolStats(selectedSchool.id);
       setAssignDialogOpen(false);
       toast({
         title: 'Students assigned',
@@ -846,6 +860,7 @@ export default function AbacusManagement() {
     try {
       const result = await uploadAbacusTeachersCsv(selectedSchool.id, file);
       await loadSchoolPeople(selectedSchool.id);
+      void refreshSchoolStats(selectedSchool.id);
       toast({
         title: 'CSV import complete',
         description: `${result.created} teacher(s) added${result.errors.length ? `, ${result.errors.length} error(s)` : ''}`,
@@ -868,6 +883,7 @@ export default function AbacusManagement() {
     try {
       const result = await uploadAbacusStudentsCsv(selectedSchool.id, file);
       await loadSchoolPeople(selectedSchool.id);
+      void refreshSchoolStats(selectedSchool.id);
       toast({
         title: 'CSV import complete',
         description: `${result.created} student(s) added${result.errors.length ? `, ${result.errors.length} error(s)` : ''}`,
@@ -1017,6 +1033,7 @@ export default function AbacusManagement() {
                             onClick={() => {
                               void deleteAbacusTeacher(t.id).then(() => {
                                 setTeachers((prev) => prev.filter((x) => x.id !== t.id));
+                                if (selectedSchool) void refreshSchoolStats(selectedSchool.id);
                                 toast({ title: 'Teacher removed' });
                               });
                             }}
@@ -1113,6 +1130,7 @@ export default function AbacusManagement() {
                             onClick={() => {
                               void deleteAbacusStudent(s.id).then(() => {
                                 setStudents((prev) => prev.filter((x) => x.id !== s.id));
+                                if (selectedSchool) void refreshSchoolStats(selectedSchool.id);
                                 toast({ title: 'Student removed' });
                               });
                             }}

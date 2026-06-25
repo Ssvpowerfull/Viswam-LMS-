@@ -25,6 +25,8 @@ const abacusTeacherSchema = new mongoose.Schema(
       ref: 'AbacusSchool',
       required: true,
     },
+    /** Primary school login (created with the school). Sees all teachers & students. */
+    isSchoolLogin: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
     lastLogin: { type: Date },
   },

@@ -23,7 +23,10 @@ export default function AbacusTeacherOverview() {
   }
 
   const students = profile.students ?? [];
+  const teachers = profile.teachers ?? [];
+  const isSchoolLogin = profile.user.isSchoolLogin === true;
   const studentCount = profile.stats?.students ?? students.length;
+  const teacherCount = profile.stats?.teachers ?? teachers.length;
 
   const handleLogout = async () => {
     await signOut();
@@ -34,16 +37,25 @@ export default function AbacusTeacherOverview() {
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <PremiumHeader
         title={`Hello, ${profile.user.fullName.split(' ')[0]}`}
-        subtitle={profile.school?.name || 'Abacus teacher portal'}
-        badge="Abacus Teacher"
+        subtitle={profile.school?.name || (isSchoolLogin ? 'Abacus school portal' : 'Abacus teacher portal')}
+        badge={isSchoolLogin ? 'Abacus School' : 'Abacus Teacher'}
         onLogout={() => void handleLogout()}
       />
 
       <View style={styles.grid}>
+        {isSchoolLogin ? (
+          <SaStatCard
+            label="Teachers"
+            value={teacherCount}
+            hint="All staff"
+            icon="people-outline"
+            accent="navy"
+          />
+        ) : null}
         <SaStatCard
-          label="Students"
+          label={isSchoolLogin ? 'Students' : 'Students'}
           value={studentCount}
-          hint="At or below your level"
+          hint={isSchoolLogin ? 'Entire school' : 'At or below your level'}
           icon="people-outline"
           accent="emerald"
         />
@@ -69,9 +81,15 @@ export default function AbacusTeacherOverview() {
       </View>
 
       <Text style={styles.section}>Quick access</Text>
+      {isSchoolLogin ? (
+        <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/teachers')}>
+          <Text style={styles.tileTitle}>School teachers</Text>
+          <Text style={styles.tileSub}>{teacherCount} active teachers</Text>
+        </Pressable>
+      ) : null}
       <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/students')}>
-        <Text style={styles.tileTitle}>My students</Text>
-        <Text style={styles.tileSub}>{studentCount} assigned students</Text>
+        <Text style={styles.tileTitle}>{isSchoolLogin ? 'School students' : 'My students'}</Text>
+        <Text style={styles.tileSub}>{studentCount} students</Text>
       </Pressable>
       <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/tool')}>
         <Text style={styles.tileTitle}>Teacher tool</Text>

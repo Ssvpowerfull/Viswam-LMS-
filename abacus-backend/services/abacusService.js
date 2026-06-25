@@ -282,6 +282,7 @@ export async function createSchool(body) {
       category: catCheck.category,
       level: catCheck.level,
       schoolId: school._id,
+      isSchoolLogin: true,
       isActive: true,
     });
     createdTeacherId = teacher._id;
@@ -461,7 +462,7 @@ export async function createTeacher(schoolId, body) {
     phone: fields.phone,
     category: fields.category,
     level: fields.level,
-    schoolId,
+    schoolId: school._id,
     isActive: true,
   });
   return formatTeacher(teacher.toObject());
@@ -532,7 +533,7 @@ export async function createStudent(schoolId, body) {
     className: fields.className,
     category: fields.category,
     level: fields.level,
-    schoolId,
+    schoolId: school._id,
     isActive: true,
   });
   return formatStudent(student.toObject());
@@ -609,6 +610,48 @@ export async function listStudentCandidatesForTeacher(teacher) {
   return rows.filter((s) =>
     isWithinRankCeiling(s.category, s.level, teacher.category, teacher.level, categories),
   );
+}
+
+/** True for the primary school login teacher (flag or earliest teacher for the school). */
+export async function resolveIsSchoolLoginTeacher(teacher) {
+  if (!teacher) return false;
+  if (teacher.isSchoolLogin) return true;
+  const oldest = await AbacusTeacher.findOne({
+    schoolId: teacher.schoolId,
+    isActive: { $ne: false },
+  })
+    .sort({ createdAt: 1 })
+    .select('_id')
+    .lean();
+  return oldest?._id?.toString() === teacher._id.toString();
+}
+
+/** All active teachers in the school (school login teacher only). */
+export async function listTeachersForPortal(teacher) {
+  const isSchoolLogin = await resolveIsSchoolLoginTeacher(teacher);
+  if (!isSchoolLogin) return [];
+  return AbacusTeacher.find({
+    schoolId: teacher.schoolId,
+    isActive: { $ne: false },
+  })
+    .select('fullName email username category level')
+    .sort({ fullName: 1 })
+    .lean();
+}
+
+/** Students visible in teacher portal — school login sees entire school roster. */
+export async function listStudentsForPortal(teacher) {
+  const isSchoolLogin = await resolveIsSchoolLoginTeacher(teacher);
+  if (isSchoolLogin) {
+    return AbacusStudent.find({
+      schoolId: teacher.schoolId,
+      isActive: { $ne: false },
+    })
+      .select('fullName email className category level teacherId')
+      .sort({ fullName: 1 })
+      .lean();
+  }
+  return listStudentsForTeacher(teacher);
 }
 
 /** Students visible to a teacher: explicitly assigned, or unassigned within rank ceiling. */

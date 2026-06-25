@@ -5,6 +5,7 @@ import {
   Hand,
   Users,
   Wrench,
+  UserCog,
 } from 'lucide-react';
 import type { PremiumNavItem } from '@/components/layout/PremiumDashboardShell';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
@@ -23,6 +24,21 @@ export const ABACUS_TEACHER_NAV: PremiumNavItem[] = [
   { id: 'physical', label: 'Physical', icon: Hand, href: ABACUS_ROUTES.physicalPractice },
 ];
 
+const ABACUS_SCHOOL_LOGIN_TEACHERS_NAV: PremiumNavItem = {
+  id: 'teachers',
+  label: 'Teachers',
+  icon: UserCog,
+  href: `${ABACUS_ROUTES.teacherDashboard}?tab=teachers`,
+};
+
+export function abacusTeacherNavItems(isSchoolLogin = false): PremiumNavItem[] {
+  if (!isSchoolLogin) return ABACUS_TEACHER_NAV;
+  const items = [...ABACUS_TEACHER_NAV];
+  const studentsIdx = items.findIndex((item) => item.id === 'students');
+  items.splice(studentsIdx, 0, ABACUS_SCHOOL_LOGIN_TEACHERS_NAV);
+  return items;
+}
+
 export function abacusTeacherNavActiveId(pathname: string, search = ''): string {
   if (pathname === ABACUS_ROUTES.about) return 'about';
   if (pathname === ABACUS_ROUTES.teacherTool) return 'tool';
@@ -32,16 +48,18 @@ export function abacusTeacherNavActiveId(pathname: string, search = ''): string 
   if (pathname === ABACUS_ROUTES.physicalPractice) return 'physical';
   if (pathname === ABACUS_ROUTES.teacherDashboard) {
     const tab = new URLSearchParams(search.startsWith('?') ? search : `?${search}`).get('tab');
+    if (tab === 'teachers') return 'teachers';
     if (tab === 'students') return 'students';
     return 'overview';
   }
   return 'overview';
 }
 
-export type AbacusTeacherDashboardTab = 'overview' | 'students';
+export type AbacusTeacherDashboardTab = 'overview' | 'students' | 'teachers';
 
 export function abacusTeacherDashboardTab(pathname: string, search = ''): AbacusTeacherDashboardTab {
   const active = abacusTeacherNavActiveId(pathname, search);
   if (active === 'students') return 'students';
+  if (active === 'teachers') return 'teachers';
   return 'overview';
 }

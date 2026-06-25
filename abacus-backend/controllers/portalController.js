@@ -7,7 +7,9 @@ import AbacusSchool from '../models/AbacusSchool.js';
 import {
   getCatalogCategories,
   getPortalAccessMeta,
-  listStudentsForTeacher,
+  listStudentsForPortal,
+  listTeachersForPortal,
+  resolveIsSchoolLoginTeacher,
 } from '../services/abacusService.js';
 import {
   buildLevelRankIndex,
@@ -80,9 +82,11 @@ export async function portalMeHandler(req, res) {
     const access = await getPortalAccessMeta(user.category, user.level);
 
     let students = [];
+    let teachers = [];
     let stats = undefined;
+    const isSchoolLogin = role === 'teacher' ? await resolveIsSchoolLoginTeacher(user) : false;
     if (role === 'teacher') {
-      const rows = await listStudentsForTeacher(user);
+      const rows = await listStudentsForPortal(user);
       students = rows.map((s) => ({
         id: s._id.toString(),
         fullName: s.fullName,
@@ -91,7 +95,18 @@ export async function portalMeHandler(req, res) {
         category: s.category,
         level: s.level,
       }));
-      stats = { students: students.length };
+      if (isSchoolLogin) {
+        const teacherRows = await listTeachersForPortal(user);
+        teachers = teacherRows.map((t) => ({
+          id: t._id.toString(),
+          fullName: t.fullName,
+          email: normalizeAbacusLogin(t.email),
+          username: t.username || emailToUsername(t.email),
+          category: t.category,
+          level: t.level,
+        }));
+      }
+      stats = { students: students.length, teachers: teachers.length };
     }
 
     res.json({
@@ -109,10 +124,11 @@ export async function portalMeHandler(req, res) {
           phone: user.phone || '',
           userRank: access.userRank,
           accessSummary: access.accessSummary,
+          isSchoolLogin,
         },
         school,
         student: { ...student, accessSummary: access.accessSummary },
-        ...(role === 'teacher' ? { students, stats } : {}),
+        ...(role === 'teacher' ? { students, teachers, stats } : {}),
       },
     });
   } catch (err) {

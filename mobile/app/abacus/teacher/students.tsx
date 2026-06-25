@@ -17,17 +17,24 @@ export default function AbacusTeacherStudents() {
   }
 
   const students = profile.students ?? [];
+  const isSchoolLogin = profile.user.isSchoolLogin === true;
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <PremiumHeader
-        title="My students"
-        subtitle={`Up to ${profile.user.category} · ${profile.user.level}`}
-        badge="Abacus Teacher"
+        title={isSchoolLogin ? 'School students' : 'My students'}
+        subtitle={
+          isSchoolLogin
+            ? profile.school?.name || 'All students at your school'
+            : `Up to ${profile.user.category} · ${profile.user.level}`
+        }
+        badge={isSchoolLogin ? 'Abacus School' : 'Abacus Teacher'}
       />
       <View style={styles.body}>
         {!students.length ? (
-          <Text style={styles.empty}>No students assigned yet.</Text>
+          <Text style={styles.empty}>
+            {isSchoolLogin ? 'No students at this school yet.' : 'No students assigned yet.'}
+          </Text>
         ) : (
           students.map((s) => (
             <View key={s.id} style={styles.row}>

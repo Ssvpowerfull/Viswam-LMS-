@@ -108,6 +108,7 @@ export type AbacusPortalProfile = {
     phone?: string;
     userRank?: number;
     accessSummary?: string;
+    isSchoolLogin?: boolean;
   };
   school: { id: string; name: string; schoolCode: string; place?: string } | null;
   student: {
@@ -129,7 +130,15 @@ export type AbacusPortalProfile = {
     category: string;
     level: string;
   }>;
-  stats?: { students: number };
+  teachers?: Array<{
+    id: string;
+    fullName: string;
+    email: string;
+    username?: string;
+    category: string;
+    level: string;
+  }>;
+  stats?: { students: number; teachers?: number };
 };
 
 export type AbacusPracticeResult = {

@@ -2,7 +2,7 @@ import AbacusTeacher from '../models/AbacusTeacher.js';
 import AbacusStudent from '../models/AbacusStudent.js';
 import AbacusSchool from '../models/AbacusSchool.js';
 import { normalizeAbacusLogin } from '../constants/abacusCatalog.js';
-import { getPortalAccessMeta, listStudentsForTeacher } from '../services/abacusService.js';
+import { getPortalAccessMeta, listStudentsForPortal, listTeachersForPortal, resolveIsSchoolLoginTeacher } from '../services/abacusService.js';
 import { emailToUsername } from '../services/abacusUsername.js';
 
 async function loadSchool(schoolId) {
@@ -24,7 +24,9 @@ export async function teacherDashboardHandler(req, res) {
     }
 
     const school = await loadSchool(teacher.schoolId);
-    const students = await listStudentsForTeacher(teacher);
+    const isSchoolLogin = await resolveIsSchoolLoginTeacher(teacher);
+    const students = await listStudentsForPortal(teacher);
+    const teacherRows = isSchoolLogin ? await listTeachersForPortal(teacher) : [];
     const access = await getPortalAccessMeta(teacher.category, teacher.level);
 
     res.json({
@@ -40,6 +42,7 @@ export async function teacherDashboardHandler(req, res) {
           level: teacher.level,
           userRank: access.userRank,
           accessSummary: access.accessSummary,
+          isSchoolLogin,
         },
         school,
         students: students.map((s) => ({
@@ -50,8 +53,17 @@ export async function teacherDashboardHandler(req, res) {
           category: s.category,
           level: s.level,
         })),
+        teachers: teacherRows.map((t) => ({
+          id: t._id.toString(),
+          fullName: t.fullName,
+          email: normalizeAbacusLogin(t.email),
+          username: t.username || emailToUsername(t.email),
+          category: t.category,
+          level: t.level,
+        })),
         stats: {
           students: students.length,
+          teachers: teacherRows.length,
         },
       },
     });

@@ -1,5 +1,5 @@
 import { useLocation, useSearch } from 'wouter';
-import { BookOpen, GraduationCap } from 'lucide-react';
+import { BookOpen, GraduationCap, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AbacusActionCard, AbacusStatCard } from '@/components/abacus/AbacusActionCard';
@@ -42,17 +42,30 @@ export default function AbacusTeacherDashboard() {
   }
 
   const students = profile.students ?? [];
+  const teachers = profile.teachers ?? [];
+  const isSchoolLogin = profile.user.isSchoolLogin === true;
   const studentCount = profile.stats?.students ?? students.length;
+  const teacherCount = profile.stats?.teachers ?? teachers.length;
   const ceiling = formatAbacusCeilingLabel(profile.user.category, profile.user.level);
 
   return (
     <AbacusTeacherChrome activeId={activeNavId} profile={profile}>
       {activeTab === 'overview' ? (
         <div className="space-y-6">
-          <AbacusWelcomeBanner profile={profile} roleLabel="Teacher Portal" />
+          <AbacusWelcomeBanner
+            profile={profile}
+            roleLabel={isSchoolLogin ? 'School Portal' : 'Teacher Portal'}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <AbacusStatCard label="My Students" value={studentCount} hint="At or below your level" />
+            {isSchoolLogin ? (
+              <AbacusStatCard label="Teachers" value={teacherCount} hint="All staff at this school" />
+            ) : null}
+            <AbacusStatCard
+              label={isSchoolLogin ? 'Students' : 'My Students'}
+              value={studentCount}
+              hint={isSchoolLogin ? 'Entire school roster' : 'At or below your level'}
+            />
             <AbacusStatCard label="Assigned up to" value={ceiling} hint="Maximum category & level" />
             <AbacusStatCard
               label="School"
@@ -70,6 +83,38 @@ export default function AbacusTeacherDashboard() {
               accent="gold"
             />
           </div>
+
+          {isSchoolLogin && teachers.length > 0 ? (
+            <Card className="border-slate-200/80 bg-white/90">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-semibold">Teachers</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {teachers.slice(0, 4).map((teacher) => (
+                  <div
+                    key={teacher.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-slate-900">{teacher.fullName}</p>
+                      <p className="text-xs text-slate-500">{teacher.email}</p>
+                    </div>
+                    <Badge variant="secondary">
+                      {teacher.category} · {teacher.level}
+                    </Badge>
+                  </div>
+                ))}
+                {teachers.length > 4 ? (
+                  <a
+                    href={`${ABACUS_ROUTES.teacherDashboard}?tab=teachers`}
+                    className="text-sm font-medium text-emerald-700 hover:text-emerald-800"
+                  >
+                    View all {teachers.length} teachers →
+                  </a>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
 
           {students.length > 0 ? (
             <Card className="border-slate-200/80 bg-white/90">
@@ -103,14 +148,64 @@ export default function AbacusTeacherDashboard() {
             </Card>
           ) : null}
         </div>
+      ) : activeTab === 'teachers' ? (
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">School teachers</h2>
+            <p className="text-sm text-slate-600">
+              All active teachers at {profile.school?.name || 'your school'}.
+            </p>
+          </div>
+
+          {teachers.length === 0 ? (
+            <Card className="border-dashed border-slate-200 bg-white/80">
+              <CardContent className="py-12 text-center">
+                <Users className="mx-auto h-10 w-10 text-slate-300" />
+                <p className="mt-3 font-medium text-slate-900">No teachers yet</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Teachers added in Abacus Management will appear here.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="overflow-hidden border-slate-200/80 bg-white/90">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead className="border-b bg-slate-50/90 text-xs uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Name</th>
+                      <th className="px-4 py-3 font-medium">Login</th>
+                      <th className="px-4 py-3 font-medium">Category</th>
+                      <th className="px-4 py-3 font-medium">Level</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {teachers.map((teacher) => (
+                      <tr key={teacher.id} className="border-b border-slate-100 last:border-0">
+                        <td className="px-4 py-3 font-medium text-slate-900">{teacher.fullName}</td>
+                        <td className="px-4 py-3 text-slate-600">{teacher.email}</td>
+                        <td className="px-4 py-3 text-slate-600">{teacher.category}</td>
+                        <td className="px-4 py-3">
+                          <Badge variant="outline">{teacher.level}</Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">My students</h2>
+            <h2 className="text-xl font-bold text-slate-900">
+              {isSchoolLogin ? 'School students' : 'My students'}
+            </h2>
             <p className="text-sm text-slate-600">
-              Students at or below {ceiling}
-              {profile.school ? ` at ${profile.school.name}` : ''}. Includes earlier categories and
-              levels automatically.
+              {isSchoolLogin
+                ? `All students at ${profile.school?.name || 'your school'}.`
+                : `Students at or below ${ceiling}${profile.school ? ` at ${profile.school.name}` : ''}. Includes earlier categories and levels automatically.`}
             </p>
           </div>
 
@@ -118,10 +213,13 @@ export default function AbacusTeacherDashboard() {
             <Card className="border-dashed border-slate-200 bg-white/80">
               <CardContent className="py-12 text-center">
                 <GraduationCap className="mx-auto h-10 w-10 text-slate-300" />
-                <p className="mt-3 font-medium text-slate-900">No students assigned</p>
+                <p className="mt-3 font-medium text-slate-900">
+                  {isSchoolLogin ? 'No students yet' : 'No students assigned'}
+                </p>
                 <p className="mt-1 text-sm text-slate-500">
-                  Unassigned students at or below your level will appear here, or assign them from
-                  school admin.
+                  {isSchoolLogin
+                    ? 'Students added in Abacus Management will appear here.'
+                    : 'Unassigned students at or below your level will appear here, or assign them from school admin.'}
                 </p>
               </CardContent>
             </Card>

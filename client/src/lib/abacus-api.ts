@@ -211,6 +211,7 @@ export type AbacusPortalProfile = {
     phone?: string;
     userRank?: number;
     accessSummary?: string;
+    isSchoolLogin?: boolean;
   };
   school: { id: string; name: string; schoolCode: string; place?: string } | null;
   student: {
@@ -231,7 +232,15 @@ export type AbacusPortalProfile = {
     category: string;
     level: string;
   }>;
-  stats?: { students: number };
+  teachers?: Array<{
+    id: string;
+    fullName: string;
+    email: string;
+    username?: string;
+    category: string;
+    level: string;
+  }>;
+  stats?: { students: number; teachers?: number };
 };
 
 export async function fetchAbacusPortalMe(): Promise<AbacusPortalProfile> {
@@ -398,6 +407,11 @@ export async function addAbacusLevel(category: string, level: string): Promise<A
 export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
   const json = await abacusFetch<{ data: AbacusSchool[] }>('/schools');
   return json.data || [];
+}
+
+export async function fetchAbacusSchool(id: string): Promise<AbacusSchool> {
+  const json = await abacusFetch<{ data: AbacusSchool }>(`/schools/${id}`);
+  return json.data;
 }
 
 export async function fetchPreviewSchoolLoginUsername(

@@ -9,6 +9,8 @@ import {
   type SchoolProductAssignment,
 } from '@/src/lib/school-workspace-api';
 import { productLabel, type Product } from '@/src/lib/super-admin/products';
+import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
+import type { AbacusCategory } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -16,6 +18,9 @@ type Props = {
   schoolAdminId: string;
   products: Product[];
   schoolAssignments: SchoolProductAssignment[];
+  schoolHasAbacus?: boolean;
+  abacusCatalog?: AbacusCategory[];
+  abacusDefaults?: { category: string; level: string };
   onClose: () => void;
   onCreated: () => void;
 };
@@ -44,6 +49,9 @@ export function AddStudentModalNative({
   schoolAdminId,
   products,
   schoolAssignments,
+  schoolHasAbacus = false,
+  abacusCatalog = [],
+  abacusDefaults = { category: '', level: '' },
   onClose,
   onCreated,
 }: Props) {
@@ -53,15 +61,22 @@ export function AddStudentModalNative({
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [abacusCategory, setAbacusCategory] = useState('');
+  const [abacusLevel, setAbacusLevel] = useState('');
+
+  const bookAssignments = useMemo(
+    () => schoolAssignments.filter((row) => !/abacus/i.test(row.productCode)),
+    [schoolAssignments],
+  );
 
   const productOptions = useMemo(
     () =>
-      schoolAssignments.map((row) => ({
+      bookAssignments.map((row) => ({
         id: row.productCode,
         label: productLabel(row.productCode, products),
         key: row.productCode,
       })),
-    [schoolAssignments, products],
+    [bookAssignments, products],
   );
 
   const classOptions = useMemo(() => {
@@ -93,6 +108,8 @@ export function AddStudentModalNative({
     openedRef.current = true;
 
     setForm(emptyForm());
+    setAbacusCategory(abacusDefaults.category || '');
+    setAbacusLevel(abacusDefaults.level || '');
     setShowPassword(false);
     setMsg('');
     void (async () => {
@@ -100,7 +117,7 @@ export function AddStudentModalNative({
       const rows = await fetchSchoolClasses(schoolAdminId);
       setClasses(rows);
       setLoadingClasses(false);
-      const defaultProduct = schoolAssignments[0]?.productCode || '';
+      const defaultProduct = bookAssignments[0]?.productCode || '';
       const defaultClass = rows.find((c) => c.classNumber)?.classNumber || '';
       setForm((f) => ({
         ...f,
@@ -108,7 +125,7 @@ export function AddStudentModalNative({
         classNumber: String(defaultClass || ''),
       }));
     })();
-  }, [visible, schoolAdminId, schoolAssignments]);
+  }, [visible, schoolAdminId, bookAssignments, abacusDefaults.category, abacusDefaults.level]);
 
   const submit = async () => {
     if (!form.fullName.trim() || !form.username.trim() || !form.classNumber.trim()) {
@@ -123,6 +140,10 @@ export function AddStudentModalNative({
       setMsg('Select a licensed book product for this student.');
       return;
     }
+    if (schoolHasAbacus && (!abacusCategory || !abacusLevel)) {
+      setMsg('Select Abacus category and level for this student.');
+      return;
+    }
 
     setSaving(true);
     const contactEmail = form.contactEmail.trim().toLowerCase();
@@ -135,6 +156,7 @@ export function AddStudentModalNative({
       section: form.section.trim() || 'A',
       phone: form.phone.trim(),
       productCode: form.productCode.trim(),
+      ...(schoolHasAbacus ? { category: abacusCategory, level: abacusLevel } : {}),
     });
     setSaving(false);
 
@@ -217,9 +239,22 @@ export function AddStudentModalNative({
             </View>
           ) : (
             <Text style={styles.warn}>
-              No licensed products. Assign products in School Management first.
+              No licensed book products. Assign products in School Management first.
             </Text>
           )}
+
+          {schoolHasAbacus ? (
+            <View style={styles.abacusPanel}>
+              <Text style={styles.fieldLabel}>Abacus access *</Text>
+              <AbacusCategoryLevelFieldsNative
+                catalog={abacusCatalog}
+                category={abacusCategory}
+                level={abacusLevel}
+                onCategoryChange={setAbacusCategory}
+                onLevelChange={setAbacusLevel}
+              />
+            </View>
+          ) : null}
 
           <SaField
             label="Password *"
@@ -279,5 +314,13 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: radius.md,
     marginBottom: spacing.sm,
+  },
+  abacusPanel: {
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    backgroundColor: '#fffbeb',
   },
 });

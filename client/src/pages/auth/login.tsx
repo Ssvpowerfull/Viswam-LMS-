@@ -6,13 +6,9 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Eye, EyeOff, Mail, Lock, Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
-import { abacusLogin, shouldPreferAbacusLogin, shouldTryAbacusAfterLmsFailure } from '@/lib/abacus-api';
-import {
-  abacusDashboardPath,
-  clearAbacusPortalStorage,
-  isAbacusUser,
-} from '@/lib/abacus-auth';
+import { clearAbacusPortalStorage } from '@/lib/abacus-auth';
 import { setAuthToken, setUser } from '@/lib/auth-utils';
+import { clearStoredProductChoice, resolvePostLoginPath } from '@/lib/product-access';
 import { invalidateAuthSessionCache } from '@/lib/auth-session';
 import { invalidateDashboardBootstrapCache, fetchDashboardBootstrap } from '@/lib/dashboard-bootstrap';
 import { AuthSplitLayout } from '@/components/layout/AuthSplitLayout';
@@ -52,19 +48,10 @@ const Login = () => {
     );
   }
 
-  const redirectAfterLogin = (user: { role: string; productLine?: string }, usedAbacusApi = false) => {
-    if (user.role === 'super-admin') {
-      setLocation('/super-admin/dashboard');
-    } else if (user.role === 'admin') {
-      setLocation('/admin/dashboard');
-    } else if (usedAbacusApi || isAbacusUser(user)) {
-      setLocation(abacusDashboardPath(user.role));
-    } else if (user.role === 'teacher') {
-      setLocation('/teacher/dashboard');
-    } else {
-      void fetchDashboardBootstrap({ force: true });
-      setLocation('/dashboard');
-    }
+  const redirectAfterLogin = (user: { role: string; availableProducts?: { viswam: boolean; abacus: boolean } }) => {
+    clearStoredProductChoice();
+    clearAbacusPortalStorage();
+    setLocation(resolvePostLoginPath(user));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -75,62 +62,37 @@ const Login = () => {
     try {
       const username = formData.username.trim();
       const password = formData.password.trim();
-      let useAbacusApi = false;
-      let data: { token?: string; user?: { role: string; email?: string } };
 
-      const completeLmsLogin = async () => {
-        const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ username, email: username, password }),
-        });
-        const raw = await response.text();
-        let parsed: { message?: string; token?: string; user?: { role: string; email?: string } };
-        try {
-          parsed = raw ? JSON.parse(raw) : {};
-        } catch {
-          const serverDown =
-            response.status === 502 ||
-            response.status === 503 ||
-            response.status === 504 ||
-            /ROUTER_EXTERNAL_TARGET|An error occurred/i.test(raw);
-          setError(
-            serverDown
-              ? 'Server is temporarily unavailable. The production API backend is not reachable — try again shortly or contact your administrator.'
-              : raw.slice(0, 160) || 'Login failed — invalid server response.',
-          );
-          return null;
-        }
-        if (!response.ok) {
-          const msg = parsed.message || 'Login failed';
-          if (shouldTryAbacusAfterLmsFailure(username) && response.status === 401) {
-            try {
-              useAbacusApi = true;
-              return abacusLogin(username, password);
-            } catch {
-              setError(msg);
-              return null;
-            }
-          }
-          setError(msg);
-          return null;
-        }
-        return parsed;
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ username, email: username, password }),
+      });
+      const raw = await response.text();
+      let data: {
+        message?: string;
+        token?: string;
+        user?: { role: string; email?: string; availableProducts?: { viswam: boolean; abacus: boolean } };
       };
-
-      if (shouldPreferAbacusLogin(username)) {
-        try {
-          data = await abacusLogin(username, password);
-          useAbacusApi = true;
-        } catch (err) {
-          setError(err instanceof Error ? err.message : 'Login failed');
-          return;
-        }
-      } else {
-        const lmsData = await completeLmsLogin();
-        if (!lmsData) return;
-        data = lmsData;
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        const serverDown =
+          response.status === 502 ||
+          response.status === 503 ||
+          response.status === 504 ||
+          /ROUTER_EXTERNAL_TARGET|An error occurred/i.test(raw);
+        setError(
+          serverDown
+            ? 'Server is temporarily unavailable. The production API backend is not reachable — try again shortly or contact your administrator.'
+            : raw.slice(0, 160) || 'Login failed — invalid server response.',
+        );
+        return;
+      }
+      if (!response.ok) {
+        setError(data.message || 'Login failed');
+        return;
       }
 
       invalidateAuthSessionCache();
@@ -142,35 +104,16 @@ const Login = () => {
         return;
       }
 
-      const userRecord = useAbacusApi
-        ? { ...data.user, productLine: 'ABACUS' as const }
-        : data.user;
-      if (!useAbacusApi) {
-        clearAbacusPortalStorage();
-      }
-      setUser(userRecord);
-      localStorage.setItem('userRole', userRecord.role);
-      const displayId =
-        String((userRecord as { username?: string }).username || userRecord.email || '');
+      setUser(data.user);
+      localStorage.setItem('userRole', data.user.role);
+      const displayId = String((data.user as { username?: string }).username || data.user.email || '');
       if (displayId) localStorage.setItem('userEmail', displayId);
-      if (useAbacusApi) {
-        localStorage.setItem('productLine', 'ABACUS');
-        const u = userRecord as Record<string, string>;
-        localStorage.setItem(
-          'student',
-          JSON.stringify({
-            id: u.id,
-            username: String((u as { username?: string }).username || u.email || ''),
-            name: u.fullName,
-            email: u.email,
-            category: u.category,
-            level: u.level,
-            rank: 1,
-            role: u.role,
-          }),
-        );
+
+      if (data.user.role === 'student') {
+        void fetchDashboardBootstrap({ force: true });
       }
-      redirectAfterLogin(userRecord, useAbacusApi);
+
+      redirectAfterLogin(data.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error. Please try again.');
     } finally {

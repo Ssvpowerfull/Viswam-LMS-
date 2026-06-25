@@ -2,7 +2,7 @@ import { Redirect } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { LoadingView } from '@/src/components/LoadingView';
-import { roleHomePath, useAuth } from '@/src/lib/auth';
+import { resolvePostLoginPath, useAuth } from '@/src/lib/auth';
 import { PRODUCT_NAME } from '@/src/lib/brand';
 import { listOfflineFiles } from '@/src/lib/ott-offline';
 import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
@@ -21,7 +21,7 @@ export default function Index() {
     }
 
     void (async () => {
-      let href = roleHomePath(user.role, user) as Href;
+      let href = (await resolvePostLoginPath(user)) as Href;
 
       if (user.role === 'admin' || user.role === 'teacher') {
         const online = await isDeviceOnline();

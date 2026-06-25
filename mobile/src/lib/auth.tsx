@@ -2,25 +2,12 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { Alert, AppState } from 'react-native';
 import { router } from 'expo-router';
 import {
-  abacusLogin,
-  clearAbacusAuthSession,
-  persistAbacusLogin,
-  shouldPreferAbacusLogin,
-  shouldTryAbacusAfterLmsFailure,
-} from './abacus-api';
-import { abacusFetch } from './abacus/fetch';
-import { abacusHomePath, isAbacusUser } from './abacus-auth';
-import { clearDashboardBootstrapCache } from './student';
-import { invalidateAdminContentCache } from './admin-api';
-import { invalidateTeacherContentCache } from './teacher-api';
-import {
   apiFetch,
   API_BASE_URL,
   AuthUser,
   clearAbacusSession,
   clearStoredUser,
   clearToken,
-  getProductLine,
   getStoredUser,
   getToken,
   onAuthExpired,
@@ -29,6 +16,15 @@ import {
   setStoredUser,
   setToken,
 } from './api';
+import { clearDashboardBootstrapCache } from './student';
+import { invalidateAdminContentCache } from './admin-api';
+import { invalidateTeacherContentCache } from './teacher-api';
+import {
+  abacusHomePath,
+  clearStoredProductChoice,
+  getAvailableProducts,
+  resolvePostLoginPath,
+} from './product-access';
 import {
   clearStaySignedIn,
   isAuthRejection,
@@ -54,34 +50,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const validateAbacusSession = useCallback(async (stored: AuthUser) => {
-    try {
-      const res = await abacusFetch('/portal/me');
-      if (res.ok) {
-        setUser(stored);
-        return;
-      }
-      if (isNetworkAuthError(res.status)) {
-        setUser(stored);
-        return;
-      }
-      if (isAuthRejection(res.status)) {
-        await clearAbacusAuthSession();
-        setUser(null);
-        return;
-      }
-      setUser(stored);
-    } catch {
-      setUser(stored);
-    }
-  }, []);
-
   const validateLmsSession = useCallback(async (stored: AuthUser | null) => {
     await refreshAuthToken();
 
     const res = await apiFetch<{ success?: boolean; user?: AuthUser }>('/api/auth/me');
     if (res.ok && res.data?.user) {
-      const u = { ...res.data.user, role: res.data.user.role || stored?.role } as AuthUser;
+      const u = {
+        ...res.data.user,
+        role: res.data.user.role || stored?.role,
+        availableProducts: res.data.user.availableProducts ?? stored?.availableProducts,
+        productCodes: res.data.user.productCodes ?? stored?.productCodes,
+      } as AuthUser;
       await setStoredUser(u);
       setUser(u);
       return;
@@ -110,23 +89,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const stored = await getStoredUser();
-    const productLine = await getProductLine();
 
     if (stored) {
       setUser(stored);
     }
 
-    if (productLine === 'ABACUS' || isAbacusUser(stored)) {
-      if (!stored) {
-        setUser(null);
-        return;
-      }
-      await validateAbacusSession(stored);
-      return;
-    }
-
     await validateLmsSession(stored);
-  }, [validateAbacusSession, validateLmsSession]);
+  }, [validateLmsSession]);
 
   useEffect(() => {
     (async () => {
@@ -181,24 +150,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, message: 'Username and password are required' };
     }
 
-    if (shouldPreferAbacusLogin(trimmed)) {
-      try {
-        const data = await abacusLogin(trimmed, pwd);
-        const { user: u } = await persistAbacusLogin({
-          token: data.token,
-          user: data.user,
-        });
-        await setStaySignedIn(true);
-        setUser(u);
-        return { ok: true, user: u };
-      } catch (err) {
-        return {
-          ok: false,
-          message: err instanceof Error ? err.message : 'Login failed',
-        };
-      }
-    }
-
     try {
       const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: 'POST',
@@ -216,25 +167,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         message?: string;
       };
       if (!res.ok || !json?.token) {
-        const lmsMessage = json?.message || 'Login failed';
-        if (shouldTryAbacusAfterLmsFailure(trimmed) && res.status === 401) {
-          try {
-            const data = await abacusLogin(trimmed, pwd);
-            const { user: u } = await persistAbacusLogin({
-              token: data.token,
-              user: data.user,
-            });
-            await setStaySignedIn(true);
-            setUser(u);
-            return { ok: true, user: u };
-          } catch {
-            return { ok: false, message: lmsMessage };
-          }
-        }
-        return { ok: false, message: lmsMessage };
+        return { ok: false, message: json?.message || 'Login failed' };
       }
 
       await clearAbacusSession();
+      await clearStoredProductChoice();
       await setToken(json.token);
       await setStaySignedIn(true);
       const u = json.user;
@@ -287,14 +224,11 @@ export function useAuth() {
 }
 
 export function roleHomePath(role: string | undefined, user?: AuthUser | null): string {
-  if (isAbacusUser(user) || user?.productLine === 'ABACUS') {
-    return abacusHomePath(role);
-  }
+  const ap = getAvailableProducts(user);
+  if (role === 'super-admin') return '/super-admin/(tabs)';
+  if (role === 'admin') return '/admin';
+  if (!ap.viswam && ap.abacus) return abacusHomePath(role);
   switch (role) {
-    case 'super-admin':
-      return '/super-admin/(tabs)';
-    case 'admin':
-      return '/admin';
     case 'teacher':
       return '/teacher';
     default:
@@ -302,4 +236,4 @@ export function roleHomePath(role: string | undefined, user?: AuthUser | null): 
   }
 }
 
-export { abacusHomePath };
+export { abacusHomePath, resolvePostLoginPath };

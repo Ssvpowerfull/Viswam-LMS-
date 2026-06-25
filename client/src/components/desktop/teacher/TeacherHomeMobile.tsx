@@ -11,6 +11,9 @@ import {
   type DashVideo,
 } from "@/components/desktop/StreamingDashboardShell";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
+import { getUser } from "@/lib/auth-utils";
+import { abacusDashboardPath, hasAbacusAccess } from "@/lib/product-access";
+import { useLocation } from "wouter";
 
 type RawVideo = Omit<DashVideo, "onPress">;
 
@@ -40,6 +43,8 @@ export default function TeacherHomeMobile({
   onNavigate: (tab: string) => void;
   onLogout: () => void;
 }) {
+  const [, setLocation] = useLocation();
+  const navUser = getUser();
   const cached = readUiCache<TeacherHomeCache>(CACHE_KEY);
   const [scope, setScope] = useState<TeacherProductScope | null>(cached?.scope ?? null);
   const [stats, setStats] = useState<Record<string, number>>(cached?.stats ?? {});
@@ -127,6 +132,11 @@ export default function TeacherHomeMobile({
       statsLine={statsLine}
       onLogout={onLogout}
       onOpenBrowse={openContent}
+      onOpenAbacus={
+        hasAbacusAccess(navUser)
+          ? () => setLocation(abacusDashboardPath(navUser?.role))
+          : undefined
+      }
     />
   );
 }

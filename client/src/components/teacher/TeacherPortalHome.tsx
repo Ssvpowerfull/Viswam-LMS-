@@ -30,7 +30,10 @@ import {
 } from "@/lib/teacher-api";
 import { classFilterValuesMatch, subjectNameMatchesFilter } from "@/lib/subject-names";
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
+import { SwitchProductCard } from "@/components/product/SwitchProductCard";
+import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { getUser } from "@/lib/auth-utils";
+import { abacusDashboardPath, hasAbacusAccess } from "@/lib/product-access";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
 
@@ -334,8 +337,8 @@ export function TeacherPortalHome() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-emerald-50/30">
       <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-md sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="relative max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0 z-[2]">
             <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shrink-0">
               <GraduationCap className="h-5 w-5" />
             </div>
@@ -344,10 +347,22 @@ export function TeacherPortalHome() {
               <h1 className="font-semibold text-slate-900 truncate">{teacherEmail}</h1>
             </div>
           </div>
-          <Button variant="outline" size="sm" onClick={handleLogout} className="shrink-0">
+          {hasAbacusAccess(storedUser) ? (
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-28">
+              <div className="pointer-events-auto">
+                <PortalNavButton
+                  portal="abacus"
+                  onClick={() => setLocation(abacusDashboardPath(storedUser?.role))}
+                />
+              </div>
+            </div>
+          ) : null}
+          <div className="flex shrink-0 items-center gap-2 z-[2]">
+            <Button variant="outline" size="sm" onClick={handleLogout} className="shrink-0">
             <LogOut className="h-4 w-4 mr-1.5" />
             Sign out
           </Button>
+          </div>
         </div>
       </header>
 
@@ -507,6 +522,7 @@ export function TeacherPortalHome() {
           </TabsContent>
 
           <TabsContent value="account" className="space-y-4 mt-0">
+            <SwitchProductCard className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-emerald-400 hover:bg-emerald-50/40" />
             <Card className="border-slate-200/80">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Account</CardTitle>

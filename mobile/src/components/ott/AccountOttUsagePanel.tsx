@@ -11,7 +11,7 @@ import {
 import { STREAMING_BORDER, STREAMING_TEXT_MUTED } from '@/src/theme/streaming';
 
 type Props = {
-  audience: Extract<OttAudience, 'admin' | 'teacher'>;
+  audience: OttAudience;
   /** Hide outer headings when shown inside a sheet. */
   embedded?: boolean;
 };

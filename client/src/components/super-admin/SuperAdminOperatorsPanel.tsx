@@ -23,7 +23,6 @@ const MODULE_LABELS: Record<string, string> = {
   dashboard: 'Command center',
   products: 'Products',
   admins: 'School management',
-  abacus: 'Abacus',
   'subjects-and-content': 'Content studio',
   'viswam-ott-studio': 'OTT studio',
   'viswam-ott-access': 'OTT school access',

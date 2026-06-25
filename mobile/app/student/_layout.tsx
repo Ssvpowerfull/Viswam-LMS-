@@ -2,12 +2,13 @@ import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { videoPlayerScreenOptions } from '../../App';
 import { LoadingView } from '@/src/components/LoadingView';
+import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 
 export default function StudentLayout() {
   const { user, loading } = useAuth();
-  const screenOptions = useRoleTabBarOptions();
+  const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
 
   if (loading) {
     return <LoadingView label="Checking session…" />;
@@ -18,19 +19,36 @@ export default function StudentLayout() {
   }
 
   return (
-    <Tabs screenOptions={screenOptions}>
+    <Tabs
+      screenOptions={screenOptions}
+      safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
+      tabBar={
+        tvTabBar
+          ? (props) => {
+              const TvBar = tvTabBar;
+              return <TvBar {...props} />;
+            }
+          : useCurvedBar
+            ? (props) => <CustomTabBar {...props} center={center} />
+            : undefined
+      }
+    >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="ott"
         options={{
           title: 'OTT',
-          tabBarIcon: ({ color, size }) => <Ionicons name="play-circle" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'play-circle' : 'play-circle-outline'} size={22} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -43,15 +61,20 @@ export default function StudentLayout() {
         name="learn"
         options={{
           title: 'Learn',
-          tabBarIcon: ({ color, size }) => <Ionicons name="book" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'book' : 'book-outline'} size={22} color={color} />
+          ),
         }}
       />
       <Tabs.Screen name="period/[id]" options={{ href: null }} />
+      <Tabs.Screen name="subject/[id]" options={{ href: null }} />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
+          ),
         }}
       />
       <Tabs.Screen

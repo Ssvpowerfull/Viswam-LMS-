@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadingView } from '@/src/components/LoadingView';
+import { LmsHomeHeader } from '@/src/components/dashboard/StreamingDashboardShell';
 import { StudentDashboardOttSection } from '@/src/components/student/StudentDashboardOttSection';
 import { useAuth } from '@/src/lib/auth';
 import {
@@ -29,7 +30,6 @@ import {
   type DashboardSubject,
 } from '@/src/lib/student';
 import { fetchOttCatalog, type OttVideo } from '@/src/lib/ott';
-import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { colors, radius, spacing } from '@/src/theme';
 
 function StatChip({
@@ -103,19 +103,15 @@ function SubjectCard({
 }
 
 function HeroSection({
-  name,
   stream,
   profile,
   onContinue,
   onQuizzes,
-  onLogout,
 }: {
-  name: string;
   stream?: string;
   profile: StudentGamificationProfile;
   onContinue: () => void;
   onQuizzes: () => void;
-  onLogout: () => void;
 }) {
   return (
     <LinearGradient
@@ -124,19 +120,6 @@ function HeroSection({
       end={{ x: 1, y: 1 }}
       style={styles.hero}
     >
-      <View style={styles.heroTopRow}>
-        <ViswamLogo size="sm" variant="light" showCompany={false} style={styles.heroBrand} />
-        <Pressable
-          style={styles.logoutBtn}
-          onPress={onLogout}
-          accessibilityLabel="Sign out"
-          hitSlop={8}
-        >
-          <Ionicons name="log-out-outline" size={20} color="#fff" />
-        </Pressable>
-      </View>
-
-      <Text style={styles.heroTitle}>Welcome back, {name}</Text>
       <Text style={styles.heroSub}>
         {stream ? `${stream} journey` : 'Personalized journey'} — complete lessons, earn XP, and climb
         the leaderboard.
@@ -238,6 +221,9 @@ export function StudentDashboardScreen() {
   }, [load]);
 
   const displayName = getStudentFirstName(bootstrap?.user?.fullName || user?.fullName);
+  const studentCaption = bootstrap?.user?.educationStream
+    ? `${bootstrap.user.educationStream} — learn, practice & earn rewards`
+    : 'Student — learn, practice & earn rewards';
   const subjects = bootstrap?.subjects ?? [];
   const overallProgress = bootstrap?.user?.overallProgress ?? 0;
 
@@ -284,13 +270,17 @@ export function StudentDashboardScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.navy} />
         }
       >
+        <LmsHomeHeader
+          welcomeName={displayName}
+          roleCaption={studentCaption}
+          onLogout={() => void handleLogout()}
+        />
+
         <HeroSection
-          name={displayName}
           stream={bootstrap?.user?.educationStream}
           profile={profile}
           onContinue={() => router.push('/student/learn')}
           onQuizzes={() => router.push('/student/learn')}
-          onLogout={() => void handleLogout()}
         />
 
         <View style={styles.statsGrid}>
@@ -337,7 +327,14 @@ export function StudentDashboardScreen() {
                 key={subject.id || subject._id || subject.name}
                 subject={subject}
                 progress={progress}
-                onPress={() => router.push('/student/learn')}
+                onPress={() => {
+                  const subjectId = String(subject.id || subject._id || '').trim();
+                  if (subjectId) {
+                    router.push(`/student/subject/${subjectId}` as '/student/subject/1');
+                    return;
+                  }
+                  router.push('/student/learn');
+                }}
               />
             ))}
           </View>
@@ -395,48 +392,12 @@ const styles = StyleSheet.create({
 
   hero: {
     marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
+    marginTop: spacing.md,
     borderRadius: radius.xl,
     padding: spacing.lg,
     overflow: 'hidden',
   },
-  heroTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  heroBrand: {
-    flex: 1,
-    minWidth: 0,
-  },
-  heroEyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-    color: 'rgba(52, 211, 153, 0.9)',
-    flex: 1,
-  },
-  logoutBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
-  },
-  heroTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: '#fff',
-    letterSpacing: -0.5,
-    lineHeight: 32,
-  },
   heroSub: {
-    marginTop: spacing.sm,
     fontSize: 14,
     lineHeight: 20,
     color: 'rgba(255,255,255,0.8)',

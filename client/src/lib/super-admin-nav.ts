@@ -11,7 +11,6 @@ const RESTORABLE_VIEWS: SuperAdminView[] = [
   "viswam-ott",
   "calendar",
   "periods",
-  "abacus",
   "analytics",
   "student-analytics",
   "subscriptions",

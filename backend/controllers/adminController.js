@@ -353,6 +353,39 @@ export const createStudent = async (req, res) => {
     });
 
     await newStudent.save();
+
+    const adminHasAbacus = (admin.productCodes || []).some((c) =>
+      /abacus/i.test(String(c || '').trim()),
+    );
+    const abacusCategory = String(req.body.category || req.body.abacusCategory || '').trim();
+    const abacusLevel = String(req.body.level || req.body.abacusLevel || '').trim();
+    if (adminHasAbacus) {
+      if (!abacusCategory || !abacusLevel) {
+        await User.findByIdAndDelete(newStudent._id);
+        return res.status(400).json({
+          success: false,
+          message: 'Abacus category and level are required for this school',
+        });
+      }
+      try {
+        const { syncLmsPersonToAbacus } = await import('../services/abacusService.js');
+        await syncLmsPersonToAbacus(validAdminId, 'student', {
+          fullName: String(fullName).trim(),
+          username,
+          password: plainPassword,
+          phone: normalizePhoneTenDigits(phone),
+          className: parsedClass || String(classNumber).trim(),
+          category: abacusCategory,
+          level: abacusLevel,
+        });
+      } catch (abacusErr) {
+        await User.findByIdAndDelete(newStudent._id);
+        return res.status(400).json({
+          success: false,
+          message: abacusErr.message || 'Failed to configure Abacus access for this student',
+        });
+      }
+    }
     
     res.status(201).json({
       success: true,
@@ -381,7 +414,7 @@ export const createStudent = async (req, res) => {
 export const updateStudent = async (req, res) => {
   try {
     const { id } = req.params;
-    const { fullName, classNumber, phone, isActive } = req.body;
+    const { fullName, classNumber, phone, isActive, category, level } = req.body;
     const adminId = req.adminId;
     
     // Build update filter
@@ -402,6 +435,20 @@ export const updateStudent = async (req, res) => {
         message: 'Student not found or access denied' 
       });
     }
+
+    if (adminId && category && level) {
+      const { patchLmsPersonAbacusAccess } = await import('../services/abacusService.js');
+      const syncPassword = String(req.body.password || req.body.abacusSyncPassword || '').trim();
+      await patchLmsPersonAbacusAccess(adminId, 'student', {
+        username: updatedStudent.username,
+        fullName: updatedStudent.fullName,
+        phone: updatedStudent.phone,
+        className: updatedStudent.classNumber,
+        category,
+        level,
+        password: syncPassword || undefined,
+      });
+    }
     
     res.json({
       success: true,
@@ -410,7 +457,9 @@ export const updateStudent = async (req, res) => {
     });
   } catch (error) {
     console.error('Update student error:', error);
-    res.status(500).json({ success: false, message: 'Failed to update student' });
+    const message = error?.message || 'Failed to update student';
+    const isClient = /required|Abacus|username|password/i.test(message);
+    res.status(isClient ? 400 : 500).json({ success: false, message });
   }
 };
 
@@ -654,7 +703,7 @@ export const createTeacher = async (req, res) => {
     try {
       // Try as ObjectId first
       if (mongoose.Types.ObjectId.isValid(adminId)) {
-        admin = await User.findById(adminId).select('schoolName board role fullName email');
+        admin = await User.findById(adminId).select('schoolName board role fullName email productCodes');
       } else {
         // If not valid ObjectId, try finding by email or other field
         console.log('adminId is not a valid ObjectId, trying alternative lookup');
@@ -663,7 +712,7 @@ export const createTeacher = async (req, res) => {
             { _id: adminId },
             { email: req.user?.email }
           ]
-        }).select('schoolName board role fullName email');
+        }).select('schoolName board role fullName email productCodes');
       }
     } catch (dbError) {
       console.error('Database error finding admin:', dbError);
@@ -778,6 +827,38 @@ export const createTeacher = async (req, res) => {
 
       for (const subjectId of newTeacher.subjects || []) {
         await syncSubjectTeacher(subjectId, newTeacher._id, validAdminId);
+      }
+    }
+
+    const adminHasAbacus = (admin.productCodes || []).some((c) =>
+      /abacus/i.test(String(c || '').trim()),
+    );
+    const abacusCategory = String(req.body.category || req.body.abacusCategory || '').trim();
+    const abacusLevel = String(req.body.level || req.body.abacusLevel || '').trim();
+    if (adminHasAbacus) {
+      if (!abacusCategory || !abacusLevel) {
+        await Teacher.findByIdAndDelete(newTeacher._id);
+        return res.status(400).json({
+          success: false,
+          message: 'Abacus category and level are required for this school',
+        });
+      }
+      try {
+        const { syncLmsPersonToAbacus } = await import('../services/abacusService.js');
+        await syncLmsPersonToAbacus(validAdminId, 'teacher', {
+          fullName,
+          username,
+          password: passwordValue,
+          phone: normalizePhoneTenDigits(phone || ''),
+          category: abacusCategory,
+          level: abacusLevel,
+        });
+      } catch (abacusErr) {
+        await Teacher.findByIdAndDelete(newTeacher._id);
+        return res.status(400).json({
+          success: false,
+          message: abacusErr.message || 'Failed to configure Abacus access for this teacher',
+        });
       }
     }
 
@@ -963,6 +1044,20 @@ export const updateTeacher = async (req, res) => {
         message: 'Teacher not found or access denied' 
       });
     }
+
+    const { category, level } = req.body;
+    if (adminId && category && level) {
+      const { patchLmsPersonAbacusAccess } = await import('../services/abacusService.js');
+      const syncPassword = String(req.body.password || req.body.abacusSyncPassword || '').trim();
+      await patchLmsPersonAbacusAccess(adminId, 'teacher', {
+        username: updatedTeacher.username,
+        fullName: updatedTeacher.fullName,
+        phone: updatedTeacher.phone,
+        category,
+        level,
+        password: syncPassword || undefined,
+      });
+    }
     
     res.json({
       success: true,
@@ -971,7 +1066,9 @@ export const updateTeacher = async (req, res) => {
     });
   } catch (error) {
     console.error('Update teacher error:', error);
-    res.status(500).json({ success: false, message: 'Failed to update teacher' });
+    const message = error?.message || 'Failed to update teacher';
+    const isClient = /required|Abacus|username|password/i.test(message);
+    res.status(isClient ? 400 : 500).json({ success: false, message });
   }
 };
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
-import { UsersIcon, UserPlusIcon, EditIcon, TrashIcon, Building2, GraduationCapIcon, BookOpenIcon, SearchIcon, Loader2, XIcon, EyeIcon, Eye, EyeOff, Upload, Download, FileSpreadsheet, RotateCcw } from "lucide-react";
+import { UsersIcon, UserPlusIcon, EditIcon, TrashIcon, Building2, GraduationCapIcon, BookOpenIcon, SearchIcon, Loader2, XIcon, EyeIcon, Eye, EyeOff, Upload, Download, FileSpreadsheet, RotateCcw, Calculator } from "lucide-react";
 import { resetSuperAdminSchoolOttQuota } from "@/lib/ott/quota-api";
 import { useToast } from "@/hooks/use-toast";
 import { API_BASE_URL } from "@/lib/api-config";
@@ -50,6 +50,21 @@ import {
   SA_SCHOOL_CARD,
   SA_INPUT,
 } from "@/components/super-admin/premium";
+import { SchoolAbacusWorkspace } from "@/components/admin/SchoolAbacusWorkspace";
+import {
+  AbacusCategoryLevelFields,
+  productAssignmentRowsIncludeAbacus,
+} from "@/components/admin/AbacusCategoryLevelFields";
+import {
+  fetchAbacusCatalog,
+  fetchAbacusSchoolByLmsAdmin,
+  upsertAbacusSchoolForLmsAdmin,
+  type AbacusCategory,
+} from "@/lib/abacus-api";
+
+function schoolHasAbacusProduct(admin: { productCodes?: string[] }) {
+  return (admin.productCodes || []).some((c) => /abacus/i.test(String(c || "")));
+}
 
 /** Visible borders/background on white dialogs (muted/40 was nearly invisible). */
 const SCHOOL_FORM_FIELD_CLASS =
@@ -308,6 +323,10 @@ export default function AdminManagement({
   const [isUpdatingAdmin, setIsUpdatingAdmin] = useState(false);
   const [isDeletingAdmin, setIsDeletingAdmin] = useState(false);
   const [resettingQuotaSchoolId, setResettingQuotaSchoolId] = useState<string | null>(null);
+  const [abacusWorkspaceAdmin, setAbacusWorkspaceAdmin] = useState<Admin | null>(null);
+  const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
+  const [newSchoolAbacus, setNewSchoolAbacus] = useState({ category: "", level: "" });
+  const [editSchoolAbacus, setEditSchoolAbacus] = useState({ category: "", level: "" });
   const [searchQuery, setSearchQuery] = useState('');
   const DEFAULT_CURRICULUM_BOARD = "CBSE";
 
@@ -453,6 +472,7 @@ export default function AdminManagement({
       ),
     ]);
     setNewAdminCustomDistrict("");
+    setNewSchoolAbacus({ category: "", level: "" });
     setShowNewAdminPassword(false);
     setIsAddDialogOpen(false);
     toast({
@@ -698,7 +718,18 @@ export default function AdminManagement({
 
     fetchAdmins();
     fetchProducts().then(setCatalogProducts);
+    fetchAbacusCatalog().then(setAbacusCatalog).catch(() => setAbacusCatalog([]));
   }, []);
+
+  const addFormHasAbacus = useMemo(
+    () => productAssignmentRowsIncludeAbacus(newProductAssignments, catalogProducts),
+    [newProductAssignments, catalogProducts],
+  );
+
+  const editFormHasAbacus = useMemo(
+    () => productAssignmentRowsIncludeAbacus(editProductAssignments, catalogProducts),
+    [editProductAssignments, catalogProducts],
+  );
 
   const handleAddAdmin = async () => {
     if (isAddingAdmin || addAdminSubmitLock.current) return;
@@ -767,6 +798,15 @@ export default function AdminManagement({
       return;
     }
 
+    if (addFormHasAbacus && (!newSchoolAbacus.category || !newSchoolAbacus.level)) {
+      toast({
+        title: "Abacus level required",
+        description: "Select Abacus category and level for this school.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsAddingAdmin(true);
     addAdminSubmitLock.current = true;
     try {
@@ -818,6 +858,23 @@ export default function AdminManagement({
           createdJson?.data?.id || createdJson?.data?._id || createdJson?.id;
         if (token) {
           await refreshAdminsFromApi(token);
+        }
+        if (addFormHasAbacus && newSchoolAdminId) {
+          try {
+            await upsertAbacusSchoolForLmsAdmin(newSchoolAdminId, {
+              category: newSchoolAbacus.category,
+              level: newSchoolAbacus.level,
+            });
+          } catch (abacusErr) {
+            toast({
+              title: "School created — Abacus setup failed",
+              description:
+                abacusErr instanceof Error
+                  ? abacusErr.message
+                  : "Open Manage school → Abacus to finish setup.",
+              variant: "destructive",
+            });
+          }
         }
         completeAddAdminSuccess(newSchoolAdminId);
       } else {
@@ -967,6 +1024,16 @@ export default function AdminManagement({
         : SCHOOL_PORTAL_FEATURE_IDS.filter((f) => perms.includes(f)),
     });
     setIsEditDialogOpen(true);
+    if (admin.id) {
+      fetchAbacusSchoolByLmsAdmin(admin.id)
+        .then((linked) =>
+          setEditSchoolAbacus({
+            category: linked?.category || "",
+            level: linked?.level || "",
+          }),
+        )
+        .catch(() => setEditSchoolAbacus({ category: "", level: "" }));
+    }
   };
 
   useEffect(() => {
@@ -1058,6 +1125,15 @@ export default function AdminManagement({
       return;
     }
 
+    if (editFormHasAbacus && (!editSchoolAbacus.category || !editSchoolAbacus.level)) {
+      toast({
+        title: "Abacus level required",
+        description: "Select Abacus category and level for this school.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsUpdatingAdmin(true);
     try {
       const token = localStorage.getItem('authToken');
@@ -1098,6 +1174,24 @@ export default function AdminManagement({
       if (response.ok) {
         const result = await response.json();
         console.log('Update admin success:', result);
+
+        if (editFormHasAbacus && editingAdmin.id) {
+          try {
+            await upsertAbacusSchoolForLmsAdmin(editingAdmin.id, {
+              category: editSchoolAbacus.category,
+              level: editSchoolAbacus.level,
+            });
+          } catch (abacusErr) {
+            toast({
+              title: "School saved — Abacus setup failed",
+              description:
+                abacusErr instanceof Error
+                  ? abacusErr.message
+                  : "Open the Abacus button on this school to finish setup.",
+              variant: "destructive",
+            });
+          }
+        }
         
         // Refresh the admins list
         const fetchResponse = await fetch(`${API_BASE_URL}/api/super-admin/admins`, {
@@ -1640,7 +1734,12 @@ export default function AdminManagement({
                   />
                 </div>
                 {catalogProducts.length > 0 ? (
-                  <SchoolProductAssignmentEditor
+                  <>
+                    <p className="text-sm text-slate-600 sm:col-span-2">
+                      Assign products for this school. Include <strong>ABACUS</strong> to enable the
+                      Abacus portal — teachers and students sign in with their normal LMS usernames.
+                    </p>
+                    <SchoolProductAssignmentEditor
                     rows={newProductAssignments}
                     onChange={(rows) => {
                       setNewProductAssignments(rows);
@@ -1657,6 +1756,31 @@ export default function AdminManagement({
                     catalogProducts={catalogProducts}
                     fieldClass={SCHOOL_FORM_FIELD_CLASS}
                   />
+                  {addFormHasAbacus ? (
+                    <div className="sm:col-span-2 rounded-xl border border-amber-200/80 bg-amber-50/60 p-4">
+                      <p className="text-sm font-semibold text-slate-900">Abacus school level</p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Highest category and level for this school. Teachers and students can have their
+                        own levels at or below this ceiling.
+                      </p>
+                      <div className="mt-4">
+                        <AbacusCategoryLevelFields
+                          catalog={abacusCatalog}
+                          category={newSchoolAbacus.category}
+                          level={newSchoolAbacus.level}
+                          onCategoryChange={(value) =>
+                            setNewSchoolAbacus((prev) => ({ ...prev, category: value, level: "" }))
+                          }
+                          onLevelChange={(value) =>
+                            setNewSchoolAbacus((prev) => ({ ...prev, level: value }))
+                          }
+                          fieldClass={SCHOOL_FORM_FIELD_CLASS}
+                          levelLabel="Level (ceiling)"
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                  </>
                 ) : (
                   <p className="text-sm text-amber-700 sm:col-span-2">
                     Add book products in the Product catalog before creating a school.
@@ -2210,7 +2334,12 @@ export default function AdminManagement({
                   />
                 </div>
                 {catalogProducts.length > 0 ? (
-                  <SchoolProductAssignmentEditor
+                  <>
+                    <p className="text-sm text-slate-600 sm:col-span-2">
+                      Assign products for this school. Include <strong>ABACUS</strong> to enable the
+                      Abacus portal — teachers and students sign in with their normal LMS usernames.
+                    </p>
+                    <SchoolProductAssignmentEditor
                     rows={editProductAssignments}
                     onChange={(rows) => {
                       setEditProductAssignments(rows);
@@ -2227,6 +2356,31 @@ export default function AdminManagement({
                     catalogProducts={catalogProducts}
                     fieldClass={SCHOOL_FORM_FIELD_CLASS}
                   />
+                  {editFormHasAbacus ? (
+                    <div className="sm:col-span-2 rounded-xl border border-amber-200/80 bg-amber-50/60 p-4">
+                      <p className="text-sm font-semibold text-slate-900">Abacus school level</p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Highest category and level for this school. Teachers and students can have their
+                        own levels at or below this ceiling.
+                      </p>
+                      <div className="mt-4">
+                        <AbacusCategoryLevelFields
+                          catalog={abacusCatalog}
+                          category={editSchoolAbacus.category}
+                          level={editSchoolAbacus.level}
+                          onCategoryChange={(value) =>
+                            setEditSchoolAbacus((prev) => ({ ...prev, category: value, level: "" }))
+                          }
+                          onLevelChange={(value) =>
+                            setEditSchoolAbacus((prev) => ({ ...prev, level: value }))
+                          }
+                          fieldClass={SCHOOL_FORM_FIELD_CLASS}
+                          levelLabel="Level (ceiling)"
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                  </>
                 ) : null}
                 <div className="space-y-1.5">
                   <Label htmlFor="edit-medium">Medium</Label>
@@ -2660,6 +2814,18 @@ export default function AdminManagement({
                       <UsersIcon className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
                       Manage school
                     </Button>
+                    {schoolHasAbacusProduct(admin) && admin?.id ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setAbacusWorkspaceAdmin(admin)}
+                        className="hover:bg-amber-50 hover:text-amber-900 border-amber-200"
+                        title="Abacus level, teachers, and students"
+                      >
+                        <Calculator className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+                        Abacus
+                      </Button>
+                    ) : null}
                     {admin?.schoolId ? (
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
@@ -2777,6 +2943,21 @@ export default function AdminManagement({
           </div>
         </div>
       )}
+      <SchoolAbacusWorkspace
+        open={!!abacusWorkspaceAdmin}
+        onOpenChange={(open) => {
+          if (!open) setAbacusWorkspaceAdmin(null);
+        }}
+        lmsAdmin={
+          abacusWorkspaceAdmin?.id
+            ? {
+                id: abacusWorkspaceAdmin.id,
+                schoolName: abacusWorkspaceAdmin.schoolName,
+                schoolCode: abacusWorkspaceAdmin.schoolCode,
+              }
+            : null
+        }
+      />
     </SuperAdminInnerPage>
   );
 }

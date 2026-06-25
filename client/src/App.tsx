@@ -12,6 +12,7 @@ const LearningPaths = lazy(() => import("./pages/learning-paths"));
 const PracticeTests = lazy(() => import("./pages/practice-tests"));
 const Profile = lazy(() => import("./pages/profile"));
 const Login = lazy(() => import("./pages/auth/login"));
+const ProductChooser = lazy(() => import("./pages/product-chooser"));
 const Register = lazy(() => import("./pages/auth/register"));
 const AdminDashboard = lazy(() => import("./pages/admin/dashboard"));
 const AdminSubjectContent = lazy(() => import("./pages/admin/subject-content"));
@@ -102,6 +103,7 @@ function Router() {
       <Route path="/subject/:id" component={SubjectContent} />
       <Route path="/profile" component={Profile} />
       <Route path="/auth/login" component={Login} />
+      <Route path="/choose-product" component={ProductChooser} />
       <Route path="/signin" component={Login} />
       <Route path="/auth/register" component={Register} />
       <Route path="/admin/dashboard" component={AdminDashboard} />

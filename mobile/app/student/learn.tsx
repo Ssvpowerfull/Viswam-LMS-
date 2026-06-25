@@ -1,6 +1,5 @@
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { STUDENT_WEB_ROUTES } from '@/src/lib/web-routes';
+import { StudentLearnScreen } from '@/src/components/student/StudentLearnScreen';
 
 export default function StudentLearn() {
-  return <WebAppScreen webPath={STUDENT_WEB_ROUTES.learn} showBack={false} />;
+  return <StudentLearnScreen />;
 }

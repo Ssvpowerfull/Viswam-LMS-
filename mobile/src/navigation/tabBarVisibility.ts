@@ -28,7 +28,8 @@ export function hiddenTabBarStyle(): ViewStyle {
 /** Hide role bottom tab bar while `active` (default true). */
 export function useHideRoleTabBar(active = true) {
   const navigation = useNavigation();
-  const { tabBarStyle: visibleTabBarStyle } = useRoleTabBarOptions();
+  const { screenOptions } = useRoleTabBarOptions();
+  const visibleTabBarStyle = screenOptions.tabBarStyle;
   const visibleStyleRef = useRef(visibleTabBarStyle);
   visibleStyleRef.current = visibleTabBarStyle;
 

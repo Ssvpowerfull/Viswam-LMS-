@@ -18,6 +18,7 @@ import {
   allocateStudentUsername,
   allocateTeacherUsername,
   assertAbacusLoginAvailable,
+  abacusLoginLookupFilter,
   emailToUsername,
   normalizeAbacusIdentityFields,
   previewStudentUsername,
@@ -130,6 +131,7 @@ function formatSchool(row) {
     notes: row.notes || '',
     category: row.category || '',
     level: row.level || '',
+    lmsAdminId: row.lmsAdminId?.toString?.() || (row.lmsAdminId ? String(row.lmsAdminId) : ''),
     isActive: row.isActive !== false,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -202,6 +204,78 @@ export async function getSchoolById(id) {
     AbacusStudent.countDocuments({ schoolId: school._id, isActive: { $ne: false } }),
   ]);
   return { ...formatSchool(school), stats: { teachers, students } };
+}
+
+export async function getSchoolByLmsAdminId(lmsAdminId) {
+  const adminId = String(lmsAdminId || '').trim();
+  if (!adminId) return null;
+
+  let school = await AbacusSchool.findOne({ lmsAdminId: adminId, isActive: { $ne: false } }).lean();
+  if (!school) {
+    const User = (await import('../models/User.js')).default;
+    const admin = await User.findById(adminId).select('schoolCode').lean();
+    const code = String(admin?.schoolCode || '').trim().toUpperCase();
+    if (code) {
+      school = await AbacusSchool.findOne({ schoolCode: code, isActive: { $ne: false } }).lean();
+    }
+  }
+  if (!school) return null;
+  return getSchoolById(school._id);
+}
+
+export async function upsertSchoolForLmsAdmin(lmsAdminId, body) {
+  const User = (await import('../models/User.js')).default;
+  const admin = await User.findById(lmsAdminId)
+    .select('schoolName schoolCode role isActive productCodes')
+    .lean();
+  if (!admin || admin.role !== 'admin' || admin.isActive === false) {
+    throw new Error('LMS school admin not found');
+  }
+
+  const codes = (admin.productCodes || []).map((c) => String(c || '').trim().toUpperCase());
+  if (!codes.some((c) => /ABACUS/.test(c))) {
+    throw new Error('Assign the ABACUS product to this school in School Management first');
+  }
+
+  const categories = await getCatalogCategories();
+  const catCheck = validateCategoryLevel(
+    categories,
+    String(body.category || '').trim(),
+    String(body.level || '').trim(),
+  );
+  if (!catCheck.ok) throw new Error(catCheck.message);
+
+  const schoolCode = String(admin.schoolCode || '').trim().toUpperCase();
+  if (!schoolCode) {
+    throw new Error('Set a school code on the LMS school before configuring Abacus');
+  }
+
+  let school =
+    (await AbacusSchool.findOne({ lmsAdminId: admin._id, isActive: { $ne: false } })) ||
+    (await AbacusSchool.findOne({ schoolCode, isActive: { $ne: false } }));
+
+  if (school) {
+    school.lmsAdminId = admin._id;
+    school.name = String(admin.schoolName || school.name || 'School').trim();
+    school.schoolCode = schoolCode;
+    school.category = catCheck.category;
+    school.level = catCheck.level;
+    await school.save();
+    return getSchoolById(school._id);
+  }
+
+  const codeTaken = await AbacusSchool.findOne({ schoolCode, isActive: { $ne: false } });
+  if (codeTaken) throw new Error('School code already used by another Abacus school');
+
+  const created = await AbacusSchool.create({
+    name: String(admin.schoolName || 'School').trim(),
+    schoolCode,
+    category: catCheck.category,
+    level: catCheck.level,
+    lmsAdminId: admin._id,
+    isActive: true,
+  });
+  return getSchoolById(created._id);
 }
 
 async function resolveSchoolTeacherIdentity(school, body) {
@@ -722,6 +796,227 @@ export async function assignStudentsToTeacher(teacherId, studentIds = []) {
 
   const rows = await listStudentsForTeacher(teacher);
   return rows.map(formatStudent);
+}
+
+/**
+ * Create or update Abacus portal record for an LMS teacher/student when the school has ABACUS.
+ */
+/**
+ * Update (or create when password provided) Abacus access for an existing LMS teacher/student.
+ */
+async function loadLmsPersonCredentials(lmsAdminId, role, username) {
+  const User = (await import('../models/User.js')).default;
+  const Teacher = (await import('../models/Teacher.js')).default;
+  const login = normalizeAbacusLogin(username);
+  if (!login) return null;
+  const escaped = login.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const usernameMatch = { $regex: new RegExp(`^${escaped}$`, 'i') };
+  if (role === 'teacher') {
+    return Teacher.findOne({
+      adminId: lmsAdminId,
+      isActive: { $ne: false },
+      username: usernameMatch,
+    })
+      .select('+password username fullName phone')
+      .lean();
+  }
+  return User.findOne({
+    assignedAdmin: lmsAdminId,
+    role: 'student',
+    isActive: { $ne: false },
+    username: usernameMatch,
+  })
+    .select('+password username fullName phone classNumber')
+    .lean();
+}
+
+export async function patchLmsPersonAbacusAccess(lmsAdminId, role, body) {
+  const User = (await import('../models/User.js')).default;
+  const admin = await User.findById(lmsAdminId)
+    .select('productCodes schoolCode schoolName role isActive')
+    .lean();
+  if (!admin || admin.role !== 'admin' || admin.isActive === false) {
+    throw new Error('School admin not found');
+  }
+
+  const productCodes = (admin.productCodes || []).map((c) => String(c || '').trim().toUpperCase());
+  if (!productCodes.some((c) => /ABACUS/.test(c))) {
+    return null;
+  }
+
+  const category = String(body.category || '').trim();
+  const level = String(body.level || '').trim();
+  if (!category || !level) {
+    return null;
+  }
+
+  const categories = await getCatalogCategories();
+  const catCheck = validateCategoryLevel(categories, category, level);
+  if (!catCheck.ok) throw new Error(catCheck.message);
+
+  const username = String(body.username || '').trim();
+  if (!username) throw new Error('Username is required for Abacus sync');
+
+  const { findAbacusByLmsUsername } = await import('./abacusPortalIdentityService.js');
+  const linked = await findAbacusByLmsUsername(username);
+
+  if (linked && linked.role === role) {
+    const Model = role === 'teacher' ? AbacusTeacher : AbacusStudent;
+    const doc = await Model.findById(linked.doc._id);
+    if (!doc || doc.isActive === false) throw new Error('Abacus record not found');
+    if (body.fullName) doc.fullName = String(body.fullName).trim();
+    doc.category = catCheck.category;
+    doc.level = catCheck.level;
+    if (body.phone !== undefined) doc.phone = String(body.phone || '').trim();
+    if (role === 'student' && body.className !== undefined) {
+      doc.className = String(body.className || '').trim();
+    }
+    const pwd = String(body.password || '').trim();
+    if (pwd.length >= 6) {
+      doc.password = await bcrypt.hash(pwd, 12);
+    }
+    await doc.save();
+    return role === 'teacher' ? formatTeacher(doc.toObject()) : formatStudent(doc.toObject());
+  }
+
+  const pwd = String(body.password || '').trim();
+  if (pwd.length >= 6) {
+    return syncLmsPersonToAbacus(lmsAdminId, role, {
+      fullName: body.fullName,
+      username,
+      password: pwd,
+      phone: body.phone,
+      category,
+      level,
+      className: body.className,
+    });
+  }
+
+  const lmsPerson = await loadLmsPersonCredentials(lmsAdminId, role, username);
+  if (lmsPerson?.password) {
+    return syncLmsPersonToAbacus(lmsAdminId, role, {
+      fullName: body.fullName || lmsPerson.fullName,
+      username: lmsPerson.username || username,
+      passwordHash: lmsPerson.password,
+      phone: body.phone ?? lmsPerson.phone,
+      category,
+      level,
+      className: body.className ?? lmsPerson.classNumber,
+    });
+  }
+
+  throw new Error(
+    'No Abacus profile for this user yet. Enter a new password (min 6 characters) to create Abacus access.',
+  );
+}
+
+export async function syncLmsPersonToAbacus(lmsAdminId, role, body) {
+  const User = (await import('../models/User.js')).default;
+  const admin = await User.findById(lmsAdminId)
+    .select('productCodes schoolCode schoolName role isActive')
+    .lean();
+  if (!admin || admin.role !== 'admin' || admin.isActive === false) {
+    throw new Error('School admin not found');
+  }
+
+  const productCodes = (admin.productCodes || []).map((c) => String(c || '').trim().toUpperCase());
+  if (!productCodes.some((c) => /ABACUS/.test(c))) {
+    return null;
+  }
+
+  const category = String(body.category || '').trim();
+  const level = String(body.level || '').trim();
+  if (!category || !level) {
+    throw new Error('Abacus category and level are required for this school');
+  }
+
+  const categories = await getCatalogCategories();
+  const catCheck = validateCategoryLevel(categories, category, level);
+  if (!catCheck.ok) throw new Error(catCheck.message);
+
+  let abacusSchool = await getSchoolByLmsAdminId(lmsAdminId);
+  if (!abacusSchool) {
+    abacusSchool = await upsertSchoolForLmsAdmin(lmsAdminId, {
+      category: catCheck.category,
+      level: catCheck.level,
+    });
+  }
+
+  const fullName = String(body.fullName || '').trim();
+  const username = String(body.username || '').trim();
+  const password = String(body.password || '').trim();
+  const passwordHash = body.passwordHash;
+  const phone = String(body.phone || '').trim();
+  const className = String(body.className || '').trim();
+
+  if (!fullName || !username) {
+    throw new Error('Name and username are required for Abacus sync');
+  }
+
+  let hash;
+  if (passwordHash) {
+    hash = passwordHash;
+  } else if (password && password.length >= 6) {
+    hash = await bcrypt.hash(password, 12);
+  } else {
+    throw new Error('Password is required for Abacus sync (min 6 characters)');
+  }
+
+  const bareLogin = normalizeAbacusLogin(username);
+  if (!bareLogin) throw new Error('Username is required for Abacus sync');
+
+  const Model = role === 'teacher' ? AbacusTeacher : AbacusStudent;
+  const existing = await Model.findOne(abacusLoginLookupFilter(bareLogin)).lean();
+
+  const schoolObjectId = abacusSchool.id;
+
+  if (existing) {
+    if (existing.isActive === false) {
+      const doc = await Model.findById(existing._id);
+      doc.isActive = true;
+      doc.fullName = fullName;
+      doc.username = username;
+      doc.email = bareLogin;
+      doc.password = hash;
+      doc.phone = phone;
+      doc.category = catCheck.category;
+      doc.level = catCheck.level;
+      doc.schoolId = schoolObjectId;
+      if (role === 'student') doc.className = className;
+      await doc.save();
+      return role === 'teacher' ? formatTeacher(doc.toObject()) : formatStudent(doc.toObject());
+    }
+    if (String(existing.schoolId) !== String(schoolObjectId)) {
+      throw new Error('This username is already linked to another Abacus school');
+    }
+    const doc = await Model.findById(existing._id);
+    doc.fullName = fullName;
+    doc.category = catCheck.category;
+    doc.level = catCheck.level;
+    doc.password = hash;
+    doc.phone = phone;
+    if (role === 'student') doc.className = className;
+    await doc.save();
+    return role === 'teacher' ? formatTeacher(doc.toObject()) : formatStudent(doc.toObject());
+  }
+
+  await assertAbacusLoginAvailable(bareLogin);
+
+  const payload = {
+    fullName,
+    username,
+    email: bareLogin,
+    password: hash,
+    phone,
+    category: catCheck.category,
+    level: catCheck.level,
+    schoolId: schoolObjectId,
+    isActive: true,
+  };
+  if (role === 'student') payload.className = className;
+
+  const created = await Model.create(payload);
+  return role === 'teacher' ? formatTeacher(created.toObject()) : formatStudent(created.toObject());
 }
 
 export { formatTeacher, formatStudent };

@@ -16,7 +16,8 @@ import { LoadingView } from '@/src/components/LoadingView';
 import { AbacusQuestionPanel } from '@/src/components/abacus/AbacusQuestionPanel';
 import { AbacusSessionResultView } from '@/src/components/abacus/AbacusSessionResultView';
 import { InteractiveSoroban } from '@/src/components/abacus/InteractiveSoroban';
-import { ChipRow, SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
+import { AbacusPortalCatalogDropdowns } from '@/src/components/abacus/AbacusPortalCatalogDropdowns';
+import { SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
 import { useAbacusLandscape } from '@/src/hooks/useAbacusLandscape';
 import {
   assessmentTimeLimitSec,
@@ -27,11 +28,7 @@ import {
   practiceModeLabel,
   type PracticeMode,
 } from '@/src/lib/abacus/practice-utils';
-import {
-  formatAbacusCeilingLabel,
-  uniqueCategoryChipItems,
-  uniqueLevelChipItems,
-} from '@/src/lib/abacus/access';
+import { formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
 import {
   generateAbacusQuestionSet,
   saveAbacusPracticeResult,
@@ -130,13 +127,6 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
     };
   }, [usesCatalogIntro, phase, profile.user.category, profile.user.level]);
 
-  const levelOptions = useMemo(() => {
-    const cat = catalog.find((c) => c.category === category);
-    return uniqueLevelChipItems(cat?.levels);
-  }, [catalog, category]);
-
-  const categoryOptions = useMemo(() => uniqueCategoryChipItems(catalog), [catalog]);
-
   const ceilingLabel = useMemo(
     () => formatAbacusCeilingLabel(profile.user.category, profile.user.level),
     [profile.user.category, profile.user.level],
@@ -163,9 +153,16 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
     setBusy(true);
     setMsg('');
     try {
+      const catRow = catalog.find((c) => c.category === category);
+      const levelRow = catRow?.levels.find((l) => l.level_name === level);
+      if (!catRow || !levelRow) {
+        setMsg('Select a valid category and level before starting.');
+        return;
+      }
+
       const set = await generateAbacusQuestionSet({
-        category,
-        level,
+        category: catRow.category,
+        level: levelRow.level_name,
         mode,
         count: defaultQuestionCount(mode),
       });
@@ -277,33 +274,14 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
         />
         <View style={styles.setupBar}>
           <Text style={styles.accessHint}>Assigned up to {ceilingLabel}</Text>
-          {catalogLoading ? (
-            <Text style={styles.setupHint}>Loading categories…</Text>
-          ) : (
-            <>
-              {categoryOptions.length ? (
-                <>
-                  <Text style={styles.setupLabel}>Category</Text>
-                  <ChipRow
-                    items={categoryOptions}
-                    selected={category}
-                    onSelect={(id) => {
-                      setCategory(id);
-                      const cat = catalog.find((c) => c.category === id);
-                      const first = uniqueLevelChipItems(cat?.levels)[0];
-                      if (first) setLevel(first.id);
-                    }}
-                  />
-                </>
-              ) : null}
-              {levelOptions.length ? (
-                <>
-                  <Text style={styles.setupLabel}>Level</Text>
-                  <ChipRow items={levelOptions} selected={level} onSelect={setLevel} />
-                </>
-              ) : null}
-            </>
-          )}
+          <AbacusPortalCatalogDropdowns
+            catalog={catalog}
+            category={category}
+            level={level}
+            onCategoryChange={setCategory}
+            onLevelChange={setLevel}
+            loading={catalogLoading}
+          />
 
           <View style={styles.introMetaRow}>
             <View style={styles.introMetaChip}>
@@ -330,7 +308,12 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
             </Text>
           )}
 
-          <SaButton label={startLabel} onPress={() => void startSession()} loading={busy} />
+          <SaButton
+            label={startLabel}
+            onPress={() => void startSession()}
+            loading={busy}
+            disabled={!category || !level || catalogLoading}
+          />
         </View>
         <SaMessage text={msg} type={msg ? 'error' : 'info'} />
       </ScrollView>
@@ -484,13 +467,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.sm,
-  },
-  setupLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    marginTop: 4,
   },
   setupHint: { color: colors.textMuted, textAlign: 'center', padding: spacing.md },
   setupHintText: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },

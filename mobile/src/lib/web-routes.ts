@@ -16,7 +16,6 @@ export const SUPER_ADMIN_WEB_MODULES: Record<string, SuperAdminWebModule> = {
   dashboard: { id: 'dashboard', webPath: '/super-admin/dashboard', restoreView: 'dashboard' },
   products: { id: 'products', webPath: '/super-admin/dashboard', restoreView: 'products' },
   admins: { id: 'admins', webPath: '/super-admin/dashboard', restoreView: 'admins' },
-  abacus: { id: 'abacus', webPath: '/super-admin/dashboard', restoreView: 'abacus' },
   'subjects-and-content': {
     id: 'subjects-and-content',
     webPath: '/super-admin/dashboard',

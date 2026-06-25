@@ -8,7 +8,7 @@ import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function AdminLayout() {
   const { user, loading } = useAuth();
-  const screenOptions = useStreamingTabBarOptions();
+  const { screenOptions } = useStreamingTabBarOptions();
 
   if (loading) {
     return <LoadingView label="Checking session…" />;

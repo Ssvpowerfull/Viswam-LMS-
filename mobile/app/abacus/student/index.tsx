@@ -10,7 +10,9 @@ import {
   formatResultDate,
   scorePercent,
 } from '@/src/lib/abacus/practice-utils';
-import type { AbacusPracticeResult } from '@/src/lib/abacus/types';
+import {
+  formatAbacusAccessDisplay,
+} from '@/src/lib/abacus/access';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { useAuth } from '@/src/lib/auth';
 import { colors, radius, spacing } from '@/src/theme';
@@ -72,7 +74,11 @@ export default function AbacusStudentOverview() {
         <SaStatCard label="Average" value={`${stats.avg}%`} icon="trending-up-outline" accent="sky" />
         <SaStatCard
           label="Up to"
-          value={`${profile.user.category} · ${profile.user.level}`}
+          value={formatAbacusAccessDisplay(
+            profile.user.accessSummary,
+            profile.user.category,
+            profile.user.level,
+          )}
           hint="Maximum category & level"
           icon="layers-outline"
           accent="gold"

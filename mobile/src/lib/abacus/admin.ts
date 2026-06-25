@@ -128,6 +128,23 @@ export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
   return rows || [];
 }
 
+export async function fetchAbacusSchoolByLmsAdmin(lmsAdminId: string): Promise<AbacusSchool | null> {
+  const data = await abacusFetchData<AbacusSchool | null>(
+    `/abacus/schools/by-lms-admin/${encodeURIComponent(lmsAdminId)}`,
+  );
+  return data ?? null;
+}
+
+export async function upsertAbacusSchoolForLmsAdmin(
+  lmsAdminId: string,
+  body: { category: string; level: string },
+): Promise<AbacusSchool> {
+  return abacusFetchData<AbacusSchool>(
+    `/abacus/schools/by-lms-admin/${encodeURIComponent(lmsAdminId)}`,
+    { method: 'PUT', body: JSON.stringify(body) },
+  );
+}
+
 export async function fetchPreviewSchoolLoginUsername(
   name: string,
   schoolCode: string,

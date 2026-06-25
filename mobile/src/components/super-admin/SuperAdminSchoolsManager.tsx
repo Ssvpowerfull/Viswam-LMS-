@@ -1,17 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { LoadingView } from '@/src/components/LoadingView';
-import {
-  ChipRow,
-  SaButton,
-  SaField,
-  SaLocationFields,
-  SaMessage,
-  SectionTitle,
-} from '@/src/components/super-admin/form-ui';
+import { SaButton, SaField, SaLocationFields, SaMessage, SectionTitle } from '@/src/components/super-admin/form-ui';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { SchoolProductAssignmentNative } from '@/src/components/super-admin/SchoolProductAssignmentNative';
 import {
   applyDefaultStrengthToRows,
@@ -29,7 +23,20 @@ import {
   type SchoolAdmin,
 } from '@/src/lib/super-admin/admins';
 import { ResetPasswordModalNative } from '@/src/components/super-admin/ResetPasswordModalNative';
+import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
+import {
+  fetchAbacusCatalog,
+  fetchAbacusSchoolByLmsAdmin,
+  upsertAbacusSchoolForLmsAdmin,
+} from '@/src/lib/abacus/admin';
+import {
+  buildAbacusProductAssignment,
+  filterBookProducts,
+  findAbacusProductCode,
+  isAbacusProductRef,
+  schoolHasAbacusProduct,
+} from '@/src/lib/school-abacus';
 import {
   MEDIUM_OPTIONS,
   SCHOOL_TYPE_OPTIONS,
@@ -87,6 +94,12 @@ export function SuperAdminSchoolsManager() {
   ]);
   const [isActive, setIsActive] = useState(true);
   const [showBulkUpload, setShowBulkUpload] = useState(false);
+  const [abacusEnabled, setAbacusEnabled] = useState(false);
+  const [abacusCategory, setAbacusCategory] = useState('');
+  const [abacusLevel, setAbacusLevel] = useState('');
+  const [abacusCatalog, setAbacusCatalog] = useState<{ name: string; levels: string[] }[]>([]);
+
+  const bookProducts = useMemo(() => filterBookProducts(products), [products]);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
@@ -104,6 +117,9 @@ export function SuperAdminSchoolsManager() {
 
   useEffect(() => {
     void load();
+    fetchAbacusCatalog()
+      .then(setAbacusCatalog)
+      .catch(() => setAbacusCatalog([]));
   }, [load]);
 
   const resetForm = () => {
@@ -131,6 +147,9 @@ export function SuperAdminSchoolsManager() {
     setSchoolType('');
     setProductAssignmentRows([newProductAssignmentRow()]);
     setIsActive(true);
+    setAbacusEnabled(false);
+    setAbacusCategory('');
+    setAbacusLevel('');
     setShowPassword(false);
     setEditId(null);
     setShowForm(false);
@@ -172,9 +191,25 @@ export function SuperAdminSchoolsManager() {
         s.productAssignments as ProductAssignmentRow[] | undefined,
         s.productCodes,
         products,
-      ),
+      ).filter((row) => !isAbacusProductRef(row.productCode)),
     );
     setIsActive(s.status !== 'inactive' && s.isActive !== false);
+    const hasAbacus = schoolHasAbacusProduct(s.productCodes);
+    setAbacusEnabled(hasAbacus);
+    if (hasAbacus && s._id) {
+      fetchAbacusSchoolByLmsAdmin(s._id)
+        .then((linked) => {
+          setAbacusCategory(linked?.category || '');
+          setAbacusLevel(linked?.level || '');
+        })
+        .catch(() => {
+          setAbacusCategory('');
+          setAbacusLevel('');
+        });
+    } else {
+      setAbacusCategory('');
+      setAbacusLevel('');
+    }
   };
 
   const resolveAssignmentRows = (): ProductAssignmentRow[] => {
@@ -198,8 +233,31 @@ export function SuperAdminSchoolsManager() {
 
   const buildPayload = (rows = resolveAssignmentRows()): Record<string, unknown> => {
     const districtValue = resolvedDistrict();
-    const { productCodes, primaryProductCode, validAssignments } =
+    let { productCodes, primaryProductCode, validAssignments } =
       deriveProductsFromAssignments(rows);
+
+    if (abacusEnabled) {
+      const abacusCode = findAbacusProductCode(products);
+      const abacusRow = buildAbacusProductAssignment(
+        products,
+        Number(totalStrength) > 0 ? Number(totalStrength) : 40,
+      );
+      const withoutAbacus = validAssignments.filter((a) => !isAbacusProductRef(a.productCode));
+      validAssignments = [...withoutAbacus, abacusRow];
+      if (!productCodes.some((c) => isAbacusProductRef(c))) {
+        productCodes = [...productCodes, abacusCode];
+      }
+      if (!primaryProductCode) {
+        primaryProductCode = productCodes[0] || abacusCode;
+      }
+    } else {
+      validAssignments = validAssignments.filter((a) => !isAbacusProductRef(a.productCode));
+      productCodes = productCodes.filter((c) => !isAbacusProductRef(c));
+      if (primaryProductCode && isAbacusProductRef(primaryProductCode)) {
+        primaryProductCode = productCodes[0] || '';
+      }
+    }
+
     return {
       name: name.trim(),
       username: username.trim(),
@@ -252,10 +310,17 @@ export function SuperAdminSchoolsManager() {
       setMsg('Phone numbers must be 10 digits or empty');
       return;
     }
+    if (abacusEnabled && (!abacusCategory || !abacusLevel)) {
+      setMsg('Select Abacus category and level');
+      return;
+    }
     let rowsWithDefaults = resolveAssignmentRows();
-    if (!deriveProductsFromAssignments(rowsWithDefaults).validAssignments.length) {
+    const bookAssignments = deriveProductsFromAssignments(rowsWithDefaults).validAssignments.filter(
+      (a) => !isAbacusProductRef(a.productCode),
+    );
+    if (!abacusEnabled && !bookAssignments.length) {
       setMsg(
-        'Select at least one product and enter max students per class (or set default max students)',
+        'Select at least one book product and enter max students per class (or set default max students)',
       );
       return;
     }
@@ -268,6 +333,35 @@ export function SuperAdminSchoolsManager() {
       : await createSchoolAdmin(payload);
     setSaving(false);
     if (res.ok) {
+      let adminId =
+        editId ||
+        res.data?.id ||
+        res.data?._id;
+      if (!adminId && abacusEnabled) {
+        const refreshed = await fetchSchoolAdmins();
+        const created = refreshed.find(
+          (a) => a.username?.trim().toLowerCase() === username.trim().toLowerCase(),
+        );
+        adminId = created?._id;
+      }
+      if (abacusEnabled && adminId) {
+        try {
+          await upsertAbacusSchoolForLmsAdmin(adminId, {
+            category: abacusCategory,
+            level: abacusLevel,
+          });
+        } catch (abacusErr) {
+          setMsg(
+            editId
+              ? 'School updated — Abacus setup failed: '
+              : 'School created — Abacus setup failed: ' +
+                (abacusErr instanceof Error ? abacusErr.message : 'try again from school menu'),
+          );
+          resetForm();
+          await load({ silent: true });
+          return;
+        }
+      }
       setMsg(editId ? 'School updated' : 'School created');
       resetForm();
       await load({ silent: true });
@@ -497,22 +591,60 @@ export function SuperAdminSchoolsManager() {
           <SaField label="Street" value={street} onChangeText={setStreet} />
           <SaField label="Area / locality" value={area} onChangeText={setArea} />
           <SaField label="Pincode" value={pin} onChangeText={setPin} keyboardType="numeric" />
-          <Text style={styles.miniLabel}>Medium</Text>
-          <ChipRow
-            items={MEDIUM_OPTIONS.map((m) => ({ id: m, label: m }))}
-            selected={medium}
-            onSelect={setMedium}
+          <OttFilterDropdown
+            label="Medium"
+            value={medium || '__none__'}
+            options={[
+              { value: '__none__', label: 'Select medium' },
+              ...MEDIUM_OPTIONS.map((m) => ({ value: m, label: m })),
+            ]}
+            onChange={(v) => setMedium(v === '__none__' ? '' : v)}
           />
           <SaField label="Classes from" value={classesFrom} onChangeText={setClassesFrom} placeholder="e.g. 6" />
           <SaField label="Classes to" value={classesTo} onChangeText={setClassesTo} placeholder="e.g. 10" />
-          <Text style={styles.miniLabel}>School type</Text>
-          <ChipRow
-            items={SCHOOL_TYPE_OPTIONS.map((t) => ({ id: t, label: t }))}
-            selected={schoolType}
-            onSelect={setSchoolType}
+          <OttFilterDropdown
+            label="School type"
+            value={schoolType || '__none__'}
+            options={[
+              { value: '__none__', label: 'Select school type' },
+              ...SCHOOL_TYPE_OPTIONS.map((t) => ({ value: t, label: t })),
+            ]}
+            onChange={(v) => setSchoolType(v === '__none__' ? '' : v)}
           />
 
-          {products.length ? (
+          <View style={[styles.switchRow, styles.portalSwitchRow]}>
+            <View style={styles.portalSwitchText}>
+              <Text style={styles.switchLabel}>Abacus portal</Text>
+              <Text style={styles.hint}>
+                Optional. Separate from book products. Teachers and students sign in with their LMS usernames.
+              </Text>
+            </View>
+            <Switch
+              value={abacusEnabled}
+              onValueChange={(on) => {
+                setAbacusEnabled(on);
+                if (!on) {
+                  setAbacusCategory('');
+                  setAbacusLevel('');
+                }
+              }}
+              trackColor={{ false: colors.border, true: '#f59e0b' }}
+              thumbColor={abacusEnabled ? '#fff' : '#f4f4f5'}
+            />
+          </View>
+          {abacusEnabled ? (
+            <View style={styles.abacusPanel}>
+              <AbacusCategoryLevelFieldsNative
+                catalog={abacusCatalog}
+                category={abacusCategory}
+                level={abacusLevel}
+                onCategoryChange={setAbacusCategory}
+                onLevelChange={setAbacusLevel}
+              />
+            </View>
+          ) : null}
+
+          {bookProducts.length ? (
             <>
               <Text style={styles.sectionHead}>Products & student strength *</Text>
               <SaField
@@ -547,12 +679,12 @@ export function SuperAdminSchoolsManager() {
               <SchoolProductAssignmentNative
                 rows={productAssignmentRows}
                 onChange={setProductAssignmentRows}
-                catalogProducts={products}
+                catalogProducts={bookProducts}
                 defaultMaxStrength={totalStrength}
               />
             </>
           ) : (
-            <Text style={styles.hint}>Add products in Product catalog before creating a school.</Text>
+            <Text style={styles.hint}>Add book products in Product catalog before creating a school.</Text>
           )}
 
           {editId ? (
@@ -687,6 +819,32 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 10,
     marginTop: 4,
+  },
+  abacusSwitchRow: {
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 12,
+    marginTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  portalSwitchRow: {
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 12,
+    marginTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  abacusSwitchText: { flex: 1, minWidth: 0 },
+  portalSwitchText: { flex: 1, minWidth: 0 },
+  abacusPanel: {
+    marginBottom: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    backgroundColor: '#fffbeb',
   },
   switchLabel: { fontSize: 14, fontWeight: '600', color: colors.text },
   schoolCard: {

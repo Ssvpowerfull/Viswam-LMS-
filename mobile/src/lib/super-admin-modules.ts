@@ -44,14 +44,6 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/schools',
   },
   {
-    id: 'abacus',
-    label: 'Abacus',
-    description: 'Abacus schools, teachers, students, and catalog',
-    group: 'core',
-    icon: 'calculator-outline',
-    route: '/super-admin/abacus',
-  },
-  {
     id: 'subjects-and-content',
     label: 'Content studio',
     description: 'Curriculum, classes, uploads, learning paths',

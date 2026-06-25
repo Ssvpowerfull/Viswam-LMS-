@@ -1,35 +1,29 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Platform } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '@/src/theme';
+import { CustomTabBar } from '@/src/components/CustomTabBar';
+import { useTheme } from '@/src/design-system';
+import { useCurvedTabBarOptions } from '@/src/navigation/useCurvedTabBarOptions';
 
 export default function AbacusStudentLayout() {
-  const insets = useSafeAreaInsets();
-  const tabBarBottom = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
+  const { theme } = useTheme();
+  const curved = useCurvedTabBarOptions({
+    center: 'viswam',
+    sceneBackgroundColor: theme.colors.background,
+    tabBarColor: theme.colors.tabBar,
+  });
 
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          height: 56 + tabBarBottom,
-          paddingBottom: tabBarBottom,
-          paddingTop: 6,
-        },
-        tabBarActiveTintColor: colors.emerald,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
-      }}
+      screenOptions={curved.screenOptions}
+      safeAreaInsets={curved.safeAreaInsets}
+      tabBar={(props) => <CustomTabBar {...props} center="viswam" />}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Overview',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="grid-outline" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'grid' : 'grid-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -37,8 +31,8 @@ export default function AbacusStudentLayout() {
         name="practice"
         options={{
           title: 'Digital',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="calculator-outline" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'calculator' : 'calculator-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -46,17 +40,17 @@ export default function AbacusStudentLayout() {
         name="physical"
         options={{
           title: 'Physical',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="hand-left-outline" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'hand-left' : 'hand-left-outline'} size={22} color={color} />
           ),
         }}
       />
       <Tabs.Screen
         name="assessment"
         options={{
-          title: 'Assessment',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="clipboard-outline" size={size} color={color} />
+          title: 'Test',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'clipboard' : 'clipboard-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -64,8 +58,8 @@ export default function AbacusStudentLayout() {
         name="results"
         options={{
           title: 'Results',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="bar-chart-outline" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'bar-chart' : 'bar-chart-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -73,8 +67,8 @@ export default function AbacusStudentLayout() {
         name="about"
         options={{
           title: 'About',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="book-outline" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'book' : 'book-outline'} size={22} color={color} />
           ),
         }}
       />

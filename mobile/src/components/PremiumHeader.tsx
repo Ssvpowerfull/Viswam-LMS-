@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '@/src/theme';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
+import { PortalNavButton } from '@/src/components/portal/PortalNavButton';
 
 type Props = {
   title: string;
@@ -12,9 +13,11 @@ type Props = {
   onLogout?: () => void;
   /** Shows back control beside the title (e.g. About Abacus sub-screens). */
   onBack?: () => void;
+  /** Jump back to Viswam LMS when the school also has the main portal. */
+  onOpenViswam?: () => void;
 };
 
-export function PremiumHeader({ title, subtitle, badge, onLogout, onBack }: Props) {
+export function PremiumHeader({ title, subtitle, badge, onLogout, onBack, onOpenViswam }: Props) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -24,18 +27,25 @@ export function PremiumHeader({ title, subtitle, badge, onLogout, onBack }: Prop
     >
       <View style={styles.topRow}>
         <ViswamLogo size="sm" showCompany={false} style={styles.brandMark} />
-        {onLogout ? (
-          <Pressable
-            onPress={onLogout}
-            style={styles.logoutBtn}
-            accessibilityLabel="Sign out"
-            hitSlop={8}
-          >
-            <Ionicons name="log-out-outline" size={22} color={colors.navy} />
-          </Pressable>
-        ) : (
-          <View style={styles.topSpacer} />
-        )}
+        {onOpenViswam ? (
+          <View style={styles.topCenter} pointerEvents="box-none">
+            <PortalNavButton portal="viswam" onPress={onOpenViswam} />
+          </View>
+        ) : null}
+        <View style={styles.topActions}>
+          {onLogout ? (
+            <Pressable
+              onPress={onLogout}
+              style={styles.actionBtn}
+              accessibilityLabel="Sign out"
+              hitSlop={8}
+            >
+              <Ionicons name="log-out-outline" size={22} color={colors.navy} />
+            </Pressable>
+          ) : !onOpenViswam ? (
+            <View style={styles.topSpacer} />
+          ) : null}
+        </View>
       </View>
       {badge ? (
         <View style={styles.badge}>
@@ -70,20 +80,37 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   topRow: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
-    minHeight: 36,
+    minHeight: 44,
   },
   brandMark: {
-    flex: 1,
-    minWidth: 0,
+    flexShrink: 1,
+    maxWidth: 168,
+    zIndex: 2,
+  },
+  topCenter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: 'auto',
+    zIndex: 2,
   },
   topSpacer: {
     width: 36,
   },
-  logoutBtn: {
+  actionBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,

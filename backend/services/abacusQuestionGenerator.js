@@ -219,74 +219,77 @@ return rand(options);
 
 /* ---------------- LEVEL TOPICS ---------------- */
 
-function levelTopics(category, levelName){
-
-// â­ STAR JUNIORS
-if(category === "Star Juniors"){
-
-if(levelName === "SJ1") return [OPERATIONS.DIRECT_ADD];
-
-if(levelName === "SJ2")
-return [OPERATIONS.DIRECT_ADD, OPERATIONS.DIRECT_SUB];
-
-if(levelName === "SJ3")
-return [OPERATIONS.DIRECT_ADD, OPERATIONS.DIRECT_SUB, OPERATIONS.FIVE_ADD];
-
-if(levelName === "SJ4")
-return [OPERATIONS.FIVE_ADD, OPERATIONS.FIVE_SUB];
+function normKey(value) {
+  return String(value || '').trim().toLowerCase();
 }
 
-// ðŸ§  JUNIORS
-if(category === "Juniors"){
+const LEVEL_TOPIC_MAP = {
+  'star juniors': {
+    sj1: [OPERATIONS.DIRECT_ADD],
+    sj2: [OPERATIONS.DIRECT_ADD, OPERATIONS.DIRECT_SUB],
+    sj3: [OPERATIONS.DIRECT_ADD, OPERATIONS.DIRECT_SUB, OPERATIONS.FIVE_ADD],
+    sj4: [OPERATIONS.FIVE_ADD, OPERATIONS.FIVE_SUB],
+  },
+  juniors: {
+    j1: [OPERATIONS.DIRECT_ADD, OPERATIONS.DIRECT_SUB, OPERATIONS.FIVE_ADD, OPERATIONS.FIVE_SUB],
+    j2: [OPERATIONS.TEN_ADD, OPERATIONS.TEN_SUB],
+    j3: [OPERATIONS.MIX_ADD, OPERATIONS.MIX_SUB],
+    j4: [OPERATIONS.MASTERING],
+  },
+  seniors: {
+    s1: [OPERATIONS.FIVE_ADD, OPERATIONS.FIVE_SUB, OPERATIONS.TEN_ADD, OPERATIONS.TEN_SUB],
+    s2: [
+      OPERATIONS.FIVE_ADD,
+      OPERATIONS.FIVE_SUB,
+      OPERATIONS.TEN_ADD,
+      OPERATIONS.TEN_SUB,
+      OPERATIONS.MIX_ADD,
+      OPERATIONS.MIX_SUB,
+    ],
+    s3: [OPERATIONS.MASTERING],
+    s4: [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY],
+    s5: [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE],
+    s6: [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.DECIMAL],
+    s7: [OPERATIONS.MULTIPLY, OPERATIONS.DECIMAL, OPERATIONS.MASTERING, OPERATIONS.DECIMALMUL],
+    s8: [
+      OPERATIONS.DECIMALMUL,
+      OPERATIONS.DECIMALDIVI,
+      OPERATIONS.MULTIPLY,
+      OPERATIONS.DIVIDE,
+      OPERATIONS.BODMAS,
+    ],
+    s9: [OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.BODMAS, OPERATIONS.SQRT, OPERATIONS.PERCENT],
+    s10: [
+      OPERATIONS.FIVE_ADD,
+      OPERATIONS.FIVE_SUB,
+      OPERATIONS.TEN_ADD,
+      OPERATIONS.TEN_SUB,
+      OPERATIONS.MIX_ADD,
+      OPERATIONS.MIX_SUB,
+      OPERATIONS.MASTERING,
+      OPERATIONS.MULTIPLY,
+      OPERATIONS.DIVIDE,
+      OPERATIONS.DECIMAL,
+      OPERATIONS.DECIMALMUL,
+      OPERATIONS.DECIMALDIVI,
+      OPERATIONS.BODMAS,
+      OPERATIONS.SQRT,
+      OPERATIONS.PERCENT,
+    ],
+  },
+};
 
-if(levelName === "J1")
-return [OPERATIONS.DIRECT_ADD, OPERATIONS.DIRECT_SUB, OPERATIONS.FIVE_ADD, OPERATIONS.FIVE_SUB];
-
-if(levelName === "J2")
-return [OPERATIONS.TEN_ADD, OPERATIONS.TEN_SUB];
-
-if(levelName === "J3")
-return [OPERATIONS.MIX_ADD, OPERATIONS.MIX_SUB];
-
-if(levelName === "J4")
-return [OPERATIONS.MASTERING];
+/** Topics for exactly one catalog category + level (null when not configured). */
+export function topicsForLevel(category, levelName) {
+  const catKey = normKey(category);
+  const levelKey = normKey(levelName);
+  if (!catKey || !levelKey) return null;
+  const topics = LEVEL_TOPIC_MAP[catKey]?.[levelKey];
+  return topics?.length ? [...topics] : null;
 }
 
-// ðŸš€ SENIORS
-if(category === "Seniors"){
-
-if(levelName === "S1")
-return [OPERATIONS.FIVE_ADD, OPERATIONS.FIVE_SUB, OPERATIONS.TEN_ADD, OPERATIONS.TEN_SUB];
-
-if(levelName === "S2")
-return [OPERATIONS.FIVE_ADD, OPERATIONS.FIVE_SUB, OPERATIONS.TEN_ADD, OPERATIONS.TEN_SUB, OPERATIONS.MIX_ADD, OPERATIONS.MIX_SUB];
-
-if(levelName === "S3")
-return [OPERATIONS.MASTERING];
-
-if(levelName === "S4")
-return [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY];
-
-if(levelName === "S5")
-return [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE];
-
-if(levelName === "S6")
-return [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.DECIMAL];
-
-if(levelName === "S7")
-return [OPERATIONS.MULTIPLY, OPERATIONS.DECIMAL, OPERATIONS.MASTERING, OPERATIONS.DECIMALMUL];
-
-if(levelName === "S8")
-return [OPERATIONS.DECIMALMUL, OPERATIONS.DECIMALDIVI, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.BODMAS];
-
-if(levelName === "S9")
-return [OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.BODMAS, OPERATIONS.SQRT, OPERATIONS.PERCENT];
-
-if(levelName === "S10")
-return [OPERATIONS.RANDOM];
-}
-
-return [OPERATIONS.DIRECT_ADD];
+function levelTopics(category, levelName) {
+  return topicsForLevel(category, levelName) || [OPERATIONS.DIRECT_ADD];
 }
 
 /* ---------------- RANDOM RESOLVER ---------------- */
@@ -510,6 +513,8 @@ function buildSqrt() {
 function buildProblem(rows, topics, category, levelName, q){
 
 let attempts = 0;
+const catKey = normKey(category);
+const levelKey = normKey(levelName);
 
 while(attempts < 150){
 attempts++;
@@ -519,7 +524,7 @@ attempts++;
 
 let tens, ones;
 
-if(category === "Star Juniors" && levelName === "SJ1"){
+if(catKey === "star juniors" && levelKey === "sj1"){
 
 // â­ First 10 questions â†’ single digit
 if(q <= 10){
@@ -606,7 +611,7 @@ let o=onesDigit(curOnes,topic);
 let t;
 
 // â­ Star Level 1 has no tens column
-if(category === "Star Juniors" && levelName === "SJ1"){
+if(catKey === "star juniors" && levelKey === "sj1"){
     t = 0;
 }else{
     t = tensDigit(curTens,op,topic);
@@ -663,13 +668,18 @@ throw new Error("Problem generation failed (rules too strict)");
 }
 
 export function generateQuestionSet(category, levelName, count = 25) {
-  const topics = levelTopics(category, levelName);
+  const topics = topicsForLevel(category, levelName);
+  if (!topics?.length) {
+    throw new Error(`No practice questions configured for ${category} · ${levelName}`);
+  }
   const questions = [];
+  const catKey = normKey(category);
+  const levelKey = normKey(levelName);
 
   for (let q = 1; q <= count; q++) {
     let problem;
 
-    if (category === 'Seniors' && levelName === 'S4' && Math.random() < 0.5) {
+    if (catKey === 'seniors' && levelKey === 's4' && Math.random() < 0.5) {
       problem = buildMultiplication();
     } else {
       let rows;

@@ -32,6 +32,13 @@ const abacusSchoolSchema = new mongoose.Schema(
     notes: { type: String, trim: true, default: '' },
     category: { type: String, trim: true, default: '' },
     level: { type: String, trim: true, default: '' },
+    /** Links this Abacus school to Super Admin → School Management (LMS admin user). */
+    lmsAdminId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      sparse: true,
+      unique: true,
+    },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true, collection: 'abacus_schools' },

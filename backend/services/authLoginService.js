@@ -9,6 +9,11 @@ import {
   matchSuperAdminCredential,
 } from '../utils/loginIdentity.js';
 import { rotateActiveSession } from './sessionAuthService.js';
+import {
+  attachPortalProductsToUserPayload,
+  resolveStudentPortalProducts,
+  resolveTeacherPortalProducts,
+} from './userProductAccessService.js';
 
 function jwtSecret() {
   return process.env.JWT_SECRET || 'your-secret-key';
@@ -26,72 +31,6 @@ async function touchLastLogin(doc) {
   } catch (err) {
     console.warn('lastLogin update skipped:', err?.message || err);
   }
-}
-
-async function tryAbacusLogin(loginId, password) {
-  const { findAbacusTeacherForLogin, findAbacusStudentForLogin } = await import(
-    './abacusCsvImport.js'
-  );
-  const { normalizeAbacusLogin } = await import('../constants/abacusCatalog.js');
-  const { emailToUsername } = await import('./abacusUsername.js');
-
-  const publicAbacusUser = (doc, role, extra = {}) => {
-    const id = doc._id.toString();
-    const login = normalizeAbacusLogin(doc.email);
-    return {
-      id,
-      username: doc.username || emailToUsername(doc.email),
-      email: login,
-      fullName: doc.fullName,
-      role,
-      productLine: 'ABACUS',
-      category: doc.category,
-      level: doc.level,
-      ...extra,
-    };
-  };
-
-  const teacher = await findAbacusTeacherForLogin(loginId, password);
-  if (teacher) {
-    const id = teacher._id.toString();
-    const login = normalizeAbacusLogin(teacher.email);
-    const token = await signAccountToken({
-      userId: id,
-      id,
-      email: login,
-      role: 'teacher',
-      productLine: 'ABACUS',
-      abacusSchoolId: teacher.schoolId.toString(),
-    });
-    return {
-      status: 200,
-      body: { success: true, token, user: publicAbacusUser(teacher, 'teacher') },
-    };
-  }
-
-  const student = await findAbacusStudentForLogin(loginId, password);
-  if (student) {
-    const id = student._id.toString();
-    const login = normalizeAbacusLogin(student.email);
-    const token = await signAccountToken({
-      userId: id,
-      id,
-      email: login,
-      role: 'student',
-      productLine: 'ABACUS',
-      abacusSchoolId: student.schoolId.toString(),
-    });
-    return {
-      status: 200,
-      body: {
-        success: true,
-        token,
-        user: publicAbacusUser(student, 'student', { className: student.className }),
-      },
-    };
-  }
-
-  return null;
 }
 
 const REFRESH_GRACE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -257,27 +196,32 @@ export async function authenticateWithUsernamePassword(reqBody) {
       } catch {
         /* optional */
       }
+      const access = await resolveTeacherPortalProducts(teacher);
       const token = await signAccountToken({
         userId: teacher._id.toString(),
         id: teacher._id.toString(),
         username: teacher.username || teacher.email,
         email: teacher.email || '',
         role: 'teacher',
+        availableProducts: { viswam: access.viswam, abacus: access.abacus },
       });
       return {
         status: 200,
         body: {
           success: true,
           token,
-          user: {
-            id: teacher._id.toString(),
-            _id: teacher._id.toString(),
-            username: teacher.username || teacher.email,
-            email: teacher.email || '',
-            fullName: teacher.fullName,
-            role: 'teacher',
-            subjects,
-          },
+          user: attachPortalProductsToUserPayload(
+            {
+              id: teacher._id.toString(),
+              _id: teacher._id.toString(),
+              username: teacher.username || teacher.email,
+              email: teacher.email || '',
+              fullName: teacher.fullName,
+              role: 'teacher',
+              subjects,
+            },
+            access,
+          ),
         },
       };
   }
@@ -285,9 +229,6 @@ export async function authenticateWithUsernamePassword(reqBody) {
   const userFilter = buildAccountLookupFilter(loginId);
   const user = userFilter ? await User.findOne(userFilter) : null;
   if (!user) {
-    const abacusResult = await tryAbacusLogin(loginId, password);
-    if (abacusResult) return abacusResult;
-
     const hint =
       loginId === 'viswam'
         ? ' Super-admin login uses username Viswamott-2026 (not Viswam).'
@@ -315,12 +256,18 @@ export async function authenticateWithUsernamePassword(reqBody) {
   user.lastLogin = new Date();
   await touchLastLogin(user);
 
+  const access =
+    user.role === 'student'
+      ? await resolveStudentPortalProducts(user)
+      : { viswam: true, abacus: false, productCodes: [] };
+
   const token = await signAccountToken({
     userId: user._id.toString(),
     id: user._id.toString(),
     username: user.username || user.email,
     email: user.email || '',
     role: user.role,
+    availableProducts: { viswam: access.viswam, abacus: access.abacus },
   });
 
   return {
@@ -328,16 +275,19 @@ export async function authenticateWithUsernamePassword(reqBody) {
     body: {
       success: true,
       token,
-      user: {
-        id: user._id.toString(),
-        _id: user._id.toString(),
-        username: user.username || user.email,
-        email: user.email || '',
-        fullName: user.fullName,
-        role: user.role,
-        classNumber: user.classNumber,
-        board: user.board,
-      },
+      user: attachPortalProductsToUserPayload(
+        {
+          id: user._id.toString(),
+          _id: user._id.toString(),
+          username: user.username || user.email,
+          email: user.email || '',
+          fullName: user.fullName,
+          role: user.role,
+          classNumber: user.classNumber,
+          board: user.board,
+        },
+        access,
+      ),
     },
   };
 }
@@ -396,6 +346,7 @@ export async function refreshAccessToken(bearerToken) {
       email: decoded.email || '',
       fullName: decoded.fullName,
       role: decoded.role,
+      availableProducts: decoded.availableProducts,
       productLine: decoded.productLine,
       abacusSchoolId: decoded.abacusSchoolId,
       isSuperAdminOwner: decoded.isSuperAdminOwner,

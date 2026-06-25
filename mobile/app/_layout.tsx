@@ -28,6 +28,7 @@ function RootNavigation() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="home" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="choose-product" options={{ headerShown: false }} />
         <Stack.Screen name="design-system" options={{ headerShown: false }} />
         <Stack.Screen name="student" options={{ headerShown: false }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />

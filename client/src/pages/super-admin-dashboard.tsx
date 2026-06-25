@@ -13,7 +13,6 @@ const ProductCurriculumHub = lazy(() => import("@/components/super-admin/Product
 const SuperAdminOttStudio = lazy(() => import("@/components/super-admin/super-admin-ott-studio"));
 const SuperAdminCalendar = lazy(() => import("@/components/super-admin/super-admin-calendar"));
 const SuperAdminProductPeriods = lazy(() => import("@/components/super-admin/SuperAdminProductPeriods"));
-const AbacusManagement = lazy(() => import("@/components/super-admin/AbacusManagement"));
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
 const SuperAdminOperatorsPanel = lazy(() => import("@/components/super-admin/SuperAdminOperatorsPanel"));
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
@@ -903,13 +902,6 @@ export default function SuperAdminDashboard() {
           );
         }
         body = renderAdminsContent();
-        break;
-      case "abacus":
-        body = (
-          <Suspense fallback={lazySectionFallback}>
-            <AbacusManagement />
-          </Suspense>
-        );
         break;
       case "subjects-and-content":
       case "content":

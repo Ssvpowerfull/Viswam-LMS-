@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
+import { PortalNavButton } from "@/components/portal/PortalNavButton";
 
 export type DashSlide = {
   id: string;
@@ -301,6 +302,7 @@ export function StreamingDashboardShell({
   statsLine,
   onLogout,
   onOpenBrowse,
+  onOpenAbacus,
   children,
 }: {
   welcomeName: string;
@@ -313,17 +315,25 @@ export function StreamingDashboardShell({
   statsLine?: string;
   onLogout: () => void;
   onOpenBrowse?: () => void;
+  onOpenAbacus?: () => void;
   children?: React.ReactNode;
 }) {
   return (
     <div className="vd-content scroll-pb-32 px-4 pb-32 pt-3 sm:px-6">
-      <div className="flex items-center justify-between">
-        <ViswamLogo size="sm" showCompany={false} variant="dark" className="max-w-[168px]" />
+      <div className="relative flex items-center justify-between">
+        <ViswamLogo size="sm" showCompany={false} variant="dark" className="max-w-[168px] z-[2]" />
+        {onOpenAbacus ? (
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-20">
+            <div className="pointer-events-auto">
+              <PortalNavButton portal="abacus" onClick={onOpenAbacus} />
+            </div>
+          </div>
+        ) : null}
         <button
           type="button"
           onClick={onLogout}
           aria-label="Sign out"
-          className="flex h-9 w-9 items-center justify-center rounded-full border"
+          className="z-[2] flex h-9 w-9 items-center justify-center rounded-full border"
           style={{ background: "var(--m-surface)", borderColor: "var(--m-border)", color: "var(--m-text)" }}
         >
           <LogOut className="h-5 w-5" />

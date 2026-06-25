@@ -16,6 +16,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
+import { PortalNavButton } from '@/src/components/portal/PortalNavButton';
 import { PathsVideoRow } from '@/src/components/learning-paths/PathsVideoRow';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import type { OttCatalogItem } from '@/src/lib/ott-api';
@@ -63,6 +64,7 @@ type Props = {
   continueVideosLoading?: boolean;
   progressById?: Record<string, number>;
   onLogout: () => void;
+  onOpenAbacus?: () => void;
   onOpenPaths?: () => void;
   onOpenVideo?: (contentId: string, productCode?: string) => void;
   onOpenProduct?: (productCode: string) => void;
@@ -163,24 +165,33 @@ function DashboardHeader({
   welcomeName,
   roleCaption,
   onLogout,
+  onOpenAbacus,
 }: {
   welcomeName: string;
   roleCaption: string;
   onLogout: () => void;
+  onOpenAbacus?: () => void;
 }) {
   const c = useShellColors();
   return (
     <View style={[styles.header, { backgroundColor: c.bg, borderBottomColor: c.border }]}>
       <View style={styles.headerTopRow}>
         <ViswamLogo size="sm" variant="light" showCompany={false} style={styles.headerLogo} />
-        <Pressable
-          style={[styles.logoutBtn, { backgroundColor: c.logoutBtnBg, borderColor: c.logoutBtnBorder }]}
-          onPress={onLogout}
-          accessibilityLabel="Sign out"
-          hitSlop={8}
-        >
-          <Ionicons name="log-out-outline" size={20} color={c.text} />
-        </Pressable>
+        {onOpenAbacus ? (
+          <View style={styles.headerCenter} pointerEvents="box-none">
+            <PortalNavButton portal="abacus" onPress={onOpenAbacus} />
+          </View>
+        ) : null}
+        <View style={styles.headerActions}>
+          <Pressable
+            style={[styles.logoutBtn, { backgroundColor: c.logoutBtnBg, borderColor: c.logoutBtnBorder }]}
+            onPress={onLogout}
+            accessibilityLabel="Sign out"
+            hitSlop={8}
+          >
+            <Ionicons name="log-out-outline" size={20} color={c.text} />
+          </Pressable>
+        </View>
       </View>
       <Text style={[styles.headerWelcome, { color: c.text }]} numberOfLines={2}>
         Welcome back, {welcomeName}
@@ -189,6 +200,31 @@ function DashboardHeader({
         {roleCaption}
       </Text>
     </View>
+  );
+}
+
+/** Shared Viswam LMS home top bar — logo, choose-your-space, logout, welcome line. */
+export function LmsHomeHeader({
+  welcomeName,
+  roleCaption,
+  onLogout,
+  onOpenAbacus,
+}: {
+  welcomeName: string;
+  roleCaption: string;
+  onLogout: () => void;
+  onOpenAbacus?: () => void;
+}) {
+  const { colors } = useAppAppearance();
+  return (
+    <ShellColorsCtx.Provider value={colors}>
+      <DashboardHeader
+        welcomeName={welcomeName}
+        roleCaption={roleCaption}
+        onLogout={onLogout}
+        onOpenAbacus={onOpenAbacus}
+      />
+    </ShellColorsCtx.Provider>
   );
 }
 
@@ -410,6 +446,7 @@ export function StreamingDashboardShell({
   continueVideosLoading,
   progressById,
   onLogout,
+  onOpenAbacus,
   onOpenPaths,
   onOpenOtt,
   onOpenVideo,
@@ -430,7 +467,12 @@ export function StreamingDashboardShell({
   return (
     <ShellColorsCtx.Provider value={colors}>
       <View style={[styles.shell, { backgroundColor: colors.bg }]}>
-        <DashboardHeader welcomeName={welcomeName} roleCaption={roleCaption} onLogout={onLogout} />
+        <DashboardHeader
+          welcomeName={welcomeName}
+          roleCaption={roleCaption}
+          onLogout={onLogout}
+          onOpenAbacus={onOpenAbacus}
+        />
 
         <WelcomeBannerCarousel slides={slides} />
 
@@ -495,14 +537,31 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   headerTopRow: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 10,
+    minHeight: 44,
+  },
+  headerCenter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
   },
   headerLogo: {
     flexShrink: 1,
     maxWidth: 168,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: 'auto',
+    zIndex: 2,
   },
   headerWelcome: {
     fontSize: 22,

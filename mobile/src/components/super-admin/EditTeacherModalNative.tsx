@@ -15,6 +15,12 @@ import {
   type SchoolProductAssignment,
   type SchoolTeacher,
 } from '@/src/lib/school-workspace-api';
+import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
+import {
+  fetchAbacusStudents,
+  fetchAbacusTeachers,
+} from '@/src/lib/abacus/admin';
+import type { AbacusCategory } from '@/src/lib/abacus/types';
 import type { Product } from '@/src/lib/super-admin/products';
 import { colors, spacing } from '@/src/theme';
 
@@ -24,6 +30,10 @@ type Props = {
   teacher: SchoolTeacher | null;
   products: Product[];
   schoolAssignments: SchoolProductAssignment[];
+  schoolHasAbacus?: boolean;
+  abacusCatalog?: AbacusCategory[];
+  abacusDefaults?: { category: string; level: string };
+  abacusSchoolId?: string;
   onClose: () => void;
   onSaved: () => void;
 };
@@ -34,6 +44,10 @@ export function EditTeacherModalNative({
   teacher,
   products,
   schoolAssignments,
+  schoolHasAbacus = false,
+  abacusCatalog = [],
+  abacusDefaults = { category: '', level: '' },
+  abacusSchoolId,
   onClose,
   onSaved,
 }: Props) {
@@ -48,6 +62,8 @@ export function EditTeacherModalNative({
   const [assignRows, setAssignRows] = useState<TeacherProductRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [abacusCategory, setAbacusCategory] = useState('');
+  const [abacusLevel, setAbacusLevel] = useState('');
 
   useEffect(() => {
     if (!teacher) return;
@@ -60,8 +76,26 @@ export function EditTeacherModalNative({
     setQualifications(teacher.qualifications || '');
     setIsActive(teacher.isActive !== false);
     setAssignRows(rowsFromTeacherApi(teacher.productAssignments, schoolAssignments, products));
+    setAbacusCategory(abacusDefaults.category || '');
+    setAbacusLevel(abacusDefaults.level || '');
     setMsg(null);
-  }, [teacher, visible, schoolAssignments, products]);
+
+    if (!abacusSchoolId || !teacher.username) return;
+    void fetchAbacusTeachers(abacusSchoolId)
+      .then((rows) => {
+        const bare = teacher.username!.trim().toLowerCase();
+        const match = rows.find((row) => {
+          const u = String(row.username || '').trim().toLowerCase();
+          const e = String(row.email || '').trim().toLowerCase();
+          return bare === u || bare === e || e.replace(/@abacus\.com$/, '') === bare;
+        });
+        if (match) {
+          setAbacusCategory(match.category || abacusDefaults.category || '');
+          setAbacusLevel(match.level || abacusDefaults.level || '');
+        }
+      })
+      .catch(() => {});
+  }, [teacher, visible, schoolAssignments, products, abacusDefaults, abacusSchoolId]);
 
   const save = async () => {
     if (!teacher?.id || !fullName.trim()) {
@@ -82,6 +116,10 @@ export function EditTeacherModalNative({
       setMsg('Enable at least one product class/level with subjects or categories');
       return;
     }
+    if (schoolHasAbacus && (!abacusCategory || !abacusLevel)) {
+      setMsg('Select Abacus category and level for this teacher.');
+      return;
+    }
 
     setSaving(true);
     setMsg(null);
@@ -93,6 +131,8 @@ export function EditTeacherModalNative({
       department: department.trim(),
       qualifications: qualifications.trim(),
       isActive,
+      ...(schoolHasAbacus ? { category: abacusCategory, level: abacusLevel } : {}),
+      ...(password.trim().length >= 6 ? { password: password.trim() } : {}),
     });
     if (!res.ok) {
       setSaving(false);
@@ -182,6 +222,19 @@ export function EditTeacherModalNative({
             </>
           ) : null}
 
+          {schoolHasAbacus ? (
+            <View style={styles.abacusPanel}>
+              <Text style={styles.section}>Abacus access *</Text>
+              <AbacusCategoryLevelFieldsNative
+                catalog={abacusCatalog}
+                category={abacusCategory}
+                level={abacusLevel}
+                onCategoryChange={setAbacusCategory}
+                onLevelChange={setAbacusLevel}
+              />
+            </View>
+          ) : null}
+
           <View style={styles.actions}>
             <SaButton label="Cancel" variant="outline" onPress={onClose} />
             <SaButton label="Save changes" onPress={() => void save()} loading={saving} />
@@ -206,5 +259,13 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   activeRow: { alignItems: 'flex-start' },
+  abacusPanel: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.35)',
+    backgroundColor: 'rgba(255,251,235,0.9)',
+  },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 });

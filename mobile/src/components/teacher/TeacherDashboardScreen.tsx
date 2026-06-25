@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { LoadingView } from '@/src/components/LoadingView';
+import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import {
   buildWelcomeBannerSlides,
   StreamingDashboardShell,
@@ -540,7 +541,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
             </View>
             {scopeFilters}
             {contentLoading ? (
-              <ActivityIndicator color={colors.emerald} style={{ marginTop: 24 }} />
+              <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
             ) : filteredContent.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptySub}>No learning content for your assigned products yet.</Text>

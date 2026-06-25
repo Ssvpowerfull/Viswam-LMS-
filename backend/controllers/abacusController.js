@@ -4,6 +4,8 @@ import {
   addCatalogLevel,
   listSchools,
   getSchoolById,
+  getSchoolByLmsAdminId,
+  upsertSchoolForLmsAdmin,
   createSchool,
   updateSchool,
   deleteSchool,
@@ -81,6 +83,24 @@ export async function getSchoolHandler(req, res) {
     res.json({ success: true, data: school });
   } catch (err) {
     res.status(404).json({ success: false, message: err.message });
+  }
+}
+
+export async function getSchoolByLmsAdminHandler(req, res) {
+  try {
+    const school = await getSchoolByLmsAdminId(req.params.adminId);
+    res.json({ success: true, data: school });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load Abacus school' });
+  }
+}
+
+export async function upsertSchoolForLmsAdminHandler(req, res) {
+  try {
+    const school = await upsertSchoolForLmsAdmin(req.params.adminId, req.body || {});
+    res.json({ success: true, data: school });
+  } catch (err) {
+    res.status(400).json({ success: false, message: abacusErrorMessage(err) });
   }
 }
 

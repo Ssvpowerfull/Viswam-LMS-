@@ -1,7 +1,8 @@
 import AbacusQuestionSet from '../models/AbacusQuestionSet.js';
 import AbacusPracticeResult from '../models/AbacusPracticeResult.js';
-import { generateQuestionSet } from '../services/abacusQuestionGenerator.js';
+import { generateQuestionSet, topicsForLevel } from '../services/abacusQuestionGenerator.js';
 import { getCatalogCategories } from '../services/abacusService.js';
+import { resolvePortalUserDoc } from '../services/abacusPortalIdentityService.js';
 import {
   getGlobalRank,
   legacyAbacusEmail,
@@ -11,23 +12,25 @@ import {
 } from '../constants/abacusCatalog.js';
 
 function questionEmailFilter(user) {
-  const login = normalizeAbacusLogin(user.email);
+  const login = normalizeAbacusLogin(user.email || user.username);
   const legacy = legacyAbacusEmail(login);
   return { $or: [{ email: login }, { email: legacy }, { email: user.email }] };
 }
 
 function userOwnsRecord(user, doc) {
-  const login = normalizeAbacusLogin(user.email);
+  const login = normalizeAbacusLogin(user.email || user.username);
   const docLogin = normalizeAbacusLogin(doc.email);
   return docLogin === login;
 }
-import AbacusTeacher from '../models/AbacusTeacher.js';
-import AbacusStudent from '../models/AbacusStudent.js';
 
-async function findPortalUser(userId, role) {
-  if (role === 'teacher') return AbacusTeacher.findById(userId).lean();
-  if (role === 'student') return AbacusStudent.findById(userId).lean();
-  return null;
+async function findPortalUser(req) {
+  const role = req.user?.role;
+  const userId = req.userId || req.user?.userId || req.user?.id;
+  return resolvePortalUserDoc(userId, role);
+}
+
+function portalLoginEmail(user) {
+  return normalizeAbacusLogin(user.email || user.username || '');
 }
 
 function userCanAccessLevel(user, category, level, categories) {
@@ -49,7 +52,7 @@ function userCanAccessLevel(user, category, level, categories) {
 export async function generateQuestionsHandler(req, res) {
   try {
     const role = req.user?.role;
-    const user = await findPortalUser(req.userId, role);
+    const user = await findPortalUser(req);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
     const {
@@ -74,13 +77,29 @@ export async function generateQuestionsHandler(req, res) {
       return res.status(403).json({ success: false, message: access.message });
     }
 
+    const levelTopics = topicsForLevel(validated.category, validated.level);
+    if (!levelTopics?.length) {
+      return res.status(400).json({
+        success: false,
+        message: `Practice questions are not available for ${validated.category} · ${validated.level}. Choose Star Juniors, Juniors, or Seniors.`,
+      });
+    }
+
     const questionCount = Math.min(Math.max(Number(count) || 25, 1), 50);
     const questions = generateQuestionSet(validated.category, validated.level, questionCount);
+
+    const loginEmail = portalLoginEmail(user);
+    if (!loginEmail) {
+      return res.status(400).json({
+        success: false,
+        message: 'Abacus login identity is missing for this account',
+      });
+    }
 
     const doc = await AbacusQuestionSet.create({
       userId: user._id,
       userRole: role,
-      email: normalizeAbacusLogin(user.email),
+      email: loginEmail,
       mode: String(mode || 'practice'),
       category: validated.category,
       levelName: validated.level,
@@ -107,7 +126,7 @@ export async function generateQuestionsHandler(req, res) {
 
 export async function getQuestionSetHandler(req, res) {
   try {
-    const user = await findPortalUser(req.userId, req.user?.role);
+    const user = await findPortalUser(req);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
     const doc = await AbacusQuestionSet.findById(req.params.id).lean();
@@ -136,7 +155,7 @@ export async function getQuestionSetHandler(req, res) {
 
 export async function listQuestionSetsHandler(req, res) {
   try {
-    const user = await findPortalUser(req.userId, req.user?.role);
+    const user = await findPortalUser(req);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
     const rows = await AbacusQuestionSet.find(questionEmailFilter(user))

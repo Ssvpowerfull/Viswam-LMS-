@@ -8,11 +8,12 @@ import { ThemeAppearancePicker } from '@/src/components/account/ThemeAppearanceP
 import { ChangePasswordSection } from '@/src/components/ChangePasswordSection';
 import { AccountOttUsagePanel } from '@/src/components/ott/AccountOttUsagePanel';
 import { useAuth } from '@/src/lib/auth';
+import { useAbacusPortalNav } from '@/src/hooks/useSwitchProduct';
 import type { OttAudience } from '@/src/lib/ott-api';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
-export type MobileAccountAudience = Extract<OttAudience, 'admin' | 'teacher'> | 'super-admin';
+export type MobileAccountAudience = OttAudience | 'super-admin';
 
 type Props = {
   audience: MobileAccountAudience;
@@ -35,11 +36,12 @@ export function StreamingAccountScreen({
 }: Props) {
   const { user, signOut } = useAuth();
   const router = useRouter();
+  const { hasAbacus, goToAbacus } = useAbacusPortalNav();
   const { colors, isDark } = useAppAppearance();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
 
-  const ottAudience: Extract<OttAudience, 'admin' | 'teacher'> | null =
+  const ottAudience: OttAudience | null =
     audience === 'super-admin' ? null : audience;
 
   const styles = useMemo(
@@ -173,6 +175,14 @@ export function StreamingAccountScreen({
           {showAppearance ? <ThemeAppearancePicker /> : null}
 
           <View style={styles.menuCard}>
+            {hasAbacus ? (
+              <AccountMenuRow
+                icon="calculator-outline"
+                label="Abacus portal"
+                subtitle="Open your abacus practice dashboard"
+                onPress={() => goToAbacus()}
+              />
+            ) : null}
             <AccountMenuRow
               icon="key-outline"
               label="Update password"

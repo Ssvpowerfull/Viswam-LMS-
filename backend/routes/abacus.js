@@ -7,6 +7,8 @@ import {
   addLevelHandler,
   listSchoolsHandler,
   getSchoolHandler,
+  getSchoolByLmsAdminHandler,
+  upsertSchoolForLmsAdminHandler,
   createSchoolHandler,
   updateSchoolHandler,
   deleteSchoolHandler,
@@ -39,6 +41,8 @@ router.post('/catalog/categories', addCategoryHandler);
 router.post('/catalog/levels', addLevelHandler);
 
 router.get('/schools', listSchoolsHandler);
+router.get('/schools/by-lms-admin/:adminId', getSchoolByLmsAdminHandler);
+router.put('/schools/by-lms-admin/:adminId', upsertSchoolForLmsAdminHandler);
 router.get('/preview-login-username', previewLoginUsernameHandler);
 router.post('/schools', createSchoolHandler);
 router.get('/schools/:id', getSchoolHandler);

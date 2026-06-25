@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { AbacusCatalogSettings } from "@/components/super-admin/AbacusCatalogSettings";
 
 export type ProductCatalogEdit = {
   structureType: ProductStructureType;
@@ -800,7 +801,14 @@ export default function ProductManagement() {
                 </CardHeader>
                 <CardContent>
                   {!isEditing ? (
-                    <p className="text-sm text-slate-600 line-clamp-2">{p.description || "—"}</p>
+                    <>
+                      <p className="text-sm text-slate-600 line-clamp-2">{p.description || "—"}</p>
+                      {p.code === "ABACUS" ? (
+                        <div className="mt-4">
+                          <AbacusCatalogSettings />
+                        </div>
+                      ) : null}
+                    </>
                   ) : (
                     <>
                       <p className="text-xs font-mono text-slate-500 mb-3">{p.code}</p>
@@ -825,6 +833,11 @@ export default function ProductManagement() {
                           }
                         />
                       )}
+                      {p.code === "ABACUS" ? (
+                        <div className="mt-4">
+                          <AbacusCatalogSettings />
+                        </div>
+                      ) : null}
                       <div className="mt-4 flex flex-wrap gap-2">
                         <Button
                           type="button"

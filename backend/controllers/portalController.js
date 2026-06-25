@@ -4,6 +4,8 @@ import AbacusStudent from '../models/AbacusStudent.js';
 import AbacusPracticeResult from '../models/AbacusPracticeResult.js';
 import { linkQuestionSetToResult } from '../controllers/questionController.js';
 import AbacusSchool from '../models/AbacusSchool.js';
+import Teacher from '../models/Teacher.js';
+import User from '../models/User.js';
 import {
   getCatalogCategories,
   getPortalAccessMeta,
@@ -11,6 +13,10 @@ import {
   listTeachersForPortal,
   resolveIsSchoolLoginTeacher,
 } from '../services/abacusService.js';
+import {
+  loadLmsSchoolForPortal,
+  resolveAbacusPortalIdentity,
+} from '../services/abacusPortalIdentityService.js';
 import {
   buildLevelRankIndex,
   getGlobalRank,
@@ -35,14 +41,25 @@ function practiceEmailFilter(user) {
   return { $or: [{ email: login }, { email: legacy }, { email: user.email }] };
 }
 
+async function findPortalIdentity(userId, role) {
+  return resolveAbacusPortalIdentity(userId, role);
+}
+
 async function findPortalUser(userId, role) {
-  if (role === 'teacher') {
-    return AbacusTeacher.findById(userId).lean();
+  const identity = await findPortalIdentity(userId, role);
+  return identity?.doc || null;
+}
+
+async function resolvePortalSchool(identity) {
+  if (!identity) return null;
+  const hint = await loadLmsSchoolForPortal(identity);
+  if (!hint) return null;
+  if (hint.fromAbacusSchoolId) {
+    const s = await AbacusSchool.findById(hint.fromAbacusSchoolId).lean();
+    if (!s) return null;
+    return { id: s._id.toString(), name: s.name, schoolCode: s.schoolCode };
   }
-  if (role === 'student') {
-    return AbacusStudent.findById(userId).lean();
-  }
-  return null;
+  return hint;
 }
 
 function toLegacyStudent(user, role) {
@@ -67,16 +84,13 @@ export async function portalMeHandler(req, res) {
       return res.status(403).json({ success: false, message: 'Abacus portal access only' });
     }
 
-    const user = await findPortalUser(userId, role);
+    const identity = await findPortalIdentity(userId, role);
+    const user = identity?.doc;
     if (!user || user.isActive === false) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    let school = null;
-    if (user.schoolId) {
-      const s = await AbacusSchool.findById(user.schoolId).lean();
-      if (s) school = { id: s._id.toString(), name: s.name, schoolCode: s.schoolCode };
-    }
+    const school = await resolvePortalSchool(identity);
 
     const student = toLegacyStudent(user, role);
     const access = await getPortalAccessMeta(user.category, user.level);
@@ -84,8 +98,11 @@ export async function portalMeHandler(req, res) {
     let students = [];
     let teachers = [];
     let stats = undefined;
-    const isSchoolLogin = role === 'teacher' ? await resolveIsSchoolLoginTeacher(user) : false;
-    if (role === 'teacher') {
+    const isSchoolLogin =
+      role === 'teacher' && identity.source === 'abacus'
+        ? await resolveIsSchoolLoginTeacher(user)
+        : false;
+    if (role === 'teacher' && identity.source === 'abacus') {
       const rows = await listStudentsForPortal(user);
       students = rows.map((s) => ({
         id: s._id.toString(),
@@ -241,8 +258,15 @@ export async function changePasswordHandler(req, res) {
       return res.status(400).json({ success: false, message: 'Valid old and new password required (min 6 chars)' });
     }
 
-    const Model = role === 'teacher' ? AbacusTeacher : AbacusStudent;
-    const user = await Model.findById(req.userId);
+    const identity = await findPortalIdentity(req.userId, role);
+    if (!identity?.doc) return res.status(404).json({ success: false, message: 'User not found' });
+
+    let user;
+    if (identity.source === 'lms') {
+      user = await (role === 'teacher' ? Teacher : User).findById(req.userId);
+    } else {
+      user = await (role === 'teacher' ? AbacusTeacher : AbacusStudent).findById(identity.doc._id);
+    }
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
     const ok = await bcrypt.compare(String(oldPassword), user.password || '');

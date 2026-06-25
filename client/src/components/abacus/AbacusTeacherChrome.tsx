@@ -2,6 +2,9 @@ import { PremiumDashboardShell } from '@/components/layout/PremiumDashboardShell
 import type { AbacusPortalProfile } from '@/lib/abacus-api';
 import { abacusTeacherNavItems } from '@/lib/abacus-teacher-nav';
 import { abacusLogout } from '@/lib/abacus-logout';
+import { getUser } from '@/lib/auth-utils';
+import { hasViswamAccess, viswamDashboardPath } from '@/lib/product-access';
+import { useLocation } from 'wouter';
 
 type AbacusTeacherChromeProps = {
   activeId: string;
@@ -11,7 +14,10 @@ type AbacusTeacherChromeProps = {
 };
 
 export function AbacusTeacherChrome({ activeId, profile, children, wide }: AbacusTeacherChromeProps) {
+  const [, setLocation] = useLocation();
   const navItems = abacusTeacherNavItems(profile.user.isSchoolLogin === true);
+  const canReturnToViswam = hasViswamAccess(getUser());
+
   return (
     <PremiumDashboardShell
       subtitle={profile.user.isSchoolLogin ? 'Abacus School' : 'Abacus Teacher'}
@@ -19,6 +25,11 @@ export function AbacusTeacherChrome({ activeId, profile, children, wide }: Abacu
       activeId={activeId}
       onNavChange={() => {}}
       onLogout={abacusLogout}
+      onOpenViswam={
+        canReturnToViswam
+          ? () => setLocation(viswamDashboardPath(profile.user.role))
+          : undefined
+      }
       userName={profile.user.fullName}
       userEmail={profile.user.email}
       contentMaxWidth={wide ? 'wide' : 'centered'}

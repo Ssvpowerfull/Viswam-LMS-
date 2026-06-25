@@ -14,6 +14,9 @@ import {
   type SchoolProductAssignment,
 } from '@/src/lib/school-workspace-api';
 import { productLabel, type Product } from '@/src/lib/super-admin/products';
+import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
+import type { AbacusCategory } from '@/src/lib/abacus/types';
+import { filterBookProducts } from '@/src/lib/school-abacus';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -21,6 +24,9 @@ type Props = {
   schoolAdminId: string;
   products: Product[];
   schoolAssignments: SchoolProductAssignment[];
+  schoolHasAbacus?: boolean;
+  abacusCatalog?: AbacusCategory[];
+  abacusDefaults?: { category: string; level: string };
   onClose: () => void;
   onCreated: () => void;
 };
@@ -39,9 +45,17 @@ export function AddTeacherModalNative({
   schoolAdminId,
   products,
   schoolAssignments: initialAssignments,
+  schoolHasAbacus = false,
+  abacusCatalog = [],
+  abacusDefaults = { category: '', level: '' },
   onClose,
   onCreated,
 }: Props) {
+  const bookProducts = useMemo(() => filterBookProducts(products), [products]);
+  const bookAssignments = useMemo(
+    () => initialAssignments.filter((row) => !/abacus/i.test(row.productCode)),
+    [initialAssignments],
+  );
   const [form, setForm] = useState(emptyForm);
   const [licenses, setLicenses] = useState<SchoolProductAssignment[]>(initialAssignments);
   const [assignRows, setAssignRows] = useState<TeacherProductRow[]>([]);
@@ -49,15 +63,17 @@ export function AddTeacherModalNative({
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [abacusCategory, setAbacusCategory] = useState('');
+  const [abacusLevel, setAbacusLevel] = useState('');
 
   const productNameOptions = useMemo(
     () =>
       licenses.map((row) => ({
-        id: productLabel(row.productCode, products),
-        label: productLabel(row.productCode, products),
+        id: productLabel(row.productCode, bookProducts),
+        label: productLabel(row.productCode, bookProducts),
         key: row.productCode,
       })),
-    [licenses, products],
+    [licenses, bookProducts],
   );
 
   const openedRef = useRef(false);
@@ -71,33 +87,37 @@ export function AddTeacherModalNative({
     openedRef.current = true;
 
     setForm(emptyForm());
+    setAbacusCategory(abacusDefaults.category || '');
+    setAbacusLevel(abacusDefaults.level || '');
     setShowPassword(false);
     setMsg('');
     void (async () => {
       setLoadingLicenses(true);
       const rows =
-        initialAssignments.length > 0
-          ? initialAssignments
-          : await fetchSchoolLicenseAssignments(schoolAdminId);
+        bookAssignments.length > 0
+          ? bookAssignments
+          : (await fetchSchoolLicenseAssignments(schoolAdminId)).filter(
+              (row) => !/abacus/i.test(row.productCode),
+            );
       setLicenses(rows);
       setLoadingLicenses(false);
       if (rows.length) {
-        const name = productLabel(rows[0].productCode, products);
+        const name = productLabel(rows[0].productCode, bookProducts);
         setForm((f) => ({ ...f, productName: name }));
-        setAssignRows([newTeacherProductRow(rows[0].productCode, rows, products)]);
+        setAssignRows([newTeacherProductRow(rows[0].productCode, rows, bookProducts)]);
       } else {
         setAssignRows([]);
       }
     })();
-  }, [visible, schoolAdminId, initialAssignments, products]);
+  }, [visible, schoolAdminId, bookAssignments, bookProducts, abacusDefaults.category, abacusDefaults.level]);
 
   const onProductNameChange = (name: string) => {
     setForm((f) => ({ ...f, productName: name }));
     const license = licenses.find(
-      (row) => productLabel(row.productCode, products) === name,
+      (row) => productLabel(row.productCode, bookProducts) === name,
     );
     if (license) {
-      setAssignRows([newTeacherProductRow(license.productCode, licenses, products)]);
+      setAssignRows([newTeacherProductRow(license.productCode, licenses, bookProducts)]);
     }
   };
 
@@ -105,10 +125,14 @@ export function AddTeacherModalNative({
     const payload = rowsToApiPayload(assignRows);
     const productName =
       form.productName.trim() ||
-      (payload[0] ? productLabel(payload[0].productCode, products) : '');
+      (payload[0] ? productLabel(payload[0].productCode, bookProducts) : '');
 
     if (!form.fullName.trim() || !form.username.trim() || !form.password.trim() || !productName) {
       setMsg('Name, username, password, and product name are required.');
+      return;
+    }
+    if (schoolHasAbacus && (!abacusCategory || !abacusLevel)) {
+      setMsg('Select Abacus category and level for this teacher.');
       return;
     }
     if (form.password.length < 6) {
@@ -129,6 +153,7 @@ export function AddTeacherModalNative({
       department: productName,
       qualifications: form.qualifications.trim(),
       productAssignments: payload,
+      ...(schoolHasAbacus ? { category: abacusCategory, level: abacusLevel } : {}),
     });
     setSaving(false);
 
@@ -217,13 +242,26 @@ export function AddTeacherModalNative({
             multiline
           />
 
+          {schoolHasAbacus ? (
+            <View style={styles.abacusPanel}>
+              <Text style={styles.sectionTitle}>Abacus access *</Text>
+              <AbacusCategoryLevelFieldsNative
+                catalog={abacusCatalog}
+                category={abacusCategory}
+                level={abacusLevel}
+                onCategoryChange={setAbacusCategory}
+                onLevelChange={setAbacusLevel}
+              />
+            </View>
+          ) : null}
+
           <Text style={styles.sectionTitle}>Assign products *</Text>
           {licenses.length > 0 ? (
             <TeacherProductAssignmentNative
               rows={assignRows}
               onChange={setAssignRows}
               schoolAssignments={licenses}
-              products={products}
+              products={bookProducts}
             />
           ) : null}
         </ScrollView>
@@ -279,5 +317,13 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: radius.md,
     marginBottom: spacing.sm,
+  },
+  abacusPanel: {
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    backgroundColor: '#fffbeb',
   },
 });

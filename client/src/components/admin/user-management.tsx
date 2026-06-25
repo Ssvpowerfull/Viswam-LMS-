@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,17 @@ import {
   SWS_SEGMENT_IDLE,
 } from '@/components/admin/school-workspace-styles';
 import { SuperAdminEmptyState } from '@/components/super-admin/premium';
+import {
+  AbacusCategoryLevelFields,
+  schoolProductCodesIncludeAbacus,
+} from '@/components/admin/AbacusCategoryLevelFields';
+import {
+  fetchAbacusCatalog,
+  fetchAbacusSchoolByLmsAdmin,
+  fetchAbacusStudents,
+  type AbacusCategory,
+  type AbacusSchool,
+} from '@/lib/abacus-api';
 
 const STUDENT_FORM_FIELD_CLASS = SWS_FIELD;
 import { 
@@ -104,6 +115,12 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [schoolProducts, setSchoolProducts] = useState<{ code: string; name: string }[]>([]);
+  const [productWorkspace, setProductWorkspace] = useState<{
+    admin?: { productCodes?: string[]; primaryProductCode?: string };
+    products?: { code: string; name: string }[];
+  } | null>(null);
+  const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
+  const [abacusSchool, setAbacusSchool] = useState<AbacusSchool | null>(null);
   const [capacityHint, setCapacityHint] = useState('');
   const [newStudent, setNewStudent] = useState({
     name: '',
@@ -114,6 +131,8 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     phone: '',
     password: '',
     productCode: '',
+    abacusCategory: '',
+    abacusLevel: '',
   });
   const [showNewStudentPassword, setShowNewStudentPassword] = useState(false);
   const [isAssignClassDialogOpen, setIsAssignClassDialogOpen] = useState(false);
@@ -127,20 +146,48 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     email: '',
     classNumber: '',
     phone: '',
-    isActive: true
+    isActive: true,
+    abacusCategory: '',
+    abacusLevel: '',
+    abacusPassword: '',
   });
 
   useEffect(() => {
     fetchStudents();
     fetchClasses();
     fetchAdminProductWorkspace(schoolAdminId).then((w) => {
+      setProductWorkspace(w);
       if (w?.products?.length) {
         setSchoolProducts(w.products);
         const code = w.admin.primaryProductCode || w.products[0].code;
         setNewStudent((s) => ({ ...s, productCode: s.productCode || code }));
       }
     });
+    if (!schoolAdminId) {
+      setAbacusCatalog([]);
+      setAbacusSchool(null);
+      return;
+    }
+    Promise.all([fetchAbacusCatalog(), fetchAbacusSchoolByLmsAdmin(schoolAdminId)])
+      .then(([catalog, linked]) => {
+        setAbacusCatalog(catalog);
+        setAbacusSchool(linked);
+      })
+      .catch(() => {
+        setAbacusCatalog([]);
+        setAbacusSchool(null);
+      });
   }, [schoolAdminId]);
+
+  const schoolHasAbacus = useMemo(() => {
+    const codes = [
+      ...schoolProducts.map((p) => p.code),
+      ...(productWorkspace?.admin?.productCodes || []),
+    ];
+    return schoolProductCodesIncludeAbacus(codes, schoolProducts);
+  }, [schoolProducts, productWorkspace]);
+
+  const showAbacusFields = Boolean(schoolAdminId);
 
   useEffect(() => {
     if (!isAddDialogOpen) {
@@ -295,6 +342,10 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
       alert('Password is required and must be at least 6 characters.');
       return;
     }
+    if (schoolHasAbacus && (!newStudent.abacusCategory || !newStudent.abacusLevel)) {
+      alert('Select Abacus category and level for this student.');
+      return;
+    }
 
     try {
         const token = localStorage.getItem('authToken');
@@ -315,6 +366,9 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
           phone: newStudent.phone.trim(),
           password: newStudent.password.trim(),
           productCode: newStudent.productCode,
+          ...(showAbacusFields && newStudent.abacusCategory && newStudent.abacusLevel
+            ? { category: newStudent.abacusCategory, level: newStudent.abacusLevel }
+            : {}),
         })
       });
 
@@ -339,6 +393,8 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
           phone: '',
           password: '',
           productCode: schoolProducts[0]?.code || '',
+          abacusCategory: abacusSchool?.category || '',
+          abacusLevel: abacusSchool?.level || '',
         });
         setShowNewStudentPassword(false);
         setIsAddDialogOpen(false);
@@ -473,15 +529,39 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     }
   };
 
-  const handleEditStudent = (student: Student) => {
+  const handleEditStudent = async (student: Student) => {
     setSelectedStudentForEdit(student);
+
+    let abacusCategory = abacusSchool?.category || '';
+    let abacusLevel = abacusSchool?.level || '';
+    if (abacusSchool?.id && student.username) {
+      try {
+        const abacusStudents = await fetchAbacusStudents(abacusSchool.id);
+        const bare = student.username.trim().toLowerCase();
+        const match = abacusStudents.find((row) => {
+          const u = String(row.username || '').trim().toLowerCase();
+          const e = String(row.email || '').trim().toLowerCase();
+          return bare === u || bare === e || e.replace(/@abacus\.com$/, '') === bare;
+        });
+        if (match) {
+          abacusCategory = match.category || abacusCategory;
+          abacusLevel = match.level || abacusLevel;
+        }
+      } catch {
+        /* keep school defaults */
+      }
+    }
+
     setEditStudent({
       name: student.name || '',
       username: student.username || '',
       email: student.email || '',
       classNumber: student.classNumber || '',
       phone: student.phone || '',
-      isActive: student.status === 'active'
+      isActive: student.status === 'active',
+      abacusCategory,
+      abacusLevel,
+      abacusPassword: '',
     });
     setIsEditDialogOpen(true);
   };
@@ -499,6 +579,15 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
       });
       return;
     }
+
+    if (schoolHasAbacus && (!editStudent.abacusCategory || !editStudent.abacusLevel)) {
+      toast({
+        title: 'Abacus level required',
+        description: 'Select Abacus category and level for this student.',
+        variant: 'destructive',
+      });
+      return;
+    }
     
     try {
       const token = localStorage.getItem('authToken');
@@ -512,7 +601,16 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
           fullName: editStudent.name.trim(),
           classNumber: editStudent.classNumber.trim(),
           phone: editStudent.phone.trim(),
-          isActive: editStudent.isActive
+          isActive: editStudent.isActive,
+          ...(showAbacusFields && editStudent.abacusCategory && editStudent.abacusLevel
+            ? {
+                category: editStudent.abacusCategory,
+                level: editStudent.abacusLevel,
+                ...(editStudent.abacusPassword.trim().length >= 6
+                  ? { password: editStudent.abacusPassword.trim() }
+                  : {}),
+              }
+            : {}),
         })
       });
 
@@ -961,7 +1059,19 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                 </DialogContent>
           </Dialog>
           
-          <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+          <Dialog
+            open={isAddDialogOpen}
+            onOpenChange={(open) => {
+              setIsAddDialogOpen(open);
+              if (open) {
+                setNewStudent((prev) => ({
+                  ...prev,
+                  abacusCategory: prev.abacusCategory || abacusSchool?.category || '',
+                  abacusLevel: prev.abacusLevel || abacusSchool?.level || '',
+                }));
+              }
+            }}
+          >
           <DialogTrigger asChild>
             <Button className={cn(adminPremiumAccentBtn, 'h-10')}>
               <UserPlus className="w-4 h-4 mr-2" />
@@ -1054,6 +1164,38 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                         {capacityHint ? (
                           <p className="text-xs text-amber-800">{capacityHint}</p>
                         ) : null}
+                      </div>
+                    ) : null}
+                    {showAbacusFields ? (
+                      <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-4">
+                        <p className="text-sm font-semibold text-slate-900">Abacus access</p>
+                        <p className="mt-1 text-xs text-slate-600">
+                          {schoolHasAbacus
+                            ? 'This school has Abacus enabled. Set the student category and level.'
+                            : 'If this school uses Abacus, set category and level here. Required when ABACUS is assigned in School Management.'}
+                          {schoolHasAbacus ? (
+                            <span className="text-red-600 font-medium"> Required.</span>
+                          ) : null}
+                        </p>
+                        <div className="mt-4">
+                          <AbacusCategoryLevelFields
+                            catalog={abacusCatalog}
+                            category={newStudent.abacusCategory}
+                            level={newStudent.abacusLevel}
+                            onCategoryChange={(value) =>
+                              setNewStudent((prev) => ({
+                                ...prev,
+                                abacusCategory: value,
+                                abacusLevel: '',
+                              }))
+                            }
+                            onLevelChange={(value) =>
+                              setNewStudent((prev) => ({ ...prev, abacusLevel: value }))
+                            }
+                            fieldClass={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}
+                            levelLabel="Level"
+                          />
+                        </div>
                       </div>
                     ) : null}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1445,6 +1587,54 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               />
             </div>
             
+            {showAbacusFields ? (
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-4">
+                <p className="text-sm font-semibold text-slate-900">Abacus access</p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {schoolHasAbacus
+                    ? 'Update this student’s Abacus category and level.'
+                    : 'Set Abacus category and level when this school uses the Abacus portal.'}
+                  {schoolHasAbacus ? (
+                    <span className="text-red-600 font-medium"> Required.</span>
+                  ) : null}
+                </p>
+                <div className="mt-4">
+                  <AbacusCategoryLevelFields
+                    catalog={abacusCatalog}
+                    category={editStudent.abacusCategory}
+                    level={editStudent.abacusLevel}
+                    onCategoryChange={(value) =>
+                      setEditStudent((prev) => ({
+                        ...prev,
+                        abacusCategory: value,
+                        abacusLevel: '',
+                      }))
+                    }
+                    onLevelChange={(value) =>
+                      setEditStudent((prev) => ({ ...prev, abacusLevel: value }))
+                    }
+                    fieldClass={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}
+                    levelLabel="Level"
+                  />
+                </div>
+                <div className="mt-3 space-y-2">
+                  <Label htmlFor="edit-abacus-password" className="text-[var(--brand-navy)]">
+                    Password (only if Abacus access not set yet)
+                  </Label>
+                  <Input
+                    id="edit-abacus-password"
+                    type="password"
+                    value={editStudent.abacusPassword}
+                    onChange={(e) =>
+                      setEditStudent({ ...editStudent, abacusPassword: e.target.value })
+                    }
+                    placeholder="Min 6 characters — leave blank if already linked"
+                    className="border-emerald-200 focus:border-emerald-400"
+                  />
+                </div>
+              </div>
+            ) : null}
+
             <div className="flex items-center space-x-2">
               <input
                 type="checkbox"

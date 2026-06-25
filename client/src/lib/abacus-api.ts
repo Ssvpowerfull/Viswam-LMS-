@@ -36,6 +36,7 @@ export type AbacusSchool = {
   notes: string;
   category?: string;
   level?: string;
+  lmsAdminId?: string;
   isActive: boolean;
   stats?: { teachers: number; students: number };
 };
@@ -411,6 +412,24 @@ export async function fetchAbacusSchools(): Promise<AbacusSchool[]> {
 
 export async function fetchAbacusSchool(id: string): Promise<AbacusSchool> {
   const json = await abacusFetch<{ data: AbacusSchool }>(`/schools/${id}`);
+  return json.data;
+}
+
+export async function fetchAbacusSchoolByLmsAdmin(lmsAdminId: string): Promise<AbacusSchool | null> {
+  const json = await abacusFetch<{ data: AbacusSchool | null }>(
+    `/schools/by-lms-admin/${encodeURIComponent(lmsAdminId)}`,
+  );
+  return json.data ?? null;
+}
+
+export async function upsertAbacusSchoolForLmsAdmin(
+  lmsAdminId: string,
+  body: { category: string; level: string },
+): Promise<AbacusSchool> {
+  const json = await abacusFetch<{ data: AbacusSchool }>(
+    `/schools/by-lms-admin/${encodeURIComponent(lmsAdminId)}`,
+    { method: 'PUT', body: JSON.stringify(body) },
+  );
   return json.data;
 }
 

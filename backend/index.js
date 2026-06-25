@@ -802,7 +802,13 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
             schoolName: teacherAdmin.schoolName || '',
           };
         }
-        return res.json({ user: teacherUserData });
+        const { resolveTeacherPortalProducts, attachPortalProductsToUserPayload } = await import(
+          './services/userProductAccessService.js'
+        );
+        const teacherAccess = await resolveTeacherPortalProducts(teacher);
+        return res.json({
+          user: attachPortalProductsToUserPayload(teacherUserData, teacherAccess),
+        });
       }
     }
 
@@ -875,7 +881,14 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
         };
       }
     }
-    res.json({ user: userData });
+    const { resolveStudentPortalProducts, attachPortalProductsToUserPayload } = await import(
+      './services/userProductAccessService.js'
+    );
+    const portalAccess =
+      user.role === 'student'
+        ? await resolveStudentPortalProducts(user)
+        : { viswam: true, abacus: false, productCodes: [] };
+    res.json({ user: attachPortalProductsToUserPayload(userData, portalAccess) });
   } catch (error) {
     console.error('Failed to fetch user data:', error);
     res.status(500).json({ message: 'Failed to fetch user data' });

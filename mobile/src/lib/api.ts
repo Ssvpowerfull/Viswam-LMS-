@@ -57,6 +57,8 @@ export type AuthUser = {
   isSuperAdminOwner?: boolean;
   superAdminModules?: string[] | null;
   productLine?: 'ABACUS' | string;
+  availableProducts?: { viswam: boolean; abacus: boolean };
+  productCodes?: string[];
   category?: string;
   level?: string;
   className?: string;
@@ -106,14 +108,15 @@ async function clearAuthSession(): Promise<void> {
 export async function refreshAuthToken(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
 
-  refreshInFlight = (async () => {
-    const token = await getToken();
-    if (!token) return false;
+  const token = await getToken();
+  if (!token) return false;
 
+  refreshInFlight = (async () => {
+    const tokenAtStart = token;
     try {
       const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${tokenAtStart}` },
       });
       const json = (await res.json().catch(() => ({}))) as {
         success?: boolean;
@@ -126,6 +129,9 @@ export async function refreshAuthToken(): Promise<boolean> {
         await setToken(json.token);
         return true;
       }
+
+      const stillCurrent = (await getToken()) === tokenAtStart;
+      if (!stillCurrent) return false;
 
       if (res.status === 401 && json.code === 'SESSION_SUPERSEDED') {
         await clearAuthSession();

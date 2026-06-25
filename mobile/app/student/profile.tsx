@@ -1,6 +1,5 @@
-import { WebAppScreen } from '@/src/components/WebAppScreen';
-import { STUDENT_WEB_ROUTES } from '@/src/lib/web-routes';
+import { StudentProfileScreen } from '@/src/components/student/StudentProfileScreen';
 
 export default function StudentProfile() {
-  return <WebAppScreen webPath={STUDENT_WEB_ROUTES.profile} showBack={false} />;
+  return <StudentProfileScreen />;
 }

@@ -4,6 +4,8 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { clearAuthData, getAuthToken, getUser, setUser } from '@/lib/auth-utils';
 import { fetchAuthUser } from '@/lib/auth-session';
 import { isAbacusUser } from '@/lib/abacus-auth';
+import { PortalNavButton } from '@/components/portal/PortalNavButton';
+import { abacusDashboardPath, hasAbacusAccess } from '@/lib/product-access';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -196,23 +198,37 @@ export default function Navigation() {
     </>
   );
 
+  const navUser = getUser();
+  const showAbacusNav = hasAbacusAccess(navUser);
+
   return (
     <>
       {/* Desktop Header - Modern Gradient Theme */}
       <nav className="fixed top-0 left-0 right-0 z-50 bg-[var(--brand-navy)] border-b border-white/10 shadow-lg">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-5 lg:px-8">
-          <div className="flex justify-between items-center h-16 sm:h-[4.25rem]">
-            <div className="flex items-center space-x-2 sm:space-x-4">
+          <div className="relative flex justify-between items-center h-16 sm:h-[4.25rem]">
+            <div className="flex items-center space-x-2 sm:space-x-4 z-[2]">
               <Link href="/dashboard">
                 <div className="cursor-pointer scale-[0.92] sm:scale-100 origin-left">
                   <ViswamLogo subtitle="Student Portal" variant="light" size="sm" showCompany={false} />
                 </div>
               </Link>
             </div>
+
+            {showAbacusNav ? (
+              <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-24">
+                <div className="pointer-events-auto">
+                  <PortalNavButton
+                    portal="abacus"
+                    onClick={() => setLocation(abacusDashboardPath(navUser?.role))}
+                  />
+                </div>
+              </div>
+            ) : null}
             
             {/* Navigation Links - Modern Design */}
             {!isMobile && (
-              <div className="hidden md:flex items-center gap-1 rounded-xl bg-white/5 p-1 border border-white/10">
+              <div className="hidden md:flex items-center gap-1 rounded-xl bg-white/5 p-1 border border-white/10 z-[2]">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const isActive =
@@ -242,7 +258,7 @@ export default function Navigation() {
             )}
 
             {/* Right Section - Enhanced */}
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-3 z-[2]">
               {isMobile ? (
                 <Sheet>
                   <SheetTrigger asChild>
@@ -262,6 +278,14 @@ export default function Navigation() {
                         </div>
                       </Link>
                       <NavContent />
+                      {showAbacusNav ? (
+                        <div className="flex justify-center py-2">
+                          <PortalNavButton
+                            portal="abacus"
+                            onClick={() => setLocation(abacusDashboardPath(navUser?.role))}
+                          />
+                        </div>
+                      ) : null}
                       <div className="border-t border-slate-200 pt-4">
                         <Button 
                           onClick={handleLogout}

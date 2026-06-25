@@ -143,6 +143,8 @@ export async function createSchoolStudent(
     section?: string;
     phone?: string;
     productCode: string;
+    category?: string;
+    level?: string;
   },
 ): Promise<{ ok: boolean; message?: string }> {
   const res = await saFetch(`${schoolBase(schoolAdminId)}/students`, {
@@ -166,6 +168,8 @@ export async function createSchoolTeacher(
       productCode: string;
       classLicenses: { classNumber: string; subjects: string[] }[];
     }[];
+    category?: string;
+    level?: string;
   },
 ): Promise<{ ok: boolean; message?: string }> {
   const res = await saFetch(`${schoolBase(schoolAdminId)}/teachers`, {
@@ -212,9 +216,32 @@ export async function updateSchoolTeacher(
     department?: string;
     qualifications?: string;
     isActive?: boolean;
+    category?: string;
+    level?: string;
+    password?: string;
   },
 ): Promise<{ ok: boolean; message?: string }> {
   const res = await saFetch(`${schoolBase(schoolAdminId)}/teachers/${encodeURIComponent(teacherId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, message: res.message };
+}
+
+export async function updateSchoolStudent(
+  schoolAdminId: string,
+  studentId: string,
+  payload: {
+    fullName: string;
+    classNumber?: string;
+    phone?: string;
+    isActive?: boolean;
+    category?: string;
+    level?: string;
+    password?: string;
+  },
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`${schoolBase(schoolAdminId)}/students/${encodeURIComponent(studentId)}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
   });

@@ -55,12 +55,13 @@ export async function fetchSchoolAdmins(): Promise<SchoolAdmin[]> {
 export async function createSchoolAdmin(payload: Record<string, unknown>): Promise<{
   ok: boolean;
   message?: string;
+  data?: { id?: string; _id?: string };
 }> {
-  const res = await saFetch('/api/super-admin/admins', {
+  const res = await saFetch<{ id?: string; _id?: string }>('/api/super-admin/admins', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  return { ok: res.ok, message: res.message };
+  return { ok: res.ok, message: res.message, data: res.data };
 }
 
 export async function updateSchoolAdmin(

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import Navigation from "@/components/navigation";
+import { SwitchProductCard } from "@/components/product/SwitchProductCard";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { cn } from "@/lib/utils";
 import { 
@@ -528,6 +529,7 @@ export default function Profile() {
         </Card>
 
         <div className="space-y-3 sm:space-y-4 lg:space-y-6 sm:p-6 lg:p-8">
+                <SwitchProductCard className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-emerald-400 hover:bg-emerald-50/40" />
                 {profileSettingsSection}
 
                 {/* Performance Stats */}

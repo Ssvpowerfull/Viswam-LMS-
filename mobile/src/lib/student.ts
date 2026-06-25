@@ -59,9 +59,31 @@ export async function pingStudyStreak(): Promise<{ current: number; longest: num
   };
 }
 
+export type StudentSubjectContentRow = {
+  _id: string;
+  title?: string;
+  type?: string;
+  contentType?: string;
+  fileUrl?: string;
+  fileUrls?: string[];
+  youtubeUrl?: string;
+  contentChannel?: string;
+};
+
 export async function fetchLearningPathVideos(): Promise<unknown[]> {
   const res = await apiFetch<{ data?: unknown[] }>(
     '/api/student/vishwam-edu-content?type=Video&channel=learning_path',
+  );
+  if (!res.ok) return [];
+  return Array.isArray(res.data?.data) ? res.data.data : [];
+}
+
+export async function fetchStudentSubjectContent(
+  subjectId: string,
+): Promise<StudentSubjectContentRow[]> {
+  const q = encodeURIComponent(subjectId);
+  const res = await apiFetch<{ data?: StudentSubjectContentRow[] }>(
+    `/api/student/vishwam-edu-content?subject=${q}&channel=learning_path`,
   );
   if (!res.ok) return [];
   return Array.isArray(res.data?.data) ? res.data.data : [];

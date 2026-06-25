@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ChipRow, SaButton } from '@/src/components/super-admin/form-ui';
+import { SaButton } from '@/src/components/super-admin/form-ui';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import {
   assignmentToApiPayload,
   newProductAssignmentRow,
@@ -24,7 +25,10 @@ export function SchoolProductAssignmentNative({
   catalogProducts,
   defaultMaxStrength = '',
 }: Props) {
-  const productChips = catalogProducts.map((p) => ({ id: p.code, label: p.name }));
+  const productOptions = [
+    { value: '', label: 'Select book product' },
+    ...catalogProducts.map((p) => ({ value: p.code, label: p.name })),
+  ];
 
   const updateRow = (id: string, patch: Partial<ProductAssignmentRow>) => {
     onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -92,11 +96,17 @@ export function SchoolProductAssignmentNative({
               ) : null}
             </View>
 
-            <Text style={styles.miniLabel}>Book product *</Text>
-            <ChipRow
-              items={productChips}
-              selected={row.productCode}
-              onSelect={(code) => onProductSelect(row.id, code)}
+            <OttFilterDropdown
+              label="Book product *"
+              value={row.productCode || ''}
+              options={productOptions}
+              onChange={(code) => {
+                if (!code) {
+                  updateRow(row.id, { productCode: '', classSlots: [] });
+                  return;
+                }
+                onProductSelect(row.id, code);
+              }}
             />
 
             {!row.productCode ? (

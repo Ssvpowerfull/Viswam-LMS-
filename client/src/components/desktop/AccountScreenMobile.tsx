@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { LogOut, Moon, Sun, Monitor, KeyRound, User, ChevronDown } from "lucide-react";
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
+import { SwitchProductCard } from "@/components/product/SwitchProductCard";
 import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
 import {
   getDesktopAppearance,
@@ -181,6 +182,8 @@ export function AccountScreenMobile({
           </div>
         ) : null}
       </div>
+
+      <SwitchProductCard />
 
       <button
         type="button"

@@ -32,6 +32,7 @@ import {
 import { AddStudentModalNative } from '@/src/components/super-admin/AddStudentModalNative';
 import { AddTeacherModalNative } from '@/src/components/super-admin/AddTeacherModalNative';
 import { EditTeacherModalNative } from '@/src/components/super-admin/EditTeacherModalNative';
+import { EditStudentModalNative } from '@/src/components/super-admin/EditStudentModalNative';
 import { ResetPasswordModalNative } from '@/src/components/super-admin/ResetPasswordModalNative';
 import { productLabel, productLabelsForClassNumber } from '@/src/lib/super-admin/products';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
@@ -43,6 +44,11 @@ import {
 } from '@/src/components/super-admin/TeacherProductAssignmentNative';
 import { colors, radius, spacing } from '@/src/theme';
 import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
+import {
+  fetchAbacusCatalog,
+  fetchAbacusSchoolByLmsAdmin,
+} from '@/src/lib/abacus/admin';
+import { schoolHasAbacusProduct } from '@/src/lib/school-abacus';
 import {
   downloadStudentCsvTemplate,
   pickAndUploadStudentsCsv,
@@ -81,6 +87,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [assignOpen, setAssignOpen] = useState(false);
   const [addTeacherOpen, setAddTeacherOpen] = useState(false);
   const [editTeacher, setEditTeacher] = useState<SchoolTeacher | null>(null);
+  const [editStudent, setEditStudent] = useState<SchoolStudent | null>(null);
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [showBulkStudentUpload, setShowBulkStudentUpload] = useState(false);
   const [showBulkTeacherUpload, setShowBulkTeacherUpload] = useState(false);
@@ -91,19 +98,26 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
     | { kind: 'teacher'; id: string; name: string }
     | null
   >(null);
+  const [abacusCatalog, setAbacusCatalog] = useState<{ name: string; levels: string[] }[]>([]);
+  const [abacusDefaults, setAbacusDefaults] = useState({ category: '', level: '' });
+  const [abacusSchoolId, setAbacusSchoolId] = useState('');
+
+  const schoolHasAbacus = schoolHasAbacusProduct(schoolAssignments.map((a) => a.productCode));
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
     if (silent) setRefreshing(true);
     else setBootLoading(true);
     try {
-      const [detail, classRows, studentRows, teacherRows, licenses, catalog] = await Promise.all([
+      const [detail, classRows, studentRows, teacherRows, licenses, catalog, linkedAbacus] =
+        await Promise.all([
         fetchSchoolWorkspaceDetail(schoolAdminId),
         fetchSchoolClasses(schoolAdminId),
         fetchSchoolStudents(schoolAdminId),
         fetchSchoolTeachers(schoolAdminId),
         fetchSchoolLicenseAssignments(schoolAdminId),
         fetchProducts(),
+        fetchAbacusSchoolByLmsAdmin(schoolAdminId).catch(() => null),
       ]);
       if (detail.profile) setProfile(detail.profile);
       setStats(detail.stats);
@@ -115,6 +129,11 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         const next = licenses.length ? licenses : detail.productAssignments || [];
         return mergeListOnRefresh(prev, next, silent);
       });
+      setAbacusDefaults({
+        category: linkedAbacus?.category || '',
+        level: linkedAbacus?.level || '',
+      });
+      setAbacusSchoolId(String(linkedAbacus?.id || linkedAbacus?._id || ''));
     } finally {
       setBootLoading(false);
       setRefreshing(false);
@@ -123,6 +142,9 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
 
   useEffect(() => {
     void load();
+    fetchAbacusCatalog()
+      .then(setAbacusCatalog)
+      .catch(() => setAbacusCatalog([]));
   }, [load]);
 
   const schoolTitle = profile?.schoolName || profile?.name || 'School workspace';
@@ -364,6 +386,10 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                     Class {s.classNumber || '—'} · {s.isActive === false ? 'Inactive' : 'Active'}
                   </Text>
                   <View style={styles.rowActions}>
+                    <Pressable style={styles.resetBtn} onPress={() => setEditStudent(s)}>
+                      <Ionicons name="create-outline" size={16} color={colors.navy} />
+                      <Text style={styles.resetBtnText}>Edit</Text>
+                    </Pressable>
                     <Pressable
                       style={styles.resetBtn}
                       onPress={() =>
@@ -485,6 +511,9 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         schoolAdminId={schoolAdminId}
         products={products}
         schoolAssignments={schoolAssignments}
+        schoolHasAbacus={schoolHasAbacus}
+        abacusCatalog={abacusCatalog}
+        abacusDefaults={abacusDefaults}
         onClose={() => setAddTeacherOpen(false)}
         onCreated={async () => {
           await load({ silent: true });
@@ -498,10 +527,29 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         teacher={editTeacher}
         products={products}
         schoolAssignments={schoolAssignments}
+        schoolHasAbacus={schoolHasAbacus}
+        abacusCatalog={abacusCatalog}
+        abacusDefaults={abacusDefaults}
+        abacusSchoolId={abacusSchoolId || undefined}
         onClose={() => setEditTeacher(null)}
         onSaved={async () => {
           await load({ silent: true });
           setMsg('Teacher updated');
+        }}
+      />
+
+      <EditStudentModalNative
+        visible={!!editStudent}
+        schoolAdminId={schoolAdminId}
+        student={editStudent}
+        schoolHasAbacus={schoolHasAbacus}
+        abacusCatalog={abacusCatalog}
+        abacusDefaults={abacusDefaults}
+        abacusSchoolId={abacusSchoolId || undefined}
+        onClose={() => setEditStudent(null)}
+        onSaved={async () => {
+          await load({ silent: true });
+          setMsg('Student updated');
         }}
       />
 
@@ -510,6 +558,9 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         schoolAdminId={schoolAdminId}
         products={products}
         schoolAssignments={schoolAssignments}
+        schoolHasAbacus={schoolHasAbacus}
+        abacusCatalog={abacusCatalog}
+        abacusDefaults={abacusDefaults}
         onClose={() => setAddStudentOpen(false)}
         onCreated={async () => {
           await load({ silent: true });

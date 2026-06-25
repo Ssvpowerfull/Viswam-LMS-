@@ -4,7 +4,7 @@ import { PremiumHeader } from '@/src/components/PremiumHeader';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaStatCard } from '@/src/components/super-admin/premium-ui';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
-import { formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
+import { formatAbacusAccessDisplay } from '@/src/lib/abacus/access';
 import { useAuth } from '@/src/lib/auth';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -71,7 +71,11 @@ export default function AbacusTeacherOverview() {
       <View style={styles.grid}>
         <SaStatCard
           label="Up to"
-          value={formatAbacusCeilingLabel(profile.user.category, profile.user.level)}
+          value={formatAbacusAccessDisplay(
+            profile.user.accessSummary,
+            profile.user.category,
+            profile.user.level,
+          )}
           hint="Max assigned level"
           icon="layers-outline"
           accent="navy"

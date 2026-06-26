@@ -46,6 +46,7 @@ export function EditStudentModalNative({
   const [abacusLevel, setAbacusLevel] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [hasAbacusProfile, setHasAbacusProfile] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!student) return;
@@ -59,6 +60,7 @@ export function EditStudentModalNative({
     setAbacusCategory(abacusDefaults.category || '');
     setAbacusLevel(abacusDefaults.level || '');
     setMsg(null);
+    setHasAbacusProfile(schoolHasAbacus ? false : null);
 
     if (!abacusSchoolId || !student.username) return;
     void fetchAbacusStudents(abacusSchoolId)
@@ -70,12 +72,15 @@ export function EditStudentModalNative({
           return bare === u || bare === e || e.replace(/@abacus\.com$/, '') === bare;
         });
         if (match) {
+          setHasAbacusProfile(true);
           setAbacusCategory(match.category || abacusDefaults.category || '');
           setAbacusLevel(match.level || abacusDefaults.level || '');
+        } else {
+          setHasAbacusProfile(false);
         }
       })
-      .catch(() => {});
-  }, [student, visible, abacusDefaults, abacusSchoolId]);
+      .catch(() => setHasAbacusProfile(null));
+  }, [student, visible, abacusDefaults, abacusSchoolId, schoolHasAbacus]);
 
   const save = async () => {
     if (!student?.id || !fullName.trim()) {
@@ -126,6 +131,12 @@ export function EditStudentModalNative({
           <Text style={styles.title}>Edit student</Text>
           <Text style={styles.sub}>Update profile, Abacus access, and optional password.</Text>
           {msg ? <SaMessage text={msg} type="error" /> : null}
+          {schoolHasAbacus && hasAbacusProfile === false && !msg ? (
+            <SaMessage
+              text="This student does not have Abacus access yet. Enter a new password (min 6 characters) below to create it, or save to sync using their existing LMS password."
+              type="info"
+            />
+          ) : null}
 
           <Text style={styles.section}>Profile</Text>
           <SaField label="Full name *" value={fullName} onChangeText={setFullName} />

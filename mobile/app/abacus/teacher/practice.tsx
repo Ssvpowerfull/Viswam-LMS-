@@ -16,5 +16,5 @@ export default function AbacusTeacherPractice() {
     );
   }
 
-  return <AbacusPracticeFlow mode="practice" profile={profile} badge="Abacus Teacher" />;
+  return <AbacusPracticeFlow mode="practice" profile={profile} badge="Abacus Teacher" portalRole="teacher" />;
 }

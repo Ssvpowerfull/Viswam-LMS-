@@ -6,13 +6,14 @@ import {
   Users,
   Wrench,
   UserCog,
+  User,
 } from 'lucide-react';
 import type { PremiumNavItem } from '@/components/layout/PremiumDashboardShell';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { DIGITAL_PRACTICE_LABEL, PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
 
-export const ABACUS_TEACHER_NAV: PremiumNavItem[] = [
+export const ABACUS_TEACHER_PRIMARY_NAV: PremiumNavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, href: ABACUS_ROUTES.teacherDashboard },
-  { id: 'about', label: 'About Abacus', icon: BookOpen, href: ABACUS_ROUTES.about },
   {
     id: 'students',
     label: 'Students',
@@ -20,8 +21,18 @@ export const ABACUS_TEACHER_NAV: PremiumNavItem[] = [
     href: `${ABACUS_ROUTES.teacherDashboard}?tab=students`,
   },
   { id: 'tool', label: 'Teacher Tool', icon: Wrench, href: ABACUS_ROUTES.teacherTool },
-  { id: 'digital', label: 'Digital', icon: Calculator, href: ABACUS_ROUTES.practice },
-  { id: 'physical', label: 'Physical', icon: Hand, href: ABACUS_ROUTES.physicalPractice },
+  { id: 'profile', label: 'Profile', icon: User, href: ABACUS_ROUTES.profile },
+  { id: 'about', label: 'About', icon: BookOpen, href: ABACUS_ROUTES.about },
+];
+
+export const ABACUS_TEACHER_MODE_NAV: PremiumNavItem[] = [
+  { id: 'digital', label: DIGITAL_PRACTICE_LABEL, icon: Calculator, href: ABACUS_ROUTES.practice },
+  { id: 'physical', label: PHYSICAL_PRACTICE_LABEL, icon: Hand, href: ABACUS_ROUTES.physicalPractice },
+];
+
+export const ABACUS_TEACHER_NAV: PremiumNavItem[] = [
+  ...ABACUS_TEACHER_PRIMARY_NAV,
+  ...ABACUS_TEACHER_MODE_NAV,
 ];
 
 const ABACUS_SCHOOL_LOGIN_TEACHERS_NAV: PremiumNavItem = {
@@ -32,15 +43,20 @@ const ABACUS_SCHOOL_LOGIN_TEACHERS_NAV: PremiumNavItem = {
 };
 
 export function abacusTeacherNavItems(isSchoolLogin = false): PremiumNavItem[] {
-  if (!isSchoolLogin) return ABACUS_TEACHER_NAV;
-  const items = [...ABACUS_TEACHER_NAV];
+  if (!isSchoolLogin) return ABACUS_TEACHER_PRIMARY_NAV;
+  const items = [...ABACUS_TEACHER_PRIMARY_NAV];
   const studentsIdx = items.findIndex((item) => item.id === 'students');
   items.splice(studentsIdx, 0, ABACUS_SCHOOL_LOGIN_TEACHERS_NAV);
   return items;
 }
 
+export function abacusTeacherModeNavItems(isSchoolLogin = false): PremiumNavItem[] {
+  return ABACUS_TEACHER_MODE_NAV;
+}
+
 export function abacusTeacherNavActiveId(pathname: string, search = ''): string {
   if (pathname === ABACUS_ROUTES.about) return 'about';
+  if (pathname === ABACUS_ROUTES.profile) return 'profile';
   if (pathname === ABACUS_ROUTES.teacherTool) return 'tool';
   if (pathname === ABACUS_ROUTES.practice || pathname === ABACUS_ROUTES.practiceResults) {
     return 'digital';

@@ -1,10 +1,13 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { PremiumHeader } from '@/src/components/PremiumHeader';
+import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
+import type { AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav';
 import { LoadingView } from '@/src/components/LoadingView';
+import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { fetchAbacusPracticeResults } from '@/src/lib/abacus/portal';
 import {
+  formatAbacusResultMeta,
   formatPracticeMode,
   formatResultDate,
   scorePercent,
@@ -16,13 +19,17 @@ type Props = {
   title?: string;
   subtitle?: string;
   badge?: string;
+  portalRole?: AbacusPortalRole;
 };
 
 export function AbacusResultsList({
   title = 'My results',
-  subtitle = 'Practice and assessment history',
+  subtitle,
   badge = 'Abacus',
+  portalRole = 'student',
 }: Props) {
+  const { profile } = useAbacusPortal();
+  const schoolLine = subtitle || profile?.school?.name || 'Practice and assessment history';
   const [loading, setLoading] = useState(true);
   const [results, setResults] = useState<AbacusPracticeResult[]>([]);
   const [error, setError] = useState('');
@@ -50,7 +57,12 @@ export function AbacusResultsList({
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <PremiumHeader title={title} subtitle={subtitle} badge={badge} />
+      <AbacusPortalHeader
+        portalRole={portalRole}
+        title={title}
+        subtitle={schoolLine}
+        badge={badge}
+      />
       <View style={styles.body}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!results.length ? (
@@ -65,7 +77,7 @@ export function AbacusResultsList({
                 </Text>
               </View>
               <Text style={styles.meta}>
-                {r.category} · {r.level_name}
+                {formatAbacusResultMeta(r.category, r.level_name)}
               </Text>
               <Text style={styles.date}>{formatResultDate(r.created_at)}</Text>
             </View>

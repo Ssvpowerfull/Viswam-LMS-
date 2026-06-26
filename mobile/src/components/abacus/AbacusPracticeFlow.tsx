@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useLayoutEffect } from 'react';
 import {
+  BackHandler,
   Modal,
   Pressable,
   ScrollView,
@@ -11,11 +12,13 @@ import {
 } from 'react-native';
 import { useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PremiumHeader } from '@/src/components/PremiumHeader';
+import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
 import { LoadingView } from '@/src/components/LoadingView';
 import { AbacusQuestionPanel } from '@/src/components/abacus/AbacusQuestionPanel';
 import { AbacusSessionResultView } from '@/src/components/abacus/AbacusSessionResultView';
+import { AbacusPhysicalPracticeSheet } from '@/src/components/abacus/AbacusPhysicalPracticeSheet';
 import { InteractiveSoroban } from '@/src/components/abacus/InteractiveSoroban';
+import { type AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav';
 import { AbacusPortalCatalogDropdowns } from '@/src/components/abacus/AbacusPortalCatalogDropdowns';
 import { SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
 import { useAbacusLandscape } from '@/src/hooks/useAbacusLandscape';
@@ -26,6 +29,9 @@ import {
   practiceIntroSubtitle,
   practiceIntroTitle,
   practiceModeLabel,
+  requiresManualDecimalEntry,
+  sanitizeDecimalAnswerInput,
+  scoreAbacusAnswer,
   type PracticeMode,
 } from '@/src/lib/abacus/practice-utils';
 import { formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
@@ -40,18 +46,27 @@ import type {
   AbacusQuestionSet,
 } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
+import { Ionicons } from '@expo/vector-icons';
 
 type Props = {
   mode: PracticeMode;
   profile: AbacusPortalProfile;
   badge: string;
+  portalRole: AbacusPortalRole;
   onComplete?: () => void;
   onViewAllResults?: () => void;
 };
 
 type Phase = 'intro' | 'active' | 'done';
 
-export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAllResults }: Props) {
+export function AbacusPracticeFlow({
+  mode,
+  profile,
+  badge,
+  portalRole,
+  onComplete,
+  onViewAllResults,
+}: Props) {
   const navigation = useNavigation();
   const [phase, setPhase] = useState<Phase>('intro');
   const [busy, setBusy] = useState(false);
@@ -70,6 +85,8 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
   const [category, setCategory] = useState(profile.user.category);
   const [level, setLevel] = useState(profile.user.level);
   const [userAnswers, setUserAnswers] = useState<number[]>([]);
+  const [physicalAnswers, setPhysicalAnswers] = useState<string[]>([]);
+  const [manualAnswer, setManualAnswer] = useState('');
   const [timeTakenSec, setTimeTakenSec] = useState(0);
   const [saveError, setSaveError] = useState('');
 
@@ -136,6 +153,10 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
   const questions = questionSet?.questions || [];
   const current = questions[index];
   const total = questions.length;
+  const manualAnswerEntry = useMemo(
+    () => requiresManualDecimalEntry(questionSet?.category ?? category, questionSet?.levelName ?? level),
+    [questionSet?.category, questionSet?.levelName, category, level],
+  );
 
   useEffect(() => {
     if (phase !== 'active' || !limit) return;
@@ -172,6 +193,8 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
       setAnswer('');
       setAbacusAnswer(0);
       setUserAnswers([]);
+      setPhysicalAnswers(Array(set.questions.length).fill(''));
+      setManualAnswer('');
       setSaveError('');
       setTimeTakenSec(0);
       setSorobanResetKey((k) => k + 1);
@@ -223,6 +246,8 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
     setIndex(0);
     setScore(0);
     setUserAnswers([]);
+    setPhysicalAnswers([]);
+    setManualAnswer('');
     setAnswer('');
     setAbacusAnswer(0);
     setSaveError('');
@@ -230,13 +255,56 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
     setMsg('');
   };
 
+  const exitActiveSession = () => {
+    if (mode === 'assessment') {
+      void finishSession(questionSet, score, startedAt, userAnswers);
+      return;
+    }
+    resetSession();
+  };
+
+  useEffect(() => {
+    if (phase !== 'active' || mode === 'assessment') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      resetSession();
+      return true;
+    });
+    return () => sub.remove();
+  }, [phase, mode]);
+
+  const submitPhysicalAnswers = () => {
+    if (!questionSet) return;
+    const parsed: number[] = questions.map((q, i) => {
+      const raw = physicalAnswers[i]?.trim() ?? '';
+      return raw === '' ? Number.NaN : Number(raw);
+    });
+    if (parsed.every((v) => Number.isNaN(v))) {
+      setMsg('Please answer at least one question');
+      return;
+    }
+    setMsg('');
+    let finalScore = 0;
+    questions.forEach((q, i) => {
+      const val = parsed[i];
+      if (!Number.isNaN(val) && scoreAbacusAnswer(val, Number(q.total))) {
+        finalScore += 1;
+      }
+    });
+    void finishSession(questionSet, finalScore, startedAt, parsed);
+  };
+
   const submitAnswer = () => {
     if (!current || !questionSet) return;
-    const parsed = showSoroban ? abacusAnswer : Number(answer.trim());
+    const parsed = manualAnswerEntry
+      ? Number(manualAnswer.trim())
+      : showSoroban
+        ? abacusAnswer
+        : Number(answer.trim());
     const nextAnswers = [...userAnswers, parsed];
-    const correct = !Number.isNaN(parsed) && parsed === Number(current.total);
+    const correct = scoreAbacusAnswer(parsed, Number(current.total));
     const nextScore = score + (correct ? 1 : 0);
     setAnswer('');
+    setManualAnswer('');
     setAbacusAnswer(0);
 
     if (index + 1 >= total) {
@@ -249,7 +317,11 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
     setSorobanResetKey((k) => k + 1);
   };
 
-  const canSubmit = showSoroban ? true : Boolean(answer.trim());
+  const canSubmit = manualAnswerEntry
+    ? Boolean(manualAnswer.trim())
+    : showSoroban
+      ? true
+      : Boolean(answer.trim());
 
   const timerLabel = useMemo(() => {
     if (!limit) return null;
@@ -267,9 +339,10 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
 
     return (
       <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-        <PremiumHeader
+        <AbacusPortalHeader
+          portalRole={portalRole}
           title={practiceIntroTitle(mode)}
-          subtitle={practiceIntroSubtitle(mode, category, level)}
+          subtitle={profile.school?.name || practiceIntroSubtitle(mode, category, level)}
           badge={badge}
         />
         <View style={styles.setupBar}>
@@ -297,14 +370,22 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
           </View>
 
           {mode === 'physical-practice' ? (
-            <Text style={styles.setupHintText}>Use your real abacus, then type each answer.</Text>
+            <Text style={styles.setupHintText}>
+              {requiresManualDecimalEntry(category, level)
+                ? `All ${questionCount} questions on one sheet. Use your abacus kit, then type each answer (decimals allowed).`
+                : `All ${questionCount} questions appear on one sheet. Use your real abacus, then enter each answer.`}
+            </Text>
           ) : mode === 'practice' ? (
             <Text style={styles.setupHintText}>
-              Screen rotates to landscape with the interactive soroban.
+              {requiresManualDecimalEntry(category, level)
+                ? 'Use your abacus kit and type each answer below the question (decimals allowed).'
+                : 'Screen rotates to landscape with the interactive soroban.'}
             </Text>
           ) : (
             <Text style={styles.setupHintText}>
-              Complete all questions before time runs out. Screen rotates to landscape.
+              {requiresManualDecimalEntry(category, level)
+                ? 'Timed test. Use your abacus kit and type each answer (decimals allowed).'
+                : 'Complete all questions before time runs out. Screen rotates to landscape.'}
             </Text>
           )}
 
@@ -323,9 +404,10 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
   if (phase === 'intro') {
     return (
       <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-        <PremiumHeader
+        <AbacusPortalHeader
+          portalRole={portalRole}
           title={practiceModeLabel(mode)}
-          subtitle={`${profile.user.category} · Level ${profile.user.level}`}
+          subtitle={profile.school?.name || `${profile.user.category} · Level ${profile.user.level}`}
           badge={badge}
         />
         <View style={styles.body}>
@@ -346,6 +428,7 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
       <AbacusSessionResultView
         mode={mode}
         badge={badge}
+        portalRole={portalRole}
         score={score}
         total={total}
         category={questionSet.category}
@@ -354,9 +437,44 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
         questions={questions}
         userAnswers={userAnswers}
         saveError={saveError}
+        schoolName={profile.school?.name}
         onRetry={resetSession}
         onViewAllResults={onViewAllResults}
       />
+    );
+  }
+
+  if (phase === 'active' && mode === 'physical-practice' && questionSet) {
+    return (
+      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+        <AbacusPortalHeader
+          portalRole={portalRole}
+          title={practiceModeLabel(mode)}
+          subtitle={profile.school?.name || `${questionSet.category} · ${questionSet.levelName}`}
+          badge={badge}
+          onBack={resetSession}
+          showModeNav={false}
+        />
+        <SaMessage text={msg} type={msg ? 'error' : 'info'} />
+        <AbacusPhysicalPracticeSheet
+          questions={questions}
+          answers={physicalAnswers}
+          allowDecimalAnswers={manualAnswerEntry}
+          onChangeAnswer={(i, value) => {
+            setPhysicalAnswers((prev) => {
+              const next = [...prev];
+              next[i] = manualAnswerEntry ? sanitizeDecimalAnswerInput(value) : value.replace(/[^\d]/g, '');
+              return next;
+            });
+          }}
+          onSubmit={submitPhysicalAnswers}
+          onClear={() => {
+            setPhysicalAnswers(Array(questions.length).fill(''));
+            setMsg('');
+          }}
+          busy={busy}
+        />
+      </ScrollView>
     );
   }
 
@@ -369,11 +487,22 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
         animationType="fade"
         statusBarTranslucent
         supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
-        onRequestClose={() => void finishSession(questionSet, score, startedAt, userAnswers)}
+        onRequestClose={exitActiveSession}
       >
         <SafeAreaView style={styles.landscapeRoot} edges={['top', 'bottom', 'left', 'right']}>
           <View style={styles.landscapeRow}>
             <View style={styles.mainPanel}>
+              {mode === 'practice' ? (
+                <Pressable
+                  style={styles.landscapeBackBtn}
+                  onPress={resetSession}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
+                >
+                  <Ionicons name="chevron-back" size={22} color={colors.navy} />
+                  <Text style={styles.landscapeBackText}>Back</Text>
+                </Pressable>
+              ) : null}
               <View style={styles.sorobanPane} onLayout={onSorobanPaneLayout}>
                 <InteractiveSoroban
                   variant="landscape"
@@ -393,10 +522,14 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
                   question={current}
                   questionIndex={index}
                   answer={abacusAnswer}
+                  manualEntry={manualAnswerEntry}
+                  manualAnswer={manualAnswer}
+                  onManualAnswerChange={setManualAnswer}
                   onNext={submitAnswer}
                   isLast={index + 1 >= total}
                   busy={busy}
                   timerLabel={timerLabel}
+                  canSubmit={canSubmit}
                 />
               </View>
               <Pressable onPress={() => void finishSession(questionSet, score, startedAt, userAnswers)}>
@@ -411,16 +544,19 @@ export function AbacusPracticeFlow({ mode, profile, badge, onComplete, onViewAll
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <PremiumHeader
+      <AbacusPortalHeader
+        portalRole={portalRole}
         title={practiceModeLabel(mode)}
-        subtitle={`Question ${index + 1} of ${total}`}
+        subtitle={profile.school?.name || `Question ${index + 1} of ${total}`}
         badge={badge}
+        onBack={resetSession}
+        showModeNav={false}
       />
       <View style={styles.body}>
         <SaMessage text={msg} type="error" />
         <View style={styles.questionCard}>
           <Text style={styles.questionLabel}>Solve</Text>
-          <Text style={styles.question}>{formatAbacusQuestion(current)}</Text>
+          <Text style={styles.question}>{formatAbacusQuestion(current!)}</Text>
         </View>
         <Text style={styles.inputLabel}>Your answer</Text>
         <TextInput
@@ -491,6 +627,26 @@ const styles = StyleSheet.create({
     borderColor: colors.abacus.borderLight,
     marginRight: spacing.xs,
     overflow: 'hidden',
+  },
+  landscapeBackBtn: {
+    position: 'absolute',
+    top: spacing.sm,
+    left: spacing.sm,
+    zIndex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    borderWidth: 1,
+    borderColor: colors.abacus.borderLight,
+  },
+  landscapeBackText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.navy,
   },
   sorobanPane: {
     flex: 1,

@@ -33,11 +33,24 @@ return (s.h?5:0)+s.e;
 }
 
 function showError(msg){
-if(errorBox) errorBox.innerText = msg;
+if(errorBox){
+errorBox.innerText = msg;
+errorBox.classList.remove("att-notice");
+}
+}
+
+function showNotice(msg){
+if(errorBox){
+errorBox.innerText = msg;
+errorBox.classList.add("att-notice");
+}
 }
 
 function clearError(){
-if(errorBox) errorBox.innerText = "";
+if(errorBox){
+errorBox.innerText = "";
+errorBox.classList.remove("att-notice");
+}
 }
 function normalizeInput(input){
 
@@ -562,6 +575,12 @@ function startSolve(showAnswer = true){
     }
 
     clearError()
+
+    if(levelCheck && levelCheck.ok && levelCheck.stepsAllowed === false){
+        showNotice(levelCheck.warning)
+        techniqueBox.innerText = "Answer only"
+        return
+    }
 
     let tempStates = new Array(RODS).fill(0)
 

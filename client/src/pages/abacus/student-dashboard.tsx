@@ -24,11 +24,7 @@ import {
   type AbacusPracticeResult,
 } from '@/lib/abacus-api';
 
-function formatMode(mode: string) {
-  if (mode === 'assessment') return 'Assessment';
-  if (mode === 'physical-practice') return 'Physical Practice';
-  return 'Digital Practice';
-}
+import { formatAbacusPracticeMode, formatAbacusResultMeta, PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
 
 function formatDate(value: string) {
   try {
@@ -119,7 +115,7 @@ export default function AbacusStudentDashboard() {
               value={
                 stats.latest ? `${stats.latest.score}/${stats.latest.total}` : '—'
               }
-              hint={stats.latest ? formatMode(stats.latest.mode) : 'No attempts yet'}
+              hint={stats.latest ? formatAbacusPracticeMode(stats.latest.mode) : 'No attempts yet'}
             />
           </div>
 
@@ -146,7 +142,7 @@ export default function AbacusStudentDashboard() {
                   >
                     <div>
                       <p className="text-sm font-medium text-slate-900">
-                        {formatMode(item.mode)} · {item.category} {item.level_name}
+                        {formatAbacusPracticeMode(item.mode)} · {formatAbacusResultMeta(item.category, item.level_name)}
                       </p>
                       <p className="text-xs text-slate-500">{formatDate(item.created_at)}</p>
                     </div>
@@ -188,10 +184,10 @@ export default function AbacusStudentDashboard() {
                         <span className="font-semibold text-slate-900">
                           {item.score}/{item.total}
                         </span>
-                        <Badge variant="outline">{formatMode(item.mode)}</Badge>
+                        <Badge variant="outline">{formatAbacusPracticeMode(item.mode)}</Badge>
                       </div>
                       <p className="text-sm text-slate-600">
-                        {item.category} · Level {item.level_name}
+                        {formatAbacusResultMeta(item.category, item.level_name)}
                       </p>
                       <p className="text-xs text-slate-500">{formatDate(item.created_at)}</p>
                     </div>

@@ -38,7 +38,7 @@ export async function findAbacusByLmsUsername(username) {
   return null;
 }
 
-async function findAbacusInSchool(schoolId, username, role) {
+export async function findAbacusInSchool(schoolId, username, role) {
   const lookup = abacusLoginLookupFilter(username);
   if (!lookup || !schoolId) return null;
   const Model = role === 'teacher' ? AbacusTeacher : AbacusStudent;

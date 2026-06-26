@@ -89,7 +89,7 @@ export function AbacusWelcomeBanner({
           Viswam Abacus · {roleLabel}
         </p>
         <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-          Welcome back, {profile.user.fullName.split(' ')[0]}
+          Welcome back, {profile.user.fullName}
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-white/75 sm:text-base">
           {profile.school

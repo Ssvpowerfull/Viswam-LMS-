@@ -1,18 +1,5 @@
 import { formatAbacusCeilingLabel } from '@/lib/abacus-access';
-
-function normalizeTeacherInput(input: string): string {
-  return input
-    .toLowerCase()
-    .replace(/plus/g, '+')
-    .replace(/minus/g, '-')
-    .replace(/times/g, '*')
-    .replace(/dividedby/g, '/')
-    .replace(/divided\s*by/g, '/')
-    .replace(/div/g, '/')
-    .replace(/[x×]/g, '*')
-    .replace(/[÷]/g, '/')
-    .replace(/\s+/g, '');
-}
+import { normalizeTeacherInput } from '@/lib/abacus-teacher-tool-normalize';
 
 const OPERATIONS = {
   DIRECT_ADD: 'direct_add',
@@ -163,7 +150,8 @@ const COMPLEMENT_TOPICS: OpTopic[] = [
 ];
 
 export type TeacherQuestionLevelResult =
-  | { ok: true }
+  | { ok: true; stepsAllowed: true }
+  | { ok: true; stepsAllowed: false; warning: string }
   | { ok: false; message: string };
 
 /** Matches backend `buildLevelRankIndex` order (Star Juniors → Juniors → Seniors). */
@@ -412,6 +400,11 @@ function formatAllowedTopics(topics: OpTopic[]): string {
   return labels.join(', ');
 }
 
+function stepsUnavailableWarning(category: string, level: string, detail: string): string {
+  const ceiling = formatAbacusCeilingLabel(category, level);
+  return `${detail} Answer is shown, but step-by-step is not available at ${ceiling}.`;
+}
+
 function levelMismatchMessage(category: string, level: string, topics: OpTopic[], detail: string): string {
   const ceiling = formatAbacusCeilingLabel(category, level);
   const allowed = formatAllowedTopics(topics);
@@ -504,6 +497,8 @@ export function validateTeacherQuestionForLevel(
   const topics = cumulativeLevelTopics(category, level);
   const digitTopics = digitTopicsForLevel(topics);
   const allowedOps = allowedExpressionOps(topics);
+  const relaxedDigitSteps =
+    topics.includes(OPERATIONS.MASTERING) || topics.includes(OPERATIONS.RANDOM);
 
   const parsed = parseQuestion(trimmed);
   if (!parsed) {
@@ -512,15 +507,21 @@ export function validateTeacherQuestionForLevel(
 
   if (/[√%]/.test(parsed.normalized) && !allowsAdvancedSymbols(topics)) {
     return {
-      ok: false,
-      message: levelMismatchMessage(category, level, topics, 'Square roots and percentages are not part of this level.'),
+      ok: true,
+      stepsAllowed: false,
+      warning: stepsUnavailableWarning(
+        category,
+        level,
+        'Square roots and percentages are above your assigned level.',
+      ),
     };
   }
 
   if (parsed.normalized.includes('.') && !allowsDecimals(topics)) {
     return {
-      ok: false,
-      message: levelMismatchMessage(category, level, topics, 'Decimal numbers are not part of this level.'),
+      ok: true,
+      stepsAllowed: false,
+      warning: stepsUnavailableWarning(category, level, 'Decimal numbers are above your assigned level.'),
     };
   }
 
@@ -535,12 +536,12 @@ export function validateTeacherQuestionForLevel(
               ? 'subtraction'
               : 'addition';
       return {
-        ok: false,
-        message: levelMismatchMessage(
+        ok: true,
+        stepsAllowed: false,
+        warning: stepsUnavailableWarning(
           category,
           level,
-          topics,
-          `${opLabel.charAt(0).toUpperCase() + opLabel.slice(1)} is not part of this level.`,
+          `${opLabel.charAt(0).toUpperCase() + opLabel.slice(1)} is above your assigned level.`,
         ),
       };
     }
@@ -558,6 +559,8 @@ export function validateTeacherQuestionForLevel(
   if (needsInitialLoad) loadNumberOnStates(parsed.start, states, ROD_COUNT);
 
   const isSj1 = category === 'Star Juniors' && level === 'SJ1';
+  let stepsBlocked = false;
+  let blockDetail = '';
 
   for (const opObj of parsed.operations) {
     if (opObj.op === '*' || opObj.op === '/') {
@@ -577,35 +580,22 @@ export function validateTeacherQuestionForLevel(
 
     if (isSj1) {
       if (opObj.op !== '+') {
-        return {
-          ok: false,
-          message: levelMismatchMessage(category, level, topics, 'Only addition is allowed at this level.'),
-        };
+        stepsBlocked = true;
+        blockDetail = 'Only addition is allowed at SJ1.';
+        break;
       }
       const value = parseInt(operand, 10);
       if (value < 1 || value > 9) {
-        return {
-          ok: false,
-          message: levelMismatchMessage(
-            category,
-            level,
-            topics,
-            'At SJ1, add one digit at a time (1–9).',
-          ),
-        };
+        stepsBlocked = true;
+        blockDetail = 'At SJ1, add one digit at a time (1–9).';
+        break;
       }
       const rodIndex = ROD_COUNT - 1;
       const current = states[rodIndex] ?? 0;
-      if (!digitStepAllowed(current, value, '+', digitTopics, false)) {
-        return {
-          ok: false,
-          message: levelMismatchMessage(
-            category,
-            level,
-            topics,
-            `The step ${current} + ${value} does not match direct addition rules for your level.`,
-          ),
-        };
+      if (!relaxedDigitSteps && !digitStepAllowed(current, value, '+', digitTopics, false)) {
+        stepsBlocked = true;
+        blockDetail = `The step ${current} + ${value} does not match direct addition rules for your level.`;
+        break;
       }
       if (!applyDigitStep(states, rodIndex, value, '+')) {
         return { ok: false, message: 'This sum goes beyond the soroban columns.' };
@@ -624,30 +614,36 @@ export function validateTeacherQuestionForLevel(
       const current = states[rodIndex] ?? 0;
       const op = opObj.op as '+' | '-';
 
-      if (!digitStepAllowed(current, digit, op, digitTopics, rodIndex < ROD_COUNT - 1)) {
-        return {
-          ok: false,
-          message: levelMismatchMessage(
-            category,
-            level,
-            topics,
-            `The step ${current} ${op} ${digit} does not match your level rules.`,
-          ),
-        };
+      if (
+        !relaxedDigitSteps &&
+        !digitStepAllowed(current, digit, op, digitTopics, rodIndex < ROD_COUNT - 1)
+      ) {
+        stepsBlocked = true;
+        blockDetail = `The step ${current} ${op} ${digit} is beyond step-by-step rules for your level.`;
+        break;
       }
       if (!applyDigitStep(states, rodIndex, digit, op)) {
         return { ok: false, message: 'This sum goes beyond the soroban columns.' };
       }
     }
 
+    if (stepsBlocked) break;
+
     runningValue = opObj.op === '+' ? runningValue + parseInt(operand, 10) : runningValue - parseInt(operand, 10);
     if (runningValue < 0 && !topics.some((t) => t === OPERATIONS.MASTERING || t === OPERATIONS.RANDOM)) {
-      return {
-        ok: false,
-        message: levelMismatchMessage(category, level, topics, 'This sum goes below zero.'),
-      };
+      stepsBlocked = true;
+      blockDetail = 'This sum goes below zero for your level.';
+      break;
     }
   }
 
-  return { ok: true };
+  if (stepsBlocked) {
+    return {
+      ok: true,
+      stepsAllowed: false,
+      warning: stepsUnavailableWarning(category, level, blockDetail),
+    };
+  }
+
+  return { ok: true, stepsAllowed: true };
 }

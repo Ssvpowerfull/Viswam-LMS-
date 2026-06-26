@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/use-page-title';
+import { PHYSICAL_PRACTICE_LABEL, formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
 import { installAbacusBrowserApi } from '@/lib/abacus-browser-api';
 
@@ -86,9 +87,9 @@ export default function AbacusPracticeResultsPage() {
   return (
     <AbacusModuleLayout page="results" title="Result Sheet" wide>
       <div className="text-center">
-        <p className="text-sm font-semibold uppercase text-emerald-700">{mode === 'physical-practice' ? 'Physical Practice' : 'Practice Session'}</p>
+        <p className="text-sm font-semibold uppercase text-emerald-700">{mode === 'physical-practice' ? PHYSICAL_PRACTICE_LABEL : 'Practice Session'}</p>
         <h1 className="text-2xl font-bold text-[#0b1f3a]">Total Marks: {score} / {answers.length}</h1>
-        <p className="text-slate-600">Category: {category} · Level: {levelName}</p>
+        <p className="text-slate-600">{formatAbacusResultMeta(category, levelName)}</p>
         {saved ? <p className="mt-1 text-xs text-green-700">Result saved to My Results</p> : null}
         {saveError ? <p className="mt-1 text-xs text-red-600">{saveError}</p> : null}
       </div>

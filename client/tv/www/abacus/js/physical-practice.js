@@ -327,7 +327,7 @@ let dividend = quotient * divisor;
 
 return{
 numbers:[dividend,divisor],
-ops:["Ã·"],
+ops:["÷"],
 total:quotient,
 type:"divi"
 };
@@ -355,7 +355,7 @@ let n2=Math.floor(Math.random()*8)+2;
 
 return{
 numbers:[n1,n2],
-ops:["Ã—"],
+ops:["×"],
 total:parseFloat((n1*n2).toFixed(1)),
 type:"decimalmul"
 };
@@ -369,7 +369,7 @@ let n2=Math.floor(Math.random()*8)+2;
 
 return{
 numbers:[n1,n2],
-ops:["Ã·"],
+ops:["÷"],
 total:parseFloat((n1/n2).toFixed(1)),
 type:"decimaldivi"
 };
@@ -389,11 +389,11 @@ if(op1==="-" && a<b){
 
 let bracketValue = op1==="+" ? a+b : a-b;
 
-let op2 = Math.random()<0.5?"Ã—":"Ã·";
+let op2 = Math.random()<0.5?"×":"÷";
 
 let c;
 
-if(op2==="Ã·"){
+if(op2==="÷"){
 
 let divisors=[];
 
@@ -404,7 +404,7 @@ divisors.push(i);
 }
 
 if(divisors.length===0){
-op2="Ã—";
+op2="×";
 c=Math.floor(Math.random()*4)+2;
 }
 else{
@@ -417,7 +417,7 @@ c=Math.floor(Math.random()*4)+2;
 
 }
 
-let total = op2==="Ã—" ? bracketValue*c : bracketValue/c;
+let total = op2==="×" ? bracketValue*c : bracketValue/c;
 
 return{
 numbers:[a,b,c],
@@ -440,7 +440,7 @@ let num=rand(squares);
 
 return{
 numbers:[num],
-ops:["âˆš"],
+ops:["√"],
 total:Math.sqrt(num),
 type:"sqrt"
 };

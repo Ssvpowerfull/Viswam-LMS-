@@ -1,6 +1,10 @@
 import { PremiumDashboardShell } from '@/components/layout/PremiumDashboardShell';
+import { AbacusModeSubNav } from '@/components/abacus/AbacusModeSubNav';
 import type { AbacusPortalProfile } from '@/lib/abacus-api';
-import { abacusTeacherNavItems } from '@/lib/abacus-teacher-nav';
+import {
+  ABACUS_TEACHER_MODE_NAV,
+  abacusTeacherNavItems,
+} from '@/lib/abacus-teacher-nav';
 import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
 import { hasViswamAccess, viswamDashboardPath } from '@/lib/product-access';
@@ -35,6 +39,10 @@ export function AbacusTeacherChrome({ activeId, profile, children, wide }: Abacu
       contentMaxWidth={wide ? 'wide' : 'centered'}
       mobileNavItems={navItems}
     >
+      {profile.school?.name ? (
+        <p className="-mt-2 mb-2 text-sm font-medium text-slate-600">{profile.school.name}</p>
+      ) : null}
+      <AbacusModeSubNav items={ABACUS_TEACHER_MODE_NAV} activeId={activeId} />
       {children}
     </PremiumDashboardShell>
   );

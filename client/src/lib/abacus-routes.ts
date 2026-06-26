@@ -12,6 +12,7 @@ export const ABACUS_ROUTES = {
   resultsHistory: '/abacus/results',
   changePassword: '/abacus/change-password',
   about: '/abacus/about',
+  profile: '/abacus/profile',
 } as const;
 
 export type AbacusModulePage =
@@ -23,7 +24,8 @@ export type AbacusModulePage =
   | 'assessment'
   | 'teacher'
   | 'results'
-  | 'password';
+  | 'password'
+  | 'profile';
 
 export function abacusDashboardRoute(role?: string) {
   return role === 'teacher' ? ABACUS_ROUTES.teacherDashboard : ABACUS_ROUTES.studentDashboard;

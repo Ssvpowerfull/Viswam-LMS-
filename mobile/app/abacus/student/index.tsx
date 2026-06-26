@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { PremiumHeader } from '@/src/components/PremiumHeader';
+import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaStatCard } from '@/src/components/super-admin/premium-ui';
 import { fetchAbacusPracticeResults } from '@/src/lib/abacus/portal';
+import type { AbacusPracticeResult } from '@/src/lib/abacus/types';
 import {
   formatPracticeMode,
   formatResultDate,
@@ -16,6 +17,7 @@ import {
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { useAuth } from '@/src/lib/auth';
 import { colors, radius, spacing } from '@/src/theme';
+import { PHYSICAL_PRACTICE_LABEL } from '@/src/lib/abacus/practice-utils';
 
 export default function AbacusStudentOverview() {
   const router = useRouter();
@@ -61,8 +63,9 @@ export default function AbacusStudentOverview() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <PremiumHeader
-        title={`Hello, ${profile.user.fullName.split(' ')[0]}`}
+      <AbacusPortalHeader
+        portalRole="student"
+        title={`Hello, ${profile.user.fullName}`}
         subtitle={profile.school?.name || 'Abacus student portal'}
         badge="Abacus Student"
         onLogout={() => void handleLogout()}
@@ -91,7 +94,7 @@ export default function AbacusStudentOverview() {
         <Text style={styles.tileSub}>Solve problems on your phone</Text>
       </Pressable>
       <Pressable style={styles.tile} onPress={() => router.push('/abacus/student/physical')}>
-        <Text style={styles.tileTitle}>Physical practice</Text>
+        <Text style={styles.tileTitle}>{PHYSICAL_PRACTICE_LABEL}</Text>
         <Text style={styles.tileSub}>Use your abacus, enter answers</Text>
       </Pressable>
       <Pressable style={styles.tile} onPress={() => router.push('/abacus/student/assessment')}>

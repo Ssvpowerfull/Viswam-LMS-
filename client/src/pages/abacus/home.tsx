@@ -2,6 +2,7 @@ import { Link } from 'wouter';
 import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
 import { PRODUCT_NAME } from '@/lib/brand';
 
 export default function AbacusHomePage() {
@@ -24,7 +25,7 @@ export default function AbacusHomePage() {
             Digital Practice
           </Link>
           <Link href={ABACUS_ROUTES.physicalPractice} className="rounded-full border border-white/35 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white">
-            Physical Practice
+            {PHYSICAL_PRACTICE_LABEL}
           </Link>
           <Link href={ABACUS_ROUTES.assessment} className="rounded-full border border-white/35 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white">
             Take Assessment

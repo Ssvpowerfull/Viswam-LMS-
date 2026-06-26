@@ -1,13 +1,22 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { PremiumHeader } from '@/src/components/PremiumHeader';
+import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
+import type { AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav';
 import { SaButton } from '@/src/components/super-admin/form-ui';
-import { getAbacusQuestionLines, practiceModeLabel, type PracticeMode } from '@/src/lib/abacus/practice-utils';
+import { AbacusQuestionText } from '@/src/components/abacus/AbacusQuestionText';
+import {
+  PHYSICAL_PRACTICE_LABEL,
+  formatAbacusResultMeta,
+  practiceModeLabel,
+  scoreAbacusAnswer,
+  type PracticeMode,
+} from '@/src/lib/abacus/practice-utils';
 import type { AbacusQuestionItem } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
   mode: PracticeMode;
   badge: string;
+  portalRole: AbacusPortalRole;
   score: number;
   total: number;
   category: string;
@@ -16,6 +25,7 @@ type Props = {
   questions: AbacusQuestionItem[];
   userAnswers: number[];
   saveError?: string;
+  schoolName?: string;
   onRetry: () => void;
   onViewAllResults?: () => void;
 };
@@ -29,6 +39,7 @@ function formatTime(sec: number) {
 export function AbacusSessionResultView({
   mode,
   badge,
+  portalRole,
   score,
   total,
   category,
@@ -37,6 +48,7 @@ export function AbacusSessionResultView({
   questions,
   userAnswers,
   saveError,
+  schoolName,
   onRetry,
   onViewAllResults,
 }: Props) {
@@ -45,13 +57,18 @@ export function AbacusSessionResultView({
   const title = isAssessment
     ? 'Assessment Results'
     : isPhysical
-      ? 'Physical Practice Results'
+      ? `${PHYSICAL_PRACTICE_LABEL} Results`
       : 'Practice Results';
   const subtitle = saveError ? 'Could not save to server' : 'Result saved';
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <PremiumHeader title={title} subtitle={subtitle} badge={badge} />
+      <AbacusPortalHeader
+        portalRole={portalRole}
+        title={title}
+        subtitle={schoolName || subtitle}
+        badge={badge}
+      />
 
       <View style={styles.summary}>
         <Text style={[styles.modeLabel, isAssessment && styles.modeAssessment]}>
@@ -60,9 +77,7 @@ export function AbacusSessionResultView({
         <Text style={styles.scoreLine}>
           Total marks: {score} / {total}
         </Text>
-        <Text style={styles.meta}>
-          {category} · {levelName}
-        </Text>
+        <Text style={styles.meta}>{formatAbacusResultMeta(category, levelName)}</Text>
         {timeTakenSec > 0 ? (
           <Text style={styles.meta}>Time taken: {formatTime(timeTakenSec)}</Text>
         ) : null}
@@ -74,8 +89,7 @@ export function AbacusSessionResultView({
         {questions.map((q, i) => {
           const correct = Number(q.total);
           const user = userAnswers[i];
-          const ok = user != null && !Number.isNaN(user) && user === correct;
-          const lines = getAbacusQuestionLines(q);
+          const ok = user != null && !Number.isNaN(user) && scoreAbacusAnswer(user, correct);
           return (
             <View key={`${q.index}-${i}`} style={styles.card}>
               <View style={styles.cardHeader}>
@@ -84,12 +98,8 @@ export function AbacusSessionResultView({
                   {user == null ? '—' : ok ? '✔' : '✘'}
                 </Text>
               </View>
-              <View style={styles.questionLinesRow}>
-                {lines.map((line, li) => (
-                  <Text key={li} style={styles.cardQuestion} numberOfLines={1}>
-                    {line}
-                  </Text>
-                ))}
+              <View style={styles.questionBody}>
+                <AbacusQuestionText question={q} variant="compact" />
               </View>
               <Text style={styles.cardAnswer}>Your: {user ?? '—'}</Text>
               <Text style={styles.cardAnswer}>Ans: {correct}</Text>
@@ -104,7 +114,7 @@ export function AbacusSessionResultView({
             isAssessment
               ? 'Take another assessment'
               : isPhysical
-                ? 'Physical practice again'
+                ? `${PHYSICAL_PRACTICE_LABEL} again`
                 : 'Practice again'
           }
           onPress={onRetry}
@@ -153,7 +163,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '48%',
-    minHeight: 108,
+    minHeight: 120,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -168,16 +178,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 8,
   },
-  questionLinesRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 28,
+  questionBody: {
+    flexGrow: 1,
     marginBottom: 8,
+    width: '100%',
   },
   cardLabel: { fontSize: 10, fontWeight: '700', color: colors.textMuted },
-  cardQuestion: { fontSize: 14, fontWeight: '700', color: colors.navy, lineHeight: 20 },
   cardAnswer: { fontSize: 12, color: colors.text, lineHeight: 20, marginTop: 4 },
   mark: { fontSize: 14, fontWeight: '800' },
   markOk: { color: colors.emerald },

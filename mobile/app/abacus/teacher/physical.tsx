@@ -17,6 +17,11 @@ export default function AbacusTeacherPhysical() {
   }
 
   return (
-    <AbacusPracticeFlow mode="physical-practice" profile={profile} badge="Abacus Teacher" />
+    <AbacusPracticeFlow
+      mode="physical-practice"
+      profile={profile}
+      badge="Abacus Teacher"
+      portalRole="teacher"
+    />
   );
 }

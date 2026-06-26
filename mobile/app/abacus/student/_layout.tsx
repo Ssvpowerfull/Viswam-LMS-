@@ -27,39 +27,24 @@ export default function AbacusStudentLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="practice"
-        options={{
-          title: 'Digital',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'calculator' : 'calculator-outline'} size={22} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="physical"
-        options={{
-          title: 'Physical',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'hand-left' : 'hand-left-outline'} size={22} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="assessment"
-        options={{
-          title: 'Test',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'clipboard' : 'clipboard-outline'} size={22} color={color} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="practice" options={{ href: null }} />
+      <Tabs.Screen name="physical" options={{ href: null }} />
+      <Tabs.Screen name="assessment" options={{ href: null }} />
       <Tabs.Screen
         name="results"
         options={{
           title: 'Results',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'bar-chart' : 'bar-chart-outline'} size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
           ),
         }}
       />

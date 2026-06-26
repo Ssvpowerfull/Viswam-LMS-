@@ -440,6 +440,7 @@ export const updateStudent = async (req, res) => {
       const { patchLmsPersonAbacusAccess } = await import('../services/abacusService.js');
       const syncPassword = String(req.body.password || req.body.abacusSyncPassword || '').trim();
       await patchLmsPersonAbacusAccess(adminId, 'student', {
+        lmsUserId: updatedStudent._id,
         username: updatedStudent.username,
         fullName: updatedStudent.fullName,
         phone: updatedStudent.phone,
@@ -1050,6 +1051,7 @@ export const updateTeacher = async (req, res) => {
       const { patchLmsPersonAbacusAccess } = await import('../services/abacusService.js');
       const syncPassword = String(req.body.password || req.body.abacusSyncPassword || '').trim();
       await patchLmsPersonAbacusAccess(adminId, 'teacher', {
+        lmsUserId: updatedTeacher._id,
         username: updatedTeacher.username,
         fullName: updatedTeacher.fullName,
         phone: updatedTeacher.phone,

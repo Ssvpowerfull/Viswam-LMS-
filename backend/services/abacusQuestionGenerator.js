@@ -1,4 +1,4 @@
-﻿/* ---------------- OPERATION TYPES ---------------- */
+/* ---------------- OPERATION TYPES ---------------- */
 
 const OPERATIONS = {
 DIRECT_ADD:"direct_add",
@@ -346,7 +346,7 @@ function buildMultiplication() {
     let num2 = randInt(2, 9);     // Simple multiplier
     return {
         numbers: [num1, num2],
-        ops: ["Ã—"],
+        ops: ["×"],
         total: num1 * num2,
         type: "mul"
     };
@@ -358,7 +358,7 @@ function buildDivision() {
     let dividend = quotient * divisor; // Work backward for no remainders
     return {
         numbers: [dividend, divisor],
-        ops: ["Ã·"],
+        ops: ["÷"],
         total: quotient,
         type: "divi"
     };
@@ -383,7 +383,7 @@ function buildDecimalmul() {
     let n2 = randInt(2, 9);
     return {
         numbers: [n1, n2],
-        ops: ["Ã—"],
+        ops: ["×"],
         total: parseFloat((n1 * n2).toFixed(1)),
         type: "decimalmul"
     };
@@ -395,7 +395,7 @@ function buildDecimaldivi() {
     let n2 = randInt(2, 9);
     return {
         numbers: [n1, n2],
-        ops: ["Ã·"],
+        ops: ["÷"],
         total: parseFloat((n1 / n2).toFixed(1)),
         type: "decimaldivi"
     };
@@ -434,15 +434,15 @@ if(a < b){
 bracketValue = a - b;
 }
 
-/* choose Ã— or Ã· */
+/* choose × or ÷ */
 
-let op2 = Math.random() < 0.5 ? "Ã—" : "Ã·";
+let op2 = Math.random() < 0.5 ? "×" : "÷";
 
 let c;
 
 /* ensure division gives whole number */
 
-if(op2 === "Ã·"){
+if(op2 === "÷"){
 
 let divisors = [];
 
@@ -456,7 +456,7 @@ if(divisors.length === 0){
 
 /* fallback to multiplication */
 
-op2 = "Ã—";
+op2 = "×";
 c = randInt(2,5);
 
 }else{
@@ -473,7 +473,7 @@ c = randInt(2,5);
 
 let total;
 
-if(op2 === "Ã—"){
+if(op2 === "×"){
 total = bracketValue * c;
 }else{
 total = bracketValue / c;
@@ -502,7 +502,7 @@ function buildSqrt() {
 
     return {
         numbers: [num],
-        ops: ["âˆš"],
+        ops: ["√"],
         total: Math.sqrt(num),
         type: "sqrt"
     };

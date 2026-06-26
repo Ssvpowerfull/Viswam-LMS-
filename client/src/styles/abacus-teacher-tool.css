@@ -193,6 +193,12 @@
   display: block;
 }
 
+.abacus-teacher-tool .att-error.att-notice {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #b45309;
+}
+
 .abacus-teacher-tool #question_box {
   width: 100%;
   min-height: 140px;

@@ -244,14 +244,51 @@ export type AbacusPortalProfile = {
   stats?: { students: number; teachers?: number };
 };
 
+export type AbacusPortalCatalogLevel = {
+  level_name: string;
+  level_rank: number;
+  Dropdown_names?: string;
+};
+
+export type AbacusPortalCatalogCategory = {
+  category: string;
+  levels: AbacusPortalCatalogLevel[];
+};
+
+export type AbacusPortalCatalog = {
+  categories: AbacusPortalCatalogCategory[];
+};
+
 export async function fetchAbacusPortalMe(): Promise<AbacusPortalProfile> {
   const json = await abacusPortalFetch<{ data: AbacusPortalProfile }>('/portal/me');
+  return json.data;
+}
+
+export async function fetchAbacusPortalCatalog(): Promise<AbacusPortalCatalog> {
+  const json = await abacusPortalFetch<{ data: AbacusPortalCatalog }>('/portal/catalog');
   return json.data;
 }
 
 export async function fetchAbacusPracticeResults(): Promise<AbacusPracticeResult[]> {
   const json = await abacusPortalFetch<{ data: AbacusPracticeResult[] }>('/portal/results');
   return json.data || [];
+}
+
+export async function saveAbacusPracticeResult(body: {
+  mode: string;
+  category: string;
+  level_name: string;
+  level_rank: number;
+  score: number;
+  total: number;
+  time_taken?: number | null;
+  question_set_id?: string;
+}): Promise<{ id: string }> {
+  const json = await abacusPortalFetch<{ data: { id: string } }>('/portal/results', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  return json.data;
 }
 
 export async function fetchAbacusTeacherDashboard(): Promise<AbacusTeacherDashboard> {

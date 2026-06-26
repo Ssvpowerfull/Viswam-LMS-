@@ -1,0 +1,112 @@
+import { usePathname, useRouter } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  ASSIGNMENT_LABEL,
+  DIGITAL_PRACTICE_LABEL,
+  PHYSICAL_PRACTICE_LABEL,
+} from '@/src/lib/abacus/practice-utils';
+import { colors, radius } from '@/src/theme';
+
+export type AbacusPortalRole = 'student' | 'teacher';
+export type AbacusModeRoute = 'practice' | 'physical' | 'assessment';
+
+const STUDENT_TABS: { id: AbacusModeRoute; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'practice', label: DIGITAL_PRACTICE_LABEL, icon: 'calculator-outline' },
+  { id: 'physical', label: PHYSICAL_PRACTICE_LABEL, icon: 'hand-left-outline' },
+  { id: 'assessment', label: ASSIGNMENT_LABEL, icon: 'clipboard-outline' },
+];
+
+const TEACHER_TABS: { id: AbacusModeRoute; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'practice', label: DIGITAL_PRACTICE_LABEL, icon: 'calculator-outline' },
+  { id: 'physical', label: PHYSICAL_PRACTICE_LABEL, icon: 'hand-left-outline' },
+];
+
+function activeModeFromPath(pathname: string): AbacusModeRoute | null {
+  if (pathname.includes('/physical')) return 'physical';
+  if (pathname.includes('/assessment')) return 'assessment';
+  if (pathname.includes('/practice')) return 'practice';
+  return null;
+}
+
+export function AbacusModeTopNav({ role }: { role: AbacusPortalRole }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const active = activeModeFromPath(pathname);
+  const tabs = role === 'student' ? STUDENT_TABS : TEACHER_TABS;
+  const base = `/abacus/${role}`;
+
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.row}>
+        {tabs.map((tab) => {
+          const on = active === tab.id;
+          return (
+            <Pressable
+              key={tab.id}
+              style={[styles.tab, on ? styles.tabOn : null]}
+              onPress={() => {
+                if (!on) router.replace(`${base}/${tab.id}`);
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+            >
+              <Ionicons
+                name={tab.icon}
+                size={17}
+                color={on ? colors.white : colors.textMuted}
+                style={styles.icon}
+              />
+              <Text style={[styles.tabText, on ? styles.tabTextOn : null]}>{tab.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    marginTop: 0,
+    marginBottom: 0,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 6,
+    padding: 6,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderRadius: radius.md,
+    gap: 4,
+    minHeight: 76,
+  },
+  tabOn: {
+    backgroundColor: colors.emerald,
+  },
+  icon: {
+    flexShrink: 0,
+  },
+  tabText: {
+    width: '100%',
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+  tabTextOn: {
+    color: colors.white,
+  },
+});

@@ -804,9 +804,22 @@ export async function assignStudentsToTeacher(teacherId, studentIds = []) {
 /**
  * Update (or create when password provided) Abacus access for an existing LMS teacher/student.
  */
-async function loadLmsPersonCredentials(lmsAdminId, role, username) {
+async function loadLmsPersonCredentials(lmsAdminId, role, username, lmsUserId) {
   const User = (await import('../models/User.js')).default;
   const Teacher = (await import('../models/Teacher.js')).default;
+  const passwordSelect = 'password username fullName phone';
+
+  if (lmsUserId) {
+    if (role === 'teacher') {
+      return Teacher.findOne({ _id: lmsUserId, adminId: lmsAdminId })
+        .select(`${passwordSelect}`)
+        .lean();
+    }
+    return User.findOne({ _id: lmsUserId, assignedAdmin: lmsAdminId, role: 'student' })
+      .select(`${passwordSelect} classNumber`)
+      .lean();
+  }
+
   const login = normalizeAbacusLogin(username);
   if (!login) return null;
   const escaped = login.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -817,7 +830,7 @@ async function loadLmsPersonCredentials(lmsAdminId, role, username) {
       isActive: { $ne: false },
       username: usernameMatch,
     })
-      .select('+password username fullName phone')
+      .select(`${passwordSelect}`)
       .lean();
   }
   return User.findOne({
@@ -826,7 +839,7 @@ async function loadLmsPersonCredentials(lmsAdminId, role, username) {
     isActive: { $ne: false },
     username: usernameMatch,
   })
-    .select('+password username fullName phone classNumber')
+    .select(`${passwordSelect} classNumber`)
     .lean();
 }
 
@@ -857,8 +870,15 @@ export async function patchLmsPersonAbacusAccess(lmsAdminId, role, body) {
   const username = String(body.username || '').trim();
   if (!username) throw new Error('Username is required for Abacus sync');
 
-  const { findAbacusByLmsUsername } = await import('./abacusPortalIdentityService.js');
-  const linked = await findAbacusByLmsUsername(username);
+  const { findAbacusByLmsUsername, findAbacusInSchool } = await import(
+    './abacusPortalIdentityService.js'
+  );
+  let linked = await findAbacusByLmsUsername(username);
+  if (!linked || linked.role !== role) {
+    const abacusSchool = await getSchoolByLmsAdminId(lmsAdminId);
+    const inSchool = await findAbacusInSchool(abacusSchool?.id, username, role);
+    if (inSchool) linked = { role, doc: inSchool };
+  }
 
   if (linked && linked.role === role) {
     const Model = role === 'teacher' ? AbacusTeacher : AbacusStudent;
@@ -892,7 +912,12 @@ export async function patchLmsPersonAbacusAccess(lmsAdminId, role, body) {
     });
   }
 
-  const lmsPerson = await loadLmsPersonCredentials(lmsAdminId, role, username);
+  const lmsPerson = await loadLmsPersonCredentials(
+    lmsAdminId,
+    role,
+    username,
+    body.lmsUserId,
+  );
   if (lmsPerson?.password) {
     return syncLmsPersonToAbacus(lmsAdminId, role, {
       fullName: body.fullName || lmsPerson.fullName,

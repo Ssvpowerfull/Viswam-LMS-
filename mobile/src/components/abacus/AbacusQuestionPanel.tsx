@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AbacusQuestionText } from '@/src/components/abacus/AbacusQuestionText';
 import type { AbacusQuestionItem } from '@/src/lib/abacus/types';
-import { getAbacusQuestionLines } from '@/src/lib/abacus/practice-utils';
+import { sanitizeDecimalAnswerInput } from '@/src/lib/abacus/practice-utils';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -11,6 +12,11 @@ type Props = {
   isLast: boolean;
   busy?: boolean;
   timerLabel?: string | null;
+  /** Type answer manually (Level 6+ with physical abacus / decimals). */
+  manualEntry?: boolean;
+  manualAnswer?: string;
+  onManualAnswerChange?: (value: string) => void;
+  canSubmit?: boolean;
   /** Tighter top-aligned layout for landscape practice modal. */
   variant?: 'default' | 'landscape';
 };
@@ -24,10 +30,13 @@ export function AbacusQuestionPanel({
   isLast,
   busy,
   timerLabel,
+  manualEntry = false,
+  manualAnswer = '',
+  onManualAnswerChange,
+  canSubmit = true,
   variant = 'default',
 }: Props) {
-  const lines = getAbacusQuestionLines(question);
-  const answerText = answer === 0 ? '' : String(answer);
+  const sorobanAnswerText = answer === 0 ? '' : String(answer);
   const isLandscape = variant === 'landscape';
 
   const timer = timerLabel ? (
@@ -47,11 +56,7 @@ export function AbacusQuestionPanel({
             <Text style={styles.qNumLandscape}>{questionIndex + 1}</Text>
           </View>
           <View style={styles.problemBodyLandscape}>
-            {lines.map((line, i) => (
-              <Text key={`${questionIndex}-${i}`} style={styles.qLineLandscape}>
-                {line}
-              </Text>
-            ))}
+            <AbacusQuestionText question={question} variant="landscape" />
           </View>
         </>
       ) : (
@@ -61,29 +66,40 @@ export function AbacusQuestionPanel({
             <Text style={styles.qNum}>{questionIndex + 1}</Text>
           </View>
           <View style={styles.qRight}>
-            {lines.map((line, i) => (
-              <Text key={`${questionIndex}-${i}`} style={styles.qLine}>
-                {line}
-              </Text>
-            ))}
+            <AbacusQuestionText question={question} />
           </View>
         </View>
       )}
 
       {isLandscape ? timer : null}
 
-      <TextInput
-        style={styles.answerInput}
-        value={answerText}
-        editable={false}
-        placeholder=""
-        placeholderTextColor={colors.textMuted}
-      />
+      {manualEntry ? (
+        <>
+          <Text style={styles.manualHint}>Type your answer (decimals allowed)</Text>
+          <TextInput
+            style={styles.answerInput}
+            value={manualAnswer}
+            onChangeText={(text) => onManualAnswerChange?.(sanitizeDecimalAnswerInput(text))}
+            keyboardType="decimal-pad"
+            placeholder="Enter answer"
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="done"
+          />
+        </>
+      ) : (
+        <TextInput
+          style={styles.answerInput}
+          value={sorobanAnswerText}
+          editable={false}
+          placeholder=""
+          placeholderTextColor={colors.textMuted}
+        />
+      )}
 
       <Pressable
-        style={[styles.nextBtn, busy && styles.nextBtnDisabled]}
+        style={[styles.nextBtn, (busy || !canSubmit) && styles.nextBtnDisabled]}
         onPress={onNext}
-        disabled={busy}
+        disabled={busy || !canSubmit}
       >
         <Text style={styles.nextBtnText}>{isLast ? 'Submit' : 'Next'}</Text>
       </Pressable>
@@ -143,13 +159,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     paddingRight: 4,
   },
-  qLineLandscape: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.navy,
-    lineHeight: 26,
-    textAlign: 'right',
-  },
   qLeft: {
     minWidth: 52,
     flexShrink: 0,
@@ -175,12 +184,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'flex-end',
   },
-  qLine: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.navy,
-    lineHeight: 22,
-    textAlign: 'right',
+  manualHint: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.textMuted,
+    marginBottom: 4,
   },
   answerInput: {
     borderWidth: 1,

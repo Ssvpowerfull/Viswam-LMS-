@@ -1,0 +1,53 @@
+import { cn } from '@/lib/utils';
+import type { AbacusQuestionItem } from '@/lib/abacus-api';
+import { getAbacusQuestionLines, isAbacusExpressionQuestion } from '@/lib/abacus-practice-utils';
+
+type Props = {
+  question: AbacusQuestionItem;
+  align?: 'left' | 'right';
+  variant?: 'default' | 'compact' | 'landscape';
+};
+
+/** Renders abacus questions — one line for %, BODMAS, √, etc.; stacked lines for column addition. */
+export function AbacusQuestionText({ question, align = 'right', variant = 'default' }: Props) {
+  const lines = getAbacusQuestionLines(question);
+  const singleLine = isAbacusExpressionQuestion(question);
+  const textAlign = align === 'left' ? 'text-left' : 'text-right';
+
+  if (singleLine) {
+    return (
+      <div className="flex w-full min-h-[22px] items-center justify-center">
+        <p
+          className={cn(
+            'w-full font-bold text-[#0b1f3a]',
+            variant === 'compact' && 'text-[13px] leading-[17px]',
+            variant === 'landscape' && 'text-lg leading-6',
+            variant === 'default' && 'text-sm leading-[18px]',
+            textAlign,
+          )}
+        >
+          {lines[0] ?? '?'}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className={cn('flex w-full flex-col gap-0.5', align === 'right' && 'items-end')}>
+      {lines.map((line, i) => (
+        <p
+          key={i}
+          className={cn(
+            'font-bold text-[#0b1f3a]',
+            variant === 'landscape' && 'text-xl leading-[26px]',
+            variant === 'compact' && 'text-sm leading-[18px]',
+            variant === 'default' && 'text-[17px] leading-[22px]',
+            textAlign,
+          )}
+        >
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}

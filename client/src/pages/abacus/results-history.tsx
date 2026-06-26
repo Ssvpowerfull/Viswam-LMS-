@@ -5,11 +5,7 @@ import { usePageTitle } from '@/hooks/use-page-title';
 import { fetchAbacusPracticeResults, type AbacusPracticeResult } from '@/lib/abacus-api';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
 
-function formatMode(mode: string) {
-  if (mode === 'assessment') return 'Assessment';
-  if (mode === 'physical-practice') return 'Physical Practice';
-  return 'Digital Practice';
-}
+import { formatAbacusPracticeMode, formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
 
 export default function AbacusResultsHistoryPage() {
   usePageTitle('My Results');
@@ -43,7 +39,7 @@ export default function AbacusResultsHistoryPage() {
           <div key={item.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-lg font-bold text-[#0b1f3a]">{item.score} / {item.total}</p>
             <p className="mt-1 text-sm text-slate-600">
-              {formatMode(item.mode)} · {item.category} · Level {item.level_name}
+              {formatAbacusPracticeMode(item.mode)} · {formatAbacusResultMeta(item.category, item.level_name)}
             </p>
             <p className="mt-1 text-xs text-slate-400">{new Date(item.created_at).toLocaleDateString()}</p>
           </div>

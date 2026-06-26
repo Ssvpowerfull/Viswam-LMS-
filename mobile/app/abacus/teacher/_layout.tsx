@@ -62,21 +62,14 @@ export default function AbacusTeacherLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="practice" options={{ href: null }} />
+      <Tabs.Screen name="physical" options={{ href: null }} />
       <Tabs.Screen
-        name="practice"
+        name="profile"
         options={{
-          title: 'Digital',
+          title: 'Profile',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'calculator' : 'calculator-outline'} size={22} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="physical"
-        options={{
-          title: 'Physical',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'hand-left' : 'hand-left-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
           ),
         }}
       />

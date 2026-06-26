@@ -23,6 +23,7 @@ export default function AbacusStudentPhysical() {
       mode="physical-practice"
       profile={profile}
       badge="Abacus Student"
+      portalRole="student"
       onViewAllResults={() => router.push('/abacus/student/results')}
     />
   );

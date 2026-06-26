@@ -1,6 +1,10 @@
 import { PremiumDashboardShell } from '@/components/layout/PremiumDashboardShell';
+import { AbacusModeSubNav } from '@/components/abacus/AbacusModeSubNav';
 import type { AbacusPortalProfile } from '@/lib/abacus-api';
-import { ABACUS_STUDENT_NAV } from '@/lib/abacus-student-nav';
+import {
+  ABACUS_STUDENT_MODE_NAV,
+  ABACUS_STUDENT_PRIMARY_NAV,
+} from '@/lib/abacus-student-nav';
 import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
 import { hasViswamAccess, viswamDashboardPath } from '@/lib/product-access';
@@ -20,7 +24,7 @@ export function AbacusStudentChrome({ activeId, profile, children, wide }: Abacu
   return (
     <PremiumDashboardShell
       subtitle="Abacus Student"
-      navItems={ABACUS_STUDENT_NAV}
+      navItems={ABACUS_STUDENT_PRIMARY_NAV}
       activeId={activeId}
       onNavChange={() => {}}
       onLogout={abacusLogout}
@@ -32,8 +36,12 @@ export function AbacusStudentChrome({ activeId, profile, children, wide }: Abacu
       userName={profile.user.fullName}
       userEmail={profile.user.email}
       contentMaxWidth={wide ? 'wide' : 'centered'}
-      mobileNavItems={ABACUS_STUDENT_NAV}
+      mobileNavItems={ABACUS_STUDENT_PRIMARY_NAV}
     >
+      {profile.school?.name ? (
+        <p className="-mt-2 mb-2 text-sm font-medium text-slate-600">{profile.school.name}</p>
+      ) : null}
+      <AbacusModeSubNav items={ABACUS_STUDENT_MODE_NAV} activeId={activeId} />
       {children}
     </PremiumDashboardShell>
   );

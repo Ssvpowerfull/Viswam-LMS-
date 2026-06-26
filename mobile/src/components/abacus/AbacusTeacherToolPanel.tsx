@@ -48,6 +48,8 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
   const [technique, setTechnique] = useState('Ready');
   const [answer, setAnswer] = useState('0');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [stepsAllowed, setStepsAllowed] = useState(true);
   const [stepLines, setStepLines] = useState<string[]>([]);
   const [highlightRod, setHighlightRod] = useState<number | null>(null);
   const [classroomOpen, setClassroomOpen] = useState(false);
@@ -95,8 +97,30 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
       );
       if (!levelCheck.ok) {
         setError(levelCheck.message);
+        setNotice('');
+        setStepsAllowed(true);
         return null;
       }
+
+      const ans = calculateTeacherExpression(trimmed);
+
+      if (!levelCheck.stepsAllowed) {
+        setError('');
+        setNotice(levelCheck.warning);
+        setStepsAllowed(false);
+        setSteps([]);
+        setStepIndex(0);
+        setStepLines([]);
+        setHighlightRod(null);
+        setRods(emptyTeacherRods());
+        setTechnique('Answer only — step-by-step not available for this question');
+        setSessionReady(false);
+        if (showAnswerNow && ans != null) setAnswer(String(ans));
+        return [];
+      }
+
+      setNotice('');
+      setStepsAllowed(true);
 
       const { steps: built, answer: computed, error: buildError, warning } = buildTeacherSteps(trimmed);
       if (buildError) {
@@ -123,6 +147,10 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
   };
 
   const nextStep = () => {
+    if (!stepsAllowed) {
+      return;
+    }
+
     if (stepIndex >= steps.length && steps.length > 0) {
       setTechnique('Finished');
       const ans = calculateTeacherExpression(question);
@@ -135,7 +163,7 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
 
     if (!sessionReady || activeSteps.length === 0) {
       const built = beginSession(question, false);
-      if (!built) return;
+      if (!built?.length) return;
       activeSteps = built;
       idx = 0;
       const ans = calculateTeacherExpression(question);
@@ -165,6 +193,8 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
   const clearQuestion = () => {
     setQuestion('');
     setError('');
+    setNotice('');
+    setStepsAllowed(true);
     setSteps([]);
     setStepIndex(0);
     setSessionReady(false);
@@ -244,6 +274,7 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
                   Level: {profile.user.category} · {profile.user.level}
                 </Text>
                 {error ? <Text style={styles.errorCompact}>{error}</Text> : null}
+                {notice ? <Text style={styles.noticeCompact}>{notice}</Text> : null}
 
                 <TextInput
                   style={styles.textareaCompact}
@@ -455,6 +486,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   errorCompact: { color: colors.danger, fontSize: 11, marginBottom: 4 },
+  noticeCompact: { color: '#b45309', fontSize: 11, marginBottom: 4, lineHeight: 15 },
   textareaCompact: {
     minHeight: 40,
     maxHeight: 52,

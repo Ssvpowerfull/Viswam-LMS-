@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,9 +16,11 @@ type Props = {
   onBack?: () => void;
   /** Jump back to Viswam LMS when the school also has the main portal. */
   onOpenViswam?: () => void;
+  /** Rendered below title / subtitle (e.g. Abacus mode tabs). */
+  footer?: ReactNode;
 };
 
-export function PremiumHeader({ title, subtitle, badge, onLogout, onBack, onOpenViswam }: Props) {
+export function PremiumHeader({ title, subtitle, badge, onLogout, onBack, onOpenViswam, footer }: Props) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -68,6 +71,7 @@ export function PremiumHeader({ title, subtitle, badge, onLogout, onBack, onOpen
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
       </View>
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
     </LinearGradient>
   );
 }
@@ -158,15 +162,19 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '800',
     color: colors.navy,
     letterSpacing: -0.5,
+    flexShrink: 1,
   },
   subtitle: {
     marginTop: 6,
     fontSize: 14,
     color: colors.textMuted,
     lineHeight: 20,
+  },
+  footer: {
+    marginTop: spacing.md,
   },
 });

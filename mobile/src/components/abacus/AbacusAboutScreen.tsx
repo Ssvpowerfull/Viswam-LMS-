@@ -9,7 +9,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { PremiumHeader } from '@/src/components/PremiumHeader';
+import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
+import type { AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav';
+import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import {
   ABACUS_ABOUT_IMAGES,
   ABACUS_INDEX_FINGER_DIAGRAMS,
@@ -20,6 +22,7 @@ import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
   badge: string;
+  portalRole?: AbacusPortalRole;
   onBack?: () => void;
 };
 
@@ -65,7 +68,8 @@ const sectionStyles = StyleSheet.create({
   subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 6, lineHeight: 18 },
 });
 
-export function AbacusAboutScreen({ badge, onBack }: Props) {
+export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
+  const { profile } = useAbacusPortal();
   const [info, setInfo] = useState({
     title: 'Explore the soroban',
     text: 'Tap a marker on the diagram to learn each part.',
@@ -81,7 +85,24 @@ export function AbacusAboutScreen({ badge, onBack }: Props) {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <PremiumHeader title="About Abacus" subtitle="Study guide" badge={badge} onBack={onBack} />
+      {portalRole ? (
+        <AbacusPortalHeader
+          portalRole={portalRole}
+          title="About Abacus"
+          subtitle={profile?.school?.name || 'Study guide'}
+          badge={badge}
+          onBack={onBack}
+        />
+      ) : (
+        <AbacusPortalHeader
+          portalRole="student"
+          showModeNav={false}
+          title="About Abacus"
+          subtitle={profile?.school?.name || 'Study guide'}
+          badge={badge}
+          onBack={onBack}
+        />
+      )}
 
       {/* Hero */}
       <View style={styles.hero}>

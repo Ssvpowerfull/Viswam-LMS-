@@ -49,6 +49,7 @@ const AbacusTeacherToolPage = lazy(() => import("./pages/abacus/teacher-tool"));
 const AbacusPracticeResultsPage = lazy(() => import("./pages/abacus/practice-results"));
 const AbacusResultsHistoryPage = lazy(() => import("./pages/abacus/results-history"));
 const AbacusChangePasswordPage = lazy(() => import("./pages/abacus/change-password"));
+const AbacusProfilePage = lazy(() => import("./pages/abacus/profile"));
 const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
 const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
 const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
@@ -127,6 +128,7 @@ function Router() {
       <Route path="/abacus/teacher-tool" component={AbacusTeacherToolPage} />
       <Route path="/abacus/results" component={AbacusResultsHistoryPage} />
       <Route path="/abacus/change-password" component={AbacusChangePasswordPage} />
+      <Route path="/abacus/profile" component={AbacusProfilePage} />
       <Route path="/abacus/about" component={AbacusAboutPage} />
       <Route path="/super-admin/dashboard" component={SuperAdminDashboard} />
       <Route path="/super-admin/schools/:id" component={SuperAdminSchoolWorkspace} />

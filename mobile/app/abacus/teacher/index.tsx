@@ -1,12 +1,13 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { PremiumHeader } from '@/src/components/PremiumHeader';
+import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaStatCard } from '@/src/components/super-admin/premium-ui';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { formatAbacusAccessDisplay } from '@/src/lib/abacus/access';
 import { useAuth } from '@/src/lib/auth';
 import { colors, radius, spacing } from '@/src/theme';
+import { PHYSICAL_PRACTICE_LABEL } from '@/src/lib/abacus/practice-utils';
 
 export default function AbacusTeacherOverview() {
   const router = useRouter();
@@ -35,8 +36,9 @@ export default function AbacusTeacherOverview() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <PremiumHeader
-        title={`Hello, ${profile.user.fullName.split(' ')[0]}`}
+      <AbacusPortalHeader
+        portalRole="teacher"
+        title={`Hello, ${profile.user.fullName}`}
         subtitle={profile.school?.name || (isSchoolLogin ? 'Abacus school portal' : 'Abacus teacher portal')}
         badge={isSchoolLogin ? 'Abacus School' : 'Abacus Teacher'}
         onLogout={() => void handleLogout()}
@@ -102,6 +104,10 @@ export default function AbacusTeacherOverview() {
       <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/practice')}>
         <Text style={styles.tileTitle}>Digital practice</Text>
         <Text style={styles.tileSub}>Try questions at your level</Text>
+      </Pressable>
+      <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/physical')}>
+        <Text style={styles.tileTitle}>{PHYSICAL_PRACTICE_LABEL}</Text>
+        <Text style={styles.tileSub}>Use your abacus, enter answers</Text>
       </Pressable>
 
       {students.slice(0, 3).map((s) => (

@@ -8,6 +8,7 @@ import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { cn } from "@/lib/utils";
 import { useViswamNativeShell } from "@/hooks/use-viswam-native-shell";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 
 export type PremiumNavItem = {
   id: string;
@@ -61,6 +62,7 @@ export function PremiumDashboardShell({
 }: PremiumDashboardShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const nativeShell = useViswamNativeShell();
+  const desktopApp = isDesktopApp();
   const bottomItems = (mobileNavItems ?? navItems).slice(0, 5);
   const showMobileBar = !hideMobileNav && !nativeShell && bottomItems.length > 0;
 
@@ -179,7 +181,7 @@ export function PremiumDashboardShell({
             </div>
           ) : null}
 
-          {!useRightSidebar ? (
+          {!useRightSidebar && !desktopApp ? (
             <nav className="viswam-premium-nav-scroll hidden md:flex z-[2]" aria-label="Main">
               {navItems.map((item) => renderNavPill(item))}
             </nav>
@@ -253,7 +255,7 @@ export function PremiumDashboardShell({
       </div>
 
       {showMobileBar ? (
-      <div className="viswam-premium-mobile-bar md:hidden">
+      <div className={cn("viswam-premium-mobile-bar", !desktopApp && "md:hidden")}>
         {bottomItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeId === item.id;

@@ -154,6 +154,49 @@
   white-space: nowrap;
 }
 
+/* Tab row with center portal button (Abacus / LMS) — matches mobile CustomTabBar */
+.viswam-desktop-tabbar-row--portal {
+  align-items: flex-end;
+  gap: 0;
+  padding: 6px 8px 8px;
+}
+
+.viswam-desktop-tabbar-side {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  justify-content: space-evenly;
+  min-width: 0;
+}
+
+.viswam-desktop-portal-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 64px;
+  flex-shrink: 0;
+  margin-bottom: 2px;
+}
+
+.viswam-desktop-portal-center-btn {
+  display: flex;
+  height: 48px;
+  width: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #f5c96a;
+  box-shadow: 0 2px 8px rgba(122, 83, 0, 0.25);
+}
+
+.viswam-desktop-portal-center-label {
+  font-size: 9px;
+  font-weight: 600;
+  color: #a07000;
+}
+
 /* ===================================================================
  * Super Admin mobile skin (.exe only)
  * Mobile super-admin forces LIGHT mode (navy / gold / ivory), so we

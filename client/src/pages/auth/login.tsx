@@ -8,7 +8,7 @@ import { Eye, EyeOff, Mail, Lock, Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { clearAbacusPortalStorage } from '@/lib/abacus-auth';
 import { setAuthToken, setUser } from '@/lib/auth-utils';
-import { clearStoredProductChoice, resolvePostLoginPath } from '@/lib/product-access';
+import { clearStoredProductChoice, resolvePostLoginPath, enterAbacusPortal, enterViswamPortal } from '@/lib/product-access';
 import { invalidateAuthSessionCache } from '@/lib/auth-session';
 import { invalidateDashboardBootstrapCache, fetchDashboardBootstrap } from '@/lib/dashboard-bootstrap';
 import { AuthSplitLayout } from '@/components/layout/AuthSplitLayout';
@@ -51,7 +51,13 @@ const Login = () => {
   const redirectAfterLogin = (user: { role: string; availableProducts?: { viswam: boolean; abacus: boolean } }) => {
     clearStoredProductChoice();
     clearAbacusPortalStorage();
-    setLocation(resolvePostLoginPath(user));
+    const path = resolvePostLoginPath(user);
+    if (path.startsWith('/abacus')) {
+      enterAbacusPortal();
+    } else if (user.role === 'student' || user.role === 'teacher') {
+      enterViswamPortal();
+    }
+    setLocation(path);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -21,6 +21,8 @@ import {
   Camera
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useLocation } from "wouter";
+import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
 import { useToast } from "@/hooks/use-toast";
 import { API_BASE_URL, apiFetch } from "@/lib/api-config";
 import { dedupeStudentExamResults } from "@/lib/dedupe-exam-results";
@@ -33,6 +35,7 @@ import {
 // User ID now comes from authenticated user (/api/auth/me)
 
 export default function Profile() {
+  const [, setLocation] = useLocation();
   const [isEditing, setIsEditing] = useState(false);
   const [editedProfile, setEditedProfile] = useState<any>({});
   const isMobile = useIsMobile();
@@ -272,8 +275,8 @@ export default function Profile() {
   if (!user) {
     return (
       <>
-        <Navigation />
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-8">
+        {!isDesktopApp() && <Navigation />}
+        <div className={cn("w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-8", isDesktopApp() && "pt-8")}>
           <Card>
             <CardContent className="p-12 text-center">
               <User className="w-16 h-16 mx-auto text-gray-400 mb-4" />
@@ -417,6 +420,23 @@ export default function Profile() {
       </CardContent>
     </Card>
   );
+
+  const signOut = () => {
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("user");
+    setLocation("/auth/login");
+  };
+
+  if (isDesktopApp()) {
+    return (
+      <AccountScreenMobile
+        name={user.fullName}
+        email={user.email}
+        roleLabel="Student"
+        onLogout={signOut}
+      />
+    );
+  }
 
   return (
     <>

@@ -25,7 +25,7 @@ export default function AbacusTeacherDashboard() {
   const activeTab = abacusTeacherDashboardTab(pathname, search);
   const activeNavId = abacusTeacherNavActiveId(pathname, search);
 
-  if (loading || !profile) {
+  if (loading) {
     return (
       <div className="min-h-screen p-4 sm:p-6">
         <AbacusDashboardSkeleton />
@@ -37,6 +37,14 @@ export default function AbacusTeacherDashboard() {
     return (
       <div className="flex min-h-screen items-center justify-center p-6 text-center text-sm text-red-600">
         {error}
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen p-4 sm:p-6">
+        <AbacusDashboardSkeleton />
       </div>
     );
   }

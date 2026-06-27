@@ -54,37 +54,29 @@ export function AbacusModuleLayout({ title, children, wide, requiredRole }: Abac
 
 
 
-  if (loading || !profile) {
-
+  if (loading) {
     return (
-
       <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
-
         <AbacusDashboardSkeleton />
-
       </div>
-
     );
-
   }
-
-
 
   if (error) {
-
     return (
-
       <div className="flex min-h-screen items-center justify-center p-6 text-sm text-red-600">
-
         {error}
-
       </div>
-
     );
-
   }
 
-
+  if (!profile) {
+    return (
+      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+        <AbacusDashboardSkeleton />
+      </div>
+    );
+  }
 
   const role = profile.user.role === 'teacher' ? 'teacher' : 'student';
 

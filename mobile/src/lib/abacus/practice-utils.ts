@@ -20,7 +20,10 @@ function inferExpressionLine(q: AbacusQuestionItem): string | null {
   if (nums.length === 3 && ops.length === 2) {
     const op1 = normalizeAbacusOp(ops[0]);
     const op2 = normalizeAbacusOp(ops[1]);
-    return `(${nums[0]} ${op1} ${nums[1]}) ${op2} ${nums[2]}`;
+    // Bracket sums (BODMAS) multiply/divide after the bracket — not column add/sub chains.
+    if (op2 === '×' || op2 === '÷') {
+      return `(${nums[0]} ${op1} ${nums[1]}) ${op2} ${nums[2]}`;
+    }
   }
   if (nums.length === 1 && ops.length === 1 && /[√âˆš]/.test(String(ops[0]))) {
     return `√${nums[0]}`;
@@ -37,6 +40,9 @@ function inferExpressionLine(q: AbacusQuestionItem): string | null {
 /** Single-line math expressions (not vertical column addition). */
 export function isAbacusExpressionQuestion(q: AbacusQuestionItem): boolean {
   const type = String(q.type || '').toLowerCase();
+  if (type === 'mastering' || type === 'standard') {
+    return false;
+  }
   if (
     ['sqrt', 'percent', 'bodmas', 'mul', 'divi', 'decimal', 'decimalmul', 'decimaldivi'].includes(type)
   ) {

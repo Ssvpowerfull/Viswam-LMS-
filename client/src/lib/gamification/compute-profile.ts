@@ -84,3 +84,28 @@ export function computeGamificationProfile(input: {
 export function getBadgeDetails(ids: BadgeId[]) {
   return GAMIFICATION_BADGES.filter((b) => ids.includes(b.id));
 }
+
+export function mergeGamificationProfile(
+  computed: StudentGamificationProfile,
+  server: {
+    xp?: number;
+    coins?: number;
+    level?: number;
+    levelProgress?: number;
+    streak?: number;
+    longestStreak?: number;
+    badges?: BadgeId[];
+  } | null,
+): StudentGamificationProfile {
+  if (!server) return computed;
+  return {
+    ...computed,
+    xp: Math.max(computed.xp, server.xp ?? 0),
+    coins: Math.max(computed.coins, server.coins ?? 0),
+    level: server.level ?? computed.level,
+    levelProgress: server.levelProgress ?? computed.levelProgress,
+    streak: server.streak ?? computed.streak,
+    longestStreak: server.longestStreak ?? computed.longestStreak,
+    unlockedBadges: [...new Set([...computed.unlockedBadges, ...(server.badges || [])])],
+  };
+}

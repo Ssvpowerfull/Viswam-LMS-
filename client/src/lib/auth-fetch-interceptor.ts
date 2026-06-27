@@ -11,12 +11,13 @@ function loginPathForCurrentApp(): string {
 
 function shouldIgnoreUrlForSessionExpiry(urlString: string): boolean {
   try {
-    const u = urlString.includes("://") ? new URL(urlString) : new URL(urlString, API_BASE_URL);
+    const u = urlString.includes("://") ? new URL(urlString) : new URL(urlString, API_BASE_URL || window.location.origin);
     const p = u.pathname;
     return (
       p === "/api/auth/login" ||
       p === "/api/auth/register" ||
-      p === "/api/auth/logout"
+      p === "/api/auth/logout" ||
+      p.startsWith("/api/portal/")
     );
   } catch {
     return false;

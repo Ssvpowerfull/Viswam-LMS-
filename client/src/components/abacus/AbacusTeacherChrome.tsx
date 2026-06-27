@@ -7,7 +7,8 @@ import {
 } from '@/lib/abacus-teacher-nav';
 import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
-import { hasViswamAccess, viswamDashboardPath } from '@/lib/product-access';
+import { hasViswamAccess, switchToViswamPortal } from '@/lib/product-access';
+import { isDesktopApp } from '@/lib/is-desktop-app';
 import { useLocation } from 'wouter';
 
 type AbacusTeacherChromeProps = {
@@ -31,13 +32,14 @@ export function AbacusTeacherChrome({ activeId, profile, children, wide }: Abacu
       onLogout={abacusLogout}
       onOpenViswam={
         canReturnToViswam
-          ? () => setLocation(viswamDashboardPath(profile.user.role))
+          ? () => setLocation(switchToViswamPortal(profile.user.role))
           : undefined
       }
       userName={profile.user.fullName}
       userEmail={profile.user.email}
       contentMaxWidth={wide ? 'wide' : 'centered'}
       mobileNavItems={navItems}
+      hideMobileNav={isDesktopApp()}
     >
       {profile.school?.name ? (
         <p className="-mt-2 mb-2 text-sm font-medium text-slate-600">{profile.school.name}</p>

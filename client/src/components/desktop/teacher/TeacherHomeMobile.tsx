@@ -12,7 +12,7 @@ import {
 } from "@/components/desktop/StreamingDashboardShell";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { getUser } from "@/lib/auth-utils";
-import { abacusDashboardPath, hasAbacusAccess } from "@/lib/product-access";
+import { hasAbacusAccess, switchToAbacusPortal, shouldShowAbacusPortalEntry } from "@/lib/product-access";
 import { useLocation } from "wouter";
 
 type RawVideo = Omit<DashVideo, "onPress">;
@@ -133,8 +133,8 @@ export default function TeacherHomeMobile({
       onLogout={onLogout}
       onOpenBrowse={openContent}
       onOpenAbacus={
-        hasAbacusAccess(navUser)
-          ? () => setLocation(abacusDashboardPath(navUser?.role))
+        shouldShowAbacusPortalEntry(navUser)
+          ? () => setLocation(switchToAbacusPortal(navUser?.role))
           : undefined
       }
     />

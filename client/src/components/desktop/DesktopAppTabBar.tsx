@@ -9,6 +9,10 @@ import {
   User,
 } from "lucide-react";
 import { isDesktopApp } from "@/lib/is-desktop-app";
+import { getUser } from "@/lib/auth-utils";
+import { fetchAuthUser } from "@/lib/auth-session";
+import { switchToAbacusPortal, shouldShowAbacusPortalEntry, resolvePortalUser } from "@/lib/product-access";
+import { PortalCenterButton } from "@/components/desktop/AbacusDesktopTabBar";
 import { cn } from "@/lib/utils";
 
 type TabItem = {
@@ -22,6 +26,7 @@ type Role = "student" | "teacher" | "admin" | null;
 
 function detectRole(path: string, token: boolean): Role {
   if (!token) return null;
+  if (path.startsWith("/abacus")) return null;
   if (path.startsWith("/admin")) return "admin";
   if (path.startsWith("/teacher")) return "teacher";
   if (
@@ -29,6 +34,7 @@ function detectRole(path: string, token: boolean): Role {
     path.startsWith("/learning-paths") ||
     path.startsWith("/edu-ott") ||
     path.startsWith("/student/") ||
+    path.startsWith("/subject/") ||
     path === "/profile" ||
     path.startsWith("/tests") ||
     path.startsWith("/quiz")
@@ -112,10 +118,24 @@ const ADMIN_TABS: TabItem[] = [
   },
 ];
 
+function TabLink({ tab, active }: { tab: TabItem; active: boolean }) {
+  const Icon = tab.icon;
+  return (
+    <Link
+      href={tab.href}
+      className={cn("viswam-desktop-tab", active && "viswam-desktop-tab--active")}
+    >
+      <Icon className="h-5 w-5" />
+      <span>{tab.label.split(" ")[0]}</span>
+    </Link>
+  );
+}
+
 /** Mobile-style bottom tab bar — Windows desktop (.exe) only. */
 export function DesktopAppTabBar() {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const [hasToken, setHasToken] = useState(false);
+  const [, setAccessTick] = useState(0);
 
   useEffect(() => {
     setHasToken(Boolean(localStorage.getItem("authToken")));
@@ -124,7 +144,15 @@ export function DesktopAppTabBar() {
     return () => window.removeEventListener("storage", onStorage);
   }, [location]);
 
+  useEffect(() => {
+    if (!hasToken) return;
+    void fetchAuthUser().then(() => setAccessTick((n) => n + 1));
+  }, [hasToken, location]);
+
   const role = useMemo(() => detectRole(location, hasToken), [location, hasToken]);
+  const portalUser = resolvePortalUser();
+  const showAbacusCenter =
+    (role === "student" || role === "teacher") && shouldShowAbacusPortalEntry(portalUser);
 
   if (!isDesktopApp() || !role) return null;
 
@@ -132,22 +160,47 @@ export function DesktopAppTabBar() {
   const pathAndSearch =
     typeof window !== "undefined" ? window.location.pathname + window.location.search : location;
 
+  if (showAbacusCenter) {
+    const splitAt = Math.ceil(tabs.length / 2);
+    const left = tabs.slice(0, splitAt);
+    const right = tabs.slice(splitAt);
+
+    return (
+      <nav className="viswam-desktop-tabbar" aria-label="Main navigation">
+        <div className="viswam-desktop-tabbar-row viswam-desktop-tabbar-row--portal">
+          <div className="viswam-desktop-tabbar-side">
+            {left.map((tab) => (
+              <TabLink
+                key={tab.href}
+                tab={tab}
+                active={tab.match(pathAndSearch) || tab.match(location)}
+              />
+            ))}
+          </div>
+          <PortalCenterButton
+            portal="abacus"
+            onClick={() => setLocation(switchToAbacusPortal(portalUser?.role))}
+          />
+          <div className="viswam-desktop-tabbar-side">
+            {right.map((tab) => (
+              <TabLink
+                key={tab.href}
+                tab={tab}
+                active={tab.match(pathAndSearch) || tab.match(location)}
+              />
+            ))}
+          </div>
+        </div>
+      </nav>
+    );
+  }
+
   return (
     <nav className="viswam-desktop-tabbar" aria-label="Main navigation">
       <div className="viswam-desktop-tabbar-row">
         {tabs.map((tab) => {
           const active = tab.match(pathAndSearch) || tab.match(location);
-          const Icon = tab.icon;
-          return (
-            <Link
-              key={`${tab.href}-${tab.label}`}
-              href={tab.href}
-              className={cn("viswam-desktop-tab", active && "viswam-desktop-tab--active")}
-            >
-              <Icon className="h-5 w-5" />
-              <span>{tab.label}</span>
-            </Link>
-          );
+          return <TabLink key={`${tab.href}-${tab.label}`} tab={tab} active={active} />;
         })}
       </div>
     </nav>

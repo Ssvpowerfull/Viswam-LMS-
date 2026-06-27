@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'wouter';
 import {
   fetchAbacusPortalMe,
   type AbacusPortalProfile,
@@ -9,6 +10,14 @@ import {
   staffDashboardPath,
 } from '@/lib/abacus-auth';
 import { abacusLogout } from '@/lib/abacus-logout';
+import { getUser } from '@/lib/auth-utils';
+import {
+  enterAbacusPortal,
+  hasAbacusAccess,
+  viswamDashboardPath,
+} from '@/lib/product-access';
+import { resolveAppLoginPath } from '@/lib/app-navigation';
+import { isDesktopApp } from '@/lib/is-desktop-app';
 
 type UseAbacusPortalOptions = {
   role?: 'student' | 'teacher';
@@ -16,7 +25,17 @@ type UseAbacusPortalOptions = {
   strict?: boolean;
 };
 
+function resolveAbacusFallbackPath(role?: string | null): string {
+  const normalized = role || undefined;
+  if (normalized === 'student' || normalized === 'teacher') {
+    return viswamDashboardPath(normalized);
+  }
+  const staffPath = staffDashboardPath(role);
+  return staffPath || resolveAppLoginPath();
+}
+
 export function useAbacusPortal({ role, strict = true }: UseAbacusPortalOptions = {}) {
+  const [, setLocation] = useLocation();
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<AbacusPortalProfile | null>(null);
   const [error, setError] = useState('');
@@ -26,10 +45,25 @@ export function useAbacusPortal({ role, strict = true }: UseAbacusPortalOptions 
 
     async function load() {
       const token = localStorage.getItem('authToken');
-      if (!token || !isAbacusPortalSession()) {
-        const staffPath = staffDashboardPath(localStorage.getItem('userRole'));
-        window.location.href = staffPath || '/auth/login';
+      if (!token) {
+        setLocation(resolveAppLoginPath());
         return;
+      }
+
+      const onAbacusRoute =
+        typeof window !== 'undefined' && window.location.pathname.startsWith('/abacus');
+
+      if (!isAbacusPortalSession()) {
+        if (
+          onAbacusRoute &&
+          (hasAbacusAccess(getUser()) || isDesktopApp())
+        ) {
+          enterAbacusPortal();
+        } else {
+          const userRole = localStorage.getItem('userRole');
+          setLocation(resolveAbacusFallbackPath(userRole));
+          return;
+        }
       }
 
       try {
@@ -37,7 +71,7 @@ export function useAbacusPortal({ role, strict = true }: UseAbacusPortalOptions 
         if (cancelled) return;
 
         if (strict && role && data.user.role !== role) {
-          window.location.href = abacusDashboardPath(data.user.role);
+          setLocation(abacusDashboardPath(data.user.role));
           return;
         }
 
@@ -70,7 +104,7 @@ export function useAbacusPortal({ role, strict = true }: UseAbacusPortalOptions 
     return () => {
       cancelled = true;
     };
-  }, [role, strict]);
+  }, [role, strict, setLocation]);
 
   return { loading, profile, error, logout: abacusLogout };
 }

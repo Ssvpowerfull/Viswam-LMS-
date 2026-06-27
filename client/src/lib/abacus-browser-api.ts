@@ -1,6 +1,7 @@
 import { fetchAbacusPortalMe } from '@/lib/abacus-api';
 import { ABACUS_API_BASE_URL } from '@/lib/api-config';
 import { isAbacusPortalSession } from '@/lib/abacus-auth';
+import { navigateAppTo, resolveAppLoginPath } from '@/lib/app-navigation';
 
 function resolveAbacusApiBase(): string {
   const configured = ABACUS_API_BASE_URL.replace(/\/$/, '');
@@ -41,7 +42,7 @@ export function installAbacusBrowserApi() {
       localStorage.removeItem('productLine');
       localStorage.removeItem('userRole');
       localStorage.removeItem('user');
-      window.location.href = '/auth/login';
+      navigateAppTo(resolveAppLoginPath());
     },
     async fetch(path, options = {}) {
       const headers: Record<string, string> = {
@@ -59,7 +60,7 @@ export function installAbacusBrowserApi() {
     },
     async ensureSession() {
       if (!this.token() || !isAbacusPortalSession()) {
-        window.location.href = '/auth/login';
+        navigateAppTo(resolveAppLoginPath());
         return false;
       }
       const cached = localStorage.getItem('student');

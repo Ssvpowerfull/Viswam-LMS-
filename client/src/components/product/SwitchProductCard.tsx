@@ -1,7 +1,7 @@
 import { Calculator } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { getUser } from '@/lib/auth-utils';
-import { abacusDashboardPath, hasAbacusAccess } from '@/lib/product-access';
+import { switchToAbacusPortal, hasAbacusAccess } from '@/lib/product-access';
 
 type Props = {
   className?: string;
@@ -15,7 +15,7 @@ export function SwitchProductCard({ className }: Props) {
   if (!hasAbacusAccess(user)) return null;
 
   const goToAbacus = () => {
-    setLocation(abacusDashboardPath(user?.role));
+    setLocation(switchToAbacusPortal(user?.role));
   };
 
   return (

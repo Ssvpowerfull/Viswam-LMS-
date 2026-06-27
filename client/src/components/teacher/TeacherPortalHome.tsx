@@ -33,7 +33,7 @@ import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { SwitchProductCard } from "@/components/product/SwitchProductCard";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { getUser } from "@/lib/auth-utils";
-import { abacusDashboardPath, hasAbacusAccess } from "@/lib/product-access";
+import { abacusDashboardPath, hasAbacusAccess, switchToAbacusPortal } from "@/lib/product-access";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
 
@@ -352,7 +352,7 @@ export function TeacherPortalHome() {
               <div className="pointer-events-auto">
                 <PortalNavButton
                   portal="abacus"
-                  onClick={() => setLocation(abacusDashboardPath(storedUser?.role))}
+                  onClick={() => setLocation(switchToAbacusPortal(storedUser?.role))}
                 />
               </div>
             </div>

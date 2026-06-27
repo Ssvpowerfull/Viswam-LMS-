@@ -146,6 +146,22 @@ const AdminDashboard = () => {
     }
   }, [search]);
 
+  const navigateTab = useCallback(
+    (next: string) => {
+      if (!DESKTOP_APP) {
+        setActiveTab(next);
+        return;
+      }
+      const base = "/admin/dashboard";
+      if (next === "overview") {
+        setLocation(base);
+      } else {
+        setLocation(`${base}?tab=${encodeURIComponent(next)}`);
+      }
+    },
+    [setLocation],
+  );
+
   const handleLogout = useCallback(async () => {
     try {
       const token = localStorage.getItem('authToken');
@@ -236,7 +252,7 @@ const AdminDashboard = () => {
             <AdminHomeMobile
               schoolName={userData?.schoolName}
               fullName={userData?.fullName}
-              onNavigate={setActiveTab}
+              onNavigate={navigateTab}
               onLogout={handleLogout}
             />
           ) : activeTab === 'account' ? (

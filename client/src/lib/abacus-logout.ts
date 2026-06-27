@@ -1,3 +1,5 @@
+import { navigateAppTo, resolveAppLoginPath } from '@/lib/app-navigation';
+
 export function abacusLogout() {
   localStorage.removeItem('authToken');
   localStorage.removeItem('student');
@@ -6,5 +8,5 @@ export function abacusLogout() {
   localStorage.removeItem('userRole');
   localStorage.removeItem('user');
   localStorage.removeItem('userEmail');
-  window.location.href = '/auth/login';
+  navigateAppTo(resolveAppLoginPath());
 }

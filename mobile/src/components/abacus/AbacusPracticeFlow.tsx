@@ -492,20 +492,10 @@ export function AbacusPracticeFlow({
         <SafeAreaView style={styles.landscapeRoot} edges={['top', 'bottom', 'left', 'right']}>
           <View style={styles.landscapeRow}>
             <View style={styles.mainPanel}>
-              {mode === 'practice' ? (
-                <Pressable
-                  style={styles.landscapeBackBtn}
-                  onPress={resetSession}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back"
-                >
-                  <Ionicons name="chevron-back" size={22} color={colors.navy} />
-                  <Text style={styles.landscapeBackText}>Back</Text>
-                </Pressable>
-              ) : null}
               <View style={styles.sorobanPane} onLayout={onSorobanPaneLayout}>
                 <InteractiveSoroban
                   variant="landscape"
+                  embedded
                   resetKey={sorobanResetKey}
                   layoutWidth={paneSize.w}
                   layoutHeight={paneSize.h}
@@ -515,6 +505,19 @@ export function AbacusPracticeFlow({
             </View>
 
             <View style={styles.questionPane}>
+              {mode === 'practice' ? (
+                <View style={styles.questionPaneHead}>
+                  <Pressable
+                    style={styles.landscapeBackBtn}
+                    onPress={resetSession}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                  >
+                    <Ionicons name="chevron-back" size={20} color={colors.navy} />
+                    <Text style={styles.landscapeBackText}>Back</Text>
+                  </Pressable>
+                </View>
+              ) : null}
               <SaMessage text={msg} type="error" />
               <View style={styles.questionPaneBody}>
                 <AbacusQuestionPanel
@@ -621,6 +624,7 @@ const styles = StyleSheet.create({
   mainPanel: {
     flex: 8,
     minWidth: 0,
+    minHeight: 0,
     backgroundColor: colors.abacus.panelAbacus,
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -628,32 +632,35 @@ const styles = StyleSheet.create({
     marginRight: spacing.xs,
     overflow: 'hidden',
   },
+  questionPaneHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   landscapeBackBtn: {
-    position: 'absolute',
-    top: spacing.sm,
-    left: spacing.sm,
-    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingVertical: 5,
+    paddingHorizontal: 9,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.abacus.borderLight,
   },
   landscapeBackText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: colors.navy,
   },
   sorobanPane: {
     flex: 1,
+    minHeight: 0,
     overflow: 'hidden',
     justifyContent: 'center',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
   },
   questionPane: {
     flex: 2,

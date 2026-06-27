@@ -109,14 +109,19 @@ function authHeaders(): HeadersInit {
   };
 }
 
+/** Empty base = same-origin `/api` (desktop exe proxy, Vercel production). */
+function abacusApiUrl(apiPrefix: string, path: string): string {
+  const base = ABACUS_API_BASE_URL.replace(/\/$/, '');
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  const full = `${apiPrefix}${normalized}`;
+  return base ? `${base}${full}` : full;
+}
+
 async function abacusPortalFetch<T>(path: string, init?: RequestInit): Promise<T> {
   if (!isAbacusPortalSession()) {
     throw new Error('Abacus portal session required');
   }
-  if (!ABACUS_API_BASE_URL) {
-    throw new Error('API URL is not configured');
-  }
-  const res = await fetch(`${ABACUS_API_BASE_URL}/api${path}`, {
+  const res = await fetch(abacusApiUrl('/api', path), {
     ...init,
     headers: {
       ...authHeaders(),
@@ -320,10 +325,7 @@ export async function fetchAbacusQuestionSet(id: string): Promise<AbacusQuestion
 }
 
 async function abacusFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!ABACUS_API_BASE_URL) {
-    throw new Error('API URL is not configured');
-  }
-  const res = await fetch(`${ABACUS_API_BASE_URL}/api/abacus${path}`, {
+  const res = await fetch(abacusApiUrl('/api/abacus', path), {
     ...init,
     headers: {
       ...authHeaders(),
@@ -385,15 +387,12 @@ export function shouldTryAbacusAfterLmsFailure(login: string): boolean {
 
 /** Login via standalone Abacus backend. */
 export async function abacusLogin(loginId: string, password: string) {
-  if (!ABACUS_API_BASE_URL) {
-    throw new Error('Abacus API URL is not configured');
-  }
   const id = normalizeAbacusLoginId(loginId);
   const pwd = String(password || '').trim();
   if (!id || !pwd) {
     throw new Error('Username and password are required');
   }
-  const res = await fetch(`${ABACUS_API_BASE_URL}/api/auth/login`, {
+  const res = await fetch(abacusApiUrl('/api', '/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',

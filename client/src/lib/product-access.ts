@@ -1,3 +1,6 @@
+import { getUser } from '@/lib/auth-utils';
+import { isDesktopApp } from '@/lib/is-desktop-app';
+
 export type AvailableProducts = {
   viswam: boolean;
   abacus: boolean;
@@ -7,11 +10,103 @@ export type ProductChoice = 'viswam' | 'abacus';
 
 const STORAGE_KEY = 'activeProduct';
 
+function readAvailableProductsFromToken(): AvailableProducts | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const token = localStorage.getItem('authToken');
+    if (!token) return null;
+    const body = token.split('.')[1];
+    if (!body) return null;
+    const base64 = body.replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => `%${(`00${c.charCodeAt(0).toString(16)}`).slice(-2)}`)
+        .join(''),
+    );
+    const payload = JSON.parse(json) as { availableProducts?: AvailableProducts };
+    if (
+      payload.availableProducts &&
+      typeof payload.availableProducts.abacus === 'boolean'
+    ) {
+      return payload.availableProducts;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/** User + role for portal access checks (localStorage fallbacks). */
+export function resolvePortalUser(): {
+  role?: string;
+  availableProducts?: AvailableProducts;
+  productLine?: string;
+  productCodes?: string[];
+  licensedProductCode?: string;
+} | null {
+  const stored = getUser();
+  const roleFromStorage =
+    typeof window !== 'undefined' ? localStorage.getItem('userRole') || undefined : undefined;
+  if (!stored) {
+    return roleFromStorage ? { role: roleFromStorage } : null;
+  }
+  if (!stored.role && roleFromStorage) {
+    return { ...stored, role: roleFromStorage };
+  }
+  return stored;
+}
+
+function mergeProductAccess(...sources: (AvailableProducts | null | undefined)[]): AvailableProducts {
+  let viswam = false;
+  let abacus = false;
+  for (const s of sources) {
+    if (!s) continue;
+    if (s.viswam) viswam = true;
+    if (s.abacus) abacus = true;
+  }
+  return { viswam, abacus };
+}
+
 export function getAvailableProducts(user?: {
   availableProducts?: AvailableProducts;
   productLine?: string;
+  productCodes?: string[];
+  licensedProductCode?: string;
+  role?: string;
 } | null): AvailableProducts {
-  if (user?.availableProducts) return user.availableProducts;
+  const fromToken = readAvailableProductsFromToken();
+
+  if (user?.availableProducts) {
+    return mergeProductAccess(user.availableProducts, fromToken);
+  }
+
+  const codes = [
+    ...new Set(
+      (user?.productCodes || [])
+        .map((c) => String(c || '').trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ];
+  if (codes.length) {
+    const hasAbacus = codes.includes('ABACUS');
+    const hasViswam = codes.some((code) => code !== 'ABACUS');
+    return mergeProductAccess(
+      { viswam: hasViswam || !hasAbacus, abacus: hasAbacus },
+      fromToken,
+    );
+  }
+
+  const licensed = String(user?.licensedProductCode || '').trim().toUpperCase();
+  if (licensed === 'ABACUS') {
+    return mergeProductAccess({ viswam: false, abacus: true }, fromToken);
+  }
+  if (licensed && licensed !== 'ABACUS') {
+    return mergeProductAccess({ viswam: true, abacus: false }, fromToken);
+  }
+
+  if (fromToken) return fromToken;
+
   if (user?.productLine === 'ABACUS') return { viswam: false, abacus: true };
   return { viswam: true, abacus: false };
 }
@@ -40,14 +135,46 @@ export function prepareForProductChooser() {
 }
 
 export function hasAbacusAccess(
-  user?: { role?: string; availableProducts?: AvailableProducts; productLine?: string } | null,
+  user?: {
+    role?: string;
+    availableProducts?: AvailableProducts;
+    productLine?: string;
+    productCodes?: string[];
+    licensedProductCode?: string;
+  } | null,
 ): boolean {
-  if (!user || !['student', 'teacher'].includes(user.role || '')) return false;
-  return getAvailableProducts(user).abacus;
+  const resolved = user ?? resolvePortalUser();
+  const role =
+    resolved?.role ||
+    (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
+    '';
+  if (!['student', 'teacher'].includes(role)) return false;
+  return getAvailableProducts(resolved ? { ...resolved, role } : { role }).abacus;
+}
+
+/** Show Abacus portal entry in desktop (.exe) bottom bar / home header. */
+export function shouldShowAbacusPortalEntry(
+  user?: Parameters<typeof hasAbacusAccess>[0],
+): boolean {
+  const resolved = user ?? resolvePortalUser();
+  const role =
+    resolved?.role ||
+    (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
+    '';
+  if (!['student', 'teacher'].includes(role)) return false;
+  // Desktop app: always show Abacus for students/teachers (mobile parity).
+  // Portal API validates access; hiding the button blocked schools with ABACUS.
+  if (isDesktopApp()) return true;
+  return hasAbacusAccess(resolved ? { ...resolved, role } : { role });
 }
 
 export function hasViswamAccess(
-  user?: { role?: string; availableProducts?: AvailableProducts; productLine?: string } | null,
+  user?: {
+    role?: string;
+    availableProducts?: AvailableProducts;
+    productLine?: string;
+    productCodes?: string[];
+  } | null,
 ): boolean {
   if (!user || !['student', 'teacher'].includes(user.role || '')) return false;
   return getAvailableProducts(user).viswam;
@@ -67,6 +194,28 @@ export function abacusDashboardPath(role?: string): string {
 export function viswamDashboardPath(role?: string): string {
   if (role === 'teacher') return '/teacher/dashboard';
   return '/dashboard';
+}
+
+/** Mark session as Abacus portal before navigating to `/abacus/*`. */
+export function enterAbacusPortal(): void {
+  setStoredProductChoice('abacus');
+}
+
+/** Mark session as Viswam LMS before navigating back from Abacus. */
+export function enterViswamPortal(): void {
+  setStoredProductChoice('viswam');
+}
+
+/** Switch to Abacus and return the dashboard path for the role. */
+export function switchToAbacusPortal(role?: string): string {
+  enterAbacusPortal();
+  return abacusDashboardPath(role);
+}
+
+/** Switch to Viswam LMS and return the dashboard path for the role. */
+export function switchToViswamPortal(role?: string): string {
+  enterViswamPortal();
+  return viswamDashboardPath(role);
 }
 
 /** Where to send user right after login (or on app open). */

@@ -5,7 +5,7 @@ import { clearAuthData, getAuthToken, getUser, setUser } from '@/lib/auth-utils'
 import { fetchAuthUser } from '@/lib/auth-session';
 import { isAbacusUser } from '@/lib/abacus-auth';
 import { PortalNavButton } from '@/components/portal/PortalNavButton';
-import { abacusDashboardPath, hasAbacusAccess } from '@/lib/product-access';
+import { abacusDashboardPath, hasAbacusAccess, switchToAbacusPortal } from '@/lib/product-access';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -220,7 +220,7 @@ export default function Navigation() {
                 <div className="pointer-events-auto">
                   <PortalNavButton
                     portal="abacus"
-                    onClick={() => setLocation(abacusDashboardPath(navUser?.role))}
+                    onClick={() => setLocation(switchToAbacusPortal(navUser?.role))}
                   />
                 </div>
               </div>
@@ -282,7 +282,7 @@ export default function Navigation() {
                         <div className="flex justify-center py-2">
                           <PortalNavButton
                             portal="abacus"
-                            onClick={() => setLocation(abacusDashboardPath(navUser?.role))}
+                            onClick={() => setLocation(switchToAbacusPortal(navUser?.role))}
                           />
                         </div>
                       ) : null}

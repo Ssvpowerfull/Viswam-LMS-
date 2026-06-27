@@ -285,7 +285,9 @@ function buildSessionTimeBaselineFromCache() {
   };
 }
 
-export default function Dashboard() {
+import StudentHomeMobile from "@/components/desktop/student/StudentHomeMobile";
+
+function DashboardWeb() {
   usePageTitle("Dashboard");
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
@@ -2711,4 +2713,11 @@ export default function Dashboard() {
       <StudentBottomNav />
     </div>
   );
+}
+
+export default function Dashboard() {
+  if (isDesktopApp()) {
+    return <StudentHomeMobile />;
+  }
+  return <DashboardWeb />;
 }

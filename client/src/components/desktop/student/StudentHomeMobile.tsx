@@ -289,10 +289,10 @@ export default function StudentHomeMobile() {
               Continue learning
             </span>
           </Link>
-          <Link href="/learning-paths">
+          <Link href="/student-exams">
             <span className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[13px] font-semibold text-white" style={{ borderColor: "rgba(255,255,255,0.3)", background: "rgba(255,255,255,0.12)" }}>
               <Trophy className="h-4 w-4" />
-              My quizzes
+              Online exams
             </span>
           </Link>
         </div>

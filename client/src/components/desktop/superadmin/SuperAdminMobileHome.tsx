@@ -5,6 +5,7 @@ import {
   LibraryBig,
   Play,
   LineChart,
+  ClipboardCheck,
   ArrowRight,
   ChevronRight,
   type LucideIcon,
@@ -21,6 +22,7 @@ type QuickTile = {
 
 const QUICK_TILES: QuickTile[] = [
   { id: "admins", label: "School Management", icon: Building2 },
+  { id: "exams", label: "Exam management", icon: ClipboardCheck },
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig },
   { id: "viswam-ott", label: "Viswam OTT", icon: Play, ott: true },
   { id: "analytics", label: "Analytics", icon: LineChart },
@@ -76,7 +78,7 @@ export function SuperAdminMobileHome({
           <div className="min-w-0">
             <h2 className="text-xl font-extrabold text-white">Command center</h2>
             <p className="mt-0.5 text-sm" style={{ color: "rgba(255,255,255,0.78)" }}>
-              Schools · Content · OTT · Analytics
+              Schools · Exams · Content · OTT · Analytics
             </p>
           </div>
         </div>

@@ -76,6 +76,14 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/periods',
   },
   {
+    id: 'exams',
+    label: 'Exam management',
+    description: 'Create exams, upload questions, assign schools',
+    group: 'content',
+    icon: 'clipboard-outline',
+    route: '/super-admin/exams',
+  },
+  {
     id: 'calendar',
     label: 'School calendar',
     description: 'Events and academic milestones',

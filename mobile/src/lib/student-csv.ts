@@ -36,7 +36,7 @@ export async function downloadStudentCsvTemplate(): Promise<void> {
     return;
   }
 
-  await saveCsvToDevice(filename, content, 'Save students template');
+  await saveCsvToDevice(filename, content, 'Save students template', 'share');
 }
 
 export type StudentCsvUploadResult = {

@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Target, Play, Trophy } from "lucide-react";
+import { Target, Play, Trophy, ClipboardCheck } from "lucide-react";
 import type { StudentGamificationProfile } from "@/lib/gamification/compute-profile";
 
 type StudentHeroProps = {
@@ -8,9 +8,10 @@ type StudentHeroProps = {
   profile: StudentGamificationProfile;
   onContinueLearning: () => void;
   onViewQuizzes: () => void;
+  onViewExams?: () => void;
 };
 
-export function StudentHero({ name, stream, profile, onContinueLearning, onViewQuizzes }: StudentHeroProps) {
+export function StudentHero({ name, stream, profile, onContinueLearning, onViewQuizzes, onViewExams }: StudentHeroProps) {
   return (
     <section className="eco-hero p-5 sm:p-8 eco-animate-in">
       <div className="eco-hero-mesh" aria-hidden />
@@ -31,6 +32,16 @@ export function StudentHero({ name, stream, profile, onContinueLearning, onViewQ
               <Play className="mr-2 h-4 w-4" />
               Continue learning
             </Button>
+            {onViewExams ? (
+              <Button
+                variant="outline"
+                className="rounded-xl border-white/30 bg-white/10 text-white hover:bg-white/20"
+                onClick={onViewExams}
+              >
+                <ClipboardCheck className="mr-2 h-4 w-4" />
+                Online exams
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               className="rounded-xl border-white/30 bg-white/10 text-white hover:bg-white/20"

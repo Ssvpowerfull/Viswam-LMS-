@@ -4,18 +4,12 @@ import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
+import { formatAbacusQuestion } from '@/lib/abacus-practice-utils';
+import type { AbacusQuestionItem } from '@/lib/abacus-api';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
 import { installAbacusBrowserApi } from '@/lib/abacus-browser-api';
 
-type Problem = { type?: string; numbers: number[]; ops?: string[] };
-
-function renderQuestionHtml(p: Problem) {
-  if (p.type === 'mul') return `${p.numbers[0]} × ${p.numbers[1]}`;
-  if (p.type === 'divi') return `${p.numbers[0]} ÷ ${p.numbers[1]}`;
-  let html = `${p.numbers[0]}`;
-  p.ops?.forEach((op, j) => { html += `\n${op} ${p.numbers[j + 1]}`; });
-  return html;
-}
+type Problem = AbacusQuestionItem;
 
 function clearResultStorage() {
   ['problems', 'answers', 'userAnswers', 'score', 'resultSaved', 'testStarted', 'questionSetId'].forEach((k) =>
@@ -78,7 +72,7 @@ export default function AbacusAssessmentResultsPage() {
           return (
             <div key={i} className="rounded-xl border bg-white p-4 text-left shadow-sm">
               <p className="text-xs font-bold text-slate-500">Question {i + 1}</p>
-              <pre className="mt-2 whitespace-pre-wrap text-sm">{renderQuestionHtml(p)}</pre>
+              <pre className="mt-2 whitespace-pre-wrap text-sm">{formatAbacusQuestion(p)}</pre>
               <p className="mt-2 text-sm">Your: {userAnswers[i] ?? '—'} · Ans: {answers[i]}</p>
               <p className={ok ? 'text-green-700' : 'text-red-600'}>{ok ? '✔' : '✘'}</p>
             </div>

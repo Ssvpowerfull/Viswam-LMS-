@@ -113,6 +113,7 @@ export function StudentEcosystemHeader({
         profile={displayProfile}
         onContinueLearning={() => setLocation("/learning-paths")}
         onViewQuizzes={() => setLocation("/learning-paths")}
+        onViewExams={() => setLocation("/student-exams")}
       />
       <GamificationStrip profile={displayProfile} />
       <div>

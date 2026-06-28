@@ -7,6 +7,7 @@ import {
   PlayCircle,
   GraduationCap,
   User,
+  ClipboardCheck,
 } from "lucide-react";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { getUser } from "@/lib/auth-utils";
@@ -34,6 +35,7 @@ function detectRole(path: string, token: boolean): Role {
     path.startsWith("/learning-paths") ||
     path.startsWith("/edu-ott") ||
     path.startsWith("/student/") ||
+    path.startsWith("/student-exams") ||
     path.startsWith("/subject/") ||
     path === "/profile" ||
     path.startsWith("/tests") ||
@@ -46,6 +48,12 @@ function detectRole(path: string, token: boolean): Role {
 
 const STUDENT_TABS: TabItem[] = [
   { href: "/dashboard", label: "Home", icon: Home, match: (p) => p === "/dashboard" },
+  {
+    href: "/student-exams",
+    label: "Exams",
+    icon: ClipboardCheck,
+    match: (p) => p.startsWith("/student-exams"),
+  },
   {
     href: "/edu-ott",
     label: "OTT",
@@ -161,9 +169,14 @@ export function DesktopAppTabBar() {
     typeof window !== "undefined" ? window.location.pathname + window.location.search : location;
 
   if (showAbacusCenter) {
-    const splitAt = Math.ceil(tabs.length / 2);
-    const left = tabs.slice(0, splitAt);
-    const right = tabs.slice(splitAt);
+    const examsTab = tabs.find((t) => t.href === "/student-exams");
+    const otherTabs = tabs.filter((t) => t.href !== "/student-exams");
+    const splitAt = Math.ceil(otherTabs.length / 2);
+    const left = otherTabs.slice(0, splitAt);
+    const right = otherTabs.slice(splitAt);
+    if (examsTab && !left.includes(examsTab) && !right.includes(examsTab)) {
+      left.push(examsTab);
+    }
 
     return (
       <nav className="viswam-desktop-tabbar" aria-label="Main navigation">

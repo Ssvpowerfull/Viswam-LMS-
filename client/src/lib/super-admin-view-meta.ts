@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   Play,
   Users,
+  ClipboardCheck,
 } from "lucide-react";
 import type { SuperAdminView } from "@/lib/super-admin-views";
 
@@ -96,6 +97,11 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     description: "Create operators and assign which modules they can open.",
     icon: Users,
   },
+  exams: {
+    title: "Exam management",
+    description: "Create platform exams, add questions, and assign by school and class.",
+    icon: ClipboardCheck,
+  },
 };
 
 export const SUPER_ADMIN_NAV_ITEMS: {
@@ -110,6 +116,7 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig, group: "content" },
   { id: "viswam-ott", label: "Viswam OTT", icon: Play, group: "content" },
   { id: "periods", label: "Learning periods", icon: Clock, group: "content" },
+  { id: "exams", label: "Exams", icon: ClipboardCheck, group: "content" },
   { id: "calendar", label: "School Calendar", icon: CalendarDays, group: "content" },
   { id: "analytics", label: "Analytics", icon: LineChart, group: "insights" },
   { id: "subscriptions", label: "Subscriptions", icon: CreditCard, group: "insights" },

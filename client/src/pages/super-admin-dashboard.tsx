@@ -13,6 +13,7 @@ const ProductCurriculumHub = lazy(() => import("@/components/super-admin/Product
 const SuperAdminOttStudio = lazy(() => import("@/components/super-admin/super-admin-ott-studio"));
 const SuperAdminCalendar = lazy(() => import("@/components/super-admin/super-admin-calendar"));
 const SuperAdminProductPeriods = lazy(() => import("@/components/super-admin/SuperAdminProductPeriods"));
+const ExamManagement = lazy(() => import("@/components/super-admin/exam-management"));
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
 const SuperAdminOperatorsPanel = lazy(() => import("@/components/super-admin/SuperAdminOperatorsPanel"));
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
@@ -154,8 +155,7 @@ export default function SuperAdminDashboard() {
   }, []);
 
   const handleViewChange = (view: SuperAdminView) => {
-    const next = view === ("exams" as SuperAdminView) ? "dashboard" : view;
-    setCurrentView(next);
+    setCurrentView(view);
     clearSuperAdminDashboardQueryFromUrl();
   };
 
@@ -342,6 +342,16 @@ export default function SuperAdminDashboard() {
               icon={FileStack}
               variant="sky"
               onClick={openSubjectAndContent}
+            />
+            <SuperAdminActionTile
+              title="Exam management"
+              subtitle="Create timed exams, upload questions, assign by school and class"
+              icon={ClipboardCheck}
+              variant="gold"
+              onClick={() => {
+                setCurrentView("exams");
+                clearSuperAdminDashboardQueryFromUrl();
+              }}
             />
             <SuperAdminActionTile
               title="Analytics"
@@ -876,17 +886,7 @@ export default function SuperAdminDashboard() {
       case "products":
         body = (
           <Suspense fallback={lazySectionFallback}>
-            {DESKTOP_APP ? (
-              <SuperAdminPageShell
-                title={SUPER_ADMIN_VIEW_META.products?.title || "Products"}
-                subtitle={SUPER_ADMIN_VIEW_META.products?.description}
-          onBack={backToModules}
-              >
-                <ProductManagement />
-              </SuperAdminPageShell>
-            ) : (
-              <ProductManagement />
-            )}
+            <ProductManagement />
           </Suspense>
         );
         break;
@@ -943,6 +943,13 @@ export default function SuperAdminDashboard() {
         body = (
           <Suspense fallback={lazySectionFallback}>
             <SuperAdminProductPeriods />
+          </Suspense>
+        );
+        break;
+      case "exams":
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <ExamManagement />
           </Suspense>
         );
         break;

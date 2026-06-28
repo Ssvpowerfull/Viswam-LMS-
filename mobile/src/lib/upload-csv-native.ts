@@ -94,6 +94,7 @@ export type MultipartUploadResult = {
 export async function uploadMultipartFile(
   apiPath: string,
   file: PickedSpreadsheet,
+  extraFields?: Record<string, string>,
 ): Promise<MultipartUploadResult> {
   const token = await getToken();
   const url = `${API_BASE_URL}${apiPath.startsWith('/') ? apiPath : `/${apiPath}`}`;
@@ -106,6 +107,11 @@ export async function uploadMultipartFile(
       name: prepared.name,
       type: prepared.mimeType,
     } as unknown as Blob);
+    if (extraFields) {
+      Object.entries(extraFields).forEach(([key, value]) => {
+        if (value) fd.append(key, value);
+      });
+    }
     const res = await fetch(url, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -127,6 +133,7 @@ export async function uploadMultipartFile(
       fieldName: 'file',
       mimeType: prepared.mimeType || 'text/csv',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
+      parameters: extraFields,
     });
 
     let data: Record<string, unknown> = {};

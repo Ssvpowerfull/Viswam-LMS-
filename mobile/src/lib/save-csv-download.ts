@@ -5,19 +5,32 @@ import { Platform } from 'react-native';
 
 const ANDROID_DOWNLOADS_DIR_KEY = 'superAdminCsvDownloadsDir';
 
-/** Save CSV on device — Android writes to Downloads (pick folder once); iOS exports in-app. */
+/** `share` = system share sheet (best for templates). `downloads` = Android SAF → Downloads folder. */
+export type CsvSaveStrategy = 'downloads' | 'share';
+
+/** Save CSV on device — Android can write to Downloads or open share sheet; iOS uses share sheet. */
 export async function saveCsvToDevice(
   filename: string,
   content: string,
-  iosDialogTitle = 'Save CSV file',
+  dialogTitle = 'Save CSV file',
+  strategy: CsvSaveStrategy = 'downloads',
 ): Promise<void> {
+  if (strategy === 'share') {
+    await saveCsvViaShare(filename, content, dialogTitle);
+    return;
+  }
+
   if (Platform.OS === 'android') {
-    await saveCsvAndroid(filename, content);
+    try {
+      await saveCsvAndroid(filename, content);
+    } catch {
+      await saveCsvViaShare(filename, content, dialogTitle);
+    }
     return;
   }
 
   if (Platform.OS === 'ios') {
-    await saveCsvIos(filename, content, iosDialogTitle);
+    await saveCsvViaShare(filename, content, dialogTitle);
     return;
   }
 
@@ -36,13 +49,13 @@ async function saveCsvAndroid(filename: string, content: string): Promise<void> 
       'content://com.android.externalstorage.documents/document/primary:Download';
     const perms = await SAF.requestDirectoryPermissionsAsync(downloadsHint);
     if (!perms.granted) {
-      throw new Error('Allow folder access and choose Downloads to save the template.');
+      throw new Error('Downloads folder access was not granted.');
     }
     dirUri = perms.directoryUri;
     await AsyncStorage.setItem(ANDROID_DOWNLOADS_DIR_KEY, dirUri);
   }
 
-  const baseName = filename.replace(/\.csv$/i, '') || 'schools-template';
+  const baseName = filename.replace(/\.csv$/i, '') || 'template';
 
   try {
     const fileUri = await SAF.createFileAsync(dirUri, baseName, 'text/csv');
@@ -51,11 +64,11 @@ async function saveCsvAndroid(filename: string, content: string): Promise<void> 
     });
   } catch {
     await AsyncStorage.removeItem(ANDROID_DOWNLOADS_DIR_KEY);
-    throw new Error('Save failed. Tap Download again and re-select the Downloads folder.');
+    throw new Error('Save to Downloads failed.');
   }
 }
 
-async function saveCsvIos(filename: string, content: string, dialogTitle: string): Promise<void> {
+async function saveCsvViaShare(filename: string, content: string, dialogTitle: string): Promise<void> {
   const dest = `${FileSystem.cacheDirectory}${filename}`;
   await FileSystem.writeAsStringAsync(dest, content, {
     encoding: FileSystem.EncodingType.UTF8,

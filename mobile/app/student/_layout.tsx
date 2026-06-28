@@ -69,6 +69,15 @@ export default function StudentLayout() {
       <Tabs.Screen name="period/[id]" options={{ href: null }} />
       <Tabs.Screen name="subject/[id]" options={{ href: null }} />
       <Tabs.Screen
+        name="exams"
+        options={{
+          title: 'Exams',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'document-text' : 'document-text-outline'} size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',

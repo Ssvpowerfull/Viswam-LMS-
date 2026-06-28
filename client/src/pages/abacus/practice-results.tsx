@@ -4,30 +4,12 @@ import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { PHYSICAL_PRACTICE_LABEL, formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
+import { formatAbacusQuestion } from '@/lib/abacus-practice-utils';
+import type { AbacusQuestionItem } from '@/lib/abacus-api';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
 import { installAbacusBrowserApi } from '@/lib/abacus-browser-api';
 
-type Problem = {
-  type?: string;
-  numbers: number[];
-  ops?: string[];
-};
-
-function renderQuestionHtml(p: Problem) {
-  if (p.type === 'mul') return `${p.numbers[0]} × ${p.numbers[1]}`;
-  if (p.type === 'divi') return `${p.numbers[0]} ÷ ${p.numbers[1]}`;
-  if (p.type === 'bodmas') return `(${p.numbers[0]} ${p.ops?.[0]} ${p.numbers[1]}) ${p.ops?.[1]} ${p.numbers[2]}`;
-  if (p.type === 'sqrt') return `√ ${p.numbers[0]}`;
-  if (p.type === 'percent') return `${p.numbers[0]} % of ${p.numbers[1]}`;
-  if (p.type === 'decimal' || p.type === 'decimalmul' || p.type === 'decimaldivi') {
-    let html = `${p.numbers[0]}`;
-    p.ops?.forEach((op, j) => { html += `\n${op} ${p.numbers[j + 1]}`; });
-    return html;
-  }
-  let html = `${p.numbers[0]}`;
-  p.ops?.forEach((op, j) => { html += `\n${op} ${p.numbers[j + 1]}`; });
-  return html;
-}
+type Problem = AbacusQuestionItem;
 
 function clearResultStorage() {
   ['problems', 'answers', 'userAnswers', 'score', 'resultSaved', 'testStarted', 'questionSetId'].forEach((k) =>
@@ -101,7 +83,7 @@ export default function AbacusPracticeResultsPage() {
           return (
             <div key={i} className="rounded-xl border bg-white p-4 text-left shadow-sm">
               <p className="text-xs font-bold text-slate-500">Question {i + 1}</p>
-              <pre className="mt-2 whitespace-pre-wrap text-sm text-slate-800">{renderQuestionHtml(p)}</pre>
+              <pre className="mt-2 whitespace-pre-wrap text-sm text-slate-800">{formatAbacusQuestion(p)}</pre>
               <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-sm">Your: {userAnswers[i] ?? '—'}</p>
               <p className="mt-1 rounded bg-green-50 px-2 py-1 text-sm">Ans: {answers[i]}</p>
               <p className={`mt-1 text-sm font-bold ${ok ? 'text-green-700' : 'text-red-600'}`}>{ok ? '✔' : '✘'}</p>

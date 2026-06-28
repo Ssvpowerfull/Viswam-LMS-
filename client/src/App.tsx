@@ -54,6 +54,7 @@ const AbacusProfilePage = lazy(() => import("./pages/abacus/profile"));
 const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
 const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
 const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
+const StudentExamsPage = lazy(() => import("./pages/student-exams"));
 const StudentPeriodsPage = lazy(() => import("./pages/student-periods"));
 
 function RouteFallback() {
@@ -90,6 +91,7 @@ function Router() {
       <Route path="/" component={Login} />
       <Route path="/login" component={Login} />
       <Route path="/dashboard" component={Dashboard} />
+      <Route path="/student-exams" component={StudentExamsPage} />
       <Route path="/student/periods" component={StudentPeriodsPage} />
       <Route path="/learning-paths" component={LearningPaths} />
       <Route path="/tests" component={PracticeTests} />

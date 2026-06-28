@@ -20,6 +20,7 @@ export default function SuperAdminRootLayout() {
       <Stack.Screen name="quota-requests" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="operators" />
+      <Stack.Screen name="exams" />
     </Stack>
   );
 }

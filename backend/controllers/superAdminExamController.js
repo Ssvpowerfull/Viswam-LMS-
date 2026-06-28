@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Exam from '../models/Exam.js';
 import Question from '../models/Question.js';
 import { cleanCsvCell } from '../utils/csv-encoding.js';
+import { parseCsvRows } from '../utils/csv-parse-rows.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
 import { VALID_SCHOOL_BOARDS, isValidSchoolBoard } from '../constants/boards.js';
 import {
@@ -1724,6 +1725,43 @@ export const bulkUploadQuestions = async (req, res) => {
     const examAllowedSubjects = normalizeExamSubjects(exam.subject, exam.subjects)
       .filter((s) => ALLOWED_EXAM_SUBJECTS.includes(s));
 
+    // Client must send importSubjects (comma-separated). Only CSV rows whose
+    // subject column matches one of these values are imported.
+    const importSubjectsRaw = String(req.body?.importSubjects || '').trim();
+    if (!importSubjectsRaw) {
+      return res.status(400).json({
+        success: false,
+        message:
+          'Select at least one subject to import. Pass importSubjects (e.g. physics or physics,chemistry).',
+      });
+    }
+
+    const requested = importSubjectsRaw
+      .split(/[,;]/)
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => ALLOWED_EXAM_SUBJECTS.includes(s));
+
+    if (requested.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid importSubjects. Use: ${ALLOWED_EXAM_SUBJECTS.join(', ')}`,
+      });
+    }
+
+    const importFilterSubjects =
+      examAllowedSubjects.length > 0
+        ? requested.filter((s) => examAllowedSubjects.includes(s))
+        : requested;
+
+    if (importFilterSubjects.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Selected import subjects must be among this exam's subjects: ${examAllowedSubjects.join(', ') || 'none configured'}`,
+      });
+    }
+
+    console.log('📋 CSV import subject filter:', importFilterSubjects.join(', '));
+
     // Accept .xlsx / .xls natively (full Unicode) OR .csv (encoding auto-detected).
     // Uploading the real Excel file preserves x², x³, θ, π, √, Δ, ≤, ≥ — which
     // a plain Excel CSV export (Windows-1252) silently replaces with `?`.
@@ -1737,43 +1775,14 @@ export const bulkUploadQuestions = async (req, res) => {
       });
     }
     
-    // Parse CSV data - handle both \n and \r\n line endings
-    const lines = csvData.split(/\r?\n/).filter(line => line.trim());
-    if (lines.length < 2) {
+    // Parse CSV into rows (handles quoted fields spanning multiple lines).
+    const csvRows = parseCsvRows(csvData);
+    if (csvRows.length < 2) {
       return res.status(400).json({ 
         success: false, 
         message: 'File must have at least a header row and one data row' 
       });
     }
-
-    // Helper function to parse CSV line (handles quoted values); cleanCsvCell
-    // trims whitespace and normalizes smart punctuation (−, –, —, ’, “, …).
-    const parseCSVLine = (line) => {
-      const result = [];
-      let current = '';
-      let inQuotes = false;
-      
-      for (let i = 0; i < line.length; i++) {
-        const char = line[i];
-        const nextChar = line[i + 1];
-        
-        if (char === '"') {
-          if (inQuotes && nextChar === '"') {
-            current += '"';
-            i++; // Skip next quote
-          } else {
-            inQuotes = !inQuotes;
-          }
-        } else if (char === ',' && !inQuotes) {
-          result.push(cleanCsvCell(current));
-          current = '';
-        } else {
-          current += char;
-        }
-      }
-      result.push(cleanCsvCell(current)); // Add last field
-      return result;
-    };
 
     const normalizeHeader = (header) =>
       String(header || '')
@@ -1786,7 +1795,7 @@ export const bulkUploadQuestions = async (req, res) => {
     const toOptionIndex = (token, options) => mcqTokenToOptionIndex(token, options);
 
     // Get header row
-    const headers = parseCSVLine(lines[0]).map((h) => normalizeHeader(h));
+    const headers = csvRows[0].map((h) => normalizeHeader(h));
     
     // Validate required headers
     const requiredHeaders = ['questiontext', 'questiontype', 'subject', 'marks'];
@@ -1801,6 +1810,7 @@ export const bulkUploadQuestions = async (req, res) => {
 
     const createdQuestions = [];
     const errors = [];
+    let skippedSubjectRows = 0;
     const seenQuestionKeys = new Set();
     let createdById = req.userId;
     
@@ -1830,9 +1840,9 @@ export const bulkUploadQuestions = async (req, res) => {
     const newQuestionIdsToPush = [];
 
     // Process each data row
-    for (let i = 1; i < lines.length; i++) {
+    for (let i = 1; i < csvRows.length; i++) {
       try {
-        const rawValues = parseCSVLine(lines[i]);
+        const rawValues = csvRows[i];
 
         // Be lenient about column count: pad short rows with empty cells and
         // drop trailing extras. Most "column count mismatch" errors are caused
@@ -1873,14 +1883,19 @@ export const bulkUploadQuestions = async (req, res) => {
           continue;
         }
 
-        // Validate subject
-        const subject = String(getRowValue('subject') || '').trim().toLowerCase() || examAllowedSubjects[0] || 'maths';
+        // Validate subject — must be present in CSV when filtering imports
+        const subjectRaw = getRowValue('subject');
+        const subject = String(subjectRaw || '').trim().toLowerCase();
+        if (!subject) {
+          skippedSubjectRows++;
+          continue;
+        }
         if (!ALLOWED_EXAM_SUBJECTS.includes(subject)) {
           errors.push(`Row ${i + 1}: Invalid subject "${subject}". Must be one of: ${ALLOWED_EXAM_SUBJECTS.join(', ')}`);
           continue;
         }
-        if (examAllowedSubjects.length > 0 && !examAllowedSubjects.includes(subject)) {
-          errors.push(`Row ${i + 1}: Subject "${subject}" is not allowed for this exam. Allowed subjects: ${examAllowedSubjects.join(', ')}`);
+        if (!importFilterSubjects.includes(subject)) {
+          skippedSubjectRows++;
           continue;
         }
 
@@ -2121,8 +2136,10 @@ export const bulkUploadQuestions = async (req, res) => {
 
     res.json({
       success: true,
-      message: `Successfully created ${createdQuestions.length} question(s)${errors.length > 0 ? ` with ${errors.length} error(s)` : ''}`,
+      message: `Successfully created ${createdQuestions.length} question(s)${skippedSubjectRows > 0 ? ` (${skippedSubjectRows} row(s) skipped — subject not selected)` : ''}${errors.length > 0 ? ` with ${errors.length} error(s)` : ''}`,
       created: createdQuestions.length,
+      skippedSubjects: skippedSubjectRows,
+      importSubjects: importFilterSubjects,
       data: createdQuestions,
       allowDuplicates,
       errors: errors.length > 0 ? errors : undefined

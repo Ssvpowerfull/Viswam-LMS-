@@ -107,11 +107,13 @@ function HeroSection({
   profile,
   onContinue,
   onQuizzes,
+  onExams,
 }: {
   stream?: string;
   profile: StudentGamificationProfile;
   onContinue: () => void;
   onQuizzes: () => void;
+  onExams: () => void;
 }) {
   return (
     <LinearGradient
@@ -129,6 +131,10 @@ function HeroSection({
         <Pressable style={styles.heroPrimaryBtn} onPress={onContinue}>
           <Ionicons name="play" size={16} color={colors.navy} />
           <Text style={styles.heroPrimaryText}>Continue learning</Text>
+        </Pressable>
+        <Pressable style={styles.heroSecondaryBtn} onPress={onExams}>
+          <Ionicons name="document-text-outline" size={16} color="#fff" />
+          <Text style={styles.heroSecondaryText}>Online exams</Text>
         </Pressable>
         <Pressable style={styles.heroSecondaryBtn} onPress={onQuizzes}>
           <Ionicons name="trophy-outline" size={16} color="#fff" />
@@ -281,6 +287,7 @@ export function StudentDashboardScreen() {
           profile={profile}
           onContinue={() => router.push('/student/learn')}
           onQuizzes={() => router.push('/student/learn')}
+          onExams={() => router.push('/student/exams' as '/student/exams')}
         />
 
         <View style={styles.statsGrid}>

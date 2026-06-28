@@ -27,6 +27,7 @@ const MODULE_LABELS: Record<string, string> = {
   'viswam-ott-studio': 'OTT studio',
   'viswam-ott-access': 'OTT school access',
   periods: 'Learning periods',
+  exams: 'Exam management',
   calendar: 'School calendar',
   analytics: 'Analytics',
   subscriptions: 'Subscriptions',

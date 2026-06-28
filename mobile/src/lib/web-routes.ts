@@ -32,6 +32,7 @@ export const SUPER_ADMIN_WEB_MODULES: Record<string, SuperAdminWebModule> = {
     restoreView: 'viswam-ott',
   },
   periods: { id: 'periods', webPath: '/super-admin/dashboard', restoreView: 'periods' },
+  exams: { id: 'exams', webPath: '/super-admin/dashboard', restoreView: 'exams' },
   calendar: { id: 'calendar', webPath: '/super-admin/dashboard', restoreView: 'calendar' },
   analytics: { id: 'analytics', webPath: '/super-admin/dashboard', restoreView: 'analytics' },
   'student-analytics': {
@@ -56,6 +57,7 @@ export const STUDENT_WEB_ROUTES = {
   learn: '/learning-paths',
   ott: '/edu-ott',
   profile: '/profile',
+  exams: '/student-exams',
   tests: '/tests',
   vishwamEdu: '/vishwam-edu-content',
 } as const;

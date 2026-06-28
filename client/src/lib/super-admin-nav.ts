@@ -16,6 +16,7 @@ const RESTORABLE_VIEWS: SuperAdminView[] = [
   "subscriptions",
   "operators",
   "settings",
+  "exams",
 ];
 
 export function isRestorableSuperAdminView(view: string): view is SuperAdminView {

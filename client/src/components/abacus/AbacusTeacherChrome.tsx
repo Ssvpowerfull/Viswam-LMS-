@@ -5,6 +5,7 @@ import {
   ABACUS_TEACHER_MODE_NAV,
   abacusTeacherNavItems,
 } from '@/lib/abacus-teacher-nav';
+import { shouldShowAbacusModeSubNav } from '@/lib/abacus-mode-nav';
 import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
 import { hasViswamAccess, switchToViswamPortal } from '@/lib/product-access';
@@ -20,12 +21,16 @@ type AbacusTeacherChromeProps = {
 
 export function AbacusTeacherChrome({ activeId, profile, children, wide }: AbacusTeacherChromeProps) {
   const [, setLocation] = useLocation();
-  const navItems = abacusTeacherNavItems(profile.user.isSchoolLogin === true);
+  const isSchoolLogin = profile.user.isSchoolLogin === true;
+  const navItems = abacusTeacherNavItems(isSchoolLogin);
   const canReturnToViswam = hasViswamAccess(getUser());
+  const displayName = isSchoolLogin
+    ? profile.school?.name || profile.user.fullName
+    : profile.user.fullName;
 
   return (
     <PremiumDashboardShell
-      subtitle={profile.user.isSchoolLogin ? 'Abacus School' : 'Abacus Teacher'}
+      subtitle={isSchoolLogin ? 'Abacus School' : 'Abacus Teacher'}
       navItems={navItems}
       activeId={activeId}
       onNavChange={() => {}}
@@ -35,16 +40,18 @@ export function AbacusTeacherChrome({ activeId, profile, children, wide }: Abacu
           ? () => setLocation(switchToViswamPortal(profile.user.role))
           : undefined
       }
-      userName={profile.user.fullName}
+      userName={displayName}
       userEmail={profile.user.email}
       contentMaxWidth={wide ? 'wide' : 'centered'}
       mobileNavItems={navItems}
       hideMobileNav={isDesktopApp()}
     >
-      {profile.school?.name ? (
+      {profile.school?.name && !isSchoolLogin ? (
         <p className="-mt-2 mb-2 text-sm font-medium text-slate-600">{profile.school.name}</p>
       ) : null}
-      <AbacusModeSubNav items={ABACUS_TEACHER_MODE_NAV} activeId={activeId} />
+      {shouldShowAbacusModeSubNav(activeId) ? (
+        <AbacusModeSubNav items={ABACUS_TEACHER_MODE_NAV} activeId={activeId} />
+      ) : null}
       {children}
     </PremiumDashboardShell>
   );

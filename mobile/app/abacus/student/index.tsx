@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
+import { AbacusQuickAccessTile } from '@/src/components/abacus/AbacusQuickAccessTile';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaStatCard } from '@/src/components/super-admin/premium-ui';
 import { fetchAbacusPracticeResults } from '@/src/lib/abacus/portal';
@@ -65,6 +66,7 @@ export default function AbacusStudentOverview() {
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <AbacusPortalHeader
         portalRole="student"
+        showModeNav={false}
         title={`Hello, ${profile.user.fullName}`}
         subtitle={profile.school?.name || 'Abacus student portal'}
         badge="Abacus Student"
@@ -89,18 +91,21 @@ export default function AbacusStudentOverview() {
       </View>
 
       <Text style={styles.section}>Quick access</Text>
-      <Pressable style={styles.tile} onPress={() => router.push('/abacus/student/practice')}>
-        <Text style={styles.tileTitle}>Digital practice</Text>
-        <Text style={styles.tileSub}>Solve problems on your phone</Text>
-      </Pressable>
-      <Pressable style={styles.tile} onPress={() => router.push('/abacus/student/physical')}>
-        <Text style={styles.tileTitle}>{PHYSICAL_PRACTICE_LABEL}</Text>
-        <Text style={styles.tileSub}>Use your abacus, enter answers</Text>
-      </Pressable>
-      <Pressable style={styles.tile} onPress={() => router.push('/abacus/student/assessment')}>
-        <Text style={styles.tileTitle}>Assessment</Text>
-        <Text style={styles.tileSub}>Timed test at your level</Text>
-      </Pressable>
+      <AbacusQuickAccessTile
+        title="Digital practice"
+        subtitle="Solve problems on your phone"
+        onPress={() => router.push('/abacus/student/practice')}
+      />
+      <AbacusQuickAccessTile
+        title={PHYSICAL_PRACTICE_LABEL}
+        subtitle="Use your abacus, enter answers"
+        onPress={() => router.push('/abacus/student/physical')}
+      />
+      <AbacusQuickAccessTile
+        title="Assessment"
+        subtitle="Timed test at your level"
+        onPress={() => router.push('/abacus/student/assessment')}
+      />
 
       {stats.latest ? (
         <View style={styles.latest}>
@@ -143,17 +148,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     paddingHorizontal: spacing.md,
   },
-  tile: {
-    marginHorizontal: spacing.md,
-    marginBottom: 10,
-    padding: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  tileTitle: { fontWeight: '700', color: colors.text, fontSize: 16 },
-  tileSub: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
   latest: {
     marginHorizontal: spacing.md,
     marginTop: spacing.md,

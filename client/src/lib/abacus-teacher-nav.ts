@@ -3,7 +3,6 @@ import {
   BookOpen,
   Calculator,
   Hand,
-  Users,
   Wrench,
   UserCog,
   User,
@@ -14,12 +13,6 @@ import { DIGITAL_PRACTICE_LABEL, PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-pr
 
 export const ABACUS_TEACHER_PRIMARY_NAV: PremiumNavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, href: ABACUS_ROUTES.teacherDashboard },
-  {
-    id: 'students',
-    label: 'Students',
-    icon: Users,
-    href: `${ABACUS_ROUTES.teacherDashboard}?tab=students`,
-  },
   { id: 'tool', label: 'Teacher Tool', icon: Wrench, href: ABACUS_ROUTES.teacherTool },
   { id: 'profile', label: 'Profile', icon: User, href: ABACUS_ROUTES.profile },
   { id: 'about', label: 'About', icon: BookOpen, href: ABACUS_ROUTES.about },
@@ -45,8 +38,8 @@ const ABACUS_SCHOOL_LOGIN_TEACHERS_NAV: PremiumNavItem = {
 export function abacusTeacherNavItems(isSchoolLogin = false): PremiumNavItem[] {
   if (!isSchoolLogin) return ABACUS_TEACHER_PRIMARY_NAV;
   const items = [...ABACUS_TEACHER_PRIMARY_NAV];
-  const studentsIdx = items.findIndex((item) => item.id === 'students');
-  items.splice(studentsIdx, 0, ABACUS_SCHOOL_LOGIN_TEACHERS_NAV);
+  const overviewIdx = items.findIndex((item) => item.id === 'overview');
+  items.splice(overviewIdx + 1, 0, ABACUS_SCHOOL_LOGIN_TEACHERS_NAV);
   return items;
 }
 

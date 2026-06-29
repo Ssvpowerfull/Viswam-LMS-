@@ -47,10 +47,7 @@ export default function AbacusTeacherLayout() {
       <Tabs.Screen
         name="students"
         options={{
-          title: 'Students',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'people' : 'people-outline'} size={22} color={color} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen

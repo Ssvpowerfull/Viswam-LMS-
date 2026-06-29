@@ -8,6 +8,7 @@ import {
 import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
 import { hasViswamAccess, switchToViswamPortal } from '@/lib/product-access';
+import { shouldShowAbacusModeSubNav } from '@/lib/abacus-mode-nav';
 import { isDesktopApp } from '@/lib/is-desktop-app';
 import { useLocation } from 'wouter';
 
@@ -43,7 +44,9 @@ export function AbacusStudentChrome({ activeId, profile, children, wide }: Abacu
       {profile.school?.name ? (
         <p className="-mt-2 mb-2 text-sm font-medium text-slate-600">{profile.school.name}</p>
       ) : null}
-      <AbacusModeSubNav items={ABACUS_STUDENT_MODE_NAV} activeId={activeId} />
+      {shouldShowAbacusModeSubNav(activeId) ? (
+        <AbacusModeSubNav items={ABACUS_STUDENT_MODE_NAV} activeId={activeId} />
+      ) : null}
       {children}
     </PremiumDashboardShell>
   );

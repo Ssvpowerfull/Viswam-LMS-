@@ -686,18 +686,10 @@ export async function listStudentCandidatesForTeacher(teacher) {
   );
 }
 
-/** True for the primary school login teacher (flag or earliest teacher for the school). */
+/** True only for the dedicated school portal login (explicit flag on the teacher row). */
 export async function resolveIsSchoolLoginTeacher(teacher) {
   if (!teacher) return false;
-  if (teacher.isSchoolLogin) return true;
-  const oldest = await AbacusTeacher.findOne({
-    schoolId: teacher.schoolId,
-    isActive: { $ne: false },
-  })
-    .sort({ createdAt: 1 })
-    .select('_id')
-    .lean();
-  return oldest?._id?.toString() === teacher._id.toString();
+  return teacher.isSchoolLogin === true;
 }
 
 /** All active teachers in the school (school login teacher only). */

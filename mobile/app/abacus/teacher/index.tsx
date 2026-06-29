@@ -1,6 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
+import { AbacusQuickAccessTile } from '@/src/components/abacus/AbacusQuickAccessTile';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaStatCard } from '@/src/components/super-admin/premium-ui';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
@@ -28,6 +29,9 @@ export default function AbacusTeacherOverview() {
   const isSchoolLogin = profile.user.isSchoolLogin === true;
   const studentCount = profile.stats?.students ?? students.length;
   const teacherCount = profile.stats?.teachers ?? teachers.length;
+  const displayName = isSchoolLogin
+    ? profile.school?.name || profile.user.fullName
+    : profile.user.fullName;
 
   const handleLogout = async () => {
     await signOut();
@@ -38,8 +42,15 @@ export default function AbacusTeacherOverview() {
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <AbacusPortalHeader
         portalRole="teacher"
-        title={`Hello, ${profile.user.fullName}`}
-        subtitle={profile.school?.name || (isSchoolLogin ? 'Abacus school portal' : 'Abacus teacher portal')}
+        showModeNav={false}
+        title={`Hello, ${displayName}`}
+        subtitle={
+          isSchoolLogin
+            ? profile.school?.schoolCode
+              ? `${profile.school.schoolCode} · School portal`
+              : 'Abacus school portal'
+            : profile.school?.name || 'Abacus teacher portal'
+        }
         badge={isSchoolLogin ? 'Abacus School' : 'Abacus Teacher'}
         onLogout={() => void handleLogout()}
       />
@@ -55,7 +66,7 @@ export default function AbacusTeacherOverview() {
           />
         ) : null}
         <SaStatCard
-          label={isSchoolLogin ? 'Students' : 'Students'}
+          label={isSchoolLogin ? 'Students' : 'My students'}
           value={studentCount}
           hint={isSchoolLogin ? 'Entire school' : 'At or below your level'}
           icon="people-outline"
@@ -88,27 +99,32 @@ export default function AbacusTeacherOverview() {
 
       <Text style={styles.section}>Quick access</Text>
       {isSchoolLogin ? (
-        <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/teachers')}>
-          <Text style={styles.tileTitle}>School teachers</Text>
-          <Text style={styles.tileSub}>{teacherCount} active teachers</Text>
-        </Pressable>
+        <AbacusQuickAccessTile
+          title="School teachers"
+          subtitle={`${teacherCount} active teachers`}
+          onPress={() => router.push('/abacus/teacher/teachers')}
+        />
       ) : null}
-      <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/students')}>
-        <Text style={styles.tileTitle}>{isSchoolLogin ? 'School students' : 'My students'}</Text>
-        <Text style={styles.tileSub}>{studentCount} students</Text>
-      </Pressable>
-      <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/tool')}>
-        <Text style={styles.tileTitle}>Teacher tool</Text>
-        <Text style={styles.tileSub}>Calculator & sample problems</Text>
-      </Pressable>
-      <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/practice')}>
-        <Text style={styles.tileTitle}>Digital practice</Text>
-        <Text style={styles.tileSub}>Try questions at your level</Text>
-      </Pressable>
-      <Pressable style={styles.tile} onPress={() => router.push('/abacus/teacher/physical')}>
-        <Text style={styles.tileTitle}>{PHYSICAL_PRACTICE_LABEL}</Text>
-        <Text style={styles.tileSub}>Use your abacus, enter answers</Text>
-      </Pressable>
+      <AbacusQuickAccessTile
+        title={isSchoolLogin ? 'School students' : 'My students'}
+        subtitle={`${studentCount} students`}
+        onPress={() => router.push('/abacus/teacher/students')}
+      />
+      <AbacusQuickAccessTile
+        title="Teacher tool"
+        subtitle="Calculator & sample problems"
+        onPress={() => router.push('/abacus/teacher/tool')}
+      />
+      <AbacusQuickAccessTile
+        title="Digital practice"
+        subtitle="Try questions at your level"
+        onPress={() => router.push('/abacus/teacher/practice')}
+      />
+      <AbacusQuickAccessTile
+        title={PHYSICAL_PRACTICE_LABEL}
+        subtitle="Use your abacus, enter answers"
+        onPress={() => router.push('/abacus/teacher/physical')}
+      />
 
       {students.slice(0, 3).map((s) => (
         <View key={s.id} style={styles.studentRow}>
@@ -140,17 +156,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     paddingHorizontal: spacing.md,
   },
-  tile: {
-    marginHorizontal: spacing.md,
-    marginBottom: 10,
-    padding: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  tileTitle: { fontWeight: '700', color: colors.text, fontSize: 16 },
-  tileSub: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
   studentRow: {
     marginHorizontal: spacing.md,
     marginTop: 8,

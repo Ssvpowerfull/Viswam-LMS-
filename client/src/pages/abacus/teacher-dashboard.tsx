@@ -3,6 +3,7 @@ import { BookOpen, GraduationCap, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AbacusActionCard, AbacusStatCard } from '@/components/abacus/AbacusActionCard';
+import { AbacusQuickAccessTile } from '@/components/abacus/AbacusQuickAccessTile';
 import { AbacusTeacherChrome } from '@/components/abacus/AbacusTeacherChrome';
 import {
   AbacusDashboardSkeleton,
@@ -16,6 +17,7 @@ import {
 } from '@/lib/abacus-teacher-nav';
 import { formatAbacusCeilingLabel } from '@/lib/abacus-access';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
 
 export default function AbacusTeacherDashboard() {
   usePageTitle('Abacus Teacher');
@@ -80,6 +82,41 @@ export default function AbacusTeacherDashboard() {
               value={profile.school?.schoolCode ?? '—'}
               hint={profile.school?.name}
             />
+          </div>
+
+          <div>
+            <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-slate-800">
+              Quick access
+            </h2>
+            <div className="space-y-2">
+              {isSchoolLogin ? (
+                <AbacusQuickAccessTile
+                  href={`${ABACUS_ROUTES.teacherDashboard}?tab=teachers`}
+                  title="School teachers"
+                  subtitle={`${teacherCount} active teachers`}
+                />
+              ) : null}
+              <AbacusQuickAccessTile
+                href={`${ABACUS_ROUTES.teacherDashboard}?tab=students`}
+                title={isSchoolLogin ? 'School students' : 'My students'}
+                subtitle={`${studentCount} students`}
+              />
+              <AbacusQuickAccessTile
+                href={ABACUS_ROUTES.teacherTool}
+                title="Teacher tool"
+                subtitle="Calculator & sample problems"
+              />
+              <AbacusQuickAccessTile
+                href={ABACUS_ROUTES.practice}
+                title="Digital practice"
+                subtitle="Try questions at your level"
+              />
+              <AbacusQuickAccessTile
+                href={ABACUS_ROUTES.physicalPractice}
+                title={PHYSICAL_PRACTICE_LABEL}
+                subtitle="Use your abacus, enter answers"
+              />
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

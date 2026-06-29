@@ -22,6 +22,38 @@ const isDev = process.argv.includes('--dev');
 const configPath = path.join(__dirname, '..', 'config.default.json');
 const defaults = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 
+/** Production VPS — same API as mobile APK and Vercel backend proxy target. */
+const PRODUCTION_API_URL = 'http://68.183.90.4:5000';
+
+function isPrivateLanApi(url) {
+  try {
+    const { hostname } = new URL(url);
+    if (hostname === 'localhost' || hostname === '127.0.0.1') return true;
+    if (hostname.startsWith('192.168.')) return true;
+    if (hostname.startsWith('10.')) return true;
+    const m = /^172\.(\d+)\./.exec(hostname);
+    if (m) {
+      const second = Number(m[1]);
+      if (second >= 16 && second <= 31) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function resolveApiProxyTarget() {
+  const fromEnv = process.env.VISWAM_API_URL?.trim();
+  const fromConfig = defaults.apiProxyTarget?.trim();
+  let target = (fromEnv || fromConfig || PRODUCTION_API_URL).replace(/\/$/, '');
+
+  // Client .exe builds must reach the public production API, not a dev LAN IP.
+  if (app.isPackaged && !fromEnv && isPrivateLanApi(target)) {
+    target = PRODUCTION_API_URL;
+  }
+  return target;
+}
+
 function loadConfig() {
   const webAppUrl =
     process.env.VISWAM_WEB_APP_URL?.trim() ||
@@ -52,10 +84,7 @@ function loadConfig() {
     useBundledWeb,
     bundledWebPort,
     openDevToolsOnStart,
-    apiProxyTarget:
-      process.env.VISWAM_API_URL?.trim() ||
-      defaults.apiProxyTarget ||
-      'http://68.183.90.4:5000',
+    apiProxyTarget: resolveApiProxyTarget(),
     useLiveWebWithDirectApi: false,
   };
 }
@@ -142,7 +171,12 @@ async function startBundledStaticServer(port, apiProxyTarget) {
     };
   }
 
-  const proxyToApi = createProxyHandler(proxyTarget, (url) => url);
+  const proxyToApi = createProxyHandler(proxyTarget, (url) => {
+    const p = String(url || '');
+    if (p.startsWith('/api/') || p === '/api') return p;
+    if (p.startsWith('/uploads/') || p === '/uploads') return p;
+    return p.startsWith('/') ? p : `/${p}`;
+  });
   /** Legacy bundled builds used /abacus-api — Abacus now lives on the same LMS /api backend. */
   const proxyLegacyAbacusApi = createProxyHandler(proxyTarget, (url) => {
     const rest = String(url || '').replace(/^\/abacus-api/, '');

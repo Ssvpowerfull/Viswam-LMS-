@@ -9,7 +9,8 @@
     "dev": "electron . --dev",
     "build:client": "node scripts/build-web-bundle.mjs",
     "build:win": "electron-builder --win portable",
-    "dist": "npm run build:win",
+    "dist": "npm run build:client && npm run build:win",
+    "dist:client": "npm run build:client && npm run build:win",
     "pack": "electron-builder --win --dir"
   },
   "build": {

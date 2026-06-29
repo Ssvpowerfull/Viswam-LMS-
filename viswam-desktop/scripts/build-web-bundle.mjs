@@ -17,6 +17,7 @@ const env = {
   NODE_ENV: 'production',
   VITE_DESKTOP_BUILD: 'true',
   // Override in .env or shell before running if your APIs differ
+  // Empty = same-origin /api via Electron proxy (see electron/main.cjs apiProxyTarget).
   VITE_API_URL_PROD: process.env.VITE_API_URL_PROD || '',
   VITE_MEDIA_BASE_URL:
     process.env.VITE_MEDIA_BASE_URL || 'http://68.183.90.4:5000',

@@ -84,10 +84,8 @@ export function SaStatCard({
         <View style={styles.statText}>
           <Text
             style={[styles.statLabel, valueSingleLine ? styles.statLabelCompact : null]}
-            numberOfLines={1}
-            adjustsFontSizeToFit={valueSingleLine}
-            minimumFontScale={valueSingleLine ? 0.85 : 1}
-            ellipsizeMode={valueSingleLine ? 'tail' : undefined}
+            numberOfLines={valueSingleLine ? 2 : 1}
+            ellipsizeMode="tail"
           >
             {label}
           </Text>
@@ -103,7 +101,7 @@ export function SaStatCard({
             ]}
             numberOfLines={largeValue ? 2 : valueSingleLine ? 1 : isLongValue ? 4 : 1}
             adjustsFontSizeToFit={!largeValue && (valueSingleLine || !isLongValue)}
-            minimumFontScale={valueSingleLine && !largeValue ? 0.55 : 0.8}
+            minimumFontScale={valueSingleLine && !largeValue ? 0.72 : 0.85}
             ellipsizeMode={valueSingleLine || !isLongValue ? 'tail' : undefined}
           >
             {valueStr}
@@ -111,10 +109,8 @@ export function SaStatCard({
           {hint ? (
             <Text
               style={[styles.statHint, valueSingleLine ? styles.statHintSingleLine : null]}
-              numberOfLines={1}
+              numberOfLines={valueSingleLine ? 2 : 1}
               ellipsizeMode="tail"
-              adjustsFontSizeToFit={valueSingleLine}
-              minimumFontScale={valueSingleLine ? 0.85 : 1}
             >
               {hint}
             </Text>
@@ -382,44 +378,48 @@ const styles = StyleSheet.create({
   statTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   statText: { flex: 1, minWidth: 0 },
   statLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
     color: colors.textMuted,
+    lineHeight: 15,
   },
   statLabelCompact: {
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontSize: 12,
+    lineHeight: 15,
+    letterSpacing: 0.35,
     marginBottom: 4,
+    minHeight: 30,
   },
-  statValue: { fontSize: 22, fontWeight: '700', marginTop: 4, lineHeight: 26 },
+  statValue: { fontSize: 24, fontWeight: '700', marginTop: 4, lineHeight: 28 },
   statValueSingleLine: {
-    fontSize: 18,
-    lineHeight: 22,
+    fontSize: 21,
+    lineHeight: 25,
     fontWeight: '700',
     marginTop: 4,
     width: '100%',
   },
   statValueSingleLineLarge: {
-    fontSize: 20,
-    lineHeight: 25,
+    fontSize: 23,
+    lineHeight: 28,
     fontWeight: '700',
     marginTop: 6,
     width: '100%',
   },
   statHintSingleLine: {
     fontSize: 13,
-    lineHeight: 16,
+    lineHeight: 17,
     marginTop: 6,
+    minHeight: 34,
   },
   statValueLong: {
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 15,
+    lineHeight: 19,
     fontWeight: '700',
     marginTop: 4,
   },
-  statHint: { fontSize: 11, color: colors.textMuted, marginTop: 4, lineHeight: 14 },
+  statHint: { fontSize: 13, color: colors.textMuted, marginTop: 4, lineHeight: 17 },
   statIcon: {
     width: 40,
     height: 40,

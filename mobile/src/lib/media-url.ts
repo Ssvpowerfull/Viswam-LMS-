@@ -173,18 +173,40 @@ export function isBunnyStreamEmbedUrl(url: string): boolean {
   return /iframe\.mediadelivery\.net/i.test(url?.trim() || '');
 }
 
-/** Local pick URI right after upload, else JWT proxy URL for in-app playback on mobile. */
+function isLocalDeviceVideoUri(uri: string): boolean {
+  return /^(file|content|ph|assets-library):/i.test(uri.trim());
+}
+
+function isDirectUploadPlaybackUrl(fileUrl: string, absolute: string): boolean {
+  const raw = fileUrl.trim();
+  return (
+    raw.startsWith('/uploads/') ||
+    absolute.includes('/uploads/content/') ||
+    absolute.includes('/uploads/files/')
+  );
+}
+
+/** Local pick URI right after upload, else direct upload URL or JWT proxy for in-app playback. */
 export async function resolveMobileVideoPlaybackUrl(
   fileUrl: string,
   title?: string,
   localUri?: string | null,
 ): Promise<string> {
   const local = localUri?.trim();
-  if (local && /^(file|content|ph|assets-library):/i.test(local)) {
+  if (local && isLocalDeviceVideoUri(local)) {
     return local;
   }
   const stored = fileUrl?.trim();
   if (!stored) return local || '';
+
+  const absolute = resolveMediaUrl(stored);
+  if (isDirectUploadPlaybackUrl(stored, absolute)) {
+    return absolute;
+  }
+  if (isBunnyCdnDownloadUrl(absolute)) {
+    return absolute;
+  }
+
   const proxy = await getOttContentDownloadProxyUrl(stored, title);
-  return proxy || resolveMediaUrl(stored);
+  return proxy || absolute;
 }

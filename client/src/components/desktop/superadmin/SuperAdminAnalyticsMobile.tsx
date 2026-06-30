@@ -6,11 +6,18 @@ import {
   ChevronRight,
   CloudDownload,
   Clock,
+  Download,
   PlayCircle,
   RotateCcw,
   Search,
   type LucideIcon,
 } from "lucide-react";
+import {
+  buildSchoolDetailReportCsv,
+  buildSchoolsBreakdownCsv,
+  downloadCsvFile,
+  slugifyReportName,
+} from "@/lib/super-admin/analytics-report-csv";
 import {
   fetchSchoolOttUsageDetail,
   fetchSchoolsOttUsageAnalytics,
@@ -59,13 +66,13 @@ function StatCard({
       >
         <Icon className="h-5 w-5" style={{ color }} />
       </div>
-      <div className="truncate text-xl font-extrabold" style={{ color: "var(--m-text)" }}>
+      <div className="truncate text-2xl font-extrabold" style={{ color: "var(--m-text)" }}>
         {value}
       </div>
-      <div className="mt-0.5 text-[13px] font-semibold" style={{ color: "var(--m-text)" }}>
+      <div className="mt-1 text-sm font-semibold" style={{ color: "var(--m-text)" }}>
         {label}
       </div>
-      <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+      <div className="text-sm leading-snug" style={{ color: "var(--m-text-muted)" }}>
         {hint}
       </div>
     </div>
@@ -77,84 +84,102 @@ function SchoolUsageCard({
   rank,
   maxMonthBytes,
   onPress,
+  onDownload,
+  downloading,
 }: {
   row: SchoolOttUsageRow;
   rank: number;
   maxMonthBytes: number;
   onPress: () => void;
+  onDownload: () => void;
+  downloading?: boolean;
 }) {
   const share = maxMonthBytes > 0 ? Math.min(1, row.monthBytes / maxMonthBytes) : 0;
   const hasActivity = row.monthBytes > 0 || row.totalStreams > 0 || row.totalDownloads > 0;
 
   return (
-    <button
-      type="button"
-      onClick={onPress}
-      className="mb-3 w-full rounded-2xl border p-4 text-left transition-transform hover:-translate-y-0.5"
+    <div
+      className="mb-3 w-full rounded-2xl border"
       style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
     >
-      <div className="mb-3.5 flex items-start gap-3">
-        <div
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-extrabold"
-          style={{ background: "rgba(26,53,87,0.1)", color: "#1A3557" }}
-        >
-          #{rank}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="font-extrabold leading-snug" style={{ color: "var(--m-text)" }}>
-            {row.schoolName}
-          </div>
-          <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-            {hasActivity ? "Active this month" : "No activity this month"}
-          </div>
-        </div>
-      </div>
-
-      <div
-        className="mb-3.5 h-1.5 overflow-hidden rounded-full"
-        style={{ background: "rgba(26,53,87,0.08)" }}
+      <button
+        type="button"
+        onClick={onPress}
+        className="w-full p-4 text-left transition-transform hover:-translate-y-0.5"
       >
-        <div
-          className="h-full rounded-full"
-          style={{
-            width: `${Math.max(share * 100, share > 0 ? 4 : 0)}%`,
-            background: "linear-gradient(90deg, #1A3557, #254A73)",
-          }}
-        />
-      </div>
+        <div className="mb-3.5 flex items-start gap-3">
+          <div
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-extrabold"
+            style={{ background: "rgba(26,53,87,0.1)", color: "#1A3557" }}
+          >
+            #{rank}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-base font-extrabold leading-snug" style={{ color: "var(--m-text)" }}>
+              {row.schoolName}
+            </div>
+            <div className="text-sm" style={{ color: "var(--m-text-muted)" }}>
+              {hasActivity ? "Active this month" : "No activity this month"}
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--m-text-muted)" }} />
+        </div>
 
-      <div className="flex items-start">
-        <Metric label="Downloaded" value={formatDataSize(row.monthBytes)} sub={`${row.monthDownloads} this month`} />
-        <Divider />
-        <Metric label="Streamed" value={row.totalStreams.toLocaleString()} sub="total views" />
-        <Divider />
-        <Metric label="Watch time" value={formatWatch(row.watchMinutes)} sub="all time" />
-      </div>
+        <div
+          className="mb-3.5 h-1.5 overflow-hidden rounded-full"
+          style={{ background: "rgba(26,53,87,0.08)" }}
+        >
+          <div
+            className="h-full rounded-full"
+            style={{
+              width: `${Math.max(share * 100, share > 0 ? 4 : 0)}%`,
+              background: "linear-gradient(90deg, #1A3557, #254A73)",
+            }}
+          />
+        </div>
+
+        <div className="flex items-start">
+          <Metric label="Downloaded" value={formatDataSize(row.monthBytes)} sub={`${row.monthDownloads} this month`} />
+          <Divider />
+          <Metric label="Streamed" value={row.totalStreams.toLocaleString()} sub="total views" />
+          <Divider />
+          <Metric label="Watch time" value={formatWatch(row.watchMinutes)} sub="all time" />
+        </div>
+      </button>
 
       <div
-        className="mt-3.5 flex items-center gap-1.5 border-t pt-3"
+        className="flex items-center gap-1.5 border-t px-4 py-3"
         style={{ borderColor: "var(--m-border)" }}
       >
         <CloudDownload className="h-3.5 w-3.5" style={{ color: "var(--m-text-muted)" }} />
-        <span className="flex-1 truncate text-xs" style={{ color: "var(--m-text-muted)" }}>
+        <span className="flex-1 truncate text-sm leading-snug" style={{ color: "var(--m-text-muted)" }}>
           All-time downloads: {formatDataSize(row.totalBytes)} · {row.totalDownloads} files
         </span>
-        <ChevronRight className="h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
+        <button
+          type="button"
+          onClick={onDownload}
+          disabled={downloading}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg disabled:opacity-60"
+          style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
+          aria-label={`Download report for ${row.schoolName}`}
+        >
+          <Download className="h-4 w-4" />
+        </button>
       </div>
-    </button>
+    </div>
   );
 }
 
 function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="flex-1">
-      <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+      <div className="text-sm font-semibold" style={{ color: "var(--m-text-muted)" }}>
         {label}
       </div>
-      <div className="text-[15px] font-extrabold" style={{ color: "var(--m-text)" }}>
+      <div className="text-xl font-extrabold" style={{ color: "var(--m-text)" }}>
         {value}
       </div>
-      <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+      <div className="text-sm leading-snug" style={{ color: "var(--m-text-muted)" }}>
         {sub}
       </div>
     </div>
@@ -224,6 +249,14 @@ function SchoolDetail({
     if (res.ok) void load();
   };
 
+  const handleDownloadReport = () => {
+    if (!detail) return;
+    const csv = buildSchoolDetailReportCsv(detail);
+    const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
+    downloadCsvFile(filename, csv);
+    toast({ title: "Report downloaded", description: `${detail.schoolName} CSV saved.` });
+  };
+
   const s = detail?.summary;
 
   return (
@@ -246,15 +279,26 @@ function SchoolDetail({
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
         <MonthPill label={`${formatMonthKey(detail?.monthKey || "")} quota period`} />
-        <button
-          type="button"
-          onClick={handleReset}
-          disabled={resetting}
-          className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
-          style={{ background: "#C0392B" }}
-        >
-          <RotateCcw className="h-4 w-4" /> {resetting ? "Resetting…" : "Reset quota"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadReport}
+            disabled={!detail}
+            className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-bold disabled:opacity-60"
+            style={{ borderColor: "var(--m-border)", color: "var(--m-text)" }}
+          >
+            <Download className="h-4 w-4" /> Download report
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={resetting}
+            className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+            style={{ background: "#C0392B" }}
+          >
+            <RotateCcw className="h-4 w-4" /> {resetting ? "Resetting…" : "Reset quota"}
+          </button>
+        </div>
       </div>
       <p className="mb-4 text-xs" style={{ color: "var(--m-text-muted)" }}>
         Clears counted downloads for {formatMonthKey(detail?.monthKey || "")} only — streams are not affected.
@@ -389,9 +433,11 @@ function EmptyRow({ text }: { text: string }) {
 
 /* ── Main analytics screen ── */
 export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
+  const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<SchoolsOttUsageAnalytics | null>(null);
   const [query, setQuery] = useState("");
+  const [downloadingSchoolId, setDownloadingSchoolId] = useState<string | null>(null);
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(() => {
     try {
       const raw = sessionStorage.getItem("saAnalyticsSchool");
@@ -427,6 +473,40 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     () => Math.max(...(data?.schools.map((s) => s.monthBytes) ?? [0]), 0),
     [data?.schools],
   );
+
+  const downloadSchoolReport = async (row: SchoolOttUsageRow) => {
+    setDownloadingSchoolId(row.schoolId);
+    try {
+      const detail = await fetchSchoolOttUsageDetail(row.schoolId);
+      if (!detail) {
+        toast({
+          title: "Download failed",
+          description: "Could not load school report data.",
+          variant: "destructive",
+        });
+        return;
+      }
+      const csv = buildSchoolDetailReportCsv(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
+      downloadCsvFile(filename, csv);
+      toast({ title: "Report downloaded", description: `${detail.schoolName} CSV saved.` });
+    } catch {
+      toast({
+        title: "Download failed",
+        description: "Could not save the report.",
+        variant: "destructive",
+      });
+    } finally {
+      setDownloadingSchoolId(null);
+    }
+  };
+
+  const downloadAllSchoolsReport = () => {
+    if (!data || !filtered.length) return;
+    const csv = buildSchoolsBreakdownCsv(data, filtered);
+    downloadCsvFile(`ott-schools-${data.monthKey}.csv`, csv);
+    toast({ title: "Report downloaded", description: "School breakdown CSV saved." });
+  };
 
   if (selected) {
     return (
@@ -492,13 +572,25 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
         </>
       ) : null}
 
-      <div className="mb-3 flex items-baseline justify-between">
-        <h3 className="text-base font-bold" style={{ color: "var(--m-text)" }}>
-          School breakdown
-        </h3>
-        <span className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-          {filtered.length} school{filtered.length === 1 ? "" : "s"}
-        </span>
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-base font-bold" style={{ color: "var(--m-text)" }}>
+            School breakdown
+          </h3>
+          <p className="mt-1 text-sm" style={{ color: "var(--m-text-muted)" }}>
+            {filtered.length} school{filtered.length === 1 ? "" : "s"}
+          </p>
+        </div>
+        {filtered.length > 0 ? (
+          <button
+            type="button"
+            onClick={downloadAllSchoolsReport}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold"
+            style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
+          >
+            <Download className="h-4 w-4" /> Export all
+          </button>
+        ) : null}
       </div>
 
       <div className="relative mb-4">
@@ -531,6 +623,8 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
             rank={index + 1}
             maxMonthBytes={maxMonthBytes}
             onPress={() => setSelected({ id: row.schoolId, name: row.schoolName })}
+            onDownload={() => void downloadSchoolReport(row)}
+            downloading={downloadingSchoolId === row.schoolId}
           />
         ))
       )}

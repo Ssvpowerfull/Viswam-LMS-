@@ -31,6 +31,7 @@ const SORT_OPTIONS: { key: DownloadsSortKey; label: string }[] = [
 
 type Props = {
   variant?: 'light' | 'dark';
+  layout?: 'phone' | 'tv';
   productOptions: string[];
   classOptions: string[];
   subjectOptions: string[];
@@ -46,6 +47,7 @@ type Props = {
 
 export function OfflineDownloadsRefineCard({
   variant = 'light',
+  layout = 'phone',
   productOptions,
   classOptions,
   subjectOptions,
@@ -59,6 +61,7 @@ export function OfflineDownloadsRefineCard({
   onSortChange,
 }: Props) {
   const isDark = variant === 'dark';
+  const isTv = layout === 'tv';
   const activeCount = [
     selectedProduct !== 'all',
     selectedClass !== 'all',
@@ -133,44 +136,51 @@ export function OfflineDownloadsRefineCard({
         </View>
       </View>
 
-      <View style={styles.filterGrid}>
+      <View style={[styles.filterGrid, isTv && styles.filterGridTv]}>
         {productOptions.length > 0 ? (
-          <OttFilterDropdown
+          <View style={isTv ? styles.filterCellTv : undefined}>
+            <OttFilterDropdown
             label="Product"
             value={selectedProduct}
             options={productDropdownOptions}
             onChange={onProductChange}
             variant={variant}
           />
+          </View>
         ) : null}
         {classOptions.length > 0 ? (
-          <OttFilterDropdown
+          <View style={isTv ? styles.filterCellTv : undefined}>
+            <OttFilterDropdown
             label="Class"
             value={selectedClass}
             options={classDropdownOptions}
             onChange={onClassChange}
             variant={variant}
           />
+          </View>
         ) : null}
         {subjectOptions.length > 0 ? (
-          <OttFilterDropdown
+          <View style={isTv ? styles.filterCellTv : undefined}>
+            <OttFilterDropdown
             label="Subject"
             value={selectedSubject}
             options={subjectDropdownOptions}
             onChange={onSubjectChange}
             variant={variant}
           />
+          </View>
         ) : null}
       </View>
 
       <View style={styles.sortSection}>
         <Text style={[styles.sortLabel, isDark && styles.sortLabelDark]}>Sort by</Text>
-        <View style={styles.sortRow}>
+        <View style={[styles.sortRow, isTv && styles.sortRowTv]}>
           {SORT_OPTIONS.map(({ key, label }) => (
             <Pressable
               key={key}
               style={[
                 styles.sortChip,
+                isTv && styles.sortChipTv,
                 isDark && styles.sortChipDark,
                 sortBy === key && (isDark ? styles.sortChipActiveDark : styles.sortChipActive),
               ]}
@@ -256,6 +266,16 @@ const styles = StyleSheet.create({
   badgeTextActive: { color: colors.emeraldDark },
   badgeTextActiveDark: { color: STREAMING_GOLD },
   filterGrid: { gap: 10, width: '100%' },
+  filterGridTv: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  filterCellTv: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    minWidth: 200,
+  },
   sortSection: { gap: 8 },
   sortLabel: {
     fontSize: 11,
@@ -266,6 +286,7 @@ const styles = StyleSheet.create({
   },
   sortLabelDark: { color: '#94a3b8' },
   sortRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sortRowTv: { gap: 10 },
   sortChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -273,6 +294,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#f1f5f9',
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  sortChipTv: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   sortChipDark: {
     backgroundColor: 'rgba(255,255,255,0.06)',

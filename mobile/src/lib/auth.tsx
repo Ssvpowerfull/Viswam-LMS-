@@ -51,9 +51,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const validateLmsSession = useCallback(async (stored: AuthUser | null) => {
-    await refreshAuthToken();
+    let res = await apiFetch<{ success?: boolean; user?: AuthUser; code?: string }>('/api/auth/me');
 
-    const res = await apiFetch<{ success?: boolean; user?: AuthUser }>('/api/auth/me');
     if (res.ok && res.data?.user) {
       const u = {
         ...res.data.user,
@@ -69,6 +68,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isNetworkAuthError(res.status)) {
       if (stored) setUser(stored);
       return;
+    }
+
+    if (res.status === 401 && res.data?.code !== 'SESSION_SUPERSEDED') {
+      const refreshed = await refreshAuthToken();
+      if (refreshed) {
+        res = await apiFetch<{ success?: boolean; user?: AuthUser; code?: string }>('/api/auth/me');
+        if (res.ok && res.data?.user) {
+          const u = {
+            ...res.data.user,
+            role: res.data.user.role || stored?.role,
+            availableProducts: res.data.user.availableProducts ?? stored?.availableProducts,
+            productCodes: res.data.user.productCodes ?? stored?.productCodes,
+          } as AuthUser;
+          await setStoredUser(u);
+          setUser(u);
+          return;
+        }
+      }
     }
 
     if (isAuthRejection(res.status)) {

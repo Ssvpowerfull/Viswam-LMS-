@@ -7,6 +7,29 @@ function safeScopeSegment(scope) {
   return String(scope || 'teacher').replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
+function normalizePath(filePath) {
+  if (!filePath) return '';
+  try {
+    return path.normalize(String(filePath));
+  } catch {
+    return String(filePath);
+  }
+}
+
+function pathExists(filePath) {
+  const normalized = normalizePath(filePath);
+  if (!normalized) return false;
+  try {
+    return fs.existsSync(normalized);
+  } catch {
+    return false;
+  }
+}
+
+function samePath(a, b) {
+  return normalizePath(a) === normalizePath(b);
+}
+
 function splitStorageScope(scope) {
   const raw = String(scope || 'teacher');
   const colon = raw.indexOf(':');
@@ -15,27 +38,33 @@ function splitStorageScope(scope) {
   return { role: raw.slice(0, colon), accountId: accountId || null };
 }
 
-function scopesForLookup(userDataPath, scope) {
-  const { role, accountId } = splitStorageScope(scope);
-  if (accountId) return [`${role}:${accountId}`, role];
-  return [role, ...discoverRoleScopedFolders(userDataPath, role)];
-}
-
-function discoverRoleScopedFolders(userDataPath, role) {
-  const base = path.join(userDataPath, 'ott-offline');
-  if (!fs.existsSync(base)) return [];
-
+function allRoleStorageScopes(userDataPath, role) {
   const roleSeg = safeScopeSegment(role);
-  const scopes = [];
+  const scopes = new Set([role]);
+  const base = path.join(userDataPath, 'ott-offline');
+  if (!fs.existsSync(base)) return [...scopes];
+
   for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const name = entry.name;
-    if (name === roleSeg) continue;
-    if (!name.startsWith(`${roleSeg}_`)) continue;
-    const accountId = name.slice(roleSeg.length + 1);
-    if (accountId) scopes.push(`${role}:${accountId}`);
+    if (name === roleSeg) {
+      scopes.add(role);
+      continue;
+    }
+    if (name.startsWith(`${roleSeg}_`)) {
+      const accountId = name.slice(roleSeg.length + 1);
+      if (accountId) scopes.add(`${role}:${accountId}`);
+    }
   }
-  return scopes;
+  return [...scopes];
+}
+
+function scopesForLookup(userDataPath, scope) {
+  const { role, accountId } = splitStorageScope(scope);
+  const scopes = new Set(allRoleStorageScopes(userDataPath, role));
+  if (accountId) scopes.add(`${role}:${accountId}`);
+  scopes.add(role);
+  return [...scopes];
 }
 
 function recoverOrphanedFiles(userDataPath, scope) {
@@ -46,7 +75,7 @@ function recoverOrphanedFiles(userDataPath, scope) {
   for (const file of fs.readdirSync(dir)) {
     if (!file.endsWith('.mp4')) continue;
     const localPath = path.join(dir, file);
-    const known = Object.values(index).some((row) => row?.localPath === localPath);
+    const known = Object.values(index).some((row) => samePath(row?.localPath, localPath));
     if (known) continue;
 
     let stat;
@@ -88,7 +117,7 @@ function migrateLegacyOfflineToScoped(userDataPath, role, accountId) {
   let changed = false;
   for (const [contentId, row] of Object.entries(legacyIndex)) {
     if (!row?.localPath || scopedIndex[contentId]) continue;
-    if (!fs.existsSync(row.localPath)) continue;
+    if (!pathExists(row.localPath)) continue;
     scopedIndex[contentId] = row;
     changed = true;
   }
@@ -105,6 +134,19 @@ function scopeDir(userDataPath, scope) {
 
 function indexPath(userDataPath, scope) {
   return path.join(scopeDir(userDataPath, scope), 'index.json');
+}
+
+function findRowInIndex(index, contentId) {
+  const id = String(contentId);
+  if (index[id]?.localPath) return index[id];
+  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (safeId !== id && index[safeId]?.localPath) return index[safeId];
+  for (const row of Object.values(index)) {
+    if (!row?.localPath) continue;
+    const base = path.basename(row.localPath, path.extname(row.localPath));
+    if (base === safeId || base === id) return row;
+  }
+  return null;
 }
 
 function readIndex(userDataPath, scope) {
@@ -147,7 +189,7 @@ function listOffline(userDataPath, scope) {
 
   for (const [contentId, row] of Object.entries(merged)) {
     const sourceScope = sourceByContentId.get(contentId) || scope;
-    if (!row?.localPath || !fs.existsSync(row.localPath)) {
+    if (!row?.localPath || !pathExists(row.localPath)) {
       const index = pruneByScope.get(sourceScope) ?? readIndex(userDataPath, sourceScope);
       delete index[contentId];
       pruneByScope.set(sourceScope, index);
@@ -179,8 +221,8 @@ function getOffline(userDataPath, scope, contentId) {
   for (const lookupScope of scopesForLookup(userDataPath, scope)) {
     recoverOrphanedFiles(userDataPath, lookupScope);
     const index = readIndex(userDataPath, lookupScope);
-    const row = index[id];
-    if (!row?.localPath || !fs.existsSync(row.localPath)) continue;
+    const row = findRowInIndex(index, id);
+    if (!row?.localPath || !pathExists(row.localPath)) continue;
 
     if (accountId && lookupScope === role) {
       const scoped = `${role}:${accountId}`;
@@ -369,16 +411,17 @@ function deleteOffline(userDataPath, scope, contentId) {
   const id = String(contentId);
   for (const lookupScope of scopesForLookup(userDataPath, scope)) {
     const index = readIndex(userDataPath, lookupScope);
-    const row = index[id];
+    const row = findRowInIndex(index, id);
     if (!row) continue;
-    if (row?.localPath && fs.existsSync(row.localPath)) {
+    const key = Object.keys(index).find((k) => index[k] === row) || id;
+    if (row?.localPath && pathExists(row.localPath)) {
       try {
-        fs.unlinkSync(row.localPath);
+        fs.unlinkSync(normalizePath(row.localPath));
       } catch {
         /* ignore */
       }
     }
-    delete index[id];
+    delete index[key];
     writeIndex(userDataPath, lookupScope, index);
     return true;
   }

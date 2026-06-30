@@ -15,7 +15,7 @@ import {
 } from "@/lib/desktop-ott-offline";
 import { OttMobileOnlyGate } from "@/components/viswam-ott/OttMobileOnlyGate";
 import { cn } from "@/lib/utils";
-import { resolveOttOfflineScope, type OttOfflineRole } from "@/lib/ott-offline-scope";
+import type { OttOfflineRole } from "@/lib/ott-offline-scope";
 
 type SortKey = "newest" | "oldest" | "title-asc" | "title-desc" | "size-desc" | "size-asc";
 
@@ -57,7 +57,6 @@ function formatDownloadedAt(iso: string): string {
 
 /** Offline OTT library — parity with mobile `OttDownloadsLibrary`. */
 export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
-  const scope = useMemo(() => resolveOttOfflineScope(role), [role]);
   const [loading, setLoading] = useState(true);
   const [files, setFiles] = useState<DesktopOfflineOttFile[]>([]);
   const [query, setQuery] = useState("");
@@ -67,10 +66,15 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const [filterSubject, setFilterSubject] = useState("all");
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
   const load = useCallback(async () => {
-    const rows = await listDesktopOfflineOtt(scope);
-    setFiles(rows);
-    setLoading(false);
-  }, [scope]);
+    try {
+      const rows = await listDesktopOfflineOtt(role);
+      setFiles(rows);
+    } catch {
+      setFiles([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [role]);
 
   useEffect(() => {
     void load();
@@ -146,7 +150,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const totalBytes = useMemo(() => files.reduce((sum, f) => sum + (f.bytes || 0), 0), [files]);
 
   const playFile = async (item: DesktopOfflineOttFile) => {
-    const url = await getDesktopOttPlaybackUrl(item.contentId, scope);
+    const url = await getDesktopOttPlaybackUrl(item.contentId, role);
     if (!url) {
       await load();
       return;
@@ -157,7 +161,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const deleteFile = async (item: DesktopOfflineOttFile) => {
     if (!window.confirm(`Remove "${item.title}" from this device?`)) return;
     if (player?.title === item.title) setPlayer(null);
-    await deleteDesktopOfflineOtt(item.contentId, scope);
+    await deleteDesktopOfflineOtt(item.contentId, role);
     await load();
   };
 
@@ -253,13 +257,19 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-16 text-center">
           <Film className="h-12 w-12 text-slate-300" />
-          <h2 className="text-lg font-bold text-slate-800">No downloads yet</h2>
+          <h2 className="text-lg font-bold text-slate-800">
+            {files.length === 0 ? "No downloads yet" : "No matching downloads"}
+          </h2>
           <p className="max-w-sm text-sm text-slate-600">
-            Open OTT, tap Download on a video, and it will appear here for offline viewing.
+            {files.length === 0
+              ? "Open OTT, tap Download on a video, and it will appear here for offline viewing."
+              : "Try clearing your filters or search."}
           </p>
-          <Button asChild className="bg-emerald-700 hover:bg-emerald-800">
-            <a href={browseOttHref}>Browse classes</a>
-          </Button>
+          {files.length === 0 ? (
+            <Button asChild className="bg-emerald-700 hover:bg-emerald-800">
+              <a href={browseOttHref}>Browse classes</a>
+            </Button>
+          ) : null}
         </div>
       ) : (
         <ul className="space-y-3">

@@ -6,6 +6,13 @@ import { Colors } from '@/constants/Colors';
 
 const TV_FOCUS = '#34d399';
 
+/** Reserve space above the TV bottom tab bar so scroll content is not covered. */
+export function tvTabBarBottomInset(bottomInset = 0): number {
+  const bottom = Math.max(bottomInset, Platform.OS === 'android' ? 12 : 8);
+  // wrap paddingTop + bar padding + item minHeight + wrap paddingBottom + focus ring
+  return 10 + 16 + 72 + bottom + 20;
+}
+
 /**
  * Bottom tab bar for Android TV — shows a clear D-pad focus ring (not just the active route).
  */

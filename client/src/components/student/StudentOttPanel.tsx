@@ -44,7 +44,6 @@ import {
   subscribeDesktopOttProgress,
   type DesktopOfflineOttFile,
 } from "@/lib/desktop-ott-offline";
-import { resolveOttOfflineScope } from "@/lib/ott-offline-scope";
 import { useToast } from "@/hooks/use-toast";
 
 function resolveDownloadHref(url: string): string {
@@ -61,7 +60,6 @@ function resolveDownloadHref(url: string): string {
 /** Student Viswam OTT — desktop EXE parity with mobile OttNativeApp (browse, stream, offline). */
 export function StudentOttPanel() {
   const { toast } = useToast();
-  const offlineScope = useMemo(() => resolveOttOfflineScope("student"), []);
   const [loading, setLoading] = useState(true);
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(true);
@@ -84,8 +82,8 @@ export function StudentOttPanel() {
 
   const refreshAppStorage = useCallback(async () => {
     const [local, stats] = await Promise.all([
-      refreshDesktopOfflineOtt(offlineScope),
-      getDesktopOttStorageStats(offlineScope),
+      refreshDesktopOfflineOtt("student"),
+      getDesktopOttStorageStats("student"),
     ]);
     setLocalFiles(local);
     setAppStorage(stats);
@@ -110,13 +108,13 @@ export function StudentOttPanel() {
         fetchStudentOttQuota(),
         fetchStudentOttCatalog(),
         fetchStudentOttDownloads(),
-        listDesktopOfflineOtt(offlineScope).catch(() => [] as DesktopOfflineOttFile[]),
+        listDesktopOfflineOtt("student").catch(() => [] as DesktopOfflineOttFile[]),
       ]);
       setQuota(q);
       setVideos(catalog);
       setDownloads(saved);
       setLocalFiles(local);
-      const stats = await getDesktopOttStorageStats(offlineScope).catch(() => ({
+      const stats = await getDesktopOttStorageStats("student").catch(() => ({
         count: local.length,
         bytes: local.reduce((sum, f) => sum + (f.bytes || 0), 0),
       }));
@@ -147,7 +145,7 @@ export function StudentOttPanel() {
   }, [downloadProgress, videos]);
 
   const cancelActiveDownload = useCallback((contentId: string) => {
-    void cancelDesktopOttDownload(contentId, offlineScope);
+    void cancelDesktopOttDownload(contentId, "student");
     setDownloadProgress((prev) => {
       const next = { ...prev };
       delete next[contentId];
@@ -168,7 +166,7 @@ export function StudentOttPanel() {
 
   const playLocal = useCallback(
     async (contentId: string, title: string) => {
-      const url = await getDesktopOttPlaybackUrl(contentId, offlineScope);
+      const url = await getDesktopOttPlaybackUrl(contentId, "student");
       if (!url) {
         toast({
           title: "File not found on this device",
@@ -205,7 +203,7 @@ export function StudentOttPanel() {
           video._id,
           href,
           video.title || "Video",
-          offlineScope,
+          "student",
           {
             classNumber: video.classNumber,
             subjectName: video.subjectName,

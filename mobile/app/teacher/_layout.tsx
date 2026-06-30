@@ -9,7 +9,7 @@ import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
-  const { useCurvedBar, screenOptions, center, safeAreaInsets } = useStreamingTabBarOptions();
+  const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
 
   if (loading) {
     return <LoadingView label="Checking session…" />;
@@ -25,7 +25,16 @@ export default function TeacherLayout() {
       <Tabs
         screenOptions={screenOptions}
         safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
-        tabBar={useCurvedBar ? (props) => <CustomTabBar {...props} center={center} /> : undefined}
+        tabBar={
+          tvTabBar
+            ? (props) => {
+                const TvBar = tvTabBar;
+                return <TvBar {...props} />;
+              }
+            : useCurvedBar
+              ? (props) => <CustomTabBar {...props} center={center} />
+              : undefined
+        }
       >
         <Tabs.Screen
           name="(home)"

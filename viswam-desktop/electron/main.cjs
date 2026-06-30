@@ -205,6 +205,7 @@ function createWindow(cfg) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      partition: 'persist:viswam',
       // Live Vercel UI uses same-origin /api (identical to browser).
       webSecurity: true,
       additionalArguments: [`viswam-api-direct=${encodeURIComponent(cfg.apiProxyTarget || '')}`],
@@ -414,7 +415,6 @@ if (!gotLock) {
     registerOttPlaybackProtocol();
     registerOttOfflineIpc();
 
-    await session.defaultSession.clearCache();
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) => {
       callback(true);
     });

@@ -3,16 +3,18 @@ import { Tabs, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppStatusBar } from '@/src/components/AppStatusBar';
 import { LoadingView } from '@/src/components/LoadingView';
+import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
 import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function AdminLayout() {
   const { user, loading } = useAuth();
-  const { screenOptions } = useStreamingTabBarOptions();
+  const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
 
   const adminTabOptions = useMemo(
     () => {
+      if (tvTabBar) return screenOptions;
       const baseStyle =
         typeof screenOptions.tabBarStyle === 'object' ? screenOptions.tabBarStyle : {};
       return {
@@ -34,7 +36,7 @@ export default function AdminLayout() {
         tabBarIconStyle: { marginBottom: 2 },
       };
     },
-    [screenOptions],
+    [screenOptions, tvTabBar],
   );
 
   if (loading) {
@@ -48,7 +50,20 @@ export default function AdminLayout() {
   return (
     <>
       <AppStatusBar />
-      <Tabs screenOptions={adminTabOptions}>
+      <Tabs
+        screenOptions={adminTabOptions}
+        safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
+        tabBar={
+          tvTabBar
+            ? (props) => {
+                const TvBar = tvTabBar;
+                return <TvBar {...props} />;
+              }
+            : useCurvedBar
+              ? (props) => <CustomTabBar {...props} center={center} />
+              : undefined
+        }
+      >
       <Tabs.Screen
         name="(home)"
         options={{

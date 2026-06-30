@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,10 +7,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Eye, EyeOff, Mail, Lock, Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { clearAbacusPortalStorage } from '@/lib/abacus-auth';
-import { setAuthToken, setUser } from '@/lib/auth-utils';
+import { setAuthToken, setUser, getAuthToken } from '@/lib/auth-utils';
 import { clearStoredProductChoice, resolvePostLoginPath, enterAbacusPortal, enterViswamPortal } from '@/lib/product-access';
 import { invalidateAuthSessionCache } from '@/lib/auth-session';
 import { invalidateDashboardBootstrapCache, fetchDashboardBootstrap } from '@/lib/dashboard-bootstrap';
+import { restorePersistedSession } from '@/lib/session-restore';
 import { AuthSplitLayout } from '@/components/layout/AuthSplitLayout';
 import { AuthDesktopLayout } from '@/components/layout/AuthDesktopLayout';
 import { usePageTitle } from '@/hooks/use-page-title';
@@ -24,20 +25,55 @@ const Login = () => {
   const [formData, setFormData] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(getAuthToken()));
   const [error, setError] = useState('');
   const [nativeShell] = useState(() => isViswamNativeShell());
   const desktopApp = isDesktopApp();
+
+  const redirectAfterLogin = useCallback((user: { role: string; availableProducts?: { viswam: boolean; abacus: boolean } }) => {
+    clearStoredProductChoice();
+    clearAbacusPortalStorage();
+    const path = resolvePostLoginPath(user);
+    if (path.startsWith('/abacus')) {
+      enterAbacusPortal();
+    } else if (user.role === 'student' || user.role === 'teacher') {
+      enterViswamPortal();
+    }
+    setLocation(path);
+  }, [setLocation]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('reason') === 'session') {
+      setRestoringSession(false);
       setError(
         params.get('message') ||
           'You were signed out because this account was used on another device or browser.',
       );
     }
   }, []);
+
+  useEffect(() => {
+    if (nativeShell || !getAuthToken()) {
+      setRestoringSession(false);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const user = await restorePersistedSession();
+      if (cancelled) return;
+      setRestoringSession(false);
+      if (user) {
+        redirectAfterLogin(user);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [nativeShell, redirectAfterLogin]);
 
   if (nativeShell) {
     return (
@@ -48,17 +84,14 @@ const Login = () => {
     );
   }
 
-  const redirectAfterLogin = (user: { role: string; availableProducts?: { viswam: boolean; abacus: boolean } }) => {
-    clearStoredProductChoice();
-    clearAbacusPortalStorage();
-    const path = resolvePostLoginPath(user);
-    if (path.startsWith('/abacus')) {
-      enterAbacusPortal();
-    } else if (user.role === 'student' || user.role === 'teacher') {
-      enterViswamPortal();
-    }
-    setLocation(path);
-  };
+  if (restoringSession) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--background)] px-6">
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)] mb-3" />
+        <p className="text-sm text-[var(--text-secondary)]">Restoring your session…</p>
+      </div>
+    );
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

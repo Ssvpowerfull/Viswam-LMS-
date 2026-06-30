@@ -76,15 +76,27 @@ export type AbacusStudentBlob = {
 };
 
 export async function getToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(TOKEN_KEY);
+  try {
+    const secure = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (secure) return secure;
+  } catch {
+    /* fall through */
+  }
+  try {
+    return await AsyncStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export async function setToken(token: string): Promise<void> {
+  await AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
   await SecureStore.setItemAsync(TOKEN_KEY, token);
 }
 
 export async function clearToken(): Promise<void> {
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+  await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
 }
 
 let sessionSupersededHandler: (() => void | Promise<void>) | null = null;
@@ -139,10 +151,6 @@ export async function refreshAuthToken(): Promise<boolean> {
         return false;
       }
 
-      if (res.status === 401) {
-        await clearAuthSession();
-        if (authExpiredHandler) await authExpiredHandler();
-      }
       return false;
     } catch {
       return false;
@@ -183,21 +191,36 @@ export function withCacheBust(path: string): string {
 }
 
 export async function getStoredUser(): Promise<AuthUser | null> {
-  const raw = await SecureStore.getItemAsync(USER_KEY);
-  if (!raw) return null;
   try {
-    return JSON.parse(raw) as AuthUser;
+    const raw = await SecureStore.getItemAsync(USER_KEY);
+    if (raw) {
+      try {
+        return JSON.parse(raw) as AuthUser;
+      } catch {
+        /* try backup */
+      }
+    }
+  } catch {
+    /* try backup */
+  }
+  try {
+    const backup = await AsyncStorage.getItem(USER_KEY);
+    if (!backup) return null;
+    return JSON.parse(backup) as AuthUser;
   } catch {
     return null;
   }
 }
 
 export async function setStoredUser(user: AuthUser): Promise<void> {
-  await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+  const serialized = JSON.stringify(user);
+  await AsyncStorage.setItem(USER_KEY, serialized).catch(() => {});
+  await SecureStore.setItemAsync(USER_KEY, serialized);
 }
 
 export async function clearStoredUser(): Promise<void> {
-  await SecureStore.deleteItemAsync(USER_KEY);
+  await AsyncStorage.removeItem(USER_KEY).catch(() => {});
+  await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
 }
 
 export async function getProductLine(): Promise<string | null> {

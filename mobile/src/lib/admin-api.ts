@@ -46,42 +46,39 @@ export type AdminLearningPathRow = {
   subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };
 
-function chapterDigits(value: string): string {
-  return String(value || '').replace(/\D/g, '');
+/** First chapter index from "Chapter 1", "Chapter-1(1.3 & 1.4)", etc. */
+function extractChapterNumber(value: string): string {
+  const t = String(value || '').trim();
+  if (!t) return '';
+  const match = t.match(/Chapter[\s-]*(\d+)/i);
+  if (match?.[1]) return match[1];
+  if (/^\d{1,2}$/.test(t)) return t;
+  return '';
 }
 
 function extractChapterFromTitle(title: string): string {
-  const t = String(title || '').trim();
-  if (!t) return '';
-  const paren = t.match(/\(Chapter[\s-]*(\d+[^)]*)\)/i);
-  if (paren?.[1]) return chapterDigits(paren[1]) || paren[1].trim();
-  const prefix = t.match(/^Chapter[\s-]*(\d+)/i);
-  if (prefix?.[1]) return prefix[1];
-  const inline = t.match(/Chapter[\s-]*(\d+)/i);
-  if (inline?.[1]) return inline[1];
-  return '';
+  return extractChapterNumber(title);
 }
 
 export function learningPathChapterKey(row: AdminLearningPathRow): string {
   const fromField = String(row.chapter || '').trim();
-  if (fromField) {
-    const digits = chapterDigits(fromField);
-    return digits || fromField.toLowerCase();
-  }
+  const fromChapterField = extractChapterNumber(fromField);
+  if (fromChapterField) return fromChapterField;
   const fromTitle = extractChapterFromTitle(row.title || '');
   return fromTitle || 'general';
 }
 
 export function learningPathChapterLabel(row: AdminLearningPathRow): string {
+  const chapterNumber =
+    extractChapterNumber(row.chapter || '') || extractChapterFromTitle(row.title || '');
+  if (chapterNumber) return `Chapter ${chapterNumber}`;
+
   const fromField = String(row.chapter || '').trim();
   if (fromField) {
     if (/^chapter/i.test(fromField)) return fromField;
-    const digits = chapterDigits(fromField);
-    return digits ? `Chapter ${digits}` : fromField;
+    return fromField;
   }
-  const key = learningPathChapterKey(row);
-  if (key === 'general') return 'General';
-  return `Chapter ${key}`;
+  return 'General';
 }
 
 function currentMonthKey(): string {
@@ -135,15 +132,58 @@ export async function fetchAdminClasses(): Promise<AdminClassRow[]> {
 export type AdminTeacherRow = {
   id: string;
   fullName?: string;
+  username?: string;
   email?: string;
   phone?: string;
   department?: string;
   productsLabel?: string;
   productNames?: string[];
-  productAssignments?: { productCode: string; classLicenses?: { classNumber: string }[] }[];
+  productAssignments?: {
+    productCode: string;
+    classLicenses?: { classNumber: string; subjects?: string[] }[];
+  }[];
+  assignedClassIds?: string[];
+  subjects?: { name?: string }[];
   qualifications?: string;
   isActive?: boolean;
 };
+
+export type TeacherProductSummary = {
+  productCode: string;
+  productName: string;
+  classCount: number;
+  classLabels: string[];
+};
+
+export function summarizeTeacherAssignments(
+  teacher: AdminTeacherRow,
+  productCatalog?: { code?: string; name?: string; structureType?: string }[],
+): { products: TeacherProductSummary[]; totalClasses: number; productsLabel: string } {
+  const products: TeacherProductSummary[] = (teacher.productAssignments || []).map((assignment) => {
+    const code = normProductCode(assignment.productCode);
+    const prod = productCatalog?.find((p) => normProductCode(p.code) === code);
+    const isLevel = prod?.structureType === 'level_based';
+    const classNumbers = (assignment.classLicenses || [])
+      .map((lic) => String(lic.classNumber || '').trim())
+      .filter(Boolean);
+    return {
+      productCode: code,
+      productName: prod?.name || code,
+      classCount: classNumbers.length,
+      classLabels: classNumbers.map((n) => (isLevel ? `Level ${n}` : `Class ${n}`)),
+    };
+  });
+
+  const assignmentClassCount = products.reduce((sum, row) => sum + row.classCount, 0);
+  const legacyClassCount = teacher.assignedClassIds?.length ?? 0;
+  const totalClasses = assignmentClassCount || legacyClassCount;
+
+  return {
+    products,
+    totalClasses,
+    productsLabel: teacherProductsLabelFromRow(teacher, productCatalog),
+  };
+}
 
 function teacherProductsLabelFromRow(
   teacher: AdminTeacherRow,

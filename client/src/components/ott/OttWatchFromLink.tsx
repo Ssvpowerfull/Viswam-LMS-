@@ -11,6 +11,7 @@ import {
   isDesktopOttAvailable,
   type OttDesktopScope,
 } from "@/lib/desktop-ott-offline";
+import { resolveOttOfflineScope } from "@/lib/ott-offline-scope";
 import {
   confirmAdminOttDownload,
   confirmAdminOttStreamStart,
@@ -39,9 +40,9 @@ type Props = {
 };
 
 function resolveScope(role: string): OttDesktopScope {
-  if (role === "admin") return "admin";
-  if (role === "teacher") return "teacher";
-  return "student";
+  if (role === "admin") return resolveOttOfflineScope("admin");
+  if (role === "teacher") return resolveOttOfflineScope("teacher");
+  return resolveOttOfflineScope("student");
 }
 
 function dashboardBackHref(role: string): string {

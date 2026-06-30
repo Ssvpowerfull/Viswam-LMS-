@@ -61,7 +61,7 @@ export function PremiumAuthExperience({
   const formOffsetY = useRef(0);
   const usernameOffsetY = useRef(0);
   const passwordOffsetY = useRef(0);
-  const logoScale = useRef(new Animated.Value(skipIntro ? 0.85 : 0.28)).current;
+  const logoScale = useRef(new Animated.Value(skipIntro ? 0.95 : 0.28)).current;
   const logoOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
   const taglineOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
   const formOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
@@ -85,7 +85,7 @@ export function PremiumAuthExperience({
         useNativeDriver: true,
       }),
       Animated.timing(logoScale, {
-        toValue: wideLandscape ? 0.95 : 0.85,
+        toValue: wideLandscape ? 1 : 0.95,
         duration: 700,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
@@ -94,7 +94,7 @@ export function PremiumAuthExperience({
   }, [formOpacity, formTranslate, logoScale, onIntroFinished, wideLandscape]);
 
   const skipToLogin = useCallback(() => {
-    logoScale.setValue(wideLandscape ? 0.95 : 0.85);
+    logoScale.setValue(wideLandscape ? 1 : 0.95);
     logoOpacity.setValue(1);
     taglineOpacity.setValue(1);
     revealLogin();
@@ -283,7 +283,7 @@ export function PremiumAuthExperience({
               ]}
             >
               <ViswamLogo
-                size="xl"
+                size="2xl"
                 variant="light"
                 showCompany={false}
                 style={styles.logo}
@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
   },
   logoStage: {
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   logoStageWide: {
     flex: 1,

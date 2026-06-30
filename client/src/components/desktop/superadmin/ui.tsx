@@ -167,6 +167,85 @@ export function SaSectionTitle({ children }: { children: React.ReactNode }) {
   );
 }
 
+type SaStatAccent = "emerald" | "navy" | "gold" | "sky";
+
+const SA_STAT_ACCENT: Record<SaStatAccent, { value: string; iconBg: string }> = {
+  emerald: { value: "#1E7B52", iconBg: "rgba(0,168,107,0.12)" },
+  navy: { value: "#1A3557", iconBg: "rgba(11,31,58,0.08)" },
+  gold: { value: "#b45309", iconBg: "rgba(212,175,55,0.15)" },
+  sky: { value: "#0369a1", iconBg: "rgba(14,165,233,0.12)" },
+};
+
+/** Stat tile — mirrors mobile SaStatCard (icon right, equal headings, accent values). */
+export function SaStatCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  accent = "navy",
+  valueSingleLine = false,
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  icon: LucideIcon;
+  accent?: SaStatAccent;
+  valueSingleLine?: boolean;
+}) {
+  const colors = SA_STAT_ACCENT[accent];
+  const valueStr = String(value);
+
+  return (
+    <div
+      className="rounded-2xl border p-4"
+      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+    >
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <div
+            className="text-xs font-bold uppercase tracking-wide"
+            style={{
+              color: "var(--m-text-muted)",
+              lineHeight: "15px",
+              letterSpacing: "0.35px",
+              minHeight: valueSingleLine ? 30 : undefined,
+            }}
+          >
+            {label}
+          </div>
+          <div
+            className="mt-1 font-bold"
+            style={{
+              color: colors.value,
+              fontSize: valueSingleLine ? 21 : 24,
+              lineHeight: valueSingleLine ? "25px" : "28px",
+            }}
+          >
+            {valueStr}
+          </div>
+          {hint ? (
+            <div
+              className="mt-1.5 text-[13px] leading-snug"
+              style={{
+                color: "var(--m-text-muted)",
+                minHeight: valueSingleLine ? 34 : undefined,
+              }}
+            >
+              {hint}
+            </div>
+          ) : null}
+        </div>
+        <div
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+          style={{ background: colors.iconBg }}
+        >
+          <Icon className="h-5 w-5" style={{ color: colors.value }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Page header (badge + title + subtitle) shared by mobile super-admin screens. */
 export function SaPageHeader({
   title,

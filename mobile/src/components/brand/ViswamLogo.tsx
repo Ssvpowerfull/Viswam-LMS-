@@ -4,7 +4,7 @@ import { PRODUCT_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 
 const LOGO_IMAGE = require('@/assets/skillhour.jpeg');
 
-type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 type Props = {
   size?: Size;
@@ -21,6 +21,7 @@ const sizeMap: Record<Size, { height: number; sub: number; widthFactor: number }
   md: { height: 72, sub: 12, widthFactor: 3.2 },
   lg: { height: 104, sub: 13, widthFactor: 3.2 },
   xl: { height: 120, sub: 14, widthFactor: 3.2 },
+  '2xl': { height: 152, sub: 15, widthFactor: 3.2 },
 };
 
 export function ViswamLogo({

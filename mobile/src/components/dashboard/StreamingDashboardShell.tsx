@@ -42,7 +42,7 @@ function useShellColors(): AppAppearanceColors {
 
 export type WelcomeBannerSlide = {
   id: string;
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   subtitle: string;
   gradient: [string, string, ...string[]];
@@ -51,9 +51,21 @@ export type WelcomeBannerSlide = {
   onCta?: () => void;
 };
 
+type LogoSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+
+const logoMaxWidth: Record<LogoSize, number> = {
+  xs: 96,
+  sm: 168,
+  md: 228,
+  lg: 280,
+  xl: 320,
+  '2xl': 400,
+};
+
 type Props = {
   welcomeName: string;
   roleCaption: string;
+  logoSize?: LogoSize;
   slides: WelcomeBannerSlide[];
   myPrograms: DashboardProgramTile[];
   allPrograms: DashboardProgramTile[];
@@ -69,6 +81,7 @@ type Props = {
   onOpenVideo?: (contentId: string, productCode?: string) => void;
   onOpenProduct?: (productCode: string) => void;
   statsLine?: string;
+  afterStats?: React.ReactNode;
   children?: React.ReactNode;
   /** @deprecated use onOpenPaths */
   onOpenOtt?: () => void;
@@ -164,11 +177,13 @@ function RecentVideosRow({
 function DashboardHeader({
   welcomeName,
   roleCaption,
+  logoSize = 'md',
   onLogout,
   onOpenAbacus,
 }: {
   welcomeName: string;
   roleCaption: string;
+  logoSize?: LogoSize;
   onLogout: () => void;
   onOpenAbacus?: () => void;
 }) {
@@ -176,7 +191,12 @@ function DashboardHeader({
   return (
     <View style={[styles.header, { backgroundColor: c.bg, borderBottomColor: c.border }]}>
       <View style={styles.headerTopRow}>
-        <ViswamLogo size="sm" variant="light" showCompany={false} style={styles.headerLogo} />
+        <ViswamLogo
+          size={logoSize}
+          variant="light"
+          showCompany={false}
+          style={[styles.headerLogo, { maxWidth: logoMaxWidth[logoSize] }]}
+        />
         {onOpenAbacus ? (
           <View style={styles.headerCenter} pointerEvents="box-none">
             <PortalNavButton portal="abacus" onPress={onOpenAbacus} />
@@ -207,11 +227,13 @@ function DashboardHeader({
 export function LmsHomeHeader({
   welcomeName,
   roleCaption,
+  logoSize,
   onLogout,
   onOpenAbacus,
 }: {
   welcomeName: string;
   roleCaption: string;
+  logoSize?: LogoSize;
   onLogout: () => void;
   onOpenAbacus?: () => void;
 }) {
@@ -221,6 +243,7 @@ export function LmsHomeHeader({
       <DashboardHeader
         welcomeName={welcomeName}
         roleCaption={roleCaption}
+        logoSize={logoSize}
         onLogout={onLogout}
         onOpenAbacus={onOpenAbacus}
       />
@@ -271,10 +294,12 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
         style={StyleSheet.absoluteFill}
       />
       <View style={styles.bannerContent}>
-        <View style={styles.bannerBadge}>
-          <Ionicons name={item.icon} size={12} color="#fff" />
-          <Text style={styles.bannerBadgeText}>{item.eyebrow}</Text>
-        </View>
+        {item.eyebrow ? (
+          <View style={styles.bannerBadge}>
+            <Ionicons name={item.icon} size={12} color="#fff" />
+            <Text style={styles.bannerBadgeText}>{item.eyebrow}</Text>
+          </View>
+        ) : null}
         <Text style={styles.bannerTitle} numberOfLines={2}>
           {item.title}
         </Text>
@@ -335,13 +360,21 @@ function ProgramPoster({
 
   return (
     <Pressable style={[styles.posterCard, locked && styles.posterLocked]} onPress={onPress} disabled={locked || !onPress}>
-      <LinearGradient colors={tile.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.posterGradient}>
+      <View style={[styles.posterGradient, showPoster && styles.posterArtboard]}>
+        {!showPoster ? (
+          <LinearGradient
+            colors={tile.gradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
         {!showPoster ? <Ionicons name={tile.icon} size={26} color="rgba(255,255,255,0.9)" /> : null}
         {showPoster ? (
           <Image
             source={tile.image!}
             style={styles.posterImage}
-            resizeMode="cover"
+            resizeMode="contain"
             onError={() => setPosterFailed(true)}
           />
         ) : null}
@@ -350,7 +383,7 @@ function ProgramPoster({
             <Ionicons name="lock-closed" size={12} color="#fff" />
           </View>
         ) : null}
-      </LinearGradient>
+      </View>
       <Text style={[styles.posterTitle, { color: c.text }]} numberOfLines={2}>
         {tile.name}
       </Text>
@@ -411,7 +444,6 @@ export function buildWelcomeBannerSlides(
 ): WelcomeBannerSlide[] {
   const welcome: WelcomeBannerSlide = {
     id: 'welcome',
-    eyebrow: 'SkillHour',
     title: 'Discover ideas to success everyday',
     subtitle: 'Stream lessons, download offline, and learn smarter — built for schools.',
     gradient: ['#0B1F3A', '#153456', '#1e4a7a'],
@@ -437,6 +469,7 @@ export function buildWelcomeBannerSlides(
 export function StreamingDashboardShell({
   welcomeName,
   roleCaption,
+  logoSize = 'md',
   slides,
   myPrograms,
   allPrograms,
@@ -452,6 +485,7 @@ export function StreamingDashboardShell({
   onOpenVideo,
   onOpenProduct,
   statsLine,
+  afterStats,
   children,
 }: Props) {
   const { colors } = useAppAppearance();
@@ -470,6 +504,7 @@ export function StreamingDashboardShell({
         <DashboardHeader
           welcomeName={welcomeName}
           roleCaption={roleCaption}
+          logoSize={logoSize}
           onLogout={onLogout}
           onOpenAbacus={onOpenAbacus}
         />
@@ -489,6 +524,8 @@ export function StreamingDashboardShell({
             </Text>
           </View>
         ) : null}
+
+        {afterStats}
 
       {continueVideos.length > 0 ? (
         <PathsVideoRow
@@ -542,7 +579,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 10,
-    minHeight: 44,
+    minHeight: 52,
   },
   headerCenter: {
     position: 'absolute',
@@ -554,7 +591,7 @@ const styles = StyleSheet.create({
   },
   headerLogo: {
     flexShrink: 1,
-    maxWidth: 168,
+    maxWidth: 228,
   },
   headerActions: {
     flexDirection: 'row',
@@ -763,15 +800,17 @@ const styles = StyleSheet.create({
     height: POSTER_HEIGHT,
     borderRadius: 10,
     padding: 12,
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+    alignItems: 'center',
     overflow: 'hidden',
   },
+  posterArtboard: {
+    backgroundColor: '#F8F6F1',
+    padding: 8,
+  },
   posterImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: POSTER_WIDTH,
-    height: POSTER_HEIGHT,
+    width: '100%',
+    height: '100%',
   },
   lockBadge: {
     position: 'absolute',

@@ -4,7 +4,7 @@ import { DesktopDownloadsLibrary } from "@/components/desktop/DesktopDownloadsLi
 export default function EduOTTDownloadsPage() {
   return (
     <DesktopAppPageShell>
-      <DesktopDownloadsLibrary scope="student" browseOttHref="/edu-ott" />
+      <DesktopDownloadsLibrary role="student" browseOttHref="/edu-ott" />
     </DesktopAppPageShell>
   );
 }

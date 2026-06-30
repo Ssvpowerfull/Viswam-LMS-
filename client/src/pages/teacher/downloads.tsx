@@ -4,7 +4,7 @@ import { DesktopDownloadsLibrary } from "@/components/desktop/DesktopDownloadsLi
 export default function TeacherDownloadsPage() {
   return (
     <DesktopAppPageShell>
-      <DesktopDownloadsLibrary scope="teacher" browseOttHref="/teacher/dashboard?tab=content" />
+      <DesktopDownloadsLibrary role="teacher" browseOttHref="/teacher/dashboard?tab=content" />
     </DesktopAppPageShell>
   );
 }

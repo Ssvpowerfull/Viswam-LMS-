@@ -13,6 +13,7 @@ import {
 import {
   deleteChannelContent,
   fetchChannelContent,
+  hasOttCatalogPlayableSource,
   updateChannelContentTitle,
   type CatalogRow,
 } from "@/lib/super-admin/content-catalog";
@@ -474,7 +475,12 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
             title={v.title || "Untitled"}
             subtitle={`Class ${v.classNumber} · ${v.productCode}${v.maxStreamQuality ? ` · ${v.maxStreamQuality}` : ""}`}
             actions={[
-              { icon: PlayCircle, label: "Preview", onClick: () => void openPreview(v) },
+              {
+                icon: PlayCircle,
+                label: "Preview",
+                onClick: () => void openPreview(v),
+                disabled: !hasOttCatalogPlayableSource(v),
+              },
               { icon: Pencil, label: "Rename", onClick: () => void rename(v) },
               { icon: Trash2, label: "Delete", onClick: () => void remove(v), danger: true },
             ]}

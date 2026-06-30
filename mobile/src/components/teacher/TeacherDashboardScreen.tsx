@@ -516,6 +516,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       >
         {tab === 'home' ? (
           <StreamingDashboardShell
+            logoSize="lg"
             welcomeName={displayName}
             roleCaption={`${teacherEmail || user?.email || 'Teacher'} — classes, content & offline learning`}
             slides={bannerSlides}

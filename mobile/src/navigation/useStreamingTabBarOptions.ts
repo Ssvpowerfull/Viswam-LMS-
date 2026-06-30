@@ -50,9 +50,11 @@ export function useStreamingTabBarOptions() {
         tabBarActiveTintColor: useCurvedBar ? '#F5C96A' : colors.accent,
         tabBarInactiveTintColor: useCurvedBar ? '#AAAAAA' : colors.textMuted,
         tabBarLabelStyle: {
-          fontSize: useCurvedBar ? 10 : isWideLayout ? 12 : 11,
+          fontSize: useCurvedBar ? 11 : isWideLayout ? 13 : 11,
           fontWeight: '600' as const,
+          letterSpacing: 0,
         },
+        tabBarAllowFontScaling: false,
         tabBarIconStyle: isWideLayout ? { marginBottom: 2 } : undefined,
         sceneStyle: useCurvedBar
           ? { ...curved.screenOptions.sceneStyle, backgroundColor: colors.bg }

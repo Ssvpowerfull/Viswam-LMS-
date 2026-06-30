@@ -7,10 +7,10 @@ import {
   CloudDownload,
   Clock,
   Download,
+  Loader2,
   PlayCircle,
   RotateCcw,
   Search,
-  type LucideIcon,
 } from "lucide-react";
 import {
   buildSchoolDetailReportCsv,
@@ -30,54 +30,7 @@ import {
   type SchoolsOttUsageAnalytics,
 } from "@/lib/super-admin/school-ott-analytics";
 import { useToast } from "@/hooks/use-toast";
-import { SaPageHeader, SuperAdminBackBar } from "./ui";
-
-type Accent = "navy" | "sky" | "gold" | "emerald";
-
-const ACCENT_HEX: Record<Accent, string> = {
-  navy: "#1A3557",
-  sky: "#0EA5E9",
-  gold: "#B8973A",
-  emerald: "#1E7B52",
-};
-
-function StatCard({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  accent,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: LucideIcon;
-  accent: Accent;
-}) {
-  const color = ACCENT_HEX[accent];
-  return (
-    <div
-      className="rounded-2xl border p-4"
-      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-    >
-      <div
-        className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl"
-        style={{ background: `${color}1F` }}
-      >
-        <Icon className="h-5 w-5" style={{ color }} />
-      </div>
-      <div className="truncate text-2xl font-extrabold" style={{ color: "var(--m-text)" }}>
-        {value}
-      </div>
-      <div className="mt-1 text-sm font-semibold" style={{ color: "var(--m-text)" }}>
-        {label}
-      </div>
-      <div className="text-sm leading-snug" style={{ color: "var(--m-text-muted)" }}>
-        {hint}
-      </div>
-    </div>
-  );
-}
+import { SaPageHeader, SaStatCard, SuperAdminBackBar } from "./ui";
 
 function SchoolUsageCard({
   row,
@@ -315,33 +268,37 @@ function SchoolDetail({
       ) : (
         <>
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard
+            <SaStatCard
               label="Downloaded (month)"
-              value={`${s?.monthGB ?? 0} GB`}
+              value={formatDataSize(s?.monthBytes ?? 0)}
               hint={`${s?.monthDownloads ?? 0} files`}
               icon={CloudDownload}
               accent="navy"
+              valueSingleLine
             />
-            <StatCard
+            <SaStatCard
               label="All-time downloads"
-              value={`${s?.totalGB ?? 0} GB`}
+              value={formatDataSize(s?.totalBytes ?? 0)}
               hint={`${s?.totalDownloads ?? 0} files`}
               icon={Archive}
               accent="gold"
+              valueSingleLine
             />
-            <StatCard
+            <SaStatCard
               label="Total streams"
               value={(s?.totalStreams ?? 0).toLocaleString()}
               hint={`${s?.uniqueStreamedVideos ?? 0} videos`}
               icon={PlayCircle}
               accent="sky"
+              valueSingleLine
             />
-            <StatCard
+            <SaStatCard
               label="Watch time"
               value={formatWatch(s?.watchMinutes ?? 0)}
               hint="all time"
               icon={Clock}
               accent="emerald"
+              valueSingleLine
             />
           </div>
 
@@ -438,6 +395,7 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   const [data, setData] = useState<SchoolsOttUsageAnalytics | null>(null);
   const [query, setQuery] = useState("");
   const [downloadingSchoolId, setDownloadingSchoolId] = useState<string | null>(null);
+  const [exportingAll, setExportingAll] = useState(false);
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(() => {
     try {
       const raw = sessionStorage.getItem("saAnalyticsSchool");
@@ -501,11 +459,22 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     }
   };
 
-  const downloadAllSchoolsReport = () => {
-    if (!data || !filtered.length) return;
-    const csv = buildSchoolsBreakdownCsv(data, filtered);
-    downloadCsvFile(`ott-schools-${data.monthKey}.csv`, csv);
-    toast({ title: "Report downloaded", description: "School breakdown CSV saved." });
+  const downloadAllSchoolsReport = async () => {
+    if (!data || !filtered.length || exportingAll) return;
+    setExportingAll(true);
+    try {
+      const csv = buildSchoolsBreakdownCsv(data, filtered);
+      downloadCsvFile(`ott-schools-${data.monthKey}.csv`, csv);
+      toast({ title: "Report downloaded", description: "School breakdown CSV saved." });
+    } catch {
+      toast({
+        title: "Download failed",
+        description: "Could not save the report.",
+        variant: "destructive",
+      });
+    } finally {
+      setExportingAll(false);
+    }
   };
 
   if (selected) {
@@ -540,33 +509,37 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
         <>
           <MonthPill label={`${formatMonthKey(data?.monthKey || "")} · download quota period`} />
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard
+            <SaStatCard
               label="Downloaded this month"
               value={`${platform.monthGB} GB`}
-              hint={`${platform.monthDownloads} files all schools`}
+              hint={`${platform.monthDownloads} files across all schools`}
               icon={CloudDownload}
               accent="navy"
+              valueSingleLine
             />
-            <StatCard
+            <SaStatCard
               label="Total streams"
               value={platform.totalStreams.toLocaleString()}
               hint="Stream views platform-wide"
               icon={PlayCircle}
               accent="sky"
+              valueSingleLine
             />
-            <StatCard
+            <SaStatCard
               label="All-time downloads"
               value={`${platform.totalGB} GB`}
-              hint={`${platform.totalDownloads} files offline`}
+              hint={`${platform.totalDownloads} files saved offline`}
               icon={Archive}
               accent="gold"
+              valueSingleLine
             />
-            <StatCard
+            <SaStatCard
               label="Watch time"
               value={formatWatch(platform.totalWatchMinutes)}
               hint="Combined streaming minutes"
               icon={Clock}
               accent="emerald"
+              valueSingleLine
             />
           </div>
         </>
@@ -584,11 +557,17 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
         {filtered.length > 0 ? (
           <button
             type="button"
-            onClick={downloadAllSchoolsReport}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold"
+            onClick={() => void downloadAllSchoolsReport()}
+            disabled={exportingAll}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold disabled:opacity-60"
             style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
           >
-            <Download className="h-4 w-4" /> Export all
+            {exportingAll ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            Export all
           </button>
         ) : null}
       </div>

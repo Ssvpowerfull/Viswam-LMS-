@@ -12,15 +12,15 @@ import {
   listDesktopOfflineOtt,
   DESKTOP_OTT_OFFLINE_CHANGED,
   type DesktopOfflineOttFile,
-  type OttDesktopScope,
 } from "@/lib/desktop-ott-offline";
 import { OttMobileOnlyGate } from "@/components/viswam-ott/OttMobileOnlyGate";
 import { cn } from "@/lib/utils";
+import { resolveOttOfflineScope, type OttOfflineRole } from "@/lib/ott-offline-scope";
 
 type SortKey = "newest" | "oldest" | "title-asc" | "title-desc" | "size-desc" | "size-asc";
 
 type Props = {
-  scope: OttDesktopScope;
+  role: OttOfflineRole;
   browseOttHref: string;
 };
 
@@ -56,7 +56,8 @@ function formatDownloadedAt(iso: string): string {
 }
 
 /** Offline OTT library — parity with mobile `OttDownloadsLibrary`. */
-export function DesktopDownloadsLibrary({ scope, browseOttHref }: Props) {
+export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
+  const scope = useMemo(() => resolveOttOfflineScope(role), [role]);
   const [loading, setLoading] = useState(true);
   const [files, setFiles] = useState<DesktopOfflineOttFile[]>([]);
   const [query, setQuery] = useState("");

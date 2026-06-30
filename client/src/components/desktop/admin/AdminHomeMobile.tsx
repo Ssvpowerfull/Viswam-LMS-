@@ -155,6 +155,7 @@ export default function AdminHomeMobile({
       statsLine={statsLine}
       onLogout={onLogout}
       onOpenBrowse={openPaths}
+      logoSize="md"
     />
   );
 }

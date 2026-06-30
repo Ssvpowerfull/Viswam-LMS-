@@ -12,11 +12,25 @@ import {
   Search,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-config";
 import { resetSchoolOttQuota } from "@/lib/super-admin/school-ott-analytics";
+import {
+  downloadSchoolCsvTemplate,
+  SCHOOL_CSV_HEADERS,
+  uploadSchoolsCsv,
+} from "@/lib/school-csv";
 import { useToast } from "@/hooks/use-toast";
-import { SaPageHeader, SuperAdminBackBar } from "./ui";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { SaButton, SaPageHeader, SaPanel, SaSectionTitle, SuperAdminBackBar } from "./ui";
 
 const AdminManagement = lazy(() => import("@/components/admin/AdminManagement"));
 
@@ -25,11 +39,13 @@ type SchoolRow = {
   schoolId?: string;
   name: string;
   username: string;
+  email: string;
   schoolName: string;
   schoolCode: string;
   city: string;
   district: string;
   state: string;
+  contactPerson: string;
   isActive: boolean;
 };
 
@@ -41,11 +57,13 @@ function mapRow(a: Record<string, unknown>): SchoolRow {
     schoolId: a.schoolId ? String(a.schoolId) : undefined,
     name: String(a.name || ""),
     username: String(a.username || ""),
+    email: String(a.email || ""),
     schoolName: String(a.schoolName || a.name || "School"),
     schoolCode: String(a.schoolCode || ""),
     city: String(get("city")),
     district: String(get("district")),
     state: String(get("state")),
+    contactPerson: String(get("contactPerson")),
     isActive: a.isActive !== false && a.status !== "inactive",
   };
 }
@@ -64,13 +82,18 @@ export default function SuperAdminSchoolsMobile({
 }) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [mode, setMode] = useState<"list" | "manage">("list");
+  const [mode, setMode] = useState<"list" | "manage" | "bulk">("list");
   const [pendingEditId, setPendingEditId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<SchoolRow[]>([]);
   const [query, setQuery] = useState("");
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<SchoolRow | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState("");
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const bulkFileRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -101,13 +124,23 @@ export default function SuperAdminSchoolsMobile({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter(
-      (r) =>
-        r.schoolName.toLowerCase().includes(q) ||
-        r.schoolCode.toLowerCase().includes(q) ||
-        r.city.toLowerCase().includes(q) ||
-        r.district.toLowerCase().includes(q),
-    );
+    return rows.filter((r) => {
+      const haystack = [
+        r.schoolName,
+        r.name,
+        r.schoolCode,
+        r.username,
+        r.email,
+        r.city,
+        r.district,
+        r.state,
+        r.contactPerson,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
   }, [rows, query]);
 
   const resetPassword = async (row: SchoolRow) => {
@@ -139,19 +172,60 @@ export default function SuperAdminSchoolsMobile({
     });
   };
 
-  const removeSchool = async (row: SchoolRow) => {
-    if (!window.confirm(`Delete ${row.schoolName}? This cannot be undone.`)) return;
+  const requestDelete = (row: SchoolRow) => {
+    setMenuId(null);
+    setConfirmDelete(row);
+  };
+
+  const removeSchool = async () => {
+    if (!confirmDelete) return;
+    const row = confirmDelete;
+    const label = row.schoolName;
+    setConfirmDelete(null);
+    setDeletingId(row.id);
     try {
       const res = await apiFetch(`/api/super-admin/admins/${row.id}`, { method: "DELETE" });
       const json = await res.json().catch(() => ({}));
-      toast({
-        title: res.ok ? "School deleted" : "Failed",
-        description: json?.message || (res.ok ? "" : "Try again."),
-        variant: res.ok ? "default" : "destructive",
-      });
-      if (res.ok) void load();
+      if (res.ok) {
+        setRows((prev) => prev.filter((r) => r.id !== row.id));
+        toast({
+          title: "School deleted",
+          description: `${label} removed.`,
+        });
+      } else {
+        toast({
+          title: "Failed",
+          description: json?.message || "Try again.",
+          variant: "destructive",
+        });
+      }
     } catch {
       toast({ title: "Failed", description: "Network error.", variant: "destructive" });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleBulkUpload = async (file: File) => {
+    setBulkUploading(true);
+    setBulkMsg("");
+    try {
+      const res = await uploadSchoolsCsv(file);
+      if (res.ok && res.data) {
+        const { created, totalRows, errors } = res.data;
+        setBulkMsg(
+          errors?.length
+            ? `Created ${created} of ${totalRows}. ${errors.length} row(s) had issues.`
+            : `Created ${created} school${created === 1 ? "" : "s"} from ${totalRows} row(s).`,
+        );
+        await load();
+      } else {
+        setBulkMsg(res.message || "Upload failed.");
+      }
+    } catch {
+      setBulkMsg("Upload failed. Check your connection.");
+    } finally {
+      setBulkUploading(false);
     }
   };
 
@@ -166,6 +240,64 @@ export default function SuperAdminSchoolsMobile({
     }
     onOpenAnalytics?.();
   };
+
+  if (mode === "bulk") {
+    return (
+      <div className="vd-content px-4 pb-24 pt-3 sm:px-6">
+        <button
+          type="button"
+          onClick={() => {
+            setMode("list");
+            setBulkMsg("");
+          }}
+          className="mb-3 inline-flex items-center gap-1 text-sm font-bold"
+          style={{ color: "var(--m-accent)" }}
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to schools
+        </button>
+        <SaPanel title="Bulk CSV upload" subtitle="Download the template, fill one row per school, then upload">
+          <p className="mb-3 text-sm" style={{ color: "var(--m-text-muted)" }}>
+            Required columns:
+          </p>
+          <p
+            className="mb-4 rounded-xl p-3 text-xs leading-relaxed"
+            style={{ background: "var(--m-bg)", color: "var(--m-text-muted)" }}
+          >
+            {SCHOOL_CSV_HEADERS}
+          </p>
+          {bulkMsg ? (
+            <p
+              className="mb-3 rounded-xl px-3 py-2 text-sm"
+              style={{
+                background: bulkMsg.includes("fail") ? "rgba(192,57,43,0.1)" : "rgba(30,123,82,0.12)",
+                color: bulkMsg.includes("fail") ? "#C0392B" : "#1E7B52",
+              }}
+            >
+              {bulkMsg}
+            </p>
+          ) : null}
+          <SaButton label="Download template" onClick={() => downloadSchoolCsvTemplate()} variant="outline" />
+          <input
+            ref={bulkFileRef}
+            type="file"
+            accept=".csv,.xlsx,.xls,text/csv"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void handleBulkUpload(file);
+            }}
+          />
+          <SaButton
+            label="Choose CSV / Excel file"
+            onClick={() => bulkFileRef.current?.click()}
+            loading={bulkUploading}
+          />
+          <SaButton label="Cancel" onClick={() => setMode("list")} variant="outline" />
+        </SaPanel>
+      </div>
+    );
+  }
 
   if (mode === "manage") {
     return (
@@ -216,7 +348,7 @@ export default function SuperAdminSchoolsMobile({
         </button>
         <button
           type="button"
-          onClick={() => setMode("manage")}
+          onClick={() => setMode("bulk")}
           className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-bold"
           style={{ borderColor: "var(--m-border)", color: "var(--m-text)" }}
         >
@@ -224,7 +356,7 @@ export default function SuperAdminSchoolsMobile({
         </button>
       </div>
 
-      <div className="relative mb-4">
+      <div className="relative mb-2">
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
           style={{ color: "var(--m-text-muted)" }}
@@ -232,11 +364,25 @@ export default function SuperAdminSchoolsMobile({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by name, code, or city"
-          className="w-full rounded-2xl border py-3 pl-9 pr-3 text-sm outline-none"
+          placeholder="Search by name, code, city, or login"
+          className="w-full rounded-2xl border py-3 pl-9 pr-10 text-sm outline-none"
           style={{ background: "var(--m-surface)", borderColor: "var(--m-border)", color: "var(--m-text)" }}
         />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            className="absolute right-3 top-1/2 -translate-y-1/2"
+            aria-label="Clear search"
+          >
+            <X className="h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
+          </button>
+        ) : null}
       </div>
+
+      <SaSectionTitle>
+        Schools ({query.trim() ? `${filtered.length} of ${rows.length}` : rows.length})
+      </SaSectionTitle>
 
       {loading ? (
         <div className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
@@ -291,6 +437,17 @@ export default function SuperAdminSchoolsMobile({
                   </div>
                 </div>
                 <ChevronRight className="h-5 w-5 shrink-0" style={{ color: "var(--m-text-muted)" }} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => requestDelete(row)}
+                disabled={deletingId === row.id}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg disabled:opacity-50"
+                style={{ background: "rgba(192,57,43,0.1)" }}
+                aria-label={`Delete ${row.schoolName}`}
+              >
+                <Trash2 className="h-4 w-4" style={{ color: "#C0392B" }} />
               </button>
 
               <button
@@ -354,10 +511,7 @@ export default function SuperAdminSchoolsMobile({
                     icon={Trash2}
                     label="Delete school"
                     danger
-                    onClick={() => {
-                      setMenuId(null);
-                      void removeSchool(row);
-                    }}
+                    onClick={() => requestDelete(row)}
                   />
                 </div>
               ) : null}
@@ -365,6 +519,30 @@ export default function SuperAdminSchoolsMobile({
           );
         })
       )}
+
+      <Dialog open={Boolean(confirmDelete)} onOpenChange={(open) => !open && setConfirmDelete(null)}>
+        <DialogContent className="sm:max-w-md viswam-sa-light">
+          <DialogHeader>
+            <DialogTitle>Delete school?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
+            Remove {confirmDelete?.schoolName || "this school"} and all associated data? This cannot be undone.
+          </p>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void removeSchool()}
+              disabled={Boolean(deletingId)}
+            >
+              {deletingId ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

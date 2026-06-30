@@ -87,8 +87,7 @@ import {
 } from '@/lib/desktop-ott-offline';
 import { useToast } from '@/hooks/use-toast';
 import { PRODUCT_NAME } from '@/lib/brand';
-
-const ADMIN_OTT_SCOPE = 'admin' as const;
+import { resolveOttOfflineScope } from '@/lib/ott-offline-scope';
 
 interface LiveSession {
   _id: string;
@@ -161,6 +160,7 @@ function mapOttRowToVideo(content: Record<string, unknown>): AdminOttSourceRow |
 export default function AdminEduOTT() {
   const search = useSearch();
   const { toast } = useToast();
+  const offlineScope = useMemo(() => resolveOttOfflineScope('admin'), []);
   const isDesktopApp = isDesktopOttAvailable();
   const [mode, setMode] = useState<'videos' | 'live'>('videos');
   const [schoolQuota, setSchoolQuota] = useState<SchoolOttQuota | null>(null);
@@ -227,8 +227,8 @@ export default function AdminEduOTT() {
   const refreshAppStorage = useCallback(async () => {
     if (!isDesktopApp) return;
     const [local, stats] = await Promise.all([
-      refreshDesktopOfflineOtt(ADMIN_OTT_SCOPE),
-      getDesktopOttStorageStats(ADMIN_OTT_SCOPE),
+      refreshDesktopOfflineOtt(offlineScope),
+      getDesktopOttStorageStats(offlineScope),
     ]);
     setLocalFiles(local);
     setAppStorage(stats);
@@ -242,7 +242,7 @@ export default function AdminEduOTT() {
         fetchAdminSchoolOttQuota(),
         fetchAdminOttDownloads(),
         isDesktopApp ? Promise.resolve(null) : fetchAdminDesktopAppInfo(),
-        isDesktopApp ? listDesktopOfflineOtt(ADMIN_OTT_SCOPE) : Promise.resolve([]),
+        isDesktopApp ? listDesktopOfflineOtt(offlineScope) : Promise.resolve([]),
       ]);
       if (!cancelled) {
         setSchoolQuota(q);
@@ -250,7 +250,7 @@ export default function AdminEduOTT() {
         setDesktopInstaller(desktop);
         setLocalFiles(local);
         if (isDesktopApp) {
-          const stats = await getDesktopOttStorageStats(ADMIN_OTT_SCOPE);
+          const stats = await getDesktopOttStorageStats(offlineScope);
           setAppStorage(stats);
         }
         setQuotaLoading(false);
@@ -281,7 +281,7 @@ export default function AdminEduOTT() {
         promptOttInAppOnly(toast);
         return;
       }
-      const url = await getDesktopOttPlaybackUrl(videoId, ADMIN_OTT_SCOPE);
+      const url = await getDesktopOttPlaybackUrl(videoId, offlineScope);
       if (!url) {
         toast({
           title: 'File not found in app',
@@ -318,7 +318,7 @@ export default function AdminEduOTT() {
           videoId,
           href,
           title || req.data.title || 'Video',
-          ADMIN_OTT_SCOPE,
+          offlineScope,
           {
             classNumber: video?.classNumber,
             subjectName: video?.subjectName,
@@ -363,7 +363,7 @@ export default function AdminEduOTT() {
   );
 
   const cancelActiveDownload = useCallback((contentId: string) => {
-    void cancelDesktopOttDownload(contentId, ADMIN_OTT_SCOPE);
+    void cancelDesktopOttDownload(contentId, offlineScope);
     setDownloadProgress((prev) => {
       const next = { ...prev };
       delete next[contentId];

@@ -122,6 +122,7 @@ export default function TeacherHomeMobile({
 
   return (
     <StreamingDashboardShell
+      logoSize="md"
       welcomeName={teacherDisplayName(fullName, email)}
       roleCaption={`${email || "Teacher"} — classes, content & offline learning`}
       slides={slides}

@@ -6,7 +6,7 @@ import { usePageTitle } from '@/hooks/use-page-title';
 import { formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
 import { formatAbacusQuestion } from '@/lib/abacus-practice-utils';
 import type { AbacusQuestionItem } from '@/lib/abacus-api';
-import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { ABACUS_ROUTES, abacusPortalHomePath } from '@/lib/abacus-routes';
 import { installAbacusBrowserApi } from '@/lib/abacus-browser-api';
 
 type Problem = AbacusQuestionItem;
@@ -85,7 +85,7 @@ export default function AbacusAssessmentResultsPage() {
           <Link href={ABACUS_ROUTES.assessment} onClick={clearResultStorage}>Take another assessment</Link>
         </Button>
         <Button variant="outline" asChild>
-          <Link href={ABACUS_ROUTES.home} onClick={clearResultStorage}>Home</Link>
+          <Link href={abacusPortalHomePath()} onClick={clearResultStorage}>Home</Link>
         </Button>
       </div>
     </AbacusModuleLayout>

@@ -187,8 +187,8 @@ export function needsProductChooser(
   return hasAbacusAccess(user) && hasViswamAccess(user);
 }
 
-export function abacusDashboardPath(role?: string): string {
-  return role === 'teacher' ? '/abacus/teacher' : '/abacus/student';
+export function abacusDashboardPath(_role?: string): string {
+  return '/abacus/practice';
 }
 
 export function viswamDashboardPath(role?: string): string {

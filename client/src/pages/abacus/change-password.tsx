@@ -4,7 +4,7 @@ import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { abacusPortalHomePath } from '@/lib/abacus-routes';
 import { installAbacusBrowserApi } from '@/lib/abacus-browser-api';
 import { useEffect } from 'react';
 
@@ -47,7 +47,7 @@ export default function AbacusChangePasswordPage() {
           <Input name="newPassword" type="password" placeholder="New password (min 6 chars)" required />
           <Button type="submit" className="w-full bg-emerald-600 hover:bg-emerald-700">Update Password</Button>
           <Button type="button" variant="outline" className="w-full" asChild>
-            <Link href={ABACUS_ROUTES.home}>Back to Home</Link>
+            <Link href={abacusPortalHomePath(user.role)}>Back to Home</Link>
           </Button>
         </form>
         {message ? <p className="mt-3 text-center text-sm text-green-700">{message}</p> : null}

@@ -11,6 +11,10 @@ export const SWS_AVATAR =
 export const SWS_DIALOG =
   "max-w-md rounded-2xl border border-emerald-100/80 bg-white/95 backdrop-blur-xl";
 
+/** Tall school forms — scrollable body with pinned footer actions. */
+export const SWS_DIALOG_FORM =
+  "flex max-h-[min(92dvh,920px)] max-w-lg flex-col gap-0 overflow-hidden rounded-2xl border border-emerald-100/80 bg-white/95 p-0 backdrop-blur-xl";
+
 export const SWS_SEGMENT_ACTIVE =
   "rounded-lg bg-white text-[var(--brand-navy)] shadow-[0_4px_14px_rgba(11,31,58,0.08)]";
 

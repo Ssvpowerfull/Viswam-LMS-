@@ -256,10 +256,8 @@ export function useAuth() {
 }
 
 export function roleHomePath(role: string | undefined, user?: AuthUser | null): string {
-  const ap = getAvailableProducts(user);
   if (role === 'super-admin') return '/super-admin/(tabs)';
   if (role === 'admin') return '/admin';
-  if (!ap.viswam && ap.abacus) return abacusHomePath(role);
   switch (role) {
     case 'teacher':
       return '/teacher';

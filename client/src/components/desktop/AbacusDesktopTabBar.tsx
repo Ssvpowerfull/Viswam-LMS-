@@ -46,6 +46,32 @@ function PortalCenterButton({
   );
 }
 
+function resolveAbacusNavRole(location: string): "teacher" | "student" {
+  if (location.startsWith("/abacus/teacher")) return "teacher";
+  if (location.startsWith("/abacus/student")) return "student";
+  const user = getUser();
+  const role = user?.role || localStorage.getItem("userRole") || "";
+  if (role === "teacher") return "teacher";
+  if (role === "student") return "student";
+  try {
+    const raw = localStorage.getItem("student");
+    if (raw) {
+      const parsed = JSON.parse(raw) as { role?: string };
+      if (parsed.role === "teacher") return "teacher";
+    }
+  } catch {
+    /* ignore */
+  }
+  return "student";
+}
+
+function tabShortLabel(id: string, label: string): string {
+  if (id === "tool") return "Tool";
+  if (id === "results") return "My";
+  const first = label.split(" ")[0];
+  return first === "Teacher" ? "Tool" : first;
+}
+
 function TabLink({ tab, active }: { tab: TabItem; active: boolean }) {
   const Icon = tab.icon;
   return (
@@ -54,7 +80,7 @@ function TabLink({ tab, active }: { tab: TabItem; active: boolean }) {
       className={cn("viswam-desktop-tab", active && "viswam-desktop-tab--active")}
     >
       <Icon className="h-5 w-5" />
-      <span>{tab.label.split(" ")[0]}</span>
+      <span>{tabShortLabel(tab.id, tab.label)}</span>
     </Link>
   );
 }
@@ -65,7 +91,8 @@ export function AbacusDesktopTabBar() {
   const user = getUser();
 
   const isAbacusRoute = location.startsWith("/abacus");
-  const isTeacher = location.startsWith("/abacus/teacher");
+  const navRole = resolveAbacusNavRole(location);
+  const isTeacher = navRole === "teacher";
   const activeId = useMemo(() => {
     const search = typeof window !== "undefined" ? window.location.search : "";
     return isTeacher

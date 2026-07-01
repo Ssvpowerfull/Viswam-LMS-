@@ -124,6 +124,35 @@ export function normalizeAssignmentsFromApi(
   });
 }
 
+export const DEFAULT_CLASS_MAX_STRENGTH = '40';
+
+export function prepareAssignmentRowsForSave(
+  rows: ProductAssignmentRow[],
+  catalogProducts: Product[] = [],
+  defaultStrength?: string,
+): ProductAssignmentRow[] {
+  const userDefault = String(defaultStrength || '').trim();
+  let prepared = applyDefaultStrengthToRows(rows, userDefault, 'empty');
+  if (!deriveProductsFromAssignments(prepared).validAssignments.length) {
+    prepared = applyDefaultStrengthToRows(prepared, DEFAULT_CLASS_MAX_STRENGTH, 'empty');
+  }
+  return prepared.map((row) => {
+    const product = catalogProducts.find((p) => p.code === row.productCode);
+    if (!product) return row;
+    return {
+      ...row,
+      classSlots: row.classSlots.map((slot) => {
+        if (!slot.enabled) return slot;
+        const available = getSubjectsForClass(product, slot.classNumber);
+        if (available.length && !slot.subjects?.length) {
+          return { ...slot, subjects: [...available] };
+        }
+        return slot;
+      }),
+    };
+  });
+}
+
 /** Fill enabled class slots with the default max-students value. */
 export function applyDefaultStrengthToRows(
   rows: ProductAssignmentRow[],

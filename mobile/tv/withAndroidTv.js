@@ -35,6 +35,11 @@ function withAndroidTv(config) {
       });
     }
 
+    // Optional TV-only APK profile: set EXPO_ANDROID_TV=1 in EAS env to lock landscape in manifest.
+    if (process.env.EXPO_ANDROID_TV === '1') {
+      mainActivity.$['android:screenOrientation'] = 'sensorLandscape';
+    }
+
     return cfg;
   });
 }

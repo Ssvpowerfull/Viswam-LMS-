@@ -11,6 +11,15 @@ function canProgrammaticallyRotate(): boolean {
   return Platform.OS !== 'web';
 }
 
+/** Android TV / Google TV / large classroom panels — never force portrait. */
+export function isTvDevice(
+  width = Dimensions.get('window').width,
+  height = Dimensions.get('window').height,
+): boolean {
+  if (Platform.isTV) return true;
+  return getDeviceFormFactor(width, height) === 'tv';
+}
+
 function isLandscapeOrientation(orientation: ScreenOrientation.Orientation): boolean {
   const { Orientation } = ScreenOrientation;
   return (
@@ -28,9 +37,13 @@ export function markPlaybackOrientationDesired(active: boolean): void {
   playbackOrientationDesired = active;
 }
 
-/** Phones only — portrait dashboards, login, lists. */
+/** Phones only — portrait dashboards, login, lists. TVs stay landscape. */
 export async function lockAppPortrait(): Promise<void> {
   if (Platform.OS === 'web' || isPlaybackOrientationLocked()) return;
+  if (isTvDevice()) {
+    await syncDefaultOrientation();
+    return;
+  }
   try {
     await ScreenOrientation.unlockAsync();
     await ScreenOrientation.lockAsync(OrientationLock.PORTRAIT_UP);
@@ -49,7 +62,7 @@ export async function syncDefaultOrientation(
 ): Promise<void> {
   if (Platform.OS === 'web' || isPlaybackOrientationLocked()) return;
 
-  if (Platform.OS === 'ios') {
+  if (Platform.OS === 'ios' && !isTvDevice(width, height)) {
     try {
       await ScreenOrientation.unlockAsync();
     } catch {
@@ -59,9 +72,10 @@ export async function syncDefaultOrientation(
   }
 
   const factor = getDeviceFormFactor(width, height);
+  const useLandscape = Platform.isTV || factor === 'tv';
   try {
     await ScreenOrientation.unlockAsync();
-    if (factor === 'tv') {
+    if (useLandscape) {
       await ScreenOrientation.lockAsync(OrientationLock.LANDSCAPE);
       return;
     }
@@ -137,22 +151,30 @@ export async function ensureLandscapeOrientation(): Promise<boolean> {
   return forceLandscapeOrientation();
 }
 
-/** End landscape playback and restore portrait on phones. */
+/** End landscape playback — phones return to portrait; TVs stay landscape. */
 export async function releaseLandscapePlayback(): Promise<void> {
   if (Platform.OS === 'web') return;
   playbackLockCount = Math.max(0, playbackLockCount - 1);
   if (playbackLockCount > 0) return;
   markPlaybackOrientationDesired(false);
   if (!canProgrammaticallyRotate()) return;
+  if (isTvDevice()) {
+    await syncDefaultOrientation();
+    return;
+  }
   await lockAppPortrait();
 }
 
-/** Force portrait immediately (e.g. closing OTT video overlay). */
+/** Force portrait on phones after closing video; TVs stay landscape. */
 export async function restorePortraitAfterPlayback(): Promise<void> {
   if (Platform.OS === 'web') return;
   playbackLockCount = 0;
   markPlaybackOrientationDesired(false);
   if (!canProgrammaticallyRotate()) return;
+  if (isTvDevice()) {
+    await syncDefaultOrientation();
+    return;
+  }
   try {
     await ScreenOrientation.unlockAsync();
     if (Platform.OS === 'ios') {

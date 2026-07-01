@@ -328,7 +328,8 @@ export const createStudent = async (req, res) => {
         admin,
         validAdminId,
         parsedClass,
-        section
+        section,
+        productCode,
       );
     }
 

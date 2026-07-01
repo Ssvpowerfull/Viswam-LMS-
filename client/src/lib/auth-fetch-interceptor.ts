@@ -66,12 +66,32 @@ function onAuthRoute(): boolean {
   );
 }
 
+function notifyNativeShellLogout(): void {
+  try {
+    const w = window as Window & {
+      ReactNativeWebView?: { postMessage: (msg: string) => void };
+    };
+    w.ReactNativeWebView?.postMessage(
+      JSON.stringify({ type: "viswam-native-logout", reason: "session" }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
 function silentLogoutRedirect(): void {
-  // Native app injects JWT — don't replace WebView with web /signin on API errors.
-  if (isViswamNativeShell()) return;
   if (redirectScheduled || onAuthRoute()) return;
   redirectScheduled = true;
   clearAuthData();
+
+  // Native app (APK/iOS webview): tell the shell to open native login, and also
+  // move the webview to an auth URL so onNavigationStateChange can catch it.
+  if (isViswamNativeShell()) {
+    notifyNativeShellLogout();
+    window.location.replace("/auth/login?reason=session");
+    return;
+  }
+
   // Desktop EXE: reload at `/` (primary login route) — avoids blank /signin reload issues.
   if (isDesktopApp()) {
     window.location.href = "/";

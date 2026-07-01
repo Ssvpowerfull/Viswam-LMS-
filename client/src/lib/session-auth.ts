@@ -14,6 +14,18 @@ export function handleSessionSuperseded(
   }
 
   if (typeof window !== 'undefined') {
+    // Native app (APK/iOS webview): signal the shell to open its own login screen.
+    try {
+      const w = window as Window & {
+        ReactNativeWebView?: { postMessage: (msg: string) => void };
+      };
+      w.ReactNativeWebView?.postMessage(
+        JSON.stringify({ type: 'viswam-native-logout', reason: 'session' }),
+      );
+    } catch {
+      /* ignore */
+    }
+
     const base = window.location.pathname.startsWith('/auth') ? '' : '/auth/login';
     const qs = new URLSearchParams({
       reason: 'session',

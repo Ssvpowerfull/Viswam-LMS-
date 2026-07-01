@@ -101,6 +101,34 @@ function buildAbacusProductAssignment(products: Product[], maxStrength = 40): Pr
   };
 }
 
+function upsertAbacusAssignmentRow(
+  rows: ProductAssignmentRow[],
+  products: Product[],
+): ProductAssignmentRow[] {
+  const code = findAbacusProductCode(products);
+  const product = products.find((p) => p.code === code);
+  const withoutAbacus = rows.filter(
+    (row) => !isAbacusCatalogProduct(products.find((p) => p.code === row.productCode)),
+  );
+  if (!product) {
+    return withoutAbacus.length ? withoutAbacus : [newProductAssignmentRow()];
+  }
+  return [...withoutAbacus, newProductAssignmentRow(code, product)];
+}
+
+function stripAbacusAssignmentRows(
+  rows: ProductAssignmentRow[],
+  products: Product[],
+): ProductAssignmentRow[] {
+  return rows.filter(
+    (row) => !isAbacusCatalogProduct(products.find((p) => p.code === row.productCode)),
+  );
+}
+
+function defaultNonAbacusProduct(products: Product[]) {
+  return products.find((p) => !isAbacusCatalogProduct(p)) || products[0];
+}
+
 function stripAbacusFromSchoolProducts<
   T extends { productCode: string },
 >(productCodes: string[], primaryProductCode: string, productAssignments: T[]) {
@@ -378,8 +406,8 @@ export default function AdminManagement({
   const [editSchoolAbacus, setEditSchoolAbacus] = useState({ category: "", level: "" });
   const [editSchoolAbacusEnabled, setEditSchoolAbacusEnabled] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const bookCatalogProducts = useMemo(
-    () => catalogProducts.filter((p) => !isAbacusCatalogProduct(p)),
+  const abacusCatalogProduct = useMemo(
+    () => catalogProducts.find(isAbacusCatalogProduct),
     [catalogProducts],
   );
   const DEFAULT_CURRICULUM_BOARD = "CBSE";
@@ -519,12 +547,10 @@ export default function AdminManagement({
       accessMode: "unlimited",
       limitedFeatures: [...SCHOOL_PORTAL_FEATURE_IDS],
     });
-    setNewProductAssignments([
-      newProductAssignmentRow(
-        bookCatalogProducts[0]?.code || "",
-        bookCatalogProducts[0],
-      ),
-    ]);
+    setNewProductAssignments(() => {
+      const product = defaultNonAbacusProduct(catalogProducts);
+      return product ? [newProductAssignmentRow(product.code, product)] : [newProductAssignmentRow()];
+    });
     setNewAdminCustomDistrict("");
     setNewSchoolAbacusEnabled(false);
     setNewSchoolAbacus({ category: "", level: "" });
@@ -792,23 +818,24 @@ export default function AdminManagement({
   }, []);
 
   const addFormHasAbacus = useMemo(
-    () => newSchoolAbacusEnabled,
-    [newSchoolAbacusEnabled],
+    () =>
+      newSchoolAbacusEnabled ||
+      productAssignmentRowsIncludeAbacus(newProductAssignments, catalogProducts),
+    [newSchoolAbacusEnabled, newProductAssignments, catalogProducts],
   );
 
   const editFormHasAbacus = useMemo(
     () =>
-      editOnly
-        ? editSchoolAbacusEnabled
-        : productAssignmentRowsIncludeAbacus(editProductAssignments, catalogProducts),
-    [editOnly, editSchoolAbacusEnabled, editProductAssignments, catalogProducts],
+      editSchoolAbacusEnabled ||
+      productAssignmentRowsIncludeAbacus(editProductAssignments, catalogProducts),
+    [editSchoolAbacusEnabled, editProductAssignments, catalogProducts],
   );
 
   const resolveEditProductRows = () => {
     const totalStrength = editAdmin.schoolDetails.totalStrength?.trim() || "";
     return prepareAssignmentRowsForSave(
       editProductAssignments,
-      bookCatalogProducts,
+      catalogProducts,
       totalStrength,
     );
   };
@@ -817,7 +844,7 @@ export default function AdminManagement({
     const totalStrength = newAdmin.schoolDetails.totalStrength?.trim() || "";
     return prepareAssignmentRowsForSave(
       newProductAssignments,
-      bookCatalogProducts,
+      catalogProducts,
       totalStrength,
     );
   };
@@ -829,9 +856,11 @@ export default function AdminManagement({
     const resolvedDistrict = resolveDistrictValue(sd.district, newAdminCustomDistrict);
     const rowsWithDefaults = resolveNewProductRows();
     const validAssignments = rowsWithDefaults.filter((r) =>
-      isAssignmentRowValid(r, bookCatalogProducts),
+      isAssignmentRowValid(r, catalogProducts),
     );
-    const bookAssignmentPayloads = validAssignments
+    const hasAbacusRows = productAssignmentRowsIncludeAbacus(validAssignments, catalogProducts);
+    const abacusActive = addFormHasAbacus;
+    let productAssignments: ProductAssignmentApi[] = validAssignments
       .map(assignmentToApiPayload)
       .filter((r): r is NonNullable<ReturnType<typeof assignmentToApiPayload>> => !!r);
 
@@ -856,13 +885,13 @@ export default function AdminManagement({
       return;
     }
 
-    if (!newSchoolAbacusEnabled && !bookAssignmentPayloads.length) {
+    if (!abacusActive && !productAssignments.length) {
       if (editOnly) scrollSchoolFormSection("products");
       toast({
         title: "Error",
         description: editOnly
-          ? "Select at least one book product. Each enabled class needs max students (default 40 is applied if left blank)."
-          : "Add at least one product with max students and subjects per class.",
+          ? "Select at least one product (IIT, EEL, or Abacus), or enable Abacus portal."
+          : "Add at least one product (IIT, EEL, or Abacus), or enable Abacus portal.",
         variant: "destructive",
       });
       return;
@@ -870,9 +899,8 @@ export default function AdminManagement({
 
     setNewProductAssignments(rowsWithDefaults);
     let { productCodes, primaryProductCode } = deriveProductsFromAssignments(validAssignments);
-    let productAssignments: ProductAssignmentApi[] = [...bookAssignmentPayloads];
 
-    if (newSchoolAbacusEnabled) {
+    if (abacusActive && !hasAbacusRows) {
       const defaultStrength =
         productAssignments[0]?.maxStrength ||
         Number(newAdmin.schoolDetails.totalStrength) ||
@@ -888,7 +916,7 @@ export default function AdminManagement({
       if (!primaryProductCode) {
         primaryProductCode = productCodes[0] || abacusAssignment.productCode;
       }
-    } else {
+    } else if (!abacusActive) {
       ({ productCodes, primaryProductCode, productAssignments } = stripAbacusFromSchoolProducts(
         productCodes,
         primaryProductCode,
@@ -1129,13 +1157,8 @@ export default function AdminManagement({
       sd,
       catalogProducts,
     );
-    const bookRows = editOnly
-      ? assignmentRows.filter(
-          (row) => !isAbacusCatalogProduct(catalogProducts.find((p) => p.code === row.productCode)),
-        )
-      : assignmentRows;
     setEditProductAssignments(
-      bookRows.length ? bookRows : [newProductAssignmentRow()],
+      assignmentRows.length ? assignmentRows : [newProductAssignmentRow()],
     );
     const exclusive =
       admin.isVishwamEduExclusive === true ||
@@ -1206,14 +1229,14 @@ export default function AdminManagement({
   }, [initialAddOpen, isLoading]);
 
   useEffect(() => {
-    if (!isAddDialogOpen || !bookCatalogProducts.length) return;
+    if (!isAddDialogOpen || !catalogProducts.length || newSchoolAbacusEnabled) return;
     setNewProductAssignments((rows) => {
       const current = rows[0];
       if (current?.productCode?.trim() && current.classSlots.length) return rows;
-      const product = bookCatalogProducts[0];
-      return [newProductAssignmentRow(product.code, product)];
+      const product = defaultNonAbacusProduct(catalogProducts);
+      return product ? [newProductAssignmentRow(product.code, product)] : [newProductAssignmentRow()];
     });
-  }, [isAddDialogOpen, bookCatalogProducts]);
+  }, [isAddDialogOpen, catalogProducts, newSchoolAbacusEnabled]);
 
   useEffect(() => {
     if (!initialEditSchoolId || embedEditOpenedRef.current) return;
@@ -1260,9 +1283,11 @@ export default function AdminManagement({
     if (editOnly) {
       const rowsWithDefaults = resolveEditProductRows();
       const validAssignments = rowsWithDefaults.filter((r) =>
-        isAssignmentRowValid(r, bookCatalogProducts),
+        isAssignmentRowValid(r, catalogProducts),
       );
-      const bookAssignmentPayloads = validAssignments
+      const hasAbacusRows = productAssignmentRowsIncludeAbacus(validAssignments, catalogProducts);
+      const abacusActive = editFormHasAbacus;
+      let productAssignments: ProductAssignmentApi[] = validAssignments
         .map(assignmentToApiPayload)
         .filter((r): r is NonNullable<ReturnType<typeof assignmentToApiPayload>> => !!r);
 
@@ -1285,12 +1310,12 @@ export default function AdminManagement({
         return;
       }
 
-      if (!editSchoolAbacusEnabled && !bookAssignmentPayloads.length) {
+      if (!abacusActive && !productAssignments.length) {
         scrollSchoolFormSection("products");
         toast({
           title: "Error",
           description:
-            "Select at least one book product. Each enabled class needs max students (default 40 is applied if left blank).",
+            "Select at least one product (IIT, EEL, or Abacus), or enable Abacus portal.",
           variant: "destructive",
         });
         return;
@@ -1316,9 +1341,8 @@ export default function AdminManagement({
 
       setEditProductAssignments(rowsWithDefaults);
       let { productCodes, primaryProductCode } = deriveProductsFromAssignments(validAssignments);
-      let productAssignments: ProductAssignmentApi[] = [...bookAssignmentPayloads];
 
-      if (editSchoolAbacusEnabled) {
+      if (abacusActive && !hasAbacusRows) {
         const defaultStrength =
           productAssignments[0]?.maxStrength ||
           Number(editAdmin.schoolDetails.totalStrength) ||
@@ -1334,7 +1358,7 @@ export default function AdminManagement({
         if (!primaryProductCode) {
           primaryProductCode = productCodes[0] || abacusAssignment.productCode;
         }
-      } else {
+      } else if (!abacusActive) {
         ({ productCodes, primaryProductCode, productAssignments } = stripAbacusFromSchoolProducts(
           productCodes,
           primaryProductCode,
@@ -1463,7 +1487,27 @@ export default function AdminManagement({
       .map(assignmentToApiPayload)
       .filter((r): r is NonNullable<ReturnType<typeof assignmentToApiPayload>> => !!r);
 
-    if (!editFormHasAbacus) {
+    const editHasAbacusRows = productAssignmentRowsIncludeAbacus(
+      validEditAssignments,
+      catalogProducts,
+    );
+    if (editFormHasAbacus && !editHasAbacusRows) {
+      const defaultStrength =
+        editAssignmentsFinal[0]?.maxStrength ||
+        Number(editAdmin.schoolDetails.totalStrength) ||
+        40;
+      const abacusAssignment = buildAbacusProductAssignment(catalogProducts, defaultStrength);
+      editAssignmentsFinal = [
+        ...editAssignmentsFinal.filter((a) => !/abacus/i.test(a.productCode)),
+        abacusAssignment,
+      ];
+      if (!editCodesFinal.some((c) => /abacus/i.test(c))) {
+        editCodesFinal = [...editCodesFinal, abacusAssignment.productCode];
+      }
+      if (!editPrimaryFinal) {
+        editPrimaryFinal = editCodesFinal[0] || abacusAssignment.productCode;
+      }
+    } else if (!editFormHasAbacus) {
       const stripped = stripAbacusFromSchoolProducts(
         editCodesFinal,
         editPrimaryFinal,
@@ -2051,22 +2095,28 @@ export default function AdminManagement({
                   fieldClass={SCHOOL_FORM_FIELD_CLASS}
                   stateOptions={stateOptions}
                   state={newAdmin.state}
-                  onStateChange={(value) => setNewAdmin({ ...newAdmin, state: value })}
+                  onStateChange={(value) =>
+                    setNewAdmin((prev) => ({
+                      ...prev,
+                      state: value,
+                      schoolDetails: { ...prev.schoolDetails, state: value },
+                    }))
+                  }
                   district={newAdmin.schoolDetails.district}
                   onDistrictChange={(value) =>
-                    setNewAdmin({
-                      ...newAdmin,
-                      schoolDetails: { ...newAdmin.schoolDetails, district: value },
-                    })
+                    setNewAdmin((prev) => ({
+                      ...prev,
+                      schoolDetails: { ...prev.schoolDetails, district: value },
+                    }))
                   }
                   customDistrict={newAdminCustomDistrict}
                   onCustomDistrictChange={setNewAdminCustomDistrict}
                   city={newAdmin.schoolDetails.city}
                   onCityChange={(value) =>
-                    setNewAdmin({
-                      ...newAdmin,
-                      schoolDetails: { ...newAdmin.schoolDetails, city: value },
-                    })
+                    setNewAdmin((prev) => ({
+                      ...prev,
+                      schoolDetails: { ...prev.schoolDetails, city: value },
+                    }))
                   }
                 />
               </div>
@@ -2211,21 +2261,47 @@ export default function AdminManagement({
                     <div className="space-y-1">
                       <p className="text-sm font-semibold text-slate-900">Abacus portal</p>
                       <p className="text-xs text-slate-600">
-                        Optional. Separate from book products. Teachers and students sign in with their LMS usernames.
+                        Enable for Abacus schools, or pick <strong>Abacus</strong> from Products below.
+                        Teachers and students sign in with their LMS usernames.
                       </p>
+                      {abacusCatalogProduct ? (
+                        <p className="text-xs text-amber-900">
+                          Catalog: <strong>{abacusCatalogProduct.name}</strong> ({abacusCatalogProduct.code})
+                        </p>
+                      ) : (
+                        <p className="text-xs text-amber-800">
+                          No Abacus product in catalog — create one in Products (name or code should include &quot;Abacus&quot;).
+                        </p>
+                      )}
                     </div>
                     <Switch
                       checked={newSchoolAbacusEnabled}
                       onCheckedChange={(checked) => {
                         setNewSchoolAbacusEnabled(checked);
-                        if (!checked) {
+                        if (checked) {
+                          setNewProductAssignments((rows) =>
+                            upsertAbacusAssignmentRow(rows, catalogProducts),
+                          );
+                        } else {
+                          const remaining = stripAbacusAssignmentRows(
+                            newProductAssignments,
+                            catalogProducts,
+                          );
+                          const product = defaultNonAbacusProduct(catalogProducts);
+                          setNewProductAssignments(
+                            remaining.length
+                              ? remaining
+                              : product
+                                ? [newProductAssignmentRow(product.code, product)]
+                                : [newProductAssignmentRow()],
+                          );
                           setNewSchoolAbacus({ category: "", level: "" });
                         }
                       }}
                       aria-label="Toggle Abacus portal"
                     />
                   </div>
-                  {newSchoolAbacusEnabled ? (
+                  {addFormHasAbacus ? (
                     <div className="mt-4">
                       <AbacusCategoryLevelFields
                         catalog={abacusCatalog}
@@ -2244,15 +2320,37 @@ export default function AdminManagement({
                   ) : null}
                 </div>
 
-                {bookCatalogProducts.length > 0 ? (
+                {catalogProducts.length > 0 ? (
                   <div id="school-section-products" className="mt-8">
+                    <p className="mb-1 text-xs sm:text-sm font-semibold text-gray-900">
+                      {addFormHasAbacus && !productAssignmentRowsIncludeAbacus(newProductAssignments, catalogProducts)
+                        ? "Book products (optional)"
+                        : "Products & student strength *"}
+                    </p>
+                    {addFormHasAbacus &&
+                    !productAssignmentRowsIncludeAbacus(newProductAssignments, catalogProducts) ? (
+                      <p className="mb-3 text-xs text-slate-600">
+                        Abacus portal is enabled — add IIT / EEL only if this school also uses those books.
+                      </p>
+                    ) : (
+                      <p className="mb-3 text-xs text-slate-600">
+                        Choose IIT, EEL, Abacus, or any product from your catalog.
+                      </p>
+                    )}
                     <SchoolProductAssignmentEditor
                     rows={newProductAssignments}
                     onChange={(rows) => {
                       setNewProductAssignments(rows);
+                      const hasAbacus = productAssignmentRowsIncludeAbacus(rows, catalogProducts);
+                      if (hasAbacus) {
+                        setNewSchoolAbacusEnabled(true);
+                      } else if (newSchoolAbacusEnabled) {
+                        setNewSchoolAbacusEnabled(false);
+                        setNewSchoolAbacus({ category: "", level: "" });
+                      }
                       const { productCodes, primaryProductCode } =
                         deriveProductsFromAssignments(rows);
-                      const p = bookCatalogProducts.find((x) => x.code === primaryProductCode);
+                      const p = catalogProducts.find((x) => x.code === primaryProductCode);
                       setNewAdmin((prev) => ({
                         ...prev,
                         productCodes,
@@ -2260,7 +2358,7 @@ export default function AdminManagement({
                         isVishwamEduExclusive: !!p?.isPremium,
                       }));
                     }}
-                    catalogProducts={bookCatalogProducts}
+                    catalogProducts={catalogProducts}
                     fieldClass={SCHOOL_FORM_FIELD_CLASS}
                     defaultMaxStrength={newAdmin.schoolDetails.totalStrength}
                     onDefaultMaxStrengthChange={(value) =>
@@ -2273,7 +2371,7 @@ export default function AdminManagement({
                   </div>
                 ) : (
                   <p className="mt-8 text-sm text-amber-700">
-                    Add book products in the Product catalog before creating a school.
+                    Add products in the Product catalog before creating a school.
                   </p>
                 )}
 
@@ -2727,22 +2825,28 @@ export default function AdminManagement({
                   fieldClass={SCHOOL_FORM_FIELD_CLASS}
                   stateOptions={stateOptions}
                   state={editAdmin.state}
-                  onStateChange={(value) => setEditAdmin({ ...editAdmin, state: value })}
+                  onStateChange={(value) =>
+                    setEditAdmin((prev) => ({
+                      ...prev,
+                      state: value,
+                      schoolDetails: { ...prev.schoolDetails, state: value },
+                    }))
+                  }
                   district={editAdmin.schoolDetails.district}
                   onDistrictChange={(value) =>
-                    setEditAdmin({
-                      ...editAdmin,
-                      schoolDetails: { ...editAdmin.schoolDetails, district: value },
-                    })
+                    setEditAdmin((prev) => ({
+                      ...prev,
+                      schoolDetails: { ...prev.schoolDetails, district: value },
+                    }))
                   }
                   customDistrict={editAdminCustomDistrict}
                   onCustomDistrictChange={setEditAdminCustomDistrict}
                   city={editAdmin.schoolDetails.city}
                   onCityChange={(value) =>
-                    setEditAdmin({
-                      ...editAdmin,
-                      schoolDetails: { ...editAdmin.schoolDetails, city: value },
-                    })
+                    setEditAdmin((prev) => ({
+                      ...prev,
+                      schoolDetails: { ...prev.schoolDetails, city: value },
+                    }))
                   }
                 />
               </div>
@@ -2883,21 +2987,47 @@ export default function AdminManagement({
                   <div className="space-y-1">
                     <p className="text-sm font-semibold text-slate-900">Abacus portal</p>
                     <p className="text-xs text-slate-600">
-                      Optional. Separate from book products. Teachers and students sign in with their LMS usernames.
+                      Enable for Abacus schools, or pick <strong>Abacus</strong> from Products below.
+                      Teachers and students sign in with their LMS usernames.
                     </p>
+                    {abacusCatalogProduct ? (
+                      <p className="text-xs text-amber-900">
+                        Catalog: <strong>{abacusCatalogProduct.name}</strong> ({abacusCatalogProduct.code})
+                      </p>
+                    ) : (
+                      <p className="text-xs text-amber-800">
+                        No Abacus product in catalog — create one in Products (name or code should include &quot;Abacus&quot;).
+                      </p>
+                    )}
                   </div>
                   <Switch
                     checked={editSchoolAbacusEnabled}
                     onCheckedChange={(checked) => {
                       setEditSchoolAbacusEnabled(checked);
-                      if (!checked) {
+                      if (checked) {
+                        setEditProductAssignments((rows) =>
+                          upsertAbacusAssignmentRow(rows, catalogProducts),
+                        );
+                      } else {
+                        const remaining = stripAbacusAssignmentRows(
+                          editProductAssignments,
+                          catalogProducts,
+                        );
+                        const product = defaultNonAbacusProduct(catalogProducts);
+                        setEditProductAssignments(
+                          remaining.length
+                            ? remaining
+                            : product
+                              ? [newProductAssignmentRow(product.code, product)]
+                              : [newProductAssignmentRow()],
+                        );
                         setEditSchoolAbacus({ category: "", level: "" });
                       }
                     }}
                     aria-label="Toggle Abacus portal"
                   />
                 </div>
-                {editSchoolAbacusEnabled ? (
+                {editFormHasAbacus ? (
                   <div className="mt-4">
                     <AbacusCategoryLevelFields
                       catalog={abacusCatalog}
@@ -2916,15 +3046,37 @@ export default function AdminManagement({
                 ) : null}
               </div>
 
-              {bookCatalogProducts.length > 0 ? (
+              {catalogProducts.length > 0 ? (
                 <div id="school-section-products" className="mt-8">
-                  <p className="mb-3 text-xs sm:text-sm font-semibold text-gray-900">Products & student strength *</p>
+                  <p className="mb-1 text-xs sm:text-sm font-semibold text-gray-900">
+                    {editFormHasAbacus &&
+                    !productAssignmentRowsIncludeAbacus(editProductAssignments, catalogProducts)
+                      ? "Book products (optional)"
+                      : "Products & student strength *"}
+                  </p>
+                  {editFormHasAbacus &&
+                  !productAssignmentRowsIncludeAbacus(editProductAssignments, catalogProducts) ? (
+                    <p className="mb-3 text-xs text-slate-600">
+                      Abacus portal is enabled — add IIT / EEL only if this school also uses those books.
+                    </p>
+                  ) : (
+                    <p className="mb-3 text-xs text-slate-600">
+                      Choose IIT, EEL, Abacus, or any product from your catalog.
+                    </p>
+                  )}
                   <SchoolProductAssignmentEditor
                     rows={editProductAssignments}
                     onChange={(rows) => {
                       setEditProductAssignments(rows);
+                      const hasAbacus = productAssignmentRowsIncludeAbacus(rows, catalogProducts);
+                      if (hasAbacus) {
+                        setEditSchoolAbacusEnabled(true);
+                      } else if (editSchoolAbacusEnabled) {
+                        setEditSchoolAbacusEnabled(false);
+                        setEditSchoolAbacus({ category: "", level: "" });
+                      }
                       const { productCodes, primaryProductCode } = deriveProductsFromAssignments(rows);
-                      const p = bookCatalogProducts.find((x) => x.code === primaryProductCode);
+                      const p = catalogProducts.find((x) => x.code === primaryProductCode);
                       setEditAdmin((prev) => ({
                         ...prev,
                         productCodes,
@@ -2932,7 +3084,7 @@ export default function AdminManagement({
                         isVishwamEduExclusive: !!p?.isPremium,
                       }));
                     }}
-                    catalogProducts={bookCatalogProducts}
+                    catalogProducts={catalogProducts}
                     fieldClass={SCHOOL_FORM_FIELD_CLASS}
                     defaultMaxStrength={editAdmin.schoolDetails.totalStrength}
                     onDefaultMaxStrengthChange={(value) =>
@@ -2945,7 +3097,7 @@ export default function AdminManagement({
                 </div>
               ) : (
                 <p className="mt-8 text-sm text-amber-700">
-                  Add book products in the Product catalog before editing school licenses.
+                  Add products in the Product catalog before editing school licenses.
                 </p>
               )}
 
@@ -3038,22 +3190,28 @@ export default function AdminManagement({
                   fieldClass={SCHOOL_FORM_FIELD_CLASS}
                   stateOptions={stateOptions}
                   state={editAdmin.state}
-                  onStateChange={(value) => setEditAdmin({ ...editAdmin, state: value })}
+                  onStateChange={(value) =>
+                    setEditAdmin((prev) => ({
+                      ...prev,
+                      state: value,
+                      schoolDetails: { ...prev.schoolDetails, state: value },
+                    }))
+                  }
                   district={editAdmin.schoolDetails.district}
                   onDistrictChange={(value) =>
-                    setEditAdmin({
-                      ...editAdmin,
-                      schoolDetails: { ...editAdmin.schoolDetails, district: value },
-                    })
+                    setEditAdmin((prev) => ({
+                      ...prev,
+                      schoolDetails: { ...prev.schoolDetails, district: value },
+                    }))
                   }
                   customDistrict={editAdminCustomDistrict}
                   onCustomDistrictChange={setEditAdminCustomDistrict}
                   city={editAdmin.schoolDetails.city}
                   onCityChange={(value) =>
-                    setEditAdmin({
-                      ...editAdmin,
-                      schoolDetails: { ...editAdmin.schoolDetails, city: value },
-                    })
+                    setEditAdmin((prev) => ({
+                      ...prev,
+                      schoolDetails: { ...prev.schoolDetails, city: value },
+                    }))
                   }
                 />
                 <div className="space-y-1.5">

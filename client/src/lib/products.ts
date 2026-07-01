@@ -413,6 +413,7 @@ export async function assignSchoolProducts(
 export async function fetchClassCapacity(
   classId: string,
   productCode: string,
+  schoolAdminId?: string | null,
 ): Promise<{
   licensed: boolean;
   maxStrength: number;
@@ -422,7 +423,10 @@ export async function fetchClassCapacity(
   assignmentLabel?: string;
 } | null> {
   const q = new URLSearchParams({ classId, productCode });
-  const res = await fetch(`${API_BASE_URL}/api/admin/products/capacity?${q}`, {
+  const base = schoolAdminId
+    ? `${API_BASE_URL}/api/super-admin/schools/${schoolAdminId}/products/capacity`
+    : `${API_BASE_URL}/api/admin/products/capacity`;
+  const res = await fetch(`${base}?${q}`, {
     headers: authHeaders(),
   });
   if (!res.ok) return null;

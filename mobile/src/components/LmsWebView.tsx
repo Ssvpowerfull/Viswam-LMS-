@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { LoadingView } from '@/src/components/LoadingView';
 import { getProductLine, getStoredUser, getToken } from '@/src/lib/api';
+import { useAuth } from '@/src/lib/auth';
 import { isWebAuthUrl } from '@/src/lib/web-auth-url';
 import { buildWebAppUrl, isValidWebAppUrl, WEB_APP_URL } from '@/src/lib/web-app-url';
 import { buildWebStorageInjection } from '@/src/lib/webview-storage';
@@ -37,6 +38,7 @@ export function LmsWebView({
   localStorage: localExtra = {},
 }: LmsWebViewProps) {
   const router = useRouter();
+  const { signOut } = useAuth();
   const uri = useMemo(() => {
     const base = buildWebAppUrl(webPath).split('#')[0].split('?')[0];
     const params = new URLSearchParams(queryParams);
@@ -62,8 +64,12 @@ export function LmsWebView({
   const goNativeLogin = useCallback(() => {
     if (authRedirectRef.current) return;
     authRedirectRef.current = true;
-    router.replace('/login');
-  }, [router]);
+    // Clear the native session too — otherwise the /login route sees a stale
+    // user and bounces straight back into the webview (the "stuck" logout bug).
+    void signOut().finally(() => {
+      router.replace('/login');
+    });
+  }, [router, signOut]);
 
   useEffect(() => {
     if (needsNativeLogin) {
@@ -115,6 +121,20 @@ export function LmsWebView({
     (navState: { url: string }) => {
       if (isWebAuthUrl(navState.url)) {
         goNativeLogin();
+      }
+    },
+    [goNativeLogin],
+  );
+
+  const onWebMessage = useCallback(
+    (event: { nativeEvent: { data: string } }) => {
+      try {
+        const msg = JSON.parse(event.nativeEvent.data) as { type?: string };
+        if (msg?.type === 'viswam-native-logout') {
+          goNativeLogin();
+        }
+      } catch {
+        /* ignore non-JSON messages */
       }
     },
     [goNativeLogin],
@@ -196,6 +216,7 @@ export function LmsWebView({
       renderLoading={() => <LoadingView label="Loading…" />}
       onLoadEnd={pushRestoreToWeb}
       onNavigationStateChange={onWebNavigationChange}
+      onMessage={onWebMessage}
       onError={onWebError}
       onHttpError={(e) => {
         if (e.nativeEvent.statusCode >= 400) {

@@ -15,18 +15,38 @@ function normalizeCode(code: string): string {
   return String(code || '').trim().toUpperCase();
 }
 
+function ensureLearnerOttAccess(
+  ap: AvailableProducts,
+  role?: string,
+): AvailableProducts {
+  if (role === 'student' || role === 'teacher') {
+    return { ...ap, viswam: true };
+  }
+  return ap;
+}
+
+function isAbacusCode(code: string): boolean {
+  const normalized = normalizeCode(code);
+  return normalized === 'ABACUS' || /ABACUS/.test(normalized);
+}
+
 export function getAvailableProducts(user?: AuthUser | null): AvailableProducts {
-  if (user?.availableProducts) return user.availableProducts;
+  const role = user?.role;
+
+  if (user?.availableProducts) {
+    return ensureLearnerOttAccess(user.availableProducts, role);
+  }
 
   const codes = [...new Set((user?.productCodes || []).map(normalizeCode).filter(Boolean))];
   if (codes.length) {
-    const hasAbacus = codes.includes('ABACUS');
-    const hasViswam = codes.some((code) => code !== 'ABACUS');
-    return { viswam: hasViswam || !hasAbacus, abacus: hasAbacus };
+    const hasAbacus = codes.some(isAbacusCode);
+    return ensureLearnerOttAccess({ viswam: true, abacus: hasAbacus }, role);
   }
 
-  if (user?.productLine === 'ABACUS') return { viswam: false, abacus: true };
-  return { viswam: true, abacus: false };
+  if (user?.productLine === 'ABACUS') {
+    return ensureLearnerOttAccess({ viswam: true, abacus: true }, role);
+  }
+  return ensureLearnerOttAccess({ viswam: true, abacus: false }, role);
 }
 
 export async function getStoredProductChoice(): Promise<ProductChoice | null> {
@@ -79,7 +99,9 @@ export async function resolvePostLoginPath(user: AuthUser): Promise<string> {
   if (role === 'super-admin') return '/super-admin/(tabs)';
   if (role === 'admin') return '/admin';
 
-  const ap = getAvailableProducts(user);
-  if (!ap.viswam && ap.abacus) return abacusHomePath(role);
+  // Always start on OTT; Abacus via center tab button when assigned.
+  if (role === 'student' || role === 'teacher') {
+    return viswamHomePath(role);
+  }
   return viswamHomePath(role);
 }

@@ -35,7 +35,10 @@ import {
   deleteAllClasses,
   promoteClasses,
 } from '../controllers/adminController.js';
-import { adminProductWorkspaceHandler } from '../controllers/productController.js';
+import {
+  adminClassCapacityHandler,
+  adminProductWorkspaceHandler,
+} from '../controllers/productController.js';
 
 const router = express.Router({ mergeParams: true });
 const upload = multer({
@@ -46,6 +49,7 @@ const upload = multer({
 router.use(injectSchoolAdminScope);
 
 router.get('/products/workspace', adminProductWorkspaceHandler);
+router.get('/products/capacity', adminClassCapacityHandler);
 
 router.get('/students', getStudents);
 router.get('/students/analytics', getStudentAnalytics);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +10,9 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollView,
+  type RefObject,
+  type View as RNView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +26,7 @@ import {
   deriveProductsFromAssignments,
   newProductAssignmentRow,
   normalizeAssignmentsFromApi,
+  prepareAssignmentRowsForSave,
   type ProductAssignmentRow,
 } from '@/src/lib/school-product-assignments';
 import {
@@ -44,10 +48,13 @@ import {
 } from '@/src/lib/abacus/admin';
 import {
   buildAbacusProductAssignment,
-  filterBookProducts,
+  defaultNonAbacusProduct,
   findAbacusProductCode,
   isAbacusProductRef,
+  productAssignmentRowsIncludeAbacus,
   schoolHasAbacusProduct,
+  stripAbacusAssignmentRows,
+  upsertAbacusAssignmentRow,
 } from '@/src/lib/school-abacus';
 import {
   MEDIUM_OPTIONS,
@@ -65,8 +72,18 @@ import {
   SCHOOL_CSV_HEADERS,
 } from '@/src/lib/super-admin/school-csv';
 import { resetSchoolOttQuota } from '@/src/lib/super-admin/ott';
+import {
+  isValidSchoolCodeInput,
+  sanitizeSchoolCodeInput,
+  validateSchoolCoreFields,
+  type SchoolValidationIssue,
+} from '@/src/lib/school-form-validation';
 
-export function SuperAdminSchoolsManager() {
+export function SuperAdminSchoolsManager({
+  formScrollRef,
+}: {
+  formScrollRef?: RefObject<ScrollView | null>;
+}) {
   const router = useRouter();
   const [bootLoading, setBootLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -114,8 +131,34 @@ export function SuperAdminSchoolsManager() {
   const [abacusCategory, setAbacusCategory] = useState('');
   const [abacusLevel, setAbacusLevel] = useState('');
   const [abacusCatalog, setAbacusCatalog] = useState<{ name: string; levels: string[] }[]>([]);
+  const sectionViewRefs = useRef<Partial<Record<SchoolValidationIssue['section'] | 'products', RNView | null>>>({});
 
-  const bookProducts = useMemo(() => filterBookProducts(products), [products]);
+  const scrollToSection = (section: SchoolValidationIssue['section'] | 'products') => {
+    const target = sectionViewRefs.current[section];
+    const scroll = formScrollRef?.current;
+    if (!target || !scroll) return;
+    target.measureInWindow((_x, y) => {
+      scroll.measureInWindow((_sx, scrollY) => {
+        scroll.scrollTo({ y: Math.max(0, y - scrollY - 72), animated: true });
+      });
+    });
+  };
+
+  const openAddForm = () => {
+    resetForm();
+    setShowForm(true);
+  };
+
+  const abacusCatalogProduct = useMemo(
+    () => products.find((p) => isAbacusProductRef(p)),
+    [products],
+  );
+  const formHasAbacus = useMemo(
+    () =>
+      abacusEnabled ||
+      productAssignmentRowsIncludeAbacus(productAssignmentRows, products),
+    [abacusEnabled, productAssignmentRows, products],
+  );
 
   const filteredSchools = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -201,7 +244,11 @@ export function SuperAdminSchoolsManager() {
     setUsername(s.username || '');
     setPassword('');
     setSchoolName(s.schoolName || '');
-    setSchoolCode(s.schoolCode || '');
+    setSchoolCode(
+      s.schoolCode && isValidSchoolCodeInput(s.schoolCode)
+        ? s.schoolCode
+        : sanitizeSchoolCodeInput((s.schoolName || '').replace(/[^a-zA-Z0-9\s_-]/g, ' ')),
+    );
     setContactPerson(s.contactPerson || '');
     setPhone(s.phone || '');
     setSecondaryContactPerson(s.secondaryContactPerson || '');
@@ -229,7 +276,7 @@ export function SuperAdminSchoolsManager() {
         s.productAssignments as ProductAssignmentRow[] | undefined,
         s.productCodes,
         products,
-      ).filter((row) => !isAbacusProductRef(row.productCode)),
+      ),
     );
     setIsActive(s.status !== 'inactive' && s.isActive !== false);
     const hasAbacus = schoolHasAbacusProduct(s.productCodes);
@@ -250,17 +297,8 @@ export function SuperAdminSchoolsManager() {
     }
   };
 
-  const resolveAssignmentRows = (): ProductAssignmentRow[] => {
-    let rows = applyDefaultStrengthToRows(productAssignmentRows, totalStrength, 'empty');
-    if (
-      !deriveProductsFromAssignments(rows).validAssignments.length &&
-      totalStrength.trim() &&
-      Number(totalStrength) > 0
-    ) {
-      rows = applyDefaultStrengthToRows(productAssignmentRows, totalStrength, 'all');
-    }
-    return rows;
-  };
+  const resolveAssignmentRows = (): ProductAssignmentRow[] =>
+    prepareAssignmentRowsForSave(productAssignmentRows, products, totalStrength);
 
   const resolvedDistrict = () => {
     if (getDistrictsForState(state).length) {
@@ -274,7 +312,10 @@ export function SuperAdminSchoolsManager() {
     let { productCodes, primaryProductCode, validAssignments } =
       deriveProductsFromAssignments(rows);
 
-    if (abacusEnabled) {
+    const hasAbacusRows = productAssignmentRowsIncludeAbacus(validAssignments, products);
+    const abacusActive = abacusEnabled || hasAbacusRows;
+
+    if (abacusActive && !hasAbacusRows) {
       const abacusCode = findAbacusProductCode(products);
       const abacusRow = buildAbacusProductAssignment(
         products,
@@ -288,7 +329,7 @@ export function SuperAdminSchoolsManager() {
       if (!primaryProductCode) {
         primaryProductCode = productCodes[0] || abacusCode;
       }
-    } else {
+    } else if (!abacusActive) {
       validAssignments = validAssignments.filter((a) => !isAbacusProductRef(a.productCode));
       productCodes = productCodes.filter((c) => !isAbacusProductRef(c));
       if (primaryProductCode && isAbacusProductRef(primaryProductCode)) {
@@ -332,34 +373,38 @@ export function SuperAdminSchoolsManager() {
   };
 
   const handleSave = async () => {
-    if (!name.trim() || !username.trim() || !schoolName.trim() || !schoolCode.trim()) {
-      setMsg('Admin name, username, school name, and school code are required');
-      return;
-    }
-    if (!city.trim() || !resolvedDistrict() || !state.trim()) {
-      setMsg('Fill in State, District, and City under Location (required)');
-      return;
-    }
-    if (!editId && !password.trim()) {
-      setMsg('Password required for new school');
+    const districtValue = resolvedDistrict();
+    const coreIssue = validateSchoolCoreFields({
+      name,
+      username,
+      password,
+      schoolName,
+      schoolCode,
+      state,
+      city,
+      district: districtValue,
+      requirePassword: !editId,
+    });
+    if (coreIssue) {
+      setMsg(coreIssue.message);
+      scrollToSection(coreIssue.section);
       return;
     }
     if (!isValidOptionalPhoneTenDigits(phone) || !isValidOptionalPhoneTenDigits(secondaryContactPhone)) {
       setMsg('Phone numbers must be 10 digits or empty');
       return;
     }
-    if (abacusEnabled && (!abacusCategory || !abacusLevel)) {
+    if (formHasAbacus && (!abacusCategory || !abacusLevel)) {
       setMsg('Select Abacus category and level');
       return;
     }
     let rowsWithDefaults = resolveAssignmentRows();
-    const bookAssignments = deriveProductsFromAssignments(rowsWithDefaults).validAssignments.filter(
-      (a) => !isAbacusProductRef(a.productCode),
-    );
-    if (!abacusEnabled && !bookAssignments.length) {
-      setMsg(
-        'Select at least one book product and enter max students per class (or set default max students)',
-      );
+    const { validAssignments: allAssignments } = deriveProductsFromAssignments(rowsWithDefaults);
+    const abacusActive =
+      abacusEnabled || productAssignmentRowsIncludeAbacus(allAssignments, products);
+    if (!abacusActive && !allAssignments.length) {
+      setMsg('Select at least one product (IIT, EEL, or Abacus), or enable Abacus portal.');
+      scrollToSection('products');
       return;
     }
     setProductAssignmentRows(rowsWithDefaults);
@@ -375,14 +420,14 @@ export function SuperAdminSchoolsManager() {
         editId ||
         res.data?.id ||
         res.data?._id;
-      if (!adminId && abacusEnabled) {
+      if (!adminId && formHasAbacus) {
         const refreshed = await fetchSchoolAdmins();
         const created = refreshed.find(
           (a) => a.username?.trim().toLowerCase() === username.trim().toLowerCase(),
         );
         adminId = created?._id;
       }
-      if (abacusEnabled && adminId) {
+      if (formHasAbacus && adminId) {
         try {
           await upsertAbacusSchoolForLmsAdmin(adminId, {
             category: abacusCategory,
@@ -515,7 +560,7 @@ export function SuperAdminSchoolsManager() {
       />
       {!showForm && !showBulkUpload ? (
         <View style={styles.topActions}>
-          <Pressable style={styles.primaryPill} onPress={() => setShowForm(true)}>
+          <Pressable style={styles.primaryPill} onPress={openAddForm}>
             <Ionicons name="add-circle-outline" size={20} color="#fff" />
             <Text style={styles.primaryPillText}>Add school</Text>
           </Pressable>
@@ -557,26 +602,69 @@ export function SuperAdminSchoolsManager() {
         </SaPanel>
       ) : (
         <SaPanel title={editId ? 'Edit school' : 'New school'}>
-          <Text style={styles.sectionHead}>Administrator</Text>
-          <SaField label="Admin name *" value={name} onChangeText={setName} />
-          <SaField
-            label="Username (login) *"
-            value={username}
-            onChangeText={setUsername}
-            placeholder="Enter username"
-            autoCapitalize="none"
-          />
-          <SaField
-            label={editId ? 'New password (optional)' : 'Password *'}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-          />
-          <SaButton
-            label={showPassword ? 'Hide password' : 'Show password'}
-            onPress={() => setShowPassword((p) => !p)}
-            variant="outline"
-          />
+          <View
+            ref={(node) => {
+              sectionViewRefs.current.admin = node;
+            }}
+            collapsable={false}
+          >
+            <Text style={styles.sectionHead}>Administrator</Text>
+            <SaField label="Admin name *" value={name} onChangeText={setName} />
+            <SaField
+              label="Username (login) *"
+              value={username}
+              onChangeText={setUsername}
+              placeholder="Enter username"
+              autoCapitalize="none"
+            />
+            <SaField
+              label={editId ? 'New password (optional)' : 'Password *'}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            <SaButton
+              label={showPassword ? 'Hide password' : 'Show password'}
+              onPress={() => setShowPassword((p) => !p)}
+              variant="outline"
+            />
+          </View>
+
+          <View
+            ref={(node) => {
+              sectionViewRefs.current.school = node;
+            }}
+            collapsable={false}
+          >
+            <Text style={styles.sectionHead}>School information</Text>
+            <SaField label="School name *" value={schoolName} onChangeText={setSchoolName} />
+            <SaField
+              label="School code *"
+              value={schoolCode}
+              onChangeText={(v) => setSchoolCode(sanitizeSchoolCodeInput(v))}
+              placeholder="e.g. ABC_HIGH_SCHOOL"
+            />
+          </View>
+
+          <View
+            ref={(node) => {
+              sectionViewRefs.current.location = node;
+            }}
+            collapsable={false}
+          >
+            <SaLocationFields
+              state={state}
+              onStateChange={setState}
+              district={district}
+              onDistrictChange={setDistrict}
+              customDistrict={customDistrict}
+              onCustomDistrictChange={setCustomDistrict}
+              city={city}
+              onCityChange={setCity}
+            />
+          </View>
+
+          <Text style={styles.sectionHead}>Contact (optional)</Text>
           <SaField label="Primary contact name" value={contactPerson} onChangeText={setContactPerson} />
           <SaField
             label="Primary contact number"
@@ -596,26 +684,6 @@ export function SuperAdminSchoolsManager() {
             onChangeText={(v) => setSecondaryContactPhone(formatPhoneInputValue(v))}
             keyboardType="numeric"
             placeholder="10-digit mobile"
-          />
-
-          <Text style={styles.sectionHead}>School information</Text>
-          <SaField label="School name *" value={schoolName} onChangeText={setSchoolName} />
-          <SaField
-            label="School code *"
-            value={schoolCode}
-            onChangeText={setSchoolCode}
-            placeholder="e.g. ABC_HIGH_SCHOOL"
-          />
-
-          <SaLocationFields
-            state={state}
-            onStateChange={setState}
-            district={district}
-            onDistrictChange={setDistrict}
-            customDistrict={customDistrict}
-            onCustomDistrictChange={setCustomDistrict}
-            city={city}
-            onCityChange={setCity}
           />
 
           <Text style={styles.sectionHead}>Address (optional)</Text>
@@ -648,14 +716,36 @@ export function SuperAdminSchoolsManager() {
             <View style={styles.portalSwitchText}>
               <Text style={styles.switchLabel}>Abacus portal</Text>
               <Text style={styles.hint}>
-                Optional. Separate from book products. Teachers and students sign in with their LMS usernames.
+                Enable for Abacus schools, or pick Abacus from Products below. Teachers and students sign in with LMS usernames.
               </Text>
+              {abacusCatalogProduct ? (
+                <Text style={styles.abacusCatalogHint}>
+                  Catalog: {abacusCatalogProduct.name} ({abacusCatalogProduct.code})
+                </Text>
+              ) : (
+                <Text style={styles.abacusCatalogHint}>
+                  No Abacus product in catalog — create one in Products (name or code should include Abacus).
+                </Text>
+              )}
             </View>
             <Switch
               value={abacusEnabled}
               onValueChange={(on) => {
                 setAbacusEnabled(on);
-                if (!on) {
+                if (on) {
+                  setProductAssignmentRows((rows) =>
+                    upsertAbacusAssignmentRow(rows, products, newProductAssignmentRow),
+                  );
+                } else {
+                  const remaining = stripAbacusAssignmentRows(productAssignmentRows, products);
+                  const product = defaultNonAbacusProduct(products);
+                  setProductAssignmentRows(
+                    remaining.length
+                      ? remaining
+                      : product
+                        ? [newProductAssignmentRow(product.code, product)]
+                        : [newProductAssignmentRow()],
+                  );
                   setAbacusCategory('');
                   setAbacusLevel('');
                 }
@@ -664,7 +754,7 @@ export function SuperAdminSchoolsManager() {
               thumbColor={abacusEnabled ? '#fff' : '#f4f4f5'}
             />
           </View>
-          {abacusEnabled ? (
+          {formHasAbacus ? (
             <View style={styles.abacusPanel}>
               <AbacusCategoryLevelFieldsNative
                 catalog={abacusCatalog}
@@ -676,9 +766,29 @@ export function SuperAdminSchoolsManager() {
             </View>
           ) : null}
 
-          {bookProducts.length ? (
-            <>
-              <Text style={styles.sectionHead}>Products & student strength *</Text>
+          {products.length ? (
+            <View
+              ref={(node) => {
+                sectionViewRefs.current.products = node;
+              }}
+              collapsable={false}
+            >
+              <Text style={styles.sectionHead}>
+                {formHasAbacus &&
+                !productAssignmentRowsIncludeAbacus(productAssignmentRows, products)
+                  ? 'Book products (optional)'
+                  : 'Products & student strength *'}
+              </Text>
+              {formHasAbacus &&
+              !productAssignmentRowsIncludeAbacus(productAssignmentRows, products) ? (
+                <Text style={styles.hint}>
+                  Abacus portal is on — add IIT / EEL only if this school also uses those books.
+                </Text>
+              ) : (
+                <Text style={styles.hint}>
+                  Choose IIT, EEL, Abacus, or any product from your catalog.
+                </Text>
+              )}
               <SaField
                 label="Default max students (optional)"
                 value={totalStrength}
@@ -710,13 +820,22 @@ export function SuperAdminSchoolsManager() {
               </Text>
               <SchoolProductAssignmentNative
                 rows={productAssignmentRows}
-                onChange={setProductAssignmentRows}
-                catalogProducts={bookProducts}
+                onChange={(rows) => {
+                  setProductAssignmentRows(rows);
+                  if (productAssignmentRowsIncludeAbacus(rows, products)) {
+                    setAbacusEnabled(true);
+                  } else if (abacusEnabled) {
+                    setAbacusEnabled(false);
+                    setAbacusCategory('');
+                    setAbacusLevel('');
+                  }
+                }}
+                catalogProducts={products}
                 defaultMaxStrength={totalStrength}
               />
-            </>
+            </View>
           ) : (
-            <Text style={styles.hint}>Add book products in Product catalog before creating a school.</Text>
+            <Text style={styles.hint}>Add products in Product catalog before creating a school.</Text>
           )}
 
           {editId ? (
@@ -1050,6 +1169,7 @@ const styles = StyleSheet.create({
   },
   abacusSwitchText: { flex: 1, minWidth: 0 },
   portalSwitchText: { flex: 1, minWidth: 0 },
+  abacusCatalogHint: { marginTop: 4, fontSize: 12, color: '#92400e', lineHeight: 17 },
   abacusPanel: {
     marginBottom: spacing.sm,
     padding: spacing.md,

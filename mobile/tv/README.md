@@ -11,7 +11,8 @@ mobile/tv/              Android TV config + docs
 
 - `useDeviceFormFactor` — detects TV-sized screens (≥1280×720)
 - `OttNativeApp` — multi-column grid on TV
-- Landscape orientation on tablets/TVs (`app-orientation.ts`)
+- Landscape orientation on tablets/TVs (`app-orientation.ts`) — TVs auto-lock landscape; phones stay portrait
+- Optional TV-only APK: `eas build --platform android --profile android-tv` (manifest `sensorLandscape`)
 
 ## Enable Android TV launcher
 

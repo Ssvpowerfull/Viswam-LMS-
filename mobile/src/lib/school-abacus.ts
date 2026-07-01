@@ -27,6 +27,49 @@ export function findAbacusProductCode(products: Product[]): string {
   return products.find((p) => isAbacusProductRef(p))?.code || 'ABACUS';
 }
 
+export function productAssignmentRowsIncludeAbacus(
+  rows: { productCode?: string }[],
+  products: Product[] = [],
+): boolean {
+  return rows.some((row) => {
+    const code = String(row.productCode || '').trim();
+    if (!code) return false;
+    const product = products.find((p) => p.code === code);
+    return product ? isAbacusProductRef(product) : isAbacusProductRef(code);
+  });
+}
+
+export function upsertAbacusAssignmentRow<T extends { productCode?: string }>(
+  rows: T[],
+  products: Product[],
+  newRow: (code: string, product?: Product) => T,
+): T[] {
+  const code = findAbacusProductCode(products);
+  const product = products.find((p) => p.code === code);
+  const withoutAbacus = rows.filter((row) => {
+    const p = products.find((x) => x.code === row.productCode);
+    return p ? !isAbacusProductRef(p) : !isAbacusProductRef(row.productCode || '');
+  });
+  if (!product) {
+    return withoutAbacus.length ? withoutAbacus : [newRow('')];
+  }
+  return [...withoutAbacus, newRow(code, product)];
+}
+
+export function stripAbacusAssignmentRows<T extends { productCode?: string }>(
+  rows: T[],
+  products: Product[],
+): T[] {
+  return rows.filter((row) => {
+    const p = products.find((x) => x.code === row.productCode);
+    return p ? !isAbacusProductRef(p) : !isAbacusProductRef(row.productCode || '');
+  });
+}
+
+export function defaultNonAbacusProduct(products: Product[]): Product | undefined {
+  return products.find((p) => !isAbacusProductRef(p)) || products[0];
+}
+
 /** Minimal license row when Abacus is toggled on separately from book products. */
 export function buildAbacusProductAssignment(
   products: Product[],

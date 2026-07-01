@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { API_BASE_URL } from '@/lib/api-config';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 import { downloadStudentCsvTemplate, uploadStudentsCsv } from '@/lib/student-csv';
-import { fetchAdminProductWorkspace, fetchClassCapacity, productLabel } from '@/lib/products';
+import { fetchAdminProductWorkspace, fetchClassCapacity, productLabel, classLicensedInAssignment } from '@/lib/products';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
@@ -26,12 +26,14 @@ import {
   SWS_STUDENT_CARD,
   SWS_AVATAR,
   SWS_DIALOG,
+  SWS_DIALOG_FORM,
   SWS_SEGMENT_ACTIVE,
   SWS_SEGMENT_IDLE,
 } from '@/components/admin/school-workspace-styles';
 import { SuperAdminEmptyState } from '@/components/super-admin/premium';
 import {
   schoolProductCodesIncludeAbacus,
+  isAbacusProductRef,
 } from '@/components/admin/AbacusCategoryLevelFields';
 import { AbacusAccessPanel } from '@/components/admin/AbacusAccessPanel';
 import {
@@ -107,7 +109,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
   const [isDeleteAllDialogOpen, setIsDeleteAllDialogOpen] = useState(false);
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('all');
   const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>('all');
-  const [studentViewMode, setStudentViewMode] = useState<'all' | 'class-wise'>('class-wise');
+  const [studentViewMode, setStudentViewMode] = useState<'all' | 'class-wise'>('all');
   const [collapsedClasses, setCollapsedClasses] = useState<Record<string, boolean>>({});
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [deleteAllConfirmStep, setDeleteAllConfirmStep] = useState(1);
@@ -122,6 +124,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
   const [abacusSchool, setAbacusSchool] = useState<AbacusSchool | null>(null);
   const [capacityHint, setCapacityHint] = useState('');
+  const [enrollmentBlocked, setEnrollmentBlocked] = useState<'unlicensed' | 'full' | null>(null);
   const [newStudent, setNewStudent] = useState({
     name: '',
     username: '',
@@ -190,44 +193,77 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     return schoolProductCodesIncludeAbacus(codes, schoolProducts);
   }, [schoolProducts, productWorkspace]);
 
+  const newStudentUsesAbacusProduct = useMemo(
+    () => isAbacusProductRef(newStudent.productCode, schoolProducts),
+    [newStudent.productCode, schoolProducts],
+  );
+
   useEffect(() => {
     if (!isAddDialogOpen) {
       setCapacityHint('');
+      setEnrollmentBlocked(null);
       return;
     }
     const cn = newStudent.classNumber?.trim();
     const productCode = newStudent.productCode?.trim();
     if (!cn || !productCode) {
       setCapacityHint('');
+      setEnrollmentBlocked(null);
       return;
     }
+
+    const assignments = productWorkspace?.admin?.productAssignments || [];
+    const assignment = assignments.find(
+      (a) =>
+        String(a.productCode || '').toUpperCase() === productCode.toUpperCase() &&
+        classLicensedInAssignment(a, cn),
+    );
+    if (assignments.length && !assignment) {
+      const isAbacus = isAbacusProductRef(productCode, schoolProducts);
+      setCapacityHint(
+        isAbacus
+          ? `Level ${cn} is outside the licensed Abacus range for this school. Use a licensed level (e.g. 1, 2, 3) or contact platform admin.`
+          : 'This class is outside the licensed range for the selected book. Contact platform admin.',
+      );
+      setEnrollmentBlocked('unlicensed');
+      return;
+    }
+
     const match = availableClasses.find((c) => String(c.classNumber) === cn);
     const classId = match?._id || match?.id;
     if (!classId) {
       setCapacityHint(
         'Class will be created on save. Ensure super admin licensed this class range for the selected product.',
       );
+      setEnrollmentBlocked(null);
       return;
     }
     let cancelled = false;
-    fetchClassCapacity(String(classId), productCode).then((cap) => {
+    fetchClassCapacity(String(classId), productCode, schoolAdminId).then((cap) => {
       if (cancelled) return;
       if (!cap) {
         setCapacityHint('');
+        setEnrollmentBlocked(null);
         return;
       }
       if (!cap.licensed) {
+        const isAbacus = isAbacusProductRef(productCode, schoolProducts);
         setCapacityHint(
-          'This class is outside the licensed range for the selected book. Contact platform admin.',
+          isAbacus
+            ? `Level ${cn} is outside the licensed Abacus range for this school. Use a licensed level or contact platform admin.`
+            : 'This class is outside the licensed range for the selected book. Contact platform admin.',
         );
+        setEnrollmentBlocked('unlicensed');
       } else if (cap.isFull) {
         setCapacityHint(
           `Student limit reached for this class (${cap.currentCount}/${cap.maxStrength} students).`,
         );
+        setEnrollmentBlocked('full');
       } else {
         setCapacityHint(
           `${cap.remaining} of ${cap.maxStrength} students remaining in this class.`,
         );
+        setEnrollmentBlocked(null);
       }
     });
     return () => {
@@ -238,6 +274,9 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     newStudent.classNumber,
     newStudent.productCode,
     availableClasses,
+    productWorkspace,
+    schoolProducts,
+    schoolAdminId,
   ]);
 
   const fetchClasses = async () => {
@@ -347,6 +386,10 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
       alert('Select Abacus category and level when Abacus access is on.');
       return;
     }
+    if (enrollmentBlocked === 'unlicensed' || enrollmentBlocked === 'full') {
+      alert(capacityHint || 'Cannot add student with the current class and product selection.');
+      return;
+    }
 
     try {
         const token = localStorage.getItem('authToken');
@@ -389,6 +432,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
       }
       
       if (response.ok && (responseData.success === true || responseData.success === undefined)) {
+        const createdClassNumber = newStudent.classNumber.trim();
         // Reset form and close dialog
         setNewStudent({
           name: '',
@@ -405,6 +449,10 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
         });
         setShowNewStudentPassword(false);
         setIsAddDialogOpen(false);
+        setStudentViewMode('all');
+        if (createdClassNumber) {
+          setCollapsedClasses((prev) => ({ ...prev, [createdClassNumber]: false }));
+        }
         fetchStudents();
         fetchClasses();
         alert('Student added successfully with the password you entered.');
@@ -1097,14 +1145,15 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               Add student
             </Button>
           </DialogTrigger>
-                <DialogContent className={cn(SWS_DIALOG, 'max-w-lg')}>
-                  <DialogHeader>
+                <DialogContent className={cn(SWS_DIALOG_FORM)}>
+                  <DialogHeader className="shrink-0 border-b border-emerald-100/80 px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
                     <DialogTitle className="text-lg sm:text-xl font-semibold text-[var(--brand-navy)]">Add New Student</DialogTitle>
                     <DialogDescription className="text-slate-600">
                       Add a student with class and their own login password (min 6 characters).
                     </DialogDescription>
                   </DialogHeader>
-                  <form onSubmit={handleAddStudent} className="space-y-3 sm:space-y-4 lg:space-y-6">
+                  <form onSubmit={handleAddStudent} className="flex min-h-0 flex-1 flex-col">
+                    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 sm:space-y-4 sm:px-6 sm:py-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label htmlFor="name" className="text-xs sm:text-sm font-medium text-slate-800">
@@ -1148,7 +1197,8 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label htmlFor="classNumber" className="text-xs sm:text-sm font-medium text-slate-800">
-                          Class Number <span className="text-red-500">*</span>
+                          {newStudentUsesAbacusProduct ? 'Abacus level' : 'Class Number'}{' '}
+                          <span className="text-red-500">*</span>
                         </Label>
                   <Input
                     id="classNumber"
@@ -1156,7 +1206,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                     onChange={(e) => setNewStudent({ ...newStudent, classNumber: e.target.value })}
                     className={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}
                     required
-                    placeholder="e.g. 7, 8, 10"
+                    placeholder={newStudentUsesAbacusProduct ? 'e.g. 1, 2, 3 (licensed level)' : 'e.g. 7, 8, 10'}
                   />
                 </div>
                     </div>
@@ -1181,7 +1231,14 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                           </SelectContent>
                         </Select>
                         {capacityHint ? (
-                          <p className="text-xs text-amber-800">{capacityHint}</p>
+                          <p
+                            className={cn(
+                              'text-xs',
+                              enrollmentBlocked ? 'text-red-700 font-medium' : 'text-amber-800',
+                            )}
+                          >
+                            {capacityHint}
+                          </p>
                         ) : null}
                       </div>
                     ) : null}
@@ -1258,7 +1315,8 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                         </div>
                       </div>
                     </div>
-                    <div className="flex justify-end space-x-3 pt-4">
+                    </div>
+                    <div className="flex shrink-0 justify-end space-x-3 border-t border-emerald-100/80 bg-white/95 px-4 py-3 sm:px-6 sm:py-4">
                       <Button 
                         type="button" 
                         variant="outline" 
@@ -1269,7 +1327,8 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                   </Button>
                       <Button 
                         type="submit"
-                        className="bg-gradient-to-r from-emerald-500 to-[var(--brand-emerald)] hover:opacity-95 rounded-xl backdrop-blur-sm"
+                        disabled={!!enrollmentBlocked}
+                        className="bg-gradient-to-r from-emerald-500 to-[var(--brand-emerald)] hover:opacity-95 rounded-xl backdrop-blur-sm disabled:opacity-50"
                       >
                   Add Student
                 </Button>
@@ -1390,7 +1449,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               {studentViewMode === 'class-wise' && (
                 <div className="space-y-4">
                   {Object.keys(classSectionGroups).sort(sortByClassLabel).map((classKey) => {
-                    const isClassCollapsed = collapsedClasses[classKey] ?? true;
+                    const isClassCollapsed = collapsedClasses[classKey] ?? false;
                     return (
                       <div key={classKey} className="rounded-xl border border-emerald-200 bg-white/70 shadow-sm">
                         <button
@@ -1400,7 +1459,9 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                         >
                           <div className="flex items-center gap-2">
                             {isClassCollapsed ? <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4 text-slate-600" /> : <ChevronDown className="w-3 h-3 sm:w-4 sm:h-4 text-slate-600" />}
-                            <span className="font-semibold text-[var(--brand-navy)]">{classKey}</span>
+                            <span className="font-semibold text-[var(--brand-navy)]">
+                              Class {classKey}
+                            </span>
                           </div>
                           <Badge className="bg-emerald-50 text-slate-600 border border-emerald-200">
                             {Object.values(classSectionGroups[classKey]).flat().length} students
@@ -1529,14 +1590,15 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
 
       {/* Edit Student Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className={cn(SWS_DIALOG, 'max-w-md')}>
-          <DialogHeader>
+        <DialogContent className={cn(SWS_DIALOG_FORM, 'max-w-md')}>
+          <DialogHeader className="shrink-0 border-b border-emerald-100/80 px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
             <DialogTitle className="text-lg sm:text-xl font-semibold text-[var(--brand-navy)]">Edit Student Details</DialogTitle>
             <DialogDescription className="text-slate-600">
               {selectedStudentForEdit && `Update information for ${selectedStudentForEdit.name}`}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleUpdateStudent} className="space-y-4">
+          <form onSubmit={handleUpdateStudent} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sm:py-4">
             <div className="space-y-2">
               <Label htmlFor="edit-name" className="text-[var(--brand-navy)]">Full Name *</Label>
               <Input
@@ -1657,7 +1719,9 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               </Label>
             </div>
             
-            <div className="flex justify-end space-x-2 pt-4 border-t border-emerald-200">
+            </div>
+            
+            <div className="flex shrink-0 justify-end space-x-2 border-t border-emerald-100/80 bg-white/95 px-4 py-3 sm:px-6 sm:py-4">
               <Button
                 type="button"
                 variant="outline"

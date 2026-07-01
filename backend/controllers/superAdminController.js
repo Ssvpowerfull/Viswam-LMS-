@@ -727,7 +727,7 @@ export const createAdmin = async (req, res) => {
       return res.status(400).json({
         success: false,
         message:
-          'Add at least one book product with at least one class and max students per class for this school',
+          'Add at least one licensed product (book product or Abacus) with at least one class and max students per class for this school',
       });
     }
     if (!schoolFields.schoolDetails.city || !schoolFields.schoolDetails.district || !schoolFields.schoolDetails.state) {

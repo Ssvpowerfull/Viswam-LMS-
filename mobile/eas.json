@@ -30,6 +30,16 @@
         "buildType": "apk"
       }
     },
+    "android-tv": {
+      "extends": "production",
+      "distribution": "internal",
+      "env": {
+        "EXPO_ANDROID_TV": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "production": {
       "node": "20.19.4",
       "credentialsSource": "remote",

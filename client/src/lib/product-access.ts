@@ -68,6 +68,16 @@ function mergeProductAccess(...sources: (AvailableProducts | null | undefined)[]
   return { viswam, abacus };
 }
 
+function ensureLearnerOttAccess(
+  ap: AvailableProducts,
+  role?: string,
+): AvailableProducts {
+  if (role === 'student' || role === 'teacher') {
+    return { ...ap, viswam: true };
+  }
+  return ap;
+}
+
 export function getAvailableProducts(user?: {
   availableProducts?: AvailableProducts;
   productLine?: string;
@@ -75,10 +85,14 @@ export function getAvailableProducts(user?: {
   licensedProductCode?: string;
   role?: string;
 } | null): AvailableProducts {
+  const role = user?.role;
   const fromToken = readAvailableProductsFromToken();
 
   if (user?.availableProducts) {
-    return mergeProductAccess(user.availableProducts, fromToken);
+    return ensureLearnerOttAccess(
+      mergeProductAccess(user.availableProducts, fromToken),
+      role,
+    );
   }
 
   const codes = [
@@ -89,26 +103,33 @@ export function getAvailableProducts(user?: {
     ),
   ];
   if (codes.length) {
-    const hasAbacus = codes.includes('ABACUS');
-    const hasViswam = codes.some((code) => code !== 'ABACUS');
-    return mergeProductAccess(
-      { viswam: hasViswam || !hasAbacus, abacus: hasAbacus },
-      fromToken,
+    const hasAbacus = codes.some((c) => c === 'ABACUS' || /ABACUS/.test(c));
+    return ensureLearnerOttAccess(
+      mergeProductAccess({ viswam: true, abacus: hasAbacus }, fromToken),
+      role,
     );
   }
 
   const licensed = String(user?.licensedProductCode || '').trim().toUpperCase();
-  if (licensed === 'ABACUS') {
-    return mergeProductAccess({ viswam: false, abacus: true }, fromToken);
+  if (licensed === 'ABACUS' || /ABACUS/.test(licensed)) {
+    return ensureLearnerOttAccess(
+      mergeProductAccess({ viswam: true, abacus: true }, fromToken),
+      role,
+    );
   }
-  if (licensed && licensed !== 'ABACUS') {
-    return mergeProductAccess({ viswam: true, abacus: false }, fromToken);
+  if (licensed && !/ABACUS/.test(licensed)) {
+    return ensureLearnerOttAccess(
+      mergeProductAccess({ viswam: true, abacus: false }, fromToken),
+      role,
+    );
   }
 
-  if (fromToken) return fromToken;
+  if (fromToken) return ensureLearnerOttAccess(fromToken, role);
 
-  if (user?.productLine === 'ABACUS') return { viswam: false, abacus: true };
-  return { viswam: true, abacus: false };
+  if (user?.productLine === 'ABACUS') {
+    return ensureLearnerOttAccess({ viswam: true, abacus: true }, role);
+  }
+  return ensureLearnerOttAccess({ viswam: true, abacus: false }, role);
 }
 
 export function getStoredProductChoice(): ProductChoice | null {
@@ -223,11 +244,19 @@ export function resolvePostLoginPath(
   user: { role?: string; availableProducts?: AvailableProducts; productLine?: string },
   explicitChoice?: ProductChoice | null,
 ): string {
-  const role = user.role || 'student';
-  if (role === 'super-admin') return '/super-admin/dashboard';
-  if (role === 'admin') return '/admin/dashboard';
+  const role = user.role || "student";
+  if (role === "super-admin") return "/super-admin/dashboard";
+  if (role === "admin") return "/admin/dashboard";
 
   const ap = getAvailableProducts(user);
-  if (!ap.viswam && ap.abacus) return abacusDashboardPath(role);
+
+  // Student/teacher: always land on OTT first; Abacus via center portal button.
+  if (role === 'student' || role === 'teacher') {
+    return viswamDashboardPath(role);
+  }
+
+  if (explicitChoice === "abacus" && ap.abacus) return abacusDashboardPath(role);
+  if (explicitChoice === "viswam" && ap.viswam) return viswamDashboardPath(role);
+
   return viswamDashboardPath(role);
 }

@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { View } from 'react-native';
+import type { ScrollView } from 'react-native';
 import { SuperAdminPageShell } from '@/src/components/super-admin/SuperAdminPageShell';
 
 type Props = {
@@ -7,12 +8,19 @@ type Props = {
   subtitle?: string;
   badge?: string;
   children: ReactNode;
+  scrollRef?: RefObject<ScrollView | null>;
 };
 
 /** Native super-admin module — classical shell, no WebView. */
-export function SuperAdminNativeScreen({ title, subtitle, badge, children }: Props) {
+export function SuperAdminNativeScreen({ title, subtitle, badge, children, scrollRef }: Props) {
   return (
-    <SuperAdminPageShell title={title} subtitle={subtitle} badge={badge} showBack>
+    <SuperAdminPageShell
+      title={title}
+      subtitle={subtitle}
+      badge={badge}
+      showBack
+      scrollProps={scrollRef ? { ref: scrollRef } : undefined}
+    >
       <View>{children}</View>
     </SuperAdminPageShell>
   );

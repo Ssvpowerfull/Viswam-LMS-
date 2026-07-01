@@ -9,12 +9,12 @@ gradient + icon automatically.
 
 | Product                              | File name                  |
 | ------------------------------------ | -------------------------- |
-| EEL (Experiential English Learning)  | `eel.png`                  |
-| IIT Prime                            | `iit_prime.png`            |
-| IIT Risers                           | `iit_risers.png`           |
-| IIT Winners                          | `iit_winners.png`          |
-| Abacus                               | `abacus.png`               |
-| Vedic Math                           | `vedic_math.png`           |
+| EEL (Experiential English Learning)  | `eel.jpg`                  |
+| IIT Prime                            | `iit_prime.jpg`            |
+| IIT Risers                           | `iit_risers.jpg`           |
+| IIT Winners                          | `iit_winners.jpg`          |
+| Abacus                               | `abacus.jpg`               |
+| Vedic Math                           | `vedic_math.jpg`           |
 | Financial Literacy & Entrepreneurship| `financial_literacy.png`   |
 | Reasoning & Aptitude                 | `reasoning_aptitude.png`   |
 

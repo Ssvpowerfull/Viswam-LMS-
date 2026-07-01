@@ -8,18 +8,24 @@ export const ABACUS_PRODUCT_CODE = 'ABACUS';
 
 /**
  * Derive Viswam LMS vs Abacus portal from school product codes (super-admin assignment).
- * - Only ABACUS → Abacus only
- * - Only non-ABACUS products → Viswam only
- * - Both → chooser after login
+ * - Abacus codes → individual users may get Abacus when they have an Abacus profile
+ * - Non-ABACUS products → licensed book content on Viswam
  * - Empty (legacy) → Viswam only
+ *
+ * Teachers/students always receive OTT (viswam) via ensureLearnerOttAccess — Abacus is additive.
  */
+function isAbacusProductCode(code) {
+  const normalized = normalizeProductCode(code);
+  return normalized === ABACUS_PRODUCT_CODE || /ABACUS/.test(normalized);
+}
+
 export function resolvePortalProductAccess(productCodes) {
   const codes = [...new Set((productCodes || []).map(normalizeProductCode).filter(Boolean))];
   if (!codes.length) {
     return { viswam: true, abacus: false, productCodes: codes };
   }
-  const hasAbacus = codes.includes(ABACUS_PRODUCT_CODE);
-  const hasViswam = codes.some((c) => c !== ABACUS_PRODUCT_CODE);
+  const hasAbacus = codes.some(isAbacusProductCode);
+  const hasViswam = codes.some((c) => !isAbacusProductCode(c));
   return { viswam: hasViswam, abacus: hasAbacus, productCodes: codes };
 }
 
@@ -39,6 +45,11 @@ async function applyIndividualAbacusAccess(access, username) {
   return { ...access, abacus: hasProfile };
 }
 
+/** OTT is always available for teachers/students; Abacus is an optional add-on per person. */
+function ensureLearnerOttAccess(access) {
+  return { ...access, viswam: true };
+}
+
 /** @returns {Promise<PortalProductAccess>} */
 export async function resolveTeacherPortalProducts(teacher) {
   if (!teacher) return { viswam: true, abacus: false, productCodes: [] };
@@ -47,7 +58,9 @@ export async function resolveTeacherPortalProducts(teacher) {
     return { viswam: true, abacus: false, productCodes: [] };
   }
   const access = resolvePortalProductAccess(admin.productCodes);
-  return applyIndividualAbacusAccess(access, teacher.username || teacher.email);
+  return ensureLearnerOttAccess(
+    await applyIndividualAbacusAccess(access, teacher.username || teacher.email),
+  );
 }
 
 /** @returns {Promise<PortalProductAccess>} */
@@ -56,18 +69,27 @@ export async function resolveStudentPortalProducts(student) {
   const admin = await loadSchoolAdmin(student.assignedAdmin);
   const fromAdmin = resolvePortalProductAccess(admin?.productCodes);
   const licensed = normalizeProductCode(student.licensedProductCode);
-  if (licensed === ABACUS_PRODUCT_CODE && !fromAdmin.abacus) {
+  const licensedIsAbacus = licensed === ABACUS_PRODUCT_CODE || /ABACUS/.test(licensed);
+  if (licensedIsAbacus && !fromAdmin.abacus) {
     const boosted = {
       ...fromAdmin,
       abacus: true,
-      productCodes: [...fromAdmin.productCodes, ABACUS_PRODUCT_CODE],
+      productCodes: [...fromAdmin.productCodes, licensed || ABACUS_PRODUCT_CODE],
     };
-    return applyIndividualAbacusAccess(boosted, student.username || student.email);
+    return ensureLearnerOttAccess(
+      await applyIndividualAbacusAccess(boosted, student.username || student.email),
+    );
   }
-  if (licensed && licensed !== ABACUS_PRODUCT_CODE && !fromAdmin.viswam) {
-    return { ...fromAdmin, viswam: true, productCodes: [...fromAdmin.productCodes, licensed] };
+  if (licensed && !licensedIsAbacus && !fromAdmin.viswam) {
+    return ensureLearnerOttAccess({
+      ...fromAdmin,
+      viswam: true,
+      productCodes: [...fromAdmin.productCodes, licensed],
+    });
   }
-  return applyIndividualAbacusAccess(fromAdmin, student.username || student.email);
+  return ensureLearnerOttAccess(
+    await applyIndividualAbacusAccess(fromAdmin, student.username || student.email),
+  );
 }
 
 /** @returns {Promise<PortalProductAccess>} */

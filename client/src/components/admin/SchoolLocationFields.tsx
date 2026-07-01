@@ -28,6 +28,8 @@ type Props = {
   stateOptions: StateOption[];
   fieldClass?: string;
   idPrefix?: string;
+  /** Scroll target when location validation fails (desktop school form). */
+  anchorId?: string;
 };
 
 export function SchoolLocationFields({
@@ -42,6 +44,7 @@ export function SchoolLocationFields({
   stateOptions,
   fieldClass = "",
   idPrefix = "",
+  anchorId,
 }: Props) {
   const districtItems = districtPickerItems(state);
   const hasDistrictList = districtItems.length > 0;
@@ -58,7 +61,7 @@ export function SchoolLocationFields({
 
   return (
     <>
-      <div className="space-y-1.5">
+      <div id={anchorId} className="space-y-1.5">
         <Label htmlFor={`${idPrefix}state`}>State *</Label>
         <Select
           value={state}

@@ -9,7 +9,7 @@ import {
   type SchoolProductAssignment,
 } from '@/src/lib/school-workspace-api';
 import { productLabel, type Product } from '@/src/lib/super-admin/products';
-import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
+import { AbacusAccessPanelNative } from '@/src/components/super-admin/AbacusAccessPanelNative';
 import type { AbacusCategory } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -61,6 +61,7 @@ export function AddStudentModalNative({
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [abacusEnabled, setAbacusEnabled] = useState(false);
   const [abacusCategory, setAbacusCategory] = useState('');
   const [abacusLevel, setAbacusLevel] = useState('');
 
@@ -108,6 +109,7 @@ export function AddStudentModalNative({
     openedRef.current = true;
 
     setForm(emptyForm());
+    setAbacusEnabled(false);
     setAbacusCategory(abacusDefaults.category || '');
     setAbacusLevel(abacusDefaults.level || '');
     setShowPassword(false);
@@ -140,8 +142,8 @@ export function AddStudentModalNative({
       setMsg('Select a licensed book product for this student.');
       return;
     }
-    if (schoolHasAbacus && (!abacusCategory || !abacusLevel)) {
-      setMsg('Select Abacus category and level for this student.');
+    if (schoolHasAbacus && abacusEnabled && (!abacusCategory || !abacusLevel)) {
+      setMsg('Select Abacus category and level when Abacus access is on.');
       return;
     }
 
@@ -156,7 +158,12 @@ export function AddStudentModalNative({
       section: form.section.trim() || 'A',
       phone: form.phone.trim(),
       productCode: form.productCode.trim(),
-      ...(schoolHasAbacus ? { category: abacusCategory, level: abacusLevel } : {}),
+      ...(schoolHasAbacus
+        ? {
+            abacusEnabled,
+            ...(abacusEnabled ? { category: abacusCategory, level: abacusLevel } : {}),
+          }
+        : {}),
     });
     setSaving(false);
 
@@ -244,16 +251,15 @@ export function AddStudentModalNative({
           )}
 
           {schoolHasAbacus ? (
-            <View style={styles.abacusPanel}>
-              <Text style={styles.fieldLabel}>Abacus access *</Text>
-              <AbacusCategoryLevelFieldsNative
-                catalog={abacusCatalog}
-                category={abacusCategory}
-                level={abacusLevel}
-                onCategoryChange={setAbacusCategory}
-                onLevelChange={setAbacusLevel}
-              />
-            </View>
+            <AbacusAccessPanelNative
+              enabled={abacusEnabled}
+              onEnabledChange={setAbacusEnabled}
+              catalog={abacusCatalog}
+              category={abacusCategory}
+              level={abacusLevel}
+              onCategoryChange={setAbacusCategory}
+              onLevelChange={setAbacusLevel}
+            />
           ) : null}
 
           <SaField
@@ -314,13 +320,5 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: radius.md,
     marginBottom: spacing.sm,
-  },
-  abacusPanel: {
-    marginBottom: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: '#fcd34d',
-    backgroundColor: '#fffbeb',
   },
 });

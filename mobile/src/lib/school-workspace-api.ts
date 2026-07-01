@@ -143,6 +143,7 @@ export async function createSchoolStudent(
     section?: string;
     phone?: string;
     productCode: string;
+    abacusEnabled?: boolean;
     category?: string;
     level?: string;
   },
@@ -168,6 +169,7 @@ export async function createSchoolTeacher(
       productCode: string;
       classLicenses: { classNumber: string; subjects: string[] }[];
     }[];
+    abacusEnabled?: boolean;
     category?: string;
     level?: string;
   },
@@ -216,6 +218,7 @@ export async function updateSchoolTeacher(
     department?: string;
     qualifications?: string;
     isActive?: boolean;
+    abacusEnabled?: boolean;
     category?: string;
     level?: string;
     password?: string;
@@ -236,6 +239,7 @@ export async function updateSchoolStudent(
     classNumber?: string;
     phone?: string;
     isActive?: boolean;
+    abacusEnabled?: boolean;
     category?: string;
     level?: string;
     password?: string;

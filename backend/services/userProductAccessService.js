@@ -30,6 +30,15 @@ async function loadSchoolAdmin(adminId) {
     .lean();
 }
 
+async function applyIndividualAbacusAccess(access, username) {
+  if (!access.abacus) return access;
+  const login = String(username || '').trim();
+  if (!login) return { ...access, abacus: false };
+  const { lmsPersonHasActiveAbacusProfile } = await import('./abacusPortalIdentityService.js');
+  const hasProfile = await lmsPersonHasActiveAbacusProfile(login);
+  return { ...access, abacus: hasProfile };
+}
+
 /** @returns {Promise<PortalProductAccess>} */
 export async function resolveTeacherPortalProducts(teacher) {
   if (!teacher) return { viswam: true, abacus: false, productCodes: [] };
@@ -37,7 +46,8 @@ export async function resolveTeacherPortalProducts(teacher) {
   if (!admin || admin.isActive === false) {
     return { viswam: true, abacus: false, productCodes: [] };
   }
-  return resolvePortalProductAccess(admin.productCodes);
+  const access = resolvePortalProductAccess(admin.productCodes);
+  return applyIndividualAbacusAccess(access, teacher.username || teacher.email);
 }
 
 /** @returns {Promise<PortalProductAccess>} */
@@ -47,12 +57,17 @@ export async function resolveStudentPortalProducts(student) {
   const fromAdmin = resolvePortalProductAccess(admin?.productCodes);
   const licensed = normalizeProductCode(student.licensedProductCode);
   if (licensed === ABACUS_PRODUCT_CODE && !fromAdmin.abacus) {
-    return { ...fromAdmin, abacus: true, productCodes: [...fromAdmin.productCodes, ABACUS_PRODUCT_CODE] };
+    const boosted = {
+      ...fromAdmin,
+      abacus: true,
+      productCodes: [...fromAdmin.productCodes, ABACUS_PRODUCT_CODE],
+    };
+    return applyIndividualAbacusAccess(boosted, student.username || student.email);
   }
   if (licensed && licensed !== ABACUS_PRODUCT_CODE && !fromAdmin.viswam) {
     return { ...fromAdmin, viswam: true, productCodes: [...fromAdmin.productCodes, licensed] };
   }
-  return fromAdmin;
+  return applyIndividualAbacusAccess(fromAdmin, student.username || student.email);
 }
 
 /** @returns {Promise<PortalProductAccess>} */

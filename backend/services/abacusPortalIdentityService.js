@@ -45,6 +45,12 @@ export async function findAbacusInSchool(schoolId, username, role) {
   return Model.findOne({ schoolId, isActive: { $ne: false }, ...lookup }).lean();
 }
 
+/** True when this LMS login has an active Abacus teacher/student record. */
+export async function lmsPersonHasActiveAbacusProfile(username) {
+  const linked = await findAbacusByLmsUsername(username);
+  return Boolean(linked?.doc && linked.doc.isActive !== false);
+}
+
 async function lmsAbacusCeilingFallback(lms, role) {
   const adminId = role === 'teacher' ? lms.adminId : lms.assignedAdmin;
   if (adminId) {
@@ -82,23 +88,7 @@ export async function resolveAbacusPortalIdentity(userId, role) {
       return { doc: linked.doc, role: 'teacher', source: 'abacus' };
     }
 
-    const defaults = await lmsAbacusCeilingFallback(lms, 'teacher');
-    return {
-      doc: {
-        _id: lms._id,
-        fullName: lms.fullName,
-        username: lms.username,
-        email: normalizeAbacusLogin(lms.username || lms.email || ''),
-        category: defaults.category,
-        level: defaults.level,
-        schoolId: null,
-        isSchoolLogin: false,
-        isActive: true,
-        adminId: lms.adminId,
-      },
-      role: 'teacher',
-      source: 'lms',
-    };
+    return null;
   }
 
   if (role === 'student') {
@@ -117,24 +107,7 @@ export async function resolveAbacusPortalIdentity(userId, role) {
       return { doc: linked.doc, role: 'student', source: 'abacus' };
     }
 
-    const defaults = await lmsAbacusCeilingFallback(lms, 'student');
-    return {
-      doc: {
-        _id: lms._id,
-        fullName: lms.fullName,
-        username: lms.username,
-        email: normalizeAbacusLogin(lms.username || lms.email || ''),
-        className: lms.classNumber ? String(lms.classNumber) : '',
-        category: defaults.category,
-        level: defaults.level,
-        schoolId: null,
-        teacherId: null,
-        isActive: true,
-        assignedAdmin: lms.assignedAdmin,
-      },
-      role: 'student',
-      source: 'lms',
-    };
+    return null;
   }
 
   return null;

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
+import { isPrivateLanHost, resolveDevBaseUrl } from '@/src/lib/dev-host';
 
 // ---------------------------------------------------------------------------
 // API URLs (single source — override locally via mobile/.env EXPO_PUBLIC_*)
@@ -12,23 +13,24 @@ export const PRODUCTION_URLS = {
   WEB_APP: 'https://viswam-lms-frontend.vercel.app',
 } as const;
 
-function readExpoPublicEnv(
-  key: 'EXPO_PUBLIC_API_URL' | 'EXPO_PUBLIC_WEB_APP_URL',
-  fallback: string,
-): string {
-  const raw = process.env[key]?.trim();
-  if (!raw) return fallback.replace(/\/$/, '');
-  return raw.replace(/\/$/, '');
-}
+const DEV_PORTS = { API: 5000, WEB: 5173 } as const;
 
-/** Main LMS API — override with EXPO_PUBLIC_API_URL in .env or eas.json */
-export const API_BASE_URL = readExpoPublicEnv('EXPO_PUBLIC_API_URL', PRODUCTION_URLS.API);
+/** Main LMS API — LAN host auto-detected in Expo Go; override port via .env */
+export const API_BASE_URL = resolveDevBaseUrl(
+  process.env.EXPO_PUBLIC_API_URL,
+  PRODUCTION_URLS.API,
+  DEV_PORTS.API,
+);
 
 /** @deprecated Alias for PRODUCTION_URLS.API */
 export const PRODUCTION_API_URL = PRODUCTION_URLS.API;
 
-/** Web app base URL — override with EXPO_PUBLIC_WEB_APP_URL */
-export const WEB_APP_URL = readExpoPublicEnv('EXPO_PUBLIC_WEB_APP_URL', PRODUCTION_URLS.WEB_APP);
+/** Web app base URL — LAN host auto-detected in Expo Go */
+export const WEB_APP_URL = resolveDevBaseUrl(
+  process.env.EXPO_PUBLIC_WEB_APP_URL,
+  PRODUCTION_URLS.WEB_APP,
+  DEV_PORTS.WEB,
+);
 
 /** Abacus API — same backend as main LMS. */
 export const ABACUS_API_BASE_URL = API_BASE_URL;
@@ -316,12 +318,17 @@ export async function apiFetch<T = unknown>(
     };
   } catch (err) {
     const base = err instanceof Error ? err.message : 'Network request failed';
-    const isLocal =
-      API_BASE_URL.includes('localhost') ||
-      API_BASE_URL.includes('127.0.0.1') ||
-      /192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\./.test(API_BASE_URL);
+    let isLocal = false;
+    try {
+      isLocal = isPrivateLanHost(new URL(API_BASE_URL).hostname);
+    } catch {
+      isLocal =
+        API_BASE_URL.includes('localhost') ||
+        API_BASE_URL.includes('127.0.0.1') ||
+        /192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\./.test(API_BASE_URL);
+    }
     const hint = isLocal
-      ? `\n\nCannot reach ${API_BASE_URL}. On your PC run ipconfig, update EXPO_PUBLIC_API_URL in mobile/.env with the IPv4 address, ensure backend is running (cd backend && npm start), then restart Expo: npx expo start -c.`
+      ? `\n\nCannot reach ${API_BASE_URL}. Ensure the backend is running on your PC (cd backend && npm start), phone and PC are on the same Wi‑Fi, then reload the app (no .env IP edit needed — Expo uses your current LAN IP).`
       : `\n\nCannot reach ${API_BASE_URL}. Check your internet connection or try again later.`;
     return {
       ok: false,

@@ -33,6 +33,15 @@ import {
 /** Fields required when resolving school product for student/teacher creation */
 const ADMIN_SCHOOL_CONTEXT_SELECT =
   'board schoolName role fullName email primaryProductCode productCodes productAssignments schoolId';
+
+function personWantsAbacus(body = {}) {
+  if (body.abacusEnabled === false || body.abacusEnabled === 'false') return false;
+  if (body.abacusEnabled === true || body.abacusEnabled === 'true') return true;
+  const category = String(body.category || body.abacusCategory || '').trim();
+  const level = String(body.level || body.abacusLevel || '').trim();
+  return Boolean(category && level);
+}
+
 import {
   formatAdminSubject,
   syncSubjectClassIds,
@@ -359,12 +368,12 @@ export const createStudent = async (req, res) => {
     );
     const abacusCategory = String(req.body.category || req.body.abacusCategory || '').trim();
     const abacusLevel = String(req.body.level || req.body.abacusLevel || '').trim();
-    if (adminHasAbacus) {
+    if (adminHasAbacus && personWantsAbacus(req.body)) {
       if (!abacusCategory || !abacusLevel) {
         await User.findByIdAndDelete(newStudent._id);
         return res.status(400).json({
           success: false,
-          message: 'Abacus category and level are required for this school',
+          message: 'Abacus category and level are required when Abacus access is enabled',
         });
       }
       try {
@@ -436,19 +445,25 @@ export const updateStudent = async (req, res) => {
       });
     }
 
-    if (adminId && category && level) {
-      const { patchLmsPersonAbacusAccess } = await import('../services/abacusService.js');
-      const syncPassword = String(req.body.password || req.body.abacusSyncPassword || '').trim();
-      await patchLmsPersonAbacusAccess(adminId, 'student', {
-        lmsUserId: updatedStudent._id,
-        username: updatedStudent.username,
-        fullName: updatedStudent.fullName,
-        phone: updatedStudent.phone,
-        className: updatedStudent.classNumber,
-        category,
-        level,
-        password: syncPassword || undefined,
-      });
+    if (adminId) {
+      const wantsAbacus = personWantsAbacus(req.body);
+      if (req.body.abacusEnabled === false || req.body.abacusEnabled === 'false') {
+        const { revokeLmsPersonAbacusAccess } = await import('../services/abacusService.js');
+        await revokeLmsPersonAbacusAccess(adminId, 'student', updatedStudent.username);
+      } else if (wantsAbacus && category && level) {
+        const { patchLmsPersonAbacusAccess } = await import('../services/abacusService.js');
+        const syncPassword = String(req.body.password || req.body.abacusSyncPassword || '').trim();
+        await patchLmsPersonAbacusAccess(adminId, 'student', {
+          lmsUserId: updatedStudent._id,
+          username: updatedStudent.username,
+          fullName: updatedStudent.fullName,
+          phone: updatedStudent.phone,
+          className: updatedStudent.classNumber,
+          category,
+          level,
+          password: syncPassword || undefined,
+        });
+      }
     }
     
     res.json({
@@ -836,12 +851,12 @@ export const createTeacher = async (req, res) => {
     );
     const abacusCategory = String(req.body.category || req.body.abacusCategory || '').trim();
     const abacusLevel = String(req.body.level || req.body.abacusLevel || '').trim();
-    if (adminHasAbacus) {
+    if (adminHasAbacus && personWantsAbacus(req.body)) {
       if (!abacusCategory || !abacusLevel) {
         await Teacher.findByIdAndDelete(newTeacher._id);
         return res.status(400).json({
           success: false,
-          message: 'Abacus category and level are required for this school',
+          message: 'Abacus category and level are required when Abacus access is enabled',
         });
       }
       try {
@@ -1047,18 +1062,24 @@ export const updateTeacher = async (req, res) => {
     }
 
     const { category, level } = req.body;
-    if (adminId && category && level) {
-      const { patchLmsPersonAbacusAccess } = await import('../services/abacusService.js');
-      const syncPassword = String(req.body.password || req.body.abacusSyncPassword || '').trim();
-      await patchLmsPersonAbacusAccess(adminId, 'teacher', {
-        lmsUserId: updatedTeacher._id,
-        username: updatedTeacher.username,
-        fullName: updatedTeacher.fullName,
-        phone: updatedTeacher.phone,
-        category,
-        level,
-        password: syncPassword || undefined,
-      });
+    if (adminId) {
+      const wantsAbacus = personWantsAbacus(req.body);
+      if (req.body.abacusEnabled === false || req.body.abacusEnabled === 'false') {
+        const { revokeLmsPersonAbacusAccess } = await import('../services/abacusService.js');
+        await revokeLmsPersonAbacusAccess(adminId, 'teacher', updatedTeacher.username);
+      } else if (wantsAbacus && category && level) {
+        const { patchLmsPersonAbacusAccess } = await import('../services/abacusService.js');
+        const syncPassword = String(req.body.password || req.body.abacusSyncPassword || '').trim();
+        await patchLmsPersonAbacusAccess(adminId, 'teacher', {
+          lmsUserId: updatedTeacher._id,
+          username: updatedTeacher.username,
+          fullName: updatedTeacher.fullName,
+          phone: updatedTeacher.phone,
+          category,
+          level,
+          password: syncPassword || undefined,
+        });
+      }
     }
     
     res.json({

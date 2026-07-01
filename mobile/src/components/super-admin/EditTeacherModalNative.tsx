@@ -15,7 +15,7 @@ import {
   type SchoolProductAssignment,
   type SchoolTeacher,
 } from '@/src/lib/school-workspace-api';
-import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
+import { AbacusAccessPanelNative } from '@/src/components/super-admin/AbacusAccessPanelNative';
 import {
   fetchAbacusStudents,
   fetchAbacusTeachers,
@@ -62,6 +62,8 @@ export function EditTeacherModalNative({
   const [assignRows, setAssignRows] = useState<TeacherProductRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [abacusEnabled, setAbacusEnabled] = useState(false);
+  const [hadAbacusProfile, setHadAbacusProfile] = useState(false);
   const [abacusCategory, setAbacusCategory] = useState('');
   const [abacusLevel, setAbacusLevel] = useState('');
 
@@ -76,6 +78,8 @@ export function EditTeacherModalNative({
     setQualifications(teacher.qualifications || '');
     setIsActive(teacher.isActive !== false);
     setAssignRows(rowsFromTeacherApi(teacher.productAssignments, schoolAssignments, products));
+    setAbacusEnabled(false);
+    setHadAbacusProfile(false);
     setAbacusCategory(abacusDefaults.category || '');
     setAbacusLevel(abacusDefaults.level || '');
     setMsg(null);
@@ -90,6 +94,8 @@ export function EditTeacherModalNative({
           return bare === u || bare === e || e.replace(/@abacus\.com$/, '') === bare;
         });
         if (match) {
+          setAbacusEnabled(true);
+          setHadAbacusProfile(true);
           setAbacusCategory(match.category || abacusDefaults.category || '');
           setAbacusLevel(match.level || abacusDefaults.level || '');
         }
@@ -116,8 +122,8 @@ export function EditTeacherModalNative({
       setMsg('Enable at least one product class/level with subjects or categories');
       return;
     }
-    if (schoolHasAbacus && (!abacusCategory || !abacusLevel)) {
-      setMsg('Select Abacus category and level for this teacher.');
+    if (schoolHasAbacus && abacusEnabled && (!abacusCategory || !abacusLevel)) {
+      setMsg('Select Abacus category and level when Abacus access is on.');
       return;
     }
 
@@ -131,7 +137,12 @@ export function EditTeacherModalNative({
       department: department.trim(),
       qualifications: qualifications.trim(),
       isActive,
-      ...(schoolHasAbacus ? { category: abacusCategory, level: abacusLevel } : {}),
+      ...(schoolHasAbacus
+        ? {
+            abacusEnabled,
+            ...(abacusEnabled ? { category: abacusCategory, level: abacusLevel } : {}),
+          }
+        : {}),
       ...(password.trim().length >= 6 ? { password: password.trim() } : {}),
     });
     if (!res.ok) {
@@ -171,6 +182,12 @@ export function EditTeacherModalNative({
           <Text style={styles.title}>Edit teacher</Text>
           <Text style={styles.sub}>Update login, profile, password, and assigned products.</Text>
           {msg ? <SaMessage text={msg} type="error" /> : null}
+          {schoolHasAbacus && abacusEnabled && !hadAbacusProfile && !msg ? (
+            <SaMessage
+              text="This teacher does not have Abacus access yet. Enter a new password (min 6 characters) below to create it, or save to sync using their existing LMS password."
+              type="info"
+            />
+          ) : null}
 
           <Text style={styles.section}>Profile</Text>
           <SaField label="Full name *" value={fullName} onChangeText={setFullName} />
@@ -223,16 +240,15 @@ export function EditTeacherModalNative({
           ) : null}
 
           {schoolHasAbacus ? (
-            <View style={styles.abacusPanel}>
-              <Text style={styles.section}>Abacus access *</Text>
-              <AbacusCategoryLevelFieldsNative
-                catalog={abacusCatalog}
-                category={abacusCategory}
-                level={abacusLevel}
-                onCategoryChange={setAbacusCategory}
-                onLevelChange={setAbacusLevel}
-              />
-            </View>
+            <AbacusAccessPanelNative
+              enabled={abacusEnabled}
+              onEnabledChange={setAbacusEnabled}
+              catalog={abacusCatalog}
+              category={abacusCategory}
+              level={abacusLevel}
+              onCategoryChange={setAbacusCategory}
+              onLevelChange={setAbacusLevel}
+            />
           ) : null}
 
           <View style={styles.actions}>
@@ -259,13 +275,5 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   activeRow: { alignItems: 'flex-start' },
-  abacusPanel: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(245,158,11,0.35)',
-    backgroundColor: 'rgba(255,251,235,0.9)',
-  },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 });

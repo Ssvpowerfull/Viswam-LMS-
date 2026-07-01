@@ -38,7 +38,7 @@ export async function abacusFetch<T = unknown>(
   } catch (err) {
     const hint =
       err instanceof TypeError
-        ? ` Cannot reach ${ABACUS_API_BASE_URL}. On Expo Go, set EXPO_PUBLIC_API_URL in mobile/.env to your PC LAN IP (ipconfig), then run: npx expo start -c`
+        ? ` Cannot reach ${ABACUS_API_BASE_URL}. Ensure backend is running on your PC and reload the app.`
         : '';
     return {
       ok: false,

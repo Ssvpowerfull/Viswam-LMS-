@@ -72,10 +72,10 @@ import {
   normalizePhoneTenDigits,
 } from '@/lib/phone';
 import {
-  AbacusCategoryLevelFields,
   productAssignmentRowsIncludeAbacus,
   schoolProductCodesIncludeAbacus,
 } from '@/components/admin/AbacusCategoryLevelFields';
+import { AbacusAccessPanel } from '@/components/admin/AbacusAccessPanel';
 import {
   fetchAbacusCatalog,
   fetchAbacusSchoolByLmsAdmin,
@@ -344,7 +344,10 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
   const [abacusSchool, setAbacusSchool] = useState<AbacusSchool | null>(null);
   const [newTeacherAbacus, setNewTeacherAbacus] = useState({ category: '', level: '' });
+  const [newTeacherAbacusEnabled, setNewTeacherAbacusEnabled] = useState(false);
   const [editTeacherAbacus, setEditTeacherAbacus] = useState({ category: '', level: '' });
+  const [editTeacherAbacusEnabled, setEditTeacherAbacusEnabled] = useState(false);
+  const [editHadAbacusProfile, setEditHadAbacusProfile] = useState(false);
   const [productAssignRows, setProductAssignRows] = useState<TeacherProductRow[]>([]);
   const [savingProductAssign, setSavingProductAssign] = useState(false);
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
@@ -422,8 +425,6 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       productAssignmentRowsIncludeAbacus(schoolLicenseRows, catalogProducts)
     );
   }, [schoolLicenseRows, productWorkspace, catalogProducts]);
-
-  const showAbacusFields = Boolean(schoolAdminId);
 
   const loadAbacusContext = async () => {
     if (!schoolAdminId) {
@@ -651,10 +652,10 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       return;
     }
 
-    if (schoolHasAbacus && (!newTeacherAbacus.category || !newTeacherAbacus.level)) {
+    if (schoolHasAbacus && newTeacherAbacusEnabled && (!newTeacherAbacus.category || !newTeacherAbacus.level)) {
       toast({
         title: 'Abacus level required',
-        description: 'Select Abacus category and level for this teacher.',
+        description: 'Select Abacus category and level when Abacus access is on.',
         variant: 'destructive',
       });
       return;
@@ -697,8 +698,13 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
           productAssignments: validProductRows
             .map(teacherAssignmentToApi)
             .filter((r): r is NonNullable<ReturnType<typeof teacherAssignmentToApi>> => !!r),
-          ...(showAbacusFields && newTeacherAbacus.category && newTeacherAbacus.level
-            ? { category: newTeacherAbacus.category, level: newTeacherAbacus.level }
+          ...(schoolHasAbacus
+            ? {
+                abacusEnabled: newTeacherAbacusEnabled,
+                ...(newTeacherAbacusEnabled
+                  ? { category: newTeacherAbacus.category, level: newTeacherAbacus.level }
+                  : {}),
+              }
             : {}),
         }),
       });
@@ -724,6 +730,7 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
           category: abacusSchool?.category || '',
           level: abacusSchool?.level || '',
         });
+        setNewTeacherAbacusEnabled(false);
         setNewTeacherProductRows([]);
         setShowNewTeacherPassword(false);
         setIsAddDialogOpen(false);
@@ -770,6 +777,8 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
 
     let abacusCategory = abacusSchool?.category || '';
     let abacusLevel = abacusSchool?.level || '';
+    let abacusEnabled = false;
+    let hadProfile = false;
     if (abacusSchool?.id && teacher.username) {
       try {
         const abacusTeachers = await fetchAbacusTeachers(abacusSchool.id);
@@ -780,6 +789,8 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
           return bare === u || bare === e || e.replace(/@abacus\.com$/, '') === bare;
         });
         if (match) {
+          abacusEnabled = true;
+          hadProfile = true;
           abacusCategory = match.category || abacusCategory;
           abacusLevel = match.level || abacusLevel;
         }
@@ -787,6 +798,8 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         /* keep school defaults */
       }
     }
+    setEditTeacherAbacusEnabled(abacusEnabled);
+    setEditHadAbacusProfile(hadProfile);
     setEditTeacherAbacus({ category: abacusCategory, level: abacusLevel });
 
     const { licenses, products } = await refreshSchoolLicenses();
@@ -845,10 +858,10 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       return;
     }
 
-    if (schoolHasAbacus && (!editTeacherAbacus.category || !editTeacherAbacus.level)) {
+    if (schoolHasAbacus && editTeacherAbacusEnabled && (!editTeacherAbacus.category || !editTeacherAbacus.level)) {
       toast({
         title: 'Abacus level required',
-        description: 'Select Abacus category and level for this teacher.',
+        description: 'Select Abacus category and level when Abacus access is on.',
         variant: 'destructive',
       });
       return;
@@ -875,11 +888,16 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         body: JSON.stringify({
           ...editingTeacher,
           phone: normalizePhoneTenDigits(editingTeacher.phone || ''),
-          ...(showAbacusFields && editTeacherAbacus.category && editTeacherAbacus.level
+          ...(schoolHasAbacus
             ? {
-                category: editTeacherAbacus.category,
-                level: editTeacherAbacus.level,
-                ...(trimmedPassword.length >= 6 ? { password: trimmedPassword } : {}),
+                abacusEnabled: editTeacherAbacusEnabled,
+                ...(editTeacherAbacusEnabled
+                  ? {
+                      category: editTeacherAbacus.category,
+                      level: editTeacherAbacus.level,
+                      ...(trimmedPassword.length >= 6 ? { password: trimmedPassword } : {}),
+                    }
+                  : {}),
               }
             : {}),
         }),
@@ -935,6 +953,8 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
       setEditingTeacher(null);
       setEditPassword('');
       setEditTeacherAbacus({ category: abacusSchool?.category || '', level: abacusSchool?.level || '' });
+      setEditTeacherAbacusEnabled(false);
+      setEditHadAbacusProfile(false);
       setIsEditDialogOpen(false);
       fetchTeachers();
       toast({
@@ -1536,33 +1556,22 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
                     />
                   )}
                 </div>
-                {showAbacusFields ? (
-                  <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4">
-                    <p className="text-sm font-semibold text-slate-900">Abacus access</p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      {schoolHasAbacus
-                        ? 'This school has Abacus enabled. Set the teacher category and level ceiling.'
-                        : 'If this school uses Abacus, set category and level here. Required when ABACUS is assigned in School Management.'}
-                      {schoolHasAbacus ? (
-                        <span className="text-red-600 font-medium"> Required.</span>
-                      ) : null}
-                    </p>
-                    <div className="mt-4">
-                      <AbacusCategoryLevelFields
-                        catalog={abacusCatalog}
-                        category={newTeacherAbacus.category}
-                        level={newTeacherAbacus.level}
-                        onCategoryChange={(value) =>
-                          setNewTeacherAbacus((prev) => ({ ...prev, category: value, level: '' }))
-                        }
-                        onLevelChange={(value) =>
-                          setNewTeacherAbacus((prev) => ({ ...prev, level: value }))
-                        }
-                        fieldClass="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white"
-                        levelLabel="Level (ceiling)"
-                      />
-                    </div>
-                  </div>
+                {schoolHasAbacus ? (
+                  <AbacusAccessPanel
+                    enabled={newTeacherAbacusEnabled}
+                    onEnabledChange={setNewTeacherAbacusEnabled}
+                    catalog={abacusCatalog}
+                    category={newTeacherAbacus.category}
+                    level={newTeacherAbacus.level}
+                    onCategoryChange={(value) =>
+                      setNewTeacherAbacus((prev) => ({ ...prev, category: value, level: '' }))
+                    }
+                    onLevelChange={(value) =>
+                      setNewTeacherAbacus((prev) => ({ ...prev, level: value }))
+                    }
+                    fieldClass="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white"
+                    levelLabel="Level (ceiling)"
+                  />
                 ) : null}
                 </form>
               </div>
@@ -1981,33 +1990,31 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
                     )}
                   </div>
                 ) : null}
-                {showAbacusFields ? (
-                  <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4">
-                    <p className="text-sm font-semibold text-slate-900">Abacus access</p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      {schoolHasAbacus
-                        ? 'Update this teacher’s Abacus category and level ceiling.'
-                        : 'Set Abacus category and level when this school uses the Abacus portal.'}
-                      {schoolHasAbacus ? (
-                        <span className="text-red-600 font-medium"> Required.</span>
-                      ) : null}
-                    </p>
-                    <div className="mt-4">
-                      <AbacusCategoryLevelFields
-                        catalog={abacusCatalog}
-                        category={editTeacherAbacus.category}
-                        level={editTeacherAbacus.level}
-                        onCategoryChange={(value) =>
-                          setEditTeacherAbacus((prev) => ({ ...prev, category: value, level: '' }))
-                        }
-                        onLevelChange={(value) =>
-                          setEditTeacherAbacus((prev) => ({ ...prev, level: value }))
-                        }
-                        fieldClass="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white"
-                        levelLabel="Level (ceiling)"
-                      />
-                    </div>
-                  </div>
+                {schoolHasAbacus ? (
+                  <>
+                    {editTeacherAbacusEnabled && !editHadAbacusProfile ? (
+                      <p className="text-xs text-slate-600 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2">
+                        This teacher does not have Abacus access yet. Enter a new password (min 6
+                        characters) below to create it, or save to sync using their existing LMS
+                        password.
+                      </p>
+                    ) : null}
+                    <AbacusAccessPanel
+                      enabled={editTeacherAbacusEnabled}
+                      onEnabledChange={setEditTeacherAbacusEnabled}
+                      catalog={abacusCatalog}
+                      category={editTeacherAbacus.category}
+                      level={editTeacherAbacus.level}
+                      onCategoryChange={(value) =>
+                        setEditTeacherAbacus((prev) => ({ ...prev, category: value, level: '' }))
+                      }
+                      onLevelChange={(value) =>
+                        setEditTeacherAbacus((prev) => ({ ...prev, level: value }))
+                      }
+                      fieldClass="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20 rounded-xl bg-white"
+                      levelLabel="Level (ceiling)"
+                    />
+                  </>
                 ) : null}
                 <div className="flex items-center gap-2">
                   <input

@@ -14,7 +14,7 @@ import {
   type SchoolProductAssignment,
 } from '@/src/lib/school-workspace-api';
 import { productLabel, type Product } from '@/src/lib/super-admin/products';
-import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
+import { AbacusAccessPanelNative } from '@/src/components/super-admin/AbacusAccessPanelNative';
 import type { AbacusCategory } from '@/src/lib/abacus/types';
 import { filterBookProducts } from '@/src/lib/school-abacus';
 import { colors, radius, spacing } from '@/src/theme';
@@ -63,6 +63,7 @@ export function AddTeacherModalNative({
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [abacusEnabled, setAbacusEnabled] = useState(false);
   const [abacusCategory, setAbacusCategory] = useState('');
   const [abacusLevel, setAbacusLevel] = useState('');
 
@@ -87,6 +88,7 @@ export function AddTeacherModalNative({
     openedRef.current = true;
 
     setForm(emptyForm());
+    setAbacusEnabled(false);
     setAbacusCategory(abacusDefaults.category || '');
     setAbacusLevel(abacusDefaults.level || '');
     setShowPassword(false);
@@ -131,8 +133,8 @@ export function AddTeacherModalNative({
       setMsg('Name, username, password, and product name are required.');
       return;
     }
-    if (schoolHasAbacus && (!abacusCategory || !abacusLevel)) {
-      setMsg('Select Abacus category and level for this teacher.');
+    if (schoolHasAbacus && abacusEnabled && (!abacusCategory || !abacusLevel)) {
+      setMsg('Select Abacus category and level when Abacus access is on.');
       return;
     }
     if (form.password.length < 6) {
@@ -153,7 +155,12 @@ export function AddTeacherModalNative({
       department: productName,
       qualifications: form.qualifications.trim(),
       productAssignments: payload,
-      ...(schoolHasAbacus ? { category: abacusCategory, level: abacusLevel } : {}),
+      ...(schoolHasAbacus
+        ? {
+            abacusEnabled,
+            ...(abacusEnabled ? { category: abacusCategory, level: abacusLevel } : {}),
+          }
+        : {}),
     });
     setSaving(false);
 
@@ -243,16 +250,15 @@ export function AddTeacherModalNative({
           />
 
           {schoolHasAbacus ? (
-            <View style={styles.abacusPanel}>
-              <Text style={styles.sectionTitle}>Abacus access *</Text>
-              <AbacusCategoryLevelFieldsNative
-                catalog={abacusCatalog}
-                category={abacusCategory}
-                level={abacusLevel}
-                onCategoryChange={setAbacusCategory}
-                onLevelChange={setAbacusLevel}
-              />
-            </View>
+            <AbacusAccessPanelNative
+              enabled={abacusEnabled}
+              onEnabledChange={setAbacusEnabled}
+              catalog={abacusCatalog}
+              category={abacusCategory}
+              level={abacusLevel}
+              onCategoryChange={setAbacusCategory}
+              onLevelChange={setAbacusLevel}
+            />
           ) : null}
 
           <Text style={styles.sectionTitle}>Assign products *</Text>
@@ -317,13 +323,5 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: radius.md,
     marginBottom: spacing.sm,
-  },
-  abacusPanel: {
-    marginBottom: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: '#fcd34d',
-    backgroundColor: '#fffbeb',
   },
 });

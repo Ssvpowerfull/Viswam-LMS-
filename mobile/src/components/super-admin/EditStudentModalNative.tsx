@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SaButton, SaField, SaMessage } from '@/src/components/super-admin/form-ui';
-import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
+import { AbacusAccessPanelNative } from '@/src/components/super-admin/AbacusAccessPanelNative';
 import { fetchAbacusStudents } from '@/src/lib/abacus/admin';
 import type { AbacusCategory } from '@/src/lib/abacus/types';
 import {
@@ -10,7 +10,7 @@ import {
   updateSchoolStudent,
   type SchoolStudent,
 } from '@/src/lib/school-workspace-api';
-import { colors, radius, spacing } from '@/src/theme';
+import { colors, spacing } from '@/src/theme';
 
 type Props = {
   visible: boolean;
@@ -42,11 +42,12 @@ export function EditStudentModalNative({
   const [isActive, setIsActive] = useState(true);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [abacusEnabled, setAbacusEnabled] = useState(false);
+  const [hadAbacusProfile, setHadAbacusProfile] = useState(false);
   const [abacusCategory, setAbacusCategory] = useState('');
   const [abacusLevel, setAbacusLevel] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [hasAbacusProfile, setHasAbacusProfile] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!student) return;
@@ -57,10 +58,11 @@ export function EditStudentModalNative({
     setIsActive(student.isActive !== false);
     setPassword('');
     setShowPassword(false);
+    setAbacusEnabled(false);
+    setHadAbacusProfile(false);
     setAbacusCategory(abacusDefaults.category || '');
     setAbacusLevel(abacusDefaults.level || '');
     setMsg(null);
-    setHasAbacusProfile(schoolHasAbacus ? false : null);
 
     if (!abacusSchoolId || !student.username) return;
     void fetchAbacusStudents(abacusSchoolId)
@@ -72,14 +74,13 @@ export function EditStudentModalNative({
           return bare === u || bare === e || e.replace(/@abacus\.com$/, '') === bare;
         });
         if (match) {
-          setHasAbacusProfile(true);
+          setAbacusEnabled(true);
+          setHadAbacusProfile(true);
           setAbacusCategory(match.category || abacusDefaults.category || '');
           setAbacusLevel(match.level || abacusDefaults.level || '');
-        } else {
-          setHasAbacusProfile(false);
         }
       })
-      .catch(() => setHasAbacusProfile(null));
+      .catch(() => {});
   }, [student, visible, abacusDefaults, abacusSchoolId, schoolHasAbacus]);
 
   const save = async () => {
@@ -87,8 +88,8 @@ export function EditStudentModalNative({
       setMsg('Full name is required');
       return;
     }
-    if (schoolHasAbacus && (!abacusCategory || !abacusLevel)) {
-      setMsg('Select Abacus category and level for this student.');
+    if (schoolHasAbacus && abacusEnabled && (!abacusCategory || !abacusLevel)) {
+      setMsg('Select Abacus category and level when Abacus access is on.');
       return;
     }
 
@@ -100,7 +101,12 @@ export function EditStudentModalNative({
       classNumber: classNumber.trim(),
       phone: phone.replace(/\D/g, ''),
       isActive,
-      ...(schoolHasAbacus ? { category: abacusCategory, level: abacusLevel } : {}),
+      ...(schoolHasAbacus
+        ? {
+            abacusEnabled,
+            ...(abacusEnabled ? { category: abacusCategory, level: abacusLevel } : {}),
+          }
+        : {}),
       ...(password.trim().length >= 6 ? { password: password.trim() } : {}),
     });
 
@@ -131,7 +137,7 @@ export function EditStudentModalNative({
           <Text style={styles.title}>Edit student</Text>
           <Text style={styles.sub}>Update profile, Abacus access, and optional password.</Text>
           {msg ? <SaMessage text={msg} type="error" /> : null}
-          {schoolHasAbacus && hasAbacusProfile === false && !msg ? (
+          {schoolHasAbacus && abacusEnabled && !hadAbacusProfile && !msg ? (
             <SaMessage
               text="This student does not have Abacus access yet. Enter a new password (min 6 characters) below to create it, or save to sync using their existing LMS password."
               type="info"
@@ -155,16 +161,15 @@ export function EditStudentModalNative({
           </View>
 
           {schoolHasAbacus ? (
-            <View style={styles.abacusPanel}>
-              <Text style={styles.section}>Abacus access *</Text>
-              <AbacusCategoryLevelFieldsNative
-                catalog={abacusCatalog}
-                category={abacusCategory}
-                level={abacusLevel}
-                onCategoryChange={setAbacusCategory}
-                onLevelChange={setAbacusLevel}
-              />
-            </View>
+            <AbacusAccessPanelNative
+              enabled={abacusEnabled}
+              onEnabledChange={setAbacusEnabled}
+              catalog={abacusCatalog}
+              category={abacusCategory}
+              level={abacusLevel}
+              onCategoryChange={setAbacusCategory}
+              onLevelChange={setAbacusLevel}
+            />
           ) : null}
 
           <Text style={styles.section}>Password</Text>
@@ -218,14 +223,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.textMuted,
     paddingVertical: 10,
-  },
-  abacusPanel: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: '#fcd34d',
-    backgroundColor: '#fffbeb',
   },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 });

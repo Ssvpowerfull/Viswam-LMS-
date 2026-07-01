@@ -835,6 +835,31 @@ async function loadLmsPersonCredentials(lmsAdminId, role, username, lmsUserId) {
     .lean();
 }
 
+/** Deactivate Abacus portal access for an LMS teacher/student (per-person toggle off). */
+export async function revokeLmsPersonAbacusAccess(lmsAdminId, role, username) {
+  const login = String(username || '').trim();
+  if (!login) return null;
+
+  const { findAbacusByLmsUsername, findAbacusInSchool } = await import(
+    './abacusPortalIdentityService.js'
+  );
+  let linked = await findAbacusByLmsUsername(login);
+  if (!linked || linked.role !== role) {
+    const abacusSchool = await getSchoolByLmsAdminId(lmsAdminId);
+    const inSchool = await findAbacusInSchool(abacusSchool?.id, login, role);
+    if (inSchool) linked = { role, doc: inSchool };
+  }
+  if (!linked || linked.role !== role) return null;
+
+  const Model = role === 'teacher' ? AbacusTeacher : AbacusStudent;
+  const doc = await Model.findById(linked.doc._id);
+  if (!doc || doc.isActive === false) return null;
+  doc.isActive = false;
+  releaseAbacusLoginIdentity(doc);
+  await doc.save();
+  return { success: true };
+}
+
 export async function patchLmsPersonAbacusAccess(lmsAdminId, role, body) {
   const User = (await import('../models/User.js')).default;
   const admin = await User.findById(lmsAdminId)

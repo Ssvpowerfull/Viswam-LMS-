@@ -16,7 +16,7 @@ function uploadApiHint(): string {
     API_BASE_URL.includes('127.0.0.1') ||
     /192\.168\.\d+\.\d+/.test(API_BASE_URL)
   ) {
-    return ' Check that the backend is running and EXPO_PUBLIC_API_URL uses your PC LAN IP.';
+    return ' Check that the backend is running on your PC (same Wi‑Fi as the phone).';
   }
   return '';
 }

@@ -1,0 +1,67 @@
+﻿node.exe : npm warn Unknown env config "devdir". This will stop working in the next major version of npm. See `npm 
+help npmrc` for supported config options.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn Unknow...config options.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Γÿà eas-cli@20.5.0 is now available.
+To upgrade, run:
+npm install -g eas-cli
+Proceeding with outdated version.
+
+Found eas-cli in your project dependencies.
+It's recommended to use the "cli.version" field in eas.json to enforce the eas-cli version for your project.
+Learn more: https://github.com/expo/eas-cli#enforcing-eas-cli-version-for-your-project
+
+[
+  {
+    "id": "96259f23-07a9-45f1-936e-4feaf48cbba6",
+    "status": "ERRORED",
+    "platform": "ANDROID",
+    "error": {
+      "errorCode": "EAS_BUILD_UNKNOWN_GRADLE_ERROR",
+      "message": "Gradle build failed with unknown error. See logs for the \"Run gradlew\" phase for more information."
+    },
+    "artifacts": {},
+    "fingerprint": {
+      "id": "019f0064-1aa5-753b-8f08-d337608fb103",
+      "hash": "1b786f0fa6aca9a8371d615b921cc778674b475a"
+    },
+    "initiatingActor": {
+      "id": "5a826812-7121-48c3-a000-56d39dbf0d08",
+      "displayName": "amenityforge"
+    },
+    "logFiles": [
+      "https://storage.googleapis.com/eas-workflows-production/logs/29b4583c-ef73-4458-bbe5-870a563a179c/96259f23-07a9-45f1-936e-4feaf48cbba6/2026-07-01T11%3A02%3A08Z-88fc1f33-e143-4b5e-827f-b64fcb095831.txt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=www-production%40exponentjs.iam.gserviceaccount.com%2F20260701%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20260701T111440Z&X-Goog-Expires=900&X-Goog-SignedHeaders=host&X-Goog-Signature=6f569dba6fd4aec236b3549ad3fcd39722b9a2416134d9b2ab551ddc46998eef8891b35dee16c70319305a0fb9f8e7ac7f827238ee33a336e026997d136a71798e01a69692ec26c3b908ad8f37e1f48e3140a938e4063f9014acfdea347cf52dbfd07f8c7d03b0fcf12f02c39e4d7a44aedd82dcfec130e29c8f63962bbb433cbc57cf890764022037b2b11fc6c2d944fb7dca633333c06aaf24d208029adccf384169fab57643305299a1bcae7c451dba038a26671fac4884df2c2f24ee0a7ee31715b660e686b7d2f30928d5b4a10dc50e04fae7242375ee3c2f218e1484de71a10cb93e4f5c8ea90afd74ce37231317bf8a889f5ce7b52fb70b029557aaac"
+    ],
+    "project": {
+      "id": "29b4583c-ef73-4458-bbe5-870a563a179c",
+      "name": "viswam-lms",
+      "slug": "viswam-lms",
+      "ownerAccount": {
+        "id": "7cbbd0df-79f1-4bcf-9157-e739bcd95f16",
+        "name": "amenityforge"
+      }
+    },
+    "distribution": "INTERNAL",
+    "buildProfile": "apk",
+    "sdkVersion": "54.0.0",
+    "appVersion": "1.0.0",
+    "appBuildVersion": "33",
+    "gitCommitHash": "2acff763e41bc3dd6c71bdeca8b2d4cb5ceac71c",
+    "gitCommitMessage": "m",
+    "priority": "HIGH",
+    "createdAt": "2026-07-01T11:01:56.081Z",
+    "updatedAt": "2026-07-01T11:15:12.029Z",
+    "completedAt": "2026-07-01T11:15:11.854Z",
+    "expirationDate": "2026-09-29T11:01:56.106Z",
+    "isForIosSimulator": false,
+    "metrics": {
+      "buildWaitTime": 5286,
+      "buildQueueTime": 11725,
+      "buildDuration": 778762
+    }
+  }
+]

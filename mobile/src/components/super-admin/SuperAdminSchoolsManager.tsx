@@ -40,6 +40,7 @@ import {
   fetchAbacusCatalog,
   fetchAbacusSchoolByLmsAdmin,
   upsertAbacusSchoolForLmsAdmin,
+  deleteAbacusSchool,
 } from '@/src/lib/abacus/admin';
 import {
   buildAbacusProductAssignment,
@@ -397,6 +398,13 @@ export function SuperAdminSchoolsManager() {
           resetForm();
           await load({ silent: true });
           return;
+        }
+      } else if (adminId) {
+        try {
+          const linked = await fetchAbacusSchoolByLmsAdmin(adminId);
+          if (linked?.id) await deleteAbacusSchool(linked.id);
+        } catch {
+          /* backend revoke on school product update is authoritative */
         }
       }
       setMsg(editId ? 'School updated' : 'School created');

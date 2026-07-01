@@ -14,6 +14,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useAuth } from '@/src/lib/auth';
 import {
   abacusHomePath,
+  hasAbacusAccess,
   hasViswamAccess,
   viswamHomePath,
 } from '@/src/lib/product-access';
@@ -108,7 +109,7 @@ export function CustomTabBar({
   const bgColor = theme.colors.tabBar;
 
   const showCenter =
-    center === 'abacus' ||
+    (center === 'abacus' && hasAbacusAccess(user)) ||
     (center === 'viswam' && hasViswamAccess(user));
 
   const visibleRoutes = useMemo(

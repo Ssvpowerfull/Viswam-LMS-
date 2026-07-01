@@ -418,6 +418,30 @@ export async function deleteSchool(id) {
   return { success: true };
 }
 
+/** Turn off Abacus portal for a school: deactivate portal school + all teacher/student profiles. */
+export async function revokeAbacusPortalForLmsAdmin(lmsAdminId) {
+  const adminId = String(lmsAdminId || '').trim();
+  if (!adminId) return { success: true, revoked: false };
+
+  const school = await getSchoolByLmsAdminId(adminId);
+  if (school?.id) {
+    await deleteSchool(school.id);
+  }
+
+  const User = (await import('../models/User.js')).default;
+  const { ABACUS_PRODUCT_CODE } = await import('./userProductAccessService.js');
+  await User.updateMany(
+    {
+      role: 'student',
+      assignedAdmin: adminId,
+      licensedProductCode: ABACUS_PRODUCT_CODE,
+    },
+    { $unset: { licensedProductCode: '' } },
+  );
+
+  return { success: true, revoked: Boolean(school?.id) };
+}
+
 async function assertSchoolExists(schoolId) {
   const school = await AbacusSchool.findById(schoolId);
   if (!school || school.isActive === false) throw new Error('School not found');

@@ -361,6 +361,8 @@ type Props = {
   onChange: (rows: ProductAssignmentRow[]) => void;
   catalogProducts: Product[];
   fieldClass?: string;
+  defaultMaxStrength?: string;
+  onDefaultMaxStrengthChange?: (value: string) => void;
 };
 
 export function SchoolProductAssignmentEditor({
@@ -368,8 +370,12 @@ export function SchoolProductAssignmentEditor({
   onChange,
   catalogProducts,
   fieldClass = "",
+  defaultMaxStrength: controlledDefaultMaxStrength,
+  onDefaultMaxStrengthChange,
 }: Props) {
-  const [defaultMaxStrength, setDefaultMaxStrength] = useState("");
+  const [internalDefaultMaxStrength, setInternalDefaultMaxStrength] = useState("");
+  const defaultMaxStrength = controlledDefaultMaxStrength ?? internalDefaultMaxStrength;
+  const setDefaultMaxStrength = onDefaultMaxStrengthChange ?? setInternalDefaultMaxStrength;
 
   const updateRow = (id: string, patch: Partial<ProductAssignmentRow>) => {
     onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));

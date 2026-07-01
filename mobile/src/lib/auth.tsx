@@ -60,6 +60,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         availableProducts: res.data.user.availableProducts ?? stored?.availableProducts,
         productCodes: res.data.user.productCodes ?? stored?.productCodes,
       } as AuthUser;
+      if (!getAvailableProducts(u).abacus) {
+        await clearStoredProductChoice();
+        await clearAbacusSession();
+      }
       await setStoredUser(u);
       setUser(u);
       return;
@@ -81,6 +85,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             availableProducts: res.data.user.availableProducts ?? stored?.availableProducts,
             productCodes: res.data.user.productCodes ?? stored?.productCodes,
           } as AuthUser;
+          if (!getAvailableProducts(u).abacus) {
+            await clearStoredProductChoice();
+            await clearAbacusSession();
+          }
           await setStoredUser(u);
           setUser(u);
           return;
@@ -153,11 +161,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        void refreshAuthToken().catch(() => {});
+        void (async () => {
+          try {
+            await refreshAuthToken();
+            await refreshUser();
+          } catch {
+            /* ignore */
+          }
+        })();
       }
     });
     return () => sub.remove();
-  }, []);
+  }, [refreshUser]);
 
   const signIn = useCallback(async (username: string, password: string) => {
     const trimmed = username.trim();

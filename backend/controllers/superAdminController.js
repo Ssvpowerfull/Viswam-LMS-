@@ -1094,6 +1094,16 @@ export const updateAdmin = async (req, res) => {
       );
     }
 
+    if (schoolProfileTouched && updatedSchool) {
+      const { normalizeProductCode } = await import('../constants/products.js');
+      const codes = (updatedSchool.productCodes || []).map((c) => normalizeProductCode(c));
+      const hasAbacus = codes.some((c) => c === 'ABACUS');
+      if (!hasAbacus) {
+        const { revokeAbacusPortalForLmsAdmin } = await import('../services/abacusService.js');
+        await revokeAbacusPortalForLmsAdmin(adminId);
+      }
+    }
+
     console.log('✅ Admin updated successfully:', updatedAdmin.email, updatedAdmin.board);
     if (updatedSchool) {
       console.log('✅ School record synced:', updatedSchool.name, updatedSchool._id);

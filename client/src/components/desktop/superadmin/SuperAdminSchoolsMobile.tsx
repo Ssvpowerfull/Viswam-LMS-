@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, Component, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import {
   ArrowLeft,
@@ -31,8 +31,41 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { SaButton, SaPageHeader, SaPanel, SaSectionTitle, SuperAdminBackBar } from "./ui";
+import AdminManagement from "@/components/admin/AdminManagement";
 
-const AdminManagement = lazy(() => import("@/components/admin/AdminManagement"));
+class SchoolEditorErrorBoundary extends Component<
+  { children: ReactNode; onReset: () => void },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
+          <p className="text-sm font-semibold text-red-800">Could not open school editor</p>
+          <p className="mt-2 text-xs text-red-700">{this.state.error.message}</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ error: null });
+              this.props.onReset();
+            }}
+            className="mt-4 rounded-full px-4 py-2 text-sm font-bold text-white"
+            style={{ background: "var(--m-primary)" }}
+          >
+            Back to schools
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 type SchoolRow = {
   id: string;
@@ -83,6 +116,7 @@ export default function SuperAdminSchoolsMobile({
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [mode, setMode] = useState<"list" | "manage" | "bulk">("list");
+  const [manageIntent, setManageIntent] = useState<"add" | "edit" | null>(null);
   const [pendingEditId, setPendingEditId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<SchoolRow[]>([]);
@@ -307,6 +341,7 @@ export default function SuperAdminSchoolsMobile({
           onClick={() => {
             setMode("list");
             setPendingEditId(null);
+            setManageIntent(null);
             void load();
           }}
           className="mb-3 inline-flex items-center gap-1 text-sm font-bold"
@@ -315,15 +350,26 @@ export default function SuperAdminSchoolsMobile({
           <ArrowLeft className="h-4 w-4" /> Back to schools
         </button>
         <div className="viswam-sa-light min-h-[60vh] rounded-2xl border p-2" style={{ borderColor: "var(--m-border)" }}>
-        <Suspense
-          fallback={
-            <div className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
-              Loading editor…
-            </div>
-          }
-        >
-          <AdminManagement initialEditSchoolId={pendingEditId} editOnly={Boolean(pendingEditId)} />
-        </Suspense>
+          <SchoolEditorErrorBoundary
+            onReset={() => {
+              setMode("list");
+              setPendingEditId(null);
+              setManageIntent(null);
+            }}
+          >
+            <AdminManagement
+              key={`${manageIntent}-${pendingEditId ?? "new"}`}
+              initialEditSchoolId={pendingEditId}
+              initialAddOpen={manageIntent === "add"}
+              editOnly
+              onEmbedComplete={() => {
+                setMode("list");
+                setPendingEditId(null);
+                setManageIntent(null);
+                void load();
+              }}
+            />
+          </SchoolEditorErrorBoundary>
         </div>
       </div>
     );
@@ -340,7 +386,11 @@ export default function SuperAdminSchoolsMobile({
       <div className="mb-4 flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => setMode("manage")}
+          onClick={() => {
+            setPendingEditId(null);
+            setManageIntent("add");
+            setMode("manage");
+          }}
           className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold text-white"
           style={{ background: "var(--m-primary)" }}
         >
@@ -472,6 +522,7 @@ export default function SuperAdminSchoolsMobile({
                     onClick={() => {
                       setMenuId(null);
                       setPendingEditId(row.id);
+                      setManageIntent("edit");
                       setMode("manage");
                     }}
                   />

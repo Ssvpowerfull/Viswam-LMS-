@@ -39,7 +39,6 @@ import {
   type TeacherOttVideo,
 } from "@/lib/ott/quota-api";
 import { normalizeTeacherProductCode } from "@/lib/teacher-api";
-import { resolveOttOfflineScope } from "@/lib/ott-offline-scope";
 import {
   downloadDesktopOfflineOtt,
   cancelDesktopOttDownload,
@@ -74,7 +73,6 @@ export function TeacherOttPanel({
 }: Props) {
   const { toast } = useToast();
   const desktopApp = isDesktopOttAvailable();
-  const offlineScope = useMemo(() => resolveOttOfflineScope("teacher"), []);
   const [loading, setLoading] = useState(true);
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(true);
@@ -98,12 +96,12 @@ export function TeacherOttPanel({
   const refreshAppStorage = useCallback(async () => {
     if (!desktopApp) return;
     const [local, stats] = await Promise.all([
-      refreshDesktopOfflineOtt(offlineScope),
-      getDesktopOttStorageStats(offlineScope),
+      refreshDesktopOfflineOtt("teacher"),
+      getDesktopOttStorageStats("teacher"),
     ]);
     setLocalFiles(local);
     setAppStorage(stats);
-  }, [desktopApp, offlineScope]);
+  }, [desktopApp]);
 
   const localIds = useMemo(
     () => new Set(localFiles.map((f) => String(f.contentId))),
@@ -118,7 +116,7 @@ export function TeacherOttPanel({
       fetchTeacherOttCatalog(),
       fetchTeacherOttDownloads(),
       desktopApp ? Promise.resolve(null) : fetchDesktopAppInfo(),
-      desktopApp ? listDesktopOfflineOtt(offlineScope) : Promise.resolve([]),
+      desktopApp ? listDesktopOfflineOtt("teacher") : Promise.resolve([]),
     ]);
     setQuota(q);
     setVideos(catalog);
@@ -126,12 +124,12 @@ export function TeacherOttPanel({
     setDesktopInstaller(desktop);
     setLocalFiles(local);
     if (desktopApp) {
-      const stats = await getDesktopOttStorageStats(offlineScope);
+      const stats = await getDesktopOttStorageStats("teacher");
       setAppStorage(stats);
     }
     setQuotaLoading(false);
     setLoading(false);
-  }, [desktopApp, offlineScope]);
+  }, [desktopApp]);
 
   useEffect(() => {
     void loadAll();
@@ -162,13 +160,13 @@ export function TeacherOttPanel({
   }, [downloadProgress, videos]);
 
   const cancelActiveDownload = useCallback((contentId: string) => {
-    void cancelDesktopOttDownload(contentId, offlineScope);
+    void cancelDesktopOttDownload(contentId, "teacher");
     setDownloadProgress((prev) => {
       const next = { ...prev };
       delete next[contentId];
       return next;
     });
-  }, [offlineScope]);
+  }, []);
 
   const scopedVideos = useMemo(() => {
     if (selectedProduct === "all") return videos;
@@ -199,7 +197,7 @@ export function TeacherOttPanel({
   const playLocal = useCallback(
     async (contentId: string, title: string) => {
       if (!desktopApp) return;
-      const url = await getDesktopOttPlaybackUrl(contentId, offlineScope);
+      const url = await getDesktopOttPlaybackUrl(contentId, "teacher");
       if (!url) {
         toast({
           title: "File not found on this device",
@@ -210,7 +208,7 @@ export function TeacherOttPanel({
       }
       setPlayer({ title, url });
     },
-    [desktopApp, offlineScope, toast],
+    [desktopApp, toast],
   );
 
   const saveVideoToApp = useCallback(
@@ -232,7 +230,7 @@ export function TeacherOttPanel({
 
         const bytes = req.data.bytes || video.size || 0;
         const href = normalizeOttDownloadUrl(req.data.downloadUrl);
-        await downloadDesktopOfflineOtt(video._id, href, video.title || "Video", offlineScope, {
+        await downloadDesktopOfflineOtt(video._id, href, video.title || "Video", "teacher", {
           classNumber: video.classNumber,
           subjectName: video.subjectName,
           productCode: video.productCode,
@@ -272,7 +270,7 @@ export function TeacherOttPanel({
         });
       }
     },
-    [downloadProgress, offlineScope, playLocal, refreshAppStorage, toast],
+    [downloadProgress, playLocal, refreshAppStorage, toast],
   );
 
   const applyStreamConfirm = useCallback((contentId: string, result: OttStreamConfirmResult | null) => {

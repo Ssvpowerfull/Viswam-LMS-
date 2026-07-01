@@ -31,7 +31,6 @@ import {
   subscribeDesktopOttProgress,
   notifyDesktopOttOfflineChanged,
 } from "@/lib/desktop-ott-offline";
-import { resolveOttOfflineScope } from "@/lib/ott-offline-scope";
 import { formatFileSize } from "@/lib/format-bytes";
 import { useToast } from "@/hooks/use-toast";
 
@@ -64,7 +63,6 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
   const isOtt = item ? isOttVideoContent(item) : false;
   const isVideo = item ? isLearningPathVideoContent(item) || isOtt : false;
   const desktopApp = isDesktopOttAvailable();
-  const offlineScope = useMemo(() => resolveOttOfflineScope("teacher"), []);
 
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(false);
@@ -82,9 +80,9 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
       setOnDevice(false);
       return;
     }
-    const files = await listDesktopOfflineOtt(offlineScope);
+    const files = await listDesktopOfflineOtt("teacher");
     setOnDevice(files.some((f) => f.contentId === contentId));
-  }, [contentId, desktopApp, offlineScope]);
+  }, [contentId, desktopApp]);
 
   useEffect(() => {
     if (!open || !isOtt) return;
@@ -191,7 +189,7 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
 
       const bytes = req.data.bytes || 0;
       const href = normalizeOttDownloadUrl(req.data.downloadUrl);
-      await downloadDesktopOfflineOtt(contentId, href, row.title || "Video", offlineScope, {
+      await downloadDesktopOfflineOtt(contentId, href, row.title || "Video", "teacher", {
         classNumber: row.classNumber,
         subjectName: subjectLabel,
         productCode: row.productCode,
@@ -203,7 +201,7 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
       }
 
       await refreshLocal();
-      notifyDesktopOttOfflineChanged(offlineScope);
+      notifyDesktopOttOfflineChanged("teacher");
       toast({
         title: "Saved on device",
         description: "Open the Downloads tab to play offline anytime.",
@@ -221,7 +219,7 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
 
   const playOffline = async () => {
     if (!row || !contentId) return;
-    const url = await getDesktopOttPlaybackUrl(contentId, offlineScope);
+    const url = await getDesktopOttPlaybackUrl(contentId, "teacher");
     if (!url) {
       toast({
         title: "File not found",

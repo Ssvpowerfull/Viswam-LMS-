@@ -1,7 +1,6 @@
 (function () {
   const NAV = [
     { id: 'dashboard', label: 'Dashboard', href: null, roles: ['student', 'teacher'] },
-    { id: 'home', label: 'Home', href: 'Home.html', roles: ['student', 'teacher'] },
     { id: 'about', label: 'About Abacus', href: 'about-abacus.html', roles: ['student', 'teacher'] },
     { id: 'practice', label: 'Digital Practice', href: 'Practice.html', roles: ['student', 'teacher'] },
     { id: 'physical', label: 'Physical Practice / Visualization', href: 'Practice-Physical.html', roles: ['student', 'teacher'] },
@@ -12,8 +11,7 @@
   ];
 
   function dashboardPath(role) {
-    if (role === 'teacher') return '/abacus/teacher';
-    if (role === 'student') return '/abacus/student';
+    if (role === 'teacher' || role === 'student') return '/abacus/practice';
     return '/auth/login';
   }
 

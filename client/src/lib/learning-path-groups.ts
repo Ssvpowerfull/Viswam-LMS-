@@ -17,44 +17,41 @@ export type LearningPathContentRow = {
   subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };
 
-function chapterDigits(value: string): string {
-  return String(value || "").replace(/\D/g, "");
+/** First chapter index from "Chapter 1", "Chapter-1(1.3 & 1.4)", etc. */
+function extractChapterNumber(value: string): string {
+  const t = String(value || "").trim();
+  if (!t) return "";
+  const match = t.match(/Chapter[\s-]*(\d+)/i);
+  if (match?.[1]) return match[1];
+  if (/^\d{1,2}$/.test(t)) return t;
+  return "";
 }
 
 function extractChapterFromTitle(title: string): string {
-  const t = String(title || "").trim();
-  if (!t) return "";
-  const paren = t.match(/\(Chapter[\s-]*(\d+[^)]*)\)/i);
-  if (paren?.[1]) return chapterDigits(paren[1]) || paren[1].trim();
-  const prefix = t.match(/^Chapter[\s-]*(\d+)/i);
-  if (prefix?.[1]) return prefix[1];
-  const inline = t.match(/Chapter[\s-]*(\d+)/i);
-  if (inline?.[1]) return inline[1];
-  return "";
+  return extractChapterNumber(title);
 }
 
 /** Stable chapter key for grouping (numeric when possible). */
 export function learningPathChapterKey(row: LearningPathContentRow): string {
   const fromField = String(row.chapter || "").trim();
-  if (fromField) {
-    const digits = chapterDigits(fromField);
-    return digits || fromField.toLowerCase();
-  }
+  const fromChapterField = extractChapterNumber(fromField);
+  if (fromChapterField) return fromChapterField;
   const fromTitle = extractChapterFromTitle(row.title || "");
   return fromTitle || "general";
 }
 
 /** Human label for chapter groups, e.g. "Chapter 1". */
 export function learningPathChapterLabel(row: LearningPathContentRow): string {
+  const chapterNumber =
+    extractChapterNumber(row.chapter || "") || extractChapterFromTitle(row.title || "");
+  if (chapterNumber) return `Chapter ${chapterNumber}`;
+
   const fromField = String(row.chapter || "").trim();
   if (fromField) {
     if (/^chapter/i.test(fromField)) return fromField;
-    const digits = chapterDigits(fromField);
-    return digits ? `Chapter ${digits}` : fromField;
+    return fromField;
   }
-  const key = learningPathChapterKey(row);
-  if (key === "general") return "General";
-  return `Chapter ${key}`;
+  return "General";
 }
 
 function plainSubjectName(name: string): string {

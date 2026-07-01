@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,6 +10,13 @@ import { DsText, useTheme } from '@/src/design-system';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { Colors } from '@/constants/Colors';
 import {
+  buildSchoolDetailReportCsv,
+  buildSchoolsBreakdownCsv,
+  slugifyReportName,
+} from '@/src/lib/super-admin/analytics-report-csv';
+import { saveCsvToDevice } from '@/src/lib/save-csv-download';
+import {
+  fetchSchoolOttUsageDetail,
   fetchSchoolsOttUsageAnalytics,
   formatDataSize,
   formatMonthKey,
@@ -30,99 +37,120 @@ function SchoolUsageCard({
   rank,
   maxMonthBytes,
   onPress,
+  onDownload,
+  downloading,
 }: {
   row: SchoolOttUsageRow;
   rank: number;
   maxMonthBytes: number;
   onPress: () => void;
+  onDownload: () => void;
+  downloading?: boolean;
 }) {
   const { theme } = useTheme();
   const share = maxMonthBytes > 0 ? Math.min(1, row.monthBytes / maxMonthBytes) : 0;
   const hasActivity = row.monthBytes > 0 || row.totalStreams > 0 || row.totalDownloads > 0;
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
+    <View
+      style={[
         styles.schoolCard,
         {
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.border,
-          opacity: pressed ? 0.92 : 1,
         },
       ]}
     >
-      <View style={styles.schoolHeader}>
-        <View style={styles.rankBadge}>
-          <DsText variant="caption" style={styles.rankText}>
-            #{rank}
-          </DsText>
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [{ opacity: pressed ? 0.92 : 1 }]}
+      >
+        <View style={styles.schoolHeader}>
+          <View style={styles.rankBadge}>
+            <DsText variant="caption" style={styles.rankText}>
+              #{rank}
+            </DsText>
+          </View>
+          <View style={styles.schoolTitleBlock}>
+            <DsText variant="body" numberOfLines={2} style={styles.schoolName}>
+              {row.schoolName}
+            </DsText>
+            <DsText variant="body" color="muted" style={styles.schoolStatus}>
+              {hasActivity ? 'Active this month' : 'No activity this month'}
+            </DsText>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={theme.colors.textMuted} />
         </View>
-        <View style={styles.schoolTitleBlock}>
-          <DsText variant="label" numberOfLines={2} style={styles.schoolName}>
-            {row.schoolName}
-          </DsText>
-          <DsText variant="caption" color="muted">
-            {hasActivity ? 'Active this month' : 'No activity this month'}
-          </DsText>
-        </View>
-      </View>
 
-      <View style={styles.usageBarTrack}>
-        <LinearGradient
-          colors={[Colors.primary, '#254A73']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={[styles.usageBarFill, { width: `${Math.max(share * 100, share > 0 ? 4 : 0)}%` }]}
-        />
-      </View>
+        <View style={styles.usageBarTrack}>
+          <LinearGradient
+            colors={[Colors.primary, '#254A73']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.usageBarFill, { width: `${Math.max(share * 100, share > 0 ? 4 : 0)}%` }]}
+          />
+        </View>
 
-      <View style={styles.metricRow}>
-        <View style={styles.metricCell}>
-          <DsText variant="caption" color="muted">
-            Downloaded
-          </DsText>
-          <DsText variant="label" style={styles.metricValue}>
-            {formatDataSize(row.monthBytes)}
-          </DsText>
-          <DsText variant="caption" color="muted">
-            {row.monthDownloads} this month
-          </DsText>
+        <View style={styles.metricRow}>
+          <View style={styles.metricCell}>
+            <DsText variant="body" color="muted" style={styles.metricLabel}>
+              Downloaded
+            </DsText>
+            <DsText variant="h3" style={styles.metricValue}>
+              {formatDataSize(row.monthBytes)}
+            </DsText>
+            <DsText variant="body" color="muted" style={styles.metricSub}>
+              {row.monthDownloads} this month
+            </DsText>
+          </View>
+          <View style={[styles.metricDivider, { backgroundColor: theme.colors.border }]} />
+          <View style={styles.metricCell}>
+            <DsText variant="body" color="muted" style={styles.metricLabel}>
+              Streamed
+            </DsText>
+            <DsText variant="h3" style={styles.metricValue}>
+              {row.totalStreams.toLocaleString()}
+            </DsText>
+            <DsText variant="body" color="muted" style={styles.metricSub}>
+              total views
+            </DsText>
+          </View>
+          <View style={[styles.metricDivider, { backgroundColor: theme.colors.border }]} />
+          <View style={styles.metricCell}>
+            <DsText variant="body" color="muted" style={styles.metricLabel}>
+              Watch time
+            </DsText>
+            <DsText variant="h3" style={styles.metricValue}>
+              {formatWatch(row.watchMinutes)}
+            </DsText>
+            <DsText variant="body" color="muted" style={styles.metricSub}>
+              all time
+            </DsText>
+          </View>
         </View>
-        <View style={[styles.metricDivider, { backgroundColor: theme.colors.border }]} />
-        <View style={styles.metricCell}>
-          <DsText variant="caption" color="muted">
-            Streamed
-          </DsText>
-          <DsText variant="label" style={styles.metricValue}>
-            {row.totalStreams.toLocaleString()}
-          </DsText>
-          <DsText variant="caption" color="muted">
-            total views
-          </DsText>
-        </View>
-        <View style={[styles.metricDivider, { backgroundColor: theme.colors.border }]} />
-        <View style={styles.metricCell}>
-          <DsText variant="caption" color="muted">
-            Watch time
-          </DsText>
-          <DsText variant="label" style={styles.metricValue}>
-            {formatWatch(row.watchMinutes)}
-          </DsText>
-          <DsText variant="caption" color="muted">
-            all time
-          </DsText>
-        </View>
-      </View>
+      </Pressable>
 
       <View style={[styles.footerRow, { borderTopColor: theme.colors.border }]}>
         <Ionicons name="cloud-download-outline" size={14} color={theme.colors.textMuted} />
-        <DsText variant="caption" color="muted" style={styles.footerText}>
+        <DsText variant="body" color="muted" style={styles.footerText}>
           All-time downloads: {formatDataSize(row.totalBytes)} · {row.totalDownloads} files
         </DsText>
-        <Ionicons name="chevron-forward" size={16} color={theme.colors.textMuted} />
+        <Pressable
+          onPress={onDownload}
+          disabled={downloading}
+          hitSlop={8}
+          style={styles.downloadBtn}
+          accessibilityRole="button"
+          accessibilityLabel={`Download report for ${row.schoolName}`}
+        >
+          {downloading ? (
+            <ActivityIndicator size="small" color={Colors.primary} />
+          ) : (
+            <Ionicons name="download-outline" size={18} color={Colors.primary} />
+          )}
+        </Pressable>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -132,6 +160,8 @@ export function SuperAdminAnalyticsManager() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<SchoolsOttUsageAnalytics | null>(null);
   const [query, setQuery] = useState('');
+  const [downloadingSchoolId, setDownloadingSchoolId] = useState<string | null>(null);
+  const [exportingAll, setExportingAll] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -156,6 +186,44 @@ export function SuperAdminAnalyticsManager() {
   const maxMonthBytes = useMemo(() => {
     return Math.max(...(data?.schools.map((s) => s.monthBytes) ?? [0]), 0);
   }, [data?.schools]);
+
+  const downloadSchoolReport = async (row: SchoolOttUsageRow) => {
+    setDownloadingSchoolId(row.schoolId);
+    try {
+      const detail = await fetchSchoolOttUsageDetail(row.schoolId);
+      if (!detail) {
+        Alert.alert('Download failed', 'Could not load school report data.');
+        return;
+      }
+      const csv = buildSchoolDetailReportCsv(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
+      await saveCsvToDevice(filename, csv, `Save ${detail.schoolName} report`);
+    } catch (err) {
+      Alert.alert(
+        'Download failed',
+        err instanceof Error ? err.message : 'Could not save the report.',
+      );
+    } finally {
+      setDownloadingSchoolId(null);
+    }
+  };
+
+  const downloadAllSchoolsReport = async () => {
+    if (!data || !filteredSchools.length) return;
+    setExportingAll(true);
+    try {
+      const csv = buildSchoolsBreakdownCsv(data, filteredSchools);
+      const filename = `ott-schools-${data.monthKey}.csv`;
+      await saveCsvToDevice(filename, csv, 'Save schools analytics report');
+    } catch (err) {
+      Alert.alert(
+        'Download failed',
+        err instanceof Error ? err.message : 'Could not save the report.',
+      );
+    } finally {
+      setExportingAll(false);
+    }
+  };
 
   if (loading) {
     return <LoadingView label="Loading analytics…" variant="light" />;
@@ -217,10 +285,30 @@ export function SuperAdminAnalyticsManager() {
       ) : null}
 
       <View style={styles.sectionHeader}>
-        <DsText variant="h3">School breakdown</DsText>
-        <DsText variant="caption" color="muted">
-          {filteredSchools.length} school{filteredSchools.length === 1 ? '' : 's'}
-        </DsText>
+        <View style={styles.sectionHeaderLeft}>
+          <DsText variant="h3">School breakdown</DsText>
+          <DsText variant="body" color="muted" style={styles.schoolCount}>
+            {filteredSchools.length} school{filteredSchools.length === 1 ? '' : 's'}
+          </DsText>
+        </View>
+        {filteredSchools.length > 0 ? (
+          <Pressable
+            onPress={() => void downloadAllSchoolsReport()}
+            disabled={exportingAll}
+            style={styles.exportAllBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Download all schools report"
+          >
+            {exportingAll ? (
+              <ActivityIndicator size="small" color={Colors.primary} />
+            ) : (
+              <Ionicons name="download-outline" size={16} color={Colors.primary} />
+            )}
+            <DsText variant="body" color="primary" style={styles.exportAllText}>
+              Export all
+            </DsText>
+          </Pressable>
+        ) : null}
       </View>
 
       <TextInput
@@ -266,6 +354,8 @@ export function SuperAdminAnalyticsManager() {
                 params: { schoolId: row.schoolId, schoolName: row.schoolName },
               })
             }
+            onDownload={() => void downloadSchoolReport(row)}
+            downloading={downloadingSchoolId === row.schoolId}
           />
         ))
       )}
@@ -296,12 +386,33 @@ const styles = StyleSheet.create({
   },
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     paddingHorizontal: layout.screenPadding,
     marginTop: spacing['5'],
     marginBottom: spacing['3'],
+    gap: 12,
   },
+  sectionHeaderLeft: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  schoolCount: {
+    fontSize: 14,
+    lineHeight: 18,
+  },
+  exportAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(26, 53, 87, 0.08)',
+    flexShrink: 0,
+  },
+  exportAllText: { fontWeight: '700', fontSize: 14 },
   search: {
     marginHorizontal: layout.screenPadding,
     marginBottom: spacing['4'],
@@ -309,7 +420,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 16,
   },
   schoolCard: {
     marginHorizontal: layout.screenPadding,
@@ -332,9 +443,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rankText: { fontWeight: '800', color: Colors.primary },
-  schoolTitleBlock: { flex: 1, gap: 2 },
-  schoolName: { fontWeight: '800', lineHeight: 20 },
+  rankText: { fontWeight: '800', color: Colors.primary, fontSize: 13 },
+  schoolTitleBlock: { flex: 1, gap: 4 },
+  schoolName: { fontWeight: '800', fontSize: 17, lineHeight: 22 },
+  schoolStatus: { fontSize: 14, lineHeight: 18 },
   usageBarTrack: {
     height: 6,
     borderRadius: 999,
@@ -351,9 +463,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
   },
-  metricCell: { flex: 1, gap: 2 },
+  metricCell: { flex: 1, gap: 4 },
   metricDivider: { width: 1, alignSelf: 'stretch', marginHorizontal: 8 },
-  metricValue: { fontWeight: '800', fontSize: 15 },
+  metricLabel: { fontSize: 13, fontWeight: '600', lineHeight: 17 },
+  metricValue: { fontWeight: '800', fontSize: 20, lineHeight: 24 },
+  metricSub: { fontSize: 13, lineHeight: 17 },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -362,7 +476,15 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderTopWidth: 1,
   },
-  footerText: { flex: 1 },
+  footerText: { flex: 1, fontSize: 14, lineHeight: 18 },
+  downloadBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(26, 53, 87, 0.08)',
+  },
   emptyWrap: {
     alignItems: 'center',
     paddingHorizontal: layout.screenPadding,

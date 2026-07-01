@@ -11,9 +11,19 @@ import {
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 
+type DashboardLogoSize = "sm" | "md" | "lg" | "xl" | "2xl";
+
+const logoWidthClass: Record<DashboardLogoSize, string> = {
+  sm: "max-w-[168px]",
+  md: "max-w-[228px]",
+  lg: "max-w-[280px]",
+  xl: "max-w-[320px]",
+  "2xl": "max-w-[400px]",
+};
+
 export type DashSlide = {
   id: string;
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   subtitle: string;
   gradient: string;
@@ -35,7 +45,15 @@ export type DashTile = {
 };
 
 /** Poster image overlay that quietly disappears if the file is absent (404). */
-function PosterImage({ src, alt }: { src?: string; alt: string }) {
+function PosterImage({
+  src,
+  alt,
+  onFailed,
+}: {
+  src?: string;
+  alt: string;
+  onFailed?: () => void;
+}) {
   const [failed, setFailed] = useState(false);
   if (!src || failed) return null;
   return (
@@ -43,9 +61,64 @@ function PosterImage({ src, alt }: { src?: string; alt: string }) {
       src={src}
       alt={alt}
       loading="lazy"
-      onError={() => setFailed(true)}
-      className="absolute inset-0 h-full w-full object-cover"
+      onError={() => {
+        setFailed(true);
+        onFailed?.();
+      }}
+      className="absolute inset-0 m-auto h-full w-full object-contain p-2"
     />
+  );
+}
+
+function ProgramTileCard({
+  tile,
+  locked,
+}: {
+  tile: DashTile;
+  locked: boolean;
+}) {
+  const Icon = tile.icon;
+  const [posterFailed, setPosterFailed] = useState(false);
+  const showPoster = Boolean(tile.image) && !posterFailed;
+
+  return (
+    <button
+      type="button"
+      onClick={locked ? undefined : tile.onPress}
+      disabled={locked || !tile.onPress}
+      className="w-[130px] shrink-0 text-left"
+      style={{ opacity: locked ? 0.45 : 1 }}
+    >
+      <div
+        className="relative flex flex-col items-center justify-center overflow-hidden rounded-xl p-3"
+        style={{
+          width: 130,
+          height: 188,
+          background: showPoster ? "#F8F6F1" : tile.gradient,
+        }}
+      >
+        {!showPoster ? (
+          <Icon className="h-6 w-6" style={{ color: "rgba(255,255,255,0.9)" }} />
+        ) : null}
+        {tile.image ? (
+          <PosterImage src={tile.image} alt={tile.name} onFailed={() => setPosterFailed(true)} />
+        ) : null}
+        {locked ? (
+          <div
+            className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full"
+            style={{ background: "rgba(0,0,0,0.45)" }}
+          >
+            <Lock className="h-3 w-3 text-white" />
+          </div>
+        ) : null}
+      </div>
+      <div className="mt-2 line-clamp-2 text-[13px] font-bold" style={{ color: "var(--m-text)" }}>
+        {tile.name}
+      </div>
+      <div className="line-clamp-2 text-[11px]" style={{ color: "var(--m-text-muted)" }}>
+        {tile.subtitle}
+      </div>
+    </button>
   );
 }
 
@@ -109,13 +182,15 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
                 style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.55))" }}
               />
               <div className="relative">
-                <div
-                  className="mb-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white"
-                  style={{ background: "rgba(255,255,255,0.14)", borderColor: "rgba(255,255,255,0.22)" }}
-                >
-                  <Icon className="h-3 w-3" />
-                  {slide.eyebrow}
-                </div>
+                {slide.eyebrow ? (
+                  <div
+                    className="mb-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white"
+                    style={{ background: "rgba(255,255,255,0.14)", borderColor: "rgba(255,255,255,0.22)" }}
+                  >
+                    <Icon className="h-3 w-3" />
+                    {slide.eyebrow}
+                  </div>
+                ) : null}
                 <div className="max-w-[640px] text-2xl font-extrabold leading-tight text-white">
                   {slide.title}
                 </div>
@@ -253,39 +328,9 @@ function ProgramRail({
         <ChevronRight className="h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
       </div>
       <div className="flex gap-3 overflow-x-auto pb-4 scroll-pb-4">
-        {tiles.map((tile) => {
-          const locked = showLocked && tile.locked;
-          const Icon = tile.icon;
-          return (
-            <button
-              key={tile.key}
-              type="button"
-              onClick={locked ? undefined : tile.onPress}
-              disabled={locked || !tile.onPress}
-              className="w-[130px] shrink-0 text-left"
-              style={{ opacity: locked ? 0.45 : 1 }}
-            >
-              <div
-                className="relative flex flex-col justify-end overflow-hidden rounded-xl p-3"
-                style={{ width: 130, height: 188, background: tile.gradient }}
-              >
-                <Icon className="h-6 w-6" style={{ color: "rgba(255,255,255,0.9)" }} />
-                <PosterImage src={tile.image} alt={tile.name} />
-                {locked ? (
-                  <div className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full" style={{ background: "rgba(0,0,0,0.45)" }}>
-                    <Lock className="h-3 w-3 text-white" />
-                  </div>
-                ) : null}
-              </div>
-              <div className="mt-2 line-clamp-2 text-[13px] font-bold" style={{ color: "var(--m-text)" }}>
-                {tile.name}
-              </div>
-              <div className="line-clamp-2 text-[11px]" style={{ color: "var(--m-text-muted)" }}>
-                {tile.subtitle}
-              </div>
-            </button>
-          );
-        })}
+        {tiles.map((tile) => (
+          <ProgramTileCard key={tile.key} tile={tile} locked={Boolean(showLocked && tile.locked)} />
+        ))}
       </div>
     </section>
   );
@@ -303,6 +348,7 @@ export function StreamingDashboardShell({
   onLogout,
   onOpenBrowse,
   onOpenAbacus,
+  logoSize = "sm",
   children,
 }: {
   welcomeName: string;
@@ -316,12 +362,18 @@ export function StreamingDashboardShell({
   onLogout: () => void;
   onOpenBrowse?: () => void;
   onOpenAbacus?: () => void;
+  logoSize?: DashboardLogoSize;
   children?: React.ReactNode;
 }) {
   return (
     <div className="vd-content scroll-pb-32 px-4 pb-32 pt-3 sm:px-6">
       <div className="relative flex items-center justify-between">
-        <ViswamLogo size="sm" showCompany={false} variant="dark" className="max-w-[168px] z-[2]" />
+        <ViswamLogo
+          size={logoSize}
+          showCompany={false}
+          variant="dark"
+          className={`${logoWidthClass[logoSize]} z-[2]`}
+        />
         {onOpenAbacus ? (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-20">
             <div className="pointer-events-auto">

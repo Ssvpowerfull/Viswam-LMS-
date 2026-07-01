@@ -32,7 +32,7 @@ function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
     window.validateTeacherQuestionForLevel = validateTeacherQuestionForLevel;
     void window.AbacusAPI?.ensureSession().then(() => {
       const student = JSON.parse(localStorage.getItem('student') || '{}');
-      if (student.role !== 'teacher') setLocation(ABACUS_ROUTES.home);
+      if (student.role !== 'teacher') setLocation(ABACUS_ROUTES.practice);
     });
     return () => {
       delete window.validateTeacherQuestionForLevel;

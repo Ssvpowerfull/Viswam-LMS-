@@ -9,7 +9,7 @@ import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
-  const { useCurvedBar, screenOptions, center, safeAreaInsets } = useStreamingTabBarOptions();
+  const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
 
   if (loading) {
     return <LoadingView label="Checking session…" />;
@@ -25,7 +25,16 @@ export default function TeacherLayout() {
       <Tabs
         screenOptions={screenOptions}
         safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
-        tabBar={useCurvedBar ? (props) => <CustomTabBar {...props} center={center} /> : undefined}
+        tabBar={
+          tvTabBar
+            ? (props) => {
+                const TvBar = tvTabBar;
+                return <TvBar {...props} />;
+              }
+            : useCurvedBar
+              ? (props) => <CustomTabBar {...props} center={center} />
+              : undefined
+        }
       >
         <Tabs.Screen
           name="(home)"
@@ -46,6 +55,7 @@ export default function TeacherLayout() {
           name="learning-paths"
           options={{
             title: MY_CLASSES_LABEL,
+            tabBarLabel: 'Classes',
             tabBarIcon: ({ color, focused }) => (
               <Ionicons name={focused ? 'school' : 'school-outline'} size={22} color={color} />
             ),
@@ -67,6 +77,7 @@ export default function TeacherLayout() {
           name="downloads"
           options={{
             title: 'Downloads',
+            tabBarLabel: 'Download',
             tabBarIcon: ({ color, focused }) => (
               <Ionicons name={focused ? 'download' : 'download-outline'} size={22} color={color} />
             ),

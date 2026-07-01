@@ -8,6 +8,7 @@ import {
   GraduationCap,
   User,
   ClipboardCheck,
+  Users,
 } from "lucide-react";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { getUser } from "@/lib/auth-utils";
@@ -102,19 +103,31 @@ const TEACHER_TABS: TabItem[] = [
 const ADMIN_TABS: TabItem[] = [
   {
     href: "/admin/dashboard",
-    label: "Dashboard",
+    label: "Home",
     icon: Home,
-    match: (p) => p === "/admin/dashboard" || (p.startsWith("/admin/dashboard") && !p.includes("tab=")),
+    match: (p) =>
+      p === "/admin/dashboard" ||
+      (p.startsWith("/admin/dashboard") &&
+        !p.includes("tab=learning-paths") &&
+        !p.includes("tab=teachers") &&
+        !p.includes("tab=account") &&
+        !p.includes("tab=periods")),
+  },
+  {
+    href: "/admin/dashboard?tab=teachers",
+    label: "Teachers",
+    icon: Users,
+    match: (p) => p.includes("tab=teachers"),
   },
   {
     href: "/admin/dashboard?tab=learning-paths",
-    label: "My Classes",
+    label: "Classes",
     icon: GraduationCap,
     match: (p) => p.includes("tab=learning-paths"),
   },
   {
     href: "/admin/downloads",
-    label: "Downloads",
+    label: "Download",
     icon: Download,
     match: (p) => p.startsWith("/admin/downloads"),
   },
@@ -133,8 +146,8 @@ function TabLink({ tab, active }: { tab: TabItem; active: boolean }) {
       href={tab.href}
       className={cn("viswam-desktop-tab", active && "viswam-desktop-tab--active")}
     >
-      <Icon className="h-5 w-5" />
-      <span>{tab.label.split(" ")[0]}</span>
+      <Icon className="h-5 w-5 shrink-0" />
+      <span className="max-w-full truncate text-[11px] leading-tight">{tab.label}</span>
     </Link>
   );
 }

@@ -69,10 +69,8 @@ export function getAbacusUser(): AbacusUser | null {
 }
 
 export function abacusDashboardPath(role?: string): string {
-  if (role === 'teacher') return '/abacus/teacher';
-  if (role === 'student') return '/abacus/student';
+  if (role === 'teacher' || role === 'student') return '/abacus/practice';
   const user = getAbacusUser();
-  if (user?.role === 'teacher') return '/abacus/teacher';
-  if (user?.role === 'student') return '/abacus/student';
+  if (user?.role === 'teacher' || user?.role === 'student') return '/abacus/practice';
   return '/auth/login';
 }

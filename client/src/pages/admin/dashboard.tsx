@@ -24,6 +24,7 @@ const AdminCalendar = lazy(() => import('@/components/admin/admin-calendar'));
 const TimetableManagement = lazy(() => import('@/components/admin/timetable-management'));
 const AdminHome = lazy(() => import('@/components/admin/AdminHome'));
 const AdminHomeMobile = lazy(() => import('@/components/desktop/admin/AdminHomeMobile'));
+const AdminTeachersMobile = lazy(() => import('@/components/desktop/admin/AdminTeachersMobile'));
 const AdminLearningPathsStreaming = lazy(() => import('@/components/super-admin/super-admin-learning-paths'));
 const PeriodsListMobile = lazy(() => import('@/components/desktop/PeriodsListMobile'));
 import { ChangePasswordCard } from '@/components/auth/ChangePasswordCard';
@@ -268,6 +269,8 @@ const AdminDashboard = () => {
             <div className="vd-content pb-8">
               <AdminLearningPathsStreaming variant="admin" />
             </div>
+          ) : activeTab === 'teachers' ? (
+            <AdminTeachersMobile />
           ) : activeTab === 'periods' ? (
             <PeriodsListMobile role="admin" />
           ) : (

@@ -13,6 +13,8 @@ gradient + icon automatically.
 | IIT Prime                            | `iit_prime.png`            |
 | IIT Risers                           | `iit_risers.png`           |
 | IIT Winners                          | `iit_winners.png`          |
+| Abacus                               | `abacus.png`               |
+| Vedic Math                           | `vedic_math.png`           |
 | Financial Literacy & Entrepreneurship| `financial_literacy.png`   |
 | Reasoning & Aptitude                 | `reasoning_aptitude.png`   |
 

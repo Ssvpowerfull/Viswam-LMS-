@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
@@ -44,6 +45,7 @@ import {
 } from '@/src/components/super-admin/TeacherProductAssignmentNative';
 import { colors, radius, spacing } from '@/src/theme';
 import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
+import { deleteSchoolAdmin } from '@/src/lib/super-admin/admins';
 import {
   fetchAbacusCatalog,
   fetchAbacusSchoolByLmsAdmin,
@@ -101,6 +103,8 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [abacusCatalog, setAbacusCatalog] = useState<{ name: string; levels: string[] }[]>([]);
   const [abacusDefaults, setAbacusDefaults] = useState({ category: '', level: '' });
   const [abacusSchoolId, setAbacusSchoolId] = useState('');
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const schoolHasAbacus = schoolHasAbacusProduct(schoolAssignments.map((a) => a.productCode));
 
@@ -224,6 +228,24 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
     }
   };
 
+  const executeDeleteSchool = async () => {
+    setConfirmDeleteOpen(false);
+    setDeleting(true);
+    setMsg('');
+    try {
+      const res = await deleteSchoolAdmin(schoolAdminId);
+      if (res.ok) {
+        router.replace('/super-admin/schools' as '/super-admin/schools');
+        return;
+      }
+      setMsg(res.message || 'Delete failed');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   if (bootLoading) return <LoadingView label="Opening school workspace…" />;
 
   return (
@@ -255,6 +277,14 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         {profile?.username || profile?.email ? (
           <Text style={styles.adminLine}>Admin login · {profile?.username || profile?.email}</Text>
         ) : null}
+
+        <SaButton
+          label="Delete school"
+          variant="danger"
+          onPress={() => setConfirmDeleteOpen(true)}
+          disabled={deleting}
+          loading={deleting}
+        />
 
         <SaMessage text={msg} type={msg.includes('fail') || msg.includes('Enable') ? 'error' : msg ? 'ok' : 'info'} />
 
@@ -604,6 +634,42 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
           </View>
         </SafeAreaView>
       </Modal>
+
+      <Modal
+        visible={confirmDeleteOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmDeleteOpen(false)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmBox}>
+            <Text style={styles.confirmTitle}>Delete school?</Text>
+            <Text style={styles.confirmBody}>
+              Remove {profile?.schoolName || profile?.name || 'this school'} and all associated
+              data? This cannot be undone.
+            </Text>
+            <View style={styles.confirmActions}>
+              <SaButton
+                label="Cancel"
+                variant="outline"
+                onPress={() => setConfirmDeleteOpen(false)}
+              />
+              <SaButton
+                label="Delete"
+                variant="danger"
+                onPress={() => void executeDeleteSchool()}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={deleting} transparent animationType="fade">
+        <View style={styles.deletingBackdrop}>
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.deletingText}>Deleting school…</Text>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -699,4 +765,45 @@ const styles = StyleSheet.create({
   modalSub: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
   modalBody: { flex: 1, padding: spacing.lg },
   modalFooter: { padding: spacing.lg, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  confirmBox: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  confirmTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 8,
+  },
+  confirmBody: {
+    fontSize: 14,
+    color: colors.textMuted,
+    lineHeight: 20,
+    marginBottom: spacing.md,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  deletingBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  deletingText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
 });

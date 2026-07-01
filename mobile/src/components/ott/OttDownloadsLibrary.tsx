@@ -33,6 +33,8 @@ import { Layout, Styles, Typography } from '@/constants/Styles';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { OfflineDownloadsRefineCard, type DownloadsSortKey } from '@/src/components/ott/OfflineDownloadsRefineCard';
 import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
+import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
 type Props = {
   audience: Extract<OttAudience, 'admin' | 'teacher'>;
@@ -76,6 +78,8 @@ export function OttDownloadsLibrary({ audience }: Props) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { colors, isDark } = useAppAppearance();
+  const { isTv, isLandscape, contentMaxWidth, screenPadding } = useDeviceFormFactor();
+  const tabBarBottomInset = useTabBarBottomInset();
   const offlineScope = useMemo<OttOfflineStorageScope>(
     () => resolveOttOfflineScope(audience, normalizeOttAccountId(user)),
     [audience, user],
@@ -230,7 +234,9 @@ export function OttDownloadsLibrary({ audience }: Props) {
     router.push(audience === 'admin' ? '/admin/learning-paths' : '/teacher/learning-paths');
   };
 
-  const listBottomPad = 24 + Math.max(insets.bottom, 8);
+  const listBottomPad = tabBarBottomInset + (isTv ? 32 : 24);
+  const listColumns = isTv && isLandscape ? 2 : 1;
+  const horizontalPad = isTv || contentMaxWidth ? screenPadding : Layout.screenPadding;
 
   const themed = useMemo(
     () =>
@@ -259,9 +265,9 @@ export function OttDownloadsLibrary({ audience }: Props) {
         emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
         emptyText: { fontSize: 14, lineHeight: 21, color: colors.textMuted, textAlign: 'center' },
         card: {
-          flexDirection: 'row',
+          flexDirection: listColumns > 1 ? 'column' : 'row',
           gap: 12,
-          padding: 12,
+          padding: isTv ? 16 : 12,
           marginBottom: 12,
           borderRadius: 14,
           backgroundColor: colors.surface,
@@ -269,8 +275,8 @@ export function OttDownloadsLibrary({ audience }: Props) {
           borderColor: colors.border,
         },
         thumb: {
-          width: 88,
-          height: 88,
+          width: listColumns > 1 ? '100%' : 88,
+          height: listColumns > 1 ? 120 : 88,
           borderRadius: 12,
           backgroundColor: colors.chipBg,
           alignItems: 'center',
@@ -308,7 +314,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
         },
         browseBtnText: { fontSize: 15, fontWeight: '700', color: colors.accentOnAccent },
       }),
-    [colors],
+    [colors, isTv, listColumns],
   );
 
   if (loading) {
@@ -319,8 +325,20 @@ export function OttDownloadsLibrary({ audience }: Props) {
     <View style={themed.root}>
       <FlatList
         data={filtered}
+        key={`downloads-${listColumns}`}
+        numColumns={listColumns}
         keyExtractor={(item) => item.contentId}
-        contentContainerStyle={[styles.listContent, { paddingBottom: listBottomPad }]}
+        columnWrapperStyle={listColumns > 1 ? styles.columnWrap : undefined}
+        contentContainerStyle={[
+          styles.listContent,
+          {
+            paddingHorizontal: horizontalPad,
+            paddingBottom: listBottomPad,
+            maxWidth: contentMaxWidth,
+            alignSelf: contentMaxWidth ? 'center' : undefined,
+            width: contentMaxWidth ? '100%' : undefined,
+          },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -358,6 +376,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
               <>
                 <OfflineDownloadsRefineCard
                   variant={isDark ? 'dark' : 'light'}
+                  layout={isTv ? 'tv' : 'phone'}
                   productOptions={productOptions}
                   classOptions={classOptions}
                   subjectOptions={subjectOptions}
@@ -401,7 +420,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
         renderItem={({ item }) => {
           const savedOn = formatDownloadedAt(item.downloadedAt);
           return (
-            <View style={themed.card}>
+            <View style={[themed.card, listColumns > 1 && styles.cardGrid]}>
               <Pressable
                 style={themed.thumb}
                 onPress={() => void playFile(item)}
@@ -449,9 +468,11 @@ export function OttDownloadsLibrary({ audience }: Props) {
 }
 
 const styles = StyleSheet.create({
-  listContent: { paddingHorizontal: Layout.screenPadding, flexGrow: 1 },
+  listContent: { flexGrow: 1 },
+  columnWrap: { gap: 12 },
   header: { paddingBottom: 12, gap: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardGrid: { flex: 1 },
   emptyBox: {
     alignItems: 'center',
     paddingVertical: 48,

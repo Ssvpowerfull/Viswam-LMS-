@@ -93,7 +93,10 @@ async function writeIndex(index: Index, scope: OttOfflineStorageScope = 'student
 }
 
 function ottDir(): string {
-  const base = FileSystem.documentDirectory || FileSystem.cacheDirectory || '';
+  const base = FileSystem.documentDirectory;
+  if (!base) {
+    throw new Error('Device storage is not available — offline downloads require persistent app storage');
+  }
   return `${base}viswam-ott-offline/`;
 }
 
@@ -324,22 +327,25 @@ export async function removeOfflineOtt(
   contentId: string,
   scope: OttOfflineStorageScope = 'student',
 ): Promise<boolean> {
-  const index = await readIndex(scope);
-  const row = index[contentId];
-  if (!row) return false;
-  if (row.localUri) {
-    try {
-      const info = await FileSystem.getInfoAsync(row.localUri);
-      if (info.exists) {
-        await FileSystem.deleteAsync(row.localUri, { idempotent: true });
+  for (const lookupScope of scopesForLookup(scope)) {
+    const index = await readIndex(lookupScope);
+    const row = index[contentId];
+    if (!row) continue;
+    if (row.localUri) {
+      try {
+        const info = await FileSystem.getInfoAsync(row.localUri);
+        if (info.exists) {
+          await FileSystem.deleteAsync(row.localUri, { idempotent: true });
+        }
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* ignore */
     }
+    delete index[contentId];
+    await writeIndex(index, lookupScope);
+    return true;
   }
-  delete index[contentId];
-  await writeIndex(index, scope);
-  return true;
+  return false;
 }
 
 export function formatBytes(bytes: number): string {

@@ -64,9 +64,9 @@ export function needsProductChooser(user?: AuthUser | null): boolean {
   return hasAbacusAccess(user) && hasViswamAccess(user);
 }
 
-export function abacusHomePath(role?: string): `/abacus/${'teacher' | 'student'}` {
-  if (role === 'teacher') return '/abacus/teacher';
-  return '/abacus/student';
+export function abacusHomePath(role?: string): string {
+  if (role === 'teacher') return '/abacus/teacher/practice';
+  return '/abacus/student/practice';
 }
 
 export function viswamHomePath(role?: string): string {

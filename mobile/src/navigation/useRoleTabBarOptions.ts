@@ -7,7 +7,7 @@ import { useAuth } from '@/src/lib/auth';
 import { hasAbacusAccess } from '@/src/lib/product-access';
 import { customTabBarTotalHeight } from '@/src/components/CustomTabBar';
 import { useCurvedTabBarOptions } from '@/src/navigation/useCurvedTabBarOptions';
-import { TvRoleTabBar } from '@/src/navigation/TvRoleTabBar';
+import { TvRoleTabBar, tvTabBarBottomInset } from '@/src/navigation/TvRoleTabBar';
 
 export function useRoleTabBarOptions() {
   const { theme } = useTheme();
@@ -94,11 +94,14 @@ export function useRoleTabBarOptions() {
   );
 }
 
-/** Bottom inset for scroll content when the curved tab bar is active. */
+/** Bottom inset for scroll content when a bottom tab bar is visible. */
 export function useTabBarBottomInset(): number {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { isTv } = useDeviceFormFactor();
-  if (!hasAbacusAccess(user) || isTv) return 0;
-  return customTabBarTotalHeight(insets.bottom);
+  const { isTv, isWideLayout } = useDeviceFormFactor();
+  if (isTv) return tvTabBarBottomInset(insets.bottom);
+  if (hasAbacusAccess(user)) return customTabBarTotalHeight(insets.bottom);
+  const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
+  const tabHeight = isWideLayout ? 64 : 56;
+  return tabHeight + bottomPad;
 }

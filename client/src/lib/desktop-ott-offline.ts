@@ -1,4 +1,5 @@
 import { PRODUCT_NAME } from '@/lib/brand';
+import { resolveOttOfflineScope, type OttOfflineRole } from '@/lib/ott-offline-scope';
 
 export type OttDesktopScope = 'admin' | 'teacher' | 'student' | string;
 
@@ -65,11 +66,20 @@ export function formatDesktopOttBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+/** Resolve bare role scopes to per-account storage (matches mobile). */
+export function normalizeDesktopOfflineScope(scope: OttDesktopScope = 'teacher'): string {
+  const raw = String(scope || 'teacher');
+  if (!raw.includes(':') && (raw === 'admin' || raw === 'teacher' || raw === 'student')) {
+    return resolveOttOfflineScope(raw as OttOfflineRole);
+  }
+  return raw;
+}
+
 export async function listDesktopOfflineOtt(
   scope: OttDesktopScope = 'teacher',
 ): Promise<DesktopOfflineOttFile[]> {
   if (!isDesktopOttAvailable()) return [];
-  return window.viswamDesktop!.ottOffline!.list(scope);
+  return window.viswamDesktop!.ottOffline!.list(normalizeDesktopOfflineScope(scope));
 }
 
 export async function getDesktopOfflineOtt(
@@ -77,7 +87,7 @@ export async function getDesktopOfflineOtt(
   scope: OttDesktopScope = 'teacher',
 ): Promise<DesktopOfflineOttFile | null> {
   if (!isDesktopOttAvailable()) return null;
-  return window.viswamDesktop!.ottOffline!.get(scope, contentId);
+  return window.viswamDesktop!.ottOffline!.get(normalizeDesktopOfflineScope(scope), contentId);
 }
 
 export async function downloadDesktopOfflineOtt(
@@ -88,15 +98,16 @@ export async function downloadDesktopOfflineOtt(
   meta?: DesktopDownloadMeta,
 ): Promise<DesktopOfflineOttFile> {
   const token = localStorage.getItem('authToken') || '';
+  const resolvedScope = normalizeDesktopOfflineScope(scope);
   return window.viswamDesktop!.ottOffline!.download(
-    scope,
+    resolvedScope,
     contentId,
     remoteUrl,
     title,
     token,
     meta,
   ).then((file) => {
-    notifyDesktopOttOfflineChanged(scope);
+    notifyDesktopOttOfflineChanged(resolvedScope);
     return file;
   });
 }
@@ -106,7 +117,7 @@ export async function cancelDesktopOttDownload(
   scope: OttDesktopScope = 'teacher',
 ): Promise<void> {
   if (!isDesktopOttAvailable()) return;
-  await window.viswamDesktop!.ottOffline!.cancel(scope, contentId);
+  await window.viswamDesktop!.ottOffline!.cancel(normalizeDesktopOfflineScope(scope), contentId);
 }
 
 export async function getDesktopOttPlaybackUrl(
@@ -114,14 +125,14 @@ export async function getDesktopOttPlaybackUrl(
   scope: OttDesktopScope = 'teacher',
 ): Promise<string | null> {
   if (!isDesktopOttAvailable()) return null;
-  return window.viswamDesktop!.ottOffline!.getPlaybackUrl(scope, contentId);
+  return window.viswamDesktop!.ottOffline!.getPlaybackUrl(normalizeDesktopOfflineScope(scope), contentId);
 }
 
 export async function getDesktopOttStorageStats(
   scope: OttDesktopScope = 'teacher',
 ): Promise<{ count: number; bytes: number }> {
   if (!isDesktopOttAvailable()) return { count: 0, bytes: 0 };
-  return window.viswamDesktop!.ottOffline!.getStorageStats(scope);
+  return window.viswamDesktop!.ottOffline!.getStorageStats(normalizeDesktopOfflineScope(scope));
 }
 
 export async function refreshDesktopOfflineOtt(
@@ -135,8 +146,9 @@ export async function deleteDesktopOfflineOtt(
   scope: OttDesktopScope = 'teacher',
 ): Promise<boolean> {
   if (!isDesktopOttAvailable()) return false;
-  const ok = await window.viswamDesktop!.ottOffline!.delete(scope, contentId);
-  if (ok) notifyDesktopOttOfflineChanged(scope);
+  const resolvedScope = normalizeDesktopOfflineScope(scope);
+  const ok = await window.viswamDesktop!.ottOffline!.delete(resolvedScope, contentId);
+  if (ok) notifyDesktopOttOfflineChanged(resolvedScope);
   return ok;
 }
 

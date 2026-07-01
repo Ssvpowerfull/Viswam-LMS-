@@ -4,27 +4,30 @@ import { WEB_APP_URL } from '@/src/lib/api';
 /**
  * Product poster artwork for dashboard "My Programs" rails.
  *
- * **Primary (recommended):** drop PNGs in `client/public/products/` on the web
- * project and deploy — the app loads them from `{WEB_APP_URL}/products/<key>.png`.
- *
- * **Offline / bundled:** add files under `mobile/assets/products/` and uncomment
- * the matching `require()` below (overrides remote URL).
- *
- * Poster spec: 2:3 portrait, 600×900 px, PNG/JPG, < ~300 KB.
- * See `client/public/products/README.md` for filenames.
+ * Bundled PNGs in `mobile/assets/products/` (offline). Remote fallback:
+ * `{WEB_APP_URL}/products/<key>.png` from `client/public/products/`.
  */
 export const PRODUCT_POSTERS: Record<string, ImageSourcePropType> = {
-  // eel: require('../../assets/products/eel.png'),
-  // iit_prime: require('../../assets/products/iit_prime.png'),
-  // iit_risers: require('../../assets/products/iit_risers.png'),
-  // iit_winners: require('../../assets/products/iit_winners.png'),
-  // financial_literacy: require('../../assets/products/financial_literacy.png'),
-  // reasoning_aptitude: require('../../assets/products/reasoning_aptitude.png'),
+  eel: require('@/assets/products/eel.png'),
+  iit_prime: require('@/assets/products/iit_prime.png'),
+  iit_risers: require('@/assets/products/iit_risers.png'),
+  iit_winners: require('@/assets/products/iit_winners.png'),
+  abacus: require('@/assets/products/abacus.png'),
+  vedic_math: require('@/assets/products/vedic_math.png'),
 };
 
+export function normalizePosterKey(key?: string): string {
+  return String(key || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
 export function getProductPoster(key?: string): ImageSourcePropType | undefined {
-  if (!key) return undefined;
-  if (PRODUCT_POSTERS[key]) return PRODUCT_POSTERS[key];
+  const normalized = normalizePosterKey(key);
+  if (!normalized) return undefined;
+  if (PRODUCT_POSTERS[normalized]) return PRODUCT_POSTERS[normalized];
   const base = WEB_APP_URL.replace(/\/$/, '');
-  return { uri: `${base}/products/${key}.png` };
+  return { uri: `${base}/products/${normalized}.png` };
 }

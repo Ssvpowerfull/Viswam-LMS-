@@ -9,6 +9,11 @@ import { DsText, useTheme } from '@/src/design-system';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { Colors } from '@/constants/Colors';
 import {
+  buildSchoolDetailReportCsv,
+  slugifyReportName,
+} from '@/src/lib/super-admin/analytics-report-csv';
+import { saveCsvToDevice } from '@/src/lib/save-csv-download';
+import {
   fetchSchoolOttUsageDetail,
   formatDataSize,
   formatMonthKey,
@@ -102,15 +107,15 @@ function DownloadVideoRow({ row }: { row: SchoolOttVideoDownload }) {
         <DsText variant="label" numberOfLines={2} style={styles.videoTitle}>
           {row.title}
         </DsText>
-        <DsText variant="caption" color="muted">
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
           {formatDataSize(row.monthBytes)} this month · {row.monthDownloadCount} download
           {row.monthDownloadCount === 1 ? '' : 's'}
         </DsText>
-        <DsText variant="caption" color="muted">
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
           All-time: {formatDataSize(row.totalBytes)} · {row.downloadCount} download
           {row.downloadCount === 1 ? '' : 's'}
         </DsText>
-        <DsText variant="caption" color="muted">
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
           Last: {formatWhen(row.lastDownloadedAt)}
         </DsText>
       </View>
@@ -129,10 +134,10 @@ function StreamVideoRow({ row }: { row: SchoolOttVideoStream }) {
         <DsText variant="label" numberOfLines={2} style={styles.videoTitle}>
           {row.title}
         </DsText>
-        <DsText variant="caption" color="muted">
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
           {row.streamViews.toLocaleString()} stream view{row.streamViews === 1 ? '' : 's'}
         </DsText>
-        <DsText variant="caption" color="muted">
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
           Last streamed: {formatWhen(row.lastStreamedAt)}
         </DsText>
       </View>
@@ -143,6 +148,7 @@ function StreamVideoRow({ row }: { row: SchoolOttVideoStream }) {
 export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }: Props) {
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
 
   const load = useCallback(async () => {
@@ -188,6 +194,23 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
     );
   };
 
+  const handleDownloadReport = async () => {
+    if (!detail) return;
+    setDownloading(true);
+    try {
+      const csv = buildSchoolDetailReportCsv(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
+      await saveCsvToDevice(filename, csv, `Save ${detail.schoolName} report`);
+    } catch (err) {
+      Alert.alert(
+        'Download failed',
+        err instanceof Error ? err.message : 'Could not save the report.',
+      );
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   if (loading) {
     return <LoadingView label="Loading school analytics…" variant="light" />;
   }
@@ -220,12 +243,22 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
             {formatMonthKey(detail.monthKey)} quota period
           </DsText>
         </View>
-        <SaButton
-          label="Reset quota"
-          onPress={handleResetQuota}
-          variant="danger"
-          loading={resetting}
-        />
+        <View style={styles.topActions}>
+          <SaButton
+            label="Download report"
+            onPress={() => void handleDownloadReport()}
+            variant="outline"
+            loading={downloading}
+            disabled={downloading || resetting}
+          />
+          <SaButton
+            label="Reset quota"
+            onPress={handleResetQuota}
+            variant="danger"
+            loading={resetting}
+            disabled={resetting || downloading}
+          />
+        </View>
       </View>
       <DsText variant="caption" color="muted" style={styles.resetHint}>
         Clears counted downloads for {formatMonthKey(detail.monthKey)} only — streams are not affected.
@@ -295,12 +328,15 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
 
 const styles = StyleSheet.create({
   topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'column',
     gap: 10,
     marginHorizontal: layout.screenPadding,
     marginBottom: spacing['2'],
+  },
+  topActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   monthPill: {
     flexDirection: 'row',
@@ -348,7 +384,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(14, 165, 233, 0.12)',
   },
   sectionTitleText: { flex: 1, gap: 2 },
-  sectionTitle: { fontWeight: '800', fontSize: 16 },
+  sectionTitle: { fontWeight: '800', fontSize: 17 },
   videoRow: {
     flexDirection: 'row',
     gap: 12,
@@ -365,8 +401,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  videoBody: { flex: 1, gap: 2 },
-  videoTitle: { fontWeight: '700', lineHeight: 20 },
+  videoBody: { flex: 1, gap: 4 },
+  videoTitle: { fontWeight: '700', lineHeight: 22, fontSize: 16 },
+  videoMeta: { fontSize: 14, lineHeight: 19 },
   emptySection: {
     borderWidth: 1,
     borderRadius: 14,

@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
@@ -66,6 +77,10 @@ export function SuperAdminSchoolsManager() {
   const [editId, setEditId] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [resetAdmin, setResetAdmin] = useState<SchoolAdmin | null>(null);
+  const [menuSchool, setMenuSchool] = useState<SchoolAdmin | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<SchoolAdmin | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -100,6 +115,28 @@ export function SuperAdminSchoolsManager() {
   const [abacusCatalog, setAbacusCatalog] = useState<{ name: string; levels: string[] }[]>([]);
 
   const bookProducts = useMemo(() => filterBookProducts(products), [products]);
+
+  const filteredSchools = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return schools;
+    return schools.filter((s) => {
+      const haystack = [
+        s.schoolName,
+        s.name,
+        s.schoolCode,
+        s.username,
+        s.email,
+        s.city,
+        s.district,
+        s.state,
+        s.contactPerson,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [schools, searchQuery]);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
@@ -370,55 +407,42 @@ export function SuperAdminSchoolsManager() {
     }
   };
 
-  const handleDelete = (s: SchoolAdmin) => {
-    Alert.alert('Delete school', `Remove ${s.schoolName || s.name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            const res = await deleteSchoolAdmin(s._id);
-            if (res.ok) await load({ silent: true });
-            setMsg(res.ok ? 'Deleted' : res.message || 'Delete failed');
-          })();
-        },
-      },
-    ]);
+  const requestDelete = (s: SchoolAdmin) => {
+    setMenuSchool(null);
+    setConfirmDelete(s);
+  };
+
+  const executeDelete = async () => {
+    if (!confirmDelete?._id) return;
+    const id = confirmDelete._id;
+    const label = confirmDelete.schoolName || confirmDelete.name || 'School';
+    setConfirmDelete(null);
+    setDeletingId(id);
+    setMsg('');
+    try {
+      const res = await deleteSchoolAdmin(id);
+      if (res.ok) {
+        setSchools((prev) => prev.filter((x) => x._id !== id));
+        setMsg(`${label} deleted`);
+      } else {
+        setMsg(res.message || 'Delete failed');
+      }
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const openSchoolMenu = (s: SchoolAdmin) => {
-    const label = s.schoolName || s.name || 'School';
-    const options: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [
-      {
-        text: 'Open workspace',
-        onPress: () => router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools'),
-      },
-      { text: 'Edit school', onPress: () => startEdit(s) },
-      { text: 'Reset password', onPress: () => setResetAdmin(s) },
-    ];
-    if (s.schoolId) {
-      options.push({
-        text: 'OTT analytics',
-        onPress: () =>
-          router.push({
-            pathname: '/super-admin/analytics/[schoolId]',
-            params: { schoolId: s.schoolId!, schoolName: label },
-          }),
-      });
-      options.push({
-        text: 'Reset OTT quota',
-        style: 'destructive',
-        onPress: () => handleResetQuota(s),
-      });
-    }
-    options.push({
-      text: 'Delete school',
-      style: 'destructive',
-      onPress: () => handleDelete(s),
-    });
-    options.push({ text: 'Cancel', style: 'cancel' });
-    Alert.alert(label, 'Choose an action', options);
+    setMenuSchool(s);
+  };
+
+  const closeSchoolMenu = () => setMenuSchool(null);
+
+  const runMenuAction = (action: () => void) => {
+    closeSchoolMenu();
+    action();
   };
 
   const handleResetQuota = (s: SchoolAdmin) => {
@@ -703,36 +727,71 @@ export function SuperAdminSchoolsManager() {
         </SaPanel>
       )}
 
-      <SectionTitle>Schools ({schools.length})</SectionTitle>
-      {schools.map((s) => {
+      {!showForm && !showBulkUpload ? (
+        <View style={styles.searchWrap}>
+          <Ionicons name="search-outline" size={18} color={colors.textMuted} style={styles.searchIcon} />
+          <TextInput
+            style={styles.searchInput}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search by name, code, city, or login"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+          {searchQuery ? (
+            <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityLabel="Clear search">
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      <SectionTitle>
+        Schools (
+        {searchQuery.trim() ? `${filteredSchools.length} of ${schools.length}` : schools.length})
+      </SectionTitle>
+      {filteredSchools.map((s) => {
         const active = s.status !== 'inactive' && s.isActive !== false;
         const location = [s.city, s.district, s.state].filter(Boolean).join(' · ');
         return (
-          <Pressable
-            key={s._id}
-            style={styles.schoolCard}
-            onPress={() => router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools')}
-          >
+          <View key={s._id} style={styles.schoolCard}>
             <View style={styles.schoolCardTop}>
-              <View style={styles.schoolAvatar}>
-                <Ionicons name="business-outline" size={22} color={colors.navy} />
-              </View>
-              <View style={styles.schoolInfo}>
-                <Text style={styles.title} numberOfLines={2}>
-                  {s.schoolName || s.name}
-                </Text>
-                <Text style={styles.sub}>{s.username || s.email || 'No username'}</Text>
-                <Text style={styles.loc} numberOfLines={1}>
-                  {location || 'Location not set'}
-                </Text>
-              </View>
+              <Pressable
+                style={styles.schoolCardMain}
+                onPress={() => router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools')}
+              >
+                <View style={styles.schoolAvatar}>
+                  <Ionicons name="business-outline" size={22} color={colors.navy} />
+                </View>
+                <View style={styles.schoolInfo}>
+                  <Text style={styles.title} numberOfLines={2}>
+                    {s.schoolName || s.name}
+                  </Text>
+                  <Text style={styles.sub}>{s.username || s.email || 'No username'}</Text>
+                  <Text style={styles.loc} numberOfLines={1}>
+                    {location || 'Location not set'}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+              </Pressable>
+              <Pressable
+                style={styles.deleteBtn}
+                onPress={() => requestDelete(s)}
+                hitSlop={10}
+                disabled={deletingId === s._id}
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${s.schoolName || s.name || 'school'}`}
+              >
+                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+              </Pressable>
               <Pressable
                 style={styles.menuBtn}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  openSchoolMenu(s);
-                }}
+                onPress={() => openSchoolMenu(s)}
                 hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="School actions"
               >
                 <Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted} />
               </Pressable>
@@ -746,12 +805,15 @@ export function SuperAdminSchoolsManager() {
               {s.createdBySuperAdminUsername ? (
                 <Text style={styles.audit}>Added by {s.createdBySuperAdminUsername}</Text>
               ) : null}
-              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
             </View>
-          </Pressable>
+          </View>
         );
       })}
-      {!schools.length ? <Text style={styles.empty}>No schools yet.</Text> : null}
+      {!schools.length ? (
+        <Text style={styles.empty}>No schools yet.</Text>
+      ) : !filteredSchools.length ? (
+        <Text style={styles.empty}>No schools match your search.</Text>
+      ) : null}
 
       <ResetPasswordModalNative
         visible={!!resetAdmin}
@@ -765,12 +827,154 @@ export function SuperAdminSchoolsManager() {
           return res;
         }}
       />
+
+      <Modal
+        visible={!!menuSchool}
+        transparent
+        animationType="slide"
+        onRequestClose={closeSchoolMenu}
+      >
+        <View style={styles.sheetBackdrop}>
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={closeSchoolMenu} />
+          {menuSchool ? (
+            <View style={styles.sheet}>
+              <View style={styles.sheetHandle} />
+              <Text style={styles.sheetTitle} numberOfLines={2}>
+                {menuSchool.schoolName || menuSchool.name || 'School'}
+              </Text>
+              <Text style={styles.sheetSub}>
+                Login · {menuSchool.username || menuSchool.email || 'No username'}
+              </Text>
+              <SchoolMenuItem
+                icon="open-outline"
+                label="Open workspace"
+                onPress={() =>
+                  runMenuAction(() =>
+                    router.push(`/super-admin/schools/${menuSchool._id}` as '/super-admin/schools'),
+                  )
+                }
+              />
+              <SchoolMenuItem
+                icon="create-outline"
+                label="Edit school"
+                onPress={() => runMenuAction(() => startEdit(menuSchool))}
+              />
+              <SchoolMenuItem
+                icon="key-outline"
+                label="Reset password"
+                onPress={() => runMenuAction(() => setResetAdmin(menuSchool))}
+              />
+              {menuSchool.schoolId ? (
+                <>
+                  <SchoolMenuItem
+                    icon="stats-chart-outline"
+                    label="OTT analytics"
+                    onPress={() =>
+                      runMenuAction(() =>
+                        router.push({
+                          pathname: '/super-admin/analytics/[schoolId]',
+                          params: {
+                            schoolId: menuSchool.schoolId!,
+                            schoolName: menuSchool.schoolName || menuSchool.name || 'School',
+                          },
+                        }),
+                      )
+                    }
+                  />
+                  <SchoolMenuItem
+                    icon="refresh-outline"
+                    label="Reset OTT quota"
+                    onPress={() => runMenuAction(() => handleResetQuota(menuSchool))}
+                  />
+                </>
+              ) : null}
+              <SchoolMenuItem
+                icon="trash-outline"
+                label="Delete school"
+                danger
+                onPress={() => requestDelete(menuSchool)}
+              />
+              <Pressable style={styles.sheetCancel} onPress={closeSchoolMenu}>
+                <Text style={styles.sheetCancelText}>Cancel</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
+
+      <Modal
+        visible={!!confirmDelete}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmDelete(null)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmBox}>
+            <Text style={styles.confirmTitle}>Delete school?</Text>
+            <Text style={styles.confirmBody}>
+              Remove {confirmDelete?.schoolName || confirmDelete?.name || 'this school'} and all
+              associated data? This cannot be undone.
+            </Text>
+            <View style={styles.confirmActions}>
+              <SaButton
+                label="Cancel"
+                variant="outline"
+                onPress={() => setConfirmDelete(null)}
+              />
+              <SaButton label="Delete" variant="danger" onPress={() => void executeDelete()} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={!!deletingId} transparent animationType="fade">
+        <View style={styles.deletingBackdrop}>
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.deletingText}>Deleting school…</Text>
+        </View>
+      </Modal>
     </View>
+  );
+}
+
+function SchoolMenuItem({
+  icon,
+  label,
+  onPress,
+  danger,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <Pressable style={styles.sheetItem} onPress={onPress}>
+      <Ionicons name={icon} size={20} color={danger ? colors.danger : colors.navy} />
+      <Text style={[styles.sheetItemText, danger && styles.sheetItemTextDanger]}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    marginBottom: spacing.sm,
+  },
+  searchIcon: { marginRight: 6 },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: colors.text,
+  },
   topActions: { flexDirection: 'row', gap: 10, marginBottom: spacing.sm },
   primaryPill: {
     flex: 1,
@@ -855,7 +1059,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  schoolCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  schoolCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  schoolCardMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    minWidth: 0,
+  },
   schoolAvatar: {
     width: 44,
     height: 44,
@@ -865,12 +1076,121 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   schoolInfo: { flex: 1, minWidth: 0 },
+  deleteBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fef2f2',
+  },
   menuBtn: {
     width: 32,
     height: 32,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: spacing.md,
+    paddingTop: 8,
+    paddingBottom: spacing.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    marginBottom: spacing.sm,
+  },
+  sheetTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  sheetSub: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginBottom: spacing.sm,
+  },
+  sheetItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  sheetItemText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  sheetItemTextDanger: {
+    color: colors.danger,
+  },
+  sheetCancel: {
+    marginTop: spacing.sm,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  sheetCancelText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textMuted,
+  },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  confirmBox: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  confirmTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 8,
+  },
+  confirmBody: {
+    fontSize: 14,
+    color: colors.textMuted,
+    lineHeight: 20,
+    marginBottom: spacing.md,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  deletingBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  deletingText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
   },
   schoolMeta: {
     flexDirection: 'row',

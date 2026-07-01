@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { fetchAbacusPracticeResults, type AbacusPracticeResult } from '@/lib/abacus-api';
-import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { abacusPortalHomePath } from '@/lib/abacus-routes';
 
 import { formatAbacusPracticeMode, formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
 
@@ -18,6 +18,10 @@ export default function AbacusResultsHistoryPage() {
       .catch(() => setRows([]))
       .finally(() => setLoading(false));
   }, []);
+
+  const homeHref = abacusPortalHomePath(
+    JSON.parse(localStorage.getItem('student') || '{}')?.role || localStorage.getItem('userRole'),
+  );
 
   return (
     <AbacusModuleLayout page="results" title="My Results" wide>
@@ -47,7 +51,7 @@ export default function AbacusResultsHistoryPage() {
       </div>
 
       <div className="mt-8 text-center">
-        <Link href={ABACUS_ROUTES.home} className="inline-flex rounded-full bg-[#0b1f3a] px-5 py-2 text-sm font-semibold text-white">
+        <Link href={homeHref} className="inline-flex rounded-full bg-[#0b1f3a] px-5 py-2 text-sm font-semibold text-white">
           Back to Home
         </Link>
       </div>

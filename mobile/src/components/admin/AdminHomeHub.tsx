@@ -9,9 +9,9 @@ import {
 import { apiFetch } from '@/src/lib/api';
 import { useAuth } from '@/src/lib/auth';
 import {
+  buildSchoolAdminProductScope,
   fetchAdminProductWorkspace,
   getCachedAdminProductWorkspace,
-  buildSchoolAdminProductScope,
 } from '@/src/lib/admin-api';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
 import { fetchRecentPathVideos } from '@/src/lib/learning-paths-catalog';

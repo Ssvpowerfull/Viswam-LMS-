@@ -88,8 +88,6 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { PRODUCT_NAME } from '@/lib/brand';
 
-const ADMIN_OTT_SCOPE = 'admin' as const;
-
 interface LiveSession {
   _id: string;
   title: string;
@@ -227,8 +225,8 @@ export default function AdminEduOTT() {
   const refreshAppStorage = useCallback(async () => {
     if (!isDesktopApp) return;
     const [local, stats] = await Promise.all([
-      refreshDesktopOfflineOtt(ADMIN_OTT_SCOPE),
-      getDesktopOttStorageStats(ADMIN_OTT_SCOPE),
+      refreshDesktopOfflineOtt("admin"),
+      getDesktopOttStorageStats("admin"),
     ]);
     setLocalFiles(local);
     setAppStorage(stats);
@@ -242,7 +240,7 @@ export default function AdminEduOTT() {
         fetchAdminSchoolOttQuota(),
         fetchAdminOttDownloads(),
         isDesktopApp ? Promise.resolve(null) : fetchAdminDesktopAppInfo(),
-        isDesktopApp ? listDesktopOfflineOtt(ADMIN_OTT_SCOPE) : Promise.resolve([]),
+        isDesktopApp ? listDesktopOfflineOtt("admin") : Promise.resolve([]),
       ]);
       if (!cancelled) {
         setSchoolQuota(q);
@@ -250,7 +248,7 @@ export default function AdminEduOTT() {
         setDesktopInstaller(desktop);
         setLocalFiles(local);
         if (isDesktopApp) {
-          const stats = await getDesktopOttStorageStats(ADMIN_OTT_SCOPE);
+          const stats = await getDesktopOttStorageStats("admin");
           setAppStorage(stats);
         }
         setQuotaLoading(false);
@@ -281,7 +279,7 @@ export default function AdminEduOTT() {
         promptOttInAppOnly(toast);
         return;
       }
-      const url = await getDesktopOttPlaybackUrl(videoId, ADMIN_OTT_SCOPE);
+      const url = await getDesktopOttPlaybackUrl(videoId, "admin");
       if (!url) {
         toast({
           title: 'File not found in app',
@@ -318,7 +316,7 @@ export default function AdminEduOTT() {
           videoId,
           href,
           title || req.data.title || 'Video',
-          ADMIN_OTT_SCOPE,
+          "admin",
           {
             classNumber: video?.classNumber,
             subjectName: video?.subjectName,
@@ -363,7 +361,7 @@ export default function AdminEduOTT() {
   );
 
   const cancelActiveDownload = useCallback((contentId: string) => {
-    void cancelDesktopOttDownload(contentId, ADMIN_OTT_SCOPE);
+    void cancelDesktopOttDownload(contentId, "admin");
     setDownloadProgress((prev) => {
       const next = { ...prev };
       delete next[contentId];

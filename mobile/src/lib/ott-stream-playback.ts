@@ -46,6 +46,20 @@ export function buildBunnyEmbedHtml(embedUrl: string): string {
 </body>
 </html>`;
 }
+/** Prefer progressive MP4 for super-admin OTT catalog preview (parity with web). */
+export function pickOttCatalogStreamPlaybackUrl(data: {
+  playbackUrl: string;
+  hlsUrl?: string | null;
+  mp4Url?: string | null;
+  nativePlaybackUrl?: string | null;
+}): string {
+  if (data.mp4Url) return data.mp4Url;
+  if (data.playbackUrl.includes('iframe.mediadelivery.net')) return data.playbackUrl;
+  const native = data.nativePlaybackUrl || '';
+  if (native && !native.includes('.m3u8')) return native;
+  return data.hlsUrl || data.playbackUrl || native;
+}
+
 export function dedupePlaybackUris(uris: Array<string | null | undefined>): string[] {
   const seen = new Set<string>();
   const out: string[] = [];

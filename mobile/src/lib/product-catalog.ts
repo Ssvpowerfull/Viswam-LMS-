@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from 'react-native';
 import type { Ionicons } from '@expo/vector-icons';
-import { getProductPoster } from '@/src/lib/product-posters';
+import { getProductPoster, normalizePosterKey } from '@/src/lib/product-posters';
 
 export type PlatformProductCatalogEntry = {
   key: string;
@@ -23,27 +23,43 @@ export const PLATFORM_PRODUCT_CATALOG: PlatformProductCatalogEntry[] = [
   },
   {
     key: 'iit_prime',
-    aliases: ['iit prime', 'iit_prime', 'iitprime'],
+    aliases: ['iit prime', 'iit_prime', 'iitprime', 'prime+', 'prime', 'competency oriented'],
     name: 'IIT Prime',
-    subtitle: 'Strong foundations for competitive exams',
+    subtitle: 'Competency oriented program',
     gradient: ['#0B1F3A', '#1e4a7a'],
     icon: 'rocket-outline',
   },
   {
     key: 'iit_risers',
-    aliases: ['iit risers', 'iit_risers', 'iitrisers'],
+    aliases: ['iit risers', 'iit_risers', 'iitrisers', 'risers+', 'risers', 'concept oriented'],
     name: 'IIT Risers',
-    subtitle: 'Accelerate toward IIT goals',
+    subtitle: 'Concept oriented program',
     gradient: ['#134e4a', '#0d9488'],
     icon: 'trending-up-outline',
   },
   {
     key: 'iit_winners',
-    aliases: ['iit winners', 'iit_winners', 'iitwinners'],
+    aliases: ['iit winners', 'iit_winners', 'iitwinners', 'winners+', 'winners', 'competitive oriented'],
     name: 'IIT Winners',
-    subtitle: 'Championship-level preparation',
+    subtitle: 'Competitive oriented program',
     gradient: ['#78350f', '#D4AF37'],
     icon: 'trophy-outline',
+  },
+  {
+    key: 'abacus',
+    aliases: ['abacus', 'abacus_level', 'abacus level'],
+    name: 'Abacus',
+    subtitle: 'Enhanced skill features',
+    gradient: ['#0B1F3A', '#2563eb'],
+    icon: 'calculator-outline',
+  },
+  {
+    key: 'vedic_math',
+    aliases: ['vedic math', 'vedic_math', 'vedic', 'vedicmath'],
+    name: 'Vedic Math',
+    subtitle: 'Holistic math development',
+    gradient: ['#1e3a5f', '#0369a1'],
+    icon: 'sparkles-outline',
   },
   {
     key: 'financial_literacy',
@@ -101,6 +117,7 @@ export function buildDashboardProgramTiles(
         image: getProductPoster(catalog.key),
       };
     }
+    const posterKey = normalizePosterKey(product.productCode) || product.productCode;
     return {
       key: product.productCode,
       aliases: [],
@@ -112,7 +129,7 @@ export function buildDashboardProgramTiles(
       productName: product.productName,
       assigned: true,
       structureType: product.structureType,
-      image: getProductPoster(product.productCode),
+      image: getProductPoster(posterKey),
     };
   });
 

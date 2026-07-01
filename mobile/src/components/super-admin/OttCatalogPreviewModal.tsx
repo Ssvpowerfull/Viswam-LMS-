@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   BackHandler,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -12,15 +13,67 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
+import { ViswamWebVideo } from '@/src/components/ViswamWebVideo';
 import { isBunnyStreamEmbedUrl } from '@/src/lib/media-url';
 import {
   buildBunnyEmbedHtml,
   dedupePlaybackUris,
   isNativePlayableStreamUrl,
+  pickOttCatalogStreamPlaybackUrl,
+  prioritizePlaybackUris,
 } from '@/src/lib/ott-stream-playback';
 import type { OttCatalogPreviewPayload } from '@/src/lib/super-admin/content';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import { colors, spacing } from '@/src/theme';
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  mediaLayer: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000',
+  },
+  media: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#000',
+  },
+  stateLayer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+    backgroundColor: '#000',
+  },
+  loadingText: {
+    fontSize: 14,
+    color: colors.textMuted,
+    marginTop: 4,
+  },
+  errorTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.navy,
+    textAlign: 'center',
+  },
+  errorText: {
+    fontSize: 14,
+    color: colors.textMuted,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+});
 
 type Props = {
   visible: boolean;
@@ -33,6 +86,46 @@ type Props = {
   onClose: () => void;
 };
 
+function isLocalPlaybackUri(url: string): boolean {
+  return /^(file|content|ph|assets-library):/i.test(url.trim());
+}
+
+/** HTML5 video in WebView — reliable for JWT proxy URLs and Android catalog preview. */
+function shouldUseHtml5VideoPlayback(url: string): boolean {
+  if (!url || isLocalPlaybackUri(url)) return false;
+  if (shouldUseWebVideoFallback()) return true;
+  if (Platform.OS === 'android') return true;
+  const lower = url.toLowerCase();
+  if (lower.includes('/content-download') || lower.includes('token=')) return true;
+  return false;
+}
+
+const webViewMediaProps = {
+  style: styles.media,
+  allowsFullscreenVideo: true,
+  allowsInlineMediaPlayback: true,
+  mediaPlaybackRequiresUserAction: false,
+  javaScriptEnabled: true,
+  domStorageEnabled: true,
+  scrollEnabled: false,
+  bounces: false,
+} as const;
+
+function CatalogVideoPlayer({ uri, title }: { uri: string; title: string }) {
+  if (shouldUseHtml5VideoPlayback(uri)) {
+    return <ViswamWebVideo uri={uri} title={title} style={styles.media} />;
+  }
+  return (
+    <ViswamVideoPlayer
+      uri={uri}
+      title={title}
+      style={styles.media}
+      contentFit="contain"
+      nativeControls
+    />
+  );
+}
+
 function StreamPreviewBody({
   stream,
   title,
@@ -43,62 +136,40 @@ function StreamPreviewBody({
   const embedUrl = stream.playbackUrl.includes('iframe.mediadelivery.net')
     ? stream.playbackUrl
     : null;
-  const preferEmbed = shouldUseWebVideoFallback() && Boolean(embedUrl);
 
-  const nativeUris = useMemo(
+  const playbackUris = useMemo(
     () =>
-      dedupePlaybackUris([
-        ...(stream.playbackUris || []),
-        stream.nativePlaybackUrl,
-        stream.mp4Url,
-        ...(stream.mp4Urls || []),
-        stream.hlsUrl,
-      ]),
+      prioritizePlaybackUris(
+        dedupePlaybackUris([
+          pickOttCatalogStreamPlaybackUrl(stream),
+          ...(stream.playbackUris || []),
+          stream.nativePlaybackUrl,
+          stream.mp4Url,
+          ...(stream.mp4Urls || []),
+          stream.hlsUrl,
+          stream.playbackUrl,
+        ]),
+      ),
     [stream],
   );
 
-  const webProps = {
-    style: styles.media,
-    allowsFullscreenVideo: true,
-    allowsInlineMediaPlayback: true,
-    mediaPlaybackRequiresUserAction: false,
-    javaScriptEnabled: true,
-    domStorageEnabled: true,
-    scrollEnabled: false,
-    bounces: false,
-  } as const;
-
-  if (preferEmbed && embedUrl) {
-    return <WebView source={{ html: buildBunnyEmbedHtml(embedUrl) }} {...webProps} />;
+  if (embedUrl) {
+    return <WebView source={{ html: buildBunnyEmbedHtml(embedUrl) }} {...webViewMediaProps} />;
   }
 
-  const nativeUri = nativeUris[0] || null;
-  if (nativeUri) {
+  const activeUri = playbackUris[0] || null;
+  if (activeUri) {
     return (
-      <ViswamVideoPlayer
-        uri={nativeUri}
+      <CatalogVideoPlayer
+        key={activeUri}
+        uri={activeUri}
         title={title}
-        style={styles.media}
-        contentFit="contain"
-        nativeControls
       />
     );
-  }
-
-  if (embedUrl) {
-    return <WebView source={{ html: buildBunnyEmbedHtml(embedUrl) }} {...webProps} />;
   }
 
   if (isNativePlayableStreamUrl(stream.playbackUrl)) {
-    return (
-      <ViswamVideoPlayer
-        uri={stream.playbackUrl}
-        title={title}
-        style={styles.media}
-        contentFit="contain"
-        nativeControls
-      />
-    );
+    return <CatalogVideoPlayer uri={stream.playbackUrl} title={title} />;
   }
 
   return (
@@ -117,38 +188,19 @@ function FilePreviewBody({
   url: string;
   title: string;
 }) {
-  const webProps = {
-    style: styles.media,
-    allowsFullscreenVideo: true,
-    allowsInlineMediaPlayback: true,
-    mediaPlaybackRequiresUserAction: false,
-    scrollEnabled: false,
-    bounces: false,
-  } as const;
-
   if (mode === 'youtube') {
     if (isBunnyStreamEmbedUrl(url)) {
       return (
         <WebView
           source={{ html: buildBunnyEmbedHtml(url) }}
-          {...webProps}
-          javaScriptEnabled
-          domStorageEnabled
+          {...webViewMediaProps}
         />
       );
     }
-    return <WebView source={{ uri: url }} {...webProps} />;
+    return <WebView source={{ uri: url }} {...webViewMediaProps} />;
   }
 
-  return (
-    <ViswamVideoPlayer
-      uri={url}
-      title={title}
-      style={styles.media}
-      contentFit="contain"
-      nativeControls
-    />
-  );
+  return <CatalogVideoPlayer uri={url} title={title} />;
 }
 
 export function OttCatalogPreviewModal({
@@ -219,52 +271,3 @@ export function OttCatalogPreviewModal({
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#000',
-  },
-  mediaLayer: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#000',
-  },
-  media: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#000',
-  },
-  stateLayer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.lg,
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.lg,
-    backgroundColor: '#000',
-  },
-  loadingText: {
-    fontSize: 14,
-    color: colors.textMuted,
-    marginTop: 4,
-  },
-  errorTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: colors.navy,
-    textAlign: 'center',
-  },
-  errorText: {
-    fontSize: 14,
-    color: colors.textMuted,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-});

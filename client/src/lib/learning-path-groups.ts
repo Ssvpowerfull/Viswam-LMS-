@@ -151,7 +151,7 @@ export function groupLearningPathsBySubject(
     map.set(key, list);
   }
 
-  return [...map.entries()]
+  return Array.from(map.entries())
     .map(([key, subjectItems]) => {
       const subject = learningPathSubjectName(subjectItems[0]) || "General";
       const chapters = new Set(subjectItems.map((row) => learningPathChapterKey(row)));
@@ -179,7 +179,7 @@ export function groupLearningPathsByChapter(
     map.set(key, list);
   }
 
-  return [...map.entries()]
+  return Array.from(map.entries())
     .map(([key, chapterItems]) => {
       const sample = chapterItems[0];
       const label =
@@ -216,7 +216,7 @@ export function groupLearningPathsByTopic(
     map.set(key, list);
   }
 
-  return [...map.entries()]
+  return Array.from(map.entries())
     .map(([key, topicItems]) => {
       const sample = topicItems[0];
       const subject = learningPathSubjectName(sample) || "General";

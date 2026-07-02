@@ -94,6 +94,11 @@ export function showTeacherLmsAbacusFeatures(user?: AuthUser | null): boolean {
   return user?.role === 'teacher' && isLmsAbacusEmbed(user);
 }
 
+/** Student LMS Learn — About Abacus + Abacus tab. */
+export function showStudentLmsAbacusFeatures(user?: AuthUser | null): boolean {
+  return user?.role === 'student' && isLmsAbacusEmbed(user);
+}
+
 /** Logged in via Abacus credentials or ABACUS product line — full Abacus portal. */
 export function isStandaloneAbacusPortal(user?: AuthUser | null): boolean {
   return isAbacusUser(user);

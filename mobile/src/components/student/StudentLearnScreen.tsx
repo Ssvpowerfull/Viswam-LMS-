@@ -10,7 +10,10 @@ import {
   type DashboardBootstrap,
   type DashboardSubject,
 } from '@/src/lib/student';
+import { LmsAbacusAboutCard } from '@/src/components/abacus/LmsAbacusAboutCard';
 import { subjectGradient } from '@/src/lib/gamification';
+import { showStudentLmsAbacusFeatures } from '@/src/lib/product-access';
+import { useAuth } from '@/src/lib/auth';
 import { colors, radius, spacing } from '@/src/theme';
 
 function SubjectCard({
@@ -44,6 +47,8 @@ function SubjectCard({
 
 export function StudentLearnScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const showLmsAbacusAbout = showStudentLmsAbacusFeatures(user);
   const [bootstrap, setBootstrap] = useState<DashboardBootstrap | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -108,6 +113,8 @@ export function StudentLearnScreen() {
           </View>
           <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
         </Pressable>
+
+        {showLmsAbacusAbout ? <LmsAbacusAboutCard portalRole="student" /> : null}
 
         <Text style={styles.sectionTitle}>Your subjects</Text>
 

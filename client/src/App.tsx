@@ -64,6 +64,7 @@ const StudentLmsAbacusIndexPage = lazy(() => import("./pages/student/lms-abacus-
 const StudentLmsAbacusPracticePage = lazy(() => import("./pages/student/lms-abacus-practice"));
 const StudentLmsAbacusPhysicalPage = lazy(() => import("./pages/student/lms-abacus-physical"));
 const StudentLmsAbacusAssessmentPage = lazy(() => import("./pages/student/lms-abacus-assessment"));
+const StudentLmsAbacusAboutPage = lazy(() => import("./pages/student/lms-abacus-about"));
 
 function RouteFallback() {
   const [location] = useLocation();
@@ -133,6 +134,7 @@ function Router() {
       <Route path="/student/abacus/practice" component={StudentLmsAbacusPracticePage} />
       <Route path="/student/abacus/physical-practice" component={StudentLmsAbacusPhysicalPage} />
       <Route path="/student/abacus/assessment" component={StudentLmsAbacusAssessmentPage} />
+      <Route path="/student/abacus/about" component={StudentLmsAbacusAboutPage} />
       <Route path="/teacher/downloads" component={TeacherDownloadsPage} />
       <Route path="/teacher/period/:id" component={TeacherPeriodDetailPage} />
       <Route path="/teacher/timetable" component={TeacherTimetablePage} />

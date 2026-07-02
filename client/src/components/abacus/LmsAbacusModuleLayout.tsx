@@ -18,7 +18,6 @@ import {
   showTeacherLmsAbacusFeatures,
 } from '@/lib/product-access';
 import { getUser } from '@/lib/auth-utils';
-import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 
 type Props = {
   title: string;
@@ -100,7 +99,5 @@ export function LmsAbacusModuleLayout({ title, children, wide, requiredRole }: P
 }
 
 export function lmsAbacusAboutBackPath(role: 'student' | 'teacher'): string {
-  return role === 'teacher'
-    ? '/teacher/dashboard?tab=content'
-    : LMS_ABACUS_ROUTES.student.practice;
+  return role === 'teacher' ? '/teacher/dashboard?tab=content' : '/learning-paths';
 }

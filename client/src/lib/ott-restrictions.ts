@@ -172,7 +172,7 @@ export function toggleInList(list: string[], id: string, on: boolean): string[] 
   const set = new Set(list.map(String));
   if (on) set.add(String(id));
   else set.delete(String(id));
-  return [...set];
+  return Array.from(set);
 }
 
 export type VideoForAccess = {
@@ -189,7 +189,7 @@ export function groupVideosByClass(videos: VideoForAccess[]): { classKey: string
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(v);
   }
-  return [...map.entries()]
+  return Array.from(map.entries())
     .sort(([a], [b]) => {
       const na = Number(a);
       const nb = Number(b);

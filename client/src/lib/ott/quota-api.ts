@@ -290,6 +290,7 @@ export async function resetSuperAdminSchoolOttQuota(
 export type TeacherOttVideo = {
   _id: string;
   title: string;
+  chapter?: string;
   description?: string;
   size?: number;
   classNumber?: string;
@@ -488,6 +489,7 @@ export async function fetchStudentOttCatalog(): Promise<TeacherOttVideo[]> {
     return {
       _id: String(row._id || ""),
       title: String(row.title || "Untitled"),
+      chapter: String(row.chapter || "").trim() || undefined,
       description: String(row.description || ""),
       size: Number(row.size) || 0,
       classNumber:

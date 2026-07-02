@@ -5,8 +5,10 @@ import { isDesktopApp } from "@/lib/is-desktop-app";
 import { getUser } from "@/lib/auth-utils";
 import {
   hasViswamAccess,
+  isStandaloneAbacusPortal,
   switchToViswamPortal,
 } from "@/lib/product-access";
+import { isLmsAbacusPath } from "@/lib/lms-abacus-routes";
 import { ABACUS_STUDENT_PRIMARY_NAV } from "@/lib/abacus-student-nav";
 import { abacusTeacherNavItems } from "@/lib/abacus-teacher-nav";
 import { abacusStudentNavActiveId } from "@/lib/abacus-student-nav";
@@ -90,9 +92,11 @@ export function AbacusDesktopTabBar() {
   const [location, setLocation] = useLocation();
   const user = getUser();
 
-  const isAbacusRoute = location.startsWith("/abacus");
+  const isAbacusRoute = location.startsWith("/abacus") && !isLmsAbacusPath(location);
   const navRole = resolveAbacusNavRole(location);
   const isTeacher = navRole === "teacher";
+  const standalone = isStandaloneAbacusPortal(user);
+
   const activeId = useMemo(() => {
     const search = typeof window !== "undefined" ? window.location.search : "";
     return isTeacher
@@ -100,7 +104,7 @@ export function AbacusDesktopTabBar() {
       : abacusStudentNavActiveId(location, search);
   }, [location, isTeacher]);
 
-  if (!isDesktopApp() || !isAbacusRoute) return null;
+  if (!isDesktopApp() || !isAbacusRoute || !standalone) return null;
 
   const tabs: TabItem[] = (isTeacher
     ? abacusTeacherNavItems(user?.isSchoolLogin === true)

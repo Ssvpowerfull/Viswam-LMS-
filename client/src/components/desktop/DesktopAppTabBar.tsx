@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   BookOpen,
+  Calculator,
   Download,
   Home,
   PlayCircle,
@@ -13,7 +14,14 @@ import {
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { getUser } from "@/lib/auth-utils";
 import { fetchAuthUser } from "@/lib/auth-session";
-import { switchToAbacusPortal, shouldShowAbacusPortalEntry, resolvePortalUser } from "@/lib/product-access";
+import {
+  switchToAbacusPortal,
+  shouldShowAbacusPortalEntry,
+  resolvePortalUser,
+  showTeacherLmsAbacusFeatures,
+  showStudentLmsAbacusFeatures,
+} from "@/lib/product-access";
+import { LMS_ABACUS_ROUTES } from "@/lib/lms-abacus-routes";
 import { PortalCenterButton } from "@/components/desktop/AbacusDesktopTabBar";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +42,7 @@ function detectRole(path: string, token: boolean): Role {
   if (
     path === "/dashboard" ||
     path.startsWith("/learning-paths") ||
+    path.startsWith("/student/abacus") ||
     path.startsWith("/edu-ott") ||
     path.startsWith("/student/") ||
     path.startsWith("/student-exams") ||
@@ -47,7 +56,7 @@ function detectRole(path: string, token: boolean): Role {
   return null;
 }
 
-const STUDENT_TABS: TabItem[] = [
+const STUDENT_TABS_BASE: TabItem[] = [
   { href: "/dashboard", label: "Home", icon: Home, match: (p) => p === "/dashboard" },
   {
     href: "/student-exams",
@@ -65,7 +74,7 @@ const STUDENT_TABS: TabItem[] = [
   { href: "/profile", label: "Profile", icon: User, match: (p) => p === "/profile" },
 ];
 
-const TEACHER_TABS: TabItem[] = [
+const TEACHER_TABS_BASE: TabItem[] = [
   {
     href: "/teacher/dashboard",
     label: "Home",
@@ -139,6 +148,34 @@ const ADMIN_TABS: TabItem[] = [
   },
 ];
 
+function buildStudentTabs(user: ReturnType<typeof resolvePortalUser>): TabItem[] {
+  const tabs = [...STUDENT_TABS_BASE];
+  if (showStudentLmsAbacusFeatures(user)) {
+    const learnIdx = tabs.findIndex((t) => t.href === "/learning-paths");
+    tabs.splice(learnIdx + 1, 0, {
+      href: LMS_ABACUS_ROUTES.student.practice,
+      label: "Abacus",
+      icon: Calculator,
+      match: (p) => p.startsWith("/student/abacus"),
+    });
+  }
+  return tabs;
+}
+
+function buildTeacherTabs(user: ReturnType<typeof resolvePortalUser>): TabItem[] {
+  const tabs = [...TEACHER_TABS_BASE];
+  if (showTeacherLmsAbacusFeatures(user)) {
+    const classesIdx = tabs.findIndex((t) => t.href.includes("tab=content"));
+    tabs.splice(classesIdx + 1, 0, {
+      href: LMS_ABACUS_ROUTES.teacher.practice,
+      label: "Abacus",
+      icon: Calculator,
+      match: (p) => p.startsWith("/teacher/abacus"),
+    });
+  }
+  return tabs;
+}
+
 function TabLink({ tab, active }: { tab: TabItem; active: boolean }) {
   const Icon = tab.icon;
   return (
@@ -156,7 +193,7 @@ function TabLink({ tab, active }: { tab: TabItem; active: boolean }) {
 export function DesktopAppTabBar() {
   const [location, setLocation] = useLocation();
   const [hasToken, setHasToken] = useState(false);
-  const [, setAccessTick] = useState(0);
+  const [accessTick, setAccessTick] = useState(0);
 
   useEffect(() => {
     setHasToken(Boolean(localStorage.getItem("authToken")));
@@ -172,12 +209,16 @@ export function DesktopAppTabBar() {
 
   const role = useMemo(() => detectRole(location, hasToken), [location, hasToken]);
   const portalUser = resolvePortalUser();
+  const tabs = useMemo(() => {
+    if (role === "student") return buildStudentTabs(portalUser);
+    if (role === "teacher") return buildTeacherTabs(portalUser);
+    return ADMIN_TABS;
+  }, [role, portalUser, accessTick]);
   const showAbacusCenter =
     (role === "student" || role === "teacher") && shouldShowAbacusPortalEntry(portalUser);
 
   if (!isDesktopApp() || !role) return null;
 
-  const tabs = role === "student" ? STUDENT_TABS : role === "teacher" ? TEACHER_TABS : ADMIN_TABS;
   const pathAndSearch =
     typeof window !== "undefined" ? window.location.pathname + window.location.search : location;
 

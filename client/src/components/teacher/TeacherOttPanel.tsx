@@ -512,6 +512,11 @@ export function TeacherOttPanel({
                 </div>
                 <div className="flex flex-1 flex-col gap-3 p-4">
                   <div>
+                    {video.chapter?.trim() ? (
+                      <p className="text-xs font-bold uppercase tracking-wide text-amber-400 line-clamp-1">
+                        {video.chapter.trim()}
+                      </p>
+                    ) : null}
                     <p className="line-clamp-2 font-semibold" style={{ color: "var(--m-text)" }}>{video.title}</p>
                     <p className="mt-1 text-xs" style={{ color: "var(--m-text-muted)" }}>
                       {video.subjectName}

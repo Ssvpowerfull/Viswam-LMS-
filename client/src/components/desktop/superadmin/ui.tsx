@@ -67,11 +67,13 @@ export type SaRowAction = {
 /** Compact catalog row — mirrors mobile SaCatalogRow. */
 export function SaCatalogRow({
   title,
+  overline,
   subtitle,
   active,
   actions,
 }: {
   title: string;
+  overline?: string;
   subtitle?: string;
   active?: boolean;
   actions: SaRowAction[];
@@ -85,6 +87,11 @@ export function SaCatalogRow({
       }}
     >
       <div className="min-w-0 flex-1">
+        {overline ? (
+          <div className="mb-0.5 truncate text-xs font-bold" style={{ color: "var(--m-text-muted)" }}>
+            {overline}
+          </div>
+        ) : null}
         <div className="truncate font-bold" style={{ color: "var(--m-text)" }}>
           {title}
         </div>

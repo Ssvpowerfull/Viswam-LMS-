@@ -1,5 +1,5 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
 import { AbacusQuickAccessTile } from '@/src/components/abacus/AbacusQuickAccessTile';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -7,15 +7,19 @@ import { SaStatCard } from '@/src/components/super-admin/premium-ui';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { formatAbacusAccessDisplay } from '@/src/lib/abacus/access';
 import { useAuth } from '@/src/lib/auth';
+import { isLmsAbacusEmbed } from '@/src/lib/product-access';
 import { colors, radius, spacing } from '@/src/theme';
 import { PHYSICAL_PRACTICE_LABEL } from '@/src/lib/abacus/practice-utils';
 
 export default function AbacusTeacherOverview() {
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
   const { loading, profile, error } = useAbacusPortal();
 
   if (loading) return <LoadingView label="Loading dashboard…" />;
+  if (isLmsAbacusEmbed(user)) {
+    return <Redirect href="/abacus/teacher/practice" />;
+  }
   if (error || !profile) {
     return (
       <View style={styles.errorWrap}>
@@ -42,7 +46,6 @@ export default function AbacusTeacherOverview() {
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <AbacusPortalHeader
         portalRole="teacher"
-        showModeNav={false}
         title={`Hello, ${displayName}`}
         subtitle={
           isSchoolLogin

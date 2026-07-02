@@ -5,11 +5,12 @@ import {
   ASSIGNMENT_LABEL,
   DIGITAL_PRACTICE_LABEL,
   PHYSICAL_PRACTICE_LABEL,
+  TEACHER_TOOL_LABEL,
 } from '@/src/lib/abacus/practice-utils';
 import { colors, radius } from '@/src/theme';
 
 export type AbacusPortalRole = 'student' | 'teacher';
-export type AbacusModeRoute = 'practice' | 'physical' | 'assessment';
+export type AbacusModeRoute = 'practice' | 'physical' | 'assessment' | 'tool';
 
 const STUDENT_TABS: { id: AbacusModeRoute; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'practice', label: DIGITAL_PRACTICE_LABEL, icon: 'calculator-outline' },
@@ -18,6 +19,7 @@ const STUDENT_TABS: { id: AbacusModeRoute; label: string; icon: keyof typeof Ion
 ];
 
 const TEACHER_TABS: { id: AbacusModeRoute; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'tool', label: TEACHER_TOOL_LABEL, icon: 'construct-outline' },
   { id: 'practice', label: DIGITAL_PRACTICE_LABEL, icon: 'calculator-outline' },
   { id: 'physical', label: PHYSICAL_PRACTICE_LABEL, icon: 'hand-left-outline' },
 ];
@@ -25,16 +27,23 @@ const TEACHER_TABS: { id: AbacusModeRoute; label: string; icon: keyof typeof Ion
 function activeModeFromPath(pathname: string): AbacusModeRoute | null {
   if (pathname.includes('/physical')) return 'physical';
   if (pathname.includes('/assessment')) return 'assessment';
+  if (pathname.includes('/tool')) return 'tool';
   if (pathname.includes('/practice')) return 'practice';
   return null;
 }
 
-export function AbacusModeTopNav({ role }: { role: AbacusPortalRole }) {
+export function AbacusModeTopNav({
+  role,
+  routeBase,
+}: {
+  role: AbacusPortalRole;
+  routeBase?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const active = activeModeFromPath(pathname);
   const tabs = role === 'student' ? STUDENT_TABS : TEACHER_TABS;
-  const base = `/abacus/${role}`;
+  const base = routeBase ?? `/abacus/${role}`;
 
   return (
     <View style={styles.wrap}>

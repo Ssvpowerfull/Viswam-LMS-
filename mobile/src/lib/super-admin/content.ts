@@ -1,9 +1,11 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
-import { API_BASE_URL, getToken } from '@/src/lib/api';
+import { API_BASE_URL, getToken, resolveUploadApiBaseUrl } from '@/src/lib/api';
 import { saFetch } from './fetch';
 
 export const MAX_CONTENT_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024;
+const UPLOAD_MAX_ATTEMPTS = 3;
+const UPLOAD_RETRY_DELAY_MS = 2500;
 
 export type UploadProgress = {
   totalBytes: number;
@@ -11,14 +13,40 @@ export type UploadProgress = {
 };
 
 function uploadApiHint(): string {
+  const base = resolveUploadApiBaseUrl();
   if (
-    API_BASE_URL.includes('localhost') ||
-    API_BASE_URL.includes('127.0.0.1') ||
-    /192\.168\.\d+\.\d+/.test(API_BASE_URL)
+    base.includes('localhost') ||
+    base.includes('127.0.0.1') ||
+    /192\.168\.\d+\.\d+/.test(base)
   ) {
     return ' Check that the backend is running on your PC (same Wi‑Fi as the phone).';
   }
-  return '';
+  return ' Use stable Wi‑Fi and keep the app open until upload finishes.';
+}
+
+function isRetryableUploadError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes('network') ||
+    m.includes('timeout') ||
+    m.includes('timed out') ||
+    m.includes('connection') ||
+    m.includes('socket') ||
+    m.includes('abort') ||
+    m.includes('failed to connect') ||
+    m.includes('no response')
+  );
+}
+
+function formatUploadBytes(bytes: number): string {
+  if (bytes <= 0) return '';
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(mb))} MB`;
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function parseUploadResponse(body: string, status: number): { fileUrl?: string; message?: string } {
@@ -41,6 +69,7 @@ function parseUploadResponse(body: string, status: number): { fileUrl?: string; 
 export type ChannelContent = {
   _id: string;
   title?: string;
+  chapter?: string;
   type?: string;
   contentChannel?: string;
   fileUrl?: string;
@@ -146,63 +175,85 @@ export async function uploadContentFile(
   opts?: { onProgress?: (progress: UploadProgress) => void },
 ): Promise<{ fileUrl?: string; message?: string }> {
   const token = await getToken();
+  const uploadBase = resolveUploadApiBaseUrl();
   const url =
-    `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=${encodeURIComponent(contentType)}`;
+    `${uploadBase}/api/super-admin/content/upload-file?contentType=${encodeURIComponent(contentType)}`;
 
+  let bytes = 0;
   try {
-    const info = await FileSystem.getInfoAsync(uri, { size: true });
-    const bytes = 'size' in info && typeof info.size === 'number' ? info.size : 0;
-    if (bytes > MAX_CONTENT_UPLOAD_BYTES) {
-      return {
-        message: `File is too large (${Math.round(bytes / (1024 * 1024))} MB). Maximum is 10 GB.`,
-      };
-    }
-
-    if (Platform.OS === 'web') {
-      const fd = new FormData();
-      fd.append('file', { uri, name, type: mimeType } as unknown as Blob);
-      fd.append('contentType', contentType);
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: fd,
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return { message: (json as { message?: string }).message || 'Upload failed' };
-      }
-      return {
-        fileUrl: (json as { fileUrl?: string }).fileUrl,
-        message: (json as { message?: string }).message,
-      };
-    }
-
-    const uploadOptions: FileSystem.FileSystemUploadOptions = {
-      httpMethod: 'POST',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
-      fieldName: 'file',
-      mimeType: mimeType || 'application/octet-stream',
-      parameters: { contentType },
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    };
-
-    const result = opts?.onProgress
-      ? await FileSystem.createUploadTask(url, uri, uploadOptions, (data) => {
-          opts.onProgress?.({
-            totalBytes: data.totalBytesExpectedToSend,
-            sentBytes: data.totalBytesSent,
-          });
-        }).uploadAsync()
-      : await FileSystem.uploadAsync(url, uri, uploadOptions);
-
-    if (!result) {
-      return { message: 'Upload failed — no response from server' };
-    }
-    return parseUploadResponse(result.body, result.status);
-  } catch (err) {
-    const base = err instanceof Error ? err.message : 'Network request failed';
-    return { message: base + uploadApiHint() };
+    const info = await FileSystem.getInfoAsync(uri);
+    bytes = info.exists && 'size' in info && typeof info.size === 'number' ? info.size : 0;
+  } catch {
+    bytes = 0;
   }
+
+  if (bytes > MAX_CONTENT_UPLOAD_BYTES) {
+    return {
+      message: `File is too large (${formatUploadBytes(bytes)}). Maximum is 10 GB.`,
+    };
+  }
+
+  const uploadOnce = async (): Promise<{ fileUrl?: string; message?: string }> => {
+    try {
+      if (Platform.OS === 'web') {
+        const fd = new FormData();
+        fd.append('file', { uri, name, type: mimeType } as unknown as Blob);
+        fd.append('contentType', contentType);
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: fd,
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { message: (json as { message?: string }).message || 'Upload failed' };
+        }
+        return {
+          fileUrl: (json as { fileUrl?: string }).fileUrl,
+          message: (json as { message?: string }).message,
+        };
+      }
+
+      const uploadOptions: FileSystem.FileSystemUploadOptions = {
+        httpMethod: 'POST',
+        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+        fieldName: 'file',
+        mimeType: mimeType || 'application/octet-stream',
+        parameters: { contentType },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      };
+
+      const result = await FileSystem.createUploadTask(url, uri, uploadOptions, (data) => {
+        opts?.onProgress?.({
+          totalBytes: data.totalBytesExpectedToSend,
+          sentBytes: data.totalBytesSent,
+        });
+      }).uploadAsync();
+
+      if (!result) {
+        return { message: 'Upload failed — no response from server' };
+      }
+      return parseUploadResponse(result.body, result.status);
+    } catch (err) {
+      const base = err instanceof Error ? err.message : 'Network request failed';
+      return { message: base };
+    }
+  };
+
+  let lastMessage = 'Upload failed';
+  for (let attempt = 1; attempt <= UPLOAD_MAX_ATTEMPTS; attempt += 1) {
+    const result = await uploadOnce();
+    if (result.fileUrl) return result;
+    lastMessage = result.message || lastMessage;
+    if (attempt < UPLOAD_MAX_ATTEMPTS && isRetryableUploadError(lastMessage)) {
+      opts?.onProgress?.({ totalBytes: bytes, sentBytes: 0 });
+      await sleep(UPLOAD_RETRY_DELAY_MS * attempt);
+      continue;
+    }
+    break;
+  }
+
+  return { message: lastMessage + uploadApiHint() };
 }
 
 export async function createContent(payload: Record<string, unknown>): Promise<{
@@ -242,6 +293,7 @@ export async function updateChannelContent(
   id: string,
   payload: {
     title?: string;
+    chapter?: string;
     subjectId?: string;
     classNumber?: string;
     productCode?: string;

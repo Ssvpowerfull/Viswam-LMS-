@@ -327,7 +327,8 @@ function bytesToGb(bytes) {
 
 /** Per-school OTT download, stream, and watch-time rollup for super-admin analytics. */
 export async function getSchoolsOttUsageAnalytics(opts = {}) {
-  const { currentMonthKey } = await import('./ottDownloadService.js');
+  const { currentMonthKey, getQuotaLimits, getDeliveryPolicy } = await import('./ottDownloadService.js');
+  const { mergeOttRestrictions } = await import('./ottRestrictionService.js');
   const OttDownload = (await import('../models/OttDownload.js')).default;
   const OttVideoView = (await import('../models/OttVideoView.js')).default;
   const School = (await import('../models/School.js')).default;
@@ -336,7 +337,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
 
   const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg] = await Promise.all([
     School.find({ isActive: { $ne: false } })
-      .select('name')
+      .select('name ottRestrictions')
       .lean(),
     OttDownload.aggregate([
       { $match: { monthKey } },
@@ -398,6 +399,13 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
     const watch = watchBySchool.get(id);
     const monthBytes = month?.monthBytes || 0;
     const totalBytes = totalDl?.totalBytes || 0;
+    const restrictions = mergeOttRestrictions(school);
+    const limits = getQuotaLimits(restrictions);
+    const delivery = getDeliveryPolicy(restrictions);
+    const downloadQuotaGB = limits.schoolMonthlyDownloadGB || 0;
+    const quotaCapBytes = downloadQuotaGB > 0 ? downloadQuotaGB * 1024 ** 3 : 0;
+    const quotaUsedPercent =
+      quotaCapBytes > 0 ? Math.min(100, Math.round((monthBytes / quotaCapBytes) * 100)) : 0;
     return {
       schoolId: id,
       schoolName: school.name || 'School',
@@ -410,6 +418,9 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
       totalDownloads: totalDl?.totalDownloads || 0,
       totalStreams: streams?.totalStreams || 0,
       watchMinutes: Math.round((watch?.watchSeconds || 0) / 60),
+      downloadQuotaGB,
+      downloadsEnabled: delivery.downloadsEnabled,
+      quotaUsedPercent,
     };
   });
 
@@ -446,6 +457,7 @@ async function enrichContentTitles(contentIds) {
 /** Per-school drill-down — downloaded & streamed video lists + quota snapshot. */
 export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
   const { currentMonthKey, getQuotaStatusForSchool } = await import('./ottDownloadService.js');
+  const { getSchoolUsersOttUsageBySchoolId } = await import('./ottUsageService.js');
   const OttDownload = (await import('../models/OttDownload.js')).default;
   const OttVideoView = (await import('../models/OttVideoView.js')).default;
   const School = (await import('../models/School.js')).default;
@@ -460,7 +472,8 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
   const monthKey = String(opts.monthKey || currentMonthKey()).trim();
   const sid = new mongoose.Types.ObjectId(String(schoolId));
 
-  const [monthDlByContent, allDlByContent, streamByContent, watchAgg, quota] = await Promise.all([
+  const [monthDlByContent, allDlByContent, streamByContent, watchAgg, quota, usersUsage] =
+    await Promise.all([
     OttDownload.aggregate([
       { $match: { schoolId: sid, monthKey } },
       {
@@ -512,6 +525,7 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
       { $group: { _id: null, watchSeconds: { $sum: '$watchTimeSeconds' } } },
     ]),
     getQuotaStatusForSchool(school),
+    getSchoolUsersOttUsageBySchoolId(schoolId, { monthKey }),
   ]);
 
   const contentIds = [
@@ -571,7 +585,16 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
       uniqueDownloadedVideos: downloadedVideos.length,
       uniqueStreamedVideos: streamedVideos.length,
     },
-    quota,
+    quota: quota
+      ? {
+          monthKey: quota.monthKey,
+          schoolBytesUsed: quota.schoolBytesUsed ?? quota.schoolAggregateBytesUsed ?? monthBytes,
+          schoolMonthlyDownloadGB: quota.schoolMonthlyDownloadGB,
+          downloadsEnabled: quota.downloadsEnabled,
+          canDownloadMore: quota.canDownloadMore,
+        }
+      : null,
+    users: usersUsage?.users || [],
     downloadedVideos,
     streamedVideos,
   };

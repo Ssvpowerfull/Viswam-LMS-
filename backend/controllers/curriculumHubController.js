@@ -35,7 +35,7 @@ export async function listChannelContentHandler(req, res) {
     if (req.query.productCode) q.productCode = normalizeProductCode(req.query.productCode);
     let rows = await Content.find(q)
       .select(
-        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality',
+        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter',
       )
       .populate('subject', 'name classNumber productCode')
       .sort({ catalogOrder: 1, createdAt: 1 })
@@ -220,9 +220,15 @@ export async function createChannelContentHandler(req, res) {
       productCode: productCode || subject.productCode || '',
       replacesContentId: req.body.replacesContentId,
     });
+    const chapter =
+      req.body.chapter !== undefined || req.body.chapterName !== undefined
+        ? String(req.body.chapter ?? req.body.chapterName ?? '').trim()
+        : '';
+
     const doc = await Content.create({
       title: req.body.title?.trim() || 'Untitled',
       description: req.body.description?.trim() || '',
+      chapter,
       type: 'Video',
       contentChannel: channel,
       board: subject.board || productCodeToLegacyBoard(productCode),
@@ -246,27 +252,32 @@ export async function createChannelContentHandler(req, res) {
 
     let provision = null;
     if (channel === 'ott') {
-      try {
-        const { provisionOttVideoAssets, applyOttProvisionToContent } = await import(
-          '../services/ottVideoProvisionService.js'
-        );
-        provision = await provisionOttVideoAssets({
-          fileUrl: doc.fileUrl,
-          title: doc.title,
-          fileSizeBytes: fileSize,
-        });
-        await applyOttProvisionToContent(doc, provision);
-        console.log('[OTT_PROVISION] create', String(doc._id), {
-          streamVideoId: provision.streamVideoId || null,
-          downloadUrl: provision.downloadUrl ? 'set' : null,
-          warnings: provision.warnings,
-        });
-      } catch (provisionErr) {
-        console.error('[OTT_PROVISION] create failed:', provisionErr);
-        provision = {
-          warnings: [provisionErr?.message || 'Cloud provisioning failed'],
-        };
-      }
+      provision = {
+        status: 'processing',
+        warnings: ['Cloud streaming setup is running in the background. Video is saved to catalog.'],
+      };
+      void (async () => {
+        try {
+          const { provisionOttVideoAssets, applyOttProvisionToContent } = await import(
+            '../services/ottVideoProvisionService.js'
+          );
+          const fresh = await Content.findById(doc._id);
+          if (!fresh) return;
+          const result = await provisionOttVideoAssets({
+            fileUrl: fresh.fileUrl,
+            title: fresh.title,
+            fileSizeBytes: fileSize,
+          });
+          await applyOttProvisionToContent(fresh, result);
+          console.log('[OTT_PROVISION] create', String(doc._id), {
+            streamVideoId: result.streamVideoId || null,
+            downloadUrl: result.downloadUrl ? 'set' : null,
+            warnings: result.warnings,
+          });
+        } catch (provisionErr) {
+          console.error('[OTT_PROVISION] create failed:', provisionErr);
+        }
+      })();
     }
 
     res.status(201).json({
@@ -274,6 +285,7 @@ export async function createChannelContentHandler(req, res) {
       data: doc,
       provision: provision
         ? {
+            status: provision.status,
             downloadUrl: provision.downloadUrl || '',
             streamVideoId: provision.streamVideoId || '',
             warnings: provision.warnings || [],
@@ -345,6 +357,10 @@ export async function updateChannelContentHandler(req, res) {
 
     if (req.body.description !== undefined) {
       doc.description = String(req.body.description || '').trim();
+    }
+
+    if (req.body.chapter !== undefined || req.body.chapterName !== undefined) {
+      doc.chapter = String(req.body.chapter ?? req.body.chapterName ?? '').trim();
     }
 
     if (req.body.catalogOrder !== undefined) {

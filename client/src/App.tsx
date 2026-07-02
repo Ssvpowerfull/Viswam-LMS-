@@ -55,7 +55,15 @@ const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
 const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
 const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
 const StudentExamsPage = lazy(() => import("./pages/student-exams"));
-const StudentPeriodsPage = lazy(() => import("./pages/student-periods"));
+const TeacherLmsAbacusIndexPage = lazy(() => import("./pages/teacher/lms-abacus-index"));
+const TeacherLmsAbacusPracticePage = lazy(() => import("./pages/teacher/lms-abacus-practice"));
+const TeacherLmsAbacusPhysicalPage = lazy(() => import("./pages/teacher/lms-abacus-physical"));
+const TeacherLmsAbacusToolPage = lazy(() => import("./pages/teacher/lms-abacus-teacher-tool"));
+const TeacherLmsAbacusAboutPage = lazy(() => import("./pages/teacher/lms-abacus-about"));
+const StudentLmsAbacusIndexPage = lazy(() => import("./pages/student/lms-abacus-index"));
+const StudentLmsAbacusPracticePage = lazy(() => import("./pages/student/lms-abacus-practice"));
+const StudentLmsAbacusPhysicalPage = lazy(() => import("./pages/student/lms-abacus-physical"));
+const StudentLmsAbacusAssessmentPage = lazy(() => import("./pages/student/lms-abacus-assessment"));
 
 function RouteFallback() {
   const [location] = useLocation();
@@ -116,6 +124,15 @@ function Router() {
       <Route path="/admin/subject/:id" component={AdminSubjectContent} />
       <Route path="/admin/timetable" component={TimetableManagementPage} />
       <Route path="/teacher/dashboard" component={TeacherDashboard} />
+      <Route path="/teacher/abacus" component={TeacherLmsAbacusIndexPage} />
+      <Route path="/teacher/abacus/practice" component={TeacherLmsAbacusPracticePage} />
+      <Route path="/teacher/abacus/physical-practice" component={TeacherLmsAbacusPhysicalPage} />
+      <Route path="/teacher/abacus/teacher-tool" component={TeacherLmsAbacusToolPage} />
+      <Route path="/teacher/abacus/about" component={TeacherLmsAbacusAboutPage} />
+      <Route path="/student/abacus" component={StudentLmsAbacusIndexPage} />
+      <Route path="/student/abacus/practice" component={StudentLmsAbacusPracticePage} />
+      <Route path="/student/abacus/physical-practice" component={StudentLmsAbacusPhysicalPage} />
+      <Route path="/student/abacus/assessment" component={StudentLmsAbacusAssessmentPage} />
       <Route path="/teacher/downloads" component={TeacherDownloadsPage} />
       <Route path="/teacher/period/:id" component={TeacherPeriodDetailPage} />
       <Route path="/teacher/timetable" component={TeacherTimetablePage} />

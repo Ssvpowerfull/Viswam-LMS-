@@ -440,6 +440,11 @@ export function StudentOttPanel() {
                 </div>
                 <div className="p-4 flex flex-col gap-3 flex-1">
                   <div>
+                    {video.chapter?.trim() ? (
+                      <p className="text-xs font-bold uppercase tracking-wide text-amber-700 line-clamp-1">
+                        {video.chapter.trim()}
+                      </p>
+                    ) : null}
                     <p className="font-semibold text-slate-900 line-clamp-2">{video.title}</p>
                     <p className="text-xs text-slate-500 mt-1">
                       {video.subjectName}

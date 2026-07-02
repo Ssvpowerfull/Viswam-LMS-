@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { getUser } from "@/lib/auth-utils";
+import { fetchAuthUser } from "@/lib/auth-session";
+import { showTeacherLmsAbacusFeatures } from "@/lib/product-access";
+import { LmsAbacusAboutCard } from "@/components/abacus/LmsAbacusAboutCard";
 import type { Product } from "@/lib/products";
 import {
   fetchTeacherLearningPaths,
@@ -25,6 +29,7 @@ export default function TeacherLearningPathsStreaming({
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
 
   useEffect(() => {
+    void fetchAuthUser();
     let cancelled = false;
     const load = async () => {
       const subjects = await fetchTeacherLearningPaths().catch(() => []);
@@ -66,6 +71,8 @@ export default function TeacherLearningPathsStreaming({
     [productScope],
   );
 
+  const showLmsAbacusAbout = showTeacherLmsAbacusFeatures(getUser());
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24">
@@ -79,6 +86,7 @@ export default function TeacherLearningPathsStreaming({
 
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
+      {showLmsAbacusAbout ? <LmsAbacusAboutCard /> : null}
       <StreamingLearningPathsBrowse
         className="min-h-[calc(100dvh-7.5rem)]"
         items={rows}

@@ -23,7 +23,7 @@ type TeacherToolContentProps = {
   profile: AbacusPortalProfile;
 };
 
-function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
+export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
   useAbacusStylesheet();
   const [, setLocation] = useLocation();
 

@@ -54,6 +54,7 @@ type Props = {
   profile: AbacusPortalProfile;
   badge: string;
   portalRole: AbacusPortalRole;
+  routeBase?: string;
   onComplete?: () => void;
   onViewAllResults?: () => void;
 };
@@ -65,6 +66,7 @@ export function AbacusPracticeFlow({
   profile,
   badge,
   portalRole,
+  routeBase,
   onComplete,
   onViewAllResults,
 }: Props) {
@@ -346,6 +348,7 @@ export function AbacusPracticeFlow({
       <ScrollView style={styles.root} contentContainerStyle={styles.content}>
         <AbacusPortalHeader
           portalRole={portalRole}
+          routeBase={routeBase}
           title={practiceIntroTitle(mode)}
           subtitle={profile.school?.name || practiceIntroSubtitle(mode, category, level)}
           badge={badge}
@@ -417,6 +420,7 @@ export function AbacusPracticeFlow({
       <ScrollView style={styles.root} contentContainerStyle={styles.content}>
         <AbacusPortalHeader
           portalRole={portalRole}
+          routeBase={routeBase}
           title={practiceModeLabel(mode)}
           subtitle={profile.school?.name || `${profile.user.category} · Level ${profile.user.level}`}
           badge={badge}

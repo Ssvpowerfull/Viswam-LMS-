@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { OttCatalogPreviewModal } from '@/src/components/super-admin/OttCatalogPreviewModal';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { LoadingView } from '@/src/components/LoadingView';
+import { sortByCatalogOrder } from '@/src/lib/catalog-order';
+import {
+  classFilterValuesMatch,
+  extractPlainSubjectName,
+  resolveCatalogSubjectName,
+  subjectNameMatchesFilter,
+} from '@/src/lib/subject-names';
 import { getYouTubeEmbedUrl } from '@/src/lib/learning-path-content';
 import {
   isBunnyStreamEmbedUrl,
@@ -41,6 +49,7 @@ import { OTT_MAX_QUALITY_OPTIONS } from '@/src/lib/school-form-options';
 import { SaPanel, SaCatalogRow, SaLinkTile } from '@/src/components/super-admin/premium-ui';
 import { colors, spacing } from '@/src/theme';
 import { findProductByCode, mergeListOnRefresh, sameProductCode } from '@/src/lib/super-admin/product-code';
+import { formatDataSize } from '@/src/lib/super-admin/school-ott-analytics';
 
 export function SuperAdminOttStudioManager() {
   const router = useRouter();
@@ -53,11 +62,14 @@ export function SuperAdminOttStudioManager() {
   const [subjects, setSubjects] = useState<{ _id: string; name: string; classNumber?: string }[]>([]);
   const [classNum, setClassNum] = useState('');
   const [subjectId, setSubjectId] = useState('');
+  const [chapter, setChapter] = useState('');
   const [title, setTitle] = useState('');
   const [fileUrl, setFileUrl] = useState('');
   const [fileSize, setFileSize] = useState(0);
   const [maxStreamQuality, setMaxStreamQuality] = useState('720p');
   const [catalogClassFilter, setCatalogClassFilter] = useState('all');
+  const [catalogSubjectFilter, setCatalogSubjectFilter] = useState('all');
+  const [catalogSearch, setCatalogSearch] = useState('');
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [previewTitle, setPreviewTitle] = useState('');
@@ -70,6 +82,7 @@ export function SuperAdminOttStudioManager() {
   const [streamPreview, setStreamPreview] = useState<OttCatalogPreviewPayload | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
+  const [editingChapter, setEditingChapter] = useState('');
   const [editingTitle, setEditingTitle] = useState('');
   const [savingTitle, setSavingTitle] = useState(false);
 
@@ -85,6 +98,8 @@ export function SuperAdminOttStudioManager() {
     setClassNum('');
     setSubjectId('');
     setCatalogClassFilter('all');
+    setCatalogSubjectFilter('all');
+    setCatalogSearch('');
   };
 
   const chipSubjects = useMemo(
@@ -147,11 +162,9 @@ export function SuperAdminOttStudioManager() {
     if (chipSubjects.length) setSubjectId(chipSubjects[0].id);
   }, [chipSubjects.length, classNum, productCode]);
 
-  const filtered = videos.filter((v) => {
-    if (productCode && !sameProductCode(v.productCode, productCode)) return false;
-    if (catalogClassFilter !== 'all' && String(v.classNumber) !== catalogClassFilter) return false;
-    return true;
-  });
+  useEffect(() => {
+    setCatalogSubjectFilter('all');
+  }, [catalogClassFilter, productCode]);
 
   const catalogClassChips = useMemo(() => {
     const nums = new Set<string>();
@@ -161,6 +174,55 @@ export function SuperAdminOttStudioManager() {
     });
     return ['all', ...[...nums].sort((a, b) => parseInt(a, 10) - parseInt(b, 10))];
   }, [videos, productCode]);
+
+  const catalogSubjectNames = useMemo(() => {
+    const names = new Set<string>();
+    videos.forEach((v) => {
+      if (productCode && !sameProductCode(v.productCode, productCode)) return;
+      if (
+        catalogClassFilter !== 'all' &&
+        !classFilterValuesMatch(String(v.classNumber || ''), catalogClassFilter)
+      ) {
+        return;
+      }
+      const n = extractPlainSubjectName(resolveCatalogSubjectName(v));
+      if (n) names.add(n);
+    });
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [videos, productCode, catalogClassFilter]);
+
+  const filtered = useMemo(() => {
+    const term = catalogSearch.trim().toLowerCase();
+    const rows = videos.filter((v) => {
+      if (productCode && !sameProductCode(v.productCode, productCode)) return false;
+      if (
+        catalogClassFilter !== 'all' &&
+        !classFilterValuesMatch(String(v.classNumber || ''), catalogClassFilter)
+      ) {
+        return false;
+      }
+      if (catalogSubjectFilter !== 'all') {
+        if (!subjectNameMatchesFilter(resolveCatalogSubjectName(v), catalogSubjectFilter)) {
+          return false;
+        }
+      }
+      if (term) {
+        const haystack = [
+          v.title,
+          v.chapter,
+          resolveCatalogSubjectName(v),
+          v.classNumber != null ? `class ${v.classNumber}` : '',
+          v.productCode,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(term)) return false;
+      }
+      return true;
+    });
+    return sortByCatalogOrder(rows);
+  }, [videos, productCode, catalogClassFilter, catalogSubjectFilter, catalogSearch]);
 
   const closePreview = () => {
     setPreviewOpen(false);
@@ -293,13 +355,19 @@ export function SuperAdminOttStudioManager() {
 
   const pickVideo = async () => {
     const pick = await DocumentPicker.getDocumentAsync({
-      copyToCacheDirectory: true,
+      // Avoid copying multi-GB files into cache before upload (major cause of slow/failed uploads).
+      copyToCacheDirectory: Platform.OS === 'ios',
       type: 'video/*',
     });
     if (pick.canceled || !pick.assets?.[0]) return;
     const asset = pick.assets[0];
+    const sizeLabel = asset.size ? formatDataSize(asset.size) : '';
     setSaving(true);
-    setMsg('Uploading video… 0%');
+    setMsg(
+      sizeLabel
+        ? `Preparing upload (${sizeLabel})… keep app open on Wi‑Fi`
+        : 'Preparing upload… keep app open on Wi‑Fi',
+    );
     try {
       const up = await uploadContentFile(
         asset.uri,
@@ -311,6 +379,8 @@ export function SuperAdminOttStudioManager() {
             if (totalBytes > 0) {
               const pct = Math.min(100, Math.round((sentBytes / totalBytes) * 100));
               setMsg(`Uploading video… ${pct}%`);
+            } else if (sentBytes > 0) {
+              setMsg(`Uploading video… ${formatDataSize(sentBytes)} sent`);
             }
           },
         },
@@ -345,6 +415,7 @@ export function SuperAdminOttStudioManager() {
       productCode,
       subjectId,
       classNumber: classNum,
+      chapter: chapter.trim(),
       title: title.trim(),
       fileUrl,
       size: fileSize,
@@ -352,13 +423,14 @@ export function SuperAdminOttStudioManager() {
     });
     setSaving(false);
     if (res.ok) {
+      setChapter('');
       setTitle('');
       setFileUrl('');
       setFileSize(0);
       setLocalPreviewUri(null);
       closePreview();
       await refreshVideos({ silent: true });
-      setMsg('Added to OTT catalog');
+      setMsg('Added to OTT catalog — streaming setup continues in background');
     } else {
       setMsg(res.message || 'Save failed');
     }
@@ -366,11 +438,13 @@ export function SuperAdminOttStudioManager() {
 
   const startEditVideo = (video: ChannelContent) => {
     setEditingVideoId(video._id);
+    setEditingChapter(String(video.chapter || '').trim());
     setEditingTitle(video.title || '');
   };
 
   const cancelEditVideo = () => {
     setEditingVideoId(null);
+    setEditingChapter('');
     setEditingTitle('');
   };
 
@@ -382,7 +456,10 @@ export function SuperAdminOttStudioManager() {
       return;
     }
     setSavingTitle(true);
-    const res = await updateChannelContent(editingVideoId, { title: nextTitle });
+    const res = await updateChannelContent(editingVideoId, {
+      title: nextTitle,
+      chapter: editingChapter.trim(),
+    });
     setSavingTitle(false);
     if (res.ok) {
       cancelEditVideo();
@@ -448,6 +525,12 @@ export function SuperAdminOttStudioManager() {
         {chipSubjects.length ? (
           <ChipRow items={chipSubjects} selected={subjectId} onSelect={setSubjectId} />
         ) : null}
+        <SaField
+          label="Chapter name"
+          value={chapter}
+          onChangeText={setChapter}
+          placeholder="e.g. Chapter 1 — Introduction"
+        />
         <SaField label="Video title" value={title} onChangeText={setTitle} />
         <Text style={styles.miniLabel}>Max quality</Text>
         <ChipRow
@@ -471,6 +554,12 @@ export function SuperAdminOttStudioManager() {
       </SaPanel>
 
       <SectionTitle>Catalog ({filtered.length}{refreshingCatalog ? ' · updating…' : ''})</SectionTitle>
+      <SaField
+        label="Search catalog"
+        value={catalogSearch}
+        onChangeText={setCatalogSearch}
+        placeholder="Title, subject, class…"
+      />
       {catalogClassChips.length > 1 ? (
         <>
           <Text style={styles.miniLabel}>Filter by class</Text>
@@ -484,9 +573,26 @@ export function SuperAdminOttStudioManager() {
           />
         </>
       ) : null}
+      {catalogSubjectNames.length > 0 ? (
+        <OttFilterDropdown
+          label="Filter by subject"
+          value={catalogSubjectFilter}
+          options={[
+            { value: 'all', label: 'All subjects' },
+            ...catalogSubjectNames.map((n) => ({ value: n, label: n })),
+          ]}
+          onChange={setCatalogSubjectFilter}
+        />
+      ) : null}
       {filtered.map((v) =>
         editingVideoId === v._id ? (
           <View key={v._id} style={styles.editBlock}>
+            <SaField
+              label="Chapter name"
+              value={editingChapter}
+              onChangeText={setEditingChapter}
+              placeholder="e.g. Chapter 1 — Introduction"
+            />
             <SaField label="Video title" value={editingTitle} onChangeText={setEditingTitle} />
             <View style={styles.rowActions}>
               <SaButton
@@ -503,10 +609,15 @@ export function SuperAdminOttStudioManager() {
             </View>
           </View>
         ) : (
-          <SaCatalogRow
-            key={v._id}
+          <View key={v._id}>
+            {v.chapter?.trim() ? (
+              <Text style={styles.chapterLabel} numberOfLines={1}>
+                {v.chapter.trim()}
+              </Text>
+            ) : null}
+            <SaCatalogRow
             title={v.title || 'Untitled'}
-            subtitle={`Class ${v.classNumber} · ${v.productCode}${
+            subtitle={`Class ${v.classNumber} · ${resolveCatalogSubjectName(v) || '—'} · ${v.productCode}${
               (v as { maxStreamQuality?: string }).maxStreamQuality
                 ? ` · ${(v as { maxStreamQuality?: string }).maxStreamQuality}`
                 : ''
@@ -523,9 +634,16 @@ export function SuperAdminOttStudioManager() {
               { icon: 'trash-outline', label: 'Delete', onPress: () => removeVideo(v._id), danger: true },
             ]}
           />
+          </View>
         ),
       )}
-      {!filtered.length ? <Text style={styles.empty}>No videos for this product.</Text> : null}
+      {!filtered.length ? (
+        <Text style={styles.empty}>
+          {catalogSearch || catalogClassFilter !== 'all' || catalogSubjectFilter !== 'all'
+            ? 'No videos match these filters.'
+            : 'No videos for this product.'}
+        </Text>
+      ) : null}
 
       <OttCatalogPreviewModal
         visible={previewShellVisible}
@@ -544,6 +662,13 @@ export function SuperAdminOttStudioManager() {
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 8 },
+  chapterLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textMuted,
+    marginBottom: 4,
+    marginTop: 4,
+  },
   editBlock: {
     marginBottom: 10,
     padding: spacing.sm,

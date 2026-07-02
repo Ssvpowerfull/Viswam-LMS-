@@ -5955,8 +5955,13 @@ app.post('/api/emergency-video-create', async (req, res) => {
   }
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   console.log(`Server accessible at http://0.0.0.0:${PORT}`);
   console.log(`Environment: ${nodeEnvEffective}`);
 });
+// Large OTT video uploads can take a long time on slow networks.
+server.timeout = 2 * 60 * 60 * 1000;
+if (typeof server.requestTimeout === 'number') {
+  server.requestTimeout = 2 * 60 * 60 * 1000;
+}

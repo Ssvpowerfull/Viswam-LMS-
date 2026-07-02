@@ -14,7 +14,7 @@ export function useAbacusPortalNav() {
   const hasViswam = hasViswamAccess(user);
 
   const goToAbacus = () => {
-    router.push(abacusHomePath(user?.role) as Href);
+    router.push(abacusHomePath(user?.role, user) as Href);
   };
 
   const goToViswam = () => {

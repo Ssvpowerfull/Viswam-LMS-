@@ -88,6 +88,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
       {portalRole ? (
         <AbacusPortalHeader
           portalRole={portalRole}
+          showModeNav={false}
           title="About Abacus"
           subtitle={profile?.school?.name || 'Study guide'}
           badge={badge}

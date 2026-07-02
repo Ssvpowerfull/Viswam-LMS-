@@ -759,6 +759,7 @@ export async function loadTeacherOttCatalog(teacherId) {
     items.push({
       _id: id,
       title: mapped.title || 'Untitled',
+      chapter: String(mapped.chapter || '').trim(),
       description: mapped.description || '',
       fileUrl: resolveContentFileUrl(mapped),
       downloadUrl: toClientOttDownloadUrl(mapped) || '',

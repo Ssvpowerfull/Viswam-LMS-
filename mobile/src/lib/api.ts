@@ -32,6 +32,13 @@ export const WEB_APP_URL = resolveDevBaseUrl(
   DEV_PORTS.WEB,
 );
 
+/** Direct VPS URL for large OTT uploads (bypasses any API proxy size limits). */
+export function resolveUploadApiBaseUrl(): string {
+  const direct = process.env.EXPO_PUBLIC_UPLOAD_API_URL?.trim();
+  if (direct) return direct.replace(/\/$/, '');
+  return API_BASE_URL;
+}
+
 /** Abacus API — same backend as main LMS. */
 export const ABACUS_API_BASE_URL = API_BASE_URL;
 

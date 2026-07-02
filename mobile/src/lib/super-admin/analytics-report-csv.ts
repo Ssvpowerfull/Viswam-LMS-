@@ -1,6 +1,7 @@
 import {
   formatDataSize,
   formatMonthKey,
+  formatQuotaUsage,
   type SchoolOttUsageDetail,
   type SchoolOttUsageRow,
   type SchoolsOttUsageAnalytics,
@@ -42,6 +43,8 @@ export function buildSchoolsBreakdownCsv(
       'Month',
       'Downloaded this month',
       'Month downloads (files)',
+      'Download quota used',
+      'Quota cap (GB)',
       'Total streams',
       'Watch time (minutes)',
       'All-time downloads',
@@ -50,12 +53,18 @@ export function buildSchoolsBreakdownCsv(
   ];
 
   for (const row of schools) {
+    const quotaLabel =
+      row.downloadQuotaGB && row.downloadQuotaGB > 0
+        ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB).label
+        : '';
     lines.push(
       csvRow([
         row.schoolName,
         monthLabel,
         formatDataSize(row.monthBytes),
         row.monthDownloads,
+        quotaLabel,
+        row.downloadQuotaGB && row.downloadQuotaGB > 0 ? row.downloadQuotaGB : '',
         row.totalStreams,
         row.watchMinutes,
         formatDataSize(row.totalBytes),
@@ -115,6 +124,55 @@ export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string
     csvRow(['All-time downloads', formatDataSize(s.totalBytes)]),
     csvRow(['All-time download count', s.totalDownloads]),
     '',
+  ];
+
+  if (detail.quota) {
+    const q = detail.quota;
+    const used = q.schoolBytesUsed ?? s.monthBytes;
+    const cap = q.schoolMonthlyDownloadGB;
+    lines.push(csvRow(['Download quota']));
+    lines.push(csvRow(['Downloads enabled', q.downloadsEnabled === false ? 'No' : 'Yes']));
+    lines.push(csvRow(['Quota used', formatDataSize(used)]));
+    if (cap && cap > 0) {
+      lines.push(csvRow(['Monthly quota cap (GB)', cap]));
+      lines.push(csvRow(['Quota used %', formatQuotaUsage(used, cap).percent]));
+    }
+    lines.push('');
+  }
+
+  const usersWithDownloads = (detail.users || []).filter(
+    (u) => u.monthBytes > 0 || u.allTimeBytes > 0,
+  );
+  if (usersWithDownloads.length) {
+    lines.push(csvRow(['User download usage']));
+    lines.push(
+      csvRow([
+        'Name',
+        'Role',
+        'Email',
+        'Month downloads',
+        'Month data',
+        'All-time downloads',
+        'All-time data',
+      ]),
+    );
+    for (const u of usersWithDownloads) {
+      lines.push(
+        csvRow([
+          u.name,
+          u.role,
+          u.email,
+          u.monthDownloadCount,
+          formatDataSize(u.monthBytes),
+          u.allTimeDownloadCount,
+          formatDataSize(u.allTimeBytes),
+        ]),
+      );
+    }
+    lines.push('');
+  }
+
+  lines.push(
     csvRow(['Downloaded videos']),
     csvRow([
       'Video title',
@@ -125,7 +183,7 @@ export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string
       'All-time data',
       'Last downloaded',
     ]),
-  ];
+  );
 
   for (const v of detail.downloadedVideos) {
     lines.push(

@@ -9,7 +9,7 @@ import {
   authorizeRoles
 } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
-import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler } from './ott.js';
+import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler, superAdminSchoolUsersOttUsageHandler } from './ott.js';
 import productRoutes, { superAdminProductRouter } from './products.js';
 import {
   listChannelContentHandler,
@@ -448,6 +448,7 @@ router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandle
 router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHandler);
 router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
 router.get('/ott/schools/:schoolId/usage-detail', superAdminSchoolOttUsageDetailHandler);
+router.get('/ott/schools/:schoolId/users-usage', superAdminSchoolUsersOttUsageHandler);
 router.post('/ott/schools/:schoolId/quota/reset', resetSchoolOttQuotaHandler);
 router.get('/ott/cloud-status', getOttCloudStatusHandler);
 router.get('/ott/content/:id/preview', getSuperAdminOttCatalogPreviewHandler);
@@ -652,8 +653,15 @@ router.delete('/subjects/:subjectId', deleteSubject);
 router.get('/classes', getAllClasses);
 
 // Content Management (Super Admin only - Vishwam Edu)
+// Allow long-running OTT video uploads (up to 2 hours).
+function extendUploadTimeout(req, res, next) {
+  req.setTimeout(2 * 60 * 60 * 1000);
+  res.setTimeout(2 * 60 * 60 * 1000);
+  next();
+}
+
 // File upload endpoint for content
-router.post('/content/upload-file', (req, res, next) => {
+router.post('/content/upload-file', extendUploadTimeout, (req, res, next) => {
   contentUpload.single('file')(req, res, (err) => {
     if (err) {
       console.error('Multer error:', err?.code || err?.message, err);

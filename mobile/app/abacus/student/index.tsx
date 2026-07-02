@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Redirect, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
@@ -17,12 +17,13 @@ import {
 } from '@/src/lib/abacus/access';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { useAuth } from '@/src/lib/auth';
+import { isLmsAbacusEmbed } from '@/src/lib/product-access';
 import { colors, radius, spacing } from '@/src/theme';
 import { PHYSICAL_PRACTICE_LABEL } from '@/src/lib/abacus/practice-utils';
 
 export default function AbacusStudentOverview() {
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
   const { loading, profile, error, authExpired } = useAbacusPortal();
   const [results, setResults] = useState<AbacusPracticeResult[]>([]);
 
@@ -43,12 +44,16 @@ export default function AbacusStudentOverview() {
     return { total, assessments, avg, latest };
   }, [results]);
 
+  if (loading) return <LoadingView label="Loading dashboard…" />;
+  if (isLmsAbacusEmbed(user)) {
+    return <Redirect href="/abacus/student/practice" />;
+  }
+
   const handleLogout = async () => {
     await signOut();
     router.replace('/login');
   };
 
-  if (loading) return <LoadingView label="Loading dashboard…" />;
   if (error || !profile) {
     return (
       <View style={styles.errorWrap}>

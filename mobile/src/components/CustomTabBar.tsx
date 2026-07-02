@@ -164,7 +164,7 @@ export function CustomTabBar({
       router.push(viswamHomePath(user?.role) as Href);
       return;
     }
-    router.push(abacusHomePath(user?.role) as Href);
+    router.push(abacusHomePath(user?.role, user) as Href);
   };
 
   const centerIcon = center === 'viswam' ? 'school' : 'calculator';

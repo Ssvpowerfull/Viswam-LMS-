@@ -1,10 +1,16 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CustomTabBar } from '@/src/components/CustomTabBar';
+import { useAuth } from '@/src/lib/auth';
+import { isLmsAbacusEmbed } from '@/src/lib/product-access';
 import { useTheme } from '@/src/design-system';
 import { useCurvedTabBarOptions } from '@/src/navigation/useCurvedTabBarOptions';
 
+const hidden = { href: null as const };
+
 export default function AbacusStudentLayout() {
+  const { user } = useAuth();
+  const lmsEmbed = isLmsAbacusEmbed(user);
   const { theme } = useTheme();
   const curved = useCurvedTabBarOptions({
     center: 'viswam',
@@ -20,42 +26,58 @@ export default function AbacusStudentLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{
-          title: 'Overview',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'grid' : 'grid-outline'} size={22} color={color} />
-          ),
-        }}
+        options={
+          lmsEmbed
+            ? hidden
+            : {
+                title: 'Overview',
+                tabBarIcon: ({ color, focused }) => (
+                  <Ionicons name={focused ? 'grid' : 'grid-outline'} size={22} color={color} />
+                ),
+              }
+        }
       />
-      <Tabs.Screen name="practice" options={{ href: null }} />
-      <Tabs.Screen name="physical" options={{ href: null }} />
-      <Tabs.Screen name="assessment" options={{ href: null }} />
+      <Tabs.Screen name="practice" options={hidden} />
+      <Tabs.Screen name="physical" options={hidden} />
+      <Tabs.Screen name="assessment" options={hidden} />
       <Tabs.Screen
         name="results"
-        options={{
-          title: 'Results',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'bar-chart' : 'bar-chart-outline'} size={22} color={color} />
-          ),
-        }}
+        options={
+          lmsEmbed
+            ? hidden
+            : {
+                title: 'Results',
+                tabBarIcon: ({ color, focused }) => (
+                  <Ionicons name={focused ? 'bar-chart' : 'bar-chart-outline'} size={22} color={color} />
+                ),
+              }
+        }
       />
       <Tabs.Screen
         name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
-          ),
-        }}
+        options={
+          lmsEmbed
+            ? hidden
+            : {
+                title: 'Profile',
+                tabBarIcon: ({ color, focused }) => (
+                  <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
+                ),
+              }
+        }
       />
       <Tabs.Screen
         name="about"
-        options={{
-          title: 'About',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'book' : 'book-outline'} size={22} color={color} />
-          ),
-        }}
+        options={
+          lmsEmbed
+            ? hidden
+            : {
+                title: 'About',
+                tabBarIcon: ({ color, focused }) => (
+                  <Ionicons name={focused ? 'book' : 'book-outline'} size={22} color={color} />
+                ),
+              }
+        }
       />
     </Tabs>
   );

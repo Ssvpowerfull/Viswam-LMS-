@@ -8,8 +8,4 @@ export function isAbacusUser(user?: AuthUser | null): boolean {
   return false;
 }
 
-/** Expo-router home for Abacus teacher or student tabs. */
-export function abacusHomePath(role?: string): string {
-  if (role === 'teacher') return '/abacus/teacher/practice';
-  return '/abacus/student/practice';
-}
+export { abacusHomePath } from './product-access';

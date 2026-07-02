@@ -222,3 +222,20 @@ export async function superAdminSchoolOttUsageDetailHandler(req, res) {
     });
   }
 }
+
+export async function superAdminSchoolUsersOttUsageHandler(req, res) {
+  try {
+    const { getSchoolUsersOttUsageBySchoolId } = await import('../services/ottUsageService.js');
+    const data = await getSchoolUsersOttUsageBySchoolId(req.params.schoolId, {
+      monthKey: req.query.monthKey,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    const status = err.status || 500;
+    console.error('Super admin school users OTT usage:', err);
+    res.status(status).json({
+      success: false,
+      message: err.message || 'Failed to load user download usage',
+    });
+  }
+}

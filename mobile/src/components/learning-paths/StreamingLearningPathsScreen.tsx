@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { LoadingView } from '@/src/components/LoadingView';
+import { LmsAbacusAboutCard } from '@/src/components/abacus/LmsAbacusAboutCard';
 import { PathsOttVideoDetail } from '@/src/components/learning-paths/PathsOttVideoDetail';
 import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import {
@@ -33,6 +34,8 @@ import {
 } from '@/src/lib/learning-paths-catalog';
 import { matchPlatformProduct } from '@/src/lib/product-catalog';
 import { MY_CLASSES_LABEL, type PathsAudience } from '@/src/lib/paths-navigation';
+import { useAuth } from '@/src/lib/auth';
+import { showTeacherLmsAbacusFeatures } from '@/src/lib/product-access';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import {
@@ -107,6 +110,8 @@ export function StreamingLearningPathsScreen({
   fromHomeStack = false,
 }: Props) {
   const router = useRouter();
+  const { user, refreshUser } = useAuth();
+  const showLmsAbacusAbout = showTeacherLmsAbacusFeatures(user) && audience === 'teacher';
   const { colors } = useAppAppearance();
   const params = useLocalSearchParams<{ contentId?: string; productCode?: string }>();
   const initialContentId = String(params.contentId || '').trim();
@@ -168,6 +173,12 @@ export function StreamingLearningPathsScreen({
     closePreview();
     clearPathParams();
   }, [clearPathParams, closePreview]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (audience === 'teacher') void refreshUser();
+    }, [audience, refreshUser]),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -633,6 +644,11 @@ export function StreamingLearningPathsScreen({
                 Choose a program, then pick a class
               </Text>
             </View>
+            {showLmsAbacusAbout ? (
+              <View style={styles.lmsAbacusAboutWrap}>
+                <LmsAbacusAboutCard portalRole="teacher" />
+              </View>
+            ) : null}
           </>
         }
         ListEmptyComponent={
@@ -697,6 +713,10 @@ const styles = StyleSheet.create({
   pageSub: {
     fontSize: 14,
     lineHeight: 20,
+  },
+  lmsAbacusAboutWrap: {
+    paddingHorizontal: layout.screenPadding,
+    paddingBottom: spacing['3'],
   },
   backRow: {
     flexDirection: 'row',

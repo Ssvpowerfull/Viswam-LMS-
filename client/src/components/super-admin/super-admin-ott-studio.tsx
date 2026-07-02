@@ -74,6 +74,7 @@ type SchoolRow = { _id: string; name: string; adminEmail?: string; restrictions:
 type OttRow = {
   _id: string;
   title: string;
+  chapter?: string;
   fileUrl: string;
   downloadUrl?: string;
   streamVideoId?: string;
@@ -115,7 +116,7 @@ export default function SuperAdminOttStudio() {
   const [catalogView, setCatalogView] = useState<"grid" | "list">("grid");
   const [studioTab, setStudioTab] = useState<"upload" | "restrictions" | "catalog">("upload");
   const [syncingId, setSyncingId] = useState<string | null>(null);
-  const [editingVideo, setEditingVideo] = useState<{ id: string; title: string } | null>(null);
+  const [editingVideo, setEditingVideo] = useState<{ id: string; title: string; chapter: string } | null>(null);
   const [savingTitle, setSavingTitle] = useState(false);
   const [replaceOrderContentId, setReplaceOrderContentId] = useState<string | null>(null);
 
@@ -158,6 +159,7 @@ export default function SuperAdminOttStudio() {
   } = useOttCatalogPreview();
   const [contentTarget, setContentTarget] = useState<Partial<ProductSubjectSelection>>({});
   const [form, setForm] = useState({
+    chapter: "",
     title: "",
     fileUrl: "",
     fileSizeBytes: 0,
@@ -229,7 +231,7 @@ export default function SuperAdminOttStudio() {
         {
           method: "PUT",
           headers: jsonHeaders(),
-          body: JSON.stringify({ title: nextTitle }),
+          body: JSON.stringify({ title: nextTitle, chapter: editingVideo.chapter.trim() }),
         },
       );
       const json = await res.json().catch(() => ({}));
@@ -359,6 +361,7 @@ export default function SuperAdminOttStudio() {
       if (term) {
         const haystack = [
           v.title,
+          v.chapter,
           v.subject?.name,
           v.classNumber != null ? `class ${v.classNumber}` : "",
           v.productCode,
@@ -558,6 +561,7 @@ export default function SuperAdminOttStudio() {
         productCode: contentTarget.productCode,
         subjectId: contentTarget.subjectId,
         classNumber: contentTarget.classNumber,
+        chapter: form.chapter.trim(),
         title: form.title,
         fileUrl,
         size: fileSizeBytes,
@@ -601,7 +605,7 @@ export default function SuperAdminOttStudio() {
         className: publishFailed ? undefined : "border-emerald-200 bg-emerald-50 text-emerald-900",
       });
 
-      setForm((f) => ({ ...f, title: "", fileUrl: "", fileSizeBytes: 0 }));
+      setForm((f) => ({ ...f, chapter: "", title: "", fileUrl: "", fileSizeBytes: 0 }));
       setFile(null);
       setContentTarget((prev) => ({
         ...prev,
@@ -737,11 +741,19 @@ export default function SuperAdminOttStudio() {
               />
 
               <div className="viswam-ott-mint-field space-y-1">
+                <Label>Chapter name</Label>
+                <Input
+                  value={form.chapter}
+                  onChange={(e) => setForm((f) => ({ ...f, chapter: e.target.value }))}
+                  placeholder="e.g. Chapter 1 — Introduction"
+                />
+              </div>
+              <div className="viswam-ott-mint-field space-y-1">
                 <Label>Video title</Label>
                 <Input
                   value={form.title}
                   onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                  placeholder="e.g. Chapter 1 — Introduction"
+                  placeholder="e.g. Parts of speech"
                 />
               </div>
               <div className="viswam-ott-mint-field space-y-2">
@@ -1176,7 +1188,7 @@ export default function SuperAdminOttStudio() {
                       : index + 1
                   }
                   onWatch={() => void openPreview(v)}
-                  onEdit={() => setEditingVideo({ id: v._id, title: v.title })}
+                  onEdit={() => setEditingVideo({ id: v._id, title: v.title, chapter: v.chapter || "" })}
                   onDelete={async () => {
                     if (!confirm(`Remove "${v.title}" from OTT catalog?`)) return;
                     await fetch(
@@ -1215,7 +1227,14 @@ export default function SuperAdminOttStudio() {
                     </button>
                     <div className="flex-1 p-4 space-y-2">
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <p className="font-semibold text-[var(--brand-navy)]">{v.title}</p>
+                        <div className="min-w-0">
+                          {v.chapter?.trim() ? (
+                            <p className="text-xs font-bold uppercase tracking-wide text-amber-700 line-clamp-1">
+                              {v.chapter.trim()}
+                            </p>
+                          ) : null}
+                          <p className="font-semibold text-[var(--brand-navy)]">{v.title}</p>
+                        </div>
                         {(v as { superAdminUsername?: string }).superAdminUsername ? (
                           <p className="text-xs text-emerald-700 w-full">
                             Uploaded by {(v as { superAdminUsername?: string }).superAdminUsername}
@@ -1254,7 +1273,7 @@ export default function SuperAdminOttStudio() {
                             size="sm"
                             variant="outline"
                             className="h-8"
-                            onClick={() => setEditingVideo({ id: v._id, title: v.title })}
+                            onClick={() => setEditingVideo({ id: v._id, title: v.title, chapter: v.chapter || "" })}
                           >
                             <Pencil className="h-4 w-4 mr-1" />
                             Edit name
@@ -1362,10 +1381,23 @@ export default function SuperAdminOttStudio() {
       >
         <DialogContent className="sm:max-w-md viswam-sa-light">
           <DialogHeader>
-            <DialogTitle>Edit video name</DialogTitle>
+            <DialogTitle>Edit video</DialogTitle>
           </DialogHeader>
-          <div className="space-y-2 py-2">
-            <Label htmlFor="ott-video-title">Video title</Label>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="ott-video-chapter">Chapter name</Label>
+              <Input
+                id="ott-video-chapter"
+                value={editingVideo?.chapter ?? ""}
+                onChange={(e) =>
+                  setEditingVideo((prev) => (prev ? { ...prev, chapter: e.target.value } : null))
+                }
+                placeholder="e.g. Chapter 1 — Introduction"
+                disabled={savingTitle}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="ott-video-title">Video title</Label>
             <Input
               id="ott-video-title"
               value={editingVideo?.title ?? ""}
@@ -1378,6 +1410,7 @@ export default function SuperAdminOttStudio() {
                 if (e.key === "Enter") void saveVideoTitle();
               }}
             />
+            </div>
           </div>
           <DialogFooter>
             <Button
@@ -1447,6 +1480,11 @@ function OttCatalogCard({
         </div>
       </button>
       <div className="space-y-3 p-4">
+        {row.chapter?.trim() ? (
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--brand-gold)] line-clamp-1">
+            {row.chapter.trim()}
+          </p>
+        ) : null}
         <h3 className="font-bold leading-snug text-[var(--ott-cinema-text)] line-clamp-2 min-h-[2.75rem]">
           {row.title}
         </h3>

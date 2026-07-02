@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useSearch } from 'wouter';
+import { Redirect, useLocation, useSearch } from 'wouter';
 import {
   BarChart3,
   BookOpen,
@@ -25,6 +25,9 @@ import {
 } from '@/lib/abacus-api';
 
 import { formatAbacusPracticeMode, formatAbacusResultMeta, PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
+import { getUser } from '@/lib/auth-utils';
+import { isLmsAbacusEmbed } from '@/lib/product-access';
+import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 
 function formatDate(value: string) {
   try {
@@ -43,8 +46,6 @@ export default function AbacusStudentDashboard() {
   const { loading, profile, error } = useAbacusPortal({ role: 'student' });
   const [pathname] = useLocation();
   const search = useSearch();
-  const activeTab = abacusStudentDashboardTab(pathname, search);
-  const activeNavId = abacusStudentNavActiveId(pathname, search);
   const [results, setResults] = useState<AbacusPracticeResult[]>([]);
   const [resultsLoading, setResultsLoading] = useState(true);
 
@@ -80,6 +81,14 @@ export default function AbacusStudentDashboard() {
         : 0;
     return { totalAttempts, assessments, latest, avgScore };
   }, [results]);
+
+  const user = getUser();
+  if (isLmsAbacusEmbed(user)) {
+    return <Redirect href={LMS_ABACUS_ROUTES.student.practice} />;
+  }
+
+  const activeTab = abacusStudentDashboardTab(pathname, search);
+  const activeNavId = abacusStudentNavActiveId(pathname, search);
 
   if (loading) {
     return (

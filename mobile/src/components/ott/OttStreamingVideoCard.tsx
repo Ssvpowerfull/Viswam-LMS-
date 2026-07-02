@@ -72,6 +72,11 @@ export function OttStreamingVideoCard({
           </View>
         ) : null}
         <View style={styles.thumbText}>
+          {item.chapter?.trim() ? (
+            <Text style={styles.chapter} numberOfLines={1}>
+              {item.chapter.trim()}
+            </Text>
+          ) : null}
           <Text style={styles.title} numberOfLines={2}>
             {item.title || 'Untitled'}
           </Text>
@@ -200,6 +205,14 @@ const styles = StyleSheet.create({
     left: 12,
     right: 12,
     bottom: 12,
+  },
+  chapter: {
+    color: STREAMING_GOLD,
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   title: {
     color: '#fff',

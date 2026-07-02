@@ -9,7 +9,11 @@ import {
 } from 'lucide-react';
 import type { PremiumNavItem } from '@/components/layout/PremiumDashboardShell';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
-import { DIGITAL_PRACTICE_LABEL, PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
+import {
+  DIGITAL_PRACTICE_LABEL,
+  PHYSICAL_PRACTICE_LABEL,
+  TEACHER_TOOL_LABEL,
+} from '@/lib/abacus-practice-labels';
 
 export const ABACUS_TEACHER_PRIMARY_NAV: PremiumNavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, href: ABACUS_ROUTES.teacherDashboard },
@@ -21,6 +25,12 @@ export const ABACUS_TEACHER_PRIMARY_NAV: PremiumNavItem[] = [
 export const ABACUS_TEACHER_MODE_NAV: PremiumNavItem[] = [
   { id: 'digital', label: DIGITAL_PRACTICE_LABEL, icon: Calculator, href: ABACUS_ROUTES.practice },
   { id: 'physical', label: PHYSICAL_PRACTICE_LABEL, icon: Hand, href: ABACUS_ROUTES.physicalPractice },
+];
+
+/** Mode sub-nav with Teacher Tool first (mobile / LMS parity). */
+export const ABACUS_TEACHER_MODE_NAV_WITH_TOOL: PremiumNavItem[] = [
+  { id: 'tool', label: TEACHER_TOOL_LABEL, icon: Wrench, href: ABACUS_ROUTES.teacherTool },
+  ...ABACUS_TEACHER_MODE_NAV,
 ];
 
 export const ABACUS_TEACHER_NAV: PremiumNavItem[] = [
@@ -44,7 +54,7 @@ export function abacusTeacherNavItems(isSchoolLogin = false): PremiumNavItem[] {
 }
 
 export function abacusTeacherModeNavItems(isSchoolLogin = false): PremiumNavItem[] {
-  return ABACUS_TEACHER_MODE_NAV;
+  return ABACUS_TEACHER_MODE_NAV_WITH_TOOL;
 }
 
 export function abacusTeacherNavActiveId(pathname: string, search = ''): string {

@@ -6,6 +6,7 @@ export type CatalogRow = {
   _id: string;
   id?: string;
   title?: string;
+  chapter?: string;
   classNumber?: string | number;
   productCode?: string;
   subjectName?: string;
@@ -105,8 +106,11 @@ export async function createChannelContent(
     productCode: string;
     subjectId: string;
     classNumber?: string;
+    chapter?: string;
     title: string;
     fileUrl: string;
+    size?: number;
+    maxStreamQuality?: string;
     catalogOrder?: number;
   },
 ): Promise<{ ok: boolean; message?: string; data?: CatalogRow }> {
@@ -129,11 +133,12 @@ export async function createChannelContent(
 export async function updateChannelContentTitle(
   id: string,
   title: string,
+  chapter?: string,
 ): Promise<{ ok: boolean; message?: string }> {
   try {
     const res = await apiFetch(`/api/super-admin/curriculum/channel-content/${id}`, {
       method: "PUT",
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({ title, chapter: chapter ?? "" }),
     });
     const json = await res.json().catch(() => ({}));
     return { ok: res.ok, message: json?.message };
@@ -146,6 +151,7 @@ export async function updateChannelContent(
   id: string,
   payload: {
     title?: string;
+    chapter?: string;
     subjectId?: string;
     classNumber?: string;
     productCode?: string;

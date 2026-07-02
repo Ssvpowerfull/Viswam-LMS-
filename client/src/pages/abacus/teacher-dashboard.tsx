@@ -1,4 +1,4 @@
-import { useLocation, useSearch } from 'wouter';
+import { Redirect, useLocation, useSearch } from 'wouter';
 import { BookOpen, GraduationCap, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,12 +18,19 @@ import {
 import { formatAbacusCeilingLabel } from '@/lib/abacus-access';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
 import { PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
+import { getUser } from '@/lib/auth-utils';
+import { isLmsAbacusEmbed } from '@/lib/product-access';
+import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 
 export default function AbacusTeacherDashboard() {
   usePageTitle('Abacus Teacher');
   const { loading, profile, error } = useAbacusPortal({ role: 'teacher' });
   const [pathname] = useLocation();
   const search = useSearch();
+  const user = getUser();
+  if (isLmsAbacusEmbed(user)) {
+    return <Redirect href={LMS_ABACUS_ROUTES.teacher.practice} />;
+  }
   const activeTab = abacusTeacherDashboardTab(pathname, search);
   const activeNavId = abacusTeacherNavActiveId(pathname, search);
 

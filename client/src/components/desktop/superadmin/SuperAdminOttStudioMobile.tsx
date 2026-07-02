@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pencil, PlayCircle, ShieldCheck, Trash2 } from "lucide-react";
+import { HardDrive, Pencil, PlayCircle, ShieldCheck, Trash2 } from "lucide-react";
 import { SuperAdminPageShell } from "./SuperAdminPageShell";
 import {
   SaButton,
@@ -25,6 +25,7 @@ import {
   type Product,
 } from "@/lib/products";
 import { API_BASE_URL, resolveLargeUploadApiBaseUrl } from "@/lib/api-config";
+import { formatFileSize } from "@/lib/format-bytes";
 import { useToast } from "@/hooks/use-toast";
 import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
@@ -73,7 +74,9 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
 
   const [classNum, setClassNum] = useState("");
   const [subjectId, setSubjectId] = useState("");
+  const [chapter, setChapter] = useState("");
   const [title, setTitle] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState("");
   const [fileSize, setFileSize] = useState(0);
   const [maxStreamQuality, setMaxStreamQuality] = useState("720p");
@@ -86,6 +89,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     closePreview,
   } = useOttCatalogPreview();
   const [renameTarget, setRenameTarget] = useState<CatalogRow | null>(null);
+  const [renameChapter, setRenameChapter] = useState("");
   const [renameTitle, setRenameTitle] = useState("");
   const [renaming, setRenaming] = useState(false);
 
@@ -211,17 +215,31 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
   const isSuccessMsg = (text: string) =>
     /added to ott catalog|video uploaded|ready to publish/i.test(text);
 
-  const pickVideo = async (file: File | null) => {
-    if (!file) return;
+  const onVideoFilePicked = (file: File | null) => {
+    setSelectedFile(file);
+    setFileUrl("");
+    setFileSize(0);
+    setUploadPct(0);
+    if (file) {
+      setMsg(`Selected: ${file.name} · ${formatFileSize(file.size)}`);
+    } else {
+      setMsg("");
+    }
+  };
+
+  const uploadSelectedVideo = async () => {
+    if (!selectedFile) return;
     setSaving(true);
     setMsg(`Uploading video… 0%`);
     setUploadPct(0);
-    const url = await uploadFile(file);
+    const url = await uploadFile(selectedFile);
     setSaving(false);
     if (url) {
       setFileUrl(url);
-      setFileSize(file.size);
-      setMsg("Video uploaded — tap Save to OTT catalog");
+      setFileSize(selectedFile.size);
+      setMsg(
+        `Uploaded: ${selectedFile.name} · ${formatFileSize(selectedFile.size)} — tap Save to OTT catalog`,
+      );
     } else {
       setMsg("Upload failed");
     }
@@ -241,6 +259,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         productCode,
         subjectId,
         classNumber: classNum,
+        chapter: chapter.trim(),
         title: title.trim(),
         fileUrl,
         size: fileSize,
@@ -250,9 +269,12 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     const json = await res.json().catch(() => ({}));
     setSaving(false);
     if (res.ok) {
+      setChapter("");
       setTitle("");
+      setSelectedFile(null);
       setFileUrl("");
       setFileSize(0);
+      if (fileRef.current) fileRef.current.value = "";
       await refreshVideos();
       setMsg("Added to OTT catalog");
       toast({ title: "Added to OTT catalog" });
@@ -263,6 +285,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
 
   const rename = async (row: CatalogRow) => {
     setRenameTarget(row);
+    setRenameChapter(String(row.chapter || "").trim());
     setRenameTitle(row.title || "");
   };
 
@@ -274,10 +297,11 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
       return;
     }
     setRenaming(true);
-    const res = await updateChannelContentTitle(renameTarget._id, next);
+    const res = await updateChannelContentTitle(renameTarget._id, next, renameChapter.trim());
     setRenaming(false);
     if (res.ok) {
       setRenameTarget(null);
+      setRenameChapter("");
       setRenameTitle("");
       toast({ title: "Video renamed" });
       void refreshVideos();
@@ -415,26 +439,46 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         {chipSubjects.length ? (
           <SaChipRow items={chipSubjects} selected={subjectId} onSelect={setSubjectId} />
         ) : null}
+        <SaField
+          label="Chapter name"
+          value={chapter}
+          onChange={setChapter}
+          placeholder="e.g. Chapter 1 — Introduction"
+        />
         <SaField label="Video title" value={title} onChange={setTitle} placeholder="Enter video title" />
         <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+          Video file
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="video/*"
+          className="mb-2 w-full rounded-xl border px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[var(--m-chip-bg)] file:px-3 file:py-1.5 file:text-[13px] file:font-semibold"
+          style={{ borderColor: "var(--m-border)", color: "var(--m-text-secondary)" }}
+          onChange={(e) => onVideoFilePicked(e.target.files?.[0] || null)}
+        />
+        {selectedFile ? (
+          <p
+            className="mb-2 flex items-center gap-1 text-xs"
+            style={{ color: "var(--m-text-muted)" }}
+          >
+            <HardDrive className="h-3.5 w-3.5 shrink-0" />
+            Selected: {selectedFile.name} · {formatFileSize(selectedFile.size)}
+          </p>
+        ) : null}
+        <SaButton
+          label={saving && uploadPct > 0 ? `Uploading… ${uploadPct}%` : "Upload video"}
+          onClick={() => void uploadSelectedVideo()}
+          loading={saving && !fileUrl}
+          disabled={!selectedFile || saving}
+        />
+        <div className="mb-1 mt-2 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
           Max quality
         </div>
         <SaChipRow
           items={QUALITY_OPTIONS.map((q) => ({ id: q, label: q }))}
           selected={maxStreamQuality}
           onSelect={setMaxStreamQuality}
-        />
-        <input
-          ref={fileRef}
-          type="file"
-          accept="video/*"
-          className="hidden"
-          onChange={(e) => void pickVideo(e.target.files?.[0] || null)}
-        />
-        <SaButton
-          label={saving && uploadPct > 0 ? `Uploading… ${uploadPct}%` : "Pick & upload video"}
-          onClick={() => fileRef.current?.click()}
-          loading={saving && !fileUrl}
         />
         <SaButton
           label="Save to OTT catalog"
@@ -472,6 +516,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         filtered.map((v) => (
           <SaCatalogRow
             key={v._id}
+            overline={v.chapter?.trim() || undefined}
             title={v.title || "Untitled"}
             subtitle={`Class ${v.classNumber} · ${v.productCode}${v.maxStreamQuality ? ` · ${v.maxStreamQuality}` : ""}`}
             actions={[
@@ -492,10 +537,21 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     <Dialog open={Boolean(renameTarget)} onOpenChange={(open) => !open && !renaming && setRenameTarget(null)}>
       <DialogContent className="sm:max-w-md viswam-sa-light">
         <DialogHeader>
-          <DialogTitle>Rename video</DialogTitle>
+          <DialogTitle>Edit video</DialogTitle>
         </DialogHeader>
-        <div className="space-y-2 py-2">
-          <Label htmlFor="ott-rename-title">Video title</Label>
+        <div className="space-y-4 py-2">
+          <div className="space-y-2">
+            <Label htmlFor="ott-rename-chapter">Chapter name</Label>
+            <Input
+              id="ott-rename-chapter"
+              value={renameChapter}
+              onChange={(e) => setRenameChapter(e.target.value)}
+              placeholder="e.g. Chapter 1 — Introduction"
+              disabled={renaming}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="ott-rename-title">Video title</Label>
           <Input
             id="ott-rename-title"
             value={renameTitle}
@@ -505,6 +561,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
               if (e.key === "Enter") void submitRename();
             }}
           />
+          </div>
         </div>
         <DialogFooter className="gap-2">
           <Button type="button" variant="outline" onClick={() => setRenameTarget(null)} disabled={renaming}>

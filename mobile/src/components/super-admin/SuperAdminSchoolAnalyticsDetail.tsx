@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaButton } from '@/src/components/super-admin/form-ui';
 import { SaStatCard } from '@/src/components/super-admin/premium-ui';
@@ -8,17 +9,17 @@ import { SuperAdminPageShell } from '@/src/components/super-admin/SuperAdminPage
 import { DsText, useTheme } from '@/src/design-system';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { Colors } from '@/constants/Colors';
-import {
-  buildSchoolDetailReportCsv,
-  slugifyReportName,
-} from '@/src/lib/super-admin/analytics-report-csv';
-import { saveCsvToDevice } from '@/src/lib/save-csv-download';
+import { buildSchoolDetailReportPdfHtml } from '@/src/lib/super-admin/analytics-report-pdf';
+import { slugifyReportName } from '@/src/lib/super-admin/analytics-report-csv';
+import { savePdfToDevice } from '@/src/lib/save-pdf-download';
 import {
   fetchSchoolOttUsageDetail,
   formatDataSize,
   formatMonthKey,
+  formatQuotaUsage,
   resetSchoolOttQuota,
   type SchoolOttUsageDetail,
+  type SchoolOttUserUsageRow,
   type SchoolOttVideoDownload,
   type SchoolOttVideoStream,
 } from '@/src/lib/super-admin/school-ott-analytics';
@@ -96,6 +97,54 @@ function VideoListSection({
   );
 }
 
+function QuotaUsageCard({ detail }: { detail: SchoolOttUsageDetail }) {
+  const { theme } = useTheme();
+  const quota = detail.quota;
+  const usedBytes = quota?.schoolBytesUsed ?? detail.summary.monthBytes;
+  const quotaGB = quota?.schoolMonthlyDownloadGB;
+  const { label, percent } = formatQuotaUsage(usedBytes, quotaGB);
+  const downloadsEnabled = quota?.downloadsEnabled !== false;
+
+  return (
+    <View style={[styles.quotaCard, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
+      <View style={styles.quotaHeader}>
+        <Ionicons name="speedometer-outline" size={18} color={Colors.primary} />
+        <DsText variant="label" style={styles.quotaTitle}>
+          Download quota usage
+        </DsText>
+        <View style={[styles.quotaBadge, downloadsEnabled ? styles.quotaBadgeOn : styles.quotaBadgeOff]}>
+          <DsText variant="caption" style={styles.quotaBadgeText}>
+            {downloadsEnabled ? 'Downloads on' : 'Downloads off'}
+          </DsText>
+        </View>
+      </View>
+      <DsText variant="h3" style={styles.quotaValue}>
+        {label}
+      </DsText>
+      {quotaGB && quotaGB > 0 ? (
+        <>
+          <View style={styles.quotaBarTrack}>
+            <LinearGradient
+              colors={percent >= 90 ? ['#dc2626', '#b91c1c'] : [Colors.primary, '#254A73']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={[styles.quotaBarFill, { width: `${Math.max(percent, percent > 0 ? 4 : 0)}%` }]}
+            />
+          </View>
+          <DsText variant="caption" color="muted">
+            {percent}% of monthly download quota used
+            {quota?.canDownloadMore === false ? ' · quota full' : ''}
+          </DsText>
+        </>
+      ) : (
+        <DsText variant="caption" color="muted">
+          No monthly download cap configured for this school
+        </DsText>
+      )}
+    </View>
+  );
+}
+
 function DownloadVideoRow({ row }: { row: SchoolOttVideoDownload }) {
   const { theme } = useTheme();
   return (
@@ -117,6 +166,41 @@ function DownloadVideoRow({ row }: { row: SchoolOttVideoDownload }) {
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
           Last: {formatWhen(row.lastDownloadedAt)}
+        </DsText>
+      </View>
+    </View>
+  );
+}
+
+function UserUsageRow({ row }: { row: SchoolOttUserUsageRow }) {
+  const { theme } = useTheme();
+  const hasDownloads = row.monthBytes > 0 || row.allTimeBytes > 0;
+  if (!hasDownloads) return null;
+
+  return (
+    <View style={[styles.videoRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+      <View style={[styles.videoIcon, row.role === 'teacher' ? styles.videoIconTeacher : null]}>
+        <Ionicons
+          name={row.role === 'teacher' ? 'school-outline' : 'person-outline'}
+          size={18}
+          color={row.role === 'teacher' ? '#0369a1' : Colors.primary}
+        />
+      </View>
+      <View style={styles.videoBody}>
+        <DsText variant="label" numberOfLines={1} style={styles.videoTitle}>
+          {row.name}
+        </DsText>
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
+          {row.role === 'teacher' ? 'Teacher' : 'Student'}
+          {row.email ? ` · ${row.email}` : ''}
+        </DsText>
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
+          {formatDataSize(row.monthBytes)} this month · {row.monthDownloadCount} download
+          {row.monthDownloadCount === 1 ? '' : 's'}
+        </DsText>
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
+          All-time: {formatDataSize(row.allTimeBytes)} · {row.allTimeDownloadCount} download
+          {row.allTimeDownloadCount === 1 ? '' : 's'}
         </DsText>
       </View>
     </View>
@@ -198,9 +282,9 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
     if (!detail) return;
     setDownloading(true);
     try {
-      const csv = buildSchoolDetailReportCsv(detail);
-      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
-      await saveCsvToDevice(filename, csv, `Save ${detail.schoolName} report`);
+      const html = buildSchoolDetailReportPdfHtml(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.pdf`;
+      await savePdfToDevice(filename, html, `Save ${detail.schoolName} report`);
     } catch (err) {
       Alert.alert(
         'Download failed',
@@ -228,6 +312,9 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
   }
 
   const { summary } = detail;
+  const usersWithDownloads = (detail.users || []).filter(
+    (u) => u.monthBytes > 0 || u.allTimeBytes > 0,
+  );
 
   return (
     <SuperAdminPageShell
@@ -245,7 +332,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
         </View>
         <View style={styles.topActions}>
           <SaButton
-            label="Download report"
+            label="Download PDF"
             onPress={() => void handleDownloadReport()}
             variant="outline"
             loading={downloading}
@@ -263,6 +350,10 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
       <DsText variant="caption" color="muted" style={styles.resetHint}>
         Clears counted downloads for {formatMonthKey(detail.monthKey)} only — streams are not affected.
       </DsText>
+
+      <View style={styles.quotaWrap}>
+        <QuotaUsageCard detail={detail} />
+      </View>
 
       <View style={styles.statsGrid}>
         <SaStatCard
@@ -298,6 +389,18 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
           valueSingleLine
         />
       </View>
+
+      <VideoListSection
+        title="User download usage"
+        subtitle={`${usersWithDownloads.length} user${usersWithDownloads.length === 1 ? '' : 's'} with downloads`}
+        icon="people-outline"
+        emptyLabel="No user downloads recorded yet."
+        count={usersWithDownloads.length}
+      >
+        {usersWithDownloads.map((row) => (
+          <UserUsageRow key={row.userId} row={row} />
+        ))}
+      </VideoListSection>
 
       <VideoListSection
         title="Downloaded videos"
@@ -354,6 +457,42 @@ const styles = StyleSheet.create({
     marginHorizontal: layout.screenPadding,
     marginBottom: spacing['3'],
   },
+  quotaWrap: {
+    marginHorizontal: layout.screenPadding,
+    marginBottom: spacing['3'],
+  },
+  quotaCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    gap: 8,
+  },
+  quotaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quotaTitle: { flex: 1, fontWeight: '800', fontSize: 15 },
+  quotaBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  quotaBadgeOn: { backgroundColor: 'rgba(16, 185, 129, 0.15)' },
+  quotaBadgeOff: { backgroundColor: 'rgba(239, 68, 68, 0.12)' },
+  quotaBadgeText: { fontWeight: '700', fontSize: 11 },
+  quotaValue: { fontWeight: '800', fontSize: 20 },
+  quotaBarTrack: {
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(26, 53, 87, 0.08)',
+    overflow: 'hidden',
+  },
+  quotaBarFill: {
+    height: '100%',
+    borderRadius: 999,
+    minWidth: 0,
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -380,9 +519,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sectionIconStream: {
-    backgroundColor: 'rgba(14, 165, 233, 0.12)',
-  },
   sectionTitleText: { flex: 1, gap: 2 },
   sectionTitle: { fontWeight: '800', fontSize: 17 },
   videoRow: {
@@ -400,6 +536,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(26, 53, 87, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  videoIconStream: {
+    backgroundColor: 'rgba(14, 165, 233, 0.12)',
+  },
+  videoIconTeacher: {
+    backgroundColor: 'rgba(14, 165, 233, 0.12)',
   },
   videoBody: { flex: 1, gap: 4 },
   videoTitle: { fontWeight: '700', lineHeight: 22, fontSize: 16 },

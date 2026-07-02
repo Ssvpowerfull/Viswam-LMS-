@@ -12,6 +12,9 @@ export type SchoolOttUsageRow = {
   totalDownloads: number;
   totalStreams: number;
   watchMinutes: number;
+  downloadQuotaGB?: number;
+  downloadsEnabled?: boolean;
+  quotaUsedPercent?: number;
 };
 
 export type SchoolsOttUsageAnalytics = {
@@ -51,6 +54,19 @@ export type SchoolOttVideoStream = {
   lastStreamedAt?: string;
 };
 
+export type SchoolOttUserUsageRow = {
+  userId: string;
+  role: string;
+  name: string;
+  email: string;
+  monthBytes: number;
+  monthDownloadCount: number;
+  allTimeBytes: number;
+  allTimeDownloadCount: number;
+  totalStreamViews: number;
+  videosStreamed: number;
+};
+
 export type SchoolOttUsageDetail = {
   schoolId: string;
   schoolName: string;
@@ -71,7 +87,10 @@ export type SchoolOttUsageDetail = {
     monthKey?: string;
     schoolBytesUsed?: number;
     schoolMonthlyDownloadGB?: number;
+    downloadsEnabled?: boolean;
+    canDownloadMore?: boolean;
   };
+  users?: SchoolOttUserUsageRow[];
   downloadedVideos: SchoolOttVideoDownload[];
   streamedVideos: SchoolOttVideoStream[];
 };
@@ -107,6 +126,22 @@ export function formatDataSize(bytes: number): string {
   if (mb >= 0.1) return `${mb.toFixed(1)} MB`;
   const kb = n / 1024;
   return `${kb.toFixed(0)} KB`;
+}
+
+export function formatQuotaUsage(
+  usedBytes: number,
+  quotaGB?: number,
+): { label: string; percent: number } {
+  const capGB = Number(quotaGB) || 0;
+  if (capGB <= 0) {
+    return { label: formatDataSize(usedBytes), percent: 0 };
+  }
+  const capBytes = capGB * 1024 ** 3;
+  const percent = capBytes > 0 ? Math.min(100, Math.round((usedBytes / capBytes) * 100)) : 0;
+  return {
+    label: `${formatDataSize(usedBytes)} / ${capGB} GB`,
+    percent,
+  };
 }
 
 export function formatMonthKey(monthKey: string): string {

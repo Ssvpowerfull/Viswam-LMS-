@@ -10,16 +10,17 @@ import { DsText, useTheme } from '@/src/design-system';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { Colors } from '@/constants/Colors';
 import {
-  buildSchoolDetailReportCsv,
-  buildSchoolsBreakdownCsv,
-  slugifyReportName,
-} from '@/src/lib/super-admin/analytics-report-csv';
-import { saveCsvToDevice } from '@/src/lib/save-csv-download';
+  buildSchoolDetailReportPdfHtml,
+  buildSchoolsBreakdownPdfHtml,
+} from '@/src/lib/super-admin/analytics-report-pdf';
+import { slugifyReportName } from '@/src/lib/super-admin/analytics-report-csv';
+import { savePdfToDevice } from '@/src/lib/save-pdf-download';
 import {
   fetchSchoolOttUsageDetail,
   fetchSchoolsOttUsageAnalytics,
   formatDataSize,
   formatMonthKey,
+  formatQuotaUsage,
   type SchoolOttUsageRow,
   type SchoolsOttUsageAnalytics,
 } from '@/src/lib/super-admin/school-ott-analytics';
@@ -50,6 +51,10 @@ function SchoolUsageCard({
   const { theme } = useTheme();
   const share = maxMonthBytes > 0 ? Math.min(1, row.monthBytes / maxMonthBytes) : 0;
   const hasActivity = row.monthBytes > 0 || row.totalStreams > 0 || row.totalDownloads > 0;
+  const quotaHint =
+    row.downloadQuotaGB && row.downloadQuotaGB > 0
+      ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB).label
+      : null;
 
   return (
     <View
@@ -101,6 +106,7 @@ function SchoolUsageCard({
             </DsText>
             <DsText variant="body" color="muted" style={styles.metricSub}>
               {row.monthDownloads} this month
+              {quotaHint ? ` · ${quotaHint}` : ''}
             </DsText>
           </View>
           <View style={[styles.metricDivider, { backgroundColor: theme.colors.border }]} />
@@ -141,7 +147,7 @@ function SchoolUsageCard({
           hitSlop={8}
           style={styles.downloadBtn}
           accessibilityRole="button"
-          accessibilityLabel={`Download report for ${row.schoolName}`}
+          accessibilityLabel={`Download PDF report for ${row.schoolName}`}
         >
           {downloading ? (
             <ActivityIndicator size="small" color={Colors.primary} />
@@ -195,9 +201,9 @@ export function SuperAdminAnalyticsManager() {
         Alert.alert('Download failed', 'Could not load school report data.');
         return;
       }
-      const csv = buildSchoolDetailReportCsv(detail);
-      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
-      await saveCsvToDevice(filename, csv, `Save ${detail.schoolName} report`);
+      const html = buildSchoolDetailReportPdfHtml(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.pdf`;
+      await savePdfToDevice(filename, html, `Save ${detail.schoolName} report`);
     } catch (err) {
       Alert.alert(
         'Download failed',
@@ -212,9 +218,9 @@ export function SuperAdminAnalyticsManager() {
     if (!data || !filteredSchools.length) return;
     setExportingAll(true);
     try {
-      const csv = buildSchoolsBreakdownCsv(data, filteredSchools);
-      const filename = `ott-schools-${data.monthKey}.csv`;
-      await saveCsvToDevice(filename, csv, 'Save schools analytics report');
+      const html = buildSchoolsBreakdownPdfHtml(data, filteredSchools);
+      const filename = `ott-schools-${data.monthKey}.pdf`;
+      await savePdfToDevice(filename, html, 'Save schools analytics report');
     } catch (err) {
       Alert.alert(
         'Download failed',
@@ -234,7 +240,7 @@ export function SuperAdminAnalyticsManager() {
   return (
     <SuperAdminPageShell
       title="Analytics"
-      subtitle="Per-school OTT data — downloads, streams & watch time"
+      subtitle="Per-school OTT data — downloads, quota & watch time"
       badge="Super Admin"
       showBack
     >
@@ -297,7 +303,7 @@ export function SuperAdminAnalyticsManager() {
             disabled={exportingAll}
             style={styles.exportAllBtn}
             accessibilityRole="button"
-            accessibilityLabel="Download all schools report"
+            accessibilityLabel="Download all schools PDF report"
           >
             {exportingAll ? (
               <ActivityIndicator size="small" color={Colors.primary} />
@@ -305,7 +311,7 @@ export function SuperAdminAnalyticsManager() {
               <Ionicons name="download-outline" size={16} color={Colors.primary} />
             )}
             <DsText variant="body" color="primary" style={styles.exportAllText}>
-              Export all
+              Export PDF
             </DsText>
           </Pressable>
         ) : null}

@@ -44,6 +44,11 @@ function OttPreviewCard({ video, href }: { video: TeacherOttVideo; href: string 
         </div>
       </div>
       <div className="mt-2 line-clamp-2 text-[13px] font-bold" style={{ color: "var(--m-text)" }}>
+        {video.chapter?.trim() ? (
+          <div className="mb-0.5 line-clamp-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+            {video.chapter.trim()}
+          </div>
+        ) : null}
         {video.title}
       </div>
       {video.subjectName ? (

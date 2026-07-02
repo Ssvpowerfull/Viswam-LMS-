@@ -1,0 +1,106 @@
+import { useEffect } from 'react';
+import { Redirect, useLocation } from 'wouter';
+import { AbacusModeSubNav } from '@/components/abacus/AbacusModeSubNav';
+import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
+import { useAbacusPortal } from '@/hooks/use-abacus-portal';
+import {
+  ABACUS_STUDENT_LMS_MODE_NAV,
+  ABACUS_TEACHER_LMS_MODE_NAV,
+  abacusStudentLmsNavActiveId,
+  abacusTeacherLmsNavActiveId,
+} from '@/lib/abacus-lms-nav';
+import { shouldShowAbacusModeSubNav } from '@/lib/abacus-mode-nav';
+import { ABACUS_THEME } from '@/lib/abacus-theme';
+import { pageTitle } from '@/lib/brand';
+import {
+  isLmsAbacusEmbed,
+  showStudentLmsAbacusFeatures,
+  showTeacherLmsAbacusFeatures,
+} from '@/lib/product-access';
+import { getUser } from '@/lib/auth-utils';
+import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
+
+type Props = {
+  title: string;
+  children: React.ReactNode;
+  wide?: boolean;
+  requiredRole: 'student' | 'teacher';
+};
+
+export function LmsAbacusModuleLayout({ title, children, wide, requiredRole }: Props) {
+  const { loading, profile, error } = useAbacusPortal({ role: requiredRole, strict: true });
+  const [pathname] = useLocation();
+  const user = getUser();
+  const allowed =
+    requiredRole === 'teacher'
+      ? showTeacherLmsAbacusFeatures(user)
+      : showStudentLmsAbacusFeatures(user);
+
+  useEffect(() => {
+    document.title = pageTitle(title);
+  }, [title]);
+
+  if (!allowed || !isLmsAbacusEmbed(user)) {
+    return (
+      <Redirect
+        href={requiredRole === 'teacher' ? '/teacher/dashboard?tab=content' : '/dashboard'}
+      />
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+        <AbacusDashboardSkeleton />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-6 text-sm text-red-600">
+        {error}
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+        <AbacusDashboardSkeleton />
+      </div>
+    );
+  }
+
+  const activeId =
+    requiredRole === 'teacher'
+      ? abacusTeacherLmsNavActiveId(pathname)
+      : abacusStudentLmsNavActiveId(pathname);
+  const modeNav =
+    requiredRole === 'teacher' ? ABACUS_TEACHER_LMS_MODE_NAV : ABACUS_STUDENT_LMS_MODE_NAV;
+  const maxWidth = wide ? 'max-w-6xl' : 'max-w-3xl';
+
+  return (
+    <div className="min-h-screen pb-28" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+      <div className={`mx-auto w-full px-4 py-4 sm:px-6 sm:py-6 ${maxWidth}`}>
+        <header className="mb-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Abacus</p>
+          <h1 className="text-2xl font-extrabold text-slate-900">{title}</h1>
+          {profile.school?.name ? (
+            <p className="mt-1 text-sm text-slate-600">{profile.school.name}</p>
+          ) : null}
+        </header>
+        {shouldShowAbacusModeSubNav(activeId) ? (
+          <AbacusModeSubNav items={modeNav} activeId={activeId} />
+        ) : null}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function lmsAbacusAboutBackPath(role: 'student' | 'teacher'): string {
+  return role === 'teacher'
+    ? '/teacher/dashboard?tab=content'
+    : LMS_ABACUS_ROUTES.student.practice;
+}

@@ -1,4 +1,5 @@
 import fs from 'fs/promises';
+import { createReadStream } from 'fs';
 import path from 'path';
 import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 
@@ -78,6 +79,29 @@ async function uploadBufferToS3({ buffer, key, mimeType }) {
   };
 }
 
+/** Stream large files to S3/Spaces without loading the full file into memory. */
+async function uploadFileStreamToS3({ localPath, key, mimeType }) {
+  const client = buildS3Client();
+  const bucket = getBucket();
+  const stream = createReadStream(localPath);
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: stream,
+      ContentType: mimeType || 'application/octet-stream',
+    }),
+  );
+  const base = getPublicBaseUrl();
+  const fileUrl = base ? `${base.replace(/\/+$/, '')}/${key}` : `s3://${bucket}/${key}`;
+  return {
+    fileUrl,
+    storageProvider: STORAGE_PROVIDER,
+    storageKey: key,
+    shouldDeleteLocal: true,
+  };
+}
+
 /** Upload EduOTT / subject content (video, audio, PDF) to Cloudflare R2 when configured. */
 export async function uploadContentFileToConfiguredStorage({
   localPath,
@@ -85,14 +109,13 @@ export async function uploadContentFileToConfiguredStorage({
   mimeType,
   folder = 'content',
 }) {
-  const fileBuffer = await fs.readFile(localPath);
   const ext = path.extname(originalName || localPath || '').toLowerCase() || '';
   const safeFolder = String(folder || 'content').replace(/[^a-z0-9-_]/gi, '');
   const key = `${safeFolder}/${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
 
   if (isCloudStorageEnabled()) {
-    return uploadBufferToS3({
-      buffer: fileBuffer,
+    return uploadFileStreamToS3({
+      localPath,
       key,
       mimeType,
     });
@@ -107,7 +130,7 @@ export async function uploadContentFileToConfiguredStorage({
   if (safeFolder === 'content') {
     const { isVideoMimeType, mirrorOttVideoToRemote } = await import('./ottVideoStorage.js');
     if (isVideoMimeType(mimeType)) {
-      await mirrorOttVideoToRemote(localPath, fileUrl);
+      void mirrorOttVideoToRemote(localPath, fileUrl);
     }
   }
 

@@ -14,6 +14,7 @@ export type OttDeliveryMode = 'download' | 'stream' | 'hybrid';
 export type OttCatalogItem = {
   _id: string;
   title?: string;
+  chapter?: string;
   fileUrl?: string;
   downloadUrl?: string;
   streamVideoId?: string;
@@ -133,6 +134,7 @@ function mapOttCatalogRow(
   return {
     _id: String(row._id),
     title: row.title,
+    chapter: String(row.chapter || '').trim() || undefined,
     fileUrl: row.fileUrl,
     downloadUrl: row.downloadUrl,
     streamVideoId: row.streamVideoId,
@@ -337,6 +339,7 @@ async function fetchTeacherOttCatalogFromLearningPaths(): Promise<OttCatalogItem
       const item: OttCatalogItem = {
         _id: id,
         title: r.title,
+        chapter: String((r as { chapter?: string }).chapter || '').trim() || undefined,
         fileUrl:
           r.fileUrl ||
           (Array.isArray(r.fileUrls)

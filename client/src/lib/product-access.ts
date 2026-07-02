@@ -1,5 +1,7 @@
 import { getUser } from '@/lib/auth-utils';
+import { isAbacusUser } from '@/lib/abacus-auth';
 import { isDesktopApp } from '@/lib/is-desktop-app';
+import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 
 export type AvailableProducts = {
   viswam: boolean;
@@ -88,11 +90,18 @@ export function getAvailableProducts(user?: {
   const role = user?.role;
   const fromToken = readAvailableProductsFromToken();
 
-  if (user?.availableProducts) {
+  if (user?.availableProducts != null) {
     return ensureLearnerOttAccess(
-      mergeProductAccess(user.availableProducts, fromToken),
+      {
+        viswam: user.availableProducts.viswam !== false,
+        abacus: user.availableProducts.abacus === true,
+      },
       role,
     );
+  }
+
+  if (isAbacusUser(user)) {
+    return ensureLearnerOttAccess({ viswam: true, abacus: true }, role);
   }
 
   const codes = [
@@ -170,10 +179,52 @@ export function hasAbacusAccess(
     (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
     '';
   if (!['student', 'teacher'].includes(role)) return false;
+  if (isAbacusUser(resolved)) return true;
+  if (typeof resolved?.availableProducts?.abacus === 'boolean') {
+    return resolved.availableProducts.abacus;
+  }
   return getAvailableProducts(resolved ? { ...resolved, role } : { role }).abacus;
 }
 
-/** Show Abacus portal entry in desktop (.exe) bottom bar / home header. */
+/** Logged in via Abacus credentials — full `/abacus/*` portal. */
+export function isStandaloneAbacusPortal(
+  user?: Parameters<typeof hasAbacusAccess>[0],
+): boolean {
+  return isAbacusUser(user ?? resolvePortalUser());
+}
+
+/** Viswam LMS user with per-person Abacus access (super-admin toggle). */
+export function isLmsAbacusEmbed(
+  user?: Parameters<typeof hasAbacusAccess>[0],
+): boolean {
+  const resolved = user ?? resolvePortalUser();
+  const role =
+    resolved?.role ||
+    (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
+    '';
+  if (!['student', 'teacher'].includes(role)) return false;
+  return hasAbacusAccess(resolved ? { ...resolved, role } : { role }) && !isAbacusUser(resolved);
+}
+
+/** Teacher LMS My Classes — About Abacus + Abacus tab (super-admin per-teacher toggle). */
+export function showTeacherLmsAbacusFeatures(
+  user?: Parameters<typeof hasAbacusAccess>[0],
+): boolean {
+  const resolved = user ?? resolvePortalUser();
+  const role = resolved?.role || '';
+  return role === 'teacher' && isLmsAbacusEmbed(resolved);
+}
+
+/** Student LMS Abacus tab. */
+export function showStudentLmsAbacusFeatures(
+  user?: Parameters<typeof hasAbacusAccess>[0],
+): boolean {
+  const resolved = user ?? resolvePortalUser();
+  const role = resolved?.role || '';
+  return role === 'student' && isLmsAbacusEmbed(resolved);
+}
+
+/** Show golden center Abacus button on LMS bottom bar (standalone portal users only). */
 export function shouldShowAbacusPortalEntry(
   user?: Parameters<typeof hasAbacusAccess>[0],
 ): boolean {
@@ -183,9 +234,8 @@ export function shouldShowAbacusPortalEntry(
     (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
     '';
   if (!['student', 'teacher'].includes(role)) return false;
-  // Desktop app: always show Abacus for students/teachers (mobile parity).
-  // Portal API validates access; hiding the button blocked schools with ABACUS.
-  if (isDesktopApp()) return true;
+  if (isLmsAbacusEmbed(resolved)) return false;
+  if (isDesktopApp()) return isStandaloneAbacusPortal(resolved) && hasAbacusAccess(resolved);
   return hasAbacusAccess(resolved ? { ...resolved, role } : { role });
 }
 
@@ -208,8 +258,22 @@ export function needsProductChooser(
   return hasAbacusAccess(user) && hasViswamAccess(user);
 }
 
-export function abacusDashboardPath(_role?: string): string {
+export function abacusDashboardPath(role?: string, user?: Parameters<typeof hasAbacusAccess>[0]): string {
+  const resolved = user ?? resolvePortalUser();
+  if (isLmsAbacusEmbed(resolved)) {
+    return role === 'teacher'
+      ? LMS_ABACUS_ROUTES.teacher.practice
+      : LMS_ABACUS_ROUTES.student.practice;
+  }
   return '/abacus/practice';
+}
+
+export function abacusPortalHomePath(role?: string, user?: Parameters<typeof hasAbacusAccess>[0]): string {
+  const resolved = user ?? resolvePortalUser();
+  if (isStandaloneAbacusPortal(resolved)) {
+    return role === 'teacher' ? '/abacus/teacher' : '/abacus/student';
+  }
+  return abacusDashboardPath(role, resolved);
 }
 
 export function viswamDashboardPath(role?: string): string {
@@ -230,7 +294,7 @@ export function enterViswamPortal(): void {
 /** Switch to Abacus and return the dashboard path for the role. */
 export function switchToAbacusPortal(role?: string): string {
   enterAbacusPortal();
-  return abacusDashboardPath(role);
+  return abacusDashboardPath(role, resolvePortalUser());
 }
 
 /** Switch to Viswam LMS and return the dashboard path for the role. */
@@ -250,8 +314,8 @@ export function resolvePostLoginPath(
 
   const ap = getAvailableProducts(user);
 
-  // Student/teacher: always land on OTT first; Abacus via center portal button.
   if (role === 'student' || role === 'teacher') {
+    if (isStandaloneAbacusPortal(user)) return abacusPortalHomePath(role, user);
     return viswamDashboardPath(role);
   }
 

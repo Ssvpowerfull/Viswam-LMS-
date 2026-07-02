@@ -4,10 +4,12 @@ import { videoPlayerScreenOptions } from '../../App';
 import { LoadingView } from '@/src/components/LoadingView';
 import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
+import { isLmsAbacusEmbed } from '@/src/lib/product-access';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 
 export default function StudentLayout() {
   const { user, loading } = useAuth();
+  const showLmsAbacusTab = isLmsAbacusEmbed(user);
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
 
   if (loading) {
@@ -63,6 +65,16 @@ export default function StudentLayout() {
           title: 'Learn',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'book' : 'book-outline'} size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="abacus"
+        options={{
+          href: showLmsAbacusTab ? undefined : null,
+          title: 'Abacus',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'calculator' : 'calculator-outline'} size={22} color={color} />
           ),
         }}
       />

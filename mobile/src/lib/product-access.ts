@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AuthUser } from './api';
 import { clearProductLine, setProductLine } from './api';
+import { isAbacusUser } from './abacus-auth';
 
 export type AvailableProducts = {
   viswam: boolean;
@@ -33,8 +34,18 @@ function isAbacusCode(code: string): boolean {
 export function getAvailableProducts(user?: AuthUser | null): AvailableProducts {
   const role = user?.role;
 
-  if (user?.availableProducts) {
-    return ensureLearnerOttAccess(user.availableProducts, role);
+  if (user?.availableProducts != null) {
+    return ensureLearnerOttAccess(
+      {
+        viswam: user.availableProducts.viswam !== false,
+        abacus: user.availableProducts.abacus === true,
+      },
+      role,
+    );
+  }
+
+  if (isAbacusUser(user)) {
+    return ensureLearnerOttAccess({ viswam: true, abacus: true }, role);
   }
 
   const codes = [...new Set((user?.productCodes || []).map(normalizeCode).filter(Boolean))];
@@ -71,7 +82,27 @@ export async function prepareForProductChooser(): Promise<void> {
 
 export function hasAbacusAccess(user?: AuthUser | null): boolean {
   if (!user || !['student', 'teacher'].includes(user.role)) return false;
+  if (isAbacusUser(user)) return true;
+  if (typeof user.availableProducts?.abacus === 'boolean') {
+    return user.availableProducts.abacus;
+  }
   return getAvailableProducts(user).abacus;
+}
+
+/** Teacher LMS Classes — About Abacus + Abacus tab (super-admin per-teacher toggle). */
+export function showTeacherLmsAbacusFeatures(user?: AuthUser | null): boolean {
+  return user?.role === 'teacher' && isLmsAbacusEmbed(user);
+}
+
+/** Logged in via Abacus credentials or ABACUS product line — full Abacus portal. */
+export function isStandaloneAbacusPortal(user?: AuthUser | null): boolean {
+  return isAbacusUser(user);
+}
+
+/** Viswam LMS user with Abacus product — practice-only embed via center navbar button. */
+export function isLmsAbacusEmbed(user?: AuthUser | null): boolean {
+  if (!user || !['student', 'teacher'].includes(user.role)) return false;
+  return hasAbacusAccess(user) && !isAbacusUser(user);
 }
 
 export function hasViswamAccess(user?: AuthUser | null): boolean {
@@ -84,7 +115,13 @@ export function needsProductChooser(user?: AuthUser | null): boolean {
   return hasAbacusAccess(user) && hasViswamAccess(user);
 }
 
-export function abacusHomePath(role?: string): string {
+export function abacusHomePath(role?: string, user?: AuthUser | null): string {
+  if (isLmsAbacusEmbed(user)) {
+    return role === 'teacher' ? '/teacher/abacus/practice' : '/student/abacus/practice';
+  }
+  if (isStandaloneAbacusPortal(user)) {
+    return role === 'teacher' ? '/abacus/teacher' : '/abacus/student';
+  }
   if (role === 'teacher') return '/abacus/teacher/practice';
   return '/abacus/student/practice';
 }
@@ -99,8 +136,8 @@ export async function resolvePostLoginPath(user: AuthUser): Promise<string> {
   if (role === 'super-admin') return '/super-admin/(tabs)';
   if (role === 'admin') return '/admin';
 
-  // Always start on OTT; Abacus via center tab button when assigned.
   if (role === 'student' || role === 'teacher') {
+    if (isStandaloneAbacusPortal(user)) return abacusHomePath(role, user);
     return viswamHomePath(role);
   }
   return viswamHomePath(role);

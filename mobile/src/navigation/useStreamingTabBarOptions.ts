@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { useAuth } from '@/src/lib/auth';
-import { hasAbacusAccess } from '@/src/lib/product-access';
+import { hasAbacusAccess, isStandaloneAbacusPortal } from '@/src/lib/product-access';
 import { useCurvedTabBarOptions } from '@/src/navigation/useCurvedTabBarOptions';
 import { TvRoleTabBar, tvTabBarBottomInset } from '@/src/navigation/TvRoleTabBar';
 
@@ -13,7 +13,8 @@ export function useStreamingTabBarOptions() {
   const { isWideLayout, isTv } = useDeviceFormFactor();
   const { colors } = useAppAppearance();
   const { user } = useAuth();
-  const useCurvedBar = hasAbacusAccess(user) && !isTv;
+  const standaloneAbacus = isStandaloneAbacusPortal(user);
+  const useCurvedBar = standaloneAbacus && hasAbacusAccess(user) && !isTv;
 
   const curved = useCurvedTabBarOptions({
     center: 'abacus',

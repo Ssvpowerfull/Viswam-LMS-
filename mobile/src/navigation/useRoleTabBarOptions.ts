@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/design-system';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useAuth } from '@/src/lib/auth';
-import { hasAbacusAccess } from '@/src/lib/product-access';
+import { hasAbacusAccess, isStandaloneAbacusPortal } from '@/src/lib/product-access';
 import { customTabBarTotalHeight } from '@/src/components/CustomTabBar';
 import { useCurvedTabBarOptions } from '@/src/navigation/useCurvedTabBarOptions';
 import { TvRoleTabBar, tvTabBarBottomInset } from '@/src/navigation/TvRoleTabBar';
@@ -14,7 +14,8 @@ export function useRoleTabBarOptions() {
   const insets = useSafeAreaInsets();
   const { isWideLayout, isTv } = useDeviceFormFactor();
   const { user } = useAuth();
-  const useCurvedBar = hasAbacusAccess(user) && !isTv;
+  const standaloneAbacus = isStandaloneAbacusPortal(user);
+  const useCurvedBar = standaloneAbacus && hasAbacusAccess(user) && !isTv;
 
   const curved = useCurvedTabBarOptions({
     center: 'abacus',
@@ -100,7 +101,9 @@ export function useTabBarBottomInset(): number {
   const { user } = useAuth();
   const { isTv, isWideLayout } = useDeviceFormFactor();
   if (isTv) return tvTabBarBottomInset(insets.bottom);
-  if (hasAbacusAccess(user)) return customTabBarTotalHeight(insets.bottom);
+  if (isStandaloneAbacusPortal(user) && hasAbacusAccess(user)) {
+    return customTabBarTotalHeight(insets.bottom);
+  }
   const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
   const tabHeight = isWideLayout ? 64 : 56;
   return tabHeight + bottomPad;

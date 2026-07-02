@@ -1151,6 +1151,11 @@ export function OttNativeApp({
                 ) : null}
               </Pressable>
               <View style={styles.videoBody}>
+                {vid.chapter?.trim() ? (
+                  <Text style={styles.videoChapter} numberOfLines={1}>
+                    {vid.chapter.trim()}
+                  </Text>
+                ) : null}
                 <Text style={styles.videoTitle} numberOfLines={2}>
                   {vid.title || 'Untitled'}
                 </Text>
@@ -1401,6 +1406,7 @@ const styles = StyleSheet.create({
   },
   newBadgeText: { fontSize: 9, fontWeight: '700', color: Colors.accent },
   videoBody: { flex: 1, gap: 6 },
+  videoChapter: { fontSize: 12, fontWeight: '700', color: Colors.muted },
   videoTitle: { fontWeight: '700', fontSize: 15, color: Colors.text },
   btnSaved: { backgroundColor: Colors.primary },
   btnDisabled: { opacity: 0.55 },

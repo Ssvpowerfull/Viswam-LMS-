@@ -131,25 +131,20 @@ function displayName(row) {
   return row?.fullName || row?.username || row?.email || 'User';
 }
 
-/** School admin — download + stream totals for each student and teacher. */
-export async function getSchoolUsersOttUsage(adminId) {
-  const admin = await User.findById(adminId).select('schoolId _id').lean();
-  const schoolId = admin?.schoolId;
-  if (!schoolId) {
-    return { schoolId: null, users: [], monthKey: currentMonthKey() };
-  }
-
-  const monthKey = currentMonthKey();
+async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
+  const sid = new mongoose.Types.ObjectId(String(schoolId));
 
   const [students, teachers, downloadAgg, streamAgg, monthDownloadAgg] = await Promise.all([
-    User.find({ schoolId, role: 'student', isActive: { $ne: false } })
+    User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
       .select('fullName username email')
       .lean(),
-    Teacher.find({ adminId: admin._id, isActive: { $ne: false } })
-      .select('fullName username email')
-      .lean(),
+    adminId
+      ? Teacher.find({ adminId, isActive: { $ne: false } })
+          .select('fullName username email')
+          .lean()
+      : Promise.resolve([]),
     OttDownload.aggregate([
-      { $match: { schoolId: new mongoose.Types.ObjectId(String(schoolId)) } },
+      { $match: { schoolId: sid } },
       {
         $group: {
           _id: '$userId',
@@ -159,7 +154,7 @@ export async function getSchoolUsersOttUsage(adminId) {
       },
     ]),
     OttVideoView.aggregate([
-      { $match: { schoolId: new mongoose.Types.ObjectId(String(schoolId)) } },
+      { $match: { schoolId: sid } },
       {
         $group: {
           _id: '$userId',
@@ -171,7 +166,7 @@ export async function getSchoolUsersOttUsage(adminId) {
     OttDownload.aggregate([
       {
         $match: {
-          schoolId: new mongoose.Types.ObjectId(String(schoolId)),
+          schoolId: sid,
           monthKey,
         },
       },
@@ -230,6 +225,36 @@ export async function getSchoolUsersOttUsage(adminId) {
   }
 
   users.sort((a, b) => b.monthBytes - a.monthBytes || a.name.localeCompare(b.name));
+  return users;
+}
+
+/** School admin — download + stream totals for each student and teacher. */
+export async function getSchoolUsersOttUsage(adminId) {
+  const admin = await User.findById(adminId).select('schoolId _id').lean();
+  const schoolId = admin?.schoolId;
+  if (!schoolId) {
+    return { schoolId: null, users: [], monthKey: currentMonthKey() };
+  }
+
+  const monthKey = currentMonthKey();
+  const users = await loadSchoolUsersOttUsageRows(schoolId, admin._id, monthKey);
+
+  return {
+    schoolId: String(schoolId),
+    monthKey,
+    users,
+  };
+}
+
+/** Super admin — per-user download & stream usage for a school. */
+export async function getSchoolUsersOttUsageBySchoolId(schoolId, opts = {}) {
+  if (!schoolId || !mongoose.Types.ObjectId.isValid(String(schoolId))) {
+    throw Object.assign(new Error('Invalid school id'), { status: 400 });
+  }
+
+  const monthKey = String(opts.monthKey || currentMonthKey()).trim();
+  const admin = await User.findOne({ schoolId, role: 'admin' }).select('_id').lean();
+  const users = await loadSchoolUsersOttUsageRows(schoolId, admin?._id, monthKey);
 
   return {
     schoolId: String(schoolId),

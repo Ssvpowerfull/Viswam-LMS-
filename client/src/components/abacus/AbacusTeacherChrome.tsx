@@ -2,7 +2,7 @@ import { PremiumDashboardShell } from '@/components/layout/PremiumDashboardShell
 import { AbacusModeSubNav } from '@/components/abacus/AbacusModeSubNav';
 import type { AbacusPortalProfile } from '@/lib/abacus-api';
 import {
-  ABACUS_TEACHER_MODE_NAV,
+  ABACUS_TEACHER_MODE_NAV_WITH_TOOL,
   abacusTeacherNavItems,
 } from '@/lib/abacus-teacher-nav';
 import { shouldShowAbacusModeSubNav } from '@/lib/abacus-mode-nav';
@@ -50,7 +50,7 @@ export function AbacusTeacherChrome({ activeId, profile, children, wide }: Abacu
         <p className="-mt-2 mb-2 text-sm font-medium text-slate-600">{profile.school.name}</p>
       ) : null}
       {shouldShowAbacusModeSubNav(activeId) ? (
-        <AbacusModeSubNav items={ABACUS_TEACHER_MODE_NAV} activeId={activeId} />
+        <AbacusModeSubNav items={ABACUS_TEACHER_MODE_NAV_WITH_TOOL} activeId={activeId} />
       ) : null}
       {children}
     </PremiumDashboardShell>

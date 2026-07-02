@@ -13,6 +13,7 @@ type Props = {
   busy?: boolean;
   timerLabel?: string | null;
   manualEntry?: boolean;
+  allowDecimals?: boolean;
   manualAnswer?: string;
   onManualAnswerChange?: (value: string) => void;
   canSubmit?: boolean;
@@ -28,6 +29,7 @@ export function AbacusQuestionPanel({
   busy,
   timerLabel,
   manualEntry = false,
+  allowDecimals = false,
   manualAnswer = '',
   onManualAnswerChange,
   canSubmit = true,
@@ -35,6 +37,9 @@ export function AbacusQuestionPanel({
 }: Props) {
   const sorobanAnswerText = answer === 0 ? '' : String(answer);
   const isLandscape = variant === 'landscape';
+  const answerInputClass = isLandscape
+    ? 'mb-3 min-h-12 bg-emerald-50/80 text-center text-xl font-bold tracking-wide lg:text-2xl'
+    : 'mb-3 min-h-11 bg-emerald-50/80 text-center text-lg font-bold tracking-wide';
 
   const timer = timerLabel ? (
     <div className="mb-2 inline-flex rounded-full border border-slate-200 bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-800">
@@ -73,14 +78,20 @@ export function AbacusQuestionPanel({
       {manualEntry ? (
         <>
           <p className="mb-1 text-[10px] font-semibold text-slate-500">
-            Type your answer (decimals allowed)
+            {allowDecimals ? 'Type your answer (decimals allowed)' : 'Type your answer'}
           </p>
           <Input
             value={manualAnswer}
-            onChange={(e) => onManualAnswerChange?.(sanitizeDecimalAnswerInput(e.target.value))}
-            inputMode="decimal"
+            onChange={(e) =>
+              onManualAnswerChange?.(
+                allowDecimals
+                  ? sanitizeDecimalAnswerInput(e.target.value)
+                  : e.target.value.replace(/[^\d]/g, ''),
+              )
+            }
+            inputMode={allowDecimals ? 'decimal' : 'numeric'}
             placeholder="Enter answer"
-            className="mb-3 min-h-10 font-bold"
+            className={answerInputClass}
           />
         </>
       ) : (
@@ -88,7 +99,8 @@ export function AbacusQuestionPanel({
           value={sorobanAnswerText}
           readOnly
           placeholder=""
-          className="mb-3 min-h-10 bg-emerald-50/80 font-bold"
+          aria-label="Your answer"
+          className={answerInputClass}
         />
       )}
 

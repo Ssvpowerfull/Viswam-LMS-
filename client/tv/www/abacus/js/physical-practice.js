@@ -208,9 +208,9 @@ if(levelName === "S3") return [OPERATIONS.MASTERING];
 if(levelName === "S4") return [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY];
 if(levelName === "S5") return [OPERATIONS.DIVIDE];
 if(levelName === "S6") return [OPERATIONS.DECIMAL];
-if(levelName === "S7") return [OPERATIONS.DECIMALMUL];
-if(levelName === "S8") return [OPERATIONS.BODMAS];
-if(levelName === "S9") return [OPERATIONS.SQRT, OPERATIONS.PERCENT];
+if(levelName === "S7") return [OPERATIONS.DECIMALMUL, OPERATIONS.DIVIDE];
+if(levelName === "S8") return [OPERATIONS.BODMAS, OPERATIONS.DIVIDE];
+if(levelName === "S9") return [OPERATIONS.SQRT, OPERATIONS.PERCENT, OPERATIONS.DIVIDE];
 if(levelName === "S10") return [OPERATIONS.RANDOM];
 
 }
@@ -312,7 +312,7 @@ function buildMultiplication(){
 
     return {
         numbers: [num1, num2],
-        ops: ["Ã—"],
+        ops: ["×"],
         total: num1 * num2,
         type: "mul"
     };

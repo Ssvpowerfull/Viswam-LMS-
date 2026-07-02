@@ -29,7 +29,8 @@ import {
   practiceIntroSubtitle,
   practiceIntroTitle,
   practiceModeLabel,
-  requiresManualDecimalEntry,
+  allowsDecimalAnswers,
+  requiresManualAnswerEntry,
   sanitizeDecimalAnswerInput,
   scoreAbacusAnswer,
   type PracticeMode,
@@ -154,7 +155,11 @@ export function AbacusPracticeFlow({
   const current = questions[index];
   const total = questions.length;
   const manualAnswerEntry = useMemo(
-    () => requiresManualDecimalEntry(questionSet?.category ?? category, questionSet?.levelName ?? level),
+    () => requiresManualAnswerEntry(questionSet?.category ?? category, questionSet?.levelName ?? level),
+    [questionSet?.category, questionSet?.levelName, category, level],
+  );
+  const decimalAnswersAllowed = useMemo(
+    () => allowsDecimalAnswers(questionSet?.category ?? category, questionSet?.levelName ?? level),
     [questionSet?.category, questionSet?.levelName, category, level],
   );
 
@@ -371,20 +376,26 @@ export function AbacusPracticeFlow({
 
           {mode === 'physical-practice' ? (
             <Text style={styles.setupHintText}>
-              {requiresManualDecimalEntry(category, level)
-                ? `All ${questionCount} questions on one sheet. Use your abacus kit, then type each answer (decimals allowed).`
+              {manualAnswerEntry
+                ? decimalAnswersAllowed
+                  ? `All ${questionCount} questions on one sheet. Use your abacus kit, then type each answer (decimals allowed).`
+                  : `All ${questionCount} questions on one sheet. Use your abacus kit, then type each answer.`
                 : `All ${questionCount} questions appear on one sheet. Use your real abacus, then enter each answer.`}
             </Text>
           ) : mode === 'practice' ? (
             <Text style={styles.setupHintText}>
-              {requiresManualDecimalEntry(category, level)
-                ? 'Use your abacus kit and type each answer below the question (decimals allowed).'
+              {manualAnswerEntry
+                ? decimalAnswersAllowed
+                  ? 'Use your abacus kit and type each answer below the question (decimals allowed).'
+                  : 'Type your answer for each question (Seniors Level 4+).'
                 : 'Screen rotates to landscape with the interactive soroban.'}
             </Text>
           ) : (
             <Text style={styles.setupHintText}>
-              {requiresManualDecimalEntry(category, level)
-                ? 'Timed test. Use your abacus kit and type each answer (decimals allowed).'
+              {manualAnswerEntry
+                ? decimalAnswersAllowed
+                  ? 'Timed test. Use your abacus kit and type each answer (decimals allowed).'
+                  : 'Timed test. Type your answer for each question.'
                 : 'Complete all questions before time runs out. Screen rotates to landscape.'}
             </Text>
           )}
@@ -459,11 +470,13 @@ export function AbacusPracticeFlow({
         <AbacusPhysicalPracticeSheet
           questions={questions}
           answers={physicalAnswers}
-          allowDecimalAnswers={manualAnswerEntry}
+          allowDecimalAnswers={decimalAnswersAllowed}
           onChangeAnswer={(i, value) => {
             setPhysicalAnswers((prev) => {
               const next = [...prev];
-              next[i] = manualAnswerEntry ? sanitizeDecimalAnswerInput(value) : value.replace(/[^\d]/g, '');
+              next[i] = decimalAnswersAllowed
+                ? sanitizeDecimalAnswerInput(value)
+                : value.replace(/[^\d]/g, '');
               return next;
             });
           }}
@@ -526,6 +539,7 @@ export function AbacusPracticeFlow({
                   questionIndex={index}
                   answer={abacusAnswer}
                   manualEntry={manualAnswerEntry}
+                  allowDecimals={decimalAnswersAllowed}
                   manualAnswer={manualAnswer}
                   onManualAnswerChange={setManualAnswer}
                   onNext={submitAnswer}

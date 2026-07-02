@@ -155,15 +155,30 @@ export function assessmentTimeLimitSec(mode: PracticeMode): number | null {
   return mode === 'assessment' ? 300 : null;
 }
 
-/** Seniors S6+ need typed decimal answers when using a physical abacus. */
-export function requiresManualDecimalEntry(category: string, levelName: string): boolean {
+function seniorLevelNumber(levelName: string): number | null {
+  const n = /^S(\d{1,2})$/i.exec(String(levelName || '').trim());
+  return n ? Number(n[1]) : null;
+}
+
+/** Seniors S4+ — students type answers (physical kit or digital practice). */
+export function requiresManualAnswerEntry(category: string, levelName: string): boolean {
   const cat = String(category || '').trim().toLowerCase();
-  const level = String(levelName || '').trim();
-  if (cat === 'seniors') {
-    const n = /^S(\d{1,2})$/i.exec(level);
-    return n != null && Number(n[1]) >= 6;
-  }
-  return false;
+  if (cat !== 'seniors') return false;
+  const n = seniorLevelNumber(levelName);
+  return n != null && n >= 4;
+}
+
+/** Seniors S6+ — decimal answers allowed in typed input. */
+export function allowsDecimalAnswers(category: string, levelName: string): boolean {
+  const cat = String(category || '').trim().toLowerCase();
+  if (cat !== 'seniors') return false;
+  const n = seniorLevelNumber(levelName);
+  return n != null && n >= 6;
+}
+
+/** @deprecated Prefer requiresManualAnswerEntry */
+export function requiresManualDecimalEntry(category: string, levelName: string): boolean {
+  return requiresManualAnswerEntry(category, levelName);
 }
 
 /** Keep only digits and a single decimal point. */

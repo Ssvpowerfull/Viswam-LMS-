@@ -326,6 +326,10 @@ transition:top 0.15s ease;
 z-index:5;
 }
 
+.viswam-desktop-app .bead{
+cursor:pointer;
+}
+
 #abacus-bead-cursor{
 position:fixed;
 width:36px;
@@ -347,18 +351,25 @@ margin-top:5px;
 display:flex;
 flex-direction:column;
 align-items:center;
+width:100%;
+max-width:676px;
+align-self:center;
 }
 
-#rodValuesRow{
-display:flex;
-justify-content:center;
-gap:10px;
+#rodValuesRow,
+.rod-values-row{
+display:grid;
+grid-template-columns:repeat(13,minmax(0,1fr));
+width:100%;
+gap:0;
 margin-top:8px;
+justify-items:center;
 }
 
 .rod-value-box{
 text-align:center;
-padding:0 17px;
+width:100%;
+padding:0;
 font-size:18px;
 font-weight:bold;
 }
@@ -383,11 +394,16 @@ font-weight:800;
 
 .answer-box{
 margin-top:10px;
-padding:10px;
+padding:12px 14px;
 background:var(--abacus-value-box);
 border:1px solid var(--abacus-border-light);
 border-radius:6px;
-font-weight:600;
+font-weight:700;
+font-size:1.25rem;
+}
+
+.viswam-desktop-app .answer-box{
+font-size:1.5rem;
 }
 
 .question-panel{
@@ -753,13 +769,14 @@ header{
 }
 
 /* ROD VALUES */
-#rodValuesRow{
-    flex-wrap:wrap;
-    gap:5px;
+#rodValuesRow,
+.rod-values-row{
+    grid-template-columns:repeat(13,minmax(0,1fr));
+    gap:0;
 }
 
 .rod-value-box{
-    padding:0 8px;
+    padding:0;
     font-size:14px;
 }
 

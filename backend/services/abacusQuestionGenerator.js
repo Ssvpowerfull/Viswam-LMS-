@@ -250,10 +250,9 @@ const LEVEL_TOPIC_MAP = {
     s4: [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY],
     s5: [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE],
     s6: [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.DECIMAL],
-    s7: [OPERATIONS.MULTIPLY, OPERATIONS.DECIMAL, OPERATIONS.MASTERING, OPERATIONS.DECIMALMUL],
+    s7: [OPERATIONS.MULTIPLY, OPERATIONS.DECIMAL, OPERATIONS.MASTERING, OPERATIONS.DECIMALMUL, OPERATIONS.DIVIDE],
     s8: [
       OPERATIONS.DECIMALMUL,
-      OPERATIONS.DECIMALDIVI,
       OPERATIONS.MULTIPLY,
       OPERATIONS.DIVIDE,
       OPERATIONS.BODMAS,
@@ -271,7 +270,6 @@ const LEVEL_TOPIC_MAP = {
       OPERATIONS.DIVIDE,
       OPERATIONS.DECIMAL,
       OPERATIONS.DECIMALMUL,
-      OPERATIONS.DECIMALDIVI,
       OPERATIONS.BODMAS,
       OPERATIONS.SQRT,
       OPERATIONS.PERCENT,
@@ -362,6 +360,13 @@ function buildDivision() {
         total: quotient,
         type: "divi"
     };
+}
+
+/** Seniors S7–S10 use S5-style whole-number division (not decimal/fraction quotients). */
+function isSeniorFractionLevel(category, levelName) {
+  const catKey = normKey(category);
+  const levelKey = normKey(levelName);
+  return catKey === 'seniors' && ['s7', 's8', 's9', 's10'].includes(levelKey);
 }
 
 
@@ -589,6 +594,9 @@ return buildDecimalmul();
 }
 
 if(topic === OPERATIONS.DECIMALDIVI){
+if(isSeniorFractionLevel(category, levelName)){
+return buildDivision();
+}
 return buildDecimaldivi();
 }
 

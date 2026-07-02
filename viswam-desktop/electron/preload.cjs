@@ -5,11 +5,16 @@ function readApiDirectUrl() {
   return arg ? decodeURIComponent(arg.slice('viswam-api-direct='.length)) : '';
 }
 
+function readApiBaseUrl() {
+  const arg = process.argv.find((a) => a.startsWith('viswam-api-base='));
+  return arg ? decodeURIComponent(arg.slice('viswam-api-base='.length)) : '';
+}
+
 contextBridge.exposeInMainWorld('viswamDesktop', {
   platform: 'windows',
   isDesktopApp: true,
-  /** Same-origin /api — proxied by electron/main.cjs to VISWAM_API_URL (LMS + Abacus) */
-  apiBaseUrl: '',
+  /** Bundled mode: same-origin /api. Live Vercel mode: local proxy to VPS. */
+  apiBaseUrl: readApiBaseUrl(),
   apiDirectUrl: readApiDirectUrl(),
   ottOffline: {
     list: (scope) => ipcRenderer.invoke('viswam-ott:list', scope),

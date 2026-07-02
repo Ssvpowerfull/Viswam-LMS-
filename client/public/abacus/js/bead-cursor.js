@@ -92,13 +92,23 @@
     el.style.transform = pressed ? 'scale(0.85)' : 'scale(1)';
   }
 
+  function isDesktopApp() {
+    return Boolean(window.viswamDesktop && window.viswamDesktop.isDesktopApp);
+  }
+
   function feedback(direction) {
     window.AbacusBeadSounds?.playBeadSound(direction);
-    setFillForDirection(direction);
+    if (!isDesktopApp()) {
+      setFillForDirection(direction);
+    }
   }
 
   function bindBead(beadEl) {
     if (!beadEl) return;
+    if (isDesktopApp()) {
+      beadEl.style.cursor = 'pointer';
+      return;
+    }
     beadEl.style.cursor = 'none';
     beadEl.addEventListener('mousedown', function () {
       setPressed(true);
@@ -106,6 +116,7 @@
   }
 
   function bindBoard(abacusEl) {
+    if (isDesktopApp()) return;
     if (!abacusEl || boardBound) return;
     const wrap = abacusEl.closest('.abacus-board-wrap') || abacusEl.parentElement || abacusEl;
     ensureCursor();

@@ -274,10 +274,10 @@ if(levelName === "S6")
 return [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.DECIMAL];
 
 if(levelName === "S7")
-return [OPERATIONS.MULTIPLY, OPERATIONS.DECIMAL, OPERATIONS.MASTERING, OPERATIONS.DECIMALMUL];
+return [OPERATIONS.MULTIPLY, OPERATIONS.DECIMAL, OPERATIONS.MASTERING, OPERATIONS.DECIMALMUL, OPERATIONS.DIVIDE];
 
 if(levelName === "S8")
-return [OPERATIONS.DECIMALMUL, OPERATIONS.DECIMALDIVI, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.BODMAS];
+return [OPERATIONS.DECIMALMUL, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.BODMAS];
 
 if(levelName === "S9")
 return [OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.BODMAS, OPERATIONS.SQRT, OPERATIONS.PERCENT];
@@ -359,6 +359,12 @@ function buildDivision() {
         total: quotient,
         type: "divi"
     };
+}
+
+function isSeniorFractionLevel(category, levelName) {
+  const cat = String(category || '').trim().toLowerCase();
+  const level = String(levelName || '').trim().toLowerCase();
+  return cat === 'seniors' && ['s7', 's8', 's9', 's10'].includes(level);
 }
 
 
@@ -584,6 +590,9 @@ return buildDecimalmul();
 }
 
 if(topic === OPERATIONS.DECIMALDIVI){
+if(isSeniorFractionLevel(category, levelName)){
+return buildDivision();
+}
 return buildDecimaldivi();
 }
 

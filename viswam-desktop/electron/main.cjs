@@ -64,11 +64,12 @@ function loadConfig() {
   if (startPath === '/login') {
     startPath = '/';
   }
+  const bundledEnv = process.env.VISWAM_USE_BUNDLED_WEB?.trim().toLowerCase();
   const useBundledWeb =
     app.isPackaged ||
-    process.env.VISWAM_USE_BUNDLED_WEB === '1' ||
-    process.env.VISWAM_USE_BUNDLED_WEB === 'true' ||
-    defaults.useBundledWeb === true;
+    bundledEnv === '1' ||
+    bundledEnv === 'true' ||
+    (bundledEnv !== '0' && bundledEnv !== 'false' && defaults.useBundledWeb === true);
   const bundledWebPort = Number(
     process.env.VISWAM_BUNDLED_PORT || defaults.bundledWebPort || 4173,
   );
@@ -92,6 +93,122 @@ function loadConfig() {
 let mainWindow = null;
 let staticServer = null;
 let staticServerUrl = null;
+let apiProxyServer = null;
+let apiProxyBaseUrl = '';
+
+function createProxyHandler(targetBase, rewritePath) {
+  const http = require('http');
+  const https = require('https');
+  const { URL } = require('url');
+
+  return (req, res) => {
+    let target;
+    try {
+      target = new URL(targetBase);
+    } catch {
+      res.statusCode = 502;
+      res.end('Invalid API URL');
+      return;
+    }
+
+    const lib = target.protocol === 'https:' ? https : http;
+    const chunks = [];
+
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const headers = { ...req.headers, host: target.host, 'content-length': body.length };
+      delete headers.origin;
+      delete headers.referer;
+
+      const proxyReq = lib.request(
+        {
+          hostname: target.hostname,
+          port: target.port || (target.protocol === 'https:' ? 443 : 80),
+          path: rewritePath(req.originalUrl || req.url),
+          method: req.method,
+          headers,
+          timeout: 60 * 60 * 1000,
+        },
+        (proxyRes) => {
+          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+          proxyRes.pipe(res);
+        },
+      );
+
+      proxyReq.on('error', () => {
+        if (!res.headersSent) {
+          res.statusCode = 502;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              message: 'Cannot reach API server. Check network and firewall settings.',
+            }),
+          );
+        }
+      });
+
+      if (body.length) proxyReq.write(body);
+      proxyReq.end();
+    });
+  };
+}
+
+function mountApiProxyRoutes(serverApp, apiProxyTarget) {
+  const proxyTarget = (apiProxyTarget || PRODUCTION_API_URL).replace(/\/$/, '');
+  const proxyToApi = createProxyHandler(proxyTarget, (url) => {
+    const p = String(url || '');
+    if (p.startsWith('/api/') || p === '/api') return p;
+    if (p.startsWith('/uploads/') || p === '/uploads') return p;
+    return p.startsWith('/') ? p : `/${p}`;
+  });
+  const proxyLegacyAbacusApi = createProxyHandler(proxyTarget, (url) => {
+    const rest = String(url || '').replace(/^\/abacus-api/, '');
+    return rest.startsWith('/api/') ? rest : `/api${rest}`;
+  });
+
+  serverApp.use('/api', proxyToApi);
+  serverApp.use('/uploads', proxyToApi);
+  serverApp.use('/abacus-api', proxyLegacyAbacusApi);
+}
+
+function listenOnLocalhost(serverApp, port) {
+  return new Promise((resolve, reject) => {
+    const server = serverApp.listen(port, '127.0.0.1', () => {
+      resolve({ server, url: `http://127.0.0.1:${port}` });
+    });
+    server.on('error', reject);
+  });
+}
+
+async function startApiProxyServer(port, apiProxyTarget) {
+  const express = require('express');
+  const serverApp = express();
+
+  serverApp.use((req, res, next) => {
+    const origin = req.headers.origin || '*';
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Requested-With, X-Auth-Retry',
+    );
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+    next();
+  });
+
+  mountApiProxyRoutes(serverApp, apiProxyTarget);
+
+  const { server, url } = await listenOnLocalhost(serverApp, port);
+  apiProxyServer = server;
+  apiProxyBaseUrl = url;
+  return url;
+}
 
 function bundledDistDir() {
   if (app.isPackaged) {
@@ -108,99 +225,19 @@ async function startBundledStaticServer(port, apiProxyTarget) {
     );
   }
 
-  const http = require('http');
-  const https = require('https');
-  const { URL } = require('url');
-
-  const proxyTarget = (apiProxyTarget || 'https://viswam-lms-frontend.vercel.app').replace(
-    /\/$/,
-    '',
-  );
-
-  function createProxyHandler(targetBase, rewritePath) {
-    return (req, res) => {
-      let target;
-      try {
-        target = new URL(targetBase);
-      } catch {
-        res.statusCode = 502;
-        res.end('Invalid API URL');
-        return;
-      }
-
-      const lib = target.protocol === 'https:' ? https : http;
-      const chunks = [];
-
-      req.on('data', (chunk) => chunks.push(chunk));
-      req.on('end', () => {
-        const body = Buffer.concat(chunks);
-        const headers = { ...req.headers, host: target.host, 'content-length': body.length };
-        delete headers.origin;
-        delete headers.referer;
-
-        const proxyReq = lib.request(
-          {
-            hostname: target.hostname,
-            port: target.port || (target.protocol === 'https:' ? 443 : 80),
-            path: rewritePath(req.originalUrl || req.url),
-            method: req.method,
-            headers,
-            timeout: 60 * 60 * 1000,
-          },
-          (proxyRes) => {
-            res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-            proxyRes.pipe(res);
-          },
-        );
-
-        proxyReq.on('error', () => {
-          if (!res.headersSent) {
-            res.statusCode = 502;
-            res.setHeader('Content-Type', 'application/json');
-            res.end(
-              JSON.stringify({
-                message: 'Cannot reach API server. Check network and firewall settings.',
-              }),
-            );
-          }
-        });
-
-        if (body.length) proxyReq.write(body);
-        proxyReq.end();
-      });
-    };
-  }
-
-  const proxyToApi = createProxyHandler(proxyTarget, (url) => {
-    const p = String(url || '');
-    if (p.startsWith('/api/') || p === '/api') return p;
-    if (p.startsWith('/uploads/') || p === '/uploads') return p;
-    return p.startsWith('/') ? p : `/${p}`;
-  });
-  /** Legacy bundled builds used /abacus-api — Abacus now lives on the same LMS /api backend. */
-  const proxyLegacyAbacusApi = createProxyHandler(proxyTarget, (url) => {
-    const rest = String(url || '').replace(/^\/abacus-api/, '');
-    return rest.startsWith('/api/') ? rest : `/api${rest}`;
-  });
-
   const express = require('express');
   const serverApp = express();
-  serverApp.use('/api', proxyToApi);
-  serverApp.use('/uploads', proxyToApi);
-  serverApp.use('/abacus-api', proxyLegacyAbacusApi);
+  mountApiProxyRoutes(serverApp, apiProxyTarget);
   serverApp.use(express.static(distDir, { index: 'index.html' }));
   serverApp.get('*', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
   });
 
-  return new Promise((resolve, reject) => {
-    const server = serverApp.listen(port, '127.0.0.1', () => {
-      staticServer = server;
-      staticServerUrl = `http://127.0.0.1:${port}`;
-      resolve(staticServerUrl);
-    });
-    server.on('error', reject);
-  });
+  const { server, url } = await listenOnLocalhost(serverApp, port);
+  staticServer = server;
+  staticServerUrl = url;
+  apiProxyBaseUrl = '';
+  return url;
 }
 
 function resolveStartUrl(cfg) {
@@ -242,7 +279,10 @@ function createWindow(cfg) {
       partition: 'persist:viswam',
       // Live Vercel UI uses same-origin /api (identical to browser).
       webSecurity: true,
-      additionalArguments: [`viswam-api-direct=${encodeURIComponent(cfg.apiProxyTarget || '')}`],
+      additionalArguments: [
+        `viswam-api-direct=${encodeURIComponent(cfg.apiProxyTarget || '')}`,
+        `viswam-api-base=${encodeURIComponent(cfg.apiBaseUrl || '')}`,
+      ],
     },
   });
 
@@ -464,7 +504,21 @@ if (!gotLock) {
         app.quit();
         return;
       }
+    } else {
+      const apiPort = cfg.bundledWebPort + 1;
+      try {
+        await startApiProxyServer(apiPort, cfg.apiProxyTarget);
+      } catch (err) {
+        await dialog.showErrorBox(
+          'VISWAM LMS — API proxy failed',
+          err instanceof Error ? err.message : String(err),
+        );
+        app.quit();
+        return;
+      }
     }
+
+    cfg.apiBaseUrl = apiProxyBaseUrl;
 
     buildMenu(cfg);
     createWindow(cfg);
@@ -480,6 +534,10 @@ if (!gotLock) {
     if (staticServer) {
       staticServer.close();
       staticServer = null;
+    }
+    if (apiProxyServer) {
+      apiProxyServer.close();
+      apiProxyServer = null;
     }
     if (process.platform !== 'darwin') {
       app.quit();

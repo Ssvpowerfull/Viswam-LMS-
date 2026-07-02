@@ -42,7 +42,7 @@ function PhysicalProblemCard({
         }
         inputMode={allowDecimalAnswers ? 'decimal' : 'numeric'}
         placeholder={allowDecimalAnswers ? 'e.g. 12.5' : 'Answer'}
-        className="mt-auto min-h-9 font-bold"
+        className="mt-auto min-h-10 text-lg font-bold"
       />
     </div>
   );

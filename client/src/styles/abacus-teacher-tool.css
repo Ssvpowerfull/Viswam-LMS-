@@ -140,20 +140,29 @@
 
 .abacus-teacher-tool .below-board {
   width: 100%;
+  max-width: 676px;
   margin-top: 0.75rem;
+  margin-left: auto;
+  margin-right: auto;
   gap: 0.5rem;
 }
 
-.abacus-teacher-tool #rodValuesRow {
-  flex-wrap: wrap;
-  gap: 0.35rem 0.5rem;
+.abacus-teacher-tool #rodValuesRow,
+.abacus-teacher-tool .rod-values-row {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  width: 100%;
+  gap: 0;
+  justify-items: center;
   max-width: 100%;
 }
 
 .abacus-teacher-tool .rod-value-box {
-  min-width: 1.75rem;
-  padding: 0.15rem 0.35rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
   font-size: 0.95rem;
+  text-align: center;
   color: var(--att-navy);
 }
 
@@ -326,12 +335,18 @@
   color: #065f46;
   justify-content: flex-end;
   text-align: right;
+  min-height: 3.25rem;
 }
 
 .abacus-teacher-tool .att-answer-box #answerResult {
-  font-size: 1.15rem;
+  font-size: 1.5rem;
   font-weight: 800;
-  margin-left: 0.25rem;
+  margin-left: 0.35rem;
+  line-height: 1.1;
+}
+
+.viswam-desktop-app .abacus-teacher-tool .att-answer-box #answerResult {
+  font-size: 1.75rem;
 }
 
 /* Steps panel */

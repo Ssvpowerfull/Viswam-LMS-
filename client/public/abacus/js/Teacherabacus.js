@@ -14,8 +14,23 @@ const EARTH_DOWN=[250-(4*BEAD_H),250-(3*BEAD_H),250-(2*BEAD_H),250-BEAD_H];
 let abacusEl=null;
 let rowEl=null;
 let totalBoxEl=null;
+let rodValuesResizeObserver=null;
 
 const states=[];
+
+function syncRodValuesLayout(){
+if(!abacusEl || !rowEl) return;
+const width=abacusEl.getBoundingClientRect().width;
+if(width>0) rowEl.style.width=`${width}px`;
+}
+
+function attachRodValuesLayoutSync(){
+syncRodValuesLayout();
+if(typeof ResizeObserver==="undefined" || !abacusEl) return;
+if(rodValuesResizeObserver) rodValuesResizeObserver.disconnect();
+rodValuesResizeObserver=new ResizeObserver(syncRodValuesLayout);
+rodValuesResizeObserver.observe(abacusEl);
+}
 
 function bindPageElements(){
 answerBox=document.getElementById("answerResult");
@@ -213,6 +228,7 @@ states.length=0;
 for(let i=0;i<RODS;i++) createRod(i);
 window.AbacusBeadCursor?.resetBoardBinding?.();
 window.AbacusBeadCursor?.bindBoard(abacusEl);
+attachRodValuesLayoutSync();
 updateTotal();
 }
 

@@ -3,7 +3,7 @@ import { installAbacusBrowserApi } from '@/lib/abacus-browser-api';
 
 /** Legacy scripts use top-level const — must not execute the same file twice per page load. */
 const executedLegacyScripts = new Set<string>();
-const LEGACY_SCRIPT_VERSION = '13';
+const LEGACY_SCRIPT_VERSION = '16';
 
 const BEAD_SOUNDS_SCRIPT = '/abacus/js/bead-sounds.js';
 const BEAD_CURSOR_SCRIPT = '/abacus/js/bead-cursor.js';

@@ -231,11 +231,16 @@ function levelTopics(category: string, levelName: string): OpTopic[] {
     if (levelName === 'S6')
       return [OPERATIONS.MASTERING, OPERATIONS.MULTIPLY, OPERATIONS.DIVIDE, OPERATIONS.DECIMAL];
     if (levelName === 'S7')
-      return [OPERATIONS.MULTIPLY, OPERATIONS.DECIMAL, OPERATIONS.MASTERING, OPERATIONS.DECIMALMUL];
+      return [
+        OPERATIONS.MULTIPLY,
+        OPERATIONS.DECIMAL,
+        OPERATIONS.MASTERING,
+        OPERATIONS.DECIMALMUL,
+        OPERATIONS.DIVIDE,
+      ];
     if (levelName === 'S8')
       return [
         OPERATIONS.DECIMALMUL,
-        OPERATIONS.DECIMALDIVI,
         OPERATIONS.MULTIPLY,
         OPERATIONS.DIVIDE,
         OPERATIONS.BODMAS,

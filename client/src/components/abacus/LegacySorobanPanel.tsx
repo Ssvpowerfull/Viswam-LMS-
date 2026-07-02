@@ -58,14 +58,16 @@ export function LegacySorobanPanel({ resetKey, onValueChange, showBack, onBack }
           <div className="abacus-board-wrap">
             <div className="abacus" id="abacus" />
           </div>
-          <div className="below-board mt-2 flex flex-wrap items-center justify-center gap-3">
+          <div className="below-board mt-2 w-full">
             <div className="rod-values-row" id="rodValuesRow" />
-            <div className="abacus-value-box text-sm font-semibold text-[#0b1f3a]">
-              Value: <span id="totalValue">0</span>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+              <div className="abacus-value-box text-sm font-semibold text-[#0b1f3a]">
+                Value: <span id="totalValue">0</span>
+              </div>
+              <Button type="button" variant="secondary" size="sm" onClick={() => window.clearAbacus?.()}>
+                Clear
+              </Button>
             </div>
-            <Button type="button" variant="secondary" size="sm" onClick={() => window.clearAbacus?.()}>
-              Clear
-            </Button>
           </div>
         </div>
       </div>

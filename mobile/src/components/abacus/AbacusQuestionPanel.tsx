@@ -12,8 +12,9 @@ type Props = {
   isLast: boolean;
   busy?: boolean;
   timerLabel?: string | null;
-  /** Type answer manually (Level 6+ with physical abacus / decimals). */
+  /** Type answer manually (Seniors S4+). */
   manualEntry?: boolean;
+  allowDecimals?: boolean;
   manualAnswer?: string;
   onManualAnswerChange?: (value: string) => void;
   canSubmit?: boolean;
@@ -31,6 +32,7 @@ export function AbacusQuestionPanel({
   busy,
   timerLabel,
   manualEntry = false,
+  allowDecimals = false,
   manualAnswer = '',
   onManualAnswerChange,
   canSubmit = true,
@@ -75,12 +77,18 @@ export function AbacusQuestionPanel({
 
       {manualEntry ? (
         <>
-          <Text style={styles.manualHint}>Type your answer (decimals allowed)</Text>
+          <Text style={styles.manualHint}>
+            {allowDecimals ? 'Type your answer (decimals allowed)' : 'Type your answer'}
+          </Text>
           <TextInput
             style={styles.answerInput}
             value={manualAnswer}
-            onChangeText={(text) => onManualAnswerChange?.(sanitizeDecimalAnswerInput(text))}
-            keyboardType="decimal-pad"
+            onChangeText={(text) =>
+              onManualAnswerChange?.(
+                allowDecimals ? sanitizeDecimalAnswerInput(text) : text.replace(/[^\d]/g, ''),
+              )
+            }
+            keyboardType={allowDecimals ? 'decimal-pad' : 'number-pad'}
             placeholder="Enter answer"
             placeholderTextColor={colors.textMuted}
             returnKeyType="done"

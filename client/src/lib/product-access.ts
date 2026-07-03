@@ -1,6 +1,5 @@
 import { getUser } from '@/lib/auth-utils';
 import { isAbacusUser } from '@/lib/abacus-auth';
-import { isDesktopApp } from '@/lib/is-desktop-app';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 
 export type AvailableProducts = {
@@ -235,7 +234,6 @@ export function shouldShowAbacusPortalEntry(
     '';
   if (!['student', 'teacher'].includes(role)) return false;
   if (isLmsAbacusEmbed(resolved)) return false;
-  if (isDesktopApp()) return isStandaloneAbacusPortal(resolved) && hasAbacusAccess(resolved);
   return hasAbacusAccess(resolved ? { ...resolved, role } : { role });
 }
 

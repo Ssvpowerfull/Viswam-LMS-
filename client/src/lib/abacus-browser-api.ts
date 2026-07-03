@@ -1,6 +1,8 @@
 import { fetchAbacusPortalMe } from '@/lib/abacus-api';
 import { ABACUS_API_BASE_URL } from '@/lib/api-config';
 import { isAbacusPortalSession } from '@/lib/abacus-auth';
+import { getUser } from '@/lib/auth-utils';
+import { isLmsAbacusEmbed } from '@/lib/product-access';
 import { navigateAppTo, resolveAppLoginPath } from '@/lib/app-navigation';
 
 function resolveAbacusApiBase(): string {
@@ -59,7 +61,9 @@ export function installAbacusBrowserApi() {
       return json;
     },
     async ensureSession() {
-      if (!this.token() || !isAbacusPortalSession()) {
+      const token = this.token();
+      const lmsEmbed = isLmsAbacusEmbed(getUser());
+      if (!token || (!isAbacusPortalSession() && !lmsEmbed)) {
         navigateAppTo(resolveAppLoginPath());
         return false;
       }
@@ -75,7 +79,9 @@ export function installAbacusBrowserApi() {
       const data = await fetchAbacusPortalMe();
       localStorage.setItem('student', JSON.stringify(data.student));
       localStorage.setItem('abacusUser', JSON.stringify(data.user));
-      localStorage.setItem('productLine', 'ABACUS');
+      if (!lmsEmbed) {
+        localStorage.setItem('productLine', 'ABACUS');
+      }
       return true;
     },
   };

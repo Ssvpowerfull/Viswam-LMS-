@@ -14,10 +14,11 @@ import { getUser } from '@/lib/auth-utils';
 import {
   enterAbacusPortal,
   hasAbacusAccess,
+  isLmsAbacusEmbed,
   viswamDashboardPath,
 } from '@/lib/product-access';
 import { resolveAppLoginPath } from '@/lib/app-navigation';
-import { isDesktopApp } from '@/lib/is-desktop-app';
+import { isLmsAbacusPath } from '@/lib/lms-abacus-routes';
 
 type UseAbacusPortalOptions = {
   role?: 'student' | 'teacher';
@@ -50,20 +51,29 @@ export function useAbacusPortal({ role, strict = true }: UseAbacusPortalOptions 
         return;
       }
 
-      const onAbacusRoute =
-        typeof window !== 'undefined' && window.location.pathname.startsWith('/abacus');
+      const pathname =
+        typeof window !== 'undefined' ? window.location.pathname : '';
+      const onStandaloneAbacusRoute = pathname.startsWith('/abacus');
+      const onLmsAbacusRoute = isLmsAbacusPath(pathname);
+      const user = getUser();
 
-      if (!isAbacusPortalSession()) {
-        if (
-          onAbacusRoute &&
-          (hasAbacusAccess(getUser()) || isDesktopApp())
-        ) {
-          enterAbacusPortal();
-        } else {
-          const userRole = localStorage.getItem('userRole');
-          setLocation(resolveAbacusFallbackPath(userRole));
+      if (onLmsAbacusRoute) {
+        if (!isLmsAbacusEmbed(user)) {
+          setLocation(resolveAbacusFallbackPath(user?.role));
           return;
         }
+      } else if (onStandaloneAbacusRoute) {
+        if (!isAbacusPortalSession()) {
+          if (hasAbacusAccess(user)) {
+            enterAbacusPortal();
+          } else {
+            setLocation(resolveAbacusFallbackPath(user?.role));
+            return;
+          }
+        }
+      } else if (!isAbacusPortalSession()) {
+        setLocation(resolveAbacusFallbackPath(user?.role));
+        return;
       }
 
       try {

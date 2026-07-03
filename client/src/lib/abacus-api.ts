@@ -1,5 +1,7 @@
 import { ABACUS_API_BASE_URL } from '@/lib/api-config';
 import { isAbacusPortalSession } from '@/lib/abacus-auth';
+import { getUser } from '@/lib/auth-utils';
+import { isLmsAbacusEmbed } from '@/lib/product-access';
 
 export type AbacusCategory = {
   name: string;
@@ -118,7 +120,9 @@ function abacusApiUrl(apiPrefix: string, path: string): string {
 }
 
 async function abacusPortalFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!isAbacusPortalSession()) {
+  const token = localStorage.getItem('authToken');
+  const lmsEmbed = isLmsAbacusEmbed(getUser());
+  if (!token || (!isAbacusPortalSession() && !lmsEmbed)) {
     throw new Error('Abacus portal session required');
   }
   const res = await fetch(abacusApiUrl('/api', path), {

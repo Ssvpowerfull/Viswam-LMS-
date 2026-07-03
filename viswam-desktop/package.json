@@ -2,32 +2,49 @@
   "name": "viswam-lms-desktop",
   "version": "1.0.0",
   "description": "SkillHour by Viswam Edutech — Windows desktop (same UI as web / mobile WebView)",
+  "author": "Viswam Edutech",
   "private": true,
   "main": "electron/main.cjs",
   "scripts": {
     "postinstall": "node scripts/ensure-electron.cjs",
     "start": "electron .",
     "dev": "electron . --dev",
+    "generate-icon": "node scripts/generate-icon.mjs",
     "build:client": "node scripts/build-web-bundle.mjs",
-    "build:win": "electron-builder --win portable",
-    "dist": "npm run build:client && npm run build:win",
+    "build:win": "electron-builder --win nsis",
+    "build:win:portable": "electron-builder --win portable",
+    "build:win:all": "electron-builder --win nsis portable",
+    "dist": "npm run build:client && npm run build:win:all",
     "dist:client": "npm run build:client && npm run build:win",
     "pack": "electron-builder --win --dir"
   },
   "build": {
     "appId": "com.viswam.lms.desktop",
-    "productName": "SkillHour by Viswam Edutech",
+    "productName": "SkillHour",
     "copyright": "SkillHour by Viswam Edutech",
     "directories": {
       "output": "release",
       "buildResources": "build"
     },
+    "afterPack": "./scripts/after-pack-icon.cjs",
     "files": [
       "electron/**/*",
       "config.default.json",
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": "INSTALL.md",
+        "to": "INSTALL.md"
+      },
+      {
+        "from": "build",
+        "to": "build",
+        "filter": [
+          "icon.png",
+          "icon.ico"
+        ]
+      },
       {
         "from": "web-dist",
         "to": "web-dist",
@@ -37,6 +54,7 @@
       }
     ],
     "win": {
+      "icon": "icon.ico",
       "target": [
         {
           "target": "portable",
@@ -54,16 +72,36 @@
       "artifactName": "SkillHour-${version}-${arch}.${ext}",
       "signAndEditExecutable": false
     },
+    "portable": {
+      "artifactName": "SkillHour-Portable-${version}-${arch}.${ext}"
+    },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
       "createDesktopShortcut": true,
-      "shortcutName": "SkillHour"
+      "createStartMenuShortcut": true,
+      "shortcutName": "SkillHour",
+      "menuCategory": "SkillHour",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerHeaderIcon": "icon.ico",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "displayLanguageSelector": false,
+      "artifactName": "SkillHour-Setup-${version}.${ext}",
+      "installerLanguages": ["en_US"],
+      "language": "1033",
+      "include": "build/installer.nsh"
     }
   },
   "devDependencies": {
     "electron": "^33.4.11",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "png-to-ico": "^3.0.1",
+    "rcedit": "^4.0.1",
+    "sharp": "^0.35.3"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

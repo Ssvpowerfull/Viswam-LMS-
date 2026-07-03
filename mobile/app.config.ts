@@ -20,7 +20,7 @@ export default ({ config }: ConfigContext) => ({
   ...config,
   name: 'SkillHour by Viswam Edutech',
   slug: 'viswam-lms',
-  version: '1.0.0',
+  version: '1.1.2',
   orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'viswamlms',
@@ -55,6 +55,13 @@ export default ({ config }: ConfigContext) => ({
     },
     predictiveBackGestureEnabled: false,
     package: 'com.akhilesh26.viswamlms',
+    blockedPermissions: [
+      'android.permission.READ_MEDIA_IMAGES',
+      'android.permission.READ_MEDIA_VIDEO',
+      'android.permission.READ_MEDIA_AUDIO',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+    ],
   },
   web: {
     bundler: 'metro',

@@ -55,6 +55,7 @@ const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
 const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
 const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
 const StudentExamsPage = lazy(() => import("./pages/student-exams"));
+const StudentPeriodsPage = lazy(() => import("./pages/student-periods"));
 const TeacherLmsAbacusIndexPage = lazy(() => import("./pages/teacher/lms-abacus-index"));
 const TeacherLmsAbacusPracticePage = lazy(() => import("./pages/teacher/lms-abacus-practice"));
 const TeacherLmsAbacusPhysicalPage = lazy(() => import("./pages/teacher/lms-abacus-physical"));

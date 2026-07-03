@@ -1,7 +1,7 @@
 {
   "name": "viswam-lms-mobile",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.1.2",
   "dependencies": {
     "@dr.pogodin/react-native-static-server": "^0.27.0",
     "@expo/vector-icons": "^15.0.3",
@@ -43,6 +43,7 @@
     "@types/react": "~19.1.10",
     "babel-preset-expo": "~54.0.11",
     "eas-cli": "^20.1.0",
+    "patch-package": "^8.0.1",
     "typescript": "~5.9.2"
   },
   "scripts": {
@@ -64,7 +65,8 @@
     "android:build-local": "powershell -ExecutionPolicy Bypass -File scripts/build-local-apks.ps1",
     "build:ios": "eas build --platform ios --profile production --non-interactive --no-wait",
     "submit:android": "eas submit --platform android --profile production",
-    "submit:ios": "eas submit --platform ios --profile production"
+    "submit:ios": "eas submit --platform ios --profile production",
+    "postinstall": "patch-package"
   },
   "private": true
 }

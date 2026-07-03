@@ -328,6 +328,26 @@ function createWindow(cfg) {
   });
 }
 
+function resolveAboutDetails(cfg) {
+  const installDir = app.isPackaged
+    ? path.dirname(app.getPath('exe'))
+    : path.join(__dirname, '..');
+  const userDataDir = app.getPath('userData');
+  const appUrl = cfg.useBundledWeb ? staticServerUrl : cfg.webAppUrl;
+  const displayName = cfg.appName || 'SkillHour by Viswam Edutech';
+
+  return (
+    `${displayName}\n` +
+    'One hour closer to success everyday.\n\n' +
+    `Version: ${app.getVersion()}\n\n` +
+    'WHERE FILES ARE SAVED\n' +
+    `Program (installed app):\n${installDir}\n\n` +
+    `App data (login session, offline OTT downloads):\n${userDataDir}\n\n` +
+    `Web UI: ${appUrl}\n\n` +
+    'Uninstall: Windows Settings → Apps → SkillHour, or Start Menu → SkillHour → Uninstall.'
+  );
+}
+
 function buildMenu(cfg) {
   const template = [
     {
@@ -368,16 +388,40 @@ function buildMenu(cfg) {
           click: () => void shell.openExternal(cfg.webAppUrl),
         },
         {
-          label: 'About VISWAM LMS Desktop',
+          label: 'Installation guide',
+          click: () => {
+            const guideCandidates = [
+              path.join(process.resourcesPath, 'INSTALL.md'),
+              path.join(__dirname, '..', 'INSTALL.md'),
+            ];
+            const guidePath = guideCandidates.find((p) => fs.existsSync(p));
+            if (guidePath) {
+              void shell.openPath(guidePath);
+              return;
+            }
+            void dialog.showMessageBox(mainWindow, {
+              type: 'info',
+              title: 'SkillHour — Install',
+              message: 'How to install SkillHour',
+              detail:
+                '1. Run SkillHour-Setup.exe\n' +
+                '2. Click Next → choose install folder → Install → Finish\n\n' +
+                'Default install folder:\n' +
+                '%LOCALAPPDATA%\\Programs\\SkillHour\n\n' +
+                'App data folder:\n' +
+                '%APPDATA%\\viswam-lms-desktop',
+            });
+          },
+        },
+        { type: 'separator' },
+        {
+          label: 'About SkillHour',
           click: () => {
             void dialog.showMessageBox(mainWindow, {
               type: 'info',
-              title: 'VISWAM LMS',
-              message: 'VISWAM LMS Desktop',
-              detail:
-                'This app loads the same web application as the browser and mobile WebView.\n\n' +
-                `URL: ${cfg.useBundledWeb ? staticServerUrl : cfg.webAppUrl}\n\n` +
-                'OTT videos: save and play inside this desktop app or the mobile app only.',
+              title: 'SkillHour',
+              message: cfg.appName || 'SkillHour by Viswam Edutech',
+              detail: resolveAboutDetails(cfg),
             });
           },
         },

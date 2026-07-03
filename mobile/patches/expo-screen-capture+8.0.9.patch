@@ -1,0 +1,11 @@
+diff --git a/node_modules/expo-screen-capture/android/src/main/AndroidManifest.xml b/node_modules/expo-screen-capture/android/src/main/AndroidManifest.xml
+index 925088a..391c0b5 100644
+--- a/node_modules/expo-screen-capture/android/src/main/AndroidManifest.xml
++++ b/node_modules/expo-screen-capture/android/src/main/AndroidManifest.xml
+@@ -1,5 +1,4 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+-  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+-  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" android:minSdkVersion="33" android:maxSdkVersion="33"/>
++  <!-- OTT uses FLAG_SECURE only; no broad media library access (Google Play policy). -->
+   <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" android:minSdkVersion="34" />
+ </manifest>

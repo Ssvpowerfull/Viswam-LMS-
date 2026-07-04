@@ -14,6 +14,7 @@ const SuperAdminOttStudio = lazy(() => import("@/components/super-admin/super-ad
 const SuperAdminCalendar = lazy(() => import("@/components/super-admin/super-admin-calendar"));
 const SuperAdminProductPeriods = lazy(() => import("@/components/super-admin/SuperAdminProductPeriods"));
 const ExamManagement = lazy(() => import("@/components/super-admin/exam-management"));
+const AiContentStudio = lazy(() => import("@/components/ai-content-studio/AiContentStudio"));
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
 const SuperAdminOperatorsPanel = lazy(() => import("@/components/super-admin/SuperAdminOperatorsPanel"));
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
@@ -249,6 +250,11 @@ export default function SuperAdminDashboard() {
     clearSuperAdminDashboardQueryFromUrl();
   };
 
+  const openAiContentStudio = () => {
+    setCurrentView("ai-content-studio");
+    clearSuperAdminDashboardQueryFromUrl();
+  };
+
   const openAnalytics = () => {
     setCurrentView("analytics");
     clearSuperAdminDashboardQueryFromUrl();
@@ -325,6 +331,14 @@ export default function SuperAdminDashboard() {
 
         <div className="space-y-4">
           <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Quick actions</h2>
+          <SuperAdminActionTile
+            title="AI Content Studio"
+            subtitle="Generate premium curriculum content from indexed textbooks"
+            icon={Sparkles}
+            variant="navy"
+            onClick={openAiContentStudio}
+            className="!bg-gradient-to-br !from-violet-600 !to-indigo-700 sa-premium-tile-navy"
+          />
           <SuperAdminActionTile
             title="Product catalog"
             subtitle="Define products schools subscribe to"
@@ -950,6 +964,13 @@ export default function SuperAdminDashboard() {
         body = (
           <Suspense fallback={lazySectionFallback}>
             <ExamManagement />
+          </Suspense>
+        );
+        break;
+      case "ai-content-studio":
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <AiContentStudio />
           </Suspense>
         );
         break;

@@ -14,8 +14,6 @@ import {
   getCachedAdminProductWorkspace,
 } from '@/src/lib/admin-api';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
-import { fetchRecentPathVideos } from '@/src/lib/learning-paths-catalog';
-import { type OttCatalogItem } from '@/src/lib/ott-api';
 import {
   navigateToPathsContent,
   navigateToPathsProduct,
@@ -55,22 +53,19 @@ export function AdminHomeHub() {
     () => (cachedWorkspace ? buildSchoolAdminProductScope(cachedWorkspace) : null),
   );
   const [classCount, setClassCount] = useState(() => cachedWorkspace?.classes?.length ?? 0);
-  const [recentVideos, setRecentVideos] = useState<OttCatalogItem[]>([]);
-  const [recentVideosLoading, setRecentVideosLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setRecentVideosLoading(true);
-    const [statsRes, workspace, videos] = await Promise.all([
+    const hadCache = Boolean(getCachedAdminProductWorkspace());
+    if (!hadCache) setLoading(true);
+
+    const [statsRes, workspace] = await Promise.all([
       apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats'),
       fetchAdminProductWorkspace(),
-      fetchRecentPathVideos('admin'),
     ]);
     const body = statsRes.data as { data?: DashboardStats };
     setStats(body?.data ?? {});
     setProductScope(buildSchoolAdminProductScope(workspace));
     setClassCount(workspace?.classes?.length ?? body?.data?.totalClasses ?? 0);
-    setRecentVideos(videos);
-    setRecentVideosLoading(false);
     setLoading(false);
   }, []);
 
@@ -94,7 +89,7 @@ export function AdminHomeHub() {
     [productScope],
   );
 
-  const { myPrograms, allPrograms } = useMemo(
+  const { myPrograms } = useMemo(
     () => buildDashboardProgramTiles(assignedProducts),
     [assignedProducts],
   );
@@ -109,7 +104,7 @@ export function AdminHomeHub() {
     router.replace('/login');
   };
 
-  if (loading) return <LoadingView label="Loading dashboard…" />;
+  if (loading && !productScope) return <LoadingView label="Loading dashboard…" />;
 
   return (
     <ScrollView
@@ -122,9 +117,6 @@ export function AdminHomeHub() {
         roleCaption="School admin — students, teachers & learning library"
         slides={bannerSlides}
         myPrograms={myPrograms}
-        allPrograms={allPrograms}
-        recentVideos={recentVideos}
-        recentVideosLoading={recentVideosLoading}
         onLogout={() => void handleLogout()}
         onOpenPaths={() => openPathsBrowse(router, 'admin')}
         onOpenVideo={(contentId, productCode) =>

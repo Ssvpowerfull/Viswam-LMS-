@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Dimensions,
   FlatList,
   Image,
@@ -20,7 +19,6 @@ import { PortalNavButton } from '@/src/components/portal/PortalNavButton';
 import { PathsVideoRow } from '@/src/components/learning-paths/PathsVideoRow';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import type { OttCatalogItem } from '@/src/lib/ott-api';
-import { resolveMediaUrl } from '@/src/lib/media-url';
 import type { DashboardProgramTile } from '@/src/lib/product-catalog';
 import type { AppAppearanceColors } from '@/src/theme/app-appearance';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -29,7 +27,6 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const BANNER_HEIGHT = 200;
 const POSTER_WIDTH = 118;
 const POSTER_HEIGHT = 176;
-const VIDEO_CARD_WIDTH = 168;
 const AUTO_SCROLL_MS = 5500;
 
 const ShellColorsCtx = createContext<AppAppearanceColors | null>(null);
@@ -68,9 +65,6 @@ type Props = {
   logoSize?: LogoSize;
   slides: WelcomeBannerSlide[];
   myPrograms: DashboardProgramTile[];
-  allPrograms: DashboardProgramTile[];
-  recentVideos?: OttCatalogItem[];
-  recentVideosLoading?: boolean;
   /** @deprecated download-only mode — kept for cache compatibility */
   continueVideos?: OttCatalogItem[];
   continueVideosLoading?: boolean;
@@ -86,93 +80,6 @@ type Props = {
   /** @deprecated use onOpenPaths */
   onOpenOtt?: () => void;
 };
-
-function formatDuration(seconds?: number): string {
-  if (!seconds || seconds <= 0) return '';
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function RecentVideosRow({
-  videos,
-  loading,
-  onOpenBrowse,
-  onOpenVideo,
-}: {
-  videos: OttCatalogItem[];
-  loading?: boolean;
-  onOpenBrowse: () => void;
-  onOpenVideo?: (contentId: string, productCode?: string) => void;
-}) {
-  const c = useShellColors();
-  if (loading) {
-    return (
-      <View style={styles.rowSection}>
-        <View style={styles.rowHeader}>
-          <Text style={[styles.rowTitle, { color: c.text }]}>Recently uploaded</Text>
-        </View>
-        <ActivityIndicator color={c.accent} style={{ marginLeft: 16, marginBottom: 8 }} />
-      </View>
-    );
-  }
-
-  if (!videos.length) return null;
-
-  return (
-    <View style={styles.rowSection}>
-      <Pressable style={styles.rowHeader} onPress={onOpenBrowse}>
-        <View style={styles.rowHeaderText}>
-          <Text style={[styles.rowTitle, { color: c.text }]}>Recently uploaded</Text>
-          <Text style={[styles.rowSubtitle, { color: c.textMuted }]}>
-            Latest lessons from your school library
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-      </Pressable>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowScroll}>
-        {videos.map((video) => {
-          const thumb = video.thumbnailUrl ? resolveMediaUrl(video.thumbnailUrl) : null;
-          return (
-            <Pressable
-              key={video._id}
-              style={styles.videoCard}
-              onPress={() =>
-                onOpenVideo ? onOpenVideo(video._id, video.productCode) : onOpenBrowse()
-              }
-            >
-              <View style={[styles.videoThumb, { backgroundColor: c.surface }]}>
-                {thumb ? (
-                  <Image source={{ uri: thumb }} style={styles.videoImage} />
-                ) : (
-                  <LinearGradient colors={['#1A3557', '#254A73']} style={styles.videoPlaceholder}>
-                    <Ionicons name="play-circle" size={32} color="rgba(255,255,255,0.85)" />
-                  </LinearGradient>
-                )}
-                <View style={styles.videoPlayBadge}>
-                  <Ionicons name="play" size={12} color="#fff" />
-                </View>
-                {video.duration ? (
-                  <View style={styles.videoDuration}>
-                    <Text style={styles.videoDurationText}>{formatDuration(video.duration)}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text style={[styles.videoTitle, { color: c.text }]} numberOfLines={2}>
-                {video.title || 'Untitled lesson'}
-              </Text>
-              {video.subjectName || video.productCode ? (
-                <Text style={[styles.videoMeta, { color: c.textMuted }]} numberOfLines={1}>
-                  {[video.subjectName, video.productCode].filter(Boolean).join(' · ')}
-                </Text>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
-  );
-}
 
 function DashboardHeader({
   welcomeName,
@@ -472,9 +379,6 @@ export function StreamingDashboardShell({
   logoSize = 'md',
   slides,
   myPrograms,
-  allPrograms,
-  recentVideos = [],
-  recentVideosLoading,
   continueVideos = [],
   continueVideosLoading,
   progressById,
@@ -540,24 +444,9 @@ export function StreamingDashboardShell({
         />
       ) : null}
 
-      <RecentVideosRow
-        videos={recentVideos}
-        loading={recentVideosLoading}
-        onOpenBrowse={openBrowse}
-        onOpenVideo={onOpenVideo}
-      />
+      {children}
 
       <ProgramRowRail title="My Programs" products={myPrograms} onPressProduct={handleProductPress} />
-
-      <ProgramRowRail
-        title="21st Century Skills"
-        subtitle="All programs"
-        products={allPrograms}
-        showLocked
-        onPressProduct={handleProductPress}
-      />
-
-      {children}
       </View>
     </ShellColorsCtx.Provider>
   );
@@ -740,55 +629,6 @@ const styles = StyleSheet.create({
   rowScroll: {
     paddingHorizontal: 16,
     gap: 12,
-  },
-  videoCard: {
-    width: VIDEO_CARD_WIDTH,
-    marginRight: 12,
-  },
-  videoThumb: {
-    width: VIDEO_CARD_WIDTH,
-    height: VIDEO_CARD_WIDTH * 0.56,
-    borderRadius: 10,
-    overflow: 'hidden',
-  },
-  videoImage: { width: '100%', height: '100%' },
-  videoPlaceholder: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  videoPlayBadge: {
-    position: 'absolute',
-    left: 8,
-    bottom: 8,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
-  },
-  videoDuration: {
-    position: 'absolute',
-    right: 8,
-    bottom: 8,
-    backgroundColor: 'rgba(0,0,0,0.72)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  videoDurationText: { color: '#fff', fontSize: 10, fontWeight: '600' },
-  videoTitle: {
-    marginTop: 8,
-    fontSize: 13,
-    fontWeight: '700',
-    lineHeight: 17,
-  },
-  videoMeta: {
-    marginTop: 2,
-    fontSize: 11,
   },
   posterCard: {
     width: POSTER_WIDTH,

@@ -3,7 +3,6 @@ import {
   ChevronRight,
   LogOut,
   Play,
-  PlayCircle,
   BarChart3,
   Lock,
   type LucideIcon,
@@ -134,13 +133,6 @@ export type DashVideo = {
 
 const AUTO_MS = 5500;
 
-function formatDuration(seconds?: number): string {
-  if (!seconds || seconds <= 0) return "";
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
 function BannerCarousel({ slides }: { slides: DashSlide[] }) {
   const [active, setActive] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -225,81 +217,6 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
   );
 }
 
-function VideoRail({
-  videos,
-  loading,
-  onOpenBrowse,
-}: {
-  videos: DashVideo[];
-  loading?: boolean;
-  onOpenBrowse?: () => void;
-}) {
-  if (!loading && !videos.length) return null;
-  return (
-    <section className="mt-6">
-      <button type="button" onClick={onOpenBrowse} className="mb-2.5 flex w-full items-center justify-between px-1 text-left">
-        <div>
-          <div className="text-lg font-extrabold" style={{ color: "var(--m-text)" }}>
-            Recently uploaded
-          </div>
-          <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-            Latest lessons from your school library
-          </div>
-        </div>
-        <ChevronRight className="h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
-      </button>
-      {loading ? (
-        <div className="px-1 py-4 text-sm" style={{ color: "var(--m-text-muted)" }}>
-          Loading…
-        </div>
-      ) : (
-        <div className="flex gap-3 overflow-x-auto pb-2">
-          {videos.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              onClick={v.onPress || onOpenBrowse}
-              className="w-[200px] shrink-0 text-left"
-            >
-              <div
-                className="relative overflow-hidden rounded-xl"
-                style={{ width: 200, height: 112, background: "var(--m-surface)" }}
-              >
-                {v.thumbnailUrl ? (
-                  <img src={v.thumbnailUrl} alt={v.title} className="h-full w-full object-cover" />
-                ) : (
-                  <div
-                    className="flex h-full w-full items-center justify-center"
-                    style={{ background: "linear-gradient(135deg,#1A3557,#254A73)" }}
-                  >
-                    <PlayCircle className="h-8 w-8" style={{ color: "rgba(255,255,255,0.85)" }} />
-                  </div>
-                )}
-                <div className="absolute bottom-2 left-2 flex h-7 w-7 items-center justify-center rounded-full" style={{ background: "rgba(0,0,0,0.55)" }}>
-                  <Play className="h-3 w-3 text-white" />
-                </div>
-                {v.durationSeconds ? (
-                  <div className="absolute bottom-2 right-2 rounded px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ background: "rgba(0,0,0,0.72)" }}>
-                    {formatDuration(v.durationSeconds)}
-                  </div>
-                ) : null}
-              </div>
-              <div className="mt-2 line-clamp-2 text-[13px] font-bold" style={{ color: "var(--m-text)" }}>
-                {v.title || "Untitled lesson"}
-              </div>
-              {v.subjectName || v.productCode ? (
-                <div className="truncate text-[11px]" style={{ color: "var(--m-text-muted)" }}>
-                  {[v.subjectName, v.productCode].filter(Boolean).join(" · ")}
-                </div>
-              ) : null}
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
 function ProgramRail({
   title,
   subtitle,
@@ -341,12 +258,8 @@ export function StreamingDashboardShell({
   roleCaption,
   slides,
   myPrograms,
-  allPrograms,
-  recentVideos = [],
-  recentVideosLoading,
   statsLine,
   onLogout,
-  onOpenBrowse,
   onOpenAbacus,
   logoSize = "sm",
   children,
@@ -355,12 +268,8 @@ export function StreamingDashboardShell({
   roleCaption: string;
   slides: DashSlide[];
   myPrograms: DashTile[];
-  allPrograms: DashTile[];
-  recentVideos?: DashVideo[];
-  recentVideosLoading?: boolean;
   statsLine?: string;
   onLogout: () => void;
-  onOpenBrowse?: () => void;
   onOpenAbacus?: () => void;
   logoSize?: DashboardLogoSize;
   children?: React.ReactNode;
@@ -412,11 +321,9 @@ export function StreamingDashboardShell({
         </div>
       ) : null}
 
-      <VideoRail videos={recentVideos} loading={recentVideosLoading} onOpenBrowse={onOpenBrowse} />
-      <ProgramRail title="My Programs" tiles={myPrograms} />
-      <ProgramRail title="21st Century Skills" subtitle="All programs" tiles={allPrograms} showLocked />
-
       {children}
+
+      <ProgramRail title="My Programs" tiles={myPrograms} />
     </div>
   );
 }

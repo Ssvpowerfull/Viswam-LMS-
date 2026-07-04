@@ -170,7 +170,7 @@ export function buildDashboardProgramTiles(
 export function buildWelcomeBannerSlides(
   myPrograms: DashTile[],
   onOpenBrowse: () => void,
-  myClassesLabel = "My Classes",
+  myClassesLabel = "My Programs",
 ): DashSlide[] {
   const welcome: DashSlide = {
     id: "welcome",

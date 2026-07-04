@@ -57,7 +57,7 @@ export default function TeacherLayout() {
           name="learning-paths"
           options={{
             title: MY_CLASSES_LABEL,
-            tabBarLabel: 'Classes',
+            tabBarLabel: MY_CLASSES_LABEL,
             tabBarIcon: ({ color, focused }) => (
               <Ionicons name={focused ? 'school' : 'school-outline'} size={22} color={color} />
             ),

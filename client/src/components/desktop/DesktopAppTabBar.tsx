@@ -91,7 +91,7 @@ const TEACHER_TABS_BASE: TabItem[] = [
   },
   {
     href: "/teacher/dashboard?tab=content",
-    label: "My Classes",
+    label: "My Programs",
     icon: GraduationCap,
     match: (p) => p.includes("tab=content"),
   },
@@ -130,7 +130,7 @@ const ADMIN_TABS: TabItem[] = [
   },
   {
     href: "/admin/dashboard?tab=learning-paths",
-    label: "Classes",
+    label: "My Programs",
     icon: GraduationCap,
     match: (p) => p.includes("tab=learning-paths"),
   },

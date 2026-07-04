@@ -12,6 +12,7 @@ import {
   Play,
   Users,
   ClipboardCheck,
+  Sparkles,
 } from "lucide-react";
 import type { SuperAdminView } from "@/lib/super-admin-views";
 
@@ -102,6 +103,11 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     description: "Create platform exams, add questions, and assign by school and class.",
     icon: ClipboardCheck,
   },
+  "ai-content-studio": {
+    title: "AI Content Studio",
+    description: "Generate premium curriculum-aligned learning content from indexed textbooks.",
+    icon: Sparkles,
+  },
 };
 
 export const SUPER_ADMIN_NAV_ITEMS: {
@@ -114,6 +120,7 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "products", label: "Products", icon: Layers2, group: "core" },
   { id: "admins", label: "School Management", icon: Building2, group: "core" },
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig, group: "content" },
+  { id: "ai-content-studio", label: "AI Content Studio", icon: Sparkles, group: "content" },
   { id: "viswam-ott", label: "Viswam OTT", icon: Play, group: "content" },
   { id: "periods", label: "Learning periods", icon: Clock, group: "content" },
   { id: "exams", label: "Exams", icon: ClipboardCheck, group: "content" },

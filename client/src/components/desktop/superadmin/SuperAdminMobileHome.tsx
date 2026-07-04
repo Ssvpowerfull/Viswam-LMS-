@@ -6,6 +6,7 @@ import {
   Play,
   LineChart,
   ClipboardCheck,
+  Sparkles,
   ArrowRight,
   ChevronRight,
   type LucideIcon,
@@ -18,9 +19,11 @@ type QuickTile = {
   label: string;
   icon: LucideIcon;
   ott?: boolean;
+  ai?: boolean;
 };
 
 const QUICK_TILES: QuickTile[] = [
+  { id: "ai-content-studio", label: "AI Content Studio", icon: Sparkles, ai: true },
   { id: "admins", label: "School Management", icon: Building2 },
   { id: "exams", label: "Exam management", icon: ClipboardCheck },
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig },
@@ -78,11 +81,36 @@ export function SuperAdminMobileHome({
           <div className="min-w-0">
             <h2 className="text-xl font-extrabold text-white">Command center</h2>
             <p className="mt-0.5 text-sm" style={{ color: "rgba(255,255,255,0.78)" }}>
-              Schools · Exams · Content · OTT · Analytics
+              AI Studio · Schools · Exams · Content · OTT
             </p>
           </div>
         </div>
       </div>
+
+      {/* AI Content Studio — featured shortcut */}
+      <button
+        type="button"
+        onClick={() => onOpenView("ai-content-studio")}
+        className="mb-4 flex w-full items-center gap-4 rounded-3xl p-5 text-left transition-transform hover:-translate-y-0.5"
+        style={{
+          background: "linear-gradient(135deg, #5b21b6 0%, #7c3aed 50%, #4f46e5 100%)",
+          boxShadow: "0 12px 32px rgba(91,33,182,0.25)",
+        }}
+      >
+        <div
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl"
+          style={{ background: "rgba(255,255,255,0.18)" }}
+        >
+          <Sparkles className="h-7 w-7 text-white" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-extrabold text-white">AI Content Studio</h2>
+          <p className="mt-0.5 text-sm text-white/85">
+            Generate premium learning content from textbooks
+          </p>
+        </div>
+        <ChevronRight className="h-6 w-6 shrink-0 text-white/90" />
+      </button>
 
       {/* Quick actions */}
       <div className="mb-3 flex items-center justify-between">
@@ -110,18 +138,28 @@ export function SuperAdminMobileHome({
               className="flex min-h-[112px] flex-col items-start rounded-2xl border p-4 text-left transition-transform hover:-translate-y-0.5"
               style={{
                 background: "var(--m-surface)",
-                borderColor: tile.ott ? "rgba(245,158,11,0.35)" : "var(--m-border)",
+                borderColor: tile.ai
+                  ? "rgba(124,58,237,0.35)"
+                  : tile.ott
+                    ? "rgba(245,158,11,0.35)"
+                    : "var(--m-border)",
               }}
             >
               <div
                 className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-xl"
                 style={{
-                  background: tile.ott ? "rgba(245,158,11,0.14)" : "rgba(30,123,82,0.12)",
+                  background: tile.ai
+                    ? "rgba(124,58,237,0.14)"
+                    : tile.ott
+                      ? "rgba(245,158,11,0.14)"
+                      : "rgba(30,123,82,0.12)",
                 }}
               >
                 <Icon
                   className="h-5 w-5"
-                  style={{ color: tile.ott ? "#B8973A" : "#1E7B52" }}
+                  style={{
+                    color: tile.ai ? "#7c3aed" : tile.ott ? "#B8973A" : "#1E7B52",
+                  }}
                 />
               </div>
               <span className="font-bold leading-snug" style={{ color: "var(--m-text)" }}>

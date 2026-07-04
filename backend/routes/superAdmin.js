@@ -107,6 +107,7 @@ import { getCalendarEvents, createCalendarEvent } from '../controllers/calendarC
 import { VALID_SCHOOL_BOARDS } from '../constants/boards.js';
 import { canAccessAdminData } from '../middleware/auth.js';
 import superAdminSchoolRouter from './superAdminSchool.js';
+import aiContentStudioRouter from './aiContentStudio.js';
 
 const router = express.Router();
 
@@ -414,6 +415,7 @@ router.post('/calendar/events', createCalendarEvent);
 
 // Dashboard
 router.get('/dashboard/stats', getDashboardStats);
+router.use('/ai-studio', aiContentStudioRouter);
 router.get('/analytics', getAnalytics);
 router.get('/analytics/realtime', getRealTimeAnalytics);
 router.get('/ott/analytics', superAdminOttAnalyticsHandler);

@@ -91,7 +91,7 @@ export default function AdminLayout() {
         name="learning-paths"
         options={{
           title: MY_CLASSES_LABEL,
-          tabBarLabel: 'Classes',
+          tabBarLabel: MY_CLASSES_LABEL,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="school-outline" size={(size ?? 22) + 2} color={color} />
           ),

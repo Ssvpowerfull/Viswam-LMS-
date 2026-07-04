@@ -4,17 +4,12 @@ import type { OttAudience } from '@/src/lib/ott-api';
 
 
 
-/** User-facing tab & screen title (replaces legacy "Paths"). */
-
-export const MY_CLASSES_LABEL = 'My Classes';
-
-
+/** User-facing tab & screen title (programs browse). */
+export const MY_CLASSES_LABEL = 'My Programs';
 
 export type PathsAudience = Extract<OttAudience, 'admin' | 'teacher'> | 'super-admin';
 
-
-
-/** My Classes tab — full programs browse (always use for tab bar). */
+/** My Programs tab — full programs browse (always use for tab bar). */
 
 export function pathsScreenPath(audience: PathsAudience): string {
 

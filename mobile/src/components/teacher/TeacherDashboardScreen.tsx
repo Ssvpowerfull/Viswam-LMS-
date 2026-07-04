@@ -48,11 +48,6 @@ import {
 import { classFilterValuesMatch } from '@/src/lib/subject-names';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
 import {
-  peekStreamingLearningPathCatalog,
-  recentVideosFromLearningPathRows,
-} from '@/src/lib/learning-paths-catalog';
-import { type OttCatalogItem } from '@/src/lib/ott-api';
-import {
   navigateToPathsContent,
   navigateToPathsProduct,
   openPathsBrowse,
@@ -329,15 +324,6 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     return cached ? subjectsWithContent(cached) : [];
   });
   const [contentLoading, setContentLoading] = useState(() => !getCachedTeacherLearningPaths()?.length);
-  const cachedPathsCatalog = peekStreamingLearningPathCatalog('teacher');
-  const [recentVideos, setRecentVideos] = useState<OttCatalogItem[]>(() =>
-    cachedPathsCatalog?.items?.length
-      ? recentVideosFromLearningPathRows(cachedPathsCatalog.items)
-      : [],
-  );
-  const [recentVideosLoading, setRecentVideosLoading] = useState(
-    () => !cachedPathsCatalog?.items?.length,
-  );
   const [selectedProduct, setSelectedProduct] = useState('all');
   const [selectedClass, setSelectedClass] = useState('all');
   const [selectedSubject, setSelectedSubject] = useState('all');
@@ -374,23 +360,6 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       });
       setContentLoading(false);
       return;
-    }
-
-    if (tab === 'home') {
-      const cachedCatalog = peekStreamingLearningPathCatalog('teacher');
-      if (cachedCatalog?.items?.length) {
-        setRecentVideos(recentVideosFromLearningPathRows(cachedCatalog.items));
-        setRecentVideosLoading(false);
-      } else {
-        setRecentVideosLoading(true);
-      }
-      void fetchTeacherLearningPaths(undefined, refreshOpts).then(() => {
-        const catalog = peekStreamingLearningPathCatalog('teacher');
-        setRecentVideos(
-          catalog?.items?.length ? recentVideosFromLearningPathRows(catalog.items) : [],
-        );
-        setRecentVideosLoading(false);
-      });
     }
   }, [tab, isHome]);
 
@@ -459,7 +428,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     [productScope],
   );
 
-  const { myPrograms, allPrograms } = useMemo(
+  const { myPrograms } = useMemo(
     () => buildDashboardProgramTiles(assignedProducts),
     [assignedProducts],
   );
@@ -521,9 +490,6 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
             roleCaption={`${teacherEmail || user?.email || 'Teacher'} — classes, content & offline learning`}
             slides={bannerSlides}
             myPrograms={myPrograms}
-            allPrograms={allPrograms}
-            recentVideos={recentVideos}
-            recentVideosLoading={recentVideosLoading}
             onLogout={() => void handleLogout()}
             onOpenPaths={goPaths}
             onOpenVideo={(contentId, productCode) =>

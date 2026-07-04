@@ -1,26 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { API_BASE_URL } from "@/lib/api-config";
 import { fetchAdminProductWorkspace, type ProductWorkspace } from "@/lib/products";
-import { fetchRecentPathVideosForRole } from "@/lib/desktop/recent-path-videos";
 import {
   buildDashboardProgramTiles,
   buildWelcomeBannerSlides,
   type AssignedProduct,
 } from "@/lib/desktop/dashboard-tiles";
-import {
-  StreamingDashboardShell,
-  type DashVideo,
-} from "@/components/desktop/StreamingDashboardShell";
+import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboardShell";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 
 type Stats = { students: number; teachers: number; classes: number };
 
-type RawVideo = Omit<DashVideo, "onPress">;
-
 type AdminHomeCache = {
   workspace: ProductWorkspace | null;
   stats: Stats;
-  videos: RawVideo[];
 };
 
 const CACHE_KEY = "admin-home";
@@ -49,9 +42,7 @@ export default function AdminHomeMobile({
   const [stats, setStats] = useState<Stats>(
     cached?.stats ?? { students: 0, teachers: 0, classes: 0 },
   );
-  const [rawVideos, setRawVideos] = useState<RawVideo[]>(cached?.videos ?? []);
-  const [videosLoading, setVideosLoading] = useState(() => !cached?.videos?.length);
-  const [loading, setLoading] = useState(() => !cached);
+  const [loading, setLoading] = useState(() => !cached?.workspace);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,15 +70,9 @@ export default function AdminHomeMobile({
         setStats(nextStats);
       }
       setLoading(false);
-
-      const recent = await fetchRecentPathVideosForRole("admin");
-      if (cancelled) return;
-      setRawVideos(recent);
-      setVideosLoading(false);
       writeUiCache<AdminHomeCache>(CACHE_KEY, {
         workspace: w,
         stats: nextStats,
-        videos: recent,
       });
     };
     void load();
@@ -96,11 +81,6 @@ export default function AdminHomeMobile({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const videos = useMemo<DashVideo[]>(
-    () => rawVideos.map((v) => ({ ...v, onPress: () => onNavigate("learning-paths") })),
-    [rawVideos, onNavigate],
-  );
 
   const assignedProducts = useMemo<AssignedProduct[]>(() => {
     const assignments = workspace?.admin?.productAssignments || [];
@@ -119,7 +99,7 @@ export default function AdminHomeMobile({
 
   const openPaths = () => onNavigate("learning-paths");
 
-  const { myPrograms, allPrograms } = useMemo(
+  const { myPrograms } = useMemo(
     () => buildDashboardProgramTiles(assignedProducts, () => openPaths()),
     [assignedProducts],
   );
@@ -132,7 +112,7 @@ export default function AdminHomeMobile({
   const classCount = workspace?.classes?.length || stats.classes;
   const statsLine = `${assignedProducts.length} products · ${stats.students} students · ${stats.teachers} teachers · ${classCount} classes`;
 
-  if (loading) {
+  if (loading && !workspace) {
     return (
       <div className="flex justify-center py-24">
         <div
@@ -149,12 +129,8 @@ export default function AdminHomeMobile({
       roleCaption="School admin — students, teachers & learning library"
       slides={slides}
       myPrograms={myPrograms}
-      allPrograms={allPrograms}
-      recentVideos={videos}
-      recentVideosLoading={videosLoading}
       statsLine={statsLine}
       onLogout={onLogout}
-      onOpenBrowse={openPaths}
       logoSize="md"
     />
   );

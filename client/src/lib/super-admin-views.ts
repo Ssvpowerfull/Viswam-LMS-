@@ -18,4 +18,5 @@ export type SuperAdminView =
   | 'calendar'
   | 'periods'
   | 'operators'
-  | 'exams';
+  | 'exams'
+  | 'ai-content-studio';

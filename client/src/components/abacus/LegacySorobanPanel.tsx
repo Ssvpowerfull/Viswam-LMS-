@@ -53,9 +53,9 @@ export function LegacySorobanPanel({ resetKey, onValueChange, showBack, onBack }
       ) : null}
       {error ? <p className="m-auto text-sm text-red-600">{error}</p> : null}
 
-      <div className="flex flex-1 flex-col items-center justify-center p-2">
+      <div className="flex flex-1 flex-col items-center justify-center overflow-hidden p-2">
         <div className="abacus-wrapper w-full max-w-full">
-          <div className="abacus-board-wrap">
+          <div className="abacus-board-wrap mx-auto w-full max-w-full">
             <div className="abacus" id="abacus" />
           </div>
           <div className="below-board mt-2 w-full">

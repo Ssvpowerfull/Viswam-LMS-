@@ -262,12 +262,13 @@ background:var(--abacus-frame);
 border:6px solid var(--abacus-frame-border);
 width:100%;
 max-width:690px;
-min-width:650px;
+min-width:0;
 aspect-ratio:690/260;
 border-radius:20px;
 display:flex;
 justify-content:center;
 align-items:center;
+overflow:hidden;
 }
 
 .abacus{
@@ -282,6 +283,7 @@ max-width:676px;
 position:relative;
 padding:5px 0;
 height:100%;
+overflow:hidden;
 }
 
 .rod-line{
@@ -295,7 +297,7 @@ background:var(--wood);
 
 .unit-bar{
 position:absolute;
-top:52px;
+top:20%;
 width:100%;
 height:6px;
 background:var(--wood);
@@ -304,7 +306,7 @@ z-index:2;
 
 .unit-dot{
 position:absolute;
-top:50px;
+top:18%;
 left:50%;
 transform:translateX(-50%);
 width:8px;
@@ -322,7 +324,7 @@ left:50%;
 transform:translateX(-50%);
 border-radius:50px;
 cursor:none;
-transition:top 0.15s ease;
+transition:top 0.15s ease, height 0.15s ease;
 z-index:5;
 }
 

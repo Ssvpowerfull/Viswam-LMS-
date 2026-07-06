@@ -426,7 +426,7 @@ export async function formatTeacherProductScopeForApi(teacherId) {
     code: { $in: rows.map((r) => r.productCode) },
     isActive: { $ne: false },
   })
-    .select('code name structureType catalogCategories catalogSubjects')
+    .select('code name structureType catalogCategories catalogSubjects posterUrl updatedAt')
     .lean();
 
   const productMap = new Map(products.map((p) => [normalizeProductCode(p.code), p]));
@@ -440,6 +440,10 @@ export async function formatTeacherProductScopeForApi(teacherId) {
         productCode: row.productCode,
         productName: product?.name || row.productCode,
         structureType: product?.structureType || 'class_based',
+        posterUrl: product?.posterUrl || undefined,
+        updatedAt: product?.updatedAt
+          ? new Date(product.updatedAt).toISOString()
+          : undefined,
         slots: (row.classLicenses || []).map((slot) => ({
           classNumber: slot.classNumber,
           label: isLevel ? `Level ${slot.classNumber}` : `Class ${slot.classNumber}`,

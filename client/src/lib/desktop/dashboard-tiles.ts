@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { DashSlide, DashTile } from "@/components/desktop/StreamingDashboardShell";
+import { resolveProductPosterUrl } from "@/lib/media-url";
 
 type CatalogEntry = {
   key: string;
@@ -26,6 +27,21 @@ const grad = (a: string, b: string) => `linear-gradient(135deg, ${a} 0%, ${b} 10
 
 /** Poster artwork served statically. Drop a file here and it appears automatically. */
 const poster = (key: string) => `/products/${key}.png`;
+
+function normalizePosterKey(key?: string): string {
+  return String(key || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function staticPosterForProduct(code?: string, name?: string): string | undefined {
+  const fromCode = normalizePosterKey(code);
+  if (fromCode) return poster(fromCode);
+  const fromName = normalizePosterKey(name);
+  return fromName ? poster(fromName) : undefined;
+}
 
 export const PLATFORM_PRODUCT_CATALOG: CatalogEntry[] = [
   {
@@ -106,7 +122,7 @@ function haystack(code?: string, name?: string): string {
   return `${code || ""} ${name || ""}`.toLowerCase().replace(/[_-]+/g, " ");
 }
 
-function matchPlatformProduct(code?: string, name?: string): CatalogEntry | null {
+export function matchPlatformProduct(code?: string, name?: string): CatalogEntry | null {
   const hay = haystack(code, name);
   if (!hay.trim()) return null;
   return (
@@ -116,14 +132,28 @@ function matchPlatformProduct(code?: string, name?: string): CatalogEntry | null
   );
 }
 
-export type AssignedProduct = { productCode: string; productName: string; structureType?: string };
+export type AssignedProduct = {
+  productCode: string;
+  productName: string;
+  structureType?: string;
+  posterUrl?: string;
+  posterCacheKey?: string;
+};
+
+export const CENTURY_SKILLS_LABEL = "21st Century Skills";
+export const CENTURY_SKILLS_SUBTITLE = "Programs not yet licensed for your school";
 
 export function buildDashboardProgramTiles(
   assigned: AssignedProduct[],
   onPress?: (productCode?: string) => void,
-): { myPrograms: DashTile[]; allPrograms: DashTile[] } {
+  options?: { includeCatalog?: boolean },
+): { myPrograms: DashTile[]; allPrograms: DashTile[]; unsubscribedPrograms: DashTile[] } {
   const myPrograms: DashTile[] = assigned.map((product) => {
     const catalog = matchPlatformProduct(product.productCode, product.productName);
+    const posterFromDb = resolveProductPosterUrl(
+      product.posterUrl,
+      product.posterCacheKey || product.posterUrl,
+    );
     const base = catalog ?? {
       key: product.productCode,
       name: product.productName,
@@ -132,16 +162,24 @@ export function buildDashboardProgramTiles(
       gradient: grad("#0B1F3A", "#153456"),
       icon: BookOpen,
     };
+    const staticPoster =
+      ("image" in base ? base.image : undefined) ||
+      staticPosterForProduct(product.productCode, product.productName);
     return {
       key: product.productCode || base.key,
       name: base.name,
       subtitle: base.subtitle,
       gradient: base.gradient,
       icon: base.icon,
-      image: "image" in base ? base.image : undefined,
+      image: posterFromDb || staticPoster,
+      fallbackImage: posterFromDb && staticPoster ? staticPoster : undefined,
       onPress: () => onPress?.(product.productCode),
     };
   });
+
+  if (options?.includeCatalog === false) {
+    return { myPrograms, allPrograms: [], unsubscribedPrograms: [] };
+  }
 
   const assignedKeys = new Set(
     assigned.map((p) => matchPlatformProduct(p.productCode, p.productName)?.key || p.productCode),
@@ -152,19 +190,28 @@ export function buildDashboardProgramTiles(
       (p) => matchPlatformProduct(p.productCode, p.productName)?.key === entry.key,
     );
     const isAssigned = assignedKeys.has(entry.key);
+    const posterFromAssigned = match
+      ? resolveProductPosterUrl(
+          match.posterUrl,
+          match.posterCacheKey || match.posterUrl,
+        )
+      : undefined;
     return {
       key: entry.key,
       name: entry.name,
       subtitle: entry.subtitle,
       gradient: entry.gradient,
       icon: entry.icon,
-      image: entry.image,
+      image: posterFromAssigned || entry.image,
+      fallbackImage: posterFromAssigned ? entry.image : undefined,
       locked: !isAssigned,
       onPress: isAssigned ? () => onPress?.(match?.productCode) : undefined,
     };
   });
 
-  return { myPrograms, allPrograms };
+  const unsubscribedPrograms = allPrograms.filter((entry) => entry.locked);
+
+  return { myPrograms, allPrograms, unsubscribedPrograms };
 }
 
 export function buildWelcomeBannerSlides(
@@ -190,7 +237,7 @@ export function buildWelcomeBannerSlides(
     gradient: program.gradient,
     icon: program.icon,
     ctaLabel: `Open ${myClassesLabel}`,
-    onCta: onOpenBrowse,
+    onCta: program.onPress || onOpenBrowse,
   }));
 
   return [welcome, ...featured];

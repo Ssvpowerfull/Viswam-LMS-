@@ -4,13 +4,11 @@ import { AppStatusBar } from '@/src/components/AppStatusBar';
 import { LoadingView } from '@/src/components/LoadingView';
 import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
-import { showTeacherLmsAbacusFeatures } from '@/src/lib/product-access';
 import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
-  const showLmsAbacusTab = showTeacherLmsAbacusFeatures(user);
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
 
   if (loading) {
@@ -64,15 +62,15 @@ export default function TeacherLayout() {
           }}
         />
         <Tabs.Screen
-          name="abacus"
+          name="daily-dose"
           options={{
-            href: showLmsAbacusTab ? undefined : null,
-            title: 'Abacus',
+            title: 'Daily Dose',
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons name={focused ? 'calculator' : 'calculator-outline'} size={22} color={color} />
+              <Ionicons name={focused ? 'sunny' : 'sunny-outline'} size={22} color={color} />
             ),
           }}
         />
+        <Tabs.Screen name="abacus" options={{ href: null }} />
         <Tabs.Screen
           name="ott"
           options={{

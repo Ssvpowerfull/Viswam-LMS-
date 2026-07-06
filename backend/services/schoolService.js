@@ -173,8 +173,23 @@ export function normalizeProductAssignments(body) {
   return [];
 }
 
+function existingSchoolPlain(existingSchool) {
+  if (!existingSchool) return null;
+  return typeof existingSchool.toObject === 'function'
+    ? existingSchool.toObject()
+    : existingSchool;
+}
+
+function existingProductAssignments(existing) {
+  if (!existing) return [];
+  return (existing.productAssignments || [])
+    .map((row) => normalizeOneProductAssignment(row))
+    .filter(Boolean);
+}
+
 /** Build school document fields from create/update request body */
-export function buildSchoolFieldsFromBody(body) {
+export function buildSchoolFieldsFromBody(body, { existingSchool = null } = {}) {
+  const existing = existingSchoolPlain(existingSchool);
   const {
     schoolName,
     schoolCode: rawSchoolCode,
@@ -192,42 +207,103 @@ export function buildSchoolFieldsFromBody(body) {
     primaryProductCode: rawPrimary,
     productCodes: rawCodes,
     isAsliPrepExclusive: rawExclusive,
-  } = body;
+  } = body || {};
 
-  const productAssignments = normalizeProductAssignments(body);
-  const codes = [...new Set(productAssignments.map((a) => a.productCode))];
+  const explicitProducts =
+    body?.productAssignments !== undefined ||
+    body?.productCodes !== undefined ||
+    rawPrimary !== undefined ||
+    primaryProduct !== undefined ||
+    board !== undefined;
+
+  let productAssignments = explicitProducts
+    ? normalizeProductAssignments(body)
+    : existingProductAssignments(existing);
+  if (!productAssignments.length && !explicitProducts) {
+    productAssignments = normalizeProductAssignments(body);
+  }
+
+  let codes = [...new Set(productAssignments.map((a) => a.productCode).filter(Boolean))];
+  if (!codes.length && Array.isArray(existing?.productCodes) && existing.productCodes.length) {
+    codes = existing.productCodes.map(normalizeProductCode).filter(Boolean);
+  }
+  if (!codes.length && Array.isArray(rawCodes) && rawCodes.length) {
+    codes = rawCodes.map(normalizeProductCode).filter(Boolean);
+  }
+
   const primary =
-    normalizeProductCode(rawPrimary) ||
+    (rawPrimary !== undefined ? normalizeProductCode(rawPrimary) : '') ||
+    (primaryProduct !== undefined ? normalizeProductCode(primaryProduct) : '') ||
+    existing?.primaryProductCode ||
     productAssignments[0]?.productCode ||
     codes[0] ||
-    normalizeProductCode(primaryProduct || rawCodes?.[0] || board || 'MATH_WORKBOOK_G6');
-  if (!codes.includes(primary) && primary) codes.unshift(primary);
+    normalizeProductCode(board || existing?.board || 'MATH_WORKBOOK_G6');
+  if (primary && !codes.includes(primary)) codes.unshift(primary);
+
   const exclusive =
     rawExclusive === undefined || rawExclusive === null
-      ? primary === 'VISWAM_PREP' || primary === 'ABACUS'
+      ? existing?.isAsliPrepExclusive ??
+        (primary === 'VISWAM_PREP' || primary === 'ABACUS')
       : Boolean(rawExclusive);
   const finalBoard =
-    primary === 'VISWAM_PREP' ? 'ASLI_EXCLUSIVE_SCHOOLS' : primary === 'VISWAM_SCHOOL' ? 'CBSE' : primary;
-  const schoolDetails = normalizeSchoolDetails(rawSchoolDetails, state);
+    primary === 'VISWAM_PREP'
+      ? 'ASLI_EXCLUSIVE_SCHOOLS'
+      : primary === 'VISWAM_SCHOOL'
+        ? 'CBSE'
+        : primary || existing?.board || 'CBSE';
+
+  const existingSd =
+    existing?.schoolDetails && typeof existing.schoolDetails === 'object'
+      ? existing.schoolDetails
+      : {};
+  const mergedSchoolDetailsInput = {
+    ...existingSd,
+    ...(rawSchoolDetails && typeof rawSchoolDetails === 'object' ? rawSchoolDetails : {}),
+    ...(body?.city !== undefined ? { city: body.city } : {}),
+    ...(body?.district !== undefined ? { district: body.district } : {}),
+  };
+  const stateForDetails =
+    state !== undefined ? state : body?.state !== undefined ? body.state : existingSd.state;
+  const schoolDetails = normalizeSchoolDetails(mergedSchoolDetailsInput, stateForDetails);
   const placeLine =
-    (place && String(place).trim()) ||
+    (place !== undefined ? String(place || '').trim() : '') ||
+    existing?.place ||
     [schoolDetails.city, schoolDetails.district, schoolDetails.state].filter(Boolean).join(', ');
 
-  const schoolCode = normalizeSchoolCode(rawSchoolCode);
+  const schoolCode =
+    rawSchoolCode !== undefined
+      ? normalizeSchoolCode(rawSchoolCode)
+      : existing?.schoolCode
+        ? normalizeSchoolCode(existing.schoolCode)
+        : '';
 
   return {
-    name: String(schoolName || '').trim(),
+    name:
+      schoolName !== undefined
+        ? String(schoolName || '').trim()
+        : String(existing?.name || '').trim(),
     schoolCode: schoolCode || undefined,
-    schoolLogo: schoolLogo?.trim() || '',
-    contactPerson: contactPerson?.trim() || '',
-    phone: normalizePhoneTenDigits(phone),
-    secondaryContactPerson: secondaryContactPerson?.trim() || '',
-    secondaryContactPhone: normalizePhoneTenDigits(secondaryContactPhone),
+    schoolLogo:
+      schoolLogo !== undefined ? String(schoolLogo || '').trim() : String(existing?.schoolLogo || '').trim(),
+    contactPerson:
+      contactPerson !== undefined
+        ? String(contactPerson || '').trim()
+        : String(existing?.contactPerson || '').trim(),
+    phone:
+      phone !== undefined ? normalizePhoneTenDigits(phone) : normalizePhoneTenDigits(existing?.phone),
+    secondaryContactPerson:
+      secondaryContactPerson !== undefined
+        ? String(secondaryContactPerson || '').trim()
+        : String(existing?.secondaryContactPerson || '').trim(),
+    secondaryContactPhone:
+      secondaryContactPhone !== undefined
+        ? normalizePhoneTenDigits(secondaryContactPhone)
+        : normalizePhoneTenDigits(existing?.secondaryContactPhone),
     place: placeLine,
-    pin: pin?.trim() || '',
+    pin: pin !== undefined ? String(pin || '').trim() : String(existing?.pin || '').trim(),
     schoolDetails,
     board: finalBoard,
-    curriculumBoard: exclusive ? undefined : 'CBSE',
+    curriculumBoard: exclusive ? undefined : existing?.curriculumBoard || 'CBSE',
     primaryProductCode: primary,
     productCodes: codes,
     productAssignments,

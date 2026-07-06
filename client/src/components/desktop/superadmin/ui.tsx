@@ -139,7 +139,7 @@ export function SaSegmentTabs<T extends string>({
 }) {
   return (
     <div
-      className="mb-4 inline-flex gap-1 rounded-2xl border p-1"
+      className="mb-4 flex w-full max-w-full flex-wrap gap-1 rounded-2xl border p-1"
       style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
     >
       {tabs.map((t) => {

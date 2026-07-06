@@ -14,6 +14,10 @@ import {
   getQuotaStatusForSchool,
   resetSchoolOttQuotaForMonth,
 } from '../services/ottDownloadService.js';
+import {
+  attachOttPublishState,
+  normalizePublishScheduleInput,
+} from '../utils/ottPublishSchedule.js';
 
 function isYoutubeUrl(url) {
   const u = String(url || '').toLowerCase();
@@ -35,7 +39,7 @@ export async function listChannelContentHandler(req, res) {
     if (req.query.productCode) q.productCode = normalizeProductCode(req.query.productCode);
     let rows = await Content.find(q)
       .select(
-        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter',
+        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter publishSchedule',
       )
       .populate('subject', 'name classNumber productCode')
       .sort({ catalogOrder: 1, createdAt: 1 })
@@ -45,6 +49,7 @@ export async function listChannelContentHandler(req, res) {
     if (channel === 'ott') {
       const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
       rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
+      rows = attachOttPublishState(rows);
     }
     res.json({ success: true, data: rows });
   } catch (err) {
@@ -136,6 +141,7 @@ export async function listAdminChannelContentHandler(req, res) {
         classNumber: row.classNumber || row.subject?.classNumber || '',
         productCode: row.productCode || row.subject?.productCode || '',
       }));
+    rows = attachOttPublishState(rows);
     const { attachStreamViewStatsToCatalog } = await import('../services/ottUsageService.js');
     rows = await attachStreamViewStatsToCatalog(adminId, rows);
     res.json({ success: true, data: rows });
@@ -225,6 +231,11 @@ export async function createChannelContentHandler(req, res) {
         ? String(req.body.chapter ?? req.body.chapterName ?? '').trim()
         : '';
 
+    let publishSchedule = { mode: 'immediate' };
+    if (channel === 'ott' && req.body.publishSchedule !== undefined) {
+      publishSchedule = normalizePublishScheduleInput(req.body.publishSchedule);
+    }
+
     const doc = await Content.create({
       title: req.body.title?.trim() || 'Untitled',
       description: req.body.description?.trim() || '',
@@ -248,6 +259,7 @@ export async function createChannelContentHandler(req, res) {
       deliveryMode: channel === 'ott' ? 'hybrid' : undefined,
       createdBy: 'super-admin',
       isActive: true,
+      publishSchedule: channel === 'ott' ? publishSchedule : undefined,
     });
 
     let provision = null;
@@ -280,9 +292,13 @@ export async function createChannelContentHandler(req, res) {
       })();
     }
 
+    const responseDoc = doc.toObject ? doc.toObject() : doc;
+    const responseData =
+      channel === 'ott' ? attachOttPublishState([responseDoc])[0] : responseDoc;
+
     res.status(201).json({
       success: true,
-      data: doc,
+      data: responseData,
       provision: provision
         ? {
             status: provision.status,
@@ -370,6 +386,11 @@ export async function updateChannelContentHandler(req, res) {
       }
     }
 
+    if (channel === 'ott' && req.body.publishSchedule !== undefined) {
+      doc.publishSchedule = normalizePublishScheduleInput(req.body.publishSchedule);
+      doc.markModified('publishSchedule');
+    }
+
     const fileUrlChanged = req.body.fileUrl !== undefined;
     await doc.save();
 
@@ -394,9 +415,11 @@ export async function updateChannelContentHandler(req, res) {
     const data = await Content.findById(doc._id)
       .populate('subject', 'name classNumber productCode')
       .lean();
+    const responseData =
+      channel === 'ott' ? attachOttPublishState([data])[0] : data;
     res.json({
       success: true,
-      data,
+      data: responseData,
       message: 'Updated',
       provision: provision
         ? {

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from "react";
-import { useLocation, useSearch } from "wouter";
-import { motion } from "framer-motion";
+import { useLocation } from "wouter";
 import {
-  BookOpen,
   GraduationCap,
   Layers,
   Loader2,
@@ -14,7 +12,6 @@ import {
   Tv,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ClassCard } from "@/components/teacher/ClassCard";
@@ -33,8 +30,9 @@ import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { SwitchProductCard } from "@/components/product/SwitchProductCard";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { getUser } from "@/lib/auth-utils";
-import { abacusDashboardPath, hasAbacusAccess, switchToAbacusPortal } from "@/lib/product-access";
+import { shouldShowAbacusPortalEntry, switchToAbacusPortal } from "@/lib/product-access";
 import { isDesktopApp } from "@/lib/is-desktop-app";
+import { useUrlTabParam } from "@/lib/desktop/use-url-tab";
 import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
 
 const TeacherHomeMobile = lazy(() => import("@/components/desktop/teacher/TeacherHomeMobile"));
@@ -43,7 +41,11 @@ const TeacherLearningPathsStreaming = lazy(
 );
 const PeriodsListMobile = lazy(() => import("@/components/desktop/PeriodsListMobile"));
 
-const DESKTOP_APP = isDesktopApp();
+/** Bottom-bar tabs — matches mobile teacher (Home · My Programs · Account). */
+const TEACHER_DESKTOP_TABS = new Set(["overview", "content", "account"]);
+
+/** Legacy web-only tabs; still reachable via ?tab= for deep links. */
+const TEACHER_DESKTOP_LEGACY_TABS = new Set(["periods", "classes", "ott"]);
 
 const TEACHER_FILTER_STORAGE_KEY = "viswam.teacher.scopeFilters";
 
@@ -81,8 +83,13 @@ type DashboardStats = {
 
 export function TeacherPortalHome() {
   const [, setLocation] = useLocation();
-  const search = useSearch() || "";
-  const [tab, setTab] = useState("overview");
+  const desktopApp = isDesktopApp();
+  const desktopTab = useUrlTabParam(
+    new Set([...TEACHER_DESKTOP_TABS, ...TEACHER_DESKTOP_LEGACY_TABS]),
+    "overview",
+  );
+  const [webTab, setWebTab] = useState("overview");
+  const tab = desktopApp ? desktopTab : webTab;
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
@@ -120,24 +127,17 @@ export function TeacherPortalHome() {
     void loadDashboard();
   }, [loadDashboard]);
 
-  // Keep the active tab in sync with the URL (?tab=) so the desktop bottom bar works.
-  useEffect(() => {
-    const raw = search || "";
-    const q = raw.startsWith("?") ? raw.slice(1) : raw;
-    const tabParam = new URLSearchParams(q).get("tab");
-    if (
-      tabParam === "content" ||
-      tabParam === "periods" ||
-      tabParam === "classes" ||
-      tabParam === "overview" ||
-      tabParam === "ott" ||
-      tabParam === "account"
-    ) {
-      setTab(tabParam);
-    } else if (!tabParam) {
-      setTab("overview");
-    }
-  }, [search]);
+  const navigateTab = useCallback(
+    (next: string) => {
+      if (desktopApp) {
+        const base = "/teacher/dashboard";
+        setLocation(next === "overview" ? base : `${base}?tab=${encodeURIComponent(next)}`);
+        return;
+      }
+      setWebTab(next);
+    },
+    [desktopApp, setLocation],
+  );
 
   // Changing product clears the downstream class + subject (skip on first mount so
   // restored filters survive a page refresh).
@@ -229,30 +229,22 @@ export function TeacherPortalHome() {
     setLocation("/auth/login");
   };
 
-  const navigateTab = useCallback(
-    (next: string) => {
-      if (!DESKTOP_APP) {
-        setTab(next);
-        return;
-      }
-      const base = "/teacher/dashboard";
-      if (next === "overview") {
-        setLocation(base);
-      } else {
-        setLocation(`${base}?tab=${encodeURIComponent(next)}`);
-      }
-    },
-    [setLocation],
-  );
-
-  if (DESKTOP_APP) {
+  if (desktopApp) {
     return (
-      <div className="viswam-desktop-frame pb-28">
+      <div key={tab}>
         {tab === "overview" ? (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div className="flex justify-center py-24">
+                <Loader2 className="h-8 w-8 animate-spin" style={{ color: "var(--m-accent)" }} />
+              </div>
+            }
+          >
             <TeacherHomeMobile
               email={teacherEmail}
               fullName={teacherFullName}
+              productScope={loading ? undefined : productScope}
+              stats={loading ? undefined : stats ?? undefined}
               onNavigate={navigateTab}
               onLogout={handleLogout}
             />
@@ -267,7 +259,13 @@ export function TeacherPortalHome() {
             ottAudience="teacher"
           />
         ) : tab === "content" ? (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div className="flex justify-center py-24">
+                <Loader2 className="h-8 w-8 animate-spin" style={{ color: "var(--m-accent)" }} />
+              </div>
+            }
+          >
             <TeacherLearningPathsStreaming productScope={productScope} />
           </Suspense>
         ) : tab === "periods" ? (
@@ -347,7 +345,7 @@ export function TeacherPortalHome() {
               <h1 className="font-semibold text-slate-900 truncate">{teacherEmail}</h1>
             </div>
           </div>
-          {hasAbacusAccess(storedUser) ? (
+          {shouldShowAbacusPortalEntry(storedUser) ? (
             <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-28">
               <div className="pointer-events-auto">
                 <PortalNavButton
@@ -388,7 +386,7 @@ export function TeacherPortalHome() {
           ))}
         </div>
 
-        <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+        <Tabs value={tab} onValueChange={setWebTab} className="space-y-4">
           <TabsList className="bg-white border border-slate-200 p-1 h-auto flex-wrap justify-start">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="content">My Content</TabsTrigger>
@@ -405,53 +403,14 @@ export function TeacherPortalHome() {
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4 mt-0">
-            <Card className="border-slate-200/80">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <BookOpen className="h-4 w-4 text-emerald-600" />
-                  Your assigned products
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {!productScope?.products?.length ? (
-                  <p className="text-sm text-slate-500 py-4 text-center">
-                    No products assigned yet. Ask your school admin to assign book products,
-                    classes/levels, and subjects in Teacher Management.
-                  </p>
-                ) : (
-                  productScope.products.map((product) => (
-                    <motion.div
-                      key={product.productCode}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="rounded-xl border border-slate-200 bg-slate-50/50 p-4"
-                    >
-                      <div className="flex flex-wrap items-center gap-2 mb-3">
-                        <p className="font-semibold text-slate-900">{product.productName}</p>
-                        <Badge variant="secondary" className="text-[10px]">
-                          {product.structureType === "level_based" ? "Level-based" : "Class-based"}
-                        </Badge>
-                      </div>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {product.slots.map((slot) => (
-                          <div
-                            key={`${product.productCode}-${slot.classNumber}`}
-                            className="rounded-lg bg-white border border-slate-100 px-3 py-2"
-                          >
-                            <p className="text-sm font-medium text-slate-800">{slot.label}</p>
-                            <p className="text-xs text-slate-500 mt-1">
-                              {slot.subjects.length
-                                ? slot.subjects.join(" · ")
-                                : `All ${slot.tag}`}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </motion.div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
+            <Suspense fallback={null}>
+              <TeacherHomeMobile
+                email={teacherEmail}
+                fullName={teacherFullName}
+                onNavigate={setWebTab}
+                onLogout={handleLogout}
+              />
+            </Suspense>
           </TabsContent>
 
           <TabsContent value="content" className="space-y-4 mt-0">

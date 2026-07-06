@@ -13,10 +13,12 @@ export type SuperAdminView =
   | 'subjects'
   | 'subjects-and-content'
   | 'viswam-ott'
+  | 'viswam-ott-access'
   | 'courses'
   | 'add-admin'
   | 'calendar'
   | 'periods'
   | 'operators'
   | 'exams'
-  | 'ai-content-studio';
+  | 'ai-content-studio'
+  | 'daily-dose';

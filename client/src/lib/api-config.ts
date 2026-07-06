@@ -13,7 +13,18 @@ const PRODUCTION_API_PROXY = "";
 
 declare global {
   interface Window {
-    viswamDesktop?: { apiBaseUrl?: string; apiDirectUrl?: string; isDesktopApp?: boolean };
+    viswamDesktop?: {
+      apiBaseUrl?: string;
+      apiDirectUrl?: string;
+      isDesktopApp?: boolean;
+      isLocalApi?: boolean;
+      appVersion?: string;
+      saveTextFile?: (
+        defaultFilename: string,
+        content: string,
+        mime?: string,
+      ) => Promise<{ ok: boolean; cancelled?: boolean; filePath?: string; message?: string }>;
+    };
     __VISWAM_API_DIRECT__?: string;
   }
 }
@@ -92,6 +103,35 @@ export const MEDIA_BASE_URL =
   import.meta.env.VITE_MEDIA_BASE_URL?.trim().replace(/\/$/, "") ||
   DEV_DIRECT_API ||
   "http://68.183.90.4:5000";
+
+/**
+ * Runtime media/API origin — on desktop uses Electron proxy target (local or VPS).
+ * Baked VITE_MEDIA_BASE_URL is only a fallback when preload has not set apiDirectUrl.
+ */
+export function getMediaBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const fromDesktop =
+      window.viswamDesktop?.apiDirectUrl?.trim() ||
+      window.viswamDesktop?.apiBaseUrl?.trim();
+    if (fromDesktop) return fromDesktop.replace(/\/$/, "");
+  }
+  const fromEnv = import.meta.env.VITE_MEDIA_BASE_URL?.trim();
+  if (fromEnv) return fromEnv.replace(/\/$/, "");
+  return MEDIA_BASE_URL.replace(/\/$/, "");
+}
+
+/** True when desktop shell proxies to localhost (dev / start:local). */
+export function isDesktopLocalApi(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.viswamDesktop?.isLocalApi) return true;
+  const direct = window.viswamDesktop?.apiDirectUrl?.trim() || "";
+  try {
+    const host = new URL(direct).hostname;
+    return host === "localhost" || host === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
 
 /** Abacus API — same backend as main LMS. */
 export const ABACUS_API_BASE_URL = API_BASE_URL;

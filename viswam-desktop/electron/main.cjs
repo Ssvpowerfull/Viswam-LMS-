@@ -42,10 +42,18 @@ function isPrivateLanApi(url) {
   }
 }
 
+const LOCAL_API_URL = 'http://localhost:5000';
+
 function resolveApiProxyTarget() {
+  const useLocal =
+    process.env.VISWAM_USE_LOCAL_API === '1' ||
+    process.env.VISWAM_USE_LOCAL_API === 'true' ||
+    (isDev && !process.env.VISWAM_API_URL?.trim());
   const fromEnv = process.env.VISWAM_API_URL?.trim();
   const fromConfig = defaults.apiProxyTarget?.trim();
-  let target = (fromEnv || fromConfig || PRODUCTION_API_URL).replace(/\/$/, '');
+  let target = useLocal && !fromEnv
+    ? LOCAL_API_URL
+    : (fromEnv || fromConfig || PRODUCTION_API_URL).replace(/\/$/, '');
 
   // Client .exe builds must reach the public production API, not a dev LAN IP.
   if (app.isPackaged && !fromEnv && isPrivateLanApi(target)) {
@@ -78,6 +86,8 @@ function loadConfig() {
     process.env.VISWAM_DEVTOOLS === '1' ||
     defaults.openDevToolsOnStart === true;
 
+  const apiProxyTarget = resolveApiProxyTarget();
+
   return {
     appName: defaults.appName || 'VISWAM LMS',
     webAppUrl: webAppUrl.replace(/\/$/, ''),
@@ -85,7 +95,8 @@ function loadConfig() {
     useBundledWeb,
     bundledWebPort,
     openDevToolsOnStart,
-    apiProxyTarget: resolveApiProxyTarget(),
+    apiProxyTarget,
+    isLocalApi: isPrivateLanApi(apiProxyTarget),
     useLiveWebWithDirectApi: false,
   };
 }
@@ -160,6 +171,8 @@ function mountApiProxyRoutes(serverApp, apiProxyTarget) {
     const p = String(url || '');
     if (p.startsWith('/api/') || p === '/api') return p;
     if (p.startsWith('/uploads/') || p === '/uploads') return p;
+    // Express strips the mount prefix on /uploads routes.
+    if (p.startsWith('/products/')) return `/uploads${p}`;
     return p.startsWith('/') ? p : `/${p}`;
   });
   const proxyLegacyAbacusApi = createProxyHandler(proxyTarget, (url) => {
@@ -282,6 +295,7 @@ function createWindow(cfg) {
       additionalArguments: [
         `viswam-api-direct=${encodeURIComponent(cfg.apiProxyTarget || '')}`,
         `viswam-api-base=${encodeURIComponent(cfg.apiBaseUrl || '')}`,
+        `viswam-api-local=${cfg.isLocalApi ? '1' : '0'}`,
       ],
     },
   });
@@ -433,6 +447,21 @@ function buildMenu(cfg) {
 
 function registerOttOfflineIpc() {
   const userData = () => app.getPath('userData');
+
+  ipcMain.handle('viswam:save-text-file', async (_event, defaultFilename, content) => {
+    const win = BrowserWindow.getFocusedWindow();
+    const name = String(defaultFilename || 'report.csv');
+    const { canceled, filePath } = await dialog.showSaveDialog(win || undefined, {
+      title: 'Save report',
+      defaultPath: name,
+      filters: [{ name: 'CSV', extensions: ['csv'] }, { name: 'Text', extensions: ['txt'] }],
+    });
+    if (canceled || !filePath) {
+      return { ok: false, cancelled: true };
+    }
+    await fs.promises.writeFile(filePath, String(content ?? ''), 'utf8');
+    return { ok: true, filePath };
+  });
 
   ipcMain.handle('viswam-ott:list', (_event, scope) =>
     ottOffline.listOffline(userData(), scope || 'teacher'),

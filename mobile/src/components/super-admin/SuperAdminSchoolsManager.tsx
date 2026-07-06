@@ -187,7 +187,10 @@ export function SuperAdminSchoolsManager({
     if (silent) setRefreshing(true);
     else setBootLoading(true);
     try {
-      const [admins, prods] = await Promise.all([fetchSchoolAdmins(), fetchProducts()]);
+      const [admins, prods] = await Promise.all([
+        fetchSchoolAdmins(),
+        fetchProducts({ includeInactive: true }),
+      ]);
       setSchools((prev) => mergeListOnRefresh(prev, admins, silent));
       if (prods.length) setProducts(prods);
     } finally {

@@ -69,6 +69,25 @@ import {
 } from "@/lib/ott-restrictions";
 import { isYoutubeContent } from "@/lib/learning-path-content";
 import { sortByCatalogOrder } from "@/lib/catalog-order";
+import {
+  interpretOttProvisionOnCreate,
+  interpretOttProvisionSync,
+  ottUploadBannerFromOutcome,
+  type OttProvisionPayload,
+} from "@/lib/ott-provision";
+import { OttPublishScheduleFields } from "@/components/super-admin/OttPublishScheduleFields";
+import {
+  buildPublishSchedulePayload,
+  DEFAULT_OTT_PUBLISH_FORM,
+  formatWeeklyScheduleSummary,
+  publishScheduleToForm,
+  publishStateBadgeClass,
+  publishStateLabel,
+  validatePublishScheduleForm,
+  type OttPublishSchedule,
+  type OttPublishScheduleForm,
+  type OttPublishState,
+} from "@/lib/ott-publish-schedule";
 
 type SchoolRow = { _id: string; name: string; adminEmail?: string; restrictions: OttRestrictionsPayload };
 type OttRow = {
@@ -86,6 +105,8 @@ type OttRow = {
   classNumber?: string;
   catalogOrder?: number;
   createdAt?: string;
+  publishSchedule?: OttPublishSchedule;
+  publishState?: OttPublishState;
 };
 
 type OttRestrictions = OttRestrictionsPayload;
@@ -116,7 +137,12 @@ export default function SuperAdminOttStudio() {
   const [catalogView, setCatalogView] = useState<"grid" | "list">("grid");
   const [studioTab, setStudioTab] = useState<"upload" | "restrictions" | "catalog">("upload");
   const [syncingId, setSyncingId] = useState<string | null>(null);
-  const [editingVideo, setEditingVideo] = useState<{ id: string; title: string; chapter: string } | null>(null);
+  const [editingVideo, setEditingVideo] = useState<{
+    id: string;
+    title: string;
+    chapter: string;
+    schedule: OttPublishScheduleForm;
+  } | null>(null);
   const [savingTitle, setSavingTitle] = useState(false);
   const [replaceOrderContentId, setReplaceOrderContentId] = useState<string | null>(null);
 
@@ -148,6 +174,8 @@ export default function SuperAdminOttStudio() {
     subject: string;
     classNumber: string;
     sizeLabel: string;
+    scheduled: boolean;
+    banner: import("@/lib/ott-provision").OttUploadBanner;
   } | null>(null);
   const {
     previewVideo,
@@ -164,6 +192,7 @@ export default function SuperAdminOttStudio() {
     fileUrl: "",
     fileSizeBytes: 0,
     maxStreamQuality: "720p",
+    schedule: { ...DEFAULT_OTT_PUBLISH_FORM },
   });
 
   const headers = () => ({
@@ -224,6 +253,11 @@ export default function SuperAdminOttStudio() {
       });
       return;
     }
+    const scheduleError = validatePublishScheduleForm(editingVideo.schedule);
+    if (scheduleError) {
+      toast({ title: "Invalid schedule", description: scheduleError, variant: "destructive" });
+      return;
+    }
     setSavingTitle(true);
     try {
       const res = await fetch(
@@ -231,7 +265,7 @@ export default function SuperAdminOttStudio() {
         {
           method: "PUT",
           headers: jsonHeaders(),
-          body: JSON.stringify({ title: nextTitle, chapter: editingVideo.chapter.trim() }),
+          body: JSON.stringify({ title: nextTitle, chapter: editingVideo.chapter.trim(), publishSchedule: buildPublishSchedulePayload(editingVideo.schedule) }),
         },
       );
       const json = await res.json().catch(() => ({}));
@@ -262,9 +296,7 @@ export default function SuperAdminOttStudio() {
         { method: "POST", headers: jsonHeaders(), body: "{}" },
       );
       const json = await res.json().catch(() => ({}));
-      const provision = json.provision as
-        | { streamVideoId?: string; downloadUrl?: string; warnings?: string[] }
-        | undefined;
+      const provision = json.provision as OttProvisionPayload | undefined;
       if (!res.ok) {
         toast({
           title: "Could not publish video",
@@ -273,21 +305,11 @@ export default function SuperAdminOttStudio() {
         });
         return;
       }
-      const streamOk = Boolean(provision?.streamVideoId);
-      const downloadOk = Boolean(provision?.downloadUrl);
-      const bothOk = streamOk && downloadOk;
+      const outcome = interpretOttProvisionSync(provision);
       toast({
-        title: bothOk
-          ? "Video published"
-          : streamOk
-            ? "Streaming enabled"
-            : downloadOk
-              ? "Download enabled"
-              : "Publish incomplete",
-        description: bothOk
-          ? "This video is ready for download and streaming."
-          : provision?.warnings?.join(" · ") || json.message || "Check the video in Catalog.",
-        variant: bothOk || streamOk || downloadOk ? "default" : "destructive",
+        title: outcome.title,
+        description: outcome.description,
+        variant: outcome.ok ? "default" : "destructive",
       });
       await loadVideosAndSchools();
     } finally {
@@ -552,6 +574,11 @@ export default function SuperAdminOttStudio() {
       });
       return;
     }
+    const scheduleError = validatePublishScheduleForm(form.schedule);
+    if (scheduleError) {
+      toast({ title: "Invalid schedule", description: scheduleError, variant: "destructive" });
+      return;
+    }
     setSaving(true);
     const res = await fetch(`${API_BASE_URL}/api/super-admin/curriculum/channel-content`, {
       method: "POST",
@@ -567,6 +594,7 @@ export default function SuperAdminOttStudio() {
         size: fileSizeBytes,
         maxStreamQuality: form.maxStreamQuality,
         replacesContentId: replaceOrderContentId || undefined,
+        publishSchedule: buildPublishSchedulePayload(form.schedule),
       }),
     });
     setSaving(false);
@@ -582,30 +610,48 @@ export default function SuperAdminOttStudio() {
       const classLabel = contentTarget.classNumber || "";
       const sizeLabel = formatFileSize(fileSizeBytes);
 
+      const provision = json.provision as OttProvisionPayload | undefined;
+      const outcome = interpretOttProvisionOnCreate(provision, addedTitle);
+      const banner = ottUploadBannerFromOutcome(outcome, {
+        videoTitle: addedTitle,
+        productName,
+        subject: subjectLabel,
+        classNumber: classLabel,
+        sizeLabel,
+        scheduled: form.schedule.mode !== "immediate",
+      });
+
       setLastAddedMessage({
         title: addedTitle,
         productName,
         subject: subjectLabel,
         classNumber: classLabel,
         sizeLabel,
+        scheduled: form.schedule.mode !== "immediate",
+        banner,
       });
 
-      const provision = json.provision as
-        | { downloadUrl?: string; streamVideoId?: string; warnings?: string[] }
-        | undefined;
-      const streamOk = Boolean(provision?.streamVideoId);
-      const downloadOk = Boolean(provision?.downloadUrl);
-      const publishFailed = !streamOk && !downloadOk && (provision?.warnings?.length || 0) > 0;
+      if (outcome.kind === "pending") {
+        toast({
+          title: outcome.title,
+          description: outcome.description,
+          variant: "destructive",
+        });
+      }
 
-      toast({
-        title: publishFailed ? "Added — delivery pending" : "Added to OTT catalog",
-        description: publishFailed
-          ? `${addedTitle} was saved. Open Catalog and use Sync to finish publishing.`
-          : `${addedTitle} · Class ${classLabel} · ${subjectLabel}.`,
-        className: publishFailed ? undefined : "border-emerald-200 bg-emerald-50 text-emerald-900",
-      });
+      if (outcome.kind === "processing") {
+        window.setTimeout(() => void loadVideosAndSchools(), 8000);
+        window.setTimeout(() => void loadVideosAndSchools(), 20000);
+      }
 
-      setForm((f) => ({ ...f, chapter: "", title: "", fileUrl: "", fileSizeBytes: 0 }));
+      setForm((f) => ({
+        ...f,
+        chapter: "",
+        title: "",
+        fileUrl: "",
+        fileSizeBytes: 0,
+        schedule: { ...DEFAULT_OTT_PUBLISH_FORM },
+      }));
       setFile(null);
       setContentTarget((prev) => ({
         ...prev,
@@ -828,19 +874,63 @@ export default function SuperAdminOttStudio() {
                   </SelectContent>
                 </Select>
               </div>
+              <OttPublishScheduleFields
+                value={form.schedule}
+                onChange={(schedule) => setForm((f) => ({ ...f, schedule }))}
+                disabled={saving || uploading}
+              />
               {lastAddedMessage ? (
                 <div
-                  className="viswam-ott-added-banner rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-4 flex gap-3"
+                  className={
+                    lastAddedMessage.banner.tone === "pending"
+                      ? "viswam-ott-added-banner rounded-xl border border-amber-300 bg-amber-50 px-4 py-4 flex gap-3"
+                      : lastAddedMessage.banner.tone === "processing"
+                        ? "viswam-ott-added-banner rounded-xl border border-sky-300 bg-sky-50 px-4 py-4 flex gap-3"
+                        : "viswam-ott-added-banner rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-4 flex gap-3"
+                  }
                   role="status"
                 >
-                  <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600 mt-0.5" />
+                  <CheckCircle2
+                    className={
+                      lastAddedMessage.banner.tone === "pending"
+                        ? "h-6 w-6 shrink-0 text-amber-600 mt-0.5"
+                        : lastAddedMessage.banner.tone === "processing"
+                          ? "h-6 w-6 shrink-0 text-sky-600 mt-0.5"
+                          : "h-6 w-6 shrink-0 text-emerald-600 mt-0.5"
+                    }
+                  />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <p className="font-semibold text-emerald-900">Video added to OTT catalog</p>
-                    <p className="text-sm text-emerald-800">
-                      <strong>{lastAddedMessage.title}</strong> is live for students in{" "}
-                      <strong>Class {lastAddedMessage.classNumber}</strong>.
+                    <p
+                      className={
+                        lastAddedMessage.banner.tone === "pending"
+                          ? "font-semibold text-amber-900"
+                          : lastAddedMessage.banner.tone === "processing"
+                            ? "font-semibold text-sky-900"
+                            : "font-semibold text-emerald-900"
+                      }
+                    >
+                      {lastAddedMessage.banner.headline}
                     </p>
-                    <p className="text-xs text-emerald-700/90 flex flex-wrap gap-1 items-center">
+                    <p
+                      className={
+                        lastAddedMessage.banner.tone === "pending"
+                          ? "text-sm text-amber-800"
+                          : lastAddedMessage.banner.tone === "processing"
+                            ? "text-sm text-sky-800"
+                            : "text-sm text-emerald-800"
+                      }
+                    >
+                      {lastAddedMessage.banner.body}
+                    </p>
+                    <p
+                      className={
+                        lastAddedMessage.banner.tone === "pending"
+                          ? "text-xs text-amber-700/90 flex flex-wrap gap-1 items-center"
+                          : lastAddedMessage.banner.tone === "processing"
+                            ? "text-xs text-sky-700/90 flex flex-wrap gap-1 items-center"
+                            : "text-xs text-emerald-700/90 flex flex-wrap gap-1 items-center"
+                      }
+                    >
                       <span>{lastAddedMessage.productName}</span>
                       <span>·</span>
                       <span>{lastAddedMessage.subject}</span>
@@ -856,10 +946,16 @@ export default function SuperAdminOttStudio() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="border-emerald-400 text-emerald-800 hover:bg-emerald-100"
+                        className={
+                          lastAddedMessage.banner.tone === "pending"
+                            ? "border-amber-400 text-amber-800 hover:bg-amber-100"
+                            : lastAddedMessage.banner.tone === "processing"
+                              ? "border-sky-400 text-sky-800 hover:bg-sky-100"
+                              : "border-emerald-400 text-emerald-800 hover:bg-emerald-100"
+                        }
                         onClick={() => setStudioTab("catalog")}
                       >
-                        View in catalog
+                        {lastAddedMessage.banner.showSyncHint ? "Open catalog" : "View in catalog"}
                       </Button>
                       <Button
                         type="button"
@@ -1188,7 +1284,14 @@ export default function SuperAdminOttStudio() {
                       : index + 1
                   }
                   onWatch={() => void openPreview(v)}
-                  onEdit={() => setEditingVideo({ id: v._id, title: v.title, chapter: v.chapter || "" })}
+                  onEdit={() =>
+                    setEditingVideo({
+                      id: v._id,
+                      title: v.title,
+                      chapter: v.chapter || "",
+                      schedule: publishScheduleToForm(v.publishSchedule),
+                    })
+                  }
                   onDelete={async () => {
                     if (!confirm(`Remove "${v.title}" from OTT catalog?`)) return;
                     await fetch(
@@ -1241,6 +1344,14 @@ export default function SuperAdminOttStudio() {
                           </p>
                         ) : null}
                         <div className="flex gap-1 shrink-0 flex-wrap justify-end">
+                          {v.publishState ? (
+                            <Badge
+                              variant="outline"
+                              className={publishStateBadgeClass(v.publishState.status)}
+                            >
+                              {publishStateLabel(v.publishState)}
+                            </Badge>
+                          ) : null}
                           {v.downloadUrl ? (
                             <Badge variant="outline" className="text-sky-800 border-sky-300">
                               Download ✓
@@ -1273,10 +1384,17 @@ export default function SuperAdminOttStudio() {
                             size="sm"
                             variant="outline"
                             className="h-8"
-                            onClick={() => setEditingVideo({ id: v._id, title: v.title, chapter: v.chapter || "" })}
+                            onClick={() =>
+                              setEditingVideo({
+                                id: v._id,
+                                title: v.title,
+                                chapter: v.chapter || "",
+                                schedule: publishScheduleToForm(v.publishSchedule),
+                              })
+                            }
                           >
                             <Pencil className="h-4 w-4 mr-1" />
-                            Edit name
+                            Edit
                           </Button>
                           <Button
                             type="button"
@@ -1310,6 +1428,11 @@ export default function SuperAdminOttStudio() {
                         <Badge className="bg-[var(--brand-navy)] text-white">
                           Class {v.classNumber || "—"}
                         </Badge>
+                        {v.publishSchedule && v.publishSchedule.mode !== "immediate" ? (
+                          <Badge variant="outline" className="text-xs max-w-full truncate">
+                            {formatWeeklyScheduleSummary(v.publishSchedule)}
+                          </Badge>
+                        ) : null}
                         <Badge
                           variant="outline"
                           className="border-[var(--brand-emerald)] text-[var(--brand-emerald)]"
@@ -1411,6 +1534,16 @@ export default function SuperAdminOttStudio() {
               }}
             />
             </div>
+            {editingVideo ? (
+              <OttPublishScheduleFields
+                value={editingVideo.schedule}
+                onChange={(schedule) =>
+                  setEditingVideo((prev) => (prev ? { ...prev, schedule } : null))
+                }
+                disabled={savingTitle}
+                compact
+              />
+            ) : null}
           </div>
           <DialogFooter>
             <Button
@@ -1466,6 +1599,11 @@ function OttCatalogCard({
           <Badge className="bg-[var(--brand-gold)]/95 text-[var(--brand-navy)] border-0 shadow">
             {row.maxStreamQuality || "720p"}
           </Badge>
+          {row.publishState ? (
+            <Badge className={cn("border-0 shadow", publishStateBadgeClass(row.publishState.status))}>
+              {publishStateLabel(row.publishState)}
+            </Badge>
+          ) : null}
         </div>
         <div
           className={cn(
@@ -1517,7 +1655,9 @@ function OttCatalogCard({
         </div>
         <p className="text-[11px] text-slate-500 flex items-center gap-1">
           <Lock className="h-3 w-3" />
-          Stream only — students cannot download
+          {row.publishSchedule && row.publishSchedule.mode !== "immediate"
+            ? formatWeeklyScheduleSummary(row.publishSchedule)
+            : "Stream only — students cannot download"}
         </p>
         <div className="flex gap-2 pt-1">
           <Button

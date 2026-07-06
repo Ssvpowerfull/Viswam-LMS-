@@ -19,8 +19,6 @@ import { LearningRoadmap, StudentBottomNav, SubjectJourneyCard, type RoadmapStag
 import { API_BASE_URL } from "@/lib/api-config";
 import { getStudentDisplayName } from "@/lib/auth-utils";
 import { extractPlainSubjectName } from "@/lib/subject-names";
-import { LmsAbacusAboutCard } from "@/components/abacus/LmsAbacusAboutCard";
-import { showStudentLmsAbacusFeatures } from "@/lib/product-access";
 
 export default function LearningPaths() {
   const [, setLocation] = useLocation();
@@ -515,7 +513,6 @@ export default function LearningPaths() {
   }, []);
 
   const desktopApp = isDesktopApp();
-  const showLmsAbacusAbout = showStudentLmsAbacusFeatures(user);
 
   return (
     <div className={cn("viswam-student-app", desktopApp && "pb-20")}>
@@ -581,11 +578,6 @@ export default function LearningPaths() {
         {/* Browse by Subject Tab */}
         {activeTab === 'subjects' && (
         <div className="mb-8">
-          {showLmsAbacusAbout ? (
-            <div className="mb-6">
-              <LmsAbacusAboutCard portalRole="student" />
-            </div>
-          ) : null}
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mb-2">Your subjects</h2>
           <p className="text-sm text-slate-500 mb-6">Tap a subject to enter your personal learning app</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

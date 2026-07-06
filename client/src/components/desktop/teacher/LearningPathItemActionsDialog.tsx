@@ -14,9 +14,12 @@ import {
   type LearningPathItem,
 } from "@/lib/learning-path-content";
 import {
+  confirmAdminOttDownload,
   confirmTeacherOttDownload,
   fetchTeacherOttQuota,
   normalizeOttDownloadUrl,
+  requestAdminOttDownload,
+  requestAdminOttStream,
   requestTeacherOttDownload,
   requestTeacherOttStream,
   resolveOttMode,
@@ -55,9 +58,15 @@ type Props = {
   row: LearningPathContentRow | null;
   open: boolean;
   onClose: () => void;
+  ottAudience?: "teacher" | "admin";
 };
 
-export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
+export function LearningPathItemActionsDialog({
+  row,
+  open,
+  onClose,
+  ottAudience = "teacher",
+}: Props) {
   const { toast } = useToast();
   const item = useMemo(() => (row ? rowToItem(row) : null), [row]);
   const isOtt = item ? isOttVideoContent(item) : false;
@@ -80,12 +89,16 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
       setOnDevice(false);
       return;
     }
-    const files = await listDesktopOfflineOtt("teacher");
+    const files = await listDesktopOfflineOtt(ottAudience);
     setOnDevice(files.some((f) => f.contentId === contentId));
-  }, [contentId, desktopApp]);
+  }, [contentId, desktopApp, ottAudience]);
 
   useEffect(() => {
     if (!open || !isOtt) return;
+    if (ottAudience === "admin") {
+      void refreshLocal();
+      return;
+    }
     let cancelled = false;
     void (async () => {
       setQuotaLoading(true);
@@ -99,7 +112,7 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open, isOtt, refreshLocal]);
+  }, [open, isOtt, refreshLocal, ottAudience]);
 
   useEffect(() => {
     if (!open || !desktopApp || !contentId) return;
@@ -116,10 +129,15 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
     }
   }, [open]);
 
-  const ottMode = resolveOttMode(quota);
-  const showDownload = (ottMode === "download" || ottMode === "hybrid") && desktopApp;
+  const ottMode = ottAudience === "admin" ? "hybrid" : resolveOttMode(quota);
+  const showDownload =
+    ottAudience === "admin"
+      ? desktopApp
+      : (ottMode === "download" || ottMode === "hybrid") && desktopApp;
   const showStream =
-    (ottMode === "stream" || ottMode === "hybrid") && quota?.streamingEnabled !== false;
+    ottAudience === "admin"
+      ? true
+      : (ottMode === "stream" || ottMode === "hybrid") && quota?.streamingEnabled !== false;
 
   const subjectLabel =
     typeof row?.subject === "object" && row.subject?.name
@@ -132,7 +150,10 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
     if (!row || !contentId) return;
     setStreamBusy(true);
     try {
-      const res = await requestTeacherOttStream(contentId);
+      const res =
+        ottAudience === "admin"
+          ? await requestAdminOttStream(contentId)
+          : await requestTeacherOttStream(contentId);
       if (!res.ok || !res.data?.playbackUrl) {
         toast({
           title: res.code === "VIEW_LIMIT_REACHED" ? "View limit reached" : "Cannot play video",
@@ -158,7 +179,7 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
 
   const startDownload = async () => {
     if (!row || !contentId || downloadPercent !== null) return;
-    if (quota?.downloadsEnabled === false) {
+    if (ottAudience !== "admin" && quota?.downloadsEnabled === false) {
       toast({
         title: "Downloads disabled",
         description: "Contact your administrator to enable downloads.",
@@ -166,7 +187,7 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
       });
       return;
     }
-    if (quota?.canDownloadMore === false && !onDevice) {
+    if (ottAudience !== "admin" && quota?.canDownloadMore === false && !onDevice) {
       toast({
         title: "Quota reached",
         description: `Monthly limit of ${quota.schoolMonthlyDownloadGB} GB used.`,
@@ -177,7 +198,10 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
 
     setDownloadPercent(0);
     try {
-      const req = await requestTeacherOttDownload(contentId);
+      const req =
+        ottAudience === "admin"
+          ? await requestAdminOttDownload(contentId)
+          : await requestTeacherOttDownload(contentId);
       if (!req.ok || !req.data?.downloadUrl) {
         toast({
           title: "Cannot save video",
@@ -189,19 +213,22 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
 
       const bytes = req.data.bytes || 0;
       const href = normalizeOttDownloadUrl(req.data.downloadUrl);
-      await downloadDesktopOfflineOtt(contentId, href, row.title || "Video", "teacher", {
+      await downloadDesktopOfflineOtt(contentId, href, row.title || "Video", ottAudience, {
         classNumber: row.classNumber,
         subjectName: subjectLabel,
         productCode: row.productCode,
       });
 
       if (!req.data.alreadyDownloaded) {
-        const confirm = await confirmTeacherOttDownload(contentId, bytes);
-        if (confirm.quota) setQuota(confirm.quota);
+        const confirm =
+          ottAudience === "admin"
+            ? await confirmAdminOttDownload(contentId, bytes)
+            : await confirmTeacherOttDownload(contentId, bytes);
+        if (confirm.quota && ottAudience === "teacher") setQuota(confirm.quota);
       }
 
       await refreshLocal();
-      notifyDesktopOttOfflineChanged("teacher");
+      notifyDesktopOttOfflineChanged(ottAudience);
       toast({
         title: "Saved on device",
         description: "Open the Downloads tab to play offline anytime.",
@@ -219,7 +246,7 @@ export function LearningPathItemActionsDialog({ row, open, onClose }: Props) {
 
   const playOffline = async () => {
     if (!row || !contentId) return;
-    const url = await getDesktopOttPlaybackUrl(contentId, "teacher");
+    const url = await getDesktopOttPlaybackUrl(contentId, ottAudience);
     if (!url) {
       toast({
         title: "File not found",

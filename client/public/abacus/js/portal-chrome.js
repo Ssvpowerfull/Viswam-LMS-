@@ -5,7 +5,7 @@
     { id: 'practice', label: 'Digital Practice', href: 'Practice.html', roles: ['student', 'teacher'] },
     { id: 'physical', label: 'Physical Practice / Visualization', href: 'Practice-Physical.html', roles: ['student', 'teacher'] },
     { id: 'assessment', label: 'Assignment', href: 'Assesment.html', roles: ['student'], className: 'student-assessment' },
-    { id: 'teacher', label: 'Teacher Tool', href: 'Teacher.html', roles: ['teacher'], className: 'teacher-tool' },
+    { id: 'teacher', label: 'Tutorial', href: 'Teacher.html', roles: ['teacher'], className: 'teacher-tool' },
     { id: 'results', label: 'My Results', href: 'results-history.html', roles: ['student', 'teacher'] },
     { id: 'password', label: 'Change Password', href: 'changepassword.html', roles: ['student', 'teacher'] },
   ];

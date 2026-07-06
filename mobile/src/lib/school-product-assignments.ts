@@ -50,14 +50,51 @@ function slotsFromLegacyRow(
   product?: Product,
 ): ClassStrengthSlot[] {
   if (row.classLicenses?.length) {
-    return row.classLicenses.map((l) => ({
+    const licensed = row.classLicenses.map((l) => ({
       classNumber: String(l.classNumber),
       maxStrength: String(l.maxStrength ?? ''),
       enabled: true,
-      subjects: l.subjects || (product ? getSubjectsForClass(product, String(l.classNumber)) : []),
+      subjects:
+        Array.isArray(l.subjects) && l.subjects.length
+          ? [...l.subjects]
+          : product
+            ? getSubjectsForClass(product, String(l.classNumber))
+            : [],
     }));
+    const licensedNums = new Set(licensed.map((s) => s.classNumber));
+    const extra =
+      product
+        ? getProductClassNumbers(product)
+            .filter((n) => !licensedNums.has(n))
+            .map((classNumber) => ({
+              classNumber,
+              maxStrength: '',
+              enabled: false,
+              subjects: getSubjectsForClass(product, classNumber),
+            }))
+        : [];
+    return [...licensed, ...extra];
   }
-  return slotsFromProduct(product);
+  if (row.classSlots?.length) return row.classSlots;
+  if (product && getProductClassNumbers(product).length) {
+    return slotsFromProduct(product);
+  }
+  const from = parseInt(String(row.classesFrom || '1'), 10);
+  const to = parseInt(String(row.classesTo || '10'), 10);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return [];
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  const maxStrength = String(row.maxStrength ?? '');
+  const slots: ClassStrengthSlot[] = [];
+  for (let n = lo; n <= hi; n++) {
+    slots.push({
+      classNumber: String(n),
+      maxStrength,
+      enabled: true,
+      subjects: product ? getSubjectsForClass(product, String(n)) : [],
+    });
+  }
+  return slots;
 }
 
 export function newProductAssignmentRow(productCode = '', product?: Product): ProductAssignmentRow {

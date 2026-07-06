@@ -20,7 +20,9 @@ const env = {
   // Empty = same-origin /api via Electron proxy (see electron/main.cjs apiProxyTarget).
   VITE_API_URL_PROD: process.env.VITE_API_URL_PROD || '',
   VITE_MEDIA_BASE_URL:
-    process.env.VITE_MEDIA_BASE_URL || 'http://68.183.90.4:5000',
+    process.env.VITE_MEDIA_BASE_URL ||
+    process.env.VISWAM_API_URL?.replace(/\/$/, '') ||
+    'http://68.183.90.4:5000',
 };
 
 function run(cmd, args, cwd) {

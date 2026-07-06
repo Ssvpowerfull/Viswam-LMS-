@@ -16,6 +16,8 @@ const SuperAdminProductPeriods = lazy(() => import("@/components/super-admin/Sup
 const ExamManagement = lazy(() => import("@/components/super-admin/exam-management"));
 const AiContentStudio = lazy(() => import("@/components/ai-content-studio/AiContentStudio"));
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
+const AppReleaseSettings = lazy(() => import("@/components/super-admin/AppReleaseSettings"));
+const DailyDoseManagement = lazy(() => import("@/components/super-admin/DailyDoseManagement"));
 const SuperAdminOperatorsPanel = lazy(() => import("@/components/super-admin/SuperAdminOperatorsPanel"));
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { Button } from "@/components/ui/button";
@@ -66,6 +68,8 @@ import { SuperAdminMobileTabBar } from "@/components/desktop/superadmin/SuperAdm
 import { SuperAdminAnalyticsMobile } from "@/components/desktop/superadmin/SuperAdminAnalyticsMobile";
 const SuperAdminSchoolsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminSchoolsMobile"));
 const SuperAdminOttStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOttStudioMobile"));
+const SuperAdminOttAccessMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOttAccessMobile"));
+const OttSchoolAccessPanel = lazy(() => import("@/components/super-admin/OttSchoolAccessPanel"));
 const SuperAdminContentStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminContentStudioMobile"));
 const SuperAdminModulesMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminModulesMobile"));
 const SuperAdminPathsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminPathsMobile"));
@@ -809,24 +813,11 @@ export default function SuperAdminDashboard() {
 
   const renderSettingsContent = () => (
     <SuperAdminSection view="settings">
-      <div className="space-y-6 max-w-2xl">
+      <div className="space-y-6 max-w-3xl">
+        <Suspense fallback={lazySectionFallback}>
+          <AppReleaseSettings />
+        </Suspense>
         <ChangePasswordCard />
-        <div className="flex flex-col items-center justify-center py-6 text-center sm:py-8 rounded-2xl border border-slate-200 bg-white">
-        <div className="sa-premium-icon-ring mb-5 h-16 w-16">
-          <SettingsIcon className="h-7 w-7 text-[var(--brand-emerald)]" />
-        </div>
-        <h3 className="text-xl font-bold text-slate-900">Platform configuration</h3>
-        <p className="mt-2 max-w-md text-sm text-slate-600">
-          Shortcuts to core modules. Secrets and database URLs are configured on the server.
-        </p>
-        <Button
-          type="button"
-          className="mt-6 rounded-xl bg-[var(--brand-navy)] px-6 hover:bg-[var(--brand-navy-hover)]"
-          onClick={() => setSystemSettingsOpen(true)}
-        >
-          Open settings hub
-        </Button>
-        </div>
       </div>
     </SuperAdminSection>
   );
@@ -946,6 +937,33 @@ export default function SuperAdminDashboard() {
           </Suspense>
         );
         break;
+      case "viswam-ott-access":
+        if (DESKTOP_APP) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminOttAccessMobile
+                onBack={backToModules}
+                onOpenOttStudio={() => handleViewChange("viswam-ott")}
+              />
+            </Suspense>
+          );
+        }
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <SuperAdminPageShell
+              title="OTT school access"
+              subtitle="Hide classes and videos per school"
+              badge="OTT"
+              showBack={false}
+            >
+              <OttSchoolAccessPanel
+                embedded
+                onOpenCatalog={() => handleViewChange("viswam-ott")}
+              />
+            </SuperAdminPageShell>
+          </Suspense>
+        );
+        break;
       case "subjects":
         body = (
           <Suspense fallback={lazySectionFallback}>
@@ -978,6 +996,13 @@ export default function SuperAdminDashboard() {
         body = (
           <Suspense fallback={lazySectionFallback}>
             <SuperAdminCalendar />
+          </Suspense>
+        );
+        break;
+      case "daily-dose":
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <DailyDoseManagement />
           </Suspense>
         );
         break;

@@ -24,8 +24,13 @@ import { fetchGamificationProfile, pingStudyStreak } from "@/lib/gamification/ap
 import { fetchStudentOttCatalog } from "@/lib/ott/quota-api";
 import type { TeacherOttVideo } from "@/lib/ott/quota-api";
 import { getUser } from "@/lib/auth-utils";
+import { formatWelcomeGreeting } from "@/lib/time-greeting";
 import { fetchAuthUser } from "@/lib/auth-session";
-import { switchToAbacusPortal, shouldShowAbacusPortalEntry } from "@/lib/product-access";
+import { switchToAbacusPortal, shouldShowAbacusPortalEntry, showStudentLmsAbacusFeatures } from "@/lib/product-access";
+import { buildDashboardProgramTiles } from "@/lib/desktop/dashboard-tiles";
+import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
+import { withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
+import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
 import { subjectTheme } from "@/lib/gamification/constants";
 import { cn } from "@/lib/utils";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -174,6 +179,14 @@ export default function StudentHomeMobile() {
     [subjects, overallProgress],
   );
 
+  const myPrograms = useMemo(() => {
+    if (!showStudentLmsAbacusFeatures(portalUser)) return [];
+    return buildDashboardProgramTiles(
+      withLmsAbacusAssignedProducts([], true),
+      (code) => openLicensedProgram("student", code ?? "ABACUS", setLocation),
+    ).myPrograms;
+  }, [portalUser, setLocation]);
+
   const handleLogout = () => {
     localStorage.removeItem("authToken");
     localStorage.removeItem("user");
@@ -266,7 +279,7 @@ export default function StudentHomeMobile() {
       </div>
 
       <h1 className="mt-2 text-[22px] font-extrabold leading-tight" style={{ color: "var(--m-text)" }}>
-        Welcome back, {displayName}
+        {formatWelcomeGreeting(displayName)}
       </h1>
       <p className="text-[13px]" style={{ color: "var(--m-text-muted)" }}>
         {studentCaption}
@@ -320,6 +333,46 @@ export default function StudentHomeMobile() {
       <div className="mt-4">
         <GamificationStrip profile={profile} />
       </div>
+
+      {myPrograms.length > 0 ? (
+        <section className="mt-6">
+          <div className="mb-2.5 px-1">
+            <h2 className="text-lg font-extrabold" style={{ color: "var(--m-text)" }}>
+              {MY_PROGRAMS_LABEL}
+            </h2>
+            <p className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+              Licensed programs for your school
+            </p>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-4 scroll-pb-4">
+            {myPrograms.map((tile) => (
+              <button
+                key={tile.key}
+                type="button"
+                onClick={tile.onPress}
+                className="w-[132px] shrink-0 text-left"
+              >
+                <div
+                  className="relative flex h-[168px] items-center justify-center overflow-hidden rounded-xl"
+                  style={{ background: tile.gradient }}
+                >
+                  {tile.image ? (
+                    <img src={tile.image} alt="" className="h-full w-full object-contain p-2" />
+                  ) : (
+                    <tile.icon className="h-8 w-8 text-white/90" />
+                  )}
+                </div>
+                <div className="mt-2 line-clamp-2 text-[13px] font-bold" style={{ color: "var(--m-text)" }}>
+                  {tile.name}
+                </div>
+                <div className="line-clamp-2 text-[11px]" style={{ color: "var(--m-text-muted)" }}>
+                  {tile.subtitle}
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <div className="mt-6 px-1">
         <h2 className="text-lg font-extrabold" style={{ color: "var(--m-text)" }}>

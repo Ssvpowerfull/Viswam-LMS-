@@ -26,6 +26,8 @@ import {
   scoreAbacusAnswer,
   type PracticeMode,
 } from '@/lib/abacus-practice-utils';
+import { isDesktopApp } from '@/lib/is-desktop-app';
+import { cn } from '@/lib/utils';
 
 type Props = {
   mode: PracticeMode;
@@ -356,9 +358,15 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
   }
 
   if (phase === 'active' && mode === 'physical-practice' && questionSet) {
+    const desktop = isDesktopApp();
     return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3 px-4 pt-2">
+      <div className={desktop ? 'space-y-1' : 'space-y-3'}>
+        <div
+          className={cn(
+            'flex items-center justify-between gap-3',
+            desktop ? 'px-3 pt-1' : 'px-4 pt-2',
+          )}
+        >
           <Button type="button" variant="ghost" size="sm" onClick={resetSession}>
             ← Back
           </Button>

@@ -369,6 +369,36 @@ export function buildTeacherSteps(question: string): {
   return { steps, answer, warning };
 }
 
+export function replayTeacherSteps(
+  steps: TeacherSolveStep[],
+  upToExclusive: number,
+): {
+  rods: RodState[];
+  stepLines: string[];
+  technique: string;
+  highlightRod: number | null;
+} {
+  let rods = emptyTeacherRods();
+  const stepLines: string[] = [];
+  let technique = 'Ready';
+  let highlightRod: number | null = null;
+
+  for (let i = 0; i < upToExclusive; i++) {
+    const step = steps[i];
+    stepLines.push(step.text);
+    if (step.type === 'info') {
+      technique = step.tech;
+      highlightRod = null;
+    } else {
+      highlightRod = step.rod;
+      technique = `Technique : ${step.tech}\nStep : ${step.type === 'add' ? '+' : '-'} ${step.value}`;
+      rods = applyTeacherStep(rods, step);
+    }
+  }
+
+  return { rods, stepLines, technique, highlightRod };
+}
+
 export function applyTeacherStep(rods: RodState[], step: TeacherSolveStep): RodState[] {
   if (step.type === 'info') return rods;
 

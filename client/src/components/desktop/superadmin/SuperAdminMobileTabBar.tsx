@@ -12,7 +12,7 @@ type Tab = {
 /** Matches mobile SuperAdminSwiggyTabBar: Dashboard · Modules · Paths · OTT · Account */
 const TABS: Tab[] = [
   { view: "dashboard", label: "Dashboard", icon: Grid3x3, match: ["dashboard"] },
-  { view: "modules", label: "Modules", icon: LayoutGrid, match: ["modules", "admins", "products", "analytics", "subscriptions", "operators", "calendar", "periods", "exams"] },
+  { view: "modules", label: "Modules", icon: LayoutGrid, match: ["modules", "admins", "products", "analytics", "subscriptions", "operators", "calendar", "periods", "exams", "viswam-ott-access", "daily-dose", "ai-content-studio", "subjects-and-content"] },
   { view: "learning-paths", label: "Paths", icon: LibraryBig, match: ["learning-paths"] },
   { view: "viswam-ott", label: "OTT", icon: PlayCircle, match: ["viswam-ott"] },
   {

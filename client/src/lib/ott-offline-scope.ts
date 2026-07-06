@@ -4,9 +4,9 @@ export type OttOfflineRole = 'student' | 'admin' | 'teacher';
 
 /** Stable account id from login or /api/auth/me (handles id vs _id and BSON-style objects). */
 export function normalizeOttAccountId(
-  user?: { id?: unknown; _id?: unknown } | null,
+  user?: { id?: unknown; _id?: unknown; userId?: unknown } | null,
 ): string {
-  for (const key of ['id', '_id'] as const) {
+  for (const key of ['id', '_id', 'userId'] as const) {
     const raw = user?.[key];
     if (raw == null) continue;
     if (typeof raw === 'object') {
@@ -14,6 +14,10 @@ export function normalizeOttAccountId(
       if (oid != null) {
         const s = String(oid).trim();
         if (s) return s;
+      }
+      const asString = String(raw).trim();
+      if (asString && asString !== '[object Object]' && /^[a-f0-9]{24}$/i.test(asString)) {
+        return asString;
       }
       continue;
     }

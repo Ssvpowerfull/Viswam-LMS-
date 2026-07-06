@@ -14,6 +14,7 @@ export default function SuperAdminRootLayout() {
       <Stack.Screen name="analytics/[schoolId]" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="subscriptions" />
       <Stack.Screen name="calendar" />
+      <Stack.Screen name="daily-dose" />
       <Stack.Screen name="content" />
       <Stack.Screen name="ott-studio" />
       <Stack.Screen name="ott-access" />

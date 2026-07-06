@@ -14,22 +14,26 @@ import {
   Clock,
   UserCircle,
 } from 'lucide-react';
-import { useLocation, useSearch } from 'wouter';
+import { useLocation } from 'wouter';
 const ClassDashboard = lazy(() => import('@/components/admin/class-dashboard'));
 const TeacherManagement = lazy(() => import('@/components/admin/teacher-management'));
 const PeriodManagement = lazy(() => import('@/components/admin/PeriodManagement'));
-import AdminLearningPaths from '@/components/admin/learning-paths';
+const AdminLearningPaths = lazy(() => import('@/components/admin/learning-paths'));
 const AdminEduOTT = lazy(() => import('@/components/admin/admin-eduott'));
 const AdminCalendar = lazy(() => import('@/components/admin/admin-calendar'));
 const TimetableManagement = lazy(() => import('@/components/admin/timetable-management'));
-const AdminHome = lazy(() => import('@/components/admin/AdminHome'));
 const AdminHomeMobile = lazy(() => import('@/components/desktop/admin/AdminHomeMobile'));
 const AdminTeachersMobile = lazy(() => import('@/components/desktop/admin/AdminTeachersMobile'));
-const AdminLearningPathsStreaming = lazy(() => import('@/components/super-admin/super-admin-learning-paths'));
+const AdminLearningPathsStreaming = lazy(
+  () => import('@/components/desktop/admin/AdminLearningPathsStreaming'),
+);
 const PeriodsListMobile = lazy(() => import('@/components/desktop/PeriodsListMobile'));
 import { ChangePasswordCard } from '@/components/auth/ChangePasswordCard';
 import { AccountScreenMobile } from '@/components/desktop/AccountScreenMobile';
 import { isDesktopApp } from '@/lib/is-desktop-app';
+import { fetchAuthUser, peekCachedAuthUser } from '@/lib/auth-session';
+import { getUser } from '@/lib/auth-utils';
+import { useUrlTabParam } from '@/lib/desktop/use-url-tab';
 
 const DESKTOP_APP = isDesktopApp();
 
@@ -51,15 +55,37 @@ const VALID_ADMIN_TABS = new Set([
   'account',
 ]);
 
+function cachedAdminUser(): { role?: string; _id?: string; id?: string } | null {
+  const cached = (peekCachedAuthUser() || getUser()) as {
+    role?: string;
+    _id?: string;
+    id?: string;
+  } | null;
+  return cached?.role === 'admin' ? cached : null;
+}
+
 const AdminDashboard = () => {
   usePageTitle('Admin Dashboard');
   const [, setLocation] = useLocation();
-  const search = useSearch() || '';
-  const [activeTab, setActiveTab] = useState('overview');
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [userData, setUserData] = useState<any>(null);
-  const [adminId, setAdminId] = useState<string | null>(null);
+  const desktopTab = useUrlTabParam(VALID_ADMIN_TABS, 'overview', {
+    subjects: 'overview',
+    students: 'classes',
+  });
+  const [webTab, setWebTab] = useState('overview');
+  const activeTab = DESKTOP_APP ? desktopTab : webTab;
+  const initialAdmin = cachedAdminUser();
+  const hasAuthToken =
+    typeof window !== 'undefined' && Boolean(localStorage.getItem('authToken'));
+  const [isAuthenticated, setIsAuthenticated] = useState(
+    () => Boolean(initialAdmin || hasAuthToken),
+  );
+  const [isLoading, setIsLoading] = useState(
+    () => !initialAdmin && !hasAuthToken,
+  );
+  const [userData, setUserData] = useState<any>(() => initialAdmin);
+  const [adminId, setAdminId] = useState<string | null>(
+    () => initialAdmin?._id || initialAdmin?.id || null,
+  );
   const adminNavItems: PremiumNavItem[] = [
     { id: 'overview', label: 'Home', icon: LayoutDashboard },
     { id: 'classes', label: 'Classes', icon: GraduationCap },
@@ -73,52 +99,65 @@ const AdminDashboard = () => {
   ];
 
 
-  // Check authentication on component mount
+  // Validate session in background; render immediately when a cached admin user exists.
   useEffect(() => {
+    let cancelled = false;
+
     const checkAuth = async () => {
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        window.location.href = '/signin';
+        return;
+      }
+
       try {
-        const token = localStorage.getItem('authToken');
-        if (!token) {
-          console.log('No auth token found');
+        const user = (await fetchAuthUser()) as {
+          role?: string;
+          _id?: string;
+          id?: string;
+        } | null;
+        if (cancelled) return;
+
+        if (user?.role === 'admin') {
+          setUserData(user);
+          setAdminId(user._id || user.id || null);
+          setIsAuthenticated(true);
+          return;
+        }
+
+        if (user) {
           window.location.href = '/signin';
           return;
         }
 
-        const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        });
-        
-        if (response.ok) {
-          const data = await response.json();
-          console.log('Admin dashboard auth check - user data:', data);
-          if (data.user && data.user.role === 'admin') {
-            console.log('Admin user authenticated successfully');
-            setUserData(data.user);
-            setAdminId(data.user._id || data.user.id);
-            setIsAuthenticated(true);
-          } else {
-            console.log('User is not admin, role:', data.user?.role);
-            window.location.href = '/signin';
-          }
+        const cached = cachedAdminUser();
+        if (cached) {
+          setUserData(cached);
+          setAdminId(cached._id || cached.id || null);
+          setIsAuthenticated(true);
+          return;
+        }
+
+        window.location.href = '/signin';
+      } catch {
+        if (cancelled) return;
+        const cached = cachedAdminUser();
+        if (cached) {
+          setUserData(cached);
+          setAdminId(cached._id || cached.id || null);
+          setIsAuthenticated(true);
         } else {
-          console.log('Admin dashboard auth check failed with status:', response.status);
-          const errorText = await response.text();
-          console.log('Response text:', errorText);
-          alert(`Authentication failed. Status: ${response.status}, Response: ${errorText}`);
           window.location.href = '/signin';
         }
-      } catch (error) {
-        console.error('Auth check failed:', error);
-        window.location.href = '/signin';
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
-    checkAuth();
+    void checkAuth();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -131,34 +170,31 @@ const AdminDashboard = () => {
   }, []);
 
   useEffect(() => {
-    const raw = search || '';
+    if (DESKTOP_APP) return;
+    const raw = typeof window !== 'undefined' ? window.location.search : '';
     const q = raw.startsWith('?') ? raw.slice(1) : raw;
     const tab = new URLSearchParams(q).get('tab');
     if (tab === 'subjects') {
-      setActiveTab('overview');
+      setWebTab('overview');
       return;
     }
     if (tab === 'students') {
-      setActiveTab('classes');
+      setWebTab('classes');
       return;
     }
     if (tab && VALID_ADMIN_TABS.has(tab)) {
-      setActiveTab(tab);
+      setWebTab(tab);
     }
-  }, [search]);
+  }, []);
 
   const navigateTab = useCallback(
     (next: string) => {
-      if (!DESKTOP_APP) {
-        setActiveTab(next);
+      if (DESKTOP_APP) {
+        const base = "/admin/dashboard";
+        setLocation(next === "overview" ? base : `${base}?tab=${encodeURIComponent(next)}`);
         return;
       }
-      const base = "/admin/dashboard";
-      if (next === "overview") {
-        setLocation(base);
-      } else {
-        setLocation(`${base}?tab=${encodeURIComponent(next)}`);
-      }
+      setWebTab(next);
     },
     [setLocation],
   );
@@ -217,7 +253,11 @@ const AdminDashboard = () => {
           <PeriodManagement />
         </Suspense>
       )}
-      {activeTab === 'learning-paths' && <AdminLearningPaths />}
+      {activeTab === 'learning-paths' && (
+        <Suspense fallback={lazySectionFallback}>
+          <AdminLearningPaths />
+        </Suspense>
+      )}
       {activeTab === 'eduott' && (
         <Suspense fallback={lazySectionFallback}>
           <AdminEduOTT />
@@ -247,16 +287,20 @@ const AdminDashboard = () => {
 
   if (DESKTOP_APP) {
     return (
-      <div className="viswam-desktop-frame pb-24">
-        <Suspense fallback={lazySectionFallback}>
-          {activeTab === 'overview' ? (
+      <div key={activeTab}>
+        {activeTab === 'overview' ? (
+          <Suspense fallback={lazySectionFallback}>
             <AdminHomeMobile
+              key="admin-home"
               schoolName={userData?.schoolName}
               fullName={userData?.fullName}
               onNavigate={navigateTab}
               onLogout={handleLogout}
             />
-          ) : activeTab === 'account' ? (
+          </Suspense>
+        ) : (
+          <Suspense fallback={lazySectionFallback}>
+            {activeTab === 'account' ? (
             <AccountScreenMobile
               name={userData?.schoolName || userData?.fullName}
               email={userData?.email}
@@ -266,9 +310,7 @@ const AdminDashboard = () => {
               ottAudience="admin"
             />
           ) : activeTab === 'learning-paths' ? (
-            <div className="vd-content pb-8">
-              <AdminLearningPathsStreaming variant="admin" />
-            </div>
+            <AdminLearningPathsStreaming />
           ) : activeTab === 'teachers' ? (
             <AdminTeachersMobile />
           ) : activeTab === 'periods' ? (
@@ -276,7 +318,8 @@ const AdminDashboard = () => {
           ) : (
             <div className="vd-content px-4 pb-8 pt-4 sm:px-6">{nonOverviewSections}</div>
           )}
-        </Suspense>
+          </Suspense>
+        )}
       </div>
     );
   }
@@ -286,7 +329,7 @@ const AdminDashboard = () => {
       subtitle="School Admin"
       navItems={adminNavItems}
       activeId={activeTab}
-      onNavChange={setActiveTab}
+      onNavChange={navigateTab}
       onLogout={handleLogout}
       userName={userData?.schoolName || userData?.fullName}
       userEmail={userData?.email}
@@ -303,9 +346,12 @@ const AdminDashboard = () => {
     >
           {activeTab === 'overview' && (
             <Suspense fallback={lazySectionFallback}>
-              <AdminHome
-                schoolName={userData?.schoolName || userData?.fullName}
-                onNavigate={setActiveTab}
+              <AdminHomeMobile
+                schoolName={userData?.schoolName}
+                fullName={userData?.fullName}
+                onNavigate={navigateTab}
+                onLogout={handleLogout}
+                embedded
               />
             </Suspense>
           )}

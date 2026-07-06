@@ -14,6 +14,8 @@ export type TeacherProductScope = {
     productCode: string;
     productName: string;
     structureType: 'class_based' | 'level_based';
+    posterUrl?: string;
+    updatedAt?: string;
     slots: TeacherProductSlot[];
   }[];
 };

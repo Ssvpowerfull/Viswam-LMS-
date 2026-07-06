@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +31,11 @@ import {
   type DashboardSubject,
 } from '@/src/lib/student';
 import { fetchOttCatalog, type OttVideo } from '@/src/lib/ott';
+import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
+import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
+import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
+import { showStudentLmsAbacusFeatures } from '@/src/lib/product-access';
+import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import { colors, radius, spacing } from '@/src/theme';
 
 function StatChip({
@@ -247,6 +253,13 @@ export function StudentDashboardScreen() {
     [subjects, overallProgress],
   );
 
+  const myPrograms = useMemo(() => {
+    if (!showStudentLmsAbacusFeatures(user)) return [];
+    return buildDashboardProgramTiles(
+      withLmsAbacusProductAssignments([], true),
+    ).myPrograms;
+  }, [user]);
+
   if (loading && !bootstrap) {
     return <LoadingView label="Loading dashboard…" icon="school-outline" />;
   }
@@ -321,6 +334,47 @@ export function StudentDashboardScreen() {
             iconColor={colors.navy}
           />
         </View>
+
+        {myPrograms.length > 0 ? (
+          <View style={styles.programsSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>{MY_CLASSES_LABEL}</Text>
+              <Text style={styles.sectionSub}>Licensed programs for your school</Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.programsRow}
+            >
+              {myPrograms.map((tile) => (
+                <Pressable
+                  key={tile.key}
+                  style={styles.programCard}
+                  onPress={() => navigateToLicensedProgram(router, 'student', tile.productCode || 'ABACUS')}
+                >
+                  <LinearGradient
+                    colors={tile.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.programPoster}
+                  >
+                    {tile.image ? (
+                      <Image source={tile.image} style={styles.programImage} resizeMode="contain" />
+                    ) : (
+                      <Ionicons name={tile.icon} size={28} color="rgba(255,255,255,0.9)" />
+                    )}
+                  </LinearGradient>
+                  <Text style={styles.programTitle} numberOfLines={2}>
+                    {tile.name}
+                  </Text>
+                  <Text style={styles.programSub} numberOfLines={2}>
+                    {tile.subtitle}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Your subjects</Text>
@@ -580,4 +634,18 @@ const styles = StyleSheet.create({
   quickStatValue: { fontSize: 22, fontWeight: '800', color: colors.navy },
   quickStatLabel: { marginTop: 2, fontSize: 12, color: colors.textMuted },
   quickStatDivider: { width: 1, backgroundColor: colors.border },
+
+  programsSection: { marginTop: spacing.lg },
+  programsRow: { paddingHorizontal: spacing.md, gap: 12, paddingBottom: 4 },
+  programCard: { width: 132 },
+  programPoster: {
+    height: 168,
+    borderRadius: radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  programImage: { width: '100%', height: '100%' },
+  programTitle: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.navy },
+  programSub: { marginTop: 2, fontSize: 11, color: colors.textMuted },
 });

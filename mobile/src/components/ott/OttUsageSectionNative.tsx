@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { formatBytes } from '@/src/lib/ott-offline';
 import type { OttUsageReport } from '@/src/lib/ott-api';
 import { Colors } from '@/constants/Colors';
@@ -54,17 +55,19 @@ export function OttUsageSectionNative({
     <View style={styles.wrap}>
       <Text style={[styles.heading, isDark && styles.headingDark]}>Your data usage</Text>
       <Text style={[styles.sub, isDark && styles.subDark]}>
-        Month {usage.downloads.monthKey}
-        {perUserGb ? ` · ${perUserGb} GB/month limit` : ''}
+        {`Month ${usage.downloads.monthKey}${
+          perUserGb != null && perUserGb > 0 ? ` · ${perUserGb} GB/month limit` : ''
+        }`}
       </Text>
 
-      <View style={styles.statRow}>        <View style={[styles.stat, isDark && styles.statDark]}>
+      <View style={styles.statRow}>
+        <View style={[styles.stat, isDark && styles.statDark]}>
           <Text style={[styles.statLabel, isDark && styles.statLabelDark]}>This month</Text>
           <Text style={[styles.statValue, isDark && styles.statValueDark]}>
             {formatBytes(usage.downloads.monthBytes)}
           </Text>
           <Text style={[styles.statHint, isDark && styles.statHintDark]}>
-            {usage.downloads.monthCount} download(s)
+            {`${usage.downloads.monthCount} download(s)`}
           </Text>
         </View>
         <View style={[styles.stat, isDark && styles.statDark]}>
@@ -73,7 +76,7 @@ export function OttUsageSectionNative({
             {formatBytes(usage.downloads.allTimeBytes)}
           </Text>
           <Text style={[styles.statHint, isDark && styles.statHintDark]}>
-            {usage.downloads.count} video(s)
+            {`${usage.downloads.count} video(s)`}
           </Text>
         </View>
         <View style={[styles.stat, styles.statSky, isDark && styles.statDark]}>
@@ -87,50 +90,49 @@ export function OttUsageSectionNative({
         </View>
       </View>
 
-      {usage.downloads.items.length > 0 ? (
+      {(usage.downloads.items?.length ?? 0) > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Ionicons name="download-outline" size={16} color={isDark ? STREAMING_GOLD : Colors.primary} />
             <Text style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>Downloads by video</Text>
           </View>
-          {usage.downloads.items.map((row) => (
+          {(usage.downloads.items ?? []).map((row) => (
             <View key={`dl-${row.contentId}`} style={[styles.row, isDark && styles.rowDark]}>
               <Text style={[styles.rowTitle, isDark && styles.rowTitleDark]} numberOfLines={2}>
                 {row.title}
               </Text>
               <Text style={[styles.rowMeta, isDark && styles.rowMetaDark]}>
-                {formatBytes(row.bytes)} · {row.monthKey} · {formatDate(row.downloadedAt)}
+                {`${formatBytes(row.bytes)} · ${row.monthKey} · ${formatDate(row.downloadedAt)}`}
               </Text>
             </View>
           ))}
         </View>
       ) : null}
 
-      {usage.streams.items.length > 0 ? (
+      {(usage.streams.items?.length ?? 0) > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Ionicons name="eye-outline" size={16} color={isDark ? '#7dd3fc' : '#0369a1'} />
             <Text style={[styles.sectionTitle, isDark && styles.sectionTitleDark]}>Streams by video</Text>
           </View>
-          {usage.streams.items.map((row) => (
+          {(usage.streams.items ?? []).map((row) => (
             <View key={`st-${row.contentId}`} style={[styles.row, isDark && styles.rowDark]}>
               <Text style={[styles.rowTitle, isDark && styles.rowTitleDark]} numberOfLines={2}>
                 {row.title}
               </Text>
               <Text style={[styles.rowMeta, isDark && styles.rowMetaDark]}>
-                {row.maxViews != null
-                  ? `${row.viewsUsed} / ${row.maxViews} views`
-                  : `${row.viewsUsed} views (unlimited)`}
-                {row.viewsRemaining === 0 ? ' · limit reached' : ''}
-                {' · '}
-                {formatDate(row.lastViewedAt)}
+                {`${
+                  row.maxViews != null
+                    ? `${row.viewsUsed} / ${row.maxViews} views`
+                    : `${row.viewsUsed} views (unlimited)`
+                }${row.viewsRemaining === 0 ? ' · limit reached' : ''} · ${formatDate(row.lastViewedAt)}`}
               </Text>
             </View>
           ))}
         </View>
       ) : null}
 
-      {usage.downloads.items.length === 0 && usage.streams.items.length === 0 ? (
+      {(usage.downloads.items?.length ?? 0) === 0 && (usage.streams.items?.length ?? 0) === 0 ? (
         <Text style={[styles.muted, isDark && styles.mutedDark]}>No downloads or streams recorded yet.</Text>
       ) : null}
     </View>

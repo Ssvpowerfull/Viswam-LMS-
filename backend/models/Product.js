@@ -19,6 +19,12 @@ const productSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    /** Dashboard / catalog poster image URL (uploaded via super-admin). */
+    posterUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     /** Full platform (videos, workbooks, OTT) vs limited school bundle */
     isPremium: {
       type: Boolean,

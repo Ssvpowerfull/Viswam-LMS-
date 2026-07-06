@@ -153,7 +153,7 @@ export function LmsWebView({
     setLoadError(
       url
         ? `${detail}\n\nURL: ${url}`
-        : `${detail}\n\nCould not reach:\n${uri}\n\nOn your PC run: cd client && npm run dev\n(needs port 5173). Or set EXPO_PUBLIC_WEB_APP_URL to the production Vercel URL in mobile/.env`,
+        : `${detail}\n\nCould not reach:\n${uri}\n\nSuper-admin web screens use the production web app by default. Reload the app after updating mobile/.env, or run the local web client with: cd client && npm run dev -- --host`,
     );
   }, [uri]);
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   ChevronLeft,
@@ -7,6 +7,7 @@ import {
   PlayCircle,
   Search,
   Tv,
+  type LucideIcon,
 } from "lucide-react";
 import type { Product } from "@/lib/products";
 import {
@@ -19,6 +20,7 @@ import {
   type LearningPathContentRow,
   type LearningPathTopicGroup,
 } from "@/lib/learning-path-groups";
+import { matchPlatformProduct } from "@/lib/desktop/dashboard-tiles";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -31,6 +33,14 @@ type Props = {
   showSearch?: boolean;
   productsPanelTitle?: string;
   productsPanelSubtitle?: string;
+  /** Mobile / desktop tab — catalog gradient product cards. */
+  mobileLayout?: boolean;
+  /** Deep-link from home My Programs rail. */
+  initialProductCode?: string;
+  /** Keep licensed products visible even with no content (e.g. Abacus hub). */
+  keepEmptyProducts?: boolean;
+  /** Return true to handle navigation externally (skip drill-down). */
+  onSelectProduct?: (productCode: string) => boolean;
 };
 
 function itemMeta(row: LearningPathContentRow): { icon: typeof PlayCircle; label: string } {
@@ -61,29 +71,39 @@ function GroupList({
   emptyMessage,
   onSelect,
   icon = "class",
+  mobileLayout,
+  productCode,
+  productLabel,
 }: {
   groups: LearningPathTopicGroup[];
   emptyMessage: string;
   onSelect: (key: string) => void;
   icon?: "class" | "subject" | "chapter";
+  mobileLayout?: boolean;
+  productCode?: string;
+  productLabel?: string;
 }) {
   if (!groups.length) {
     return <p className="streaming-empty">{emptyMessage}</p>;
   }
+  const catalog = mobileLayout ? matchPlatformProduct(productCode, productLabel) : null;
+  const topicGradient = catalog?.gradient;
+
   return (
     <div className="space-y-2">
       {groups.map((grp) => (
         <button
           key={grp.key}
           type="button"
-          className="streaming-card w-full"
+          className={cn("w-full", mobileLayout ? "streaming-mobile-topic-card" : "streaming-card")}
           onClick={() => onSelect(grp.key)}
         >
           <span
             className={cn(
-              "streaming-card-icon",
-              icon !== "class" && "streaming-card-icon--topic",
+              mobileLayout ? "streaming-mobile-topic-icon" : "streaming-card-icon",
+              icon !== "class" && !mobileLayout && "streaming-card-icon--topic",
             )}
+            style={mobileLayout && topicGradient ? { background: topicGradient } : undefined}
           >
             {icon === "class" ? (
               <Layers className="h-5 w-5 text-white" />
@@ -91,7 +111,7 @@ function GroupList({
               <BookOpen className="h-5 w-5 text-white" />
             )}
           </span>
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-1 text-left">
             <span className="streaming-card-title block">{grp.label}</span>
             <span className="streaming-card-sub block">{grp.subtitle}</span>
           </span>
@@ -99,6 +119,40 @@ function GroupList({
         </button>
       ))}
     </div>
+  );
+}
+
+function ProductBrowseCard({
+  code,
+  label,
+  classCount,
+  itemCount,
+  onSelect,
+}: {
+  code: string;
+  label: string;
+  classCount: number;
+  itemCount: number;
+  onSelect: () => void;
+}) {
+  const catalog = matchPlatformProduct(code, label);
+  const Icon: LucideIcon = catalog?.icon ?? Layers;
+  const gradient = catalog?.gradient ?? "linear-gradient(135deg, #0B1F3A 0%, #153456 100%)";
+
+  return (
+    <button type="button" className="streaming-mobile-product-card w-full" onClick={onSelect}>
+      <span className="streaming-mobile-product-icon" style={{ background: gradient }}>
+        <Icon className="h-6 w-6 text-white" />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="streaming-card-title block">{label}</span>
+        <span className="streaming-card-sub block">
+          {classCount} class{classCount === 1 ? "" : "es"} · {itemCount} item
+          {itemCount === 1 ? "" : "s"}
+        </span>
+      </span>
+      <ChevronRight className="h-5 w-5 shrink-0 text-[var(--streaming-muted)]" />
+    </button>
   );
 }
 
@@ -155,6 +209,10 @@ export function StreamingLearningPathsBrowse({
   showSearch = false,
   productsPanelTitle = "Learning paths",
   productsPanelSubtitle = "Choose a program, then class, subject, and chapter",
+  mobileLayout = false,
+  initialProductCode,
+  keepEmptyProducts = false,
+  onSelectProduct,
 }: Props) {
   const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
@@ -162,14 +220,29 @@ export function StreamingLearningPathsBrowse({
   const [selectedChapterKey, setSelectedChapterKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
+  useEffect(() => {
+    const code = String(initialProductCode || "").trim();
+    if (!code) return;
+    setSelectedProductCode(code);
+    setSelectedGroupKey(null);
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+  }, [initialProductCode]);
+
   const productGroups = useMemo(
     () =>
-      groupLearningPathsByProduct(items, products).map((group) => ({
+      groupLearningPathsByProduct(items, products, { keepEmpty: keepEmptyProducts }).map((group) => ({
         ...group,
         subCount: secondLevelGroups(group.items, drillDown).length,
       })),
-    [items, products, drillDown],
+    [items, products, drillDown, keepEmptyProducts],
   );
+
+  const selectProduct = (code: string) => {
+    if (onSelectProduct?.(code)) return;
+    setSelectedProductCode(code);
+    setQuery("");
+  };
 
   const selectedProduct = useMemo(
     () => productGroups.find((g) => g.code === selectedProductCode) ?? null,
@@ -309,6 +382,9 @@ export function StreamingLearningPathsBrowse({
           emptyMessage="No chapters for this subject yet."
           onSelect={setSelectedChapterKey}
           icon="chapter"
+          mobileLayout={mobileLayout}
+          productCode={selectedProduct.code}
+          productLabel={selectedProduct.label}
         />
       </div>
     );
@@ -334,6 +410,9 @@ export function StreamingLearningPathsBrowse({
           emptyMessage="No subjects in this class yet."
           onSelect={setSelectedSubjectKey}
           icon="subject"
+          mobileLayout={mobileLayout}
+          productCode={selectedProduct.code}
+          productLabel={selectedProduct.label}
         />
       </div>
     );
@@ -364,7 +443,7 @@ export function StreamingLearningPathsBrowse({
       <div className={shellClass}>
         <button type="button" className="streaming-back mb-4" onClick={goProducts}>
           <ChevronLeft className="h-4 w-4" />
-          Programs
+          {mobileLayout ? productsPanelTitle : "Programs"}
         </button>
         <div className="mb-4 space-y-1">
           <h2 className="streaming-page-title">{selectedProduct.label}</h2>
@@ -386,6 +465,9 @@ export function StreamingLearningPathsBrowse({
             emptyMessage={`No ${subLabelPlural} for this program yet.`}
             onSelect={setSelectedGroupKey}
             icon="class"
+            mobileLayout={mobileLayout}
+            productCode={selectedProduct.code}
+            productLabel={selectedProduct.label}
           />
         )}
       </div>
@@ -405,19 +487,31 @@ export function StreamingLearningPathsBrowse({
             {items.length
               ? q
                 ? "No programs match your search."
-                : "No programs with content yet."
-              : "Add videos in Manage library to build your catalog."}
+                : mobileLayout
+                  ? "No programs with content yet."
+                  : "No programs with content yet."
+              : mobileLayout
+                ? "No products licensed for your school yet."
+                : "Add videos in Manage library to build your catalog."}
           </p>
+        ) : mobileLayout ? (
+          filteredProducts.map((group) => (
+            <ProductBrowseCard
+              key={group.code}
+              code={group.code}
+              label={group.label}
+              classCount={group.subCount}
+              itemCount={group.items.length}
+              onSelect={() => selectProduct(group.code)}
+            />
+          ))
         ) : (
           filteredProducts.map((group) => (
             <button
               key={group.code}
               type="button"
               className="streaming-card w-full"
-              onClick={() => {
-                setSelectedProductCode(group.code);
-                setQuery("");
-              }}
+              onClick={() => selectProduct(group.code)}
             >
               <span className="streaming-card-icon">
                 <Layers className="h-5 w-5 text-white" />

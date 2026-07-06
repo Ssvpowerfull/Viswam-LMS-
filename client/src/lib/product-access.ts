@@ -260,8 +260,8 @@ export function abacusDashboardPath(role?: string, user?: Parameters<typeof hasA
   const resolved = user ?? resolvePortalUser();
   if (isLmsAbacusEmbed(resolved)) {
     return role === 'teacher'
-      ? LMS_ABACUS_ROUTES.teacher.practice
-      : LMS_ABACUS_ROUTES.student.practice;
+      ? LMS_ABACUS_ROUTES.teacher.hub
+      : LMS_ABACUS_ROUTES.student.hub;
   }
   return '/abacus/practice';
 }

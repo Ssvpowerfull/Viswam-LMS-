@@ -1,21 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Film, Play, Search, Trash2 } from "lucide-react";
+import { useLocation } from "wouter";
+import { Download, Film, Play, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { TeacherScopeFilters } from "@/components/teacher/TeacherScopeFilters";
+import { fetchAuthUser } from "@/lib/auth-session";
+import { getUser } from "@/lib/auth-utils";
 import {
+  cancelDesktopOttDownload,
   deleteDesktopOfflineOtt,
   formatDesktopOttBytes,
   getDesktopOttPlaybackUrl,
+  getResolvedDesktopOttScope,
   isDesktopOttAvailable,
   listDesktopOfflineOtt,
   DESKTOP_OTT_OFFLINE_CHANGED,
+  subscribeDesktopOttProgress,
   type DesktopOfflineOttFile,
 } from "@/lib/desktop-ott-offline";
+import {
+  fetchAdminOttDownloads,
+  fetchTeacherOttDownloads,
+} from "@/lib/ott/quota-api";
+import { normalizeOttAccountId, type OttOfflineRole } from "@/lib/ott-offline-scope";
 import { OttMobileOnlyGate } from "@/components/viswam-ott/OttMobileOnlyGate";
 import { cn } from "@/lib/utils";
-import type { OttOfflineRole } from "@/lib/ott-offline-scope";
 
 type SortKey = "newest" | "oldest" | "title-asc" | "title-desc" | "size-desc" | "size-asc";
 
@@ -57,29 +68,72 @@ function formatDownloadedAt(iso: string): string {
 
 /** Offline OTT library — parity with mobile `OttDownloadsLibrary`. */
 export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
+  const [location] = useLocation();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [files, setFiles] = useState<DesktopOfflineOttFile[]>([]);
+  const [serverDownloadCount, setServerDownloadCount] = useState(0);
+  const [offlineScope, setOfflineScope] = useState(() => getResolvedDesktopOttScope(role));
+  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("newest");
   const [filterProduct, setFilterProduct] = useState("all");
   const [filterClass, setFilterClass] = useState("all");
   const [filterSubject, setFilterSubject] = useState("all");
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
-  const load = useCallback(async () => {
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const user =
+        ((await fetchAuthUser()) as { id?: unknown; _id?: unknown; userId?: unknown } | null) ??
+        getUser();
+      const accountId = normalizeOttAccountId(user);
+      const nextScope = accountId ? `${role}:${accountId}` : role;
+      if (!cancelled) setOfflineScope(nextScope);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [role]);
+
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!isDesktopOttAvailable()) {
+      setFiles([]);
+      setServerDownloadCount(0);
+      setLoading(false);
+      return;
+    }
+    if (!opts?.silent) setLoading(true);
+    else setRefreshing(true);
     try {
-      const rows = await listDesktopOfflineOtt(role);
+      const rows = await listDesktopOfflineOtt(offlineScope);
       setFiles(rows);
+      if (role === "teacher") {
+        const server = await fetchTeacherOttDownloads();
+        setServerDownloadCount(server.length);
+      } else if (role === "admin") {
+        const server = await fetchAdminOttDownloads();
+        setServerDownloadCount(server.length);
+      } else {
+        setServerDownloadCount(0);
+      }
     } catch {
       setFiles([]);
+      setServerDownloadCount(0);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  }, [role]);
+  }, [offlineScope, role]);
 
   useEffect(() => {
     void load();
-    const onFocus = () => void load();
-    const onOfflineChanged = () => void load();
+  }, [load, location]);
+
+  useEffect(() => {
+    const onFocus = () => void load({ silent: true });
+    const onOfflineChanged = () => void load({ silent: true });
     window.addEventListener("focus", onFocus);
     window.addEventListener(DESKTOP_OTT_OFFLINE_CHANGED, onOfflineChanged);
     return () => {
@@ -88,21 +142,60 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (!isDesktopOttAvailable()) return;
+    return subscribeDesktopOttProgress(({ contentId, percent }) => {
+      setDownloadProgress((prev) => ({ ...prev, [contentId]: percent }));
+      if (percent >= 100) {
+        window.setTimeout(() => {
+          setDownloadProgress((prev) => {
+            const next = { ...prev };
+            delete next[contentId];
+            return next;
+          });
+          void load({ silent: true });
+        }, 400);
+      }
+    });
+  }, [load]);
+
+  const activeDownloads = useMemo(() => {
+    return Object.entries(downloadProgress).map(([id, percent]) => {
+      const file = files.find((f) => f.contentId === id);
+      return { id, title: file?.title || "Video", percent };
+    });
+  }, [downloadProgress, files]);
+
+  const cancelActiveDownload = useCallback((contentId: string) => {
+    void cancelDesktopOttDownload(contentId, role);
+    setDownloadProgress((prev) => {
+      const next = { ...prev };
+      delete next[contentId];
+      return next;
+    });
+  }, [role]);
+
   const productOptions = useMemo(() => {
     const set = new Set<string>();
     for (const f of files) if (f.productCode?.trim()) set.add(f.productCode.trim());
-    return [...set].sort();
+    return Array.from(set).sort();
   }, [files]);
 
   const classOptions = useMemo(() => {
     const set = new Set<string>();
     for (const f of files) if (f.classNumber?.trim()) set.add(f.classNumber.trim());
-    return [...set].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [files]);
 
   const productScope = useMemo(
     () => ({
-      products: productOptions.map((code) => ({ productCode: code, productName: code })),
+      teacherId: "",
+      products: productOptions.map((code) => ({
+        productCode: code,
+        productName: code,
+        structureType: "class_based" as const,
+        slots: [],
+      })),
     }),
     [productOptions],
   );
@@ -114,7 +207,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
       const name = (f.subjectName || "").trim();
       if (name) set.add(name);
     }
-    return [...set].sort((a, b) => a.localeCompare(b));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [files, filterClass]);
 
   useEffect(() => {
@@ -137,7 +230,8 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
     }
     if (filterSubject !== "all") {
       rows = rows.filter((f) => (f.subjectName || "").trim() === filterSubject);
-    }    if (q) {
+    }
+    if (q) {
       rows = rows.filter(
         (f) =>
           f.title.toLowerCase().includes(q) ||
@@ -150,7 +244,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const totalBytes = useMemo(() => files.reduce((sum, f) => sum + (f.bytes || 0), 0), [files]);
 
   const playFile = async (item: DesktopOfflineOttFile) => {
-    const url = await getDesktopOttPlaybackUrl(item.contentId, role);
+    const url = await getDesktopOttPlaybackUrl(item.contentId, offlineScope);
     if (!url) {
       await load();
       return;
@@ -161,7 +255,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const deleteFile = async (item: DesktopOfflineOttFile) => {
     if (!window.confirm(`Remove "${item.title}" from this device?`)) return;
     if (player?.title === item.title) setPlayer(null);
-    await deleteDesktopOfflineOtt(item.contentId, role);
+    await deleteDesktopOfflineOtt(item.contentId, offlineScope);
     await load();
   };
 
@@ -181,13 +275,28 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
     <div className="mx-auto max-w-3xl px-4 py-6 pb-28 space-y-4">
       <div className="flex items-center gap-3">
         <Download className="h-7 w-7 text-emerald-700" />
-        <div>
+        <div className="flex-1">
           <h1 className="text-2xl font-bold text-slate-900">My downloads</h1>
           <p className="text-sm text-slate-600">
             Saved on this device — play anytime without Wi‑Fi.
           </p>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="shrink-0"
+          disabled={refreshing}
+          onClick={() => void load({ silent: true })}
+          aria-label="Refresh downloads"
+        >
+          <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
+        </Button>
       </div>
+
+      {activeDownloads.length > 0 ? (
+        <OttActiveDownloadsBanner items={activeDownloads} onCancel={cancelActiveDownload} />
+      ) : null}
 
       {files.length > 0 ? (
         <p className="text-xs font-semibold text-slate-500">
@@ -262,7 +371,9 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
           </h2>
           <p className="max-w-sm text-sm text-slate-600">
             {files.length === 0
-              ? "Open OTT, tap Download on a video, and it will appear here for offline viewing."
+              ? serverDownloadCount > 0
+                ? `Your account shows ${serverDownloadCount} download${serverDownloadCount === 1 ? "" : "s"} this month, but no video files are on this device yet. Open My Programs, tap a video, and choose Download again.`
+                : "Open My Programs, tap Download on a video, and it will appear here for offline viewing."
               : "Try clearing your filters or search."}
           </p>
           {files.length === 0 ? (

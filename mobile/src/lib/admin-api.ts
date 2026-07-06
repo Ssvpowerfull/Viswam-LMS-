@@ -1,5 +1,6 @@
 import { apiFetch } from '@/src/lib/api';
 import { sortByCatalogOrder } from '@/src/lib/catalog-order';
+import { clearScreenCache, readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
 import {
   normalizeTeacherProductCode,
   teacherClassOptionsFromScope,
@@ -230,8 +231,18 @@ export async function fetchAdminTeachers(): Promise<AdminTeacherRow[]> {
 }
 
 const ADMIN_CONTENT_CACHE_TTL_MS = 60_000;
+const ADMIN_HOME_SCREEN_CACHE_KEY = 'admin-home';
 
 type AdminCacheEntry<T> = { at: number; data: T };
+
+type AdminHomeScreenCache = {
+  workspace: AdminProductWorkspace | null;
+  stats: {
+    totalStudents?: number;
+    totalTeachers?: number;
+    totalClasses?: number;
+  };
+};
 
 let adminLearningPathsCache: AdminCacheEntry<AdminLearningPathRow[]> | null = null;
 let adminProductWorkspaceCache: AdminCacheEntry<AdminProductWorkspace | null> | null = null;
@@ -239,6 +250,22 @@ let adminProductWorkspaceCache: AdminCacheEntry<AdminProductWorkspace | null> | 
 export function invalidateAdminContentCache(): void {
   adminLearningPathsCache = null;
   adminProductWorkspaceCache = null;
+  void clearScreenCache(ADMIN_HOME_SCREEN_CACHE_KEY);
+}
+
+function seedAdminProductWorkspaceCache(data: AdminProductWorkspace | null): void {
+  adminProductWorkspaceCache = { at: Date.now(), data };
+}
+
+export async function hydrateAdminHomeFromScreenCache(): Promise<AdminHomeScreenCache | null> {
+  const persisted = await readScreenCache<AdminHomeScreenCache>(ADMIN_HOME_SCREEN_CACHE_KEY);
+  if (!persisted?.workspace) return null;
+  seedAdminProductWorkspaceCache(persisted.workspace);
+  return persisted;
+}
+
+export async function persistAdminHomeScreenCache(payload: AdminHomeScreenCache): Promise<void> {
+  await writeScreenCache(ADMIN_HOME_SCREEN_CACHE_KEY, payload);
 }
 
 export function getCachedAdminLearningPaths(): AdminLearningPathRow[] | undefined {
@@ -284,7 +311,7 @@ export type AdminProductWorkspace = {
     productAssignments?: AdminWorkspaceAssignment[];
     productCodes?: string[];
   };
-  products?: { code: string; name?: string; structureType?: 'class_based' | 'level_based' }[];
+  products?: { code: string; name?: string; structureType?: 'class_based' | 'level_based'; posterUrl?: string; updatedAt?: string }[];
   classes?: {
     _id: string;
     classNumber: string;
@@ -295,7 +322,11 @@ export type AdminProductWorkspace = {
 };
 
 function normProductCode(code?: string | null): string {
-  return String(code || '').trim().toUpperCase();
+  return String(code || '')
+    .toUpperCase()
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Z0-9_]/g, '');
 }
 
 export function getCachedAdminProductWorkspace(): AdminProductWorkspace | null | undefined {
@@ -317,7 +348,7 @@ export async function fetchAdminProductWorkspace(opts?: { refresh?: boolean }): 
     body && typeof body === 'object' && 'data' in body && body.data
       ? body.data
       : (body as AdminProductWorkspace) || null;
-  adminProductWorkspaceCache = { at: Date.now(), data };
+  seedAdminProductWorkspaceCache(data);
   return data;
 }
 
@@ -359,10 +390,15 @@ export function buildSchoolAdminProductScope(
       }
     }
 
+    const posterRaw = String(prod?.posterUrl || (a as { posterUrl?: string }).posterUrl || '').trim();
+    const updatedAt = prod?.updatedAt || (a as { productUpdatedAt?: string }).productUpdatedAt;
+
     return {
       productCode: a.productCode,
       productName: prod?.name || a.productCode,
       structureType: isLevel ? 'level_based' : 'class_based',
+      posterUrl: posterRaw || undefined,
+      updatedAt,
       slots,
     } as TeacherProductScope['products'][number];
   });
@@ -400,6 +436,7 @@ export function filterLearningPathsToLicensedProducts(
 export function groupLearningPathsByProduct(
   items: AdminLearningPathRow[],
   products: AdminProductAssignment[],
+  options?: { keepEmpty?: boolean },
 ): { code: string; label: string; items: AdminLearningPathRow[] }[] {
   const licensedItems = filterLearningPathsToLicensedProducts(items, products);
   const list = products.map((p) => p.productCode).filter(Boolean);
@@ -412,7 +449,7 @@ export function groupLearningPathsByProduct(
       );
       return { code, label, items: sortByCatalogOrder(filtered) };
     })
-    .filter((group) => group.items.length > 0);
+    .filter((group) => options?.keepEmpty || group.items.length > 0);
 }
 
 export type LearningPathTopicGroup = {

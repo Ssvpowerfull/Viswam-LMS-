@@ -391,7 +391,7 @@ export function PathsOttVideoDetail({
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
-            allowCasting={false}
+            allowCasting
             onClose={() => setStreaming(null)}
             onPlaybackStarted={() => {
               void confirmOttStreamStart(contentId, audience);
@@ -406,7 +406,7 @@ export function PathsOttVideoDetail({
             file={playing}
             onClose={() => setPlaying(null)}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
-            allowCasting={false}
+            allowCasting
           />
         ) : null}
       </OttPlaybackModal>

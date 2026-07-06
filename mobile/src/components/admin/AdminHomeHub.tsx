@@ -12,11 +12,13 @@ import {
   buildSchoolAdminProductScope,
   fetchAdminProductWorkspace,
   getCachedAdminProductWorkspace,
+  hydrateAdminHomeFromScreenCache,
+  persistAdminHomeScreenCache,
 } from '@/src/lib/admin-api';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
+import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
 import {
   navigateToPathsContent,
-  navigateToPathsProduct,
   openPathsBrowse,
 } from '@/src/lib/paths-navigation';
 import { type TeacherProductScope } from '@/src/lib/teacher-api';
@@ -54,19 +56,44 @@ export function AdminHomeHub() {
   );
   const [classCount, setClassCount] = useState(() => cachedWorkspace?.classes?.length ?? 0);
 
+  useEffect(() => {
+    if (getCachedAdminProductWorkspace()) return;
+    let cancelled = false;
+    void hydrateAdminHomeFromScreenCache().then((persisted) => {
+      if (cancelled || !persisted?.workspace) return;
+      setProductScope(buildSchoolAdminProductScope(persisted.workspace));
+      setStats(persisted.stats ?? {});
+      setClassCount(persisted.workspace?.classes?.length ?? persisted.stats?.totalClasses ?? 0);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const load = useCallback(async () => {
     const hadCache = Boolean(getCachedAdminProductWorkspace());
     if (!hadCache) setLoading(true);
 
-    const [statsRes, workspace] = await Promise.all([
-      apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats'),
-      fetchAdminProductWorkspace(),
-    ]);
-    const body = statsRes.data as { data?: DashboardStats };
-    setStats(body?.data ?? {});
-    setProductScope(buildSchoolAdminProductScope(workspace));
-    setClassCount(workspace?.classes?.length ?? body?.data?.totalClasses ?? 0);
+    const workspacePromise = fetchAdminProductWorkspace({ refresh: true });
+    const statsPromise = apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats');
+
+    const workspace = await workspacePromise;
+    const scope = buildSchoolAdminProductScope(workspace);
+    setProductScope(scope);
+    setClassCount(workspace?.classes?.length ?? 0);
     setLoading(false);
+
+    const statsRes = await statsPromise;
+    const body = statsRes.data as { data?: DashboardStats };
+    const nextStats = body?.data ?? {};
+    setStats(nextStats);
+    setClassCount(workspace?.classes?.length ?? nextStats.totalClasses ?? 0);
+
+    void persistAdminHomeScreenCache({
+      workspace,
+      stats: nextStats,
+    });
   }, []);
 
   useEffect(() => {
@@ -85,11 +112,13 @@ export function AdminHomeHub() {
         productCode: product.productCode,
         productName: product.productName,
         structureType: product.structureType,
+        posterUrl: product.posterUrl,
+        posterCacheKey: product.posterUrl || product.updatedAt,
       })),
     [productScope],
   );
 
-  const { myPrograms } = useMemo(
+  const { myPrograms, unsubscribedPrograms } = useMemo(
     () => buildDashboardProgramTiles(assignedProducts),
     [assignedProducts],
   );
@@ -117,12 +146,13 @@ export function AdminHomeHub() {
         roleCaption="School admin — students, teachers & learning library"
         slides={bannerSlides}
         myPrograms={myPrograms}
+        centurySkillsPrograms={unsubscribedPrograms}
         onLogout={() => void handleLogout()}
         onOpenPaths={() => openPathsBrowse(router, 'admin')}
         onOpenVideo={(contentId, productCode) =>
           navigateToPathsContent(router, 'admin', contentId, productCode)
         }
-        onOpenProduct={(productCode) => navigateToPathsProduct(router, 'admin', productCode)}
+        onOpenProduct={(productCode) => navigateToLicensedProgram(router, 'admin', productCode)}
         statsLine={`${productCount} products · ${studentCount} students · ${teacherCount} teachers · ${resolvedClassCount} classes`}
       />
     </ScrollView>

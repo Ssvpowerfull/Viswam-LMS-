@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useLocation, useSearch } from "wouter";
 import { getUser } from "@/lib/auth-utils";
 import { fetchAuthUser } from "@/lib/auth-session";
 import { showTeacherLmsAbacusFeatures } from "@/lib/product-access";
-import { LmsAbacusAboutCard } from "@/components/abacus/LmsAbacusAboutCard";
+import { isAbacusProductRef, withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
+import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 import type { Product } from "@/lib/products";
 import {
   fetchTeacherLearningPaths,
@@ -15,6 +17,7 @@ import {
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
+import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
 
 const CACHE_KEY = "teacher-my-classes";
 
@@ -23,6 +26,11 @@ export default function TeacherLearningPathsStreaming({
 }: {
   productScope: TeacherProductScope | null;
 }) {
+  const [, setLocation] = useLocation();
+  const search = useSearch();
+  const q = search.startsWith("?") ? search.slice(1) : search;
+  const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
+
   const cachedRows = readUiCache<LearningPathContentRow[]>(CACHE_KEY);
   const [loading, setLoading] = useState(() => !cachedRows?.length);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
@@ -63,22 +71,29 @@ export default function TeacherLearningPathsStreaming({
     };
   }, []);
 
-  const products = useMemo<Product[]>(
-    () =>
-      (productScope?.products || []).map(
-        (p) => ({ code: p.productCode, name: p.productName }) as Product,
-      ),
-    [productScope],
-  );
+  const portalUser = getUser();
+  const showAbacusProgram = showTeacherLmsAbacusFeatures(portalUser);
 
-  const showLmsAbacusAbout = showTeacherLmsAbacusFeatures(getUser());
+  const products = useMemo<Product[]>(() => {
+    const base = (productScope?.products || []).map(
+      (p) => ({ code: p.productCode, name: p.productName }) as Product,
+    );
+    const assigned = withLmsAbacusAssignedProducts(
+      base.map((p) => ({
+        productCode: p.code,
+        productName: p.name,
+      })),
+      showAbacusProgram,
+    );
+    return assigned.map((p) => ({ code: p.productCode, name: p.productName }) as Product);
+  }, [productScope, showAbacusProgram]);
 
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24">
         <Loader2 className="h-9 w-9 animate-spin" style={{ color: "var(--m-accent)" }} />
         <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
-          Loading my classes…
+          Loading {MY_PROGRAMS_LABEL.toLowerCase()}…
         </p>
       </div>
     );
@@ -86,12 +101,21 @@ export default function TeacherLearningPathsStreaming({
 
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
-      {showLmsAbacusAbout ? <LmsAbacusAboutCard /> : null}
       <StreamingLearningPathsBrowse
         className="min-h-[calc(100dvh-7.5rem)]"
         items={rows}
         products={products}
         drillDown="class"
+        mobileLayout
+        keepEmptyProducts={showAbacusProgram}
+        initialProductCode={initialProductCode}
+        productsPanelTitle={MY_PROGRAMS_LABEL}
+        productsPanelSubtitle="Choose a program, then pick a class"
+        onSelectProduct={(code) => {
+          if (!isAbacusProductRef(code)) return false;
+          openLicensedProgram("teacher", code, setLocation);
+          return true;
+        }}
         onOpen={(row) => setPreview(row)}
       />
 

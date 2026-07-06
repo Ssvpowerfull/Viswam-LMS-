@@ -151,11 +151,16 @@ export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string
 }
 
 export function downloadCsvFile(filename: string, content: string): void {
-  const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  void import("@/lib/desktop/save-report-file").then(({ saveReportFile }) =>
+    saveReportFile(filename, content),
+  );
+}
+
+/** Desktop-friendly async save (shows native Save dialog in EXE). */
+export async function saveCsvReportFile(
+  filename: string,
+  content: string,
+): Promise<{ ok: boolean; cancelled?: boolean; message?: string }> {
+  const { saveReportFile } = await import("@/lib/desktop/save-report-file");
+  return saveReportFile(filename, content);
 }

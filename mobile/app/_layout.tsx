@@ -1,3 +1,4 @@
+import { AppUpdateGate } from '@/src/components/AppUpdateGate';
 import '@/src/lib/suppress-expo-go-noise';
 import 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
@@ -53,8 +54,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <AuthProvider>
-          <DeviceOrientationManager />
-          <RootNavigation />
+          <AppUpdateGate>
+            <DeviceOrientationManager />
+            <RootNavigation />
+          </AppUpdateGate>
         </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>

@@ -31,7 +31,7 @@ const MODULE_LABELS: Record<string, string> = {
   calendar: 'School calendar',
   analytics: 'Analytics',
   subscriptions: 'Subscriptions',
-  settings: 'System settings',
+  settings: 'App updates',
 };
 
 function isOwnerUser(): boolean {

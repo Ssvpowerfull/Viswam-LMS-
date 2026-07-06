@@ -8,9 +8,12 @@
   "scripts": {
     "postinstall": "node scripts/ensure-electron.cjs",
     "start": "electron .",
+    "start:local": "node scripts/start-local.mjs",
     "dev": "electron . --dev",
+    "dev:local": "node scripts/start-local.mjs",
     "generate-icon": "node scripts/generate-icon.mjs",
     "build:client": "node scripts/build-web-bundle.mjs",
+    "build:client:local": "node scripts/build-web-bundle-local.mjs",
     "build:win": "electron-builder --win nsis",
     "build:win:portable": "electron-builder --win portable",
     "build:win:all": "electron-builder --win nsis portable",

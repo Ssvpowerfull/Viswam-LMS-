@@ -813,7 +813,7 @@ export default function AdminManagement({
     };
 
     fetchAdmins();
-    fetchProducts().then(setCatalogProducts);
+    fetchProducts({ includeInactive: true }).then(setCatalogProducts);
     fetchAbacusCatalog().then(setAbacusCatalog).catch(() => setAbacusCatalog([]));
   }, []);
 

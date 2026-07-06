@@ -1,11 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
@@ -13,9 +12,11 @@ import { useFocusEffect, useNavigation } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { InteractiveSoroban } from '@/src/components/abacus/InteractiveSoroban';
+import { AbacusTeacherQuestionField } from '@/src/components/abacus/AbacusTeacherQuestionField';
 import {
   applyTeacherStep,
   buildTeacherSteps,
+  replayTeacherSteps,
   calculateTeacherExpression,
   emptyTeacherRods,
   formatBoardValue,
@@ -28,6 +29,7 @@ import {
 } from '@/src/lib/abacus/teacher-tab-bar';
 import { validateTeacherQuestionForLevel } from '@/src/lib/abacus/teacher-question-level';
 import type { AbacusPortalProfile } from '@/src/lib/abacus/types';
+import { TEACHER_TOOL_LABEL } from '@/src/lib/abacus/practice-utils';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -53,6 +55,9 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
   const [stepLines, setStepLines] = useState<string[]>([]);
   const [highlightRod, setHighlightRod] = useState<number | null>(null);
   const [classroomOpen, setClassroomOpen] = useState(false);
+  const [keypadOpen, setKeypadOpen] = useState(false);
+  const [sideColumnHeight, setSideColumnHeight] = useState(0);
+  const stepsScrollRef = useRef<ScrollView>(null);
 
   const boardValue = useMemo(() => formatBoardValue(rods), [rods]);
 
@@ -81,6 +86,21 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
   );
 
   useAbacusLandscape(classroomOpen);
+
+  const controlsMaxHeight = useMemo(() => {
+    if (sideColumnHeight <= 0) return undefined;
+    const stepsMin = Math.max(112, Math.floor(sideColumnHeight * 0.38));
+    return Math.max(96, sideColumnHeight - stepsMin - spacing.xs);
+  }, [sideColumnHeight]);
+
+  useEffect(() => {
+    if (stepLines.length === 0) return;
+    requestAnimationFrame(() => {
+      stepsScrollRef.current?.scrollToEnd({ animated: true });
+    });
+  }, [stepLines.length]);
+
+  const dismissKeypad = useCallback(() => setKeypadOpen(false), []);
 
   const beginSession = useCallback(
     (raw: string, showAnswerNow: boolean): TeacherSolveStep[] | null => {
@@ -143,10 +163,12 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
   );
 
   const showAnswer = () => {
+    dismissKeypad();
     beginSession(question, true);
   };
 
   const nextStep = () => {
+    dismissKeypad();
     if (!stepsAllowed) {
       return;
     }
@@ -188,6 +210,22 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
     );
     setRods((prev) => applyTeacherStep(prev, step));
     setStepIndex(idx + 1);
+  };
+
+  const previousStep = () => {
+    dismissKeypad();
+    if (!stepsAllowed || !sessionReady || steps.length === 0) return;
+
+    let idx = stepIndex;
+    if (idx > steps.length) idx = steps.length;
+    if (idx <= 0) return;
+
+    const replayed = replayTeacherSteps(steps, idx - 1);
+    setRods(replayed.rods);
+    setStepLines(replayed.stepLines);
+    setTechnique(replayed.technique);
+    setHighlightRod(replayed.highlightRod);
+    setStepIndex(idx - 1);
   };
 
   const clearQuestion = () => {
@@ -234,7 +272,7 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
           <View style={styles.classroomRow}>
             <View style={styles.mainPanel}>
               <View style={styles.mainPanelHead}>
-                <Text style={styles.mainPanelTitle}>Teacher Tool · Soroban</Text>
+                <Text style={styles.mainPanelTitle}>{TEACHER_TOOL_LABEL} · Soroban</Text>
                 <View style={styles.headActions}>
                   <Pressable style={styles.ghostBtn} onPress={resetBoard}>
                     <Ionicons name="refresh-outline" size={14} color={colors.navy} />
@@ -267,8 +305,20 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
               </Text>
             </View>
 
-            <View style={styles.sideColumn}>
-              <View style={styles.controlsCard}>
+            <View
+              style={styles.sideColumn}
+              onLayout={(e) => setSideColumnHeight(e.nativeEvent.layout.height)}
+            >
+              <ScrollView
+                style={[
+                  styles.controlsCard,
+                  controlsMaxHeight != null ? { maxHeight: controlsMaxHeight } : null,
+                ]}
+                contentContainerStyle={styles.controlsCardContent}
+                keyboardShouldPersistTaps="handled"
+                nestedScrollEnabled
+                showsVerticalScrollIndicator={false}
+              >
                 <Text style={styles.questionFieldLabel}>Type question</Text>
                 <Text style={styles.levelHint}>
                   Level: {profile.user.category} · {profile.user.level}
@@ -276,23 +326,24 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
                 {error ? <Text style={styles.errorCompact}>{error}</Text> : null}
                 {notice ? <Text style={styles.noticeCompact}>{notice}</Text> : null}
 
-                <TextInput
-                  style={styles.textareaCompact}
+                <AbacusTeacherQuestionField
                   value={question}
-                  onChangeText={setQuestion}
+                  onChange={setQuestion}
                   placeholder="e.g. 125 + 47"
-                  placeholderTextColor={colors.textMuted}
-                  accessibilityLabel="Type question"
-                  multiline
-                  textAlignVertical="top"
+                  compact
+                  keypadOpen={keypadOpen}
+                  onKeypadOpenChange={setKeypadOpen}
                 />
 
                 <View style={styles.actionsCompact}>
                   <Pressable style={[styles.btn, styles.btnPrimary]} onPress={showAnswer}>
                     <Text style={styles.btnPrimaryText}>Show answer</Text>
                   </Pressable>
+                  <Pressable style={[styles.btn, styles.btnSecondary]} onPress={previousStep}>
+                    <Text style={styles.btnSecondaryText}>Previous</Text>
+                  </Pressable>
                   <Pressable style={[styles.btn, styles.btnSecondary]} onPress={nextStep}>
-                    <Text style={styles.btnSecondaryText}>Next step</Text>
+                    <Text style={styles.btnSecondaryText}>Next</Text>
                   </Pressable>
                   <Pressable style={[styles.btn, styles.btnOutline]} onPress={clearQuestion}>
                     <Text style={styles.btnOutlineText}>Clear</Text>
@@ -312,18 +363,24 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
                     </Text>
                   </View>
                 </View>
-              </View>
+              </ScrollView>
 
               <View style={styles.stepsCard}>
                 <View style={styles.stepsGridHead}>
                   <Text style={styles.stepsGridTitle}>Step-by-step</Text>
-                  <Text style={styles.stepsGridHint}>Show answer, then Next step</Text>
+                  <Text style={styles.stepsGridHint}>
+                    {stepLines.length > 0
+                      ? `${stepLines.length} step${stepLines.length === 1 ? '' : 's'} shown`
+                      : 'Show answer, then Previous / Next'}
+                  </Text>
                 </View>
                 <ScrollView
+                  ref={stepsScrollRef}
                   style={styles.stepsScroll}
                   contentContainerStyle={styles.stepsScrollContent}
                   showsVerticalScrollIndicator
                   keyboardShouldPersistTaps="handled"
+                  nestedScrollEnabled
                 >
                   {stepLines.length ? (
                     stepLines.map((line, i) => (
@@ -336,7 +393,7 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
                     ))
                   ) : (
                     <Text style={styles.stepsEmpty}>
-                      Steps appear here after Show answer, then Next step.
+                      Steps appear here after Show answer, then tap Next.
                     </Text>
                   )}
                 </ScrollView>
@@ -434,7 +491,10 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   controlsCard: {
-    flexShrink: 0,
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  controlsCardContent: {
     backgroundColor: colors.abacus.panelQuestion,
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -445,7 +505,7 @@ const styles = StyleSheet.create({
   },
   stepsCard: {
     flex: 1,
-    minHeight: 0,
+    minHeight: 132,
     backgroundColor: '#fafbfc',
     borderRadius: radius.lg,
     borderWidth: 1,

@@ -5,7 +5,7 @@ import { getAbacusQuestionLines, isAbacusExpressionQuestion } from '@/lib/abacus
 type Props = {
   question: AbacusQuestionItem;
   align?: 'left' | 'right';
-  variant?: 'default' | 'compact' | 'landscape';
+  variant?: 'default' | 'compact' | 'landscape' | 'dense';
 };
 
 /** Renders abacus questions — one line for %, BODMAS, √, etc.; stacked lines for column addition. */
@@ -21,6 +21,7 @@ export function AbacusQuestionText({ question, align = 'right', variant = 'defau
           className={cn(
             'w-full font-bold text-[#0b1f3a]',
             variant === 'compact' && 'text-[13px] leading-[17px]',
+            variant === 'dense' && 'text-[11px] leading-[14px]',
             variant === 'landscape' && 'text-lg leading-6',
             variant === 'default' && 'text-sm leading-[18px]',
             textAlign,
@@ -41,6 +42,7 @@ export function AbacusQuestionText({ question, align = 'right', variant = 'defau
             'font-bold text-[#0b1f3a]',
             variant === 'landscape' && 'text-xl leading-[26px]',
             variant === 'compact' && 'text-sm leading-[18px]',
+            variant === 'dense' && 'text-[11px] leading-[14px]',
             variant === 'default' && 'text-[17px] leading-[22px]',
             textAlign,
           )}

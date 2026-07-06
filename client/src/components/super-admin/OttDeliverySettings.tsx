@@ -7,6 +7,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { SaChipRow, SaSectionTitle } from "@/components/desktop/superadmin/ui";
 import type { OttRestrictionsPayload, OttDeliveryMode } from "@/lib/ott-restrictions";
 
 const MODES: { value: OttDeliveryMode; label: string; hint: string }[] = [
@@ -27,9 +28,11 @@ const VIEW_LIMITS: { value: string; label: string }[] = [
 type Props = {
   restrictions: OttRestrictionsPayload;
   onChange: (next: OttRestrictionsPayload) => void;
+  /** Desktop EXE uses chip rows + theme tokens for visibility. */
+  variant?: "web" | "desktop";
 };
 
-export function OttDeliverySettings({ restrictions, onChange }: Props) {
+export function OttDeliverySettings({ restrictions, onChange, variant = "web" }: Props) {
   const mode = restrictions.mode || "download";
   const maxViews =
     restrictions.maxVideoViews === null || restrictions.maxVideoViews === undefined
@@ -56,6 +59,106 @@ export function OttDeliverySettings({ restrictions, onChange }: Props) {
       },
     });
   };
+
+  const toggleRow = (
+    label: string,
+    checked: boolean,
+    onCheckedChange: (c: boolean) => void,
+    opts?: { hint?: string; disabled?: boolean },
+  ) => (
+    <div
+      className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5"
+      style={{
+        borderColor: variant === "desktop" ? "var(--m-border)" : undefined,
+        background: variant === "desktop" ? "var(--m-surface)" : undefined,
+      }}
+    >
+      <div className="min-w-0 flex-1">
+        <span
+          className="text-sm font-medium"
+          style={variant === "desktop" ? { color: "var(--m-text)" } : undefined}
+        >
+          {label}
+        </span>
+        {opts?.hint ? (
+          <p
+            className="text-[11px] mt-0.5 leading-snug"
+            style={variant === "desktop" ? { color: "var(--m-text-muted)" } : { color: "#64748b" }}
+          >
+            {opts.hint}
+          </p>
+        ) : null}
+      </div>
+      <Switch checked={checked} disabled={opts?.disabled} onCheckedChange={onCheckedChange} />
+    </div>
+  );
+
+  if (variant === "desktop") {
+    return (
+      <div className="space-y-4">
+        <SaSectionTitle>OTT delivery mode</SaSectionTitle>
+        <p className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          Choose how this school accesses Viswam OTT — download, stream, or both (same as mobile APK).
+        </p>
+        <SaChipRow
+          items={MODES.map((m) => ({ id: m.value, label: m.label }))}
+          selected={mode}
+          onSelect={(id) => setMode(id as OttDeliveryMode)}
+        />
+        <p className="text-[11px] leading-snug" style={{ color: "var(--m-text-muted)" }}>
+          {MODES.find((m) => m.value === mode)?.hint}
+        </p>
+
+        {(mode === "stream" || mode === "hybrid") && (
+          <>
+            <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+              Streaming view limit (per video, per user)
+            </div>
+            <SaChipRow
+              items={VIEW_LIMITS.map((o) => ({ id: o.value, label: o.label }))}
+              selected={maxViews}
+              onSelect={(v) => patch({ maxVideoViews: v === "unlimited" ? null : Number(v) })}
+            />
+            <p className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+              Count increments when playback starts.
+            </p>
+          </>
+        )}
+
+        {toggleRow(
+          "Downloads enabled",
+          restrictions.downloadsEnabled !== false && mode !== "stream",
+          (c) =>
+            patch({
+              downloadsEnabled: c,
+              features: { ...restrictions.features, downloads: c },
+              delivery: { ...restrictions.delivery, mobileDownloads: c },
+            }),
+          { disabled: mode === "stream" },
+        )}
+        {toggleRow(
+          "Streaming enabled",
+          restrictions.streamingEnabled !== false && mode !== "download",
+          (c) =>
+            patch({
+              streamingEnabled: c,
+              delivery: { ...restrictions.delivery, webStreaming: c },
+            }),
+          { disabled: mode === "download" },
+        )}
+        {toggleRow(
+          "Screen protection",
+          restrictions.features?.screenProtection !== false,
+          (c) =>
+            patch({
+              features: { ...restrictions.features, screenProtection: c },
+              screenProtectionEnabled: c,
+            }),
+          { hint: "Blocks screenshots, screen recording, and casting in mobile OTT" },
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -87,7 +190,10 @@ export function OttDeliverySettings({ restrictions, onChange }: Props) {
       {(mode === "stream" || mode === "hybrid") && (
         <div className="space-y-2">
           <Label>Streaming view limit (per video, per user)</Label>
-          <Select value={maxViews} onValueChange={(v) => patch({ maxVideoViews: v === "unlimited" ? null : Number(v) })}>
+          <Select
+            value={maxViews}
+            onValueChange={(v) => patch({ maxVideoViews: v === "unlimited" ? null : Number(v) })}
+          >
             <SelectTrigger className="max-w-xs">
               <SelectValue />
             </SelectTrigger>
@@ -100,56 +206,44 @@ export function OttDeliverySettings({ restrictions, onChange }: Props) {
             </SelectContent>
           </Select>
           <p className="text-xs text-slate-500">
-            Count increments when playback starts. Blocked message: view limit reached — contact administrator.
+            Count increments when playback starts. Blocked message: view limit reached — contact
+            administrator.
           </p>
         </div>
       )}
 
       <div className="flex flex-wrap gap-4 pt-1">
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 min-w-[200px]">
-          <span className="text-sm text-slate-700">Downloads enabled</span>
-          <Switch
-            checked={restrictions.downloadsEnabled !== false && mode !== "stream"}
-            disabled={mode === "stream"}
-            onCheckedChange={(c) =>
-              patch({
-                downloadsEnabled: c,
-                features: { ...restrictions.features, downloads: c },
-                delivery: { ...restrictions.delivery, mobileDownloads: c },
-              })
-            }
-          />
-        </div>
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 min-w-[200px]">
-          <span className="text-sm text-slate-700">Streaming enabled</span>
-          <Switch
-            checked={restrictions.streamingEnabled !== false && mode !== "download"}
-            disabled={mode === "download"}
-            onCheckedChange={(c) =>
-              patch({
-                streamingEnabled: c,
-                delivery: { ...restrictions.delivery, webStreaming: c },
-              })
-            }
-          />
-        </div>
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 min-w-[280px]">
-          <div>
-            <span className="text-sm text-slate-700">Screen protection</span>
-            <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-              Blocks screenshots, screen recording, and casting in mobile OTT
-            </p>
-          </div>
-          <Switch
-            checked={restrictions.features?.screenProtection !== false}
-            onCheckedChange={(c) =>
-              patch({
-                features: { ...restrictions.features, screenProtection: c },
-                screenProtectionEnabled: c,
-              })
-            }
-          />
-        </div>
+        {toggleRow(
+          "Downloads enabled",
+          restrictions.downloadsEnabled !== false && mode !== "stream",
+          (c) =>
+            patch({
+              downloadsEnabled: c,
+              features: { ...restrictions.features, downloads: c },
+              delivery: { ...restrictions.delivery, mobileDownloads: c },
+            }),
+          { disabled: mode === "stream" },
+        )}
+        {toggleRow(
+          "Streaming enabled",
+          restrictions.streamingEnabled !== false && mode !== "download",
+          (c) =>
+            patch({
+              streamingEnabled: c,
+              delivery: { ...restrictions.delivery, webStreaming: c },
+            }),
+          { disabled: mode === "download" },
+        )}
+        {toggleRow(
+          "Screen protection",
+          restrictions.features?.screenProtection !== false,
+          (c) =>
+            patch({
+              features: { ...restrictions.features, screenProtection: c },
+              screenProtectionEnabled: c,
+            }),
+          { hint: "Blocks screenshots, screen recording, and casting in mobile OTT" },
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
-import { Redirect } from 'wouter';
-import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
+import { AbacusProgramHub } from '@/components/abacus/AbacusProgramHub';
 
 export default function StudentLmsAbacusIndexPage() {
-  return <Redirect href={LMS_ABACUS_ROUTES.student.practice} />;
+  return <AbacusProgramHub role="student" />;
 }

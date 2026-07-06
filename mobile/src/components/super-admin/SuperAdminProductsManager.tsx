@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import { LoadingView } from '@/src/components/LoadingView';
 import {
   ChipRow,
@@ -22,15 +23,19 @@ import {
   productToEdit,
   productToMetaEdit,
   updateProduct,
+  uploadProductPoster,
   validateProductCatalog,
   type Product,
   type ProductCatalogEdit,
   type ProductMetaEdit,
 } from '@/src/lib/super-admin/products';
+import { invalidateAdminContentCache } from '@/src/lib/admin-api';
+import { invalidateTeacherContentCache } from '@/src/lib/teacher-api';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
 import { colors, radius, spacing } from '@/src/theme';
 import { mergeListOnRefresh } from '@/src/lib/super-admin/product-code';
+import { resolveProductPosterPreviewUrl } from '@/src/lib/product-posters';
 
 export function SuperAdminProductsManager() {
   const [bootLoading, setBootLoading] = useState(true);
@@ -47,7 +52,47 @@ export function SuperAdminProductsManager() {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [createPosterUrl, setCreatePosterUrl] = useState('');
+  const [createPosterPreviewUri, setCreatePosterPreviewUri] = useState('');
+  const [uploadingCreatePoster, setUploadingCreatePoster] = useState(false);
+  const [uploadingEditPosterCode, setUploadingEditPosterCode] = useState<string | null>(null);
   const [form, setForm] = useState<ProductCatalogEdit>(emptyProductCatalogEdit());
+
+  const persistPosterUrl = async (product: Product, posterUrl: string): Promise<boolean> => {
+    const res = await updateProduct(product.code, { posterUrl });
+    if (!res.ok) {
+      setMsg(res.message || 'Failed to save poster');
+      return false;
+    }
+    invalidateAdminContentCache();
+    invalidateTeacherContentCache();
+    await load({ silent: true });
+    return true;
+  };
+
+  const pickAndUploadPoster = async (
+    onUploaded: (posterUrl: string, previewUri: string) => void,
+  ): Promise<boolean> => {
+    const pick = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+      multiple: false,
+      type: 'image/*',
+    });
+    if (pick.canceled || !pick.assets?.[0]) return false;
+
+    const asset = pick.assets[0];
+    const uri = asset.uri;
+    const fileName = asset.name || 'poster.jpg';
+    const mimeType = asset.mimeType || 'image/jpeg';
+
+    const result = await uploadProductPoster(uri, fileName, mimeType);
+    if (!result.ok || !result.posterUrl) {
+      setMsg(result.message || 'Poster upload failed');
+      return false;
+    }
+    onUploaded(result.posterUrl, uri);
+    return true;
+  };
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
@@ -80,6 +125,8 @@ export function SuperAdminProductsManager() {
     setCode('');
     setName('');
     setDescription('');
+    setCreatePosterUrl('');
+    setCreatePosterPreviewUri('');
     setForm(emptyProductCatalogEdit());
     setShowCreate(false);
   };
@@ -100,10 +147,13 @@ export function SuperAdminProductsManager() {
       code: code.trim().toUpperCase().replace(/\s+/g, '_'),
       name: name.trim(),
       description: description.trim(),
+      posterUrl: createPosterUrl.trim() || undefined,
       ...buildProductSavePayload(form),
     });
     setSaving(false);
     if (res.ok) {
+      invalidateAdminContentCache();
+      invalidateTeacherContentCache();
       setMsg('Product created');
       resetForm();
       await load({ silent: true });
@@ -142,11 +192,14 @@ export function SuperAdminProductsManager() {
     const res = await updateProduct(p.code, {
       name: meta.name.trim(),
       description: meta.description.trim(),
+      posterUrl: meta.posterUrl.trim() || '',
       periodUseSubtopics: meta.periodUseSubtopics,
       ...buildProductSavePayload(edit),
     });
     setSavingCatalogCode(null);
     if (res.ok) {
+      invalidateAdminContentCache();
+      invalidateTeacherContentCache();
       setEditingCode((code) => (code === p.code ? null : code));
       setMsg(`${meta.name.trim()} updated`);
       await load({ silent: true });
@@ -195,6 +248,46 @@ export function SuperAdminProductsManager() {
             onChangeText={setDescription}
             multiline
           />
+          <Text style={styles.miniLabel}>Product poster</Text>
+          {createPosterPreviewUri || createPosterUrl ? (
+            <View style={styles.posterPreviewWrap}>
+              <Image
+                source={{
+                  uri:
+                    createPosterPreviewUri ||
+                    resolveProductPosterPreviewUrl(createPosterUrl) ||
+                    '',
+                }}
+                style={styles.posterPreview}
+              />
+              <Pressable
+                onPress={() => {
+                  setCreatePosterUrl('');
+                  setCreatePosterPreviewUri('');
+                }}
+                style={styles.posterRemove}
+              >
+                <Text style={styles.posterRemoveText}>Remove</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          <SaButton
+            label={uploadingCreatePoster ? 'Uploading poster…' : 'Choose poster photo'}
+            onPress={() => {
+              void (async () => {
+                setUploadingCreatePoster(true);
+                setMsg('');
+                await pickAndUploadPoster((posterUrl, previewUri) => {
+                  setCreatePosterUrl(posterUrl);
+                  setCreatePosterPreviewUri(previewUri);
+                });
+                setUploadingCreatePoster(false);
+              })();
+            }}
+            variant="outline"
+            disabled={uploadingCreatePoster}
+          />
+          <Text style={styles.posterHint}>Optional dashboard artwork (JPG/PNG, max 5MB).</Text>
           <Text style={styles.miniLabel}>Product structure</Text>
           <ChipRow
             items={dedupeChipItems([
@@ -238,6 +331,14 @@ export function SuperAdminProductsManager() {
         const slotLabel = levelBased ? 'Levels' : 'Classes';
         return (
           <View key={p.code} style={styles.productCard}>
+            {!isEditing && (meta.posterUrl || p.posterUrl) ? (
+              <Image
+                source={{
+                  uri: resolveProductPosterPreviewUrl(meta.posterUrl || p.posterUrl) || '',
+                }}
+                style={styles.cardPoster}
+              />
+            ) : null}
             <View style={styles.cardHead}>
               <View style={styles.cardHeadText}>
                 {isEditing ? (
@@ -257,6 +358,47 @@ export function SuperAdminProductsManager() {
                       }
                       multiline
                     />
+                    <Text style={styles.miniLabel}>Product poster</Text>
+                    {meta.posterUrl ? (
+                      <Image
+                        source={{ uri: resolveProductPosterPreviewUrl(meta.posterUrl) || '' }}
+                        style={styles.cardPoster}
+                      />
+                    ) : null}
+                    <SaButton
+                      label={
+                        uploadingEditPosterCode === p.code ? 'Uploading poster…' : 'Choose poster photo'
+                      }
+                      onPress={() => {
+                        void (async () => {
+                          setUploadingEditPosterCode(p.code);
+                          setMsg('');
+                          await pickAndUploadPoster(async (posterUrl) => {
+                            setEditMeta((m) => ({
+                              ...m,
+                              [p.code]: { ...meta, posterUrl },
+                            }));
+                            const saved = await persistPosterUrl(p, posterUrl);
+                            if (saved) setMsg(`${meta.name.trim() || p.name} poster saved`);
+                          });
+                          setUploadingEditPosterCode(null);
+                        })();
+                      }}
+                      variant="outline"
+                      disabled={uploadingEditPosterCode === p.code}
+                    />
+                    {meta.posterUrl ? (
+                      <Pressable
+                        onPress={() =>
+                          setEditMeta((m) => ({
+                            ...m,
+                            [p.code]: { ...meta, posterUrl: '' },
+                          }))
+                        }
+                      >
+                        <Text style={styles.posterRemoveText}>Remove poster</Text>
+                      </Pressable>
+                    ) : null}
                     <View style={styles.toggleRow}>
                       <View style={styles.toggleText}>
                         <Text style={styles.toggleLabel}>Period subtopics</Text>
@@ -394,5 +536,22 @@ const styles = StyleSheet.create({
   toggleText: { flex: 1 },
   toggleLabel: { fontSize: 13, fontWeight: '700', color: colors.navy },
   toggleHint: { fontSize: 11, color: colors.textMuted, marginTop: 2, lineHeight: 16 },
+  posterHint: { fontSize: 11, color: colors.textMuted, marginBottom: 8, lineHeight: 16 },
+  posterPreviewWrap: { marginVertical: 8, gap: 8 },
+  posterPreview: {
+    width: '100%',
+    height: 140,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceLight,
+  },
+  cardPoster: {
+    width: '100%',
+    height: 120,
+    borderRadius: radius.md,
+    marginBottom: 10,
+    backgroundColor: colors.surfaceLight,
+  },
+  posterRemove: { alignSelf: 'flex-start' },
+  posterRemoveText: { fontSize: 12, fontWeight: '600', color: colors.danger, marginTop: 4 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.xl },
 });

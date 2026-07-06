@@ -11,7 +11,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { LoadingView } from '@/src/components/LoadingView';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import {
@@ -47,9 +47,15 @@ import {
 } from '@/src/lib/teacher-api';
 import { classFilterValuesMatch } from '@/src/lib/subject-names';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
+import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
+import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
+import {
+  abacusHomePath,
+  showTeacherLmsAbacusFeatures,
+  shouldShowAbacusPortalEntry,
+} from '@/src/lib/product-access';
 import {
   navigateToPathsContent,
-  navigateToPathsProduct,
   openPathsBrowse,
 } from '@/src/lib/paths-navigation';
 import { colors, radius, spacing } from '@/src/theme';
@@ -414,18 +420,27 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   );
 
   const displayName = teacherDisplayName(user?.fullName, teacherEmail || user?.email);
-  const productCount = productScope?.products?.length ?? 0;
 
   const goPaths = () => openPathsBrowse(router, 'teacher');
 
+  const openProduct = useCallback(
+    (productCode: string) => navigateToLicensedProgram(router, 'teacher', productCode),
+    [router],
+  );
+
   const assignedProducts = useMemo(
     () =>
-      (productScope?.products || []).map((product) => ({
-        productCode: product.productCode,
-        productName: product.productName,
-        structureType: product.structureType,
-      })),
-    [productScope],
+      withLmsAbacusProductAssignments(
+        (productScope?.products || []).map((product) => ({
+          productCode: product.productCode,
+          productName: product.productName,
+          structureType: product.structureType,
+          posterUrl: product.posterUrl,
+          posterCacheKey: product.posterUrl || product.updatedAt,
+        })),
+        showTeacherLmsAbacusFeatures(user),
+      ),
+    [productScope, user],
   );
 
   const { myPrograms } = useMemo(
@@ -433,9 +448,15 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     [assignedProducts],
   );
 
+  const productCount = assignedProducts.length;
+
   const bannerSlides = useMemo(
-    () => buildWelcomeBannerSlides(myPrograms, { onOpenPaths: goPaths }),
-    [myPrograms, goPaths],
+    () =>
+      buildWelcomeBannerSlides(myPrograms, {
+        onOpenPaths: goPaths,
+        onOpenProduct: openProduct,
+      }),
+    [myPrograms, goPaths, openProduct],
   );
 
   const scopeFilters = (
@@ -495,7 +516,12 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
             onOpenVideo={(contentId, productCode) =>
               navigateToPathsContent(router, 'teacher', contentId, productCode)
             }
-            onOpenProduct={(productCode) => navigateToPathsProduct(router, 'teacher', productCode)}
+            onOpenProduct={openProduct}
+            onOpenAbacus={
+              shouldShowAbacusPortalEntry(user)
+                ? () => router.push(abacusHomePath(user?.role, user) as Href)
+                : undefined
+            }
             statsLine={`${productCount} products · ${stats.totalStudents} students · ${stats.totalClasses} classes · ${stats.averagePerformance}% avg`}
           />
         ) : null}

@@ -102,11 +102,22 @@ export function matchPlatformProduct(code?: string, name?: string): PlatformProd
   );
 }
 
+export const CENTURY_SKILLS_LABEL = '21st Century Skills';
+export const CENTURY_SKILLS_SUBTITLE = 'Programs not yet licensed for your school';
+
 export function buildDashboardProgramTiles(
-  assigned: Array<{ productCode: string; productName: string; structureType?: string }>,
-): { myPrograms: DashboardProgramTile[]; allPrograms: DashboardProgramTile[] } {
+  assigned: Array<{
+    productCode: string;
+    productName: string;
+    structureType?: string;
+    posterUrl?: string;
+    posterCacheKey?: string;
+  }>,
+): { myPrograms: DashboardProgramTile[]; allPrograms: DashboardProgramTile[]; unsubscribedPrograms: DashboardProgramTile[] } {
   const myPrograms: DashboardProgramTile[] = assigned.map((product) => {
     const catalog = matchPlatformProduct(product.productCode, product.productName);
+    const cacheKey = product.posterCacheKey || product.posterUrl;
+    const posterFromDb = getProductPoster(undefined, product.posterUrl, cacheKey);
     if (catalog) {
       return {
         ...catalog,
@@ -114,7 +125,7 @@ export function buildDashboardProgramTiles(
         productName: product.productName,
         assigned: true,
         structureType: product.structureType,
-        image: getProductPoster(catalog.key),
+        image: posterFromDb ?? getProductPoster(catalog.key),
       };
     }
     const posterKey = normalizePosterKey(product.productCode) || product.productCode;
@@ -129,7 +140,7 @@ export function buildDashboardProgramTiles(
       productName: product.productName,
       assigned: true,
       structureType: product.structureType,
-      image: getProductPoster(posterKey),
+      image: posterFromDb ?? getProductPoster(posterKey),
     };
   });
 
@@ -151,5 +162,7 @@ export function buildDashboardProgramTiles(
     };
   });
 
-  return { myPrograms, allPrograms };
+  const unsubscribedPrograms = allPrograms.filter((entry) => !entry.assigned);
+
+  return { myPrograms, allPrograms, unsubscribedPrograms };
 }

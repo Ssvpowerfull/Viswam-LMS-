@@ -29,7 +29,7 @@ export const SUPER_ADMIN_WEB_MODULES: Record<string, SuperAdminWebModule> = {
   'viswam-ott-access': {
     id: 'viswam-ott-access',
     webPath: '/super-admin/dashboard',
-    restoreView: 'viswam-ott',
+    restoreView: 'viswam-ott-access',
   },
   periods: { id: 'periods', webPath: '/super-admin/dashboard', restoreView: 'periods' },
   exams: { id: 'exams', webPath: '/super-admin/dashboard', restoreView: 'exams' },

@@ -1,6 +1,7 @@
 import { Redirect, useRouter } from 'expo-router';
 import { AbacusAboutScreen } from '@/src/components/abacus/AbacusAboutScreen';
 import { useAuth } from '@/src/lib/auth';
+import { lmsAbacusHubPath } from '@/src/lib/abacus-navigation';
 import { showTeacherLmsAbacusFeatures } from '@/src/lib/product-access';
 
 export default function TeacherLmsAbacusAbout() {
@@ -15,7 +16,7 @@ export default function TeacherLmsAbacusAbout() {
     <AbacusAboutScreen
       badge="Abacus"
       portalRole="teacher"
-      onBack={() => router.back()}
+      onBack={() => router.push(lmsAbacusHubPath('teacher'))}
     />
   );
 }

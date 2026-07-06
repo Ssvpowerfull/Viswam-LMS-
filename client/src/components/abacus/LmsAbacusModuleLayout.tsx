@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { Redirect, useLocation } from 'wouter';
 import { AbacusModeSubNav } from '@/components/abacus/AbacusModeSubNav';
+import { Button } from '@/components/ui/button';
 import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
 import { useAbacusPortal } from '@/hooks/use-abacus-portal';
 import {
@@ -12,6 +14,7 @@ import {
 import { shouldShowAbacusModeSubNav } from '@/lib/abacus-mode-nav';
 import { ABACUS_THEME } from '@/lib/abacus-theme';
 import { pageTitle } from '@/lib/brand';
+import { lmsAbacusHubPath } from '@/lib/lms-abacus-navigation';
 import {
   isLmsAbacusEmbed,
   showStudentLmsAbacusFeatures,
@@ -28,7 +31,7 @@ type Props = {
 
 export function LmsAbacusModuleLayout({ title, children, wide, requiredRole }: Props) {
   const { loading, profile, error } = useAbacusPortal({ role: requiredRole, strict: true });
-  const [pathname] = useLocation();
+  const [pathname, setLocation] = useLocation();
   const user = getUser();
   const allowed =
     requiredRole === 'teacher'
@@ -82,6 +85,16 @@ export function LmsAbacusModuleLayout({ title, children, wide, requiredRole }: P
   return (
     <div className="min-h-screen pb-28" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
       <div className={`mx-auto w-full px-4 py-4 sm:px-6 sm:py-6 ${maxWidth}`}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="mb-3 -ml-2"
+          onClick={() => setLocation(lmsAbacusHubPath(requiredRole))}
+        >
+          <ArrowLeft className="mr-1 h-4 w-4" />
+          Back to Abacus
+        </Button>
         <header className="mb-4">
           <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Abacus</p>
           <h1 className="text-2xl font-extrabold text-slate-900">{title}</h1>
@@ -98,6 +111,7 @@ export function LmsAbacusModuleLayout({ title, children, wide, requiredRole }: P
   );
 }
 
+/** @deprecated Use lmsAbacusHubPath from @/lib/lms-abacus-navigation */
 export function lmsAbacusAboutBackPath(role: 'student' | 'teacher'): string {
-  return role === 'teacher' ? '/teacher/dashboard?tab=content' : '/learning-paths';
+  return lmsAbacusHubPath(role);
 }

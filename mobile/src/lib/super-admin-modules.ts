@@ -92,6 +92,14 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/calendar',
   },
   {
+    id: 'daily-dose',
+    label: 'Daily Dose',
+    description: 'Word a Day and Question of the Day',
+    group: 'content',
+    icon: 'sunny-outline',
+    route: '/super-admin/daily-dose',
+  },
+  {
     id: 'analytics',
     label: 'Analytics',
     description: 'Usage and performance insights',
@@ -117,8 +125,8 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
   },
   {
     id: 'settings',
-    label: 'System settings',
-    description: 'Platform configuration',
+    label: 'App updates',
+    description: 'Force-update policy for mobile & desktop',
     group: 'system',
     icon: 'settings-outline',
     route: '/super-admin/settings',

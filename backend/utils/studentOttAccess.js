@@ -2,6 +2,7 @@ import User from '../models/User.js';
 import School from '../models/School.js';
 import { normalizeProductCode } from '../constants/products.js';
 import { mergeOttRestrictions } from '../services/ottRestrictionService.js';
+import { isOttContentVisibleNow } from './ottPublishSchedule.js';
 import {
   normalizeClassNumberLabel,
   classLabelFromContent,
@@ -171,6 +172,8 @@ export function studentCanAccessOttContent(content, ctx, restrictions) {
   }
 
   if (!matchesSchoolContentAccess(content, restrictions)) return false;
+
+  if (!isOttContentVisibleNow(content)) return false;
 
   return true;
 }

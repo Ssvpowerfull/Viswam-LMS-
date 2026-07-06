@@ -269,8 +269,6 @@ export function isAssignmentRowValid(
   if (!product) return true;
   for (const slot of row.classSlots.filter((s) => s.enabled)) {
     if (Number(slot.maxStrength) <= 0) return false;
-    const available = getSubjectsForClass(product, slot.classNumber);
-    if (available.length > 0 && !(slot.subjects?.length)) return false;
   }
   return true;
 }

@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/lib/api-config";
 import { schoolAdminApiUrl } from "@/lib/school-admin-api";
+import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import type { TeacherProductScope, TeacherProductSlot } from "@/lib/teacher-api";
 
 export type ProductStructureType = "class_based" | "level_based";
@@ -11,6 +12,7 @@ export type Product = {
   code: string;
   name: string;
   description?: string;
+  posterUrl?: string;
   isPremium?: boolean;
   allowedContentTypes?: string[];
   structureType?: ProductStructureType;
@@ -22,7 +24,18 @@ export type Product = {
   isActive?: boolean;
   sortOrder?: number;
   periodUseSubtopics?: boolean;
+  updatedAt?: string;
 };
+
+/** Cache-bust token for dashboard poster images after super-admin updates. */
+export function productPosterCacheKey(
+  prod?: { posterUrl?: string | null; updatedAt?: string | null } | null,
+): string | undefined {
+  const url = String(prod?.posterUrl || "").trim();
+  if (!url) return undefined;
+  const at = prod?.updatedAt ? String(prod.updatedAt) : "";
+  return at ? `${url}|${at}` : url;
+}
 
 export function normalizeClassNumber(value: string) {
   return String(value).replace(/\D/g, "") || String(value).trim();
@@ -205,6 +218,9 @@ export type SchoolProductAssignment = {
   remaining?: number;
   isFull?: boolean;
   classLicenses?: { classNumber: string; maxStrength: number; subjects?: string[] }[];
+  /** Denormalized from Product — set by workspace API for dashboard posters. */
+  posterUrl?: string;
+  productUpdatedAt?: string;
 };
 
 /** Whether a class/level number is licensed under a product assignment row. */
@@ -294,6 +310,7 @@ export async function updateProduct(
       Product,
       | "name"
       | "description"
+      | "posterUrl"
       | "catalogClassNumbers"
       | "sameSubjectsForAllClasses"
       | "catalogSubjects"
@@ -314,8 +331,9 @@ export async function updateProduct(
   return { ok: true, data: json.data };
 }
 
-export async function fetchProducts(): Promise<Product[]> {
-  const res = await fetch(`${API_BASE_URL}/api/super-admin/products`, {
+export async function fetchProducts(opts?: { includeInactive?: boolean }): Promise<Product[]> {
+  const qs = opts?.includeInactive ? "?all=1" : "";
+  const res = await fetch(`${API_BASE_URL}/api/super-admin/products${qs}`, {
     headers: authHeaders(),
   });
   if (!res.ok) return [];
@@ -323,20 +341,122 @@ export async function fetchProducts(): Promise<Product[]> {
   return json.data || [];
 }
 
+export async function uploadProductPoster(file: File): Promise<{ ok: boolean; posterUrl?: string; message?: string }> {
+  const token = localStorage.getItem("authToken");
+  const formData = new FormData();
+  formData.append("poster", file);
+  const base = (API_BASE_URL || "").replace(/\/$/, "");
+  const res = await fetch(`${base}/api/super-admin/products/upload-poster`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token || ""}`,
+    },
+    body: formData,
+  });
+  const json = await res.json().catch(() => ({} as { posterUrl?: string; message?: string; success?: boolean }));
+  if (!res.ok || json.success === false || !json.posterUrl) {
+    return { ok: false, message: json.message || "Poster upload failed" };
+  }
+  return { ok: true, posterUrl: json.posterUrl as string };
+}
+
+export const ADMIN_HOME_UI_CACHE_KEY = "admin-home";
+
+const ADMIN_WORKSPACE_CACHE_KEY = "admin-product-workspace";
+const ADMIN_WORKSPACE_CACHE_TTL_MS = 5 * 60_000;
+
+type WorkspaceCachePayload = { workspace: ProductWorkspace | null; at: number };
+
+let adminWorkspaceMemCache: WorkspaceCachePayload | null = null;
+let adminWorkspaceInflight: Promise<ProductWorkspace | null> | null = null;
+let adminWorkspaceLiteInflight: Promise<ProductWorkspace | null> | null = null;
+
+function storeAdminWorkspaceCache(workspace: ProductWorkspace | null) {
+  const payload = { workspace, at: Date.now() };
+  adminWorkspaceMemCache = payload;
+  writeUiCache(ADMIN_WORKSPACE_CACHE_KEY, payload);
+}
+
+export function getCachedAdminProductWorkspace(
+  schoolAdminId?: string | null,
+): ProductWorkspace | null | undefined {
+  if (schoolAdminId) return undefined;
+  const now = Date.now();
+  if (
+    adminWorkspaceMemCache &&
+    now - adminWorkspaceMemCache.at < ADMIN_WORKSPACE_CACHE_TTL_MS
+  ) {
+    return adminWorkspaceMemCache.workspace;
+  }
+  const stored = readUiCache<WorkspaceCachePayload>(ADMIN_WORKSPACE_CACHE_KEY);
+  if (stored && now - stored.at < ADMIN_WORKSPACE_CACHE_TTL_MS) {
+    adminWorkspaceMemCache = stored;
+    return stored.workspace;
+  }
+  return undefined;
+}
+
+export function invalidateAdminProductWorkspaceCache(): void {
+  adminWorkspaceMemCache = null;
+  writeUiCache<WorkspaceCachePayload | null>(ADMIN_WORKSPACE_CACHE_KEY, null);
+  writeUiCache(ADMIN_HOME_UI_CACHE_KEY, null);
+  writeUiCache("teacher-home", null);
+}
+
 export async function fetchAdminProductWorkspace(
   schoolAdminId?: string | null,
+  opts?: { force?: boolean; lite?: boolean },
 ): Promise<ProductWorkspace | null> {
-  const res = await fetch(
-    schoolAdminId
-      ? schoolAdminApiUrl("/products/workspace", schoolAdminId)
-      : `${API_BASE_URL}/api/admin/products/workspace`,
-    {
-    headers: authHeaders(),
-  },
-  );
-  if (!res.ok) return null;
-  const json = await res.json();
-  return json.data || null;
+  if (opts?.force && !schoolAdminId) {
+    invalidateAdminProductWorkspaceCache();
+  }
+
+  if (!schoolAdminId && !opts?.force && !opts?.lite) {
+    const cached = getCachedAdminProductWorkspace();
+    if (cached !== undefined) return cached;
+  }
+
+  const baseUrl = schoolAdminId
+    ? schoolAdminApiUrl("/products/workspace", schoolAdminId)
+    : `${API_BASE_URL}/api/admin/products/workspace`;
+
+  const params = new URLSearchParams();
+  if (opts?.lite) params.set("lite", "1");
+  if (opts?.force && !schoolAdminId) params.set("_", String(Date.now()));
+  const query = params.toString();
+  const url = query ? `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}${query}` : baseUrl;
+
+  const run = async () => {
+    const res = await fetch(url, {
+      headers: authHeaders(),
+      cache: opts?.force ? "no-store" : "default",
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const data = (json.data || null) as ProductWorkspace | null;
+
+    if (!schoolAdminId && data) {
+      storeAdminWorkspaceCache(data);
+    }
+
+    return data;
+  };
+
+  if (!schoolAdminId) {
+    const inflight = opts?.lite ? adminWorkspaceLiteInflight : adminWorkspaceInflight;
+    if (!opts?.force && inflight) return inflight;
+
+    const promise = run().finally(() => {
+      if (opts?.lite) adminWorkspaceLiteInflight = null;
+      else adminWorkspaceInflight = null;
+    });
+
+    if (opts?.lite) adminWorkspaceLiteInflight = promise;
+    else adminWorkspaceInflight = promise;
+    return promise;
+  }
+
+  return run();
 }
 
 /** Licensed products for a school — workspace first, then school-detail fallback. */
@@ -439,8 +559,16 @@ export function productLabel(code: string, products?: Product[]): string {
   return p?.name || code.replace(/_/g, " ");
 }
 
+export function normalizeProductCode(code?: string | null): string {
+  return String(code || "")
+    .toUpperCase()
+    .trim()
+    .replace(/\s+/g, "_")
+    .replace(/[^A-Z0-9_]/g, "");
+}
+
 function normProductCode(code?: string | null): string {
-  return String(code || "").trim().toUpperCase();
+  return normalizeProductCode(code);
 }
 
 /** Licensed products/classes/subjects for school admin filters (same shape as teacher scope). */
@@ -481,10 +609,15 @@ export function buildSchoolAdminProductScope(
       }
     }
 
+    const posterRaw = String(prod?.posterUrl || a.posterUrl || "").trim();
+    const updatedAt = prod?.updatedAt || a.productUpdatedAt;
+
     return {
       productCode: a.productCode,
       productName: prod?.name || a.productCode,
       structureType: isLevel ? "level_based" : "class_based",
+      posterUrl: posterRaw || undefined,
+      updatedAt,
       slots,
     };
   });

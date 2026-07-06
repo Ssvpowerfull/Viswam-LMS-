@@ -4,12 +4,11 @@ import { videoPlayerScreenOptions } from '../../App';
 import { LoadingView } from '@/src/components/LoadingView';
 import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
-import { isLmsAbacusEmbed } from '@/src/lib/product-access';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
+import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function StudentLayout() {
   const { user, loading } = useAuth();
-  const showLmsAbacusTab = isLmsAbacusEmbed(user);
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
 
   if (loading) {
@@ -45,6 +44,15 @@ export default function StudentLayout() {
         }}
       />
       <Tabs.Screen
+        name="daily-dose"
+        options={{
+          title: 'Daily Dose',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'sunny' : 'sunny-outline'} size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="ott"
         options={{
           title: 'OTT',
@@ -62,22 +70,14 @@ export default function StudentLayout() {
       <Tabs.Screen
         name="learn"
         options={{
-          title: 'Learn',
+          title: MY_CLASSES_LABEL,
+          tabBarLabel: MY_CLASSES_LABEL,
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'book' : 'book-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'school' : 'school-outline'} size={22} color={color} />
           ),
         }}
       />
-      <Tabs.Screen
-        name="abacus"
-        options={{
-          href: showLmsAbacusTab ? undefined : null,
-          title: 'Abacus',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'calculator' : 'calculator-outline'} size={22} color={color} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="abacus" options={{ href: null }} />
       <Tabs.Screen name="period/[id]" options={{ href: null }} />
       <Tabs.Screen name="subject/[id]" options={{ href: null }} />
       <Tabs.Screen

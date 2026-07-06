@@ -1,9 +1,11 @@
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoAirPlayButton } from 'expo-video';
 import { CastButton } from 'react-native-google-cast';
 import { OttCastMediaLoader } from '@/src/components/ott/OttCastMediaLoader';
+import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { isCastableStreamUrl, isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
 
 type Props = {
@@ -34,17 +36,19 @@ function castHelpMessage(
       }
       return 'Could not prepare Cast for this download. Connect to Wi‑Fi on the same network as your Chromecast, then try again.';
     }
-    return 'Cast works for online streams. Downloaded offline videos play on this device only.';
+    return 'Cast needs a direct video stream (HTTPS). If you only see an embedded player, open the video in Viswam OTT instead.';
   }
+  const networkHint =
+    'Phone and TV must be on the same Wi‑Fi. On iPhone, allow Local Network access for SkillHour in Settings if no devices appear.';
   if (embedMode) {
     return Platform.OS === 'ios'
-      ? 'Tap the Cast button to pick a TV, or use AirPlay in the player controls.'
-      : 'Tap the Cast button to pick a Chromecast or smart TV on your Wi‑Fi.';
+      ? `Tap Cast to pick a TV, or use AirPlay in the player. ${networkHint}`
+      : `Tap Cast to pick a Chromecast or Cast TV. ${networkHint}`;
   }
   if (Platform.OS === 'ios') {
-    return 'Use AirPlay for Apple TV, or the Cast button for Chromecast devices.';
+    return `Use AirPlay for Apple TV, or Cast for Chromecast. ${networkHint}`;
   }
-  return 'Tap the Cast button to choose a Chromecast or Cast-enabled TV on your Wi‑Fi.';
+  return `Tap Cast to choose a Chromecast or Cast-enabled TV. ${networkHint}`;
 }
 
 /**
@@ -62,6 +66,10 @@ export function OttCastButton({
   castPreparing = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (visible) void ensureOttCastDiscovery();
+  }, [visible]);
 
   if (!visible) return null;
 

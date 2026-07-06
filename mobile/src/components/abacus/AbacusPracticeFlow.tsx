@@ -57,6 +57,8 @@ type Props = {
   routeBase?: string;
   onComplete?: () => void;
   onViewAllResults?: () => void;
+  /** Return to the Abacus program hub (My Programs → Abacus). */
+  onBackHub?: () => void;
 };
 
 type Phase = 'intro' | 'active' | 'done';
@@ -69,6 +71,7 @@ export function AbacusPracticeFlow({
   routeBase,
   onComplete,
   onViewAllResults,
+  onBackHub,
 }: Props) {
   const navigation = useNavigation();
   const [phase, setPhase] = useState<Phase>('intro');
@@ -352,6 +355,7 @@ export function AbacusPracticeFlow({
           title={practiceIntroTitle(mode)}
           subtitle={profile.school?.name || practiceIntroSubtitle(mode, category, level)}
           badge={badge}
+          onBack={onBackHub}
         />
         <View style={styles.setupBar}>
           <Text style={styles.accessHint}>Assigned up to {ceilingLabel}</Text>
@@ -424,6 +428,7 @@ export function AbacusPracticeFlow({
           title={practiceModeLabel(mode)}
           subtitle={profile.school?.name || `${profile.user.category} · Level ${profile.user.level}`}
           badge={badge}
+          onBack={onBackHub}
         />
         <View style={styles.body}>
           <SaMessage text={msg} type={msg ? 'error' : 'info'} />

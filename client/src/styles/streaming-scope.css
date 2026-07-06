@@ -157,3 +157,43 @@
   background: rgba(212, 175, 90, 0.15);
   color: var(--streaming-gold);
 }
+
+.viswam-streaming-scope .streaming-mobile-product-card,
+.viswam-streaming-scope .streaming-mobile-topic-card {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  border: 1px solid var(--streaming-border);
+  background: var(--streaming-surface);
+  text-align: left;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.viswam-streaming-scope .streaming-mobile-product-card:hover,
+.viswam-streaming-scope .streaming-mobile-topic-card:hover {
+  border-color: rgba(212, 175, 90, 0.35);
+  transform: translateY(-1px);
+}
+
+.viswam-streaming-scope .streaming-mobile-product-icon {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.viswam-streaming-scope .streaming-mobile-topic-icon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #1a3557, #254a73);
+}

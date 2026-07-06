@@ -181,6 +181,7 @@ declare global {
     loadCategories?: () => void;
     startSolve?: (showAnswer?: boolean) => void;
     nextStep?: () => void;
+    previousStep?: () => void;
     clearQuestion?: () => void;
     initPhysicalPractice?: () => void;
     fetchAbacusQuestionSet?: (

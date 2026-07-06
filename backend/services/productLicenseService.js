@@ -230,6 +230,73 @@ export async function countStudentsInClass(adminId, classId) {
 
 }
 
+function classNumbersRequiredByAssignments(assignments) {
+  const nums = new Set();
+  for (const a of assignments) {
+    if (Array.isArray(a.classLicenses) && a.classLicenses.length) {
+      a.classLicenses.forEach((l) => {
+        const n =
+          String(l.classNumber || '').replace(/\D/g, '') || String(l.classNumber || '').trim();
+        if (n) nums.add(n);
+      });
+    } else {
+      const from = parseInt(String(a.classesFrom), 10);
+      const to = parseInt(String(a.classesTo), 10);
+      if (Number.isFinite(from) && Number.isFinite(to)) {
+        const lo = Math.min(from, to);
+        const hi = Math.max(from, to);
+        for (let i = lo; i <= hi; i++) nums.add(String(i));
+      }
+    }
+  }
+  return nums;
+}
+
+function assignmentsNeedClassProvisioning(assignments, classes) {
+  if (!assignments.length) return false;
+  const required = classNumbersRequiredByAssignments(assignments);
+  if (!required.size) return false;
+  const existing = new Set(classes.map((c) => String(c.classNumber)));
+  for (const n of required) {
+    if (!existing.has(n)) return true;
+  }
+  return false;
+}
+
+async function countStudentsByClassIds(adminId, classIds) {
+  const map = new Map();
+  if (!classIds.length || !mongoose.Types.ObjectId.isValid(String(adminId))) return map;
+
+  const validIds = classIds.filter((id) => mongoose.Types.ObjectId.isValid(String(id)));
+  if (!validIds.length) return map;
+
+  const rows = await User.aggregate([
+    {
+      $match: {
+        assignedAdmin: new mongoose.Types.ObjectId(String(adminId)),
+        role: 'student',
+        isActive: { $ne: false },
+        assignedClass: { $in: validIds.map((id) => new mongoose.Types.ObjectId(String(id))) },
+      },
+    },
+    { $group: { _id: '$assignedClass', count: { $sum: 1 } } },
+  ]);
+
+  for (const row of rows) {
+    map.set(String(row._id), row.count);
+  }
+  return map;
+}
+
+function countStudentsForAssignmentFromMap(assignment, classDocs, studentCountByClassId) {
+  const inRange = classDocs.filter((c) => classLicensedInAssignment(assignment, c.classNumber));
+  let total = 0;
+  for (const c of inRange) {
+    total += studentCountByClassId.get(String(c._id)) || 0;
+  }
+  return total;
+}
+
 
 
 /** @deprecated Legacy per-class scope — superseded by school productAssignments */
@@ -480,21 +547,29 @@ export async function assignProductsToAdmin(adminId, productCodes = [], primaryP
 
   if (primary && !codes.includes(primary)) codes.unshift(primary);
 
-
-
   await User.findByIdAndUpdate(adminId, {
-
     $set: {
-
       productCodes: codes,
-
       primaryProductCode: primary || codes[0] || '',
-
     },
-
   });
 
-
+  const admin = await User.findById(adminId).select('schoolId').lean();
+  let school = null;
+  if (admin?.schoolId) {
+    school = await School.findById(admin.schoolId);
+  }
+  if (!school) {
+    school = await School.findOne({ adminUserId: adminId });
+  }
+  if (school) {
+    await School.findByIdAndUpdate(school._id, {
+      $set: {
+        productCodes: codes,
+        primaryProductCode: primary || codes[0] || '',
+      },
+    });
+  }
 
   return codes;
 
@@ -526,34 +601,53 @@ export async function buildWorkspaceWithCapacity(adminId) {
   const schoolCodes = (school?.productCodes || []).map(normalizeProductCode).filter(Boolean);
   const adminCodes = (admin.productCodes || []).map(normalizeProductCode).filter(Boolean);
   const productCodes = [...new Set([...schoolCodes, ...adminCodes, ...assignmentCodes])];
-  if (assignments.length > 0) {
+
+  const ProductModel = (await import('../models/Product.js')).default;
+
+  let classes = await Class.find({ assignedAdmin: adminId, isActive: { $ne: false } })
+    .select('classNumber section name productCode')
+    .sort({ classNumber: 1, section: 1 })
+    .lean();
+
+  if (assignments.length > 0 && assignmentsNeedClassProvisioning(assignments, classes)) {
     const { provisionClassesForSchoolAdmin } = await import('./schoolClassProvisioning.js');
     await provisionClassesForSchoolAdmin(adminId, school || admin, assignments);
+    classes = await Class.find({ assignedAdmin: adminId, isActive: { $ne: false } })
+      .select('classNumber section name productCode')
+      .sort({ classNumber: 1, section: 1 })
+      .lean();
   }
 
-  const [products, classes] = await Promise.all([
+  const [activeProducts, studentCountByClassId] = await Promise.all([
 
-    (await import('../models/Product.js')).default
+    ProductModel
 
       .find({ code: { $in: productCodes.length ? productCodes : ['__none__'] }, isActive: true })
 
       .lean(),
 
-    Class.find({ assignedAdmin: adminId, isActive: { $ne: false } })
-
-      .select('classNumber section name productCode')
-
-      .sort({ classNumber: 1, section: 1 })
-
-      .lean(),
+    countStudentsByClassIds(
+      adminId,
+      classes.map((c) => c._id),
+    ),
 
   ]);
 
+  const activeCodes = new Set(activeProducts.map((p) => normalizeProductCode(p.code)));
+  const missingCodes = productCodes.filter((code) => !activeCodes.has(normalizeProductCode(code)));
+  let products = activeProducts;
+  if (missingCodes.length) {
+    const extra = await ProductModel.find({ code: { $in: missingCodes } }).lean();
+    products = [...activeProducts, ...extra];
+  }
+
+  const productByCode = new Map(
+    products.map((p) => [normalizeProductCode(p.code), p]),
+  );
 
 
-  const assignmentsWithUsage = await Promise.all(
 
-    assignments.map(async (a) => {
+  const assignmentsWithUsage = assignments.map((a) => {
       const hasPerClass = Array.isArray(a.classLicenses) && a.classLicenses.length > 0;
       const maxStrengthPerClass = a.maxStrength;
       const classSlotsInRange = hasPerClass
@@ -563,11 +657,17 @@ export async function buildWorkspaceWithCapacity(adminId) {
         ? a.classLicenses.reduce((sum, l) => sum + Math.max(1, Number(l.maxStrength) || 0), 0)
         : maxStrengthPerClass * classSlotsInRange;
 
-      const currentCount = await countStudentsForAssignment(adminId, a, classes);
+      const currentCount = countStudentsForAssignmentFromMap(a, classes, studentCountByClassId);
+      const meta = productByCode.get(normalizeProductCode(a.productCode));
 
       return {
 
         ...a,
+
+        posterUrl: meta?.posterUrl ? String(meta.posterUrl).trim() : '',
+        productUpdatedAt: meta?.updatedAt
+          ? new Date(meta.updatedAt).toISOString()
+          : undefined,
 
         maxStrengthPerClass,
 
@@ -583,9 +683,7 @@ export async function buildWorkspaceWithCapacity(adminId) {
 
       };
 
-    }),
-
-  );
+    });
 
 
 
@@ -621,6 +719,46 @@ export async function buildWorkspaceWithCapacity(adminId) {
 
   };
 
+}
+
+/** Fast workspace for dashboard My Programs — assignments + product posters only. */
+export async function buildWorkspaceProgramsSummary(adminId) {
+  const admin = await User.findById(adminId)
+    .select('productCodes primaryProductCode productAssignments')
+    .lean();
+
+  if (!admin) return null;
+
+  const assignments = await getProductAssignmentsForAdmin(adminId);
+  const assignmentCodes = [...new Set(assignments.map((a) => normalizeProductCode(a.productCode)).filter(Boolean))];
+  const adminCodes = (admin.productCodes || []).map(normalizeProductCode).filter(Boolean);
+  const productCodes = [...new Set([...adminCodes, ...assignmentCodes])];
+
+  const ProductModel = (await import('../models/Product.js')).default;
+  const products = productCodes.length
+    ? await ProductModel.find({ code: { $in: productCodes }, isActive: { $ne: false } }).lean()
+    : [];
+
+  const productByCode = new Map(products.map((p) => [normalizeProductCode(p.code), p]));
+  const assignmentsWithMeta = assignments.map((a) => {
+    const meta = productByCode.get(normalizeProductCode(a.productCode));
+    return {
+      ...a,
+      posterUrl: meta?.posterUrl ? String(meta.posterUrl).trim() : '',
+      productUpdatedAt: meta?.updatedAt ? new Date(meta.updatedAt).toISOString() : undefined,
+    };
+  });
+
+  return {
+    admin: {
+      primaryProductCode: admin.primaryProductCode || productCodes[0] || '',
+      productCodes,
+      productAssignments: assignmentsWithMeta,
+    },
+    products,
+    scopes: [],
+    classes: [],
+  };
 }
 
 

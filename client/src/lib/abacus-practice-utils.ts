@@ -101,7 +101,7 @@ export function formatAbacusQuestion(q: AbacusQuestionItem): string {
 export const DIGITAL_PRACTICE_LABEL = 'Digital Practice';
 export const PHYSICAL_PRACTICE_LABEL = 'Physical Practice / Visualization';
 export const ASSIGNMENT_LABEL = 'Assignment';
-export const TEACHER_TOOL_LABEL = 'Teacher Tool';
+export const TEACHER_TOOL_LABEL = 'Tutorial';
 
 export function formatAbacusPracticeMode(mode: string): string {
   if (mode === 'assessment') return ASSIGNMENT_LABEL;

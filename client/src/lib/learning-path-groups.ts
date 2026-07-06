@@ -71,6 +71,7 @@ export function learningPathSubjectName(row: LearningPathContentRow): string {
 export function groupLearningPathsByProduct(
   items: LearningPathContentRow[],
   products: Product[],
+  options?: { keepEmpty?: boolean },
 ): { code: string; label: string; items: LearningPathContentRow[] }[] {
   const list = products.map((p) => p.code).filter(Boolean);
   if (!list.length) return [];
@@ -80,7 +81,7 @@ export function groupLearningPathsByProduct(
       const filtered = items.filter((row) => String(row.productCode || "") === code);
       return { code, label, items: sortByCatalogOrder(filtered) };
     })
-    .filter((group) => group.items.length > 0);
+    .filter((group) => options?.keepEmpty || group.items.length > 0);
 }
 
 export type LearningPathTopicGroup = {

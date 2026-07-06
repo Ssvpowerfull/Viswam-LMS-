@@ -1,12 +1,14 @@
-import { SuperAdminWebModule } from '@/src/components/super-admin/SuperAdminWebModule';
+import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
+import { SuperAdminSubscriptionsManager } from '@/src/components/super-admin/SuperAdminSubscriptionsManager';
 
 export default function SuperAdminSubscriptionsScreen() {
   return (
-    <SuperAdminWebModule
-      viewKey="subscriptions"
-      restoreView="subscriptions"
+    <SuperAdminNativeScreen
       title="Subscriptions"
-      showBack
-    />
+      subtitle="Live Razorpay payments and recurring plans"
+      badge="Super Admin"
+    >
+      <SuperAdminSubscriptionsManager />
+    </SuperAdminNativeScreen>
   );
 }

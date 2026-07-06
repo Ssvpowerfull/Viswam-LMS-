@@ -20,8 +20,10 @@ import { PathsVideoRow } from '@/src/components/learning-paths/PathsVideoRow';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import type { OttCatalogItem } from '@/src/lib/ott-api';
 import type { DashboardProgramTile } from '@/src/lib/product-catalog';
+import { CENTURY_SKILLS_LABEL, CENTURY_SKILLS_SUBTITLE } from '@/src/lib/product-catalog';
 import type { AppAppearanceColors } from '@/src/theme/app-appearance';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
+import { formatWelcomeGreeting } from '@/src/lib/time-greeting';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const BANNER_HEIGHT = 200;
@@ -65,6 +67,8 @@ type Props = {
   logoSize?: LogoSize;
   slides: WelcomeBannerSlide[];
   myPrograms: DashboardProgramTile[];
+  /** Admin home — catalog programs the school has not licensed yet. */
+  centurySkillsPrograms?: DashboardProgramTile[];
   /** @deprecated download-only mode — kept for cache compatibility */
   continueVideos?: OttCatalogItem[];
   continueVideosLoading?: boolean;
@@ -121,7 +125,7 @@ function DashboardHeader({
         </View>
       </View>
       <Text style={[styles.headerWelcome, { color: c.text }]} numberOfLines={2}>
-        Welcome back, {welcomeName}
+        {formatWelcomeGreeting(welcomeName)}
       </Text>
       <Text style={[styles.headerCaption, { color: c.textMuted }]} numberOfLines={2}>
         {roleCaption}
@@ -306,28 +310,41 @@ function ProgramRowRail({
   subtitle,
   products,
   onPressProduct,
+  onPressHeader,
   showLocked,
 }: {
   title: string;
   subtitle?: string;
   products: DashboardProgramTile[];
   onPressProduct?: (tile: DashboardProgramTile) => void;
+  onPressHeader?: () => void;
   showLocked?: boolean;
 }) {
   const c = useShellColors();
   if (!products.length) return null;
 
+  const headerText = (
+    <View style={styles.rowHeaderText}>
+      <Text style={[styles.rowTitle, { color: c.text }]}>{title}</Text>
+      {subtitle ? (
+        <Text style={[styles.rowSubtitle, { color: c.textMuted }]}>{subtitle}</Text>
+      ) : null}
+    </View>
+  );
+
   return (
     <View style={styles.rowSection}>
-      <View style={styles.rowHeader}>
-        <View style={styles.rowHeaderText}>
-          <Text style={[styles.rowTitle, { color: c.text }]}>{title}</Text>
-          {subtitle ? (
-            <Text style={[styles.rowSubtitle, { color: c.textMuted }]}>{subtitle}</Text>
-          ) : null}
+      {onPressHeader ? (
+        <Pressable style={styles.rowHeader} onPress={onPressHeader}>
+          {headerText}
+          <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+        </Pressable>
+      ) : (
+        <View style={styles.rowHeader}>
+          {headerText}
+          <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
         </View>
-        <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-      </View>
+      )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowScroll}>
         {products.map((tile) => {
           const locked = showLocked && !tile.assigned;
@@ -347,7 +364,7 @@ function ProgramRowRail({
 
 export function buildWelcomeBannerSlides(
   myPrograms: DashboardProgramTile[],
-  actions: { onOpenPaths: () => void },
+  actions: { onOpenPaths: () => void; onOpenProduct?: (productCode: string) => void },
 ): WelcomeBannerSlide[] {
   const welcome: WelcomeBannerSlide = {
     id: 'welcome',
@@ -367,7 +384,10 @@ export function buildWelcomeBannerSlides(
     gradient: program.gradient,
     icon: program.icon,
     ctaLabel: `Open ${MY_CLASSES_LABEL}`,
-    onCta: actions.onOpenPaths,
+    onCta:
+      program.productCode && actions.onOpenProduct
+        ? () => actions.onOpenProduct!(program.productCode!)
+        : actions.onOpenPaths,
   }));
 
   return [welcome, ...featured];
@@ -379,6 +399,7 @@ export function StreamingDashboardShell({
   logoSize = 'md',
   slides,
   myPrograms,
+  centurySkillsPrograms,
   continueVideos = [],
   continueVideosLoading,
   progressById,
@@ -446,7 +467,20 @@ export function StreamingDashboardShell({
 
       {children}
 
-      <ProgramRowRail title="My Programs" products={myPrograms} onPressProduct={handleProductPress} />
+      <ProgramRowRail
+        title="My Programs"
+        products={myPrograms}
+        onPressProduct={handleProductPress}
+        onPressHeader={onOpenPaths || onOpenOtt ? openBrowse : undefined}
+      />
+      {centurySkillsPrograms?.length ? (
+        <ProgramRowRail
+          title={CENTURY_SKILLS_LABEL}
+          subtitle={CENTURY_SKILLS_SUBTITLE}
+          products={centurySkillsPrograms}
+          showLocked
+        />
+      ) : null}
       </View>
     </ShellColorsCtx.Provider>
   );

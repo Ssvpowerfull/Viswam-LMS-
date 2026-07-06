@@ -112,8 +112,14 @@ export async function createChannelContent(
     size?: number;
     maxStreamQuality?: string;
     catalogOrder?: number;
+    publishSchedule?: import("@/lib/ott-publish-schedule").OttPublishSchedule;
   },
-): Promise<{ ok: boolean; message?: string; data?: CatalogRow }> {
+): Promise<{
+  ok: boolean;
+  message?: string;
+  data?: CatalogRow;
+  provision?: import("@/lib/ott-provision").OttProvisionPayload;
+}> {
   try {
     const res = await apiFetch("/api/super-admin/curriculum/channel-content", {
       method: "POST",
@@ -124,6 +130,7 @@ export async function createChannelContent(
       ok: res.ok,
       message: json?.message,
       data: json?.data as CatalogRow | undefined,
+      provision: json?.provision as import("@/lib/ott-provision").OttProvisionPayload | undefined,
     };
   } catch {
     return { ok: false, message: "Create failed" };
@@ -156,6 +163,7 @@ export async function updateChannelContent(
     classNumber?: string;
     productCode?: string;
     catalogOrder?: number;
+    publishSchedule?: import("@/lib/ott-publish-schedule").OttPublishSchedule;
   },
 ): Promise<{ ok: boolean; message?: string }> {
   try {
@@ -195,6 +203,31 @@ export async function assignContentToTopic(
   },
 ): Promise<{ ok: boolean; message?: string }> {
   return updateChannelContent(contentId, payload);
+}
+
+export async function provisionOttCatalogVideo(
+  contentId: string,
+): Promise<{
+  ok: boolean;
+  message?: string;
+  provision?: import("@/lib/ott-provision").OttProvisionPayload;
+}> {
+  const id = String(contentId || "").trim();
+  if (!id) return { ok: false, message: "Invalid video" };
+  try {
+    const res = await apiFetch(`/api/super-admin/ott/content/${encodeURIComponent(id)}/provision`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    const json = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok,
+      message: json?.message,
+      provision: json?.provision as import("@/lib/ott-provision").OttProvisionPayload | undefined,
+    };
+  } catch {
+    return { ok: false, message: "Sync failed" };
+  }
 }
 
 export async function deleteChannelContent(

@@ -1,8 +1,21 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const path = require('path');
+
+let appVersion = '1.0.0';
+try {
+  appVersion = require(path.join(__dirname, '..', 'package.json')).version;
+} catch {
+  // ignore
+}
 
 function readApiDirectUrl() {
   const arg = process.argv.find((a) => a.startsWith('viswam-api-direct='));
   return arg ? decodeURIComponent(arg.slice('viswam-api-direct='.length)) : '';
+}
+
+function readIsLocalApi() {
+  const arg = process.argv.find((a) => a.startsWith('viswam-api-local='));
+  return arg ? arg.slice('viswam-api-local='.length) === '1' : false;
 }
 
 function readApiBaseUrl() {
@@ -13,9 +26,13 @@ function readApiBaseUrl() {
 contextBridge.exposeInMainWorld('viswamDesktop', {
   platform: 'windows',
   isDesktopApp: true,
+  appVersion,
   /** Bundled mode: same-origin /api. Live Vercel mode: local proxy to VPS. */
   apiBaseUrl: readApiBaseUrl(),
   apiDirectUrl: readApiDirectUrl(),
+  isLocalApi: readIsLocalApi(),
+  saveTextFile: (defaultFilename, content) =>
+    ipcRenderer.invoke('viswam:save-text-file', defaultFilename, content),
   ottOffline: {
     list: (scope) => ipcRenderer.invoke('viswam-ott:list', scope),
     get: (scope, contentId) => ipcRenderer.invoke('viswam-ott:get', scope, contentId),

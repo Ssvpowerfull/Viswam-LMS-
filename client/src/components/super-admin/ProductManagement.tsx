@@ -12,6 +12,8 @@ import {
   fetchProducts,
   deleteProduct,
   updateProduct,
+  uploadProductPoster,
+  invalidateAdminProductWorkspaceCache,
   type Product,
   type ProductStructureType,
   type SubjectsByClass,
@@ -21,6 +23,7 @@ import {
   getProductLevelNumbers,
 } from "@/lib/products";
 import { API_BASE_URL } from "@/lib/api-config";
+import { resolveProductPosterUrl } from "@/lib/media-url";
 import { SuperAdminPageHeader } from "@/components/super-admin/premium";
 import {
   AlertDialog,
@@ -50,6 +53,7 @@ export type ProductMetaEdit = {
   name: string;
   description: string;
   periodUseSubtopics: boolean;
+  posterUrl: string;
 };
 
 function productToMetaEdit(p: Product): ProductMetaEdit {
@@ -57,6 +61,7 @@ function productToMetaEdit(p: Product): ProductMetaEdit {
     name: p.name || "",
     description: p.description || "",
     periodUseSubtopics: !!p.periodUseSubtopics,
+    posterUrl: p.posterUrl || "",
   };
 }
 
@@ -434,7 +439,9 @@ export default function ProductManagement() {
   const [editCatalog, setEditCatalog] = useState<Record<string, ProductCatalogEdit>>({});
   const [editMeta, setEditMeta] = useState<Record<string, ProductMetaEdit>>({});
   const [form, setForm] = useState<ProductCatalogEdit>(emptyForm());
-  const [formMeta, setFormMeta] = useState({ code: "", name: "", description: "" });
+  const [formMeta, setFormMeta] = useState({ code: "", name: "", description: "", posterUrl: "" });
+  const [uploadingCreatePoster, setUploadingCreatePoster] = useState(false);
+  const [uploadingEditPosterCode, setUploadingEditPosterCode] = useState<string | null>(null);
 
   const syncProductEdits = (list: Product[]) => {
     const catalogMap: Record<string, ProductCatalogEdit> = {};
@@ -478,13 +485,15 @@ export default function ProductManagement() {
         code: formMeta.code.trim().toUpperCase().replace(/\s+/g, "_"),
         name: formMeta.name.trim(),
         description: formMeta.description.trim(),
+        posterUrl: formMeta.posterUrl.trim() || undefined,
         isPremium: true,
         ...buildSavePayload(form),
       }),
     });
     setCreating(false);
     if (res.ok) {
-      setFormMeta({ code: "", name: "", description: "" });
+      invalidateAdminProductWorkspaceCache();
+      setFormMeta({ code: "", name: "", description: "", posterUrl: "" });
       setForm(emptyForm());
       toast({ title: "Product created" });
       await load();
@@ -523,11 +532,13 @@ export default function ProductManagement() {
     const result = await updateProduct(p.code, {
       name: meta.name.trim(),
       description: meta.description.trim(),
+      posterUrl: meta.posterUrl.trim() || "",
       periodUseSubtopics: meta.periodUseSubtopics,
       ...buildSavePayload(edit),
     });
     setSavingCatalogCode(null);
     if (result.ok) {
+      invalidateAdminProductWorkspaceCache();
       setEditingCode((code) => (code === p.code ? null : code));
       toast({
         title: "Product updated",
@@ -593,6 +604,63 @@ export default function ProductManagement() {
                 onChange={(e) => setFormMeta({ ...formMeta, description: e.target.value })}
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="create-product-poster">Product poster</Label>
+            <Input
+              id="create-product-poster"
+              type="file"
+              accept="image/*"
+              className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-orange-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-orange-700 hover:file:bg-orange-100"
+              disabled={uploadingCreatePoster}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setUploadingCreatePoster(true);
+                const result = await uploadProductPoster(file);
+                setUploadingCreatePoster(false);
+                e.target.value = "";
+                if (result.ok && result.posterUrl) {
+                  setFormMeta((m) => ({ ...m, posterUrl: result.posterUrl! }));
+                } else {
+                  toast({
+                    title: "Poster upload failed",
+                    description: result.message,
+                    variant: "destructive",
+                  });
+                }
+              }}
+            />
+            {uploadingCreatePoster ? (
+              <p className="text-xs text-slate-500">Uploading poster…</p>
+            ) : null}
+            {formMeta.posterUrl ? (
+              <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                <img
+                  src={resolveProductPosterUrl(formMeta.posterUrl, formMeta.posterUrl)}
+                  alt="Product poster preview"
+                  className="h-16 w-16 rounded-md object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-slate-700">Poster ready</p>
+                  <p className="truncate text-xs text-slate-500">{formMeta.posterUrl}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  onClick={() => setFormMeta((m) => ({ ...m, posterUrl: "" }))}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Optional. Shown on school dashboards (recommended ~600×800 JPG or PNG, max 5MB).
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -663,6 +731,13 @@ export default function ProductManagement() {
                 )}
               >
                 <CardHeader className="pb-2">
+                  {!isEditing && (meta.posterUrl || p.posterUrl) ? (
+                    <img
+                      src={resolveProductPosterUrl(meta.posterUrl || p.posterUrl, meta.posterUrl || p.posterUrl)}
+                      alt={`${p.name} poster`}
+                      className="mb-3 h-28 w-full rounded-xl object-cover"
+                    />
+                  ) : null}
                   <div className="mb-2 flex items-start justify-between gap-2">
                     {isEditing ? (
                       <div className="min-w-0 flex-1 space-y-3">
@@ -690,6 +765,63 @@ export default function ProductManagement() {
                             }
                             placeholder="Optional"
                           />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor={`poster-${p.code}`}>Product poster</Label>
+                          <Input
+                            id={`poster-${p.code}`}
+                            type="file"
+                            accept="image/*"
+                            className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-orange-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-orange-700 hover:file:bg-orange-100"
+                            disabled={uploadingEditPosterCode === p.code}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setUploadingEditPosterCode(p.code);
+                              const result = await uploadProductPoster(file);
+                              setUploadingEditPosterCode(null);
+                              e.target.value = "";
+                              if (result.ok && result.posterUrl) {
+                                setEditMeta((m) => ({
+                                  ...m,
+                                  [p.code]: { ...meta, posterUrl: result.posterUrl! },
+                                }));
+                              } else {
+                                toast({
+                                  title: "Poster upload failed",
+                                  description: result.message,
+                                  variant: "destructive",
+                                });
+                              }
+                            }}
+                          />
+                          {uploadingEditPosterCode === p.code ? (
+                            <p className="text-xs text-slate-500">Uploading poster…</p>
+                          ) : null}
+                          {meta.posterUrl ? (
+                            <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                              <img
+                                src={resolveProductPosterUrl(meta.posterUrl, meta.posterUrl)}
+                                alt="Poster preview"
+                                className="h-14 w-14 rounded-md object-cover"
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setEditMeta((m) => ({
+                                    ...m,
+                                    [p.code]: { ...meta, posterUrl: "" },
+                                  }))
+                                }
+                              >
+                                Remove poster
+                              </Button>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-500">Optional dashboard artwork (max 5MB).</p>
+                          )}
                         </div>
                         <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-3">
                           <div>

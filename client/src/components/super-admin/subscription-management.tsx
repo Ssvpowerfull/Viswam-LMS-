@@ -323,7 +323,13 @@ export default function SubscriptionManagement() {
             </TabsContent>
           </Tabs>
         </>
-      ) : null}
+      ) : (
+        <SuperAdminEmptyState
+          icon={AlertTriangle}
+          title="Could not load billing"
+          description="Check your connection and tap Refresh. If the problem persists, verify you are signed in as super admin."
+        />
+      )}
     </SuperAdminInnerPage>
   );
 }

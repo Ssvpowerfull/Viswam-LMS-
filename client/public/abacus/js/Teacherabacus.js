@@ -461,6 +461,88 @@ return `10^${place}`
 
 /* EXECUTE STEP */
 
+function appendStepLine(step) {
+  bindPageElements();
+  if (!stepList) return;
+  const div = document.createElement("div");
+  div.className = "step";
+  div.innerText = step.text;
+  stepList.appendChild(div);
+}
+
+function clearRodHighlights() {
+  document.querySelectorAll(".rod").forEach((x) => {
+    x.style.background = "";
+  });
+}
+
+function applyStepToBoard(step) {
+  bindPageElements();
+  if (step.type === "info") {
+    if (techniqueBox) techniqueBox.innerText = step.tech;
+    clearRodHighlights();
+    return;
+  }
+
+  highlightRod(step.rod);
+
+  if (techniqueBox) {
+    techniqueBox.innerText =
+      `Technique : ${step.tech}\nStep : ${step.type === "add" ? "+" : "-"} ${step.value}`;
+  }
+
+  const current = getRodValue(step.rod);
+  let result = current;
+
+  if (step.type === "add") result = current + step.value;
+  if (step.type === "sub") result = current - step.value;
+
+  if (result > 9) {
+    setRodValue(step.rod, result - 10);
+    const left = Math.max(0, step.rod - 1);
+    if (left >= 0) setRodValue(left, getRodValue(left) + 1);
+  } else if (result < 0) {
+    let left = Math.max(0, step.rod - 1);
+    while (left >= 0 && getRodValue(left) === 0) {
+      setRodValue(left, 9);
+      left--;
+    }
+    if (left >= 0) setRodValue(left, getRodValue(left) - 1);
+    setRodValue(step.rod, result + 10);
+  } else {
+    setRodValue(step.rod, result);
+  }
+}
+
+function replaySteps(upToExclusive) {
+  bindPageElements();
+  clearAbacus();
+  if (stepList) stepList.innerHTML = "";
+  if (techniqueBox) techniqueBox.innerText = "Ready";
+  clearRodHighlights();
+
+  for (let i = 0; i < upToExclusive; i++) {
+    appendStepLine(steps[i]);
+    applyStepToBoard(steps[i]);
+  }
+}
+
+function previousStep() {
+  bindPageElements();
+  if (!isPrepared || steps.length === 0) return;
+
+  if (stepIndex > steps.length) {
+    stepIndex = steps.length;
+    replaySteps(stepIndex);
+    return;
+  }
+
+  if (stepIndex <= 0) return;
+
+  stepIndex--;
+  replaySteps(stepIndex);
+}
+
 function nextStep(){
 
     // 🔥 IF FINISHED → NEXT CLICK CLEARS EVERYTHING
@@ -490,68 +572,14 @@ if (!isPrepared) {
 if(stepIndex>=steps.length) return
 
 let step=steps[stepIndex]
-let div=document.createElement("div")
-div.className="step"
-div.innerText=step.text
-stepList.appendChild(div)
+appendStepLine(step)
 
 if(step.type==="info"){
-techniqueBox.innerText = step.tech
 stepIndex++
 return
 }
 
-highlightRod(step.rod)
-
-techniqueBox.innerText =
-`Technique : ${step.tech}
-Step : ${step.type==="add" ? "+" : "-"} ${step.value}`
-
-let current=getRodValue(step.rod)
-
-let result=current
-
-if(step.type==="add")
-result=current+step.value
-
-if(step.type==="sub")
-result=current-step.value
-
-/* HANDLE CARRY */
-
-if(result>9){
-
-setRodValue(step.rod,result-10)
-
-let left=Math.max(0,step.rod-1)
-
-if(left>=0)
-setRodValue(left,getRodValue(left)+1)
-
-}
-
-else if(result<0){
-
-let left=Math.max(0,step.rod-1)
-
-while(left>=0 && getRodValue(left)===0){
-setRodValue(left,9)
-left--
-}
-
-if(left>=0){
-setRodValue(left,getRodValue(left)-1)
-}
-
-setRodValue(step.rod,result+10)
-
-}
-
-else{
-
-setRodValue(step.rod,result)
-
-}
+applyStepToBoard(step)
 
 stepIndex++
 if(stepIndex > steps.length){
@@ -957,6 +985,7 @@ window.clearAbacus = clearAbacus;
 window.getAbacusValue = getAbacusValue;
 window.startSolve = startSolve;
 window.nextStep = nextStep;
+window.previousStep = previousStep;
 window.clearQuestion = clearQuestion;
 
 clearError();

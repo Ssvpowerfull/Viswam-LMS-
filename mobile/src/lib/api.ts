@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { isPrivateLanHost, resolveDevBaseUrl } from '@/src/lib/dev-host';
+import { isPrivateLanHost, resolveDevBaseUrl, resolveWebAppBaseUrl } from '@/src/lib/dev-host';
 
 // ---------------------------------------------------------------------------
 // API URLs (single source — override locally via mobile/.env EXPO_PUBLIC_*)
@@ -25,11 +25,14 @@ export const API_BASE_URL = resolveDevBaseUrl(
 /** @deprecated Alias for PRODUCTION_URLS.API */
 export const PRODUCTION_API_URL = PRODUCTION_URLS.API;
 
-/** Web app base URL — LAN host auto-detected in Expo Go */
-export const WEB_APP_URL = resolveDevBaseUrl(
+/**
+ * Web app base URL for WebView modules (super-admin, student web parity).
+ * Defaults to production Vercel in Expo Go — set EXPO_PUBLIC_WEB_APP_URL to a LAN
+ * Vite URL only when you intentionally run `cd client && npm run dev -- --host`.
+ */
+export const WEB_APP_URL = resolveWebAppBaseUrl(
   process.env.EXPO_PUBLIC_WEB_APP_URL,
   PRODUCTION_URLS.WEB_APP,
-  DEV_PORTS.WEB,
 );
 
 /** Direct VPS URL for large OTT uploads (bypasses any API proxy size limits). */

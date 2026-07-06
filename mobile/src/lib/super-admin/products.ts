@@ -1,4 +1,7 @@
 import { saFetch } from './fetch';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
+import { API_BASE_URL, getToken } from '@/src/lib/api';
 
 export type ProductStructureType = 'class_based' | 'level_based';
 export type SubjectsByClass = Record<string, string[]>;
@@ -8,6 +11,7 @@ export type Product = {
   code: string;
   name: string;
   description?: string;
+  posterUrl?: string;
   isPremium?: boolean;
   structureType?: ProductStructureType;
   catalogClassNumbers?: string[];
@@ -87,6 +91,7 @@ export type ProductMetaEdit = {
   name: string;
   description: string;
   periodUseSubtopics: boolean;
+  posterUrl: string;
 };
 
 export function productToMetaEdit(p: Product): ProductMetaEdit {
@@ -94,6 +99,7 @@ export function productToMetaEdit(p: Product): ProductMetaEdit {
     name: p.name || '',
     description: p.description || '',
     periodUseSubtopics: !!p.periodUseSubtopics,
+    posterUrl: p.posterUrl || '',
   };
 }
 
@@ -192,8 +198,9 @@ export function productLabelsForClassNumber(
   ];
 }
 
-export async function fetchProducts(): Promise<Product[]> {
-  const res = await saFetch<Product[]>('/api/super-admin/products');
+export async function fetchProducts(opts?: { includeInactive?: boolean }): Promise<Product[]> {
+  const qs = opts?.includeInactive ? '?all=1' : '';
+  const res = await saFetch<Product[]>(`/api/super-admin/products${qs}`);
   return res.ok && Array.isArray(res.data) ? res.data : [];
 }
 
@@ -236,6 +243,55 @@ export async function deleteProduct(code: string): Promise<{ ok: boolean; messag
     method: 'DELETE',
   });
   return { ok: res.ok, message: res.message };
+}
+
+export async function uploadProductPoster(
+  uri: string,
+  name: string,
+  mimeType: string,
+): Promise<{ ok: boolean; posterUrl?: string; message?: string }> {
+  const token = await getToken();
+  const url = `${API_BASE_URL}/api/super-admin/products/upload-poster`;
+
+  if (Platform.OS === 'web') {
+    const fd = new FormData();
+    fd.append('poster', {
+      uri,
+      name: name || 'poster.jpg',
+      type: mimeType || 'image/jpeg',
+    } as unknown as Blob);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const json = (await res.json().catch(() => ({}))) as { posterUrl?: string; message?: string };
+    if (!res.ok || !json.posterUrl) {
+      return { ok: false, message: json.message || 'Poster upload failed' };
+    }
+    return { ok: true, posterUrl: json.posterUrl };
+  }
+
+  const result = await FileSystem.uploadAsync(url, uri, {
+    httpMethod: 'POST',
+    uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+    fieldName: 'poster',
+    mimeType: mimeType || 'image/jpeg',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  let json: { posterUrl?: string; message?: string } = {};
+  try {
+    json = JSON.parse(result.body) as typeof json;
+  } catch {
+    return { ok: false, message: 'Invalid server response' };
+  }
+
+  const httpOk = result.status >= 200 && result.status < 300;
+  if (!httpOk || !json.posterUrl) {
+    return { ok: false, message: json.message || `Upload failed (${result.status})` };
+  }
+  return { ok: true, posterUrl: json.posterUrl };
 }
 
 export async function fetchProductCurriculum(code: string): Promise<{

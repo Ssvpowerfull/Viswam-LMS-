@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import {
-  BookOpen,
-  Calculator,
   Download,
   Home,
   PlayCircle,
@@ -10,20 +8,19 @@ import {
   User,
   ClipboardCheck,
   Users,
+  Sun,
 } from "lucide-react";
 import { isDesktopApp } from "@/lib/is-desktop-app";
-import { getUser } from "@/lib/auth-utils";
 import { fetchAuthUser } from "@/lib/auth-session";
 import {
   switchToAbacusPortal,
   shouldShowAbacusPortalEntry,
   resolvePortalUser,
-  showTeacherLmsAbacusFeatures,
-  showStudentLmsAbacusFeatures,
 } from "@/lib/product-access";
-import { LMS_ABACUS_ROUTES } from "@/lib/lms-abacus-routes";
 import { PortalCenterButton } from "@/components/desktop/AbacusDesktopTabBar";
+import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
 import { cn } from "@/lib/utils";
+import { usePathWithSearch } from "@/lib/desktop/use-url-tab";
 
 type TabItem = {
   href: string;
@@ -59,6 +56,12 @@ function detectRole(path: string, token: boolean): Role {
 const STUDENT_TABS_BASE: TabItem[] = [
   { href: "/dashboard", label: "Home", icon: Home, match: (p) => p === "/dashboard" },
   {
+    href: "/student/daily-dose",
+    label: "Daily Dose",
+    icon: Sun,
+    match: (p) => p.startsWith("/student/daily-dose"),
+  },
+  {
     href: "/student-exams",
     label: "Exams",
     icon: ClipboardCheck,
@@ -70,7 +73,12 @@ const STUDENT_TABS_BASE: TabItem[] = [
     icon: PlayCircle,
     match: (p) => p.startsWith("/edu-ott") && !p.includes("/downloads"),
   },
-  { href: "/learning-paths", label: "Learn", icon: BookOpen, match: (p) => p.startsWith("/learning-paths") },
+  {
+    href: "/learning-paths",
+    label: MY_PROGRAMS_LABEL,
+    icon: GraduationCap,
+    match: (p) => p.startsWith("/learning-paths") || p.startsWith("/student/abacus"),
+  },
   { href: "/profile", label: "Profile", icon: User, match: (p) => p === "/profile" },
 ];
 
@@ -79,21 +87,25 @@ const TEACHER_TABS_BASE: TabItem[] = [
     href: "/teacher/dashboard",
     label: "Home",
     icon: Home,
-    match: (p) =>
-      p === "/teacher/dashboard" ||
-      (p.startsWith("/teacher/dashboard") &&
-        !p.includes("tab=") &&
-        !p.includes("tab=content") &&
-        !p.includes("tab=account") &&
-        !p.includes("tab=periods") &&
-        !p.includes("tab=classes") &&
-        !p.includes("tab=ott")),
+    match: (p) => {
+      if (p === "/teacher/dashboard") return true;
+      if (!p.startsWith("/teacher/dashboard")) return false;
+      const q = p.includes("?") ? p.split("?")[1] : "";
+      const tab = new URLSearchParams(q).get("tab");
+      return !tab || tab === "overview";
+    },
   },
   {
     href: "/teacher/dashboard?tab=content",
     label: "My Programs",
     icon: GraduationCap,
-    match: (p) => p.includes("tab=content"),
+    match: (p) => p.includes("tab=content") || p.startsWith("/teacher/abacus"),
+  },
+  {
+    href: "/teacher/daily-dose",
+    label: "Daily Dose",
+    icon: Sun,
+    match: (p) => p.startsWith("/teacher/daily-dose"),
   },
   {
     href: "/teacher/downloads",
@@ -114,13 +126,13 @@ const ADMIN_TABS: TabItem[] = [
     href: "/admin/dashboard",
     label: "Home",
     icon: Home,
-    match: (p) =>
-      p === "/admin/dashboard" ||
-      (p.startsWith("/admin/dashboard") &&
-        !p.includes("tab=learning-paths") &&
-        !p.includes("tab=teachers") &&
-        !p.includes("tab=account") &&
-        !p.includes("tab=periods")),
+    match: (p) => {
+      if (p === "/admin/dashboard") return true;
+      if (!p.startsWith("/admin/dashboard")) return false;
+      const q = p.includes("?") ? p.split("?")[1] : "";
+      const tab = new URLSearchParams(q).get("tab");
+      return !tab || tab === "overview";
+    },
   },
   {
     href: "/admin/dashboard?tab=teachers",
@@ -133,6 +145,12 @@ const ADMIN_TABS: TabItem[] = [
     label: "My Programs",
     icon: GraduationCap,
     match: (p) => p.includes("tab=learning-paths"),
+  },
+  {
+    href: "/admin/daily-dose",
+    label: "Daily Dose",
+    icon: Sun,
+    match: (p) => p.startsWith("/admin/daily-dose"),
   },
   {
     href: "/admin/downloads",
@@ -148,50 +166,25 @@ const ADMIN_TABS: TabItem[] = [
   },
 ];
 
-function buildStudentTabs(user: ReturnType<typeof resolvePortalUser>): TabItem[] {
-  const tabs = [...STUDENT_TABS_BASE];
-  if (showStudentLmsAbacusFeatures(user)) {
-    const learnIdx = tabs.findIndex((t) => t.href === "/learning-paths");
-    tabs.splice(learnIdx + 1, 0, {
-      href: LMS_ABACUS_ROUTES.student.practice,
-      label: "Abacus",
-      icon: Calculator,
-      match: (p) => p.startsWith("/student/abacus"),
-    });
-  }
-  return tabs;
-}
-
-function buildTeacherTabs(user: ReturnType<typeof resolvePortalUser>): TabItem[] {
-  const tabs = [...TEACHER_TABS_BASE];
-  if (showTeacherLmsAbacusFeatures(user)) {
-    const classesIdx = tabs.findIndex((t) => t.href.includes("tab=content"));
-    tabs.splice(classesIdx + 1, 0, {
-      href: LMS_ABACUS_ROUTES.teacher.practice,
-      label: "Abacus",
-      icon: Calculator,
-      match: (p) => p.startsWith("/teacher/abacus"),
-    });
-  }
-  return tabs;
-}
-
-function TabLink({ tab, active }: { tab: TabItem; active: boolean }) {
+function TabButton({ tab, active }: { tab: TabItem; active: boolean }) {
+  const [, setLocation] = useLocation();
   const Icon = tab.icon;
   return (
-    <Link
-      href={tab.href}
+    <button
+      type="button"
+      onClick={() => setLocation(tab.href)}
       className={cn("viswam-desktop-tab", active && "viswam-desktop-tab--active")}
     >
       <Icon className="h-5 w-5 shrink-0" />
       <span className="max-w-full truncate text-[11px] leading-tight">{tab.label}</span>
-    </Link>
+    </button>
   );
 }
 
 /** Mobile-style bottom tab bar — Windows desktop (.exe) only. */
 export function DesktopAppTabBar() {
   const [location, setLocation] = useLocation();
+  const pathWithSearch = usePathWithSearch();
   const [hasToken, setHasToken] = useState(false);
   const [accessTick, setAccessTick] = useState(0);
 
@@ -210,17 +203,14 @@ export function DesktopAppTabBar() {
   const role = useMemo(() => detectRole(location, hasToken), [location, hasToken]);
   const portalUser = resolvePortalUser();
   const tabs = useMemo(() => {
-    if (role === "student") return buildStudentTabs(portalUser);
-    if (role === "teacher") return buildTeacherTabs(portalUser);
+    if (role === "student") return STUDENT_TABS_BASE;
+    if (role === "teacher") return TEACHER_TABS_BASE;
     return ADMIN_TABS;
-  }, [role, portalUser, accessTick]);
+  }, [role]);
   const showAbacusCenter =
     (role === "student" || role === "teacher") && shouldShowAbacusPortalEntry(portalUser);
 
   if (!isDesktopApp() || !role) return null;
-
-  const pathAndSearch =
-    typeof window !== "undefined" ? window.location.pathname + window.location.search : location;
 
   if (showAbacusCenter) {
     const examsTab = tabs.find((t) => t.href === "/student-exams");
@@ -237,10 +227,10 @@ export function DesktopAppTabBar() {
         <div className="viswam-desktop-tabbar-row viswam-desktop-tabbar-row--portal">
           <div className="viswam-desktop-tabbar-side">
             {left.map((tab) => (
-              <TabLink
+              <TabButton
                 key={tab.href}
                 tab={tab}
-                active={tab.match(pathAndSearch) || tab.match(location)}
+                active={tab.match(pathWithSearch)}
               />
             ))}
           </div>
@@ -250,10 +240,10 @@ export function DesktopAppTabBar() {
           />
           <div className="viswam-desktop-tabbar-side">
             {right.map((tab) => (
-              <TabLink
+              <TabButton
                 key={tab.href}
                 tab={tab}
-                active={tab.match(pathAndSearch) || tab.match(location)}
+                active={tab.match(pathWithSearch)}
               />
             ))}
           </div>
@@ -265,10 +255,13 @@ export function DesktopAppTabBar() {
   return (
     <nav className="viswam-desktop-tabbar" aria-label="Main navigation">
       <div className="viswam-desktop-tabbar-row">
-        {tabs.map((tab) => {
-          const active = tab.match(pathAndSearch) || tab.match(location);
-          return <TabLink key={`${tab.href}-${tab.label}`} tab={tab} active={active} />;
-        })}
+        {tabs.map((tab) => (
+          <TabButton
+            key={`${tab.href}-${tab.label}`}
+            tab={tab}
+            active={tab.match(pathWithSearch)}
+          />
+        ))}
       </div>
     </nav>
   );

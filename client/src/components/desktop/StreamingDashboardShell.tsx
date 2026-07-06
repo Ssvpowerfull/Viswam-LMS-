@@ -1,3 +1,7 @@
+import { isDesktopApp } from "@/lib/is-desktop-app";
+import { getMediaBaseUrl } from "@/lib/api-config";
+import { CENTURY_SKILLS_LABEL } from "@/lib/desktop/dashboard-tiles";
+import { toSameOriginUploadPath } from "@/lib/media-url";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronRight,
@@ -9,6 +13,7 @@ import {
 } from "lucide-react";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
+import { formatWelcomeGreeting } from "@/lib/time-greeting";
 
 type DashboardLogoSize = "sm" | "md" | "lg" | "xl" | "2xl";
 
@@ -39,11 +44,13 @@ export type DashTile = {
   icon: LucideIcon;
   /** Optional poster artwork. Falls back to gradient+icon if missing or fails to load. */
   image?: string;
+  /** Static catalog poster used when uploaded poster fails to load. */
+  fallbackImage?: string;
   locked?: boolean;
   onPress?: () => void;
 };
 
-/** Poster image overlay that quietly disappears if the file is absent (404). */
+/** Poster image — on desktop, fetch+blob avoids Electron cross-origin img blocks. */
 function PosterImage({
   src,
   alt,
@@ -53,17 +60,83 @@ function PosterImage({
   alt: string;
   onFailed?: () => void;
 }) {
+  const [displaySrc, setDisplaySrc] = useState<string | undefined>(undefined);
   const [failed, setFailed] = useState(false);
-  if (!src || failed) return null;
+  const blobRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setFailed(false);
+    if (!src) {
+      setDisplaySrc(undefined);
+      return;
+    }
+
+    const desktop = isDesktopApp() || import.meta.env.VITE_DESKTOP_BUILD === "true";
+    const revoke = () => {
+      if (blobRef.current) {
+        URL.revokeObjectURL(blobRef.current);
+        blobRef.current = null;
+      }
+    };
+
+    if (!desktop || src.startsWith("/products/") || src.startsWith("blob:")) {
+      revoke();
+      setDisplaySrc(src);
+      return revoke;
+    }
+
+    let cancelled = false;
+    revoke();
+    setDisplaySrc(undefined);
+
+    fetch(src, { mode: "cors", credentials: "omit" })
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.blob();
+      })
+      .then((blob) => {
+        if (cancelled) return;
+        const objectUrl = URL.createObjectURL(blob);
+        blobRef.current = objectUrl;
+        setDisplaySrc(objectUrl);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDisplaySrc(src);
+      });
+
+    return () => {
+      cancelled = true;
+      revoke();
+    };
+  }, [src]);
+
+  if (!displaySrc || failed) return null;
+
+  const handleError = () => {
+    const uploadPath = toSameOriginUploadPath(displaySrc);
+    const mediaOrigin = getMediaBaseUrl();
+    if (
+      displaySrc.startsWith("http") &&
+      uploadPath.startsWith("/uploads/") &&
+      mediaOrigin &&
+      !displaySrc.startsWith(mediaOrigin)
+    ) {
+      setDisplaySrc(`${mediaOrigin}${uploadPath}`);
+      return;
+    }
+    setFailed(true);
+    onFailed?.();
+  };
+
   return (
     <img
-      src={src}
+      key={displaySrc}
+      src={displaySrc}
       alt={alt}
       loading="lazy"
-      onError={() => {
-        setFailed(true);
-        onFailed?.();
-      }}
+      referrerPolicy="no-referrer"
+      onError={handleError}
       className="absolute inset-0 m-auto h-full w-full object-contain p-2"
     />
   );
@@ -72,19 +145,36 @@ function PosterImage({
 function ProgramTileCard({
   tile,
   locked,
+  onPress,
 }: {
   tile: DashTile;
   locked: boolean;
+  onPress?: () => void;
 }) {
   const Icon = tile.icon;
+  const [posterSrc, setPosterSrc] = useState(tile.image);
   const [posterFailed, setPosterFailed] = useState(false);
-  const showPoster = Boolean(tile.image) && !posterFailed;
+
+  useEffect(() => {
+    setPosterFailed(false);
+    setPosterSrc(tile.image);
+  }, [tile.image, tile.fallbackImage]);
+
+  const handlePosterFailed = () => {
+    if (tile.fallbackImage && posterSrc !== tile.fallbackImage) {
+      setPosterSrc(tile.fallbackImage);
+      return;
+    }
+    setPosterFailed(true);
+  };
+
+  const showPoster = Boolean(posterSrc) && !posterFailed;
 
   return (
     <button
       type="button"
-      onClick={locked ? undefined : tile.onPress}
-      disabled={locked || !tile.onPress}
+      onClick={locked ? undefined : onPress || tile.onPress}
+      disabled={locked || !(onPress || tile.onPress)}
       className="w-[130px] shrink-0 text-left"
       style={{ opacity: locked ? 0.45 : 1 }}
     >
@@ -93,14 +183,14 @@ function ProgramTileCard({
         style={{
           width: 130,
           height: 188,
-          background: showPoster ? "#F8F6F1" : tile.gradient,
+          background: tile.gradient,
         }}
       >
         {!showPoster ? (
           <Icon className="h-6 w-6" style={{ color: "rgba(255,255,255,0.9)" }} />
         ) : null}
-        {tile.image ? (
-          <PosterImage src={tile.image} alt={tile.name} onFailed={() => setPosterFailed(true)} />
+        {posterSrc ? (
+          <PosterImage src={posterSrc} alt={tile.name} onFailed={handlePosterFailed} />
         ) : null}
         {locked ? (
           <div
@@ -217,36 +307,77 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
   );
 }
 
+function ProgramTileSkeleton() {
+  return (
+    <div className="min-w-[132px] max-w-[132px] shrink-0 animate-pulse">
+      <div className="h-[156px] rounded-xl" style={{ background: "var(--m-border)" }} />
+      <div className="mt-2 h-3 rounded" style={{ background: "var(--m-border)" }} />
+      <div className="mt-1 h-2 w-3/4 rounded" style={{ background: "var(--m-border)" }} />
+    </div>
+  );
+}
+
 function ProgramRail({
   title,
   subtitle,
   tiles,
   showLocked,
+  onPressHeader,
+  onPressProduct,
+  loading = false,
 }: {
   title: string;
   subtitle?: string;
   tiles: DashTile[];
   showLocked?: boolean;
+  onPressHeader?: () => void;
+  onPressProduct?: (tile: DashTile) => void;
+  loading?: boolean;
 }) {
-  if (!tiles.length) return null;
+  if (!tiles.length && !loading) return null;
+
+  const headerText = (
+    <div>
+      <div className="text-lg font-extrabold" style={{ color: "var(--m-text)" }}>
+        {title}
+      </div>
+      {subtitle ? (
+        <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          {subtitle}
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <section className="mt-6">
-      <div className="mb-2.5 flex items-center justify-between px-1">
-        <div>
-          <div className="text-lg font-extrabold" style={{ color: "var(--m-text)" }}>
-            {title}
+      <div className="mb-2.5 px-1">
+        {onPressHeader ? (
+          <button
+            type="button"
+            onClick={onPressHeader}
+            className="flex w-full items-center justify-between text-left"
+          >
+            {headerText}
+            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--m-text-muted)" }} />
+          </button>
+        ) : (
+          <div className="flex items-center justify-between">
+            {headerText}
+            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--m-text-muted)" }} />
           </div>
-          {subtitle ? (
-            <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-              {subtitle}
-            </div>
-          ) : null}
-        </div>
-        <ChevronRight className="h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
+        )}
       </div>
       <div className="flex gap-3 overflow-x-auto pb-4 scroll-pb-4">
-        {tiles.map((tile) => (
-          <ProgramTileCard key={tile.key} tile={tile} locked={Boolean(showLocked && tile.locked)} />
+        {loading && !tiles.length
+          ? Array.from({ length: 4 }, (_, i) => <ProgramTileSkeleton key={`sk-${i}`} />)
+          : tiles.map((tile) => (
+          <ProgramTileCard
+            key={`${tile.key}:${tile.image || "none"}`}
+            tile={tile}
+            locked={Boolean(showLocked && tile.locked)}
+            onPress={onPressProduct ? () => onPressProduct(tile) : tile.onPress}
+          />
         ))}
       </div>
     </section>
@@ -258,50 +389,79 @@ export function StreamingDashboardShell({
   roleCaption,
   slides,
   myPrograms,
+  centurySkillsPrograms,
+  centurySkillsSubtitle,
   statsLine,
   onLogout,
   onOpenAbacus,
+  onOpenPaths,
   logoSize = "sm",
+  embedded = false,
+  loadingPrograms = false,
   children,
 }: {
   welcomeName: string;
   roleCaption: string;
   slides: DashSlide[];
   myPrograms: DashTile[];
+  /** Admin — platform catalog programs not licensed for this school. */
+  centurySkillsPrograms?: DashTile[];
+  centurySkillsSubtitle?: string;
   statsLine?: string;
   onLogout: () => void;
   onOpenAbacus?: () => void;
+  onOpenPaths?: () => void;
   logoSize?: DashboardLogoSize;
+  /** Hide top logo/logout when nested inside PremiumDashboardShell */
+  embedded?: boolean;
+  /** Show placeholder tiles while program list is loading */
+  loadingPrograms?: boolean;
   children?: React.ReactNode;
 }) {
+  const openBrowse = onOpenPaths || (() => {});
+  const handleProductPress = (tile: DashTile) => {
+    if (tile.onPress) {
+      tile.onPress();
+      return;
+    }
+    openBrowse();
+  };
+
   return (
-    <div className="vd-content scroll-pb-32 px-4 pb-32 pt-3 sm:px-6">
-      <div className="relative flex items-center justify-between">
-        <ViswamLogo
-          size={logoSize}
-          showCompany={false}
-          variant="dark"
-          className={`${logoWidthClass[logoSize]} z-[2]`}
-        />
-        {onOpenAbacus ? (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-20">
-            <div className="pointer-events-auto">
-              <PortalNavButton portal="abacus" onClick={onOpenAbacus} />
+    <div
+      className={embedded ? "px-0 pb-8 pt-0" : "vd-content scroll-pb-32 px-4 pb-32 pt-3 sm:px-6"}
+    >
+      {!embedded ? (
+        <div className="relative flex items-center justify-between">
+          <ViswamLogo
+            size={logoSize}
+            showCompany={false}
+            variant="dark"
+            className={`${logoWidthClass[logoSize]} z-[2]`}
+          />
+          {onOpenAbacus ? (
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-20">
+              <div className="pointer-events-auto">
+                <PortalNavButton portal="abacus" onClick={onOpenAbacus} />
+              </div>
             </div>
-          </div>
-        ) : null}
-        <button
-          type="button"
-          onClick={onLogout}
-          aria-label="Sign out"
-          className="z-[2] flex h-9 w-9 items-center justify-center rounded-full border"
-          style={{ background: "var(--m-surface)", borderColor: "var(--m-border)", color: "var(--m-text)" }}
-        >
-          <LogOut className="h-5 w-5" />
-        </button>
-      </div>
-      <h1 className="mt-2 text-[22px] font-extrabold leading-tight" style={{ color: "var(--m-text)" }}>
-        Welcome back, {welcomeName}
+          ) : null}
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Sign out"
+            className="z-[2] flex h-9 w-9 items-center justify-center rounded-full border"
+            style={{ background: "var(--m-surface)", borderColor: "var(--m-border)", color: "var(--m-text)" }}
+          >
+            <LogOut className="h-5 w-5" />
+          </button>
+        </div>
+      ) : null}
+      <h1
+        className={embedded ? "text-[22px] font-extrabold leading-tight" : "mt-2 text-[22px] font-extrabold leading-tight"}
+        style={{ color: "var(--m-text)" }}
+      >
+        {formatWelcomeGreeting(welcomeName)}
       </h1>
       <p className="text-[13px]" style={{ color: "var(--m-text-muted)" }}>
         {roleCaption}
@@ -323,7 +483,21 @@ export function StreamingDashboardShell({
 
       {children}
 
-      <ProgramRail title="My Programs" tiles={myPrograms} />
+      <ProgramRail
+        title="My Programs"
+        tiles={myPrograms}
+        onPressHeader={onOpenPaths}
+        onPressProduct={handleProductPress}
+        loading={loadingPrograms}
+      />
+      {centurySkillsPrograms?.length ? (
+        <ProgramRail
+          title={CENTURY_SKILLS_LABEL}
+          subtitle={centurySkillsSubtitle}
+          tiles={centurySkillsPrograms}
+          showLocked
+        />
+      ) : null}
     </div>
   );
 }

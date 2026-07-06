@@ -1,7 +1,8 @@
 import { Suspense, lazy } from "react";
 import { Switch, Route, useLocation } from "wouter";
-import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "./lib/queryClient";
+import { AppUpdateGate } from "@/components/AppUpdateGate";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DesktopAppTabBar, DesktopAppPageShell } from "@/components/desktop/DesktopAppTabBar";
@@ -54,6 +55,15 @@ const AbacusProfilePage = lazy(() => import("./pages/abacus/profile"));
 const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
 const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
 const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
+const StudentDailyDoseWordPage = lazy(() => import("./pages/student/daily-dose/word"));
+const StudentDailyDoseQuestionPage = lazy(() => import("./pages/student/daily-dose/question"));
+const StudentDailyDoseHubPage = lazy(() => import("./pages/student/daily-dose/index"));
+const TeacherDailyDoseWordPage = lazy(() => import("./pages/teacher/daily-dose/word"));
+const TeacherDailyDoseQuestionPage = lazy(() => import("./pages/teacher/daily-dose/question"));
+const TeacherDailyDoseHubPage = lazy(() => import("./pages/teacher/daily-dose/index"));
+const AdminDailyDoseWordPage = lazy(() => import("./pages/admin/daily-dose/word"));
+const AdminDailyDoseQuestionPage = lazy(() => import("./pages/admin/daily-dose/question"));
+const AdminDailyDoseHubPage = lazy(() => import("./pages/admin/daily-dose/index"));
 const StudentExamsPage = lazy(() => import("./pages/student-exams"));
 const StudentPeriodsPage = lazy(() => import("./pages/student-periods"));
 const TeacherLmsAbacusIndexPage = lazy(() => import("./pages/teacher/lms-abacus-index"));
@@ -101,6 +111,9 @@ function Router() {
       <Route path="/" component={Login} />
       <Route path="/login" component={Login} />
       <Route path="/dashboard" component={Dashboard} />
+      <Route path="/student/daily-dose/word" component={StudentDailyDoseWordPage} />
+      <Route path="/student/daily-dose/question" component={StudentDailyDoseQuestionPage} />
+      <Route path="/student/daily-dose" component={StudentDailyDoseHubPage} />
       <Route path="/student-exams" component={StudentExamsPage} />
       <Route path="/student/periods" component={StudentPeriodsPage} />
       <Route path="/learning-paths" component={LearningPaths} />
@@ -122,6 +135,9 @@ function Router() {
       <Route path="/auth/register" component={Register} />
       <Route path="/admin/dashboard" component={AdminDashboard} />
       <Route path="/admin/downloads" component={AdminDownloadsPage} />
+      <Route path="/admin/daily-dose/word" component={AdminDailyDoseWordPage} />
+      <Route path="/admin/daily-dose/question" component={AdminDailyDoseQuestionPage} />
+      <Route path="/admin/daily-dose" component={AdminDailyDoseHubPage} />
       <Route path="/admin/period/:id" component={AdminPeriodDetailPage} />
       <Route path="/admin/subject/:id" component={AdminSubjectContent} />
       <Route path="/admin/timetable" component={TimetableManagementPage} />
@@ -137,6 +153,9 @@ function Router() {
       <Route path="/student/abacus/assessment" component={StudentLmsAbacusAssessmentPage} />
       <Route path="/student/abacus/about" component={StudentLmsAbacusAboutPage} />
       <Route path="/teacher/downloads" component={TeacherDownloadsPage} />
+      <Route path="/teacher/daily-dose/word" component={TeacherDailyDoseWordPage} />
+      <Route path="/teacher/daily-dose/question" component={TeacherDailyDoseQuestionPage} />
+      <Route path="/teacher/daily-dose" component={TeacherDailyDoseHubPage} />
       <Route path="/teacher/period/:id" component={TeacherPeriodDetailPage} />
       <Route path="/teacher/timetable" component={TeacherTimetablePage} />
       <Route path="/teacher/subject/:id" component={TeacherSubjectContent} />
@@ -175,11 +194,13 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <DesktopAppPageShell>
-          <Router />
-        </DesktopAppPageShell>
-        <DesktopAppTabBar />
-        <AbacusDesktopTabBar />
+        <AppUpdateGate>
+          <DesktopAppPageShell>
+            <Router />
+          </DesktopAppPageShell>
+          <DesktopAppTabBar />
+          <AbacusDesktopTabBar />
+        </AppUpdateGate>
       </TooltipProvider>
     </QueryClientProvider>
   );

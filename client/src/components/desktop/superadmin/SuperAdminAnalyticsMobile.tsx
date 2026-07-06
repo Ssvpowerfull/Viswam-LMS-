@@ -15,7 +15,7 @@ import {
 import {
   buildSchoolDetailReportCsv,
   buildSchoolsBreakdownCsv,
-  downloadCsvFile,
+  saveCsvReportFile,
   slugifyReportName,
 } from "@/lib/super-admin/analytics-report-csv";
 import {
@@ -202,12 +202,21 @@ function SchoolDetail({
     if (res.ok) void load();
   };
 
-  const handleDownloadReport = () => {
+  const handleDownloadReport = async () => {
     if (!detail) return;
     const csv = buildSchoolDetailReportCsv(detail);
     const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
-    downloadCsvFile(filename, csv);
-    toast({ title: "Report downloaded", description: `${detail.schoolName} CSV saved.` });
+    const res = await saveCsvReportFile(filename, csv);
+    if (res.cancelled) return;
+    if (!res.ok) {
+      toast({
+        title: "Download failed",
+        description: res.message || "Could not save the report.",
+        variant: "destructive",
+      });
+      return;
+    }
+    toast({ title: "Report saved", description: `${detail.schoolName} CSV saved.` });
   };
 
   const s = detail?.summary;
@@ -235,7 +244,7 @@ function SchoolDetail({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={handleDownloadReport}
+            onClick={() => void handleDownloadReport()}
             disabled={!detail}
             className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-bold disabled:opacity-60"
             style={{ borderColor: "var(--m-border)", color: "var(--m-text)" }}
@@ -446,8 +455,17 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
       }
       const csv = buildSchoolDetailReportCsv(detail);
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
-      downloadCsvFile(filename, csv);
-      toast({ title: "Report downloaded", description: `${detail.schoolName} CSV saved.` });
+      const res = await saveCsvReportFile(filename, csv);
+      if (res.cancelled) return;
+      if (!res.ok) {
+        toast({
+          title: "Download failed",
+          description: res.message || "Could not save the report.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Report saved", description: `${detail.schoolName} CSV saved.` });
     } catch {
       toast({
         title: "Download failed",
@@ -464,8 +482,17 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     setExportingAll(true);
     try {
       const csv = buildSchoolsBreakdownCsv(data, filtered);
-      downloadCsvFile(`ott-schools-${data.monthKey}.csv`, csv);
-      toast({ title: "Report downloaded", description: "School breakdown CSV saved." });
+      const res = await saveCsvReportFile(`ott-schools-${data.monthKey}.csv`, csv);
+      if (res.cancelled) return;
+      if (!res.ok) {
+        toast({
+          title: "Download failed",
+          description: res.message || "Could not save the report.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Report saved", description: "School breakdown CSV saved." });
     } catch {
       toast({
         title: "Download failed",

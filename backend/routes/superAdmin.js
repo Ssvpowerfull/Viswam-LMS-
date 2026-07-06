@@ -46,6 +46,18 @@ import {
   updateSuperAdminOperatorHandler,
 } from '../controllers/superAdminOperatorsController.js';
 import {
+  getAppReleaseSettings,
+  putAppReleaseSettings,
+} from '../controllers/appReleaseController.js';
+import {
+  deleteDailyDoseHandler,
+  downloadDailyDoseCsvTemplateHandler,
+  getDailyDoseHandler,
+  listDailyDoseHandler,
+  uploadDailyDoseCsvHandler,
+  upsertDailyDoseHandler,
+} from '../controllers/dailyDoseController.js';
+import {
   superAdminLogin,
   getDashboardStats,
   getAllAdmins,
@@ -397,6 +409,33 @@ const schoolPhotoUpload = multer({
   }
 });
 
+const productPosterStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const uploadDir = path.join(__dirname, '../uploads/products/posters');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    cb(null, `product-poster-${uniqueSuffix}${ext || '.png'}`);
+  },
+});
+
+const productPosterUpload = multer({
+  storage: productPosterStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (String(file.mimetype || '').startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed!'), false);
+    }
+  },
+});
+
 // Public routes
 router.post('/login', superAdminLogin);
 
@@ -420,6 +459,46 @@ router.get('/analytics', getAnalytics);
 router.get('/analytics/realtime', getRealTimeAnalytics);
 router.get('/ott/analytics', superAdminOttAnalyticsHandler);
 router.get('/ott/schools/usage-analytics', superAdminSchoolsOttUsageHandler);
+
+router.post('/products/upload-poster', (req, res, next) => {
+  productPosterUpload.single('poster')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: 'File too large. Maximum size is 5MB.',
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Poster upload error',
+      });
+    }
+    next();
+  });
+}, (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'No poster image provided',
+      });
+    }
+
+    const posterUrl = `/uploads/products/posters/${req.file.filename}`;
+    res.json({
+      success: true,
+      posterUrl,
+      filename: req.file.filename,
+      originalName: req.file.originalname,
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      message: err.message || 'Failed to upload product poster',
+    });
+  }
+});
 
 router.use('/products', productRoutes);
 router.use('/products', superAdminProductRouter);
@@ -610,6 +689,19 @@ router.post('/courses', createCourse);
 // Analytics & Reports
 router.get('/subscriptions', getSubscriptions);
 router.get('/export', exportData);
+
+// App release / force-update policy (mobile APK, iOS, desktop)
+router.get('/app-release', getAppReleaseSettings);
+router.put('/app-release', putAppReleaseSettings);
+
+// Daily Dose — Word a Day & Question of the Day
+router.get('/daily-dose', listDailyDoseHandler);
+router.get('/daily-dose/csv-template', downloadDailyDoseCsvTemplateHandler);
+router.post('/daily-dose/upload-csv', csvUpload.single('file'), uploadDailyDoseCsvHandler);
+router.get('/daily-dose/:id', getDailyDoseHandler);
+router.post('/daily-dose', upsertDailyDoseHandler);
+router.put('/daily-dose/:id', upsertDailyDoseHandler);
+router.delete('/daily-dose/:id', deleteDailyDoseHandler);
 
 // Board Management Routes
 router.get('/boards', getAllBoards);

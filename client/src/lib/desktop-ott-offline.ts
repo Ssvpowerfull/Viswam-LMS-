@@ -1,5 +1,10 @@
 import { PRODUCT_NAME } from '@/lib/brand';
-import { resolveOttOfflineScope, type OttOfflineRole } from '@/lib/ott-offline-scope';
+import { getUser, getUserIdFromAuthToken } from '@/lib/auth-utils';
+import {
+  normalizeOttAccountId,
+  resolveOttOfflineScope,
+  type OttOfflineRole,
+} from '@/lib/ott-offline-scope';
 
 export type OttDesktopScope = 'admin' | 'teacher' | 'student' | string;
 
@@ -66,11 +71,19 @@ export function formatDesktopOttBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+/** Resolve the storage scope for the signed-in account (matches mobile OttDownloadsLibrary). */
+export function getResolvedDesktopOttScope(role: OttOfflineRole = 'teacher'): string {
+  return resolveOttOfflineScope(
+    role,
+    normalizeOttAccountId(getUser()) || getUserIdFromAuthToken() || '',
+  );
+}
+
 /** Resolve bare role scopes to per-account storage (matches mobile). */
 export function normalizeDesktopOfflineScope(scope: OttDesktopScope = 'teacher'): string {
   const raw = String(scope || 'teacher');
   if (!raw.includes(':') && (raw === 'admin' || raw === 'teacher' || raw === 'student')) {
-    return resolveOttOfflineScope(raw as OttOfflineRole);
+    return getResolvedDesktopOttScope(raw as OttOfflineRole);
   }
   return raw;
 }
@@ -79,7 +92,17 @@ export async function listDesktopOfflineOtt(
   scope: OttDesktopScope = 'teacher',
 ): Promise<DesktopOfflineOttFile[]> {
   if (!isDesktopOttAvailable()) return [];
-  return window.viswamDesktop!.ottOffline!.list(normalizeDesktopOfflineScope(scope));
+  const resolved = normalizeDesktopOfflineScope(scope);
+  const rows = await window.viswamDesktop!.ottOffline!.list(resolved);
+  if (rows.length > 0) return rows;
+  // Fallback: merge all role buckets when scoped lookup is empty (legacy / mismatched id).
+  if (resolved.includes(':')) {
+    const role = String(resolved).split(':')[0] as OttOfflineRole;
+    if (role === 'teacher' || role === 'admin' || role === 'student') {
+      return window.viswamDesktop!.ottOffline!.list(role);
+    }
+  }
+  return rows;
 }
 
 export async function getDesktopOfflineOtt(

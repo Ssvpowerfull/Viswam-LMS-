@@ -134,6 +134,9 @@
   font-weight: 600;
   color: var(--m-text-muted);
   border-radius: 10px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease;
 }
 

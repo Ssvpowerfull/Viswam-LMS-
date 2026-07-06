@@ -7,8 +7,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { OttSchoolAccessEditor } from "@/components/super-admin/OttSchoolAccessEditor";
-import { SaButton } from "@/components/desktop/superadmin/ui";
+import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
+import { SaButton, SaChipRow, SaField, SaSectionTitle } from "@/components/desktop/superadmin/ui";
 import {
   fetchOttSchools,
   fetchSchoolOttAccessVideos,
@@ -16,33 +18,102 @@ import {
   saveSchoolOttRestrictions,
 } from "@/lib/super-admin/ott-access";
 import {
+  buildSchoolDetailReportCsv,
+  saveCsvReportFile,
+  slugifyReportName,
+} from "@/lib/super-admin/analytics-report-csv";
+import { fetchSchoolOttUsageDetail } from "@/lib/super-admin/school-ott-analytics";
+import {
+  DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
+  fetchSuperAdminSchoolOttQuota,
+  resetSuperAdminSchoolOttQuota,
+  type SchoolOttQuota,
+} from "@/lib/ott/quota-api";
+import {
   normalizeOttRestrictionsForSave,
+  type OttDeliveryMode,
   type OttRestrictionsPayload,
   type VideoForAccess,
 } from "@/lib/ott-restrictions";
+
+const PLANS = ["basic", "standard", "premium", "enterprise"];
+const STATUSES = [
+  { value: "active", label: "Active" },
+  { value: "throttled", label: "Throttled" },
+  { value: "suspended", label: "Suspended" },
+];
+const DELIVERY_MODES: { id: OttDeliveryMode; label: string }[] = [
+  { id: "download", label: "Download only" },
+  { id: "stream", label: "Streaming only" },
+  { id: "hybrid", label: "Hybrid" },
+];
+const VIEW_LIMITS = [
+  { id: "1", label: "1" },
+  { id: "2", label: "2" },
+  { id: "3", label: "3" },
+  { id: "4", label: "4" },
+  { id: "5", label: "5" },
+  { id: "unlimited", label: "Unlimited" },
+];
 
 function schoolLabel(s: { schoolName?: string; name?: string; email?: string }) {
   return s.schoolName || s.name || s.email || "School";
 }
 
-/** School picker + OTT access editor (loads restrictions & licensed videos). */
+function switchRow(
+  label: string,
+  checked: boolean,
+  onCheckedChange: (c: boolean) => void,
+  hint?: string,
+) {
+  return (
+    <div
+      className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5"
+      style={{ borderColor: "var(--m-border)", background: "var(--m-surface)" }}
+    >
+      <div className="min-w-0 flex-1">
+        <span className="text-sm font-medium" style={{ color: "var(--m-text)" }}>
+          {label}
+        </span>
+        {hint ? (
+          <p className="mt-0.5 text-[11px] leading-snug" style={{ color: "var(--m-text-muted)" }}>
+            {hint}
+          </p>
+        ) : null}
+      </div>
+      <Switch checked={checked} onCheckedChange={onCheckedChange} />
+    </div>
+  );
+}
+
+/** School picker + full OTT restrictions — same flow as mobile SuperAdminOttAccessManager. */
 export function OttSchoolAccessPanel({
   onBack,
   onOpenCatalog,
+  embedded = false,
+  editorVariant = "web",
 }: {
   onBack?: () => void;
   onOpenCatalog?: () => void;
+  /** When true, hides back/catalog chrome (used inside desktop OTT tab or standalone shell). */
+  embedded?: boolean;
+  /** Desktop EXE uses theme tokens in the hide/unhide editor. */
+  editorVariant?: "web" | "desktop";
 }) {
   const loadGen = useRef(0);
   const [bootLoading, setBootLoading] = useState(true);
   const [schools, setSchools] = useState<Awaited<ReturnType<typeof fetchOttSchools>>>([]);
   const [schoolId, setSchoolId] = useState("");
   const [restrictions, setRestrictions] = useState<OttRestrictionsPayload | null>(null);
+  const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
   const [videos, setVideos] = useState<VideoForAccess[]>([]);
   const [videosMessage, setVideosMessage] = useState("");
   const [videosLoading, setVideosLoading] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [downloadingReport, setDownloadingReport] = useState(false);
 
   const loadBase = useCallback(async () => {
     setBootLoading(true);
@@ -62,27 +133,36 @@ export function OttSchoolAccessPanel({
   useEffect(() => {
     if (!schoolId) {
       setRestrictions(null);
+      setQuota(null);
       setVideos([]);
       setVideosMessage("");
       return;
     }
     setRestrictions(null);
+    setQuota(null);
     setVideos([]);
     setVideosMessage("");
     const gen = ++loadGen.current;
     void (async () => {
+      setMsg("");
+      setDetailsLoading(true);
       setVideosLoading(true);
       try {
-        const [data, access] = await Promise.all([
+        const [data, q, access] = await Promise.all([
           fetchSchoolOttRestrictions(schoolId),
+          fetchSuperAdminSchoolOttQuota(schoolId),
           fetchSchoolOttAccessVideos(schoolId),
         ]);
         if (gen !== loadGen.current) return;
         setRestrictions(data);
+        setQuota(q);
         setVideos(access.videos);
         setVideosMessage(access.message || "");
       } finally {
-        if (gen === loadGen.current) setVideosLoading(false);
+        if (gen === loadGen.current) {
+          setDetailsLoading(false);
+          setVideosLoading(false);
+        }
       }
     })();
   }, [schoolId]);
@@ -97,6 +177,25 @@ export function OttSchoolAccessPanel({
     [schoolChips, schoolId],
   );
 
+  const setDeliveryMode = (mode: OttDeliveryMode) => {
+    setRestrictions((r) =>
+      r
+        ? {
+            ...r,
+            mode,
+            downloadsEnabled: mode !== "stream",
+            streamingEnabled: mode !== "download",
+            features: { ...r.features, downloads: mode !== "stream" },
+            delivery: {
+              ...r.delivery,
+              mobileDownloads: mode !== "stream",
+              webStreaming: mode !== "download",
+            },
+          }
+        : r,
+    );
+  };
+
   const save = async () => {
     if (!schoolId || !restrictions) {
       setMsg("Select a school first");
@@ -110,9 +209,56 @@ export function OttSchoolAccessPanel({
     setSaving(false);
     if (res.ok) {
       if (res.data) setRestrictions(res.data);
-      setMsg("School access saved");
+      setMsg("GB limits & access saved");
+      setQuota(await fetchSuperAdminSchoolOttQuota(schoolId));
     } else {
-      setMsg(res.message || "Could not save");
+      setMsg(res.message || "Save failed");
+    }
+  };
+
+  const downloadSchoolReport = async () => {
+    if (!schoolId) return;
+    setDownloadingReport(true);
+    setMsg("");
+    try {
+      const detail = await fetchSchoolOttUsageDetail(schoolId);
+      if (!detail) {
+        setMsg("Could not load school report data");
+        return;
+      }
+      const csv = buildSchoolDetailReportCsv(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
+      const res = await saveCsvReportFile(filename, csv);
+      if (res.cancelled) return;
+      if (!res.ok) {
+        setMsg(res.message || "Could not save report");
+        return;
+      }
+      setMsg(`Report saved for ${detail.schoolName}`);
+    } catch {
+      setMsg("Could not save report");
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
+
+  const confirmReset = async () => {
+    if (!schoolId) return;
+    if (
+      !window.confirm(
+        "Reset monthly quota? Clears all counted OTT downloads for this school for the current calendar month. Each user can download again within their personal GB limit.",
+      )
+    ) {
+      return;
+    }
+    setResetting(true);
+    const res = await resetSuperAdminSchoolOttQuota(schoolId);
+    setResetting(false);
+    if (res.ok) {
+      setMsg(res.message || "Quota reset");
+      setQuota(res.quota ?? (await fetchSuperAdminSchoolOttQuota(schoolId)));
+    } else {
+      setMsg(res.message || "Reset failed");
     }
   };
 
@@ -128,14 +274,20 @@ export function OttSchoolAccessPanel({
   if (!schools.length) {
     return (
       <p className="py-10 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
-        No schools found. Add schools in School Management first.
+        No schools with OTT access yet.
       </p>
     );
   }
 
+  const mode = restrictions?.mode || "download";
+  const maxViews =
+    restrictions?.maxVideoViews === null || restrictions?.maxVideoViews === undefined
+      ? "unlimited"
+      : String(restrictions.maxVideoViews);
+
   return (
     <div className="space-y-4">
-      {onBack || onOpenCatalog ? (
+      {!embedded && (onBack || onOpenCatalog) ? (
         <div className="flex flex-wrap gap-2">
           {onBack ? (
             <button
@@ -159,14 +311,19 @@ export function OttSchoolAccessPanel({
           ) : null}
         </div>
       ) : null}
+
       {msg ? (
         <p
           className="rounded-xl px-3 py-2 text-sm"
           style={{
-            background: msg.includes("Could not") || msg.includes("Select")
-              ? "rgba(192,57,43,0.1)"
-              : "rgba(30,123,82,0.12)",
-            color: msg.includes("Could not") || msg.includes("Select") ? "#C0392B" : "#1E7B52",
+            background:
+              msg.includes("fail") || msg.includes("Select") || msg.includes("Could not")
+                ? "rgba(192,57,43,0.1)"
+                : "rgba(30,123,82,0.12)",
+            color:
+              msg.includes("fail") || msg.includes("Select") || msg.includes("Could not")
+                ? "#C0392B"
+                : "#1E7B52",
           }}
         >
           {msg}
@@ -174,13 +331,15 @@ export function OttSchoolAccessPanel({
       ) : null}
 
       <div>
-        <div className="mb-1 text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--m-text-muted)" }}>
-          School
-        </div>
+        <SaSectionTitle>School</SaSectionTitle>
         <Select value={schoolId} onValueChange={setSchoolId}>
           <SelectTrigger
             className="w-full rounded-xl border"
-            style={{ background: "var(--m-surface)", borderColor: "var(--m-border)", color: "var(--m-text)" }}
+            style={{
+              background: "var(--m-surface)",
+              borderColor: "var(--m-border)",
+              color: "var(--m-text)",
+            }}
           >
             <SelectValue placeholder="Select school">{selectedSchoolLabel}</SelectValue>
           </SelectTrigger>
@@ -194,30 +353,174 @@ export function OttSchoolAccessPanel({
         </Select>
       </div>
 
-      {videosLoading ? (
-        <div className="flex items-center gap-2 py-8 text-sm" style={{ color: "var(--m-text-muted)" }}>
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Loading school videos…
+      {detailsLoading ? (
+        <div className="flex items-center gap-2 py-12 text-sm" style={{ color: "var(--m-text-muted)" }}>
+          <Loader2 className="h-5 w-5 animate-spin" />
+          Loading OTT restrictions for this school…
         </div>
-      ) : restrictions ? (
+      ) : restrictions && schoolId ? (
         <>
-          {videosMessage && !videos.length ? (
+          {editorVariant === "desktop" ? (
+            <div
+              className="rounded-xl border px-3 py-2.5 text-xs leading-relaxed"
+              style={{
+                borderColor: "var(--m-border)",
+                background: "var(--m-accent-muted)",
+                color: "var(--m-text-secondary)",
+              }}
+            >
+              Same controls as the mobile super admin app: plan, delivery mode (download / stream /
+              hybrid), screen protection, per-user GB quota, and hide rules per school.
+            </div>
+          ) : null}
+
+          <OttMonthlyQuotaCard
+            quota={quota}
+            variant="super-admin"
+            onReset={() => void confirmReset()}
+            resetting={resetting}
+          />
+
+          <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+            Plan
+          </div>
+          <SaChipRow
+            items={PLANS.map((p) => ({ id: p, label: p }))}
+            selected={restrictions.plan || "basic"}
+            onSelect={(plan) => setRestrictions((r) => (r ? { ...r, plan } : r))}
+          />
+
+          <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+            Status
+          </div>
+          <SaChipRow
+            items={STATUSES.map((s) => ({ id: s.value, label: s.label }))}
+            selected={restrictions.status || "active"}
+            onSelect={(status) => setRestrictions((r) => (r ? { ...r, status } : r))}
+          />
+
+          {switchRow(
+            "Downloads enabled",
+            !!restrictions.features?.downloads,
+            (downloads) =>
+              setRestrictions((r) =>
+                r ? { ...r, features: { ...r.features, downloads }, downloadsEnabled: downloads } : r,
+              ),
+          )}
+
+          {switchRow(
+            "HD streaming (legacy)",
+            !!restrictions.features?.hdStreaming,
+            (hdStreaming) =>
+              setRestrictions((r) =>
+                r ? { ...r, features: { ...r.features, hdStreaming } } : r,
+              ),
+          )}
+
+          {switchRow(
+            "Screen protection",
+            restrictions.features?.screenProtection !== false,
+            (screenProtection) =>
+              setRestrictions((r) =>
+                r
+                  ? {
+                      ...r,
+                      features: { ...r.features, screenProtection },
+                      screenProtectionEnabled: screenProtection,
+                    }
+                  : r,
+              ),
+            "Blocks screenshots, screen recording, and casting in mobile OTT",
+          )}
+
+          <SaSectionTitle>OTT delivery mode</SaSectionTitle>
+          <SaChipRow
+            items={DELIVERY_MODES}
+            selected={mode}
+            onSelect={(id) => setDeliveryMode(id as OttDeliveryMode)}
+          />
+
+          {mode === "stream" || mode === "hybrid" ? (
+            <>
+              <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
+                Streaming view limit (per video)
+              </div>
+              <SaChipRow
+                items={VIEW_LIMITS}
+                selected={maxViews}
+                onSelect={(v) =>
+                  setRestrictions((r) =>
+                    r ? { ...r, maxVideoViews: v === "unlimited" ? null : Number(v) } : r,
+                  )
+                }
+              />
+            </>
+          ) : null}
+
+          <p className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+            Hide/unhide only shows videos for this school&apos;s licensed products and classes.
+          </p>
+
+          {videosLoading ? (
+            <p className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+              Loading licensed OTT videos…
+            </p>
+          ) : videosMessage && !videos.length ? (
             <p className="text-xs" style={{ color: "var(--m-text-muted)" }}>
               {videosMessage}
             </p>
           ) : null}
+
+          <SaField
+            label={`Per-user monthly download quota (GB) — default ${DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB}`}
+            value={String(
+              restrictions.limits?.schoolMonthlyDownloadGB ?? DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
+            )}
+            onChange={(t) => {
+              const v = Number(t);
+              setRestrictions((r) =>
+                r
+                  ? {
+                      ...r,
+                      limits: {
+                        ...r.limits,
+                        schoolMonthlyDownloadGB: Number.isFinite(v)
+                          ? v
+                          : DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
+                      },
+                    }
+                  : r,
+              );
+            }}
+          />
+
           <OttSchoolAccessEditor
             restrictions={restrictions}
             videos={videos}
             onChange={setRestrictions}
+            variant={editorVariant}
           />
-          <SaButton label={saving ? "Saving…" : "Save school access"} onClick={() => void save()} loading={saving} />
+
+          {editorVariant === "desktop" ? (
+            <SaButton
+              label={downloadingReport ? "Preparing report…" : "Download school report (CSV)"}
+              onClick={() => void downloadSchoolReport()}
+              loading={downloadingReport}
+              variant="outline"
+            />
+          ) : null}
+
+          <SaButton
+            label={saving ? "Saving…" : "Save GB limits & access"}
+            onClick={() => void save()}
+            loading={saving}
+          />
         </>
-      ) : (
+      ) : schoolId ? (
         <p className="py-8 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
           Could not load restrictions for this school.
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

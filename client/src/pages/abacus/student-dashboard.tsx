@@ -84,7 +84,7 @@ export default function AbacusStudentDashboard() {
 
   const user = getUser();
   if (isLmsAbacusEmbed(user)) {
-    return <Redirect href={LMS_ABACUS_ROUTES.student.practice} />;
+    return <Redirect href={LMS_ABACUS_ROUTES.student.hub} />;
   }
 
   const activeTab = abacusStudentDashboardTab(pathname, search);

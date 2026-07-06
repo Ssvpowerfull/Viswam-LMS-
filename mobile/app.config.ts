@@ -31,6 +31,9 @@ export default ({ config }: ConfigContext) => ({
     bundleIdentifier: 'com.akhilesh26.viswamlms',
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      NSLocalNetworkUsageDescription:
+        'SkillHour uses your local network to find Chromecast and Cast-enabled TVs on the same Wi‑Fi.',
+      NSBonjourServices: ['_googlecast._tcp', '_CC1AD845._googlecast._tcp'],
       UISupportedInterfaceOrientations: [
         'UIInterfaceOrientationPortrait',
         'UIInterfaceOrientationLandscapeLeft',
@@ -89,7 +92,9 @@ export default ({ config }: ConfigContext) => ({
     [
       'react-native-google-cast',
       {
-        iosStartDiscoveryAfterFirstTapOnCastButton: true,
+        receiverAppId: 'CC1AD845',
+        iosStartDiscoveryAfterFirstTapOnCastButton: false,
+        expandedController: true,
       },
     ],
     [

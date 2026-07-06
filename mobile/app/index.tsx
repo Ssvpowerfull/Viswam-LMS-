@@ -7,6 +7,7 @@ import { PRODUCT_NAME } from '@/src/lib/brand';
 import { listOfflineFiles } from '@/src/lib/ott-offline';
 import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
 import { isDeviceOnline } from '@/src/lib/network-status';
+import { formatWelcomeGreeting } from '@/src/lib/time-greeting';
 
 export default function Index() {
   const { user, loading } = useAuth();
@@ -45,7 +46,7 @@ export default function Index() {
     const firstName = user?.fullName?.trim().split(/\s+/)[0];
     const label = user
       ? firstName
-        ? `Welcome back, ${firstName}…`
+        ? `${formatWelcomeGreeting(firstName)}…`
         : 'Restoring your session…'
       : `Starting ${PRODUCT_NAME}…`;
     return <LoadingView label={label} variant={user ? 'dark' : 'light'} />;

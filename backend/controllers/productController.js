@@ -73,7 +73,8 @@ export async function adminProductWorkspaceHandler(req, res) {
         message: 'School admin context is required for product workspace',
       });
     }
-    const data = await getAdminProductWorkspace(adminId);
+    const lite = req.query.lite === '1' || req.query.summary === 'programs';
+    const data = await getAdminProductWorkspace(adminId, { lite });
     if (!data) {
       return res.status(404).json({ success: false, message: 'Admin not found' });
     }

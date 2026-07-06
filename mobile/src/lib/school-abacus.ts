@@ -1,10 +1,33 @@
 import { getProductClassNumbers, type Product } from '@/src/lib/super-admin/products';
 
-export function isAbacusProductRef(codeOrProduct: string | Product): boolean {
+export function isAbacusProductRef(codeOrProduct: string | Product): boolean;
+export function isAbacusProductRef(codeOrName?: string, name?: string): boolean;
+export function isAbacusProductRef(codeOrProduct?: string | Product, name?: string): boolean {
+  if (name !== undefined) {
+    return /abacus/i.test(`${codeOrProduct || ''} ${name || ''}`);
+  }
   if (typeof codeOrProduct === 'object') {
     return /abacus/i.test(`${codeOrProduct.code} ${codeOrProduct.name || ''}`);
   }
   return /abacus/i.test(String(codeOrProduct || ''));
+}
+
+export function withLmsAbacusProductAssignments<T extends { productCode?: string; productName?: string }>(
+  rows: T[],
+  includeAbacus: boolean,
+): T[] {
+  if (!includeAbacus) return rows;
+  if (rows.some((row) => isAbacusProductRef(row.productCode, row.productName))) {
+    return rows;
+  }
+  return [
+    ...rows,
+    {
+      productCode: 'ABACUS',
+      productName: 'Abacus',
+      structureType: 'level_based',
+    } as T,
+  ];
 }
 
 export function schoolHasAbacusProduct(codes?: Array<string | undefined>): boolean {

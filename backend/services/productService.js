@@ -12,6 +12,7 @@ import {
   saveProductClassLicenses,
   assignProductsToAdmin,
   buildWorkspaceWithCapacity,
+  buildWorkspaceProgramsSummary,
   assertCanEnrollStudentInClass,
   getClassCapacityStatus,
 } from './productLicenseService.js';
@@ -93,6 +94,7 @@ export async function createProduct(payload) {
     code,
     name: payload.name || code,
     description: payload.description || '',
+    posterUrl: String(payload.posterUrl || '').trim(),
     isPremium: !!payload.isPremium,
     allowedContentTypes: payload.allowedContentTypes || DEFAULT_PRODUCTS[0].allowedContentTypes,
     structureType,
@@ -143,6 +145,7 @@ export async function updateProduct(code, payload) {
   if (!doc) throw new Error('Product not found');
   if (payload.name !== undefined) doc.name = payload.name;
   if (payload.description !== undefined) doc.description = payload.description;
+  if (payload.posterUrl !== undefined) doc.posterUrl = String(payload.posterUrl || '').trim();
   if (payload.isPremium !== undefined) doc.isPremium = !!payload.isPremium;
   if (payload.allowedContentTypes !== undefined) {
     doc.allowedContentTypes = payload.allowedContentTypes;
@@ -177,6 +180,7 @@ export async function updateProduct(code, payload) {
   assertLevelBasedHasLevels(effectiveStructure, doc.catalogClassNumbers);
   await doc.save();
 
+  // Curriculum sync updates catalog classes/subjects only — never school product licenses.
   const catalogFields = [
     'catalogClassNumbers',
     'sameSubjectsForAllClasses',
@@ -227,7 +231,10 @@ export async function applyProductsToSchoolAdmin(admin, school, { primaryProduct
   return { primary, codes, product };
 }
 
-export async function getAdminProductWorkspace(adminId) {
+export async function getAdminProductWorkspace(adminId, options = {}) {
+  if (options.lite) {
+    return buildWorkspaceProgramsSummary(adminId);
+  }
   return buildWorkspaceWithCapacity(adminId);
 }
 

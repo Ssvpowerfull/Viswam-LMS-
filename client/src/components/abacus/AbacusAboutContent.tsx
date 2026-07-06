@@ -3,6 +3,7 @@ import {
   BookOpen,
   Brain,
   Calculator,
+  ChevronDown,
   Hand,
   Lightbulb,
   Sparkles,
@@ -15,6 +16,10 @@ import {
   ABACUS_PART_MARKERS,
   ABACUS_THUMB_CAPTION,
 } from '@/lib/abacus-about-assets';
+import {
+  ABACUS_ABOUT_CHAPTERS,
+  type AbacusAboutChapterId,
+} from '@/lib/abacus-about-chapters';
 import { ABACUS_BRAND } from '@/lib/abacus-theme';
 
 const B = ABACUS_BRAND;
@@ -37,49 +42,66 @@ const MASTERY_STEPS = [
   },
 ] as const;
 
-function SectionShell({
+function ChapterAccordion({
   id,
   eyebrow,
   title,
   description,
+  expanded,
+  onToggle,
   children,
-  className,
 }: {
   id: string;
   eyebrow: string;
   title: string;
   description?: string;
+  expanded: boolean;
+  onToggle: () => void;
   children: React.ReactNode;
-  className?: string;
 }) {
   return (
     <section
       id={id}
-      className={cn(
-        'overflow-hidden rounded-2xl border border-emerald-200/70 bg-white shadow-sm shadow-emerald-900/5',
-        className,
-      )}
+      className="overflow-hidden rounded-2xl border border-emerald-200/70 bg-white shadow-sm shadow-emerald-900/5"
     >
-      <div
-        className="border-b px-6 py-5"
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        aria-controls={`${id}-panel`}
+        className="flex w-full items-start justify-between gap-4 border-b border-transparent px-6 py-5 text-left transition-colors hover:bg-emerald-50/40"
         style={{
           background: `linear-gradient(135deg, ${B.emeraldLight} 0%, ${B.surface} 100%)`,
         }}
       >
-        <p className="text-xs font-bold uppercase tracking-[0.2em]" style={{ color: B.emeraldDark }}>
-          {eyebrow}
-        </p>
-        <h2 className="mt-1 text-xl font-bold sm:text-2xl" style={{ color: B.navy }}>
-          {title}
-        </h2>
-        {description ? <p className="mt-2 max-w-2xl text-sm text-slate-600">{description}</p> : null}
-      </div>
-      <div className="p-6">{children}</div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold uppercase tracking-[0.2em]" style={{ color: B.emeraldDark }}>
+            {eyebrow}
+          </p>
+          <h2 className="mt-1 text-xl font-bold sm:text-2xl" style={{ color: B.navy }}>
+            {title}
+          </h2>
+          {description ? <p className="mt-2 max-w-2xl text-sm text-slate-600">{description}</p> : null}
+        </div>
+        <ChevronDown
+          className={cn(
+            'mt-1 h-5 w-5 shrink-0 text-slate-500 transition-transform duration-200',
+            expanded && 'rotate-180',
+          )}
+          aria-hidden
+        />
+      </button>
+      {expanded ? (
+        <div id={`${id}-panel`} className="border-t border-emerald-100/80 p-6">
+          {children}
+        </div>
+      ) : null}
     </section>
   );
 }
 
 export function AbacusAboutContent({ className }: { className?: string }) {
+  const [expandedChapter, setExpandedChapter] = useState<AbacusAboutChapterId | null>(null);
   const [info, setInfo] = useState<PartInfo>({
     title: 'Explore the soroban',
     text: 'Tap any glowing marker on the diagram to learn what each part does.',
@@ -89,6 +111,10 @@ export function AbacusAboutContent({ className }: { className?: string }) {
   const selectPart = (title: string, text: string) => {
     setActivePart(title);
     setInfo({ title, text });
+  };
+
+  const toggleChapter = (id: AbacusAboutChapterId) => {
+    setExpandedChapter((current) => (current === id ? null : id));
   };
 
   return (
@@ -113,6 +139,7 @@ export function AbacusAboutContent({ className }: { className?: string }) {
               Master the Japanese soroban — from bead names to finger technique — and build mental math
               speed with confidence.
             </p>
+            <p className="mt-3 text-xs text-white/70">Tap a chapter arrow to open its content.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {['Parts', 'Technique', 'Mental math'].map((tag) => (
@@ -127,11 +154,13 @@ export function AbacusAboutContent({ className }: { className?: string }) {
         </div>
       </div>
 
-      <SectionShell
+      <ChapterAccordion
         id="intro"
-        eyebrow="Chapter 1"
-        title="The Art of Abacus"
-        description="A centuries-old tool that trains focus, memory, and lightning-fast calculation."
+        eyebrow={ABACUS_ABOUT_CHAPTERS[0].label}
+        title={ABACUS_ABOUT_CHAPTERS[0].title}
+        description={ABACUS_ABOUT_CHAPTERS[0].description}
+        expanded={expandedChapter === 'intro'}
+        onToggle={() => toggleChapter('intro')}
       >
         <p className="text-base leading-relaxed text-slate-600">
           The abacus is a counting frame used for arithmetic and mental math training. With consistent
@@ -248,13 +277,15 @@ export function AbacusAboutContent({ className }: { className?: string }) {
             </p>
           </div>
         </div>
-      </SectionShell>
+      </ChapterAccordion>
 
-      <SectionShell
+      <ChapterAccordion
         id="parts"
-        eyebrow="Chapter 2"
-        title="The Abacus & Its Parts"
-        description="Interactive diagram — select a marker to see what each component does."
+        eyebrow={ABACUS_ABOUT_CHAPTERS[1].label}
+        title={ABACUS_ABOUT_CHAPTERS[1].title}
+        description={ABACUS_ABOUT_CHAPTERS[1].description}
+        expanded={expandedChapter === 'parts'}
+        onToggle={() => toggleChapter('parts')}
       >
         <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-start">
           <div
@@ -305,13 +336,15 @@ export function AbacusAboutContent({ className }: { className?: string }) {
             <p className="mt-2 text-sm leading-relaxed text-slate-600">{info.text}</p>
           </div>
         </div>
-      </SectionShell>
+      </ChapterAccordion>
 
-      <SectionShell
+      <ChapterAccordion
         id="fingers"
-        eyebrow="Chapter 3"
-        title="Mastering the Pincer Grip"
-        description="Use only your thumb and index finger for fast, accurate bead movement."
+        eyebrow={ABACUS_ABOUT_CHAPTERS[2].label}
+        title={ABACUS_ABOUT_CHAPTERS[2].title}
+        description={ABACUS_ABOUT_CHAPTERS[2].description}
+        expanded={expandedChapter === 'fingers'}
+        onToggle={() => toggleChapter('fingers')}
       >
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-emerald-50/90 to-white p-5">
@@ -427,7 +460,7 @@ export function AbacusAboutContent({ className }: { className?: string }) {
             ready to write the answer instantly.
           </p>
         </div>
-      </SectionShell>
+      </ChapterAccordion>
     </div>
   );
 }

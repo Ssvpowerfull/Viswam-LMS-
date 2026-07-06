@@ -5,7 +5,8 @@ import { clearAuthData, getAuthToken, getUser, setUser } from '@/lib/auth-utils'
 import { fetchAuthUser } from '@/lib/auth-session';
 import { isAbacusUser } from '@/lib/abacus-auth';
 import { PortalNavButton } from '@/components/portal/PortalNavButton';
-import { abacusDashboardPath, hasAbacusAccess, switchToAbacusPortal } from '@/lib/product-access';
+import { shouldShowAbacusPortalEntry, switchToAbacusPortal } from '@/lib/product-access';
+import { MY_PROGRAMS_LABEL } from '@/lib/desktop/paths-navigation';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -158,12 +159,12 @@ export default function Navigation() {
 
   const navItems = [
     { path: "/dashboard", label: "Home", icon: LayoutDashboard },
-    { path: "/learning-paths", label: "Learning Paths", icon: BookOpen },
+    { path: "/learning-paths", label: MY_PROGRAMS_LABEL, icon: BookOpen },
     { path: "/edu-ott", label: "VISWAM OTT", icon: Video },
   ];
 
   const getCompactLabel = (label: string) => {
-    if (label === "Learning Paths") return "Learn";
+    if (label === MY_PROGRAMS_LABEL) return MY_PROGRAMS_LABEL;
     if (label === "VISWAM OTT") return "OTT";
     if (label === "Home") return "Home";
     return label;
@@ -175,7 +176,8 @@ export default function Navigation() {
         const Icon = item.icon;
         const isActive =
           location === item.path ||
-          (item.path === "/dashboard" && (location === "/" || location === ""));
+          (item.path === "/dashboard" && (location === "/" || location === "")) ||
+          (item.path === "/learning-paths" && location.startsWith("/student/abacus"));
 
         return (
           <Link key={item.path} href={item.path}>
@@ -199,7 +201,7 @@ export default function Navigation() {
   );
 
   const navUser = getUser();
-  const showAbacusNav = hasAbacusAccess(navUser);
+  const showAbacusNav = shouldShowAbacusPortalEntry(navUser);
 
   return (
     <>
@@ -233,7 +235,8 @@ export default function Navigation() {
                   const Icon = item.icon;
                   const isActive =
           location === item.path ||
-          (item.path === "/dashboard" && (location === "/" || location === ""));
+          (item.path === "/dashboard" && (location === "/" || location === "")) ||
+          (item.path === "/learning-paths" && location.startsWith("/student/abacus"));
 
                   return (
                     <Link key={item.path} href={item.path}>

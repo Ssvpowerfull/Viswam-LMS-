@@ -18,6 +18,10 @@ import {
   ABACUS_PART_MARKERS,
   ABACUS_THUMB_CAPTION,
 } from '@/src/lib/abacus-about-assets';
+import {
+  ABACUS_ABOUT_CHAPTERS,
+  type AbacusAboutChapterId,
+} from '@/src/lib/abacus-about-chapters';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -31,20 +35,44 @@ const MASTERY = [
   { step: '02', title: 'Instant Arithmetic', text: 'See answers almost instantly.' },
 ] as const;
 
-function SectionHeader({
+function ChapterAccordion({
   chapter,
   title,
   subtitle,
+  expanded,
+  onToggle,
+  children,
 }: {
   chapter: string;
   title: string;
   subtitle?: string;
+  expanded: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
 }) {
   return (
-    <View style={sectionStyles.header}>
-      <Text style={sectionStyles.chapter}>{chapter}</Text>
-      <Text style={sectionStyles.title}>{title}</Text>
-      {subtitle ? <Text style={sectionStyles.subtitle}>{subtitle}</Text> : null}
+    <View style={styles.section}>
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        style={({ pressed }) => [sectionStyles.header, pressed && sectionStyles.headerPressed]}
+      >
+        <View style={sectionStyles.headerRow}>
+          <View style={sectionStyles.headerText}>
+            <Text style={sectionStyles.chapter}>{chapter}</Text>
+            <Text style={sectionStyles.title}>{title}</Text>
+            {subtitle ? <Text style={sectionStyles.subtitle}>{subtitle}</Text> : null}
+          </View>
+          <Ionicons
+            name="chevron-down"
+            size={20}
+            color={colors.textMuted}
+            style={[sectionStyles.chevron, expanded && sectionStyles.chevronExpanded]}
+          />
+        </View>
+      </Pressable>
+      {expanded ? <View style={styles.sectionBody}>{children}</View> : null}
     </View>
   );
 }
@@ -53,10 +81,13 @@ const sectionStyles = StyleSheet.create({
   header: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderMint,
     backgroundColor: colors.surfaceMint,
   },
+  headerPressed: { opacity: 0.85 },
+  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  headerText: { flex: 1 },
+  chevron: { marginTop: 4 },
+  chevronExpanded: { transform: [{ rotate: '180deg' }] },
   chapter: {
     fontSize: 10,
     fontWeight: '800',
@@ -70,6 +101,7 @@ const sectionStyles = StyleSheet.create({
 
 export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
   const { profile } = useAbacusPortal();
+  const [expandedChapter, setExpandedChapter] = useState<AbacusAboutChapterId | null>(null);
   const [info, setInfo] = useState({
     title: 'Explore the soroban',
     text: 'Tap a marker on the diagram to learn each part.',
@@ -81,6 +113,10 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
   const selectPart = (title: string, text: string) => {
     setActivePart(title);
     setInfo({ title, text });
+  };
+
+  const toggleChapter = (id: AbacusAboutChapterId) => {
+    setExpandedChapter((current) => (current === id ? null : id));
   };
 
   return (
@@ -115,6 +151,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
         <Text style={styles.heroSub}>
           Learn parts, finger technique, and mental math — all in one place.
         </Text>
+        <Text style={styles.heroHint}>Tap a chapter arrow to open its content.</Text>
         <View style={styles.heroTags}>
           {['Parts', 'Technique', 'Mental math'].map((t) => (
             <View key={t} style={styles.heroTag}>
@@ -124,14 +161,13 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
         </View>
       </View>
 
-      {/* Chapter 1 */}
-      <View style={styles.section}>
-        <SectionHeader
-          chapter="Chapter 1"
-          title="The Art of Abacus"
-          subtitle="Speed, focus, and confidence through structured practice."
-        />
-        <View style={styles.sectionBody}>
+      <ChapterAccordion
+        chapter={ABACUS_ABOUT_CHAPTERS[0].label}
+        title={ABACUS_ABOUT_CHAPTERS[0].title}
+        subtitle="Speed, focus, and confidence through structured practice."
+        expanded={expandedChapter === 'intro'}
+        onToggle={() => toggleChapter('intro')}
+      >
           <View style={styles.featureRow}>
             <View style={styles.iconCircle}>
               <Ionicons name="sparkles" size={18} color="#fff" />
@@ -171,17 +207,15 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
               <Text style={styles.p}>The abacus teaches you how to find the answer — not just read it.</Text>
             </View>
           </View>
-        </View>
-      </View>
+      </ChapterAccordion>
 
-      {/* Chapter 2 */}
-      <View style={styles.section}>
-        <SectionHeader
-          chapter="Chapter 2"
-          title="The Abacus & Its Parts"
-          subtitle="Tap a marker on the diagram."
-        />
-        <View style={styles.sectionBody}>
+      <ChapterAccordion
+        chapter={ABACUS_ABOUT_CHAPTERS[1].label}
+        title={ABACUS_ABOUT_CHAPTERS[1].title}
+        subtitle="Tap a marker on the diagram."
+        expanded={expandedChapter === 'parts'}
+        onToggle={() => toggleChapter('parts')}
+      >
           <View style={[styles.diagramCard, { width: imageWidth }]}>
             <Image
               source={ABACUS_ABOUT_IMAGES.parts}
@@ -205,17 +239,15 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
             <Text style={styles.infoTitle}>{info.title}</Text>
             <Text style={styles.infoText}>{info.text}</Text>
           </View>
-        </View>
-      </View>
+      </ChapterAccordion>
 
-      {/* Chapter 3 */}
-      <View style={styles.section}>
-        <SectionHeader
-          chapter="Chapter 3"
-          title="Finger Movements"
-          subtitle="Thumb and index only — the pincer grip."
-        />
-        <View style={styles.sectionBody}>
+      <ChapterAccordion
+        chapter={ABACUS_ABOUT_CHAPTERS[2].label}
+        title="Finger Movements"
+        subtitle="Thumb and index only — the pincer grip."
+        expanded={expandedChapter === 'fingers'}
+        onToggle={() => toggleChapter('fingers')}
+      >
           <View style={styles.fingerCardOrange}>
             <View style={styles.fingerHeader}>
               <View style={[styles.fingerIcon, { backgroundColor: colors.emerald }]}>
@@ -259,8 +291,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
               Never use middle, ring, or pinky fingers. Tuck them in — often holding a pencil ready to write.
             </Text>
           </View>
-        </View>
-      </View>
+      </ChapterAccordion>
     </ScrollView>
   );
 }
@@ -291,6 +322,7 @@ const styles = StyleSheet.create({
   heroBadgeText: { color: '#fff', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
   heroTitle: { fontSize: 26, fontWeight: '800', color: '#fff', marginTop: spacing.md },
   heroSub: { fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.88)', marginTop: spacing.sm },
+  heroHint: { fontSize: 12, color: 'rgba(255,255,255,0.65)', marginTop: spacing.sm },
   heroTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: spacing.md },
   heroTag: {
     paddingHorizontal: 10,

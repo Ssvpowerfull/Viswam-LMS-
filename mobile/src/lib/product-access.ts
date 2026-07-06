@@ -89,6 +89,13 @@ export function hasAbacusAccess(user?: AuthUser | null): boolean {
   return getAvailableProducts(user).abacus;
 }
 
+/** Show golden center Abacus button on LMS home header (standalone portal users only). */
+export function shouldShowAbacusPortalEntry(user?: AuthUser | null): boolean {
+  if (!user || !['student', 'teacher'].includes(user.role)) return false;
+  if (isLmsAbacusEmbed(user)) return false;
+  return hasAbacusAccess(user);
+}
+
 /** Teacher LMS Classes — About Abacus + Abacus tab (super-admin per-teacher toggle). */
 export function showTeacherLmsAbacusFeatures(user?: AuthUser | null): boolean {
   return user?.role === 'teacher' && isLmsAbacusEmbed(user);
@@ -122,7 +129,7 @@ export function needsProductChooser(user?: AuthUser | null): boolean {
 
 export function abacusHomePath(role?: string, user?: AuthUser | null): string {
   if (isLmsAbacusEmbed(user)) {
-    return role === 'teacher' ? '/teacher/abacus/practice' : '/student/abacus/practice';
+    return role === 'teacher' ? '/teacher/abacus' : '/student/abacus';
   }
   if (isStandaloneAbacusPortal(user)) {
     return role === 'teacher' ? '/abacus/teacher' : '/abacus/student';

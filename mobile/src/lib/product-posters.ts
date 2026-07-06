@@ -1,5 +1,5 @@
 import type { ImageSourcePropType } from 'react-native';
-import { WEB_APP_URL } from '@/src/lib/api';
+import { API_BASE_URL, WEB_APP_URL } from '@/src/lib/api';
 
 /**
  * Product poster artwork for dashboard "My Programs" rails.
@@ -24,7 +24,33 @@ export function normalizePosterKey(key?: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
-export function getProductPoster(key?: string): ImageSourcePropType | undefined {
+export function resolveProductPosterPreviewUrl(
+  posterUrl?: string | null,
+  cacheKey?: string | null,
+): string | undefined {
+  if (!posterUrl?.trim()) return undefined;
+  const raw = posterUrl.trim();
+  let url: string;
+  if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    url = raw;
+  } else {
+    const base = API_BASE_URL.replace(/\/$/, '');
+    if (base) url = raw.startsWith('/') ? `${base}${raw}` : `${base}/${raw}`;
+    else url = raw.startsWith('/') ? raw : `/${raw}`;
+  }
+  const bust = cacheKey || posterUrl;
+  if (!bust) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}v=${encodeURIComponent(String(bust))}`;
+}
+
+export function getProductPoster(
+  key?: string,
+  posterUrl?: string | null,
+  cacheKey?: string | null,
+): ImageSourcePropType | undefined {
+  const custom = resolveProductPosterPreviewUrl(posterUrl, cacheKey || posterUrl);
+  if (custom) return { uri: custom };
   const normalized = normalizePosterKey(key);
   if (!normalized) return undefined;
   if (PRODUCT_POSTERS[normalized]) return PRODUCT_POSTERS[normalized];

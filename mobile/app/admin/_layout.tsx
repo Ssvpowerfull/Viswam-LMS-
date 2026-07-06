@@ -96,7 +96,8 @@ export default function AdminLayout() {
             <Ionicons name="school-outline" size={(size ?? 22) + 2} color={color} />
           ),
         }}
-      />      <Tabs.Screen
+      />
+      <Tabs.Screen
         name="ott"
         options={{
           href: null,
@@ -111,7 +112,18 @@ export default function AdminLayout() {
             <Ionicons name="download-outline" size={(size ?? 22) + 2} color={color} />
           ),
         }}
-      />      <Tabs.Screen
+      />
+      <Tabs.Screen
+        name="daily-dose"
+        options={{
+          title: 'Daily Dose',
+          tabBarLabel: 'Daily Dose',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="sunny-outline" size={(size ?? 22) + 2} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="classes"
         options={{
           href: null,

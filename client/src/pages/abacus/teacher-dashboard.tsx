@@ -17,7 +17,7 @@ import {
 } from '@/lib/abacus-teacher-nav';
 import { formatAbacusCeilingLabel } from '@/lib/abacus-access';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
-import { PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
+import { PHYSICAL_PRACTICE_LABEL, TEACHER_TOOL_LABEL } from '@/lib/abacus-practice-labels';
 import { getUser } from '@/lib/auth-utils';
 import { isLmsAbacusEmbed } from '@/lib/product-access';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
@@ -29,7 +29,7 @@ export default function AbacusTeacherDashboard() {
   const search = useSearch();
   const user = getUser();
   if (isLmsAbacusEmbed(user)) {
-    return <Redirect href={LMS_ABACUS_ROUTES.teacher.practice} />;
+    return <Redirect href={LMS_ABACUS_ROUTES.teacher.hub} />;
   }
   const activeTab = abacusTeacherDashboardTab(pathname, search);
   const activeNavId = abacusTeacherNavActiveId(pathname, search);
@@ -110,7 +110,7 @@ export default function AbacusTeacherDashboard() {
               />
               <AbacusQuickAccessTile
                 href={ABACUS_ROUTES.teacherTool}
-                title="Teacher tool"
+                title={TEACHER_TOOL_LABEL}
                 subtitle="Calculator & sample problems"
               />
               <AbacusQuickAccessTile

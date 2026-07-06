@@ -6,7 +6,6 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { LoadingView } from '@/src/components/LoadingView';
-import { LmsAbacusAboutCard } from '@/src/components/abacus/LmsAbacusAboutCard';
 import { PathsOttVideoDetail } from '@/src/components/learning-paths/PathsOttVideoDetail';
 import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import {
@@ -35,7 +34,9 @@ import {
 import { matchPlatformProduct } from '@/src/lib/product-catalog';
 import { MY_CLASSES_LABEL, type PathsAudience } from '@/src/lib/paths-navigation';
 import { useAuth } from '@/src/lib/auth';
-import { showTeacherLmsAbacusFeatures } from '@/src/lib/product-access';
+import { showTeacherLmsAbacusFeatures, showStudentLmsAbacusFeatures } from '@/src/lib/product-access';
+import { isAbacusProductRef, withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
+import { navigateToAbacusHub } from '@/src/lib/abacus-navigation';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import {
@@ -111,7 +112,6 @@ export function StreamingLearningPathsScreen({
 }: Props) {
   const router = useRouter();
   const { user, refreshUser } = useAuth();
-  const showLmsAbacusAbout = showTeacherLmsAbacusFeatures(user) && audience === 'teacher';
   const { colors } = useAppAppearance();
   const params = useLocalSearchParams<{ contentId?: string; productCode?: string }>();
   const initialContentId = String(params.contentId || '').trim();
@@ -187,12 +187,26 @@ export function StreamingLearningPathsScreen({
     }, [resetBrowseState, resetOnFocus]),
   );
 
+  const showAbacusProgram =
+    audience === 'teacher'
+      ? showTeacherLmsAbacusFeatures(user)
+      : audience === 'admin'
+        ? false
+        : showStudentLmsAbacusFeatures(user);
+
+  const licensedProducts = useMemo(
+    () => withLmsAbacusProductAssignments(products, showAbacusProgram),
+    [products, showAbacusProgram],
+  );
+
   const productGroups = useMemo(() => {
-    return groupLearningPathsByProduct(items, products).map((group) => ({
+    return groupLearningPathsByProduct(items, licensedProducts, {
+      keepEmpty: showAbacusProgram,
+    }).map((group) => ({
       ...group,
       classCount: groupLearningPathsByClass(group.items).length,
     }));
-  }, [items, products]);
+  }, [items, licensedProducts, showAbacusProgram]);
 
   const selectedProduct = useMemo(
     () => productGroups.find((g) => g.code === selectedProductCode) ?? null,
@@ -644,11 +658,6 @@ export function StreamingLearningPathsScreen({
                 Choose a program, then pick a class
               </Text>
             </View>
-            {showLmsAbacusAbout ? (
-              <View style={styles.lmsAbacusAboutWrap}>
-                <LmsAbacusAboutCard portalRole="teacher" />
-              </View>
-            ) : null}
           </>
         }
         ListEmptyComponent={
@@ -666,6 +675,10 @@ export function StreamingLearningPathsScreen({
             <Pressable
               style={styles.productCard}
               onPress={() => {
+                if (isAbacusProductRef(group.code, group.label)) {
+                  navigateToAbacusHub(router, audience === 'teacher' ? 'teacher' : 'student');
+                  return;
+                }
                 setSelectedProductCode(group.code);
                 setSelectedClassKey(null);
                 setSelectedOttRow(null);
@@ -713,10 +726,6 @@ const styles = StyleSheet.create({
   pageSub: {
     fontSize: 14,
     lineHeight: 20,
-  },
-  lmsAbacusAboutWrap: {
-    paddingHorizontal: layout.screenPadding,
-    paddingBottom: spacing['3'],
   },
   backRow: {
     flexDirection: 'row',

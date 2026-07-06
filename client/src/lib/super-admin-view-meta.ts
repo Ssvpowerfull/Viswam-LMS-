@@ -10,9 +10,11 @@ import {
   CreditCard,
   SlidersHorizontal,
   Play,
+  Shield,
   Users,
   ClipboardCheck,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import type { SuperAdminView } from "@/lib/super-admin-views";
 
@@ -55,8 +57,13 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
   },
   "viswam-ott": {
     title: "Viswam OTT",
-    description: "Upload streaming videos and manage per-school OTT restrictions.",
+    description: "Upload streaming videos and manage the OTT catalog.",
     icon: Play,
+  },
+  "viswam-ott-access": {
+    title: "OTT school access",
+    description: "Hide classes and videos per school, quotas, and delivery mode.",
+    icon: Shield,
   },
   subjects: {
     title: "Subjects",
@@ -108,6 +115,11 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     description: "Generate premium curriculum-aligned learning content from indexed textbooks.",
     icon: Sparkles,
   },
+  "daily-dose": {
+    title: "Daily Dose",
+    description: "Word a Day and Question of the Day for all schools.",
+    icon: Sun,
+  },
 };
 
 export const SUPER_ADMIN_NAV_ITEMS: {
@@ -122,9 +134,11 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig, group: "content" },
   { id: "ai-content-studio", label: "AI Content Studio", icon: Sparkles, group: "content" },
   { id: "viswam-ott", label: "Viswam OTT", icon: Play, group: "content" },
+  { id: "viswam-ott-access", label: "OTT school access", icon: Shield, group: "content" },
   { id: "periods", label: "Learning periods", icon: Clock, group: "content" },
   { id: "exams", label: "Exams", icon: ClipboardCheck, group: "content" },
   { id: "calendar", label: "School Calendar", icon: CalendarDays, group: "content" },
+  { id: "daily-dose", label: "Daily Dose", icon: Sun, group: "content" },
   { id: "analytics", label: "Analytics", icon: LineChart, group: "insights" },
   { id: "subscriptions", label: "Subscriptions", icon: CreditCard, group: "insights" },
   { id: "operators", label: "Super admin team", icon: Users, group: "system" },

@@ -1,7 +1,14 @@
-import { SuperAdminWebModule } from '@/src/components/super-admin/SuperAdminWebModule';
+import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
+import { SuperAdminAppReleaseManager } from '@/src/components/super-admin/SuperAdminAppReleaseManager';
 
 export default function SuperAdminSettingsScreen() {
   return (
-    <SuperAdminWebModule viewKey="settings" restoreView="settings" title="System settings" showBack />
+    <SuperAdminNativeScreen
+      title="App updates"
+      subtitle="Force users to install the latest APK or desktop build"
+      badge="Super Admin"
+    >
+      <SuperAdminAppReleaseManager />
+    </SuperAdminNativeScreen>
   );
 }

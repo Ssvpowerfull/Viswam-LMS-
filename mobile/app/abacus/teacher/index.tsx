@@ -9,7 +9,7 @@ import { formatAbacusAccessDisplay } from '@/src/lib/abacus/access';
 import { useAuth } from '@/src/lib/auth';
 import { isLmsAbacusEmbed } from '@/src/lib/product-access';
 import { colors, radius, spacing } from '@/src/theme';
-import { PHYSICAL_PRACTICE_LABEL } from '@/src/lib/abacus/practice-utils';
+import { PHYSICAL_PRACTICE_LABEL, TEACHER_TOOL_LABEL } from '@/src/lib/abacus/practice-utils';
 
 export default function AbacusTeacherOverview() {
   const router = useRouter();
@@ -114,7 +114,7 @@ export default function AbacusTeacherOverview() {
         onPress={() => router.push('/abacus/teacher/students')}
       />
       <AbacusQuickAccessTile
-        title="Teacher tool"
+        title={TEACHER_TOOL_LABEL}
         subtitle="Calculator & sample problems"
         onPress={() => router.push('/abacus/teacher/tool')}
       />

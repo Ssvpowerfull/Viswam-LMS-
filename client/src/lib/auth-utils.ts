@@ -106,7 +106,7 @@ export const setUser = (user: any): void => {
 
 type StudentUserLike = { fullName?: string; name?: string; email?: string } | null | undefined;
 
-/** First name from profile — for short greetings (e.g. "Welcome back, Rahul!"). */
+/** First name from profile — for short greetings (e.g. "Good morning, Rahul!"). */
 export function getStudentWelcomeName(user: StudentUserLike): string {
   const full = String(user?.fullName || user?.name || '').trim();
   if (full) {

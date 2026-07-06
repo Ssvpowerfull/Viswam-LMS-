@@ -37,6 +37,8 @@ import Event from './models/Event.js';
 
 // Import routes
 import superAdminRoutes from './routes/superAdmin.js';
+import appReleaseRoutes from './routes/appRelease.js';
+import dailyDoseRoutes from './routes/dailyDose.js';
 import internalRoutes from './routes/internal.js';
 import adminRoutes from './routes/admin.js';
 import teacherRoutes from './routes/teacher.js';
@@ -348,6 +350,14 @@ app.use(express.urlencoded({ extended: true, limit: '10gb' }));
 
 // Serve uploaded files directly from disk (inline PDFs for Content Studio preview)
 app.use('/uploads', (req, res, next) => {
+  // Desktop/Electron fetches poster images cross-origin — static responses need CORS.
+  res.header('Access-Control-Allow-Origin', req.headers.origin || '*');
+  res.header('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
   if (/\.pdf$/i.test(req.path || '')) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'inline');
@@ -1024,6 +1034,8 @@ app.post('/api/auth/refresh', async (req, res) => {
 });
 
 // Mount routes
+app.use('/api/app', appReleaseRoutes);
+app.use('/api/daily-dose', dailyDoseRoutes);
 app.use('/api/abacus', abacusRoutes);
 app.use('/api/internal', internalRoutes);
 app.use('/api/super-admin', superAdminRoutes);

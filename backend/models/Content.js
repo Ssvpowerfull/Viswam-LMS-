@@ -169,7 +169,25 @@ const contentSchema = new mongoose.Schema({
   deadline: {
     type: Date, // Deadline for homework submissions
     required: false
-  }
+  },
+  /** OTT publish window — immediate (default), one-time, or weekly recurring. */
+  publishSchedule: {
+    mode: {
+      type: String,
+      enum: ['immediate', 'once', 'weekly'],
+      default: 'immediate',
+    },
+    publishAt: { type: Date },
+    unpublishAt: { type: Date },
+    weekly: {
+      daysOfWeek: [{ type: Number, min: 0, max: 6 }],
+      startTime: { type: String, trim: true },
+      endTime: { type: String, trim: true },
+      effectiveFrom: { type: Date },
+      effectiveUntil: { type: Date },
+      timezone: { type: String, trim: true, default: 'Asia/Kolkata' },
+    },
+  },
 }, {
   timestamps: true
 });
@@ -188,6 +206,7 @@ contentSchema.index({ createdBy: 1 });
 contentSchema.index({ contentChannel: 1 });
 contentSchema.index({ productCode: 1, contentChannel: 1 });
 contentSchema.index({ subject: 1, contentChannel: 1, classNumber: 1, catalogOrder: 1 });
+contentSchema.index({ contentChannel: 1, 'publishSchedule.mode': 1 });
 
 export default mongoose.model('Content', contentSchema);
 

@@ -17,7 +17,7 @@ import {
 
 export const ABACUS_TEACHER_PRIMARY_NAV: PremiumNavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, href: ABACUS_ROUTES.teacherDashboard },
-  { id: 'tool', label: 'Tool', icon: Wrench, href: ABACUS_ROUTES.teacherTool },
+  { id: 'tool', label: TEACHER_TOOL_LABEL, icon: Wrench, href: ABACUS_ROUTES.teacherTool },
   { id: 'profile', label: 'Profile', icon: User, href: ABACUS_ROUTES.profile },
   { id: 'about', label: 'About', icon: BookOpen, href: ABACUS_ROUTES.about },
 ];

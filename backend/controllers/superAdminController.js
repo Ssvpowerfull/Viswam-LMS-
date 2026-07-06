@@ -1002,7 +1002,7 @@ export const updateAdmin = async (req, res) => {
     let updatedSchool = school;
 
     if (schoolProfileTouched) {
-      const schoolFields = buildSchoolFieldsFromBody(req.body);
+      const schoolFields = buildSchoolFieldsFromBody(req.body, { existingSchool: school });
       if (schoolName !== undefined && schoolName !== null && !schoolFields.name) {
         return res.status(400).json({ success: false, message: 'School name is required' });
       }

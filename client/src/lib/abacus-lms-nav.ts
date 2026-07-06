@@ -31,6 +31,7 @@ export const ABACUS_STUDENT_LMS_MODE_NAV: PremiumNavItem[] = [
 ];
 
 export function abacusTeacherLmsNavActiveId(pathname: string): string {
+  if (pathname === LMS_ABACUS_ROUTES.teacher.hub) return 'hub';
   if (pathname === LMS_ABACUS_ROUTES.teacher.about) return 'about';
   if (pathname === LMS_ABACUS_ROUTES.teacher.teacherTool) return 'tool';
   if (pathname === LMS_ABACUS_ROUTES.teacher.physicalPractice) return 'physical';
@@ -39,6 +40,7 @@ export function abacusTeacherLmsNavActiveId(pathname: string): string {
 }
 
 export function abacusStudentLmsNavActiveId(pathname: string): string {
+  if (pathname === LMS_ABACUS_ROUTES.student.hub) return 'hub';
   if (pathname === LMS_ABACUS_ROUTES.student.about) return 'about';
   if (pathname === LMS_ABACUS_ROUTES.student.assessment) return 'assessment';
   if (pathname === LMS_ABACUS_ROUTES.student.physicalPractice) return 'physical';

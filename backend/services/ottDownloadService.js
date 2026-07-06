@@ -749,6 +749,8 @@ export async function loadTeacherOttCatalog(teacherId) {
     const id = String(row._id);
     if (seen.has(id)) continue;
     if (!(await teacherOttRowAllowedInCatalog(row, teacherAssignments, restrictions))) continue;
+    const { isOttContentVisibleNow } = await import('../utils/ottPublishSchedule.js');
+    if (!isOttContentVisibleNow(row)) continue;
 
     const mapped = mapContentMediaUrls(row);
     const classNum = normalizeClassNumberLabel(row.classNumber || row.subject?.classNumber);

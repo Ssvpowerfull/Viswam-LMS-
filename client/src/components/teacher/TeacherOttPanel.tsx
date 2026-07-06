@@ -46,6 +46,7 @@ import {
   getDesktopOttStorageStats,
   isDesktopOttAvailable,
   listDesktopOfflineOtt,
+  notifyDesktopOttOfflineChanged,
   promptOttInAppOnly,
   refreshDesktopOfflineOtt,
   subscribeDesktopOttProgress,
@@ -242,6 +243,7 @@ export function TeacherOttPanel({
         }
 
         await refreshAppStorage();
+        notifyDesktopOttOfflineChanged("teacher");
         const saved = await fetchTeacherOttDownloads();
         setDownloads(saved);
         const q = await fetchTeacherOttQuota();

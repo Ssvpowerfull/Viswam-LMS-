@@ -873,6 +873,9 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
         (user.role === 'teacher' ? teacherAdmin?.schoolName : '') ||
         '',
       profilePhoto: user.profilePhoto || '',
+      firstLogin: user.firstLogin === true,
+      profileCompleted: user.profileCompleted === true,
+      temporaryPassword: user.temporaryPassword === true,
       assignedSubjects: user.assignedSubjects || [],
       assignedClass: user.assignedClass || null,
       studyStreak: user.studyStreak || { current: 0, longest: 0, lastActiveDate: '' },
@@ -902,6 +905,44 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
   } catch (error) {
     console.error('Failed to fetch user data:', error);
     res.status(500).json({ message: 'Failed to fetch user data' });
+  }
+});
+
+app.get('/api/auth/profile-status', requireAuth, async (req, res) => {
+  try {
+    const authId = req.user.userId || req.user.id;
+    if (req.user.role !== 'student') {
+      return res.json({
+        firstLogin: false,
+        profileCompleted: true,
+        temporaryPassword: false,
+      });
+    }
+    const user = await User.findById(authId).select('firstLogin profileCompleted temporaryPassword role').lean();
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    return res.json({
+      firstLogin: user.firstLogin === true,
+      profileCompleted: user.profileCompleted === true,
+      temporaryPassword: user.temporaryPassword === true,
+    });
+  } catch (error) {
+    console.error('profile-status error:', error);
+    return res.status(500).json({ message: 'Failed to load profile status' });
+  }
+});
+
+app.get('/api/auth/check-username', requireAuth, async (req, res) => {
+  try {
+    const username = String(req.query.username || '').trim();
+    const { isUsernameAvailable } = await import('./utils/usernamePolicy.js');
+    const excludeUserId = req.user.userId || req.user.id;
+    const result = await isUsernameAvailable(username, { excludeUserId });
+    return res.json(result);
+  } catch (error) {
+    console.error('check-username error:', error);
+    return res.status(500).json({ available: false, reason: 'Username check failed' });
   }
 });
 

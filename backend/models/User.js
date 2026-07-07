@@ -63,6 +63,50 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  registrationNumber: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    default: '',
+  },
+  firstLogin: {
+    type: Boolean,
+    default: false,
+  },
+  profileCompleted: {
+    type: Boolean,
+    default: false,
+  },
+  temporaryPassword: {
+    type: Boolean,
+    default: false,
+  },
+  generatedAt: {
+    type: Date,
+    default: null,
+  },
+  generatedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+  },
+  firstLoginAt: {
+    type: Date,
+    default: null,
+  },
+  profileCompletedAt: {
+    type: Date,
+    default: null,
+  },
+  passwordChangedAt: {
+    type: Date,
+    default: null,
+  },
+  parentPhone: {
+    type: String,
+    trim: true,
+    default: '',
+  },
   permissions: {
     type: [String],
     default: []
@@ -279,6 +323,8 @@ userSchema.index({ role: 1, isActive: 1 }); // For active user queries
 userSchema.index({ role: 1, assignedAdmin: 1, isActive: 1 }); // Compound for admin's active students
 userSchema.index({ assignedClass: 1 }); // For class-based queries
 userSchema.index({ username: 1 });
+userSchema.index({ registrationNumber: 1 }, { unique: true, sparse: true });
+userSchema.index({ assignedAdmin: 1, generatedAt: -1 });
 // Optional contact email — non-unique sparse (many accounts have no email).
 userSchema.index({ email: 1 }, { sparse: true, unique: false, name: 'email_1_sparse' });
 

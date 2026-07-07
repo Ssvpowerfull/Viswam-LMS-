@@ -2,10 +2,23 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { useRoute, useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { API_BASE_URL } from '@/lib/api-config';
 import { ViswamLogo } from '@/components/brand/ViswamLogo';
 import { cn } from '@/lib/utils';
+import { isViswamNativeShell } from '@/lib/native-shell';
+import { isDesktopApp } from '@/lib/is-desktop-app';
+import SuperAdminSchoolWorkspaceDesktop from '@/components/desktop/superadmin/SuperAdminSchoolWorkspaceDesktop';
 import {
   ArrowLeft,
   GraduationCap,
@@ -30,6 +43,7 @@ const fallback = (
 type SchoolProfile = {
   schoolName?: string;
   name?: string;
+  username?: string;
   email?: string;
   board?: string;
   status?: string;
@@ -47,9 +61,13 @@ export default function SuperAdminSchoolWorkspace() {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<SchoolProfile | null>(null);
   const [stats, setStats] = useState({ students: 0, teachers: 0 });
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  /** Mobile-style school workspace on Electron desktop and RN WebView — not browser web. */
+  const mobileParity = isDesktopApp() || isViswamNativeShell();
 
   useEffect(() => {
-    if (!schoolAdminId) return;
+    if (mobileParity || !schoolAdminId) return;
     const token = localStorage.getItem('authToken');
     if (!token) {
       setLocation('/auth/login');
@@ -70,9 +88,33 @@ export default function SuperAdminSchoolWorkspace() {
       })
       .catch(() => setProfile(null))
       .finally(() => setLoading(false));
-  }, [schoolAdminId, setLocation]);
+  }, [schoolAdminId, setLocation, mobileParity]);
+
+  if (mobileParity && schoolAdminId) {
+    return <SuperAdminSchoolWorkspaceDesktop schoolAdminId={schoolAdminId} />;
+  }
 
   const schoolTitle = profile?.schoolName || profile?.name || 'School workspace';
+
+  const executeDeleteSchool = async () => {
+    setConfirmDeleteOpen(false);
+    setDeleting(true);
+    try {
+      const token = localStorage.getItem('authToken');
+      const res = await fetch(`${API_BASE_URL}/api/super-admin/admins/${schoolAdminId}`, {
+        method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message || 'Failed to delete school');
+      }
+      setLocation('/super-admin/dashboard?sa_view=admins');
+    } catch (err) {
+      console.error('Delete school failed:', err);
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="viswam-school-workspace-shell min-h-screen">
@@ -139,16 +181,21 @@ export default function SuperAdminSchoolWorkspace() {
                     {schoolTitle}
                   </h1>
                   <p className="mt-2 max-w-xl text-sm text-slate-600 leading-relaxed">
-                    Classes, students, teachers, and period content — one place. Changes sync across web and
-                    mobile for this school.
+                    {mobileParity
+                      ? 'Classes, students, teachers, and product assignments — same as mobile.'
+                      : 'Classes, students, teachers, and period content — one place. Changes sync across web and mobile for this school.'}
                   </p>
-                  {profile?.email ? (
+                  {profile?.username || profile?.email ? (
                     <p className="mt-2 text-xs text-slate-500">
-                      Admin login · <span className="font-medium text-slate-700">{profile.email}</span>
+                      Admin login ·{' '}
+                      <span className="font-medium text-slate-700">
+                        {profile.username || profile.email}
+                      </span>
                     </p>
                   ) : null}
                 </div>
-                <div className="flex flex-wrap gap-3 justify-start lg:justify-end">
+                <div className="flex flex-col gap-3 justify-start lg:items-end">
+                  <div className="flex flex-wrap gap-3 justify-start lg:justify-end">
                   <div className="viswam-school-workspace-hero-stat">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Students</p>
                     <p className="text-2xl font-bold text-[var(--brand-navy)]">{stats.students}</p>
@@ -162,6 +209,17 @@ export default function SuperAdminSchoolWorkspace() {
                       <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Code</p>
                       <p className="text-lg font-bold text-[var(--brand-navy)]">{profile.schoolCode}</p>
                     </div>
+                  ) : null}
+                  </div>
+                  {mobileParity ? (
+                    <Button
+                      variant="destructive"
+                      className="w-full sm:w-auto rounded-xl"
+                      disabled={deleting}
+                      onClick={() => setConfirmDeleteOpen(true)}
+                    >
+                      {deleting ? 'Deleting…' : 'Delete school'}
+                    </Button>
                   ) : null}
                 </div>
               </div>
@@ -186,17 +244,21 @@ export default function SuperAdminSchoolWorkspace() {
               <div className={cn('viswam-school-workspace-content min-h-[360px]')}>
                 <TabsContent value="classes" className="mt-0">
                   <Suspense fallback={fallback}>
-                    <ClassDashboard schoolAdminId={schoolAdminId} readOnly={false} />
+                    <ClassDashboard
+                      schoolAdminId={schoolAdminId}
+                      readOnly={mobileParity}
+                      mobileParity={mobileParity}
+                    />
                   </Suspense>
                 </TabsContent>
                 <TabsContent value="students" className="mt-0">
                   <Suspense fallback={fallback}>
-                    <UserManagement schoolAdminId={schoolAdminId} />
+                    <UserManagement schoolAdminId={schoolAdminId} mobileParity={mobileParity} />
                   </Suspense>
                 </TabsContent>
                 <TabsContent value="teachers" className="mt-0">
                   <Suspense fallback={fallback}>
-                    <TeacherManagement schoolAdminId={schoolAdminId} />
+                    <TeacherManagement schoolAdminId={schoolAdminId} mobileParity={mobileParity} />
                   </Suspense>
                 </TabsContent>
               </div>
@@ -204,6 +266,26 @@ export default function SuperAdminSchoolWorkspace() {
           </div>
         )}
       </main>
+
+      <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete school?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Remove {schoolTitle} and all associated data? This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700"
+              onClick={() => void executeDeleteSchool()}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -61,6 +61,157 @@ router.use((req, res, next) => {
 // Apply authentication middleware to all routes
 router.use(verifyToken);
 
+async function requireProfileCompleted(req, res, next) {
+  const pathOnly = (req.path || '').replace(/\/+$/, '') || '';
+  if (pathOnly === '/complete-profile') return next();
+  try {
+    const user = await User.findById(req.userId).select('role firstLogin profileCompleted').lean();
+    if (
+      user?.role === 'student' &&
+      user.firstLogin === true &&
+      user.profileCompleted !== true
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 'PROFILE_INCOMPLETE',
+        message: 'Complete your profile before accessing this feature.',
+      });
+    }
+    return next();
+  } catch (error) {
+    console.error('requireProfileCompleted error:', error);
+    return res.status(500).json({ success: false, message: 'Profile check failed' });
+  }
+}
+
+router.put('/complete-profile', async (req, res) => {
+  try {
+    const userId = req.userId;
+    const {
+      fullName,
+      username: rawUsername,
+      password,
+      confirmPassword,
+      profilePhoto,
+      email,
+      phone,
+      parentPhone,
+    } = req.body || {};
+
+    const user = await User.findById(userId);
+    if (!user || user.role !== 'student') {
+      return res.status(403).json({ success: false, message: 'Student account required' });
+    }
+
+    const name = String(fullName || '').trim();
+    const { normalizeLoginId } = await import('../utils/loginIdentity.js');
+    const { isUsernameAvailable } = await import('../utils/usernamePolicy.js');
+    const { validatePasswordPolicy } = await import('../utils/passwordPolicy.js');
+    const { normalizeOptionalContactEmail } = await import('../utils/loginIdentity.js');
+    const { normalizePhoneTenDigits } = await import('../services/schoolService.js');
+    const { logStudentAccountAudit } = await import('../services/studentLoginGenerator.js');
+    const bcrypt = (await import('bcryptjs')).default;
+
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Full name is required' });
+    }
+
+    const existingUsername = String(user.username || '').trim();
+    const username = existingUsername
+      ? normalizeLoginId(existingUsername)
+      : normalizeLoginId(rawUsername);
+    if (!username) {
+      return res.status(400).json({ success: false, message: 'Username is required' });
+    }
+    if (!existingUsername) {
+      const usernameCheck = await isUsernameAvailable(username, { excludeUserId: userId });
+      if (!usernameCheck.available) {
+        return res.status(400).json({ success: false, message: usernameCheck.reason || 'Username not available' });
+      }
+    }
+
+    const pwd = String(password || '');
+    const confirm = String(confirmPassword || '');
+    if (pwd !== confirm) {
+      return res.status(400).json({ success: false, message: 'Passwords do not match' });
+    }
+    const pwdPolicy = validatePasswordPolicy(pwd);
+    if (!pwdPolicy.valid) {
+      return res.status(400).json({ success: false, message: pwdPolicy.errors[0] });
+    }
+
+    const contactEmail = normalizeOptionalContactEmail(email);
+    if (contactEmail) {
+      const emailTaken = await User.findOne({
+        email: contactEmail,
+        _id: { $ne: userId },
+      }).select('_id');
+      if (emailTaken) {
+        return res.status(400).json({ success: false, message: 'Email is already in use' });
+      }
+    }
+
+    user.fullName = name;
+    user.username = username;
+    user.password = await bcrypt.hash(pwd, 12);
+    user.firstLogin = false;
+    user.profileCompleted = true;
+    user.temporaryPassword = false;
+    user.profileCompletedAt = new Date();
+    user.passwordChangedAt = new Date();
+    if (profilePhoto !== undefined) user.profilePhoto = String(profilePhoto || '');
+    if (email !== undefined) user.email = contactEmail;
+    if (phone !== undefined) user.phone = normalizePhoneTenDigits(phone);
+    if (parentPhone !== undefined) user.parentPhone = normalizePhoneTenDigits(parentPhone);
+
+    await user.save();
+
+    await logStudentAccountAudit({
+      action: 'PROFILE_COMPLETED',
+      actorId: userId,
+      actorRole: 'student',
+      schoolAdminId: user.assignedAdmin,
+      studentId: userId,
+      metadata: { username },
+    });
+    await logStudentAccountAudit({
+      action: 'PASSWORD_CHANGED',
+      actorId: userId,
+      actorRole: 'student',
+      schoolAdminId: user.assignedAdmin,
+      studentId: userId,
+      metadata: { source: 'complete-profile' },
+    });
+
+    const safeUser = user.toObject();
+    delete safeUser.password;
+
+    return res.json({
+      success: true,
+      message: 'Profile completed successfully',
+      user: {
+        id: String(user._id),
+        _id: String(user._id),
+        username: user.username,
+        email: user.email || '',
+        fullName: user.fullName,
+        role: user.role,
+        firstLogin: false,
+        profileCompleted: true,
+        temporaryPassword: false,
+        profilePhoto: user.profilePhoto || '',
+        phone: user.phone || '',
+        parentPhone: user.parentPhone || '',
+      },
+    });
+  } catch (error) {
+    console.error('complete-profile error:', error);
+    return res.status(500).json({ success: false, message: error.message || 'Failed to complete profile' });
+  }
+});
+
+router.use(requireProfileCompleted);
+
 router.get('/periods', listStudentPeriods);
 router.use('/ott', ottRoutes);
 

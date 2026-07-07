@@ -279,6 +279,17 @@ export function viswamDashboardPath(role?: string): string {
   return '/dashboard';
 }
 
+export function studentCompleteProfilePath(): string {
+  return '/complete-profile';
+}
+
+export function needsProfileCompletion(
+  user?: { role?: string; firstLogin?: boolean; profileCompleted?: boolean } | null,
+): boolean {
+  if (!user || user.role !== 'student') return false;
+  return user.firstLogin === true && user.profileCompleted !== true;
+}
+
 /** Mark session as Abacus portal before navigating to `/abacus/*`. */
 export function enterAbacusPortal(): void {
   setStoredProductChoice('abacus');
@@ -303,7 +314,13 @@ export function switchToViswamPortal(role?: string): string {
 
 /** Where to send user right after login (or on app open). */
 export function resolvePostLoginPath(
-  user: { role?: string; availableProducts?: AvailableProducts; productLine?: string },
+  user: {
+    role?: string;
+    availableProducts?: AvailableProducts;
+    productLine?: string;
+    firstLogin?: boolean;
+    profileCompleted?: boolean;
+  },
   explicitChoice?: ProductChoice | null,
 ): string {
   const role = user.role || "student";
@@ -313,6 +330,7 @@ export function resolvePostLoginPath(
   const ap = getAvailableProducts(user);
 
   if (role === 'student' || role === 'teacher') {
+    if (needsProfileCompletion(user)) return studentCompleteProfilePath();
     if (isStandaloneAbacusPortal(user)) return abacusPortalHomePath(role, user);
     return viswamDashboardPath(role);
   }

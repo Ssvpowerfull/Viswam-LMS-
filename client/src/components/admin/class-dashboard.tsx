@@ -103,10 +103,16 @@ type ClassDashboardProps = {
   schoolAdminId?: string;
   /** School admin: view classes and assigned roster only. */
   readOnly?: boolean;
+  /** Desktop native shell — match mobile school workspace (read-only, compact). */
+  mobileParity?: boolean;
 };
 
-const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboardProps = {}) => {
-  const readOnly = readOnlyProp ?? !schoolAdminId;
+const ClassDashboard = ({
+  schoolAdminId,
+  readOnly: readOnlyProp,
+  mobileParity = false,
+}: ClassDashboardProps = {}) => {
+  const readOnly = mobileParity || (readOnlyProp ?? !schoolAdminId);
   const uiVariant = schoolAdminId ? ('premium' as const) : ('default' as const);
   const adminApi = (path: string) => schoolAdminApiUrl(path, schoolAdminId);
   const { toast } = useToast();
@@ -608,12 +614,16 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
     <AdminPageShell
       variant={uiVariant}
       title="Classes"
+      embedded={mobileParity}
       description={
-        readOnly
-          ? 'View licensed classes and the teachers and students assigned to each class.'
-          : 'Manage classes, teachers, and students for this school.'
+        mobileParity
+          ? undefined
+          : readOnly
+            ? 'View licensed classes and the teachers and students assigned to each class.'
+            : 'Manage classes, teachers, and students for this school.'
       }
     >
+      {!mobileParity ? (
       <AdminStatGrid
         variant={uiVariant}
         stats={[
@@ -627,6 +637,7 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
           { label: 'Products', value: productFilterOptions.length, icon: BookOpen },
         ]}
       />
+      ) : null}
 
       {assignments.length > 0 ? (
         <AdminPanel variant={uiVariant}>
@@ -661,6 +672,7 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
 
           <TabsContent value="classes" className="space-y-4">
             <AdminPanel variant={uiVariant}>
+              {!mobileParity ? (
               <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
                 <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center w-full md:w-auto">
                   <div className="relative flex-1 sm:flex-initial">
@@ -723,6 +735,7 @@ const ClassDashboard = ({ schoolAdminId, readOnly: readOnlyProp }: ClassDashboar
                   )}
                 </div>
               </div>
+              ) : null}
             </AdminPanel>
 
           {filteredClasses.length > 0 ? (

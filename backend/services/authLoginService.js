@@ -254,6 +254,18 @@ export async function authenticateWithUsernamePassword(reqBody) {
   }
 
   user.lastLogin = new Date();
+  if (user.role === 'student' && user.firstLogin && !user.firstLoginAt) {
+    user.firstLoginAt = new Date();
+    const { logStudentAccountAudit } = await import('./studentLoginGenerator.js');
+    await logStudentAccountAudit({
+      action: 'FIRST_LOGIN',
+      actorId: user._id,
+      actorRole: 'student',
+      schoolAdminId: user.assignedAdmin,
+      studentId: user._id,
+      metadata: { username: user.username },
+    });
+  }
   await touchLastLogin(user);
 
   const access =
@@ -285,6 +297,9 @@ export async function authenticateWithUsernamePassword(reqBody) {
           role: user.role,
           classNumber: user.classNumber,
           board: user.board,
+          firstLogin: user.firstLogin === true,
+          profileCompleted: user.profileCompleted === true,
+          temporaryPassword: user.temporaryPassword === true,
         },
         access,
       ),

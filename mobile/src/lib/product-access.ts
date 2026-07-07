@@ -143,12 +143,22 @@ export function viswamHomePath(role?: string): string {
   return '/student';
 }
 
+export function studentCompleteProfilePath(): string {
+  return '/student/complete-profile';
+}
+
+export function needsProfileCompletion(user?: AuthUser | null): boolean {
+  if (!user || user.role !== 'student') return false;
+  return user.firstLogin === true && user.profileCompleted !== true;
+}
+
 export async function resolvePostLoginPath(user: AuthUser): Promise<string> {
   const role = user.role;
   if (role === 'super-admin') return '/super-admin/(tabs)';
   if (role === 'admin') return '/admin';
 
   if (role === 'student' || role === 'teacher') {
+    if (needsProfileCompletion(user)) return studentCompleteProfilePath();
     if (isStandaloneAbacusPortal(user)) return abacusHomePath(role, user);
     return viswamHomePath(role);
   }

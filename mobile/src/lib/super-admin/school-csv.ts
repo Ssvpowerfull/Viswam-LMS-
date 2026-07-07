@@ -3,10 +3,10 @@ import { saveCsvToDevice } from '@/src/lib/save-csv-download';
 import { pickSpreadsheetFile, uploadMultipartFile } from '@/src/lib/upload-csv-native';
 
 export const SCHOOL_CSV_HEADERS =
-  'admin_name,username,password,school_name,school_code,city,district,state,product_code,classes_from,classes_to,max_students,contact_email,contact_person,phone,secondary_contact_person,secondary_contact_phone,door_no,street,area,pin,medium,school_type,total_strength';
+  'admin_name,username,password,school_name,school_code,state,district,city,product_code';
 
 export const SCHOOL_CSV_EXAMPLE_ROW =
-  'John Doe,john_doe,Secret@123,Green Valley School,GREEN_VALLEY,Hyderabad,Rangareddy,Telangana,ASLI_EXCLUSIVE,1,10,40,john@school.in,John Doe,9876543210,,,12,Main Road,Banjara Hills,500034,English,Private,400';
+  'John Doe,john_doe,Secret@123,Green Valley School,GREEN_VALLEY,Telangana,Rangareddy,Hyderabad,ASLI_EXCLUSIVE';
 
 export const SCHOOL_CSV_TEMPLATE_FILENAME = 'schools-template.csv';
 

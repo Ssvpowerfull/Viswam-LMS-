@@ -76,6 +76,8 @@ const StudentLmsAbacusPracticePage = lazy(() => import("./pages/student/lms-abac
 const StudentLmsAbacusPhysicalPage = lazy(() => import("./pages/student/lms-abacus-physical"));
 const StudentLmsAbacusAssessmentPage = lazy(() => import("./pages/student/lms-abacus-assessment"));
 const StudentLmsAbacusAboutPage = lazy(() => import("./pages/student/lms-abacus-about"));
+const CompleteProfilePage = lazy(() => import("./pages/complete-profile"));
+import { StudentProfileGate } from "@/components/auth/StudentProfileGate";
 
 function RouteFallback() {
   const [location] = useLocation();
@@ -106,10 +108,12 @@ function RouteFallback() {
 
 function Router() {
   return (
+    <StudentProfileGate>
     <Suspense fallback={<RouteFallback />}>
       <Switch>
       <Route path="/" component={Login} />
       <Route path="/login" component={Login} />
+      <Route path="/complete-profile" component={CompleteProfilePage} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/student/daily-dose/word" component={StudentDailyDoseWordPage} />
       <Route path="/student/daily-dose/question" component={StudentDailyDoseQuestionPage} />
@@ -186,6 +190,7 @@ function Router() {
       <Route component={NotFound} />
       </Switch>
     </Suspense>
+    </StudentProfileGate>
   );
 }
 

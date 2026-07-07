@@ -11,6 +11,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { API_BASE_URL } from '@/lib/api-config';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 import { downloadStudentCsvTemplate, uploadStudentsCsv } from '@/lib/student-csv';
+import {
+  bulkStudentAction,
+  downloadGeneratedStudentsCsv,
+  generateStudentLogins,
+  type GenerationMode,
+} from '@/lib/student-generate';
 import { fetchAdminProductWorkspace, fetchClassCapacity, productLabel, classLicensedInAssignment } from '@/lib/products';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -70,6 +76,8 @@ import {
   ChevronDown,
   ChevronRight,
   KeyRound,
+  Zap,
+  Printer,
 } from 'lucide-react';
 interface Student {
   id: string;
@@ -84,6 +92,11 @@ interface Student {
   createdAt: string;
   lastLogin?: string;
   assignedClass?: string;
+  registrationNumber?: string;
+  firstLogin?: boolean;
+  profileCompleted?: boolean;
+  temporaryPassword?: boolean;
+  generatedAt?: string | null;
 }
 
 const normalizeClassNumberForDisplay = (value: unknown): string => {
@@ -97,9 +110,11 @@ const normalizeClassNumberForDisplay = (value: unknown): string => {
 
 type UserManagementProps = {
   schoolAdminId?: string;
+  /** Desktop native shell — match mobile school workspace layout. */
+  mobileParity?: boolean;
 };
 
-const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
+const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementProps = {}) => {
   const adminApi = (path: string) => schoolAdminApiUrl(path, schoolAdminId);
   const { toast } = useToast();
   const [students, setStudents] = useState<Student[]>([]);
@@ -157,6 +172,14 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     abacusLevel: '',
     abacusPassword: '',
   });
+  const [genClassNumber, setGenClassNumber] = useState('');
+  const [genMode, setGenMode] = useState<GenerationMode>('count');
+  const [genCount, setGenCount] = useState(15);
+  const [genCapacityRemaining, setGenCapacityRemaining] = useState<number | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchStudents();
@@ -184,6 +207,37 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
         setAbacusSchool(null);
       });
   }, [schoolAdminId]);
+
+  useEffect(() => {
+    if (!schoolAdminId) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') fetchStudents();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchStudents();
+    }, 30000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(interval);
+    };
+  }, [schoolAdminId]);
+
+  useEffect(() => {
+    if (!genClassId || !schoolAdminId) {
+      setGenCapacityRemaining(null);
+      return;
+    }
+    const classItem = availableClasses.find((c) => String(c._id || c.id) === genClassId);
+    const productCode =
+      classItem?.productCode ||
+      productWorkspace?.admin?.primaryProductCode ||
+      schoolProducts[0]?.code;
+    if (!productCode) return;
+    fetchClassCapacity(genClassId, productCode, schoolAdminId).then((cap) => {
+      setGenCapacityRemaining(typeof cap?.remaining === 'number' ? cap.remaining : null);
+    });
+  }, [genClassId, schoolAdminId, availableClasses, productWorkspace, schoolProducts]);
 
   const schoolHasAbacus = useMemo(() => {
     const codes = [
@@ -338,7 +392,12 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
         status: (user.isActive ? 'active' : 'inactive') as 'active' | 'inactive',
         createdAt: user.createdAt || new Date().toISOString(),
         lastLogin: user.lastLogin || null,
-        assignedClass: user.assignedClass?._id || user.assignedClass || null
+        assignedClass: user.assignedClass?._id || user.assignedClass || null,
+        registrationNumber: user.registrationNumber || '',
+        firstLogin: user.firstLogin === true,
+        profileCompleted: user.profileCompleted === true,
+        temporaryPassword: user.temporaryPassword === true,
+        generatedAt: user.generatedAt || null,
       }));
       
       setStudents(mappedStudents);
@@ -514,6 +573,112 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
       setIsUploading(false);
     }
   };
+
+  const handleGenerateStudentLogins = async () => {
+    if (!genClassId) {
+      toast({ title: 'Select a class', description: 'Choose a class before generating.', variant: 'destructive' });
+      return;
+    }
+    if (genMode === 'count' && (!genCount || genCount < 1)) {
+      toast({ title: 'Invalid count', description: 'Enter at least 1 student.', variant: 'destructive' });
+      return;
+    }
+    setIsGenerating(true);
+    try {
+      const result = await generateStudentLogins({
+        schoolAdminId,
+        classId: genClassId,
+        generationMode: genMode,
+        count: genMode === 'count' ? genCount : undefined,
+      });
+      if (!result.ok || !result.data) {
+        throw new Error(result.message || 'Generation failed');
+      }
+      downloadGeneratedStudentsCsv(result.data.csv);
+      toast({ title: `${result.data.count} Student Accounts Generated Successfully` });
+      setTimeout(() => toast({ title: 'CSV Download Started' }), 400);
+      setTimeout(() => toast({ title: 'Accounts Ready' }), 800);
+      fetchStudents();
+      fetchClasses();
+    } catch (error: unknown) {
+      toast({
+        title: 'Generation failed',
+        description: error instanceof Error ? error.message : 'Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const runBulkAction = async (
+    action: Parameters<typeof bulkStudentAction>[0],
+    successTitle: string,
+  ) => {
+    if (!selectedStudentIds.length) {
+      toast({ title: 'No students selected', variant: 'destructive' });
+      return;
+    }
+    setBulkLoading(true);
+    try {
+      const result = await bulkStudentAction(action, selectedStudentIds, schoolAdminId);
+      if (!result.ok) throw new Error(result.message || 'Action failed');
+      if (result.data?.csv) downloadGeneratedStudentsCsv(result.data.csv);
+      toast({ title: successTitle });
+      setSelectedStudentIds([]);
+      fetchStudents();
+    } catch (error: unknown) {
+      toast({
+        title: 'Action failed',
+        description: error instanceof Error ? error.message : 'Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handlePrintCredentials = () => {
+    if (!selectedStudentIds.length) {
+      toast({ title: 'No students selected', variant: 'destructive' });
+      return;
+    }
+    window.print();
+  };
+
+  const toggleStudentSelection = (id: string) => {
+    setSelectedStudentIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const genClassOptions = useMemo(() => {
+    return availableClasses.map((c) => ({
+      id: String(c._id || c.id),
+      label: `Class ${c.classNumber}${c.section ? `-${c.section}` : ''}`,
+      classNumber: String(c.classNumber || '').trim(),
+      section: String(c.section || 'A').trim() || 'A',
+      productCode: c.productCode,
+    }));
+  }, [availableClasses]);
+
+  const genClassNumberOptions = useMemo(() => {
+    const nums = [...new Set(genClassOptions.map((c) => c.classNumber).filter(Boolean))];
+    return nums.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [genClassOptions]);
+
+  const genClassId = useMemo(() => {
+    if (!genClassNumber) return '';
+    const match = genClassOptions.find((c) => c.classNumber === genClassNumber);
+    return match?.id || '';
+  }, [genClassNumber, genClassOptions]);
+
+  useEffect(() => {
+    if (!schoolAdminId || genClassNumberOptions.length === 0) return;
+    if (!genClassNumber || !genClassNumberOptions.includes(genClassNumber)) {
+      setGenClassNumber(genClassNumberOptions[0]);
+    }
+  }, [schoolAdminId, genClassNumberOptions, genClassNumber]);
 
   const handleResetStudentPassword = async (studentId: string, studentName: string) => {
     const password = window.prompt(
@@ -872,7 +1037,58 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     setCollapsedSections((prev) => ({ ...prev, [scopeKey]: !(prev[scopeKey] ?? true) }));
   };
 
-  const renderStudentCard = (student: Student, indexKey: string | number) => (
+  const renderStudentCard = (student: Student, indexKey: string | number) => {
+    if (mobileParity) {
+      const isActive = (student.status || 'inactive') === 'active';
+      return (
+        <div
+          key={student.id}
+          className="rounded-xl border border-emerald-100/80 bg-white p-4 shadow-sm"
+        >
+          <h4 className="font-semibold text-[var(--brand-navy)] text-sm">
+            {student.name || 'Unknown Student'}
+          </h4>
+          <p className="text-xs text-slate-600 mt-1 font-mono">{student.username || student.email || '—'}</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Class {student.classNumber || '—'} · {isActive ? 'Active' : 'Inactive'}
+          </p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-lg text-xs"
+              onClick={() => handleEditStudent(student)}
+            >
+              <Edit className="h-3.5 w-3.5 mr-1" />
+              Edit
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-lg text-xs"
+              onClick={() => handleResetStudentPassword(student.id, student.name || 'Student')}
+            >
+              <KeyRound className="h-3.5 w-3.5 mr-1" />
+              Reset
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-lg text-xs border-red-200 text-red-700 hover:bg-red-50"
+              onClick={() => handleDeleteStudent(student.id, student.name || 'Student')}
+            >
+              <Trash2 className="h-3.5 w-3.5 mr-1" />
+              Delete
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
     <motion.div
       key={student.id}
       initial={{ opacity: 0, y: 10 }}
@@ -882,6 +1098,15 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
     >
       <div className="flex items-start justify-between gap-2 mb-3 min-w-0">
         <div className="flex items-center space-x-3 min-w-0 flex-1">
+          {student.generatedAt ? (
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0 accent-emerald-600"
+              checked={selectedStudentIds.includes(student.id)}
+              onChange={() => toggleStudentSelection(student.id)}
+              aria-label={`Select ${student.name}`}
+            />
+          ) : null}
           <div className="relative">
             <div className={cn(SWS_AVATAR, 'text-xs sm:text-sm')}>
               {(student.name || 'U').charAt(0).toUpperCase()}
@@ -895,10 +1120,59 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               {student.name || 'Unknown Student'}
             </h4>
             <p className="text-slate-600 text-xs truncate font-mono">{student.username || student.email || 'No username'}</p>
+            {student.registrationNumber ? (
+              <p className="text-slate-500 text-[10px] truncate font-mono mt-0.5">{student.registrationNumber}</p>
+            ) : null}
           </div>
         </div>
-        <Badge className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] shrink-0 whitespace-nowrap">
-          {student.classNumber || 'N/A'}
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <Badge className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] whitespace-nowrap">
+            {student.classNumber || 'N/A'}{student.section ? `-${student.section}` : ''}
+          </Badge>
+          {student.generatedAt ? (
+            <Badge variant="outline" className="text-[10px] border-violet-200 text-violet-800 bg-violet-50">
+              Generated
+            </Badge>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5 mb-3">
+        <Badge
+          variant="outline"
+          className={cn(
+            'text-[10px]',
+            student.profileCompleted
+              ? 'border-emerald-200 text-emerald-800 bg-emerald-50'
+              : 'border-amber-200 text-amber-800 bg-amber-50',
+          )}
+        >
+          {student.profileCompleted ? 'Profile Completed' : 'Pending Profile'}
+        </Badge>
+        <Badge
+          variant="outline"
+          className={cn(
+            'text-[10px]',
+            student.temporaryPassword
+              ? 'border-orange-200 text-orange-800 bg-orange-50'
+              : 'border-slate-200 text-slate-700 bg-slate-50',
+          )}
+        >
+          {student.temporaryPassword ? 'Temporary Password' : 'Permanent Password'}
+        </Badge>
+        <Badge variant="outline" className="text-[10px]">
+          First Login: {student.firstLogin ? 'Yes' : 'No'}
+        </Badge>
+        <Badge
+          variant="outline"
+          className={cn(
+            'text-[10px]',
+            student.status === 'active'
+              ? 'border-emerald-200 text-emerald-800'
+              : 'border-red-200 text-red-700',
+          )}
+        >
+          {student.status === 'active' ? 'Active' : 'Disabled'}
         </Badge>
       </div>
 
@@ -961,14 +1235,21 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
         </div>
       </div>
     </motion.div>
-  );
+    );
+  };
 
   return (
     <AdminPageShell
       variant="premium"
       title="Students"
-      description="Add students to licensed classes. Enrollment limits follow your assigned product capacity."
+      embedded={mobileParity}
+      description={
+        mobileParity
+          ? undefined
+          : 'Add students to licensed classes. Enrollment limits follow your assigned product capacity.'
+      }
     >
+      {!mobileParity ? (
       <AdminStatGrid
         variant="premium"
         stats={[
@@ -977,9 +1258,166 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
           { label: 'Classes', value: new Set(students.map((s) => s.classNumber).filter(Boolean)).size, icon: GraduationCap },
         ]}
       />
+      ) : null}
 
         <AdminPanel variant="premium">
           <div className="space-y-4">
+            {schoolAdminId ? (
+            <Card className="border-emerald-200/80 bg-gradient-to-br from-emerald-50/50 to-white shadow-sm">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base sm:text-lg text-[var(--brand-navy)] flex items-center gap-2">
+                  <Zap className="h-5 w-5 text-emerald-600" />
+                  Quick Student Login Generator
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label>Class</Label>
+                    <Select value={genClassNumber} onValueChange={setGenClassNumber}>
+                      <SelectTrigger className={cn(SWS_FIELD, 'h-10')}>
+                        <SelectValue placeholder="Select class" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {genClassNumberOptions.map((num) => (
+                          <SelectItem key={num} value={num}>
+                            Class {num}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Generation Mode</Label>
+                    <Select value={genMode} onValueChange={(v) => setGenMode(v as GenerationMode)}>
+                      <SelectTrigger className={cn(SWS_FIELD, 'h-10')}>
+                        <SelectValue placeholder="Select mode" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="count">Generate by Count</SelectItem>
+                        <SelectItem value="section">Generate by Section</SelectItem>
+                        <SelectItem value="entire_class">Generate Entire Class</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {genMode === 'count' ? (
+                    <div className="space-y-2">
+                      <Label>Number of Students</Label>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={genCapacityRemaining ?? undefined}
+                        value={genCount}
+                        onChange={(e) => setGenCount(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                        className={cn(SWS_FIELD, 'h-10')}
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <Label>Students to generate</Label>
+                      <p className="text-sm text-slate-600 h-10 flex items-center">
+                        {genCapacityRemaining != null
+                          ? `${genCapacityRemaining} remaining slot(s)`
+                          : 'Select a class to see capacity'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                {genCapacityRemaining != null ? (
+                  <p className="text-xs text-slate-500">
+                    Licensed capacity: {genCapacityRemaining} slot(s) remaining for this class.
+                  </p>
+                ) : null}
+                <Button
+                  type="button"
+                  className={cn(adminPremiumAccentBtn, 'h-10')}
+                  disabled={isGenerating || !genClassId}
+                  onClick={handleGenerateStudentLogins}
+                >
+                  {isGenerating ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Zap className="h-4 w-4 mr-2" />
+                  )}
+                  Generate Student Logins
+                </Button>
+              </CardContent>
+            </Card>
+            ) : null}
+
+            {!mobileParity && schoolAdminId && selectedStudentIds.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                <span className="text-sm font-medium text-slate-700 mr-2">
+                  {selectedStudentIds.length} selected
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkLoading}
+                  onClick={() => runBulkAction('download-credentials', 'Credentials downloaded')}
+                >
+                  <Download className="h-4 w-4 mr-1" />
+                  Download Credentials
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkLoading}
+                  onClick={() => runBulkAction('reset-temporary-password', 'Temporary passwords reset')}
+                >
+                  <KeyRound className="h-4 w-4 mr-1" />
+                  Reset Temp Password
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkLoading}
+                  onClick={() => runBulkAction('disable', 'Accounts disabled')}
+                >
+                  Disable
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkLoading}
+                  onClick={() => runBulkAction('enable', 'Accounts enabled')}
+                >
+                  Enable
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={bulkLoading}
+                  onClick={() => {
+                    if (window.confirm('Delete selected generated accounts? This cannot be undone.')) {
+                      runBulkAction('delete-generated', 'Generated accounts deleted');
+                    }
+                  }}
+                >
+                  <Trash2 className="h-4 w-4 mr-1" />
+                  Delete Generated
+                </Button>
+                <Button size="sm" variant="outline" onClick={handlePrintCredentials}>
+                  <Printer className="h-4 w-4 mr-1" />
+                  Print
+                </Button>
+              </div>
+            ) : null}
+
+            <div ref={printRef} className="hidden print:block">
+              {students
+                .filter((s) => selectedStudentIds.includes(s.id))
+                .map((s) => (
+                  <div key={s.id} className="mb-4 border p-4 break-inside-avoid">
+                    <p className="font-bold">{s.name}</p>
+                    <p>Reg: {s.registrationNumber || '—'}</p>
+                    <p>Username: {s.username}</p>
+                    <p>Class: {s.classNumber}{s.section ? `-${s.section}` : ''}</p>
+                  </div>
+                ))}
+            </div>
+
+            {!mobileParity ? (
             <div className="flex flex-col xl:flex-row xl:items-center gap-4">
               <div className="flex flex-1 flex-wrap items-center gap-3">
                 <Select value={selectedClassFilter} onValueChange={setSelectedClassFilter}>
@@ -1008,8 +1446,10 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                 />
               </div>
             </div>
+            ) : null}
 
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              {!mobileParity ? (
               <div className="sws-segment inline-flex flex-wrap p-1">
                 {(
                   [
@@ -1030,8 +1470,9 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
                   </button>
                 ))}
               </div>
+              ) : null}
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className={cn('flex flex-wrap items-center gap-2', mobileParity && 'w-full flex-col sm:flex-row')}>
             <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline" className={cn(adminPremiumOutlineBtn, 'h-10')}>
@@ -1337,7 +1778,7 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               </DialogContent>
             </Dialog>
             
-            {students.length > 0 ? (
+            {!mobileParity && students.length > 0 ? (
             <Dialog open={isDeleteAllDialogOpen} onOpenChange={setIsDeleteAllDialogOpen}>
               <DialogTrigger asChild>
                 <Button
@@ -1429,7 +1870,8 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
           </div>
         </AdminPanel>
 
-        <AdminPanel variant="premium" className="p-0 overflow-hidden">
+        <AdminPanel variant="premium" className={mobileParity ? undefined : 'p-0 overflow-hidden'}>
+          {!mobileParity ? (
           <div className="sws-panel-header px-4 py-4 sm:px-6">
             <h3 className="text-lg font-bold text-[var(--brand-navy)]">Student list</h3>
             <p className="text-sm text-slate-600 mt-0.5">
@@ -1437,16 +1879,28 @@ const UserManagement = ({ schoolAdminId }: UserManagementProps = {}) => {
               {searchTerm.trim() ? ' matching your search' : ''}
             </p>
           </div>
+          ) : (
+          <div className="px-1 pb-2">
+            <h3 className="text-base font-bold text-[var(--brand-navy)]">Students</h3>
+            <p className="text-sm text-slate-600 mt-0.5">Add students with class and login — same as mobile.</p>
+          </div>
+          )}
         
           {filteredStudents.length > 0 ? (
-            <div className="p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-6">
-              {studentViewMode === 'all' && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 board:grid-cols-4 uhd:grid-cols-5 gap-4 [&>*]:min-w-0">
+            <div className={cn(
+              mobileParity ? 'space-y-3' : 'p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-6',
+            )}>
+              {(mobileParity || studentViewMode === 'all') && (
+                <div className={cn(
+                  mobileParity
+                    ? 'space-y-3'
+                    : 'grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 board:grid-cols-4 uhd:grid-cols-5 gap-4 [&>*]:min-w-0',
+                )}>
                   {filteredStudents.map((student, index) => renderStudentCard(student, index))}
                 </div>
               )}
 
-              {studentViewMode === 'class-wise' && (
+              {!mobileParity && studentViewMode === 'class-wise' && (
                 <div className="space-y-4">
                   {Object.keys(classSectionGroups).sort(sortByClassLabel).map((classKey) => {
                     const isClassCollapsed = collapsedClasses[classKey] ?? false;

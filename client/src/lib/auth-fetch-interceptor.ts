@@ -62,8 +62,15 @@ function onAuthRoute(): boolean {
     path === "/" ||
     path === "/login" ||
     path === "/signin" ||
+    path === "/complete-profile" ||
     path.startsWith("/auth/")
   );
+}
+
+function redirectToCompleteProfile(): void {
+  if (typeof window === "undefined") return;
+  if (window.location.pathname === "/complete-profile") return;
+  window.location.replace("/complete-profile");
 }
 
 function notifyNativeShellLogout(): void {
@@ -158,6 +165,14 @@ export function installAuthFetchInterceptor(): void {
       }
       silentLogoutRedirect();
       return response;
+    }
+
+    if (response.status === 403) {
+      const body = await response.clone().json().catch(() => ({} as { code?: string }));
+      if (body?.code === "PROFILE_INCOMPLETE") {
+        redirectToCompleteProfile();
+        return response;
+      }
     }
 
     if (response.status === 400) {

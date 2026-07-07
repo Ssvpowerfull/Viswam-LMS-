@@ -397,10 +397,11 @@ export function SaButton({
   label: string;
   onClick?: () => void;
   loading?: boolean;
-  variant?: "primary" | "outline";
+  variant?: "primary" | "outline" | "danger";
   disabled?: boolean;
 }) {
   const outline = variant === "outline";
+  const danger = variant === "danger";
   return (
     <button
       type="button"
@@ -408,9 +409,9 @@ export function SaButton({
       disabled={disabled || loading}
       className="mb-2 w-full rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-50"
       style={{
-        background: outline ? "transparent" : "var(--m-primary)",
+        background: danger ? "#C0392B" : outline ? "transparent" : "var(--m-primary)",
         border: outline ? "1px solid var(--m-border)" : "none",
-        color: outline ? "var(--m-text)" : "#fff",
+        color: danger || !outline ? "#fff" : "var(--m-text)",
       }}
     >
       {loading ? "Please wait…" : label}

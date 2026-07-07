@@ -952,7 +952,18 @@ export const resetStudentPassword = async (req, res) => {
     }
 
     student.password = await bcrypt.hash(password, 12);
+    student.passwordChangedAt = new Date();
     await student.save();
+
+    const { logStudentAccountAudit } = await import('../services/studentLoginGenerator.js');
+    await logStudentAccountAudit({
+      action: 'ADMIN_PASSWORD_RESET',
+      actorId: req.user?.userId || req.user?.id,
+      actorRole: req.user?.role || 'admin',
+      schoolAdminId: adminId,
+      studentId: student._id,
+      metadata: { username: student.username },
+    });
 
     res.json({
       success: true,
@@ -3864,5 +3875,152 @@ export const uploadTeachersCsv = async (req, res) => {
         ? 'Ensure you are logged in as a school admin'
         : 'Check CSV format: required columns name, username, password, productcode, classnumbers, subjects',
     });
+  }
+};
+
+export const generateStudents = async (req, res) => {
+  try {
+    const adminId = req.adminId || req.userId || req.user?.id || req.user?._id;
+    if (!adminId) {
+      return res.status(401).json({ success: false, message: 'Admin ID not found' });
+    }
+
+    const { classId, generationMode = 'count', count } = req.body || {};
+    const { generateStudentAccounts, resolveActorObjectId } = await import(
+      '../services/studentLoginGenerator.js'
+    );
+
+    const rawActorId = req.user?.userId || req.user?.id || req.user?._id;
+    const actorId = resolveActorObjectId(rawActorId);
+    const result = await generateStudentAccounts({
+      adminId,
+      classId,
+      generationMode,
+      count,
+      generatedBy: actorId,
+      generatedByRole: req.user?.role || 'super-admin',
+      createdBySuperAdminId: actorId,
+      createdBySuperAdminUsername:
+        req.user?.username || req.user?.fullName || (rawActorId ? 'Super Admin' : ''),
+    });
+
+    res.json({
+      success: true,
+      message: `${result.count} student account(s) generated successfully`,
+      data: {
+        created: result.created,
+        csv: result.csv,
+        count: result.count,
+      },
+    });
+  } catch (error) {
+    console.error('generateStudents error:', error);
+    res.status(400).json({
+      success: false,
+      message: error.message || 'Failed to generate student accounts',
+    });
+  }
+};
+
+export const bulkDownloadStudentCredentials = async (req, res) => {
+  try {
+    const adminId = req.adminId || req.userId || req.user?.id || req.user?._id;
+    const { studentIds = [] } = req.body || {};
+    const { regenerateTemporaryPasswords } = await import('../services/studentLoginGenerator.js');
+    const actorId = req.user?.userId || req.user?.id || req.user?._id;
+
+    const result = await regenerateTemporaryPasswords(studentIds, {
+      adminId,
+      actorId,
+      actorRole: req.user?.role || 'super-admin',
+    });
+
+    if (!result.rows.length) {
+      return res.status(400).json({
+        success: false,
+        message: 'No generated student accounts found for the selected ids',
+      });
+    }
+
+    res.json({
+      success: true,
+      data: { created: result.rows, csv: result.csv, count: result.rows.length },
+    });
+  } catch (error) {
+    console.error('bulkDownloadStudentCredentials error:', error);
+    res.status(400).json({ success: false, message: error.message || 'Failed to download credentials' });
+  }
+};
+
+export const bulkResetTemporaryPassword = async (req, res) => {
+  return bulkDownloadStudentCredentials(req, res);
+};
+
+export const bulkDisableStudents = async (req, res) => {
+  try {
+    const adminId = req.adminId || req.userId || req.user?.id || req.user?._id;
+    const { studentIds = [] } = req.body || {};
+    const mongoose = (await import('mongoose')).default;
+    const ids = studentIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+
+    const result = await User.updateMany(
+      {
+        _id: { $in: ids },
+        assignedAdmin: adminId,
+        role: 'student',
+        generatedAt: { $ne: null },
+      },
+      { $set: { isActive: false } },
+    );
+
+    res.json({ success: true, modifiedCount: result.modifiedCount });
+  } catch (error) {
+    console.error('bulkDisableStudents error:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to disable accounts' });
+  }
+};
+
+export const bulkEnableStudents = async (req, res) => {
+  try {
+    const adminId = req.adminId || req.userId || req.user?.id || req.user?._id;
+    const { studentIds = [] } = req.body || {};
+    const mongoose = (await import('mongoose')).default;
+    const ids = studentIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+
+    const result = await User.updateMany(
+      {
+        _id: { $in: ids },
+        assignedAdmin: adminId,
+        role: 'student',
+        generatedAt: { $ne: null },
+      },
+      { $set: { isActive: true } },
+    );
+
+    res.json({ success: true, modifiedCount: result.modifiedCount });
+  } catch (error) {
+    console.error('bulkEnableStudents error:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to enable accounts' });
+  }
+};
+
+export const bulkDeleteGeneratedStudents = async (req, res) => {
+  try {
+    const adminId = req.adminId || req.userId || req.user?.id || req.user?._id;
+    const { studentIds = [] } = req.body || {};
+    const mongoose = (await import('mongoose')).default;
+    const ids = studentIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+
+    const result = await User.deleteMany({
+      _id: { $in: ids },
+      assignedAdmin: adminId,
+      role: 'student',
+      generatedAt: { $ne: null },
+    });
+
+    res.json({ success: true, deletedCount: result.deletedCount });
+  } catch (error) {
+    console.error('bulkDeleteGeneratedStudents error:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to delete generated accounts' });
   }
 };

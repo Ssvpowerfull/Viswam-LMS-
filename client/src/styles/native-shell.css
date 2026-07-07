@@ -48,3 +48,12 @@ html.viswam-native-shell header.sticky.top-0,
 html.viswam-native-shell nav.fixed.top-0.z-50 {
   display: none !important;
 }
+
+/* Electron desktop — school workspace uses mobile-parity layout (compact tabs). */
+html.viswam-desktop-app .viswam-school-workspace-shell .viswam-premium-topnav {
+  display: none !important;
+}
+
+html.viswam-desktop-app .viswam-school-workspace-shell .viswam-premium-main {
+  padding-top: 0.75rem;
+}

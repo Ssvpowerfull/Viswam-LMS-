@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { API_BASE_URL } from '@/lib/api-config';
+import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 import { downloadTeacherCsvTemplate, uploadTeachersCsv } from '@/lib/teacher-csv';
@@ -324,9 +325,11 @@ function getTeacherInitials(fullName?: string): string {
 
 type TeacherManagementProps = {
   schoolAdminId?: string;
+  /** Desktop native shell — match mobile school workspace layout. */
+  mobileParity?: boolean;
 };
 
-const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
+const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManagementProps = {}) => {
   const { toast } = useToast();
   const uiVariant = schoolAdminId ? ('premium' as const) : ('default' as const);
   const adminApi = (path: string) => schoolAdminApiUrl(path, schoolAdminId);
@@ -1198,8 +1201,14 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
     <AdminPageShell
       variant={uiVariant}
       title="Teachers"
-      description="Add teachers and assign book products — pick classes or levels and subjects/categories from the school license."
+      embedded={mobileParity}
+      description={
+        mobileParity
+          ? undefined
+          : 'Add teachers and assign book products — pick classes or levels and subjects/categories from the school license.'
+      }
     >
+      {!mobileParity ? (
       <AdminStatGrid
         variant={uiVariant}
         stats={[
@@ -1208,9 +1217,11 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
           { label: 'Subject links', value: totalSubjects, icon: BookOpen },
         ]}
       />
+      ) : null}
 
         <AdminPanel variant={uiVariant}>
         <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
+          {!mobileParity ? (
           <div className="flex flex-col sm:flex-row gap-4 items-center">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-orange-600 w-4 h-4 sm:w-5 sm:h-5" />
@@ -1226,6 +1237,12 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
               Filter
             </Button>
           </div>
+          ) : (
+          <div>
+            <h3 className="text-base font-bold text-[var(--brand-navy)]">Teachers</h3>
+            <p className="text-sm text-slate-600 mt-0.5">Add teachers with product assignments — same as mobile.</p>
+          </div>
+          )}
           
           <div className="flex flex-col items-end gap-2">
             {!schoolAdminId ? (
@@ -1592,7 +1609,7 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
         </AdminPanel>
 
         {/* Teachers Grid — stretch cards so sections align across columns */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:p-4 lg:p-6 items-stretch">
+        <div className={cn(mobileParity ? 'space-y-3' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:p-4 lg:p-6 items-stretch')}>
           {filteredTeachers.map((teacher, index) => {
             const teacherSubjects = teacher.subjects ?? [];
             const assignedClassIds = teacher.assignedClassIds ?? [];
@@ -1605,6 +1622,52 @@ const TeacherManagement = ({ schoolAdminId }: TeacherManagementProps = {}) => {
               'from-indigo-500 to-blue-500'
             ];
             const gradient = gradientColors[index % gradientColors.length];
+
+            if (mobileParity) {
+              return (
+                <div
+                  key={teacher.id}
+                  className="rounded-xl border border-emerald-100/80 bg-white p-4 shadow-sm"
+                >
+                  <h3 className="font-semibold text-[var(--brand-navy)] text-sm">{teacher.fullName}</h3>
+                  <p className="text-xs text-slate-600 mt-1 font-mono">
+                    {teacher.username || teacher.email || '—'}
+                  </p>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-lg text-xs"
+                      onClick={() => openEditTeacher(teacher)}
+                    >
+                      <Pencil className="h-3.5 w-3.5 mr-1" />
+                      Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-lg text-xs"
+                      onClick={() => handleResetTeacherPassword(teacher.id, teacher.fullName)}
+                    >
+                      <KeyRound className="h-3.5 w-3.5 mr-1" />
+                      Reset
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-lg text-xs border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                      onClick={() => openProductAssignDialog(teacher)}
+                    >
+                      <Layers className="h-3.5 w-3.5 mr-1" />
+                      Products
+                    </Button>
+                  </div>
+                </div>
+              );
+            }
             
             return (
               <motion.div

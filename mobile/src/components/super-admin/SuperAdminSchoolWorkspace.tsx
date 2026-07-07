@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -22,6 +22,7 @@ import {
   fetchSchoolStudents,
   fetchSchoolTeachers,
   fetchSchoolWorkspaceDetail,
+  deleteSchoolStudent,
   resetSchoolStudentPassword,
   resetSchoolTeacherPassword,
   saveTeacherProductAssignments,
@@ -61,6 +62,13 @@ import {
   pickAndUploadTeachersCsv,
   TEACHER_CSV_HEADERS,
 } from '@/src/lib/teacher-csv';
+import {
+  downloadGeneratedStudentsCsv,
+  fetchClassCapacityRemaining,
+  generateStudentLogins,
+  type GenerationMode,
+} from '@/src/lib/student-generate';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 
 type TabId = 'classes' | 'students' | 'teachers';
 
@@ -104,7 +112,13 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [abacusDefaults, setAbacusDefaults] = useState({ category: '', level: '' });
   const [abacusSchoolId, setAbacusSchoolId] = useState('');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteStudentTarget, setDeleteStudentTarget] = useState<SchoolStudent | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [genClassNumber, setGenClassNumber] = useState('');
+  const [genMode, setGenMode] = useState<GenerationMode>('count');
+  const [genCount, setGenCount] = useState('15');
+  const [genCapacityRemaining, setGenCapacityRemaining] = useState<number | null>(null);
+  const [generating, setGenerating] = useState(false);
 
   const schoolHasAbacus = schoolHasAbacusProduct(schoolAssignments.map((a) => a.productCode));
 
@@ -150,6 +164,89 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       .then(setAbacusCatalog)
       .catch(() => setAbacusCatalog([]));
   }, [load]);
+
+  const genClassNumberOptions = useMemo(() => {
+    const nums = [
+      ...new Set(classes.map((c) => String(c.classNumber || '').trim()).filter(Boolean)),
+    ];
+    return nums
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      .map((num) => ({ value: num, label: `Class ${num}` }));
+  }, [classes]);
+
+  const genClassId = useMemo(() => {
+    if (!genClassNumber) return '';
+    const match = classes.find((c) => String(c.classNumber || '').trim() === genClassNumber);
+    return match?.id || '';
+  }, [classes, genClassNumber]);
+
+  const genModeOptions = useMemo(
+    () => [
+      { value: 'count', label: 'Generate by count' },
+      { value: 'section', label: 'Generate by section' },
+      { value: 'entire_class', label: 'Generate entire class' },
+    ],
+    [],
+  );
+
+  useEffect(() => {
+    if (genClassNumberOptions.length === 0) return;
+    if (!genClassNumber || !genClassNumberOptions.some((o) => o.value === genClassNumber)) {
+      setGenClassNumber(genClassNumberOptions[0].value);
+    }
+  }, [genClassNumberOptions, genClassNumber]);
+
+  useEffect(() => {
+    if (!genClassId || !schoolAdminId) {
+      setGenCapacityRemaining(null);
+      return;
+    }
+    const classRow = classes.find((c) => c.id === genClassId);
+    const productCode =
+      classRow?.productCode ||
+      schoolAssignments[0]?.productCode ||
+      products[0]?.code ||
+      '';
+    if (!productCode) return;
+    void fetchClassCapacityRemaining(schoolAdminId, genClassId, productCode).then(
+      setGenCapacityRemaining,
+    );
+  }, [genClassId, schoolAdminId, classes, schoolAssignments, products]);
+
+  const runQuickGenerate = async () => {
+    if (!genClassId) {
+      setMsg('Select a class first.');
+      return;
+    }
+    const countNum = Math.max(1, parseInt(genCount, 10) || 1);
+    setGenerating(true);
+    setMsg('');
+    try {
+      const res = await generateStudentLogins(schoolAdminId, {
+        classId: genClassId,
+        generationMode: genMode,
+        count: genMode === 'count' ? countNum : undefined,
+      });
+      if (!res.ok || !res.data?.csv) {
+        throw new Error(res.message || 'Generation failed');
+      }
+      await downloadGeneratedStudentsCsv(res.data.csv);
+      await load({ silent: true });
+      setMsg(
+        `${res.data.count} student account(s) generated. CSV ${
+          Platform.OS === 'web'
+            ? 'downloaded'
+            : Platform.OS === 'android'
+              ? 'saved to Downloads'
+              : 'ready to save'
+        }.`,
+      );
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Generation failed');
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const schoolTitle = profile?.schoolName || profile?.name || 'School workspace';
 
@@ -243,6 +340,26 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       setMsg(err instanceof Error ? err.message : 'Delete failed');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const executeDeleteStudent = async () => {
+    if (!deleteStudentTarget) return;
+    const studentName = deleteStudentTarget.name || deleteStudentTarget.fullName || 'Student';
+    setDeleteStudentTarget(null);
+    setSaving(true);
+    setMsg('');
+    try {
+      const res = await deleteSchoolStudent(schoolAdminId, deleteStudentTarget.id);
+      if (!res.ok) {
+        throw new Error(res.message || 'Delete failed');
+      }
+      await load({ silent: true });
+      setMsg(`${studentName} deleted`);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -354,6 +471,70 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         ) : null}
 
         {tab === 'students' ? (
+          <>
+          <SaPanel
+            title="Quick Student Login Generator"
+            subtitle="Generate logins instantly — no CSV upload needed"
+          >
+            <Text style={styles.bulkHint}>
+              Pick the class number from the dropdown, then generate. Usernames use the school prefix
+              and class number (e.g. VIS100001). Credentials are saved to CSV automatically.
+            </Text>
+            {genClassNumberOptions.length === 0 ? (
+              <Text style={styles.emptyInline}>Create a class first (Classes tab).</Text>
+            ) : (
+              <>
+                <OttFilterDropdown
+                  label="Class"
+                  value={genClassNumber || genClassNumberOptions[0]?.value || ''}
+                  options={genClassNumberOptions}
+                  onChange={setGenClassNumber}
+                />
+                <OttFilterDropdown
+                  label="Generation mode"
+                  value={genMode}
+                  options={genModeOptions}
+                  onChange={(v) => setGenMode(v as GenerationMode)}
+                />
+              </>
+            )}
+            {genMode === 'count' ? (
+              <>
+                <Text style={styles.genLabel}>Number of students</Text>
+                <View style={styles.countRow}>
+                  <Pressable
+                    style={styles.countBtn}
+                    onPress={() => setGenCount(String(Math.max(1, (parseInt(genCount, 10) || 1) - 1)))}
+                  >
+                    <Text style={styles.countBtnText}>−</Text>
+                  </Pressable>
+                  <Text style={styles.countValue}>{genCount}</Text>
+                  <Pressable
+                    style={styles.countBtn}
+                    onPress={() => setGenCount(String((parseInt(genCount, 10) || 1) + 1))}
+                  >
+                    <Text style={styles.countBtnText}>+</Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <Text style={styles.rowMeta}>
+                {genCapacityRemaining != null
+                  ? `${genCapacityRemaining} remaining licensed slot(s) for this class`
+                  : 'Select a class to see capacity'}
+              </Text>
+            )}
+            {genCapacityRemaining != null ? (
+              <Text style={styles.rowMeta}>Licensed capacity: {genCapacityRemaining} slot(s) left</Text>
+            ) : null}
+            <SaButton
+              label={generating ? 'Generating…' : 'Generate Student Logins'}
+              onPress={() => void runQuickGenerate()}
+              loading={generating}
+              disabled={!genClassId || generating}
+            />
+          </SaPanel>
+
           <SaPanel title="Students" subtitle="Add students with class and login — same as web">
             {!showBulkStudentUpload ? (
               <View style={styles.studentTopActions}>
@@ -433,11 +614,16 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                       <Ionicons name="key-outline" size={16} color={colors.navy} />
                       <Text style={styles.resetBtnText}>Reset</Text>
                     </Pressable>
+                    <Pressable style={styles.deleteBtn} onPress={() => setDeleteStudentTarget(s)}>
+                      <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                      <Text style={styles.deleteBtnText}>Delete</Text>
+                    </Pressable>
                   </View>
                 </View>
               ))
             )}
           </SaPanel>
+          </>
         ) : null}
 
         {tab === 'teachers' ? (
@@ -664,6 +850,35 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         </View>
       </Modal>
 
+      <Modal
+        visible={!!deleteStudentTarget}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeleteStudentTarget(null)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmBox}>
+            <Text style={styles.confirmTitle}>Delete student?</Text>
+            <Text style={styles.confirmBody}>
+              Remove {deleteStudentTarget?.name || deleteStudentTarget?.fullName || 'this student'}?
+              This cannot be undone.
+            </Text>
+            <View style={styles.confirmActions}>
+              <SaButton
+                label="Cancel"
+                variant="outline"
+                onPress={() => setDeleteStudentTarget(null)}
+              />
+              <SaButton
+                label="Delete"
+                variant="danger"
+                onPress={() => void executeDeleteStudent()}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={deleting} transparent animationType="fade">
         <View style={styles.deletingBackdrop}>
           <ActivityIndicator size="large" color="#fff" />
@@ -725,6 +940,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,51,102,0.06)',
   },
   resetBtnText: { fontSize: 12, fontWeight: '700', color: colors.navy },
+  deleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(192,57,43,0.35)',
+    backgroundColor: 'rgba(192,57,43,0.08)',
+  },
+  deleteBtnText: { fontSize: 12, fontWeight: '700', color: colors.danger },
   assignBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -738,6 +965,47 @@ const styles = StyleSheet.create({
   },
   assignBtnText: { fontSize: 12, fontWeight: '700', color: colors.emerald },
   studentTopActions: { gap: spacing.sm, marginBottom: spacing.sm },
+  genLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.navy,
+    marginTop: spacing.sm,
+    marginBottom: 6,
+  },
+  classChipScroll: { marginBottom: spacing.sm },
+  classChipRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  classChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  classChipActive: { backgroundColor: colors.emerald, borderColor: colors.emerald },
+  classChipText: { fontSize: 12, fontWeight: '600', color: colors.navy },
+  classChipTextActive: { color: '#fff' },
+  emptyInline: { fontSize: 12, color: colors.textMuted, paddingVertical: 8 },
+  modeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  modeLabel: { fontSize: 13, color: colors.navy },
+  countRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: spacing.sm,
+  },
+  countBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.white,
+  },
+  countBtnText: { fontSize: 18, fontWeight: '700', color: colors.navy },
+  countValue: { fontSize: 18, fontWeight: '700', color: colors.navy, minWidth: 32, textAlign: 'center' },
   bulkHint: { fontSize: 12, color: colors.textMuted, marginBottom: 6, lineHeight: 17 },
   csvHeaders: {
     fontSize: 10,

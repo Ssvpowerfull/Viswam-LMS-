@@ -252,6 +252,16 @@ export async function updateSchoolStudent(
   return { ok: res.ok, message: res.message };
 }
 
+export async function deleteSchoolStudent(
+  schoolAdminId: string,
+  studentId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  const res = await saFetch(`${schoolBase(schoolAdminId)}/students/${encodeURIComponent(studentId)}`, {
+    method: 'DELETE',
+  });
+  return { ok: res.ok, message: res.message };
+}
+
 export async function fetchSchoolTeachers(schoolAdminId: string): Promise<SchoolTeacher[]> {
   const res = await saFetch<SchoolTeacher[] | SchoolTeacher[]>(`${schoolBase(schoolAdminId)}/teachers`);
   const raw = res.data;

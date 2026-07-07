@@ -11,6 +11,7 @@ import {
   getStoredUser,
   getToken,
   onAuthExpired,
+  onProfileIncomplete,
   onSessionSuperseded,
   refreshAuthToken,
   setStoredUser,
@@ -155,6 +156,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         'Session expired',
         'Please sign in again to continue watching and using your account.',
       );
+    });
+  }, []);
+
+  useEffect(() => {
+    onProfileIncomplete(async () => {
+      router.replace('/student/complete-profile');
     });
   }, []);
 

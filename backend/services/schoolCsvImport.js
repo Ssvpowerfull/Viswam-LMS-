@@ -25,29 +25,14 @@ export const SCHOOL_CSV_HEADERS = [
   'password',
   'school_name',
   'school_code',
-  'city',
-  'district',
   'state',
+  'district',
+  'city',
   'product_code',
-  'classes_from',
-  'classes_to',
-  'max_students',
-  'contact_email',
-  'contact_person',
-  'phone',
-  'secondary_contact_person',
-  'secondary_contact_phone',
-  'door_no',
-  'street',
-  'area',
-  'pin',
-  'medium',
-  'school_type',
-  'total_strength',
 ].join(',');
 
 export const SCHOOL_CSV_EXAMPLE_ROW =
-  'John Doe,john_doe,Secret@123,Green Valley School,GREEN_VALLEY,Hyderabad,Rangareddy,Telangana,ASLI_EXCLUSIVE,1,10,40,john@school.in,John Doe,9876543210,,,12,Main Road,Banjara Hills,500034,English,Private,400';
+  'John Doe,john_doe,Secret@123,Green Valley School,GREEN_VALLEY,Telangana,Rangareddy,Hyderabad,ASLI_EXCLUSIVE';
 
 export function buildSchoolCsvTemplateContent() {
   return `${SCHOOL_CSV_HEADERS}\n${SCHOOL_CSV_EXAMPLE_ROW}\n`;
@@ -60,6 +45,7 @@ const HEADER_ALIASES = {
   schoolname: 'school_name',
   schoolcode: 'school_code',
   productcode: 'product_code',
+  product: 'product_code',
   products: 'product_code',
   classesfrom: 'classes_from',
   classesto: 'classes_to',
@@ -296,13 +282,10 @@ function parseSchoolCsvFile(fileBuffer, originalName) {
     'password',
     'school_name',
     'school_code',
-    'city',
-    'district',
     'state',
+    'district',
+    'city',
     'product_code',
-    'classes_from',
-    'classes_to',
-    'max_students',
   ];
   const missing = required.filter((h) => !headers.includes(h));
   if (missing.length) {

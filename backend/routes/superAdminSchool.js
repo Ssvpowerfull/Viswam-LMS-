@@ -30,6 +30,12 @@ import {
   deleteSubject,
   uploadTeachersCsv,
   uploadStudentsCsv,
+  generateStudents,
+  bulkDownloadStudentCredentials,
+  bulkResetTemporaryPassword,
+  bulkDisableStudents,
+  bulkEnableStudents,
+  bulkDeleteGeneratedStudents,
   createClass,
   deleteClass,
   deleteAllClasses,
@@ -69,6 +75,13 @@ router.delete('/students/delete-all', async (req, res) => {
 router.post('/students/:studentId/assign-subjects', assignSubjectsToStudent);
 router.post('/students/:studentId/assign-class', assignClassToStudent);
 router.post('/students/upload', upload.single('file'), uploadStudentsCsv);
+router.post('/students/generate', generateStudents);
+router.post('/students/bulk/download-credentials', bulkDownloadStudentCredentials);
+router.post('/students/bulk/reset-temporary-password', bulkResetTemporaryPassword);
+router.post('/students/bulk/regenerate-password', bulkResetTemporaryPassword);
+router.post('/students/bulk/disable', bulkDisableStudents);
+router.post('/students/bulk/enable', bulkEnableStudents);
+router.delete('/students/bulk/generated', bulkDeleteGeneratedStudents);
 
 router.get('/classes', getClasses);
 router.get('/subjects', getSubjects);

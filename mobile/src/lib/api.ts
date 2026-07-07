@@ -74,6 +74,12 @@ export type AuthUser = {
   category?: string;
   level?: string;
   className?: string;
+  firstLogin?: boolean;
+  profileCompleted?: boolean;
+  temporaryPassword?: boolean;
+  phone?: string;
+  parentPhone?: string;
+  profilePhoto?: string;
 };
 
 export type AbacusStudentBlob = {
@@ -113,6 +119,7 @@ export async function clearToken(): Promise<void> {
 
 let sessionSupersededHandler: (() => void | Promise<void>) | null = null;
 let authExpiredHandler: (() => void | Promise<void>) | null = null;
+let profileIncompleteHandler: (() => void | Promise<void>) | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
 
 export function onSessionSuperseded(handler: () => void | Promise<void>): void {
@@ -121,6 +128,10 @@ export function onSessionSuperseded(handler: () => void | Promise<void>): void {
 
 export function onAuthExpired(handler: () => void | Promise<void>): void {
   authExpiredHandler = handler;
+}
+
+export function onProfileIncomplete(handler: () => void | Promise<void>): void {
+  profileIncompleteHandler = handler;
 }
 
 async function clearAuthSession(): Promise<void> {
@@ -304,6 +315,18 @@ export async function apiFetch<T = unknown>(
       await clearAuthSession();
       if (sessionSupersededHandler) {
         await sessionSupersededHandler();
+      }
+      return {
+        ok: false,
+        status: res.status,
+        data: json as T,
+        message: (json as { message?: string }).message,
+      };
+    }
+
+    if (res.status === 403 && (json as { code?: string }).code === 'PROFILE_INCOMPLETE') {
+      if (profileIncompleteHandler) {
+        await profileIncompleteHandler();
       }
       return {
         ok: false,

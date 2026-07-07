@@ -1,4 +1,5 @@
-import { Redirect, Tabs } from 'expo-router';
+import { Redirect, Tabs, usePathname } from 'expo-router';
+import type { ComponentProps } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { videoPlayerScreenOptions } from '../../App';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -6,9 +7,11 @@ import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
+import { needsProfileCompletion } from '@/src/lib/product-access';
 
 export default function StudentLayout() {
   const { user, loading } = useAuth();
+  const pathname = usePathname();
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
 
   if (loading) {
@@ -19,20 +22,29 @@ export default function StudentLayout() {
     return <Redirect href="/home" />;
   }
 
+  const onCompleteProfile = pathname.includes('complete-profile');
+  if (needsProfileCompletion(user) && !onCompleteProfile) {
+    return <Redirect href="/student/complete-profile" />;
+  }
+
+  const tabBarRenderer = onCompleteProfile
+    ? () => null
+    : tvTabBar
+      ? (props: Record<string, unknown>) => {
+          const TvBar = tvTabBar;
+          return <TvBar {...props} />;
+        }
+      : useCurvedBar
+        ? (props: ComponentProps<typeof CustomTabBar>) => (
+            <CustomTabBar {...props} center={center} />
+          )
+        : undefined;
+
   return (
     <Tabs
       screenOptions={screenOptions}
-      safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
-      tabBar={
-        tvTabBar
-          ? (props) => {
-              const TvBar = tvTabBar;
-              return <TvBar {...props} />;
-            }
-          : useCurvedBar
-            ? (props) => <CustomTabBar {...props} center={center} />
-            : undefined
-      }
+      safeAreaInsets={useCurvedBar && !onCompleteProfile ? safeAreaInsets : undefined}
+      tabBar={tabBarRenderer}
     >
       <Tabs.Screen
         name="index"
@@ -98,6 +110,7 @@ export default function StudentLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="complete-profile" options={{ href: null }} />
       <Tabs.Screen
         name="watch/[id]"
         options={{

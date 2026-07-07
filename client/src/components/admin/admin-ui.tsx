@@ -32,6 +32,8 @@ type ShellProps = {
   children: ReactNode;
   className?: string;
   variant?: AdminVariant;
+  /** Skip page title block — used when embedded in super-admin school workspace shell. */
+  embedded?: boolean;
 };
 
 export function AdminPageShell({
@@ -41,28 +43,31 @@ export function AdminPageShell({
   children,
   className,
   variant = "default",
+  embedded = false,
 }: ShellProps) {
   const premium = variant === "premium";
   return (
     <div className={cn("space-y-6 max-w-6xl", premium && "sws-admin-page", className)}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1
-            className={cn(
-              "text-xl font-semibold tracking-tight sm:text-2xl",
-              premium ? "text-[var(--brand-navy)]" : "text-slate-900",
-            )}
-          >
-            {title}
-          </h1>
-          {description ? (
-            <p className={cn("text-sm mt-1 max-w-2xl", premium ? "text-slate-600" : "text-slate-500")}>
-              {description}
-            </p>
-          ) : null}
+      {!embedded ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1
+              className={cn(
+                "text-xl font-semibold tracking-tight sm:text-2xl",
+                premium ? "text-[var(--brand-navy)]" : "text-slate-900",
+              )}
+            >
+              {title}
+            </h1>
+            {description ? (
+              <p className={cn("text-sm mt-1 max-w-2xl", premium ? "text-slate-600" : "text-slate-500")}>
+                {description}
+              </p>
+            ) : null}
+          </div>
+          {actions ? <div className="flex flex-wrap gap-2 shrink-0">{actions}</div> : null}
         </div>
-        {actions ? <div className="flex flex-wrap gap-2 shrink-0">{actions}</div> : null}
-      </div>
+      ) : null}
       {children}
     </div>
   );

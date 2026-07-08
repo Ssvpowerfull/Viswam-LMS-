@@ -17,6 +17,20 @@ export type LearningPathContentRow = {
   subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };
 
+export type LearningPathSegmentGrouping = "chapter" | "unit";
+
+/** EEL uses units; other products use chapters. */
+export function learningPathSegmentGrouping(
+  productCode?: string,
+  productName?: string,
+): LearningPathSegmentGrouping {
+  const hay = `${productCode || ""} ${productName || ""}`.toLowerCase();
+  if (/\beel\b/.test(hay) || hay.includes("experiential english") || hay.includes("english learning")) {
+    return "unit";
+  }
+  return "chapter";
+}
+
 /** First chapter index from "Chapter 1", "Chapter-1(1.3 & 1.4)", etc. */
 function extractChapterNumber(value: string): string {
   const t = String(value || "").trim();
@@ -27,21 +41,67 @@ function extractChapterNumber(value: string): string {
   return "";
 }
 
+/** First unit index from "Unit 1", "Unit-1", etc. */
+function extractUnitNumber(value: string): string {
+  const t = String(value || "").trim();
+  if (!t) return "";
+  const match = t.match(/Unit[\s-]*(\d+)/i);
+  if (match?.[1]) return match[1];
+  if (/^\d{1,2}$/.test(t)) return t;
+  return "";
+}
+
 function extractChapterFromTitle(title: string): string {
   return extractChapterNumber(title);
 }
 
-/** Stable chapter key for grouping (numeric when possible). */
-export function learningPathChapterKey(row: LearningPathContentRow): string {
+function extractUnitFromTitle(title: string): string {
+  return extractUnitNumber(title);
+}
+
+/** Stable chapter/unit key for grouping (numeric when possible). */
+export function learningPathChapterKey(
+  row: LearningPathContentRow,
+  grouping: LearningPathSegmentGrouping = "chapter",
+): string {
   const fromField = String(row.chapter || "").trim();
+  if (grouping === "unit") {
+    const fromUnitField = extractUnitNumber(fromField);
+    if (fromUnitField) return fromUnitField;
+    const fromUnitTitle = extractUnitFromTitle(row.title || "");
+    if (fromUnitTitle) return fromUnitTitle;
+    const fromChapterField = extractChapterNumber(fromField);
+    if (fromChapterField) return fromChapterField;
+    const fromChapterTitle = extractChapterFromTitle(row.title || "");
+    return fromChapterTitle || "general";
+  }
   const fromChapterField = extractChapterNumber(fromField);
   if (fromChapterField) return fromChapterField;
   const fromTitle = extractChapterFromTitle(row.title || "");
   return fromTitle || "general";
 }
 
-/** Human label for chapter groups, e.g. "Chapter 1". */
-export function learningPathChapterLabel(row: LearningPathContentRow): string {
+/** Human label for chapter/unit groups, e.g. "Chapter 1" or "Unit 1". */
+export function learningPathChapterLabel(
+  row: LearningPathContentRow,
+  grouping: LearningPathSegmentGrouping = "chapter",
+): string {
+  if (grouping === "unit") {
+    const unitNumber =
+      extractUnitNumber(row.chapter || "") ||
+      extractUnitFromTitle(row.title || "") ||
+      extractChapterNumber(row.chapter || "") ||
+      extractChapterFromTitle(row.title || "");
+    if (unitNumber) return `Unit ${unitNumber}`;
+
+    const fromField = String(row.chapter || "").trim();
+    if (fromField) {
+      if (/^unit/i.test(fromField)) return fromField;
+      return fromField;
+    }
+    return "Unit";
+  }
+
   const chapterNumber =
     extractChapterNumber(row.chapter || "") || extractChapterFromTitle(row.title || "");
   if (chapterNumber) return `Chapter ${chapterNumber}`;
@@ -168,13 +228,14 @@ export function groupLearningPathsBySubject(
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
 
-/** Group subject content by chapter. */
+/** Group subject content by chapter (or unit for EEL). */
 export function groupLearningPathsByChapter(
   items: LearningPathContentRow[],
+  grouping: LearningPathSegmentGrouping = "chapter",
 ): LearningPathTopicGroup[] {
   const map = new Map<string, LearningPathContentRow[]>();
   for (const row of items) {
-    const key = learningPathChapterKey(row);
+    const key = learningPathChapterKey(row, grouping);
     const list = map.get(key) || [];
     list.push(row);
     map.set(key, list);
@@ -185,8 +246,10 @@ export function groupLearningPathsByChapter(
       const sample = chapterItems[0];
       const label =
         key === "general"
-          ? "Other content"
-          : learningPathChapterLabel(sample);
+          ? grouping === "unit"
+            ? "Unit"
+            : "Other content"
+          : learningPathChapterLabel(sample, grouping);
       return {
         key,
         label,

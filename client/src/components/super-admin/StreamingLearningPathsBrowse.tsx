@@ -16,6 +16,7 @@ import {
   groupLearningPathsByProduct,
   groupLearningPathsBySubject,
   groupLearningPathsByTopic,
+  learningPathSegmentGrouping,
   learningPathSubjectName,
   type LearningPathContentRow,
   type LearningPathTopicGroup,
@@ -269,9 +270,22 @@ export function StreamingLearningPathsBrowse({
     [subjectGroups, selectedSubjectKey],
   );
 
+  const segmentGrouping = useMemo(
+    () =>
+      selectedProduct
+        ? learningPathSegmentGrouping(selectedProduct.code, selectedProduct.label)
+        : "chapter",
+    [selectedProduct],
+  );
+  const segmentSingular = segmentGrouping === "unit" ? "unit" : "chapter";
+  const segmentPlural = segmentGrouping === "unit" ? "units" : "chapters";
+
   const chapterGroups = useMemo(
-    () => (selectedSubject ? groupLearningPathsByChapter(selectedSubject.items) : []),
-    [selectedSubject],
+    () =>
+      selectedSubject
+        ? groupLearningPathsByChapter(selectedSubject.items, segmentGrouping)
+        : [],
+    [selectedSubject, segmentGrouping],
   );
 
   const selectedChapter = useMemo(
@@ -373,13 +387,13 @@ export function StreamingLearningPathsBrowse({
         <div className="mb-4 space-y-1">
           <h2 className="streaming-page-title">{selectedSubject.label}</h2>
           <p className="streaming-page-sub">
-            {chapterGroups.length} chapter{chapterGroups.length === 1 ? "" : "s"} ·{" "}
+            {chapterGroups.length} {chapterGroups.length === 1 ? segmentSingular : segmentPlural} ·{" "}
             {selectedProduct.label}
           </p>
         </div>
         <GroupList
           groups={chapterGroups}
-          emptyMessage="No chapters for this subject yet."
+          emptyMessage={`No ${segmentPlural} for this subject yet.`}
           onSelect={setSelectedChapterKey}
           icon="chapter"
           mobileLayout={mobileLayout}

@@ -14,6 +14,7 @@ import {
   groupLearningPathsByChapter,
   groupLearningPathsByProduct,
   groupLearningPathsBySubject,
+  learningPathSegmentGrouping,
   type AdminLearningPathRow,
   type LearningPathTopicGroup,
   type AdminProductAssignment,
@@ -233,9 +234,22 @@ export function StreamingLearningPathsScreen({
     [subjectGroups, selectedSubjectKey],
   );
 
+  const segmentGrouping = useMemo(
+    () =>
+      selectedProduct
+        ? learningPathSegmentGrouping(selectedProduct.code, selectedProduct.label)
+        : 'chapter',
+    [selectedProduct],
+  );
+  const segmentSingular = segmentGrouping === 'unit' ? 'unit' : 'chapter';
+  const segmentPlural = segmentGrouping === 'unit' ? 'units' : 'chapters';
+
   const chapterGroups = useMemo(
-    () => (selectedSubject ? groupLearningPathsByChapter(selectedSubject.items) : []),
-    [selectedSubject],
+    () =>
+      selectedSubject
+        ? groupLearningPathsByChapter(selectedSubject.items, segmentGrouping)
+        : [],
+    [selectedSubject, segmentGrouping],
   );
 
   const selectedChapter = useMemo(
@@ -528,7 +542,9 @@ export function StreamingLearningPathsScreen({
           keyExtractor={(item) => String(item._id)}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={[styles.empty, themeStyles.empty]}>No content in this chapter yet.</Text>
+            <Text style={[styles.empty, themeStyles.empty]}>
+              No content in this {segmentSingular} yet.
+            </Text>
           }
           renderItem={({ item }) => renderContentCard(item)}
         />
@@ -545,7 +561,7 @@ export function StreamingLearningPathsScreen({
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedSubject.label}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {chapterGroups.length} chapter{chapterGroups.length === 1 ? '' : 's'} ·{' '}
+            {chapterGroups.length} {chapterGroups.length === 1 ? segmentSingular : segmentPlural} ·{' '}
             {selectedProduct.label}
           </Text>
         </View>
@@ -554,7 +570,9 @@ export function StreamingLearningPathsScreen({
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={[styles.empty, themeStyles.empty]}>No chapters for this subject yet.</Text>
+            <Text style={[styles.empty, themeStyles.empty]}>
+              No {segmentPlural} for this subject yet.
+            </Text>
           }
           renderItem={({ item: grp }) =>
             renderGroupCard(grp, () => setSelectedChapterKey(grp.key), catalog?.gradient)

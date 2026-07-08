@@ -1,5 +1,6 @@
 import { apiFetch } from '@/src/lib/api';
 import { subjectNameMatchesFilter, classFilterValuesMatch } from '@/src/lib/subject-names';
+import { clearScreenCache, readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
 
 export type TeacherProductSlot = {
   classNumber: string;
@@ -74,6 +75,7 @@ function unwrapData<T>(payload: unknown): T | null {
 }
 
 const TEACHER_CONTENT_CACHE_TTL_MS = 60_000;
+const TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY = 'teacher-learning-paths';
 
 type CacheEntry<T> = { at: number; data: T };
 
@@ -87,6 +89,7 @@ function learningPathsCacheKey(subjectId?: string): string {
 export function invalidateTeacherContentCache(): void {
   dashboardCache = null;
   learningPathsCache.clear();
+  void clearScreenCache(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY);
 }
 
 export function getCachedTeacherDashboard(): TeacherDashboardData | null | undefined {
@@ -99,6 +102,13 @@ export function getCachedTeacherLearningPaths(subjectId?: string): TeacherLearni
   const hit = learningPathsCache.get(learningPathsCacheKey(subjectId));
   if (hit && Date.now() - hit.at < TEACHER_CONTENT_CACHE_TTL_MS) return hit.data;
   return undefined;
+}
+
+export async function hydrateTeacherLearningPathsFromScreenCache(): Promise<TeacherLearningSubject[] | null> {
+  const persisted = await readScreenCache<TeacherLearningSubject[]>(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY);
+  if (!persisted?.length) return null;
+  learningPathsCache.set(learningPathsCacheKey(), { at: Date.now(), data: persisted });
+  return persisted;
 }
 
 export async function fetchTeacherDashboard(opts?: { refresh?: boolean }): Promise<TeacherDashboardData | null> {
@@ -133,6 +143,9 @@ export async function fetchTeacherLearningPaths(
   const rows = unwrapData<TeacherLearningSubject[]>(res.data);
   const data = Array.isArray(rows) ? rows : [];
   learningPathsCache.set(key, { at: Date.now(), data });
+  if (key === '__all__' && data.length) {
+    void writeScreenCache(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY, data);
+  }
   return data;
 }
 

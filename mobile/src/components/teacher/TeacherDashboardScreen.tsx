@@ -371,7 +371,12 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
 
   useEffect(() => {
     void loadDashboard();
-  }, [loadDashboard]);
+    if (isHome) {
+      void import('@/src/lib/teacher-api').then(({ fetchTeacherLearningPaths }) => {
+        void fetchTeacherLearningPaths().catch(() => {});
+      });
+    }
+  }, [loadDashboard, isHome]);
 
   // Changing product clears the downstream class + subject.
   useEffect(() => {

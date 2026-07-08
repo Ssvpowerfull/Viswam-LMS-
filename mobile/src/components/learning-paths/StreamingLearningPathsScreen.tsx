@@ -27,7 +27,9 @@ import {
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
 import {
+  fetchStreamingLearningPathProducts,
   findTopicKeyForRow,
+  hydrateStreamingLearningPathCatalog,
   loadStreamingLearningPathCatalog,
   peekStreamingLearningPathCatalog,
   resolvePathRowProductCode,
@@ -150,10 +152,29 @@ export function StreamingLearningPathsScreen({
   });
 
   const load = useCallback(async () => {
-    const warm = peekStreamingLearningPathCatalog(audience);
-    if (!warm?.items.length) setLoading(true);
+    let warm = peekStreamingLearningPathCatalog(audience);
+    if (!warm) {
+      await hydrateStreamingLearningPathCatalog(audience);
+      warm = peekStreamingLearningPathCatalog(audience);
+    }
 
-    const catalog = await loadStreamingLearningPathCatalog(audience);
+    if (warm?.products.length || warm?.items.length) {
+      setProducts(warm.products);
+      setItems(warm.items);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
+    const fastProducts = await fetchStreamingLearningPathProducts(audience).catch(() => [] as AdminProductAssignment[]);
+    if (fastProducts.length) {
+      setProducts(fastProducts);
+      setLoading(false);
+    }
+
+    const catalog = await loadStreamingLearningPathCatalog(audience, {
+      refresh: Boolean(warm?.products.length || warm?.items.length),
+    });
     setProducts(catalog.products);
     setItems(catalog.items);
     setLoading(false);
@@ -195,14 +216,17 @@ export function StreamingLearningPathsScreen({
         ? false
         : showStudentLmsAbacusFeatures(user);
 
-  const licensedProducts = useMemo(
-    () => withLmsAbacusProductAssignments(products, showAbacusProgram),
-    [products, showAbacusProgram],
-  );
+  const licensedProducts = useMemo(() => {
+    const base = withLmsAbacusProductAssignments(products, showAbacusProgram);
+    if (audience === 'admin') {
+      return base.filter((p) => !isAbacusProductRef(p.productCode, p.productName));
+    }
+    return base;
+  }, [products, showAbacusProgram, audience]);
 
   const productGroups = useMemo(() => {
     return groupLearningPathsByProduct(items, licensedProducts, {
-      keepEmpty: showAbacusProgram,
+      keepEmpty: licensedProducts.length > 0,
     }).map((group) => ({
       ...group,
       classCount: groupLearningPathsByClass(group.items).length,

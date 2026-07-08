@@ -292,6 +292,7 @@ export async function fetchAdminTeachers(): Promise<AdminTeacherRow[]> {
 
 const ADMIN_CONTENT_CACHE_TTL_MS = 60_000;
 const ADMIN_HOME_SCREEN_CACHE_KEY = 'admin-home';
+const ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY = 'admin-learning-paths';
 
 type AdminCacheEntry<T> = { at: number; data: T };
 
@@ -311,6 +312,11 @@ export function invalidateAdminContentCache(): void {
   adminLearningPathsCache = null;
   adminProductWorkspaceCache = null;
   void clearScreenCache(ADMIN_HOME_SCREEN_CACHE_KEY);
+  void clearScreenCache(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY);
+}
+
+function seedAdminLearningPathsCache(data: AdminLearningPathRow[]): void {
+  adminLearningPathsCache = { at: Date.now(), data };
 }
 
 function seedAdminProductWorkspaceCache(data: AdminProductWorkspace | null): void {
@@ -326,6 +332,13 @@ export async function hydrateAdminHomeFromScreenCache(): Promise<AdminHomeScreen
 
 export async function persistAdminHomeScreenCache(payload: AdminHomeScreenCache): Promise<void> {
   await writeScreenCache(ADMIN_HOME_SCREEN_CACHE_KEY, payload);
+}
+
+export async function hydrateAdminLearningPathsFromScreenCache(): Promise<AdminLearningPathRow[] | null> {
+  const persisted = await readScreenCache<AdminLearningPathRow[]>(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY);
+  if (!persisted?.length) return null;
+  seedAdminLearningPathsCache(persisted);
+  return persisted;
 }
 
 export function getCachedAdminLearningPaths(): AdminLearningPathRow[] | undefined {
@@ -344,7 +357,8 @@ export async function fetchAdminLearningPaths(opts?: { refresh?: boolean }): Pro
   const body = res.data as { data?: AdminLearningPathRow[] };
   const rows = res.ok && Array.isArray(body?.data) ? body.data : [];
   const data = sortByCatalogOrder(rows);
-  adminLearningPathsCache = { at: Date.now(), data };
+  seedAdminLearningPathsCache(data);
+  if (data.length) void writeScreenCache(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY, data);
   return data;
 }
 
@@ -464,6 +478,18 @@ export function buildSchoolAdminProductScope(
   });
 
   return { teacherId: 'school-admin', products };
+}
+
+export function adminProductsFromWorkspace(
+  workspace: AdminProductWorkspace | null | undefined,
+): AdminProductAssignment[] {
+  const scope = buildSchoolAdminProductScope(workspace ?? null);
+  return (
+    scope?.products?.map((p) => ({
+      productCode: p.productCode,
+      productName: p.productName,
+    })) ?? []
+  );
 }
 
 export async function fetchAdminProducts(): Promise<AdminProductAssignment[]> {

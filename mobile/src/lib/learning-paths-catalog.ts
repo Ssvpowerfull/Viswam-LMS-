@@ -1,10 +1,13 @@
 import {
-  buildSchoolAdminProductScope,
+  adminProductsFromWorkspace,
   fetchAdminLearningPaths,
   fetchAdminProductWorkspace,
   filterLearningPathsToLicensedProducts,
   getCachedAdminLearningPaths,
+  getCachedAdminProductWorkspace,
   groupLearningPathsByClass,
+  hydrateAdminHomeFromScreenCache,
+  hydrateAdminLearningPathsFromScreenCache,
   type AdminLearningPathRow,
   type AdminProductAssignment,
 } from '@/src/lib/admin-api';
@@ -22,6 +25,7 @@ import {
   fetchTeacherLearningPaths,
   getCachedTeacherDashboard,
   getCachedTeacherLearningPaths,
+  hydrateTeacherLearningPathsFromScreenCache,
   type TeacherLearningSubject,
 } from '@/src/lib/teacher-api';
 import type { PathsAudience } from '@/src/lib/paths-navigation';
@@ -108,6 +112,17 @@ function buildTeacherCatalogFromSubjects(
   return { products: prods, items: licensed };
 }
 
+/** Restore warm catalog from memory or persisted screen cache. */
+export async function hydrateStreamingLearningPathCatalog(audience: PathsAudience): Promise<void> {
+  if (audience === 'admin') {
+    await Promise.all([hydrateAdminHomeFromScreenCache(), hydrateAdminLearningPathsFromScreenCache()]);
+    return;
+  }
+  if (audience === 'teacher') {
+    await hydrateTeacherLearningPathsFromScreenCache();
+  }
+}
+
 /** Instant catalog from warm cache (no network). */
 export function peekStreamingLearningPathCatalog(audience: PathsAudience): {
   products: AdminProductAssignment[];
@@ -116,17 +131,43 @@ export function peekStreamingLearningPathCatalog(audience: PathsAudience): {
   if (audience === 'teacher') {
     const dashboard = getCachedTeacherDashboard();
     const subjects = getCachedTeacherLearningPaths();
-    if (dashboard === undefined || subjects === undefined) return null;
-    return buildTeacherCatalogFromSubjects(dashboard, subjects);
+    if (dashboard === undefined && subjects === undefined) return null;
+    return buildTeacherCatalogFromSubjects(dashboard ?? null, subjects ?? []);
   }
 
   if (audience === 'admin') {
+    const workspace = getCachedAdminProductWorkspace();
     const paths = getCachedAdminLearningPaths();
-    if (paths === undefined) return null;
-    return { products: [], items: paths };
+    if (workspace === undefined && paths === undefined) return null;
+    const prods = adminProductsFromWorkspace(workspace ?? null);
+    return {
+      products: prods,
+      items: paths ? filterLearningPathsToLicensedProducts(paths, prods) : [],
+    };
   }
 
   return null;
+}
+
+/** Licensed product list only — fast path for My Programs tiles. */
+export async function fetchStreamingLearningPathProducts(
+  audience: PathsAudience,
+): Promise<AdminProductAssignment[]> {
+  if (audience === 'admin') {
+    const workspace = await fetchAdminProductWorkspace();
+    return adminProductsFromWorkspace(workspace);
+  }
+  if (audience === 'teacher') {
+    const dashboard = await fetchTeacherDashboard();
+    return (
+      dashboard?.productScope?.products?.map((p) => ({
+        productCode: p.productCode,
+        productName: p.productName,
+      })) ?? []
+    );
+  }
+  const products: Product[] = await fetchProducts();
+  return products.map((p) => ({ productCode: p.code, productName: p.name }));
 }
 
 export async function loadStreamingLearningPathCatalog(
@@ -137,16 +178,9 @@ export async function loadStreamingLearningPathCatalog(
   items: AdminLearningPathRow[];
 }> {
   if (audience === 'admin') {
-    const [workspace, paths] = await Promise.all([
-      fetchAdminProductWorkspace(opts),
-      fetchAdminLearningPaths(opts),
-    ]);
-    const scope = buildSchoolAdminProductScope(workspace);
-    const prods =
-      scope?.products?.map((p) => ({
-        productCode: p.productCode,
-        productName: p.productName,
-      })) ?? [];
+    const workspace = await fetchAdminProductWorkspace(opts);
+    const prods = adminProductsFromWorkspace(workspace);
+    const paths = await fetchAdminLearningPaths(opts);
     return {
       products: prods,
       items: filterLearningPathsToLicensedProducts(paths, prods),

@@ -224,6 +224,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           void fetchTeacherDashboard().catch(() => {});
           void fetchTeacherLearningPaths().catch(() => {});
         }
+        if (u.role === 'admin') {
+          const { fetchAdminProductWorkspace, fetchAdminLearningPaths } = await import(
+            '@/src/lib/admin-api'
+          );
+          void fetchAdminProductWorkspace().catch(() => {});
+          void fetchAdminLearningPaths().catch(() => {});
+        }
       }
       return { ok: true, user: u };
     } catch (err) {

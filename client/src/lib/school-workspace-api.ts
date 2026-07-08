@@ -210,6 +210,12 @@ export async function updateSchoolTeacher(
   });
 }
 
+export async function deleteSchoolTeacher(schoolAdminId: string, teacherId: string) {
+  return swFetch(`${schoolBase(schoolAdminId)}/teachers/${encodeURIComponent(teacherId)}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function resetSchoolStudentPassword(
   schoolAdminId: string,
   studentId: string,

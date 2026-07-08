@@ -13,6 +13,8 @@ import {
   Plus,
   School,
   Barcode,
+  Search,
+  X,
 } from 'lucide-react';
 import {
   Dialog,
@@ -46,6 +48,7 @@ import {
   fetchSchoolWorkspaceDetail,
   deleteSchoolAdmin,
   deleteSchoolStudent,
+  deleteSchoolTeacher,
   createSchoolStudent,
   updateSchoolStudent,
   createSchoolTeacher,
@@ -254,6 +257,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
   const [deleting, setDeleting] = useState(false);
   const [confirmDeleteSchool, setConfirmDeleteSchool] = useState(false);
   const [deleteStudentTarget, setDeleteStudentTarget] = useState<SchoolStudent | null>(null);
+  const [deleteTeacherTarget, setDeleteTeacherTarget] = useState<SchoolTeacher | null>(null);
   const [genClassNumber, setGenClassNumber] = useState('');
   const [genMode, setGenMode] = useState<GenerationMode>('count');
   const [genCount, setGenCount] = useState('15');
@@ -276,8 +280,30 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
   const [abacusDefaults, setAbacusDefaults] = useState({ category: '', level: '' });
   const [resetPassword, setResetPassword] = useState('');
+  const [teacherSearchQuery, setTeacherSearchQuery] = useState('');
 
   const schoolHasAbacus = schoolHasAbacusProduct(schoolAssignments.map((a) => a.productCode));
+
+  const filteredTeachers = useMemo(() => {
+    const q = teacherSearchQuery.trim().toLowerCase();
+    if (!q) return teachers;
+    return teachers.filter((teacher) => {
+      const productText = (teacher.productAssignments || [])
+        .map((row) => {
+          const label = productLabel(row.productCode, products);
+          return `${row.productCode} ${label}`;
+        })
+        .join(' ');
+      return (
+        (teacher.fullName || '').toLowerCase().includes(q) ||
+        (teacher.username || '').toLowerCase().includes(q) ||
+        (teacher.email || '').toLowerCase().includes(q) ||
+        (teacher.phone || '').toLowerCase().includes(q) ||
+        (teacher.department || '').toLowerCase().includes(q) ||
+        productText.toLowerCase().includes(q)
+      );
+    });
+  }, [teachers, teacherSearchQuery, products]);
 
   const load = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -409,6 +435,23 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
     setSaving(true);
     try {
       const res = await deleteSchoolStudent(schoolAdminId, deleteStudentTarget.id);
+      if (!res.ok) throw new Error(res.message || 'Delete failed');
+      await load({ silent: true });
+      setMsg(`${name} deleted`);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const executeDeleteTeacher = async () => {
+    if (!deleteTeacherTarget) return;
+    const name = deleteTeacherTarget.fullName || 'Teacher';
+    setDeleteTeacherTarget(null);
+    setSaving(true);
+    try {
+      const res = await deleteSchoolTeacher(schoolAdminId, deleteTeacherTarget.id);
       if (!res.ok) throw new Error(res.message || 'Delete failed');
       await load({ silent: true });
       setMsg(`${name} deleted`);
@@ -762,7 +805,14 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
       ) : null}
 
       {tab === 'teachers' ? (
-        <SaPanel title="Teachers" subtitle="Add teachers with product assignments — same flow as web">
+        <SaPanel
+          title={
+            teacherSearchQuery.trim()
+              ? `Teachers (${filteredTeachers.length} of ${teachers.length})`
+              : 'Teachers'
+          }
+          subtitle="Add teachers with product assignments — same flow as web"
+        >
           {!showBulkTeacherUpload ? (
             <div className="mb-2 flex flex-col gap-2 sm:flex-row">
               <SaButton label="+ Add Teacher" onClick={() => setAddTeacherOpen(true)} />
@@ -822,12 +872,45 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
               />
             </>
           )}
+          {teachers.length > 0 ? (
+            <div className="relative mb-3">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+                style={{ color: 'var(--m-text-muted)' }}
+              />
+              <input
+                value={teacherSearchQuery}
+                onChange={(e) => setTeacherSearchQuery(e.target.value)}
+                placeholder="Search by name, username, email, or product"
+                className="w-full rounded-2xl border py-3 pl-9 pr-10 text-sm outline-none"
+                style={{
+                  background: 'var(--m-surface)',
+                  borderColor: 'var(--m-border)',
+                  color: 'var(--m-text)',
+                }}
+              />
+              {teacherSearchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setTeacherSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" style={{ color: 'var(--m-text-muted)' }} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {teachers.length === 0 ? (
             <p className="py-6 text-center text-sm" style={{ color: 'var(--m-text-muted)' }}>
               No teachers yet. Add manually or upload CSV.
             </p>
+          ) : filteredTeachers.length === 0 ? (
+            <p className="py-6 text-center text-sm" style={{ color: 'var(--m-text-muted)' }}>
+              No teachers match your search.
+            </p>
           ) : (
-            teachers.map((t) => (
+            filteredTeachers.map((t) => (
               <RowCard
                 key={t.id}
                 title={t.fullName}
@@ -861,6 +944,12 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
                       icon={Layers}
                       accent
                       onClick={() => openAssign(t)}
+                    />
+                    <ActionBtn
+                      label="Delete"
+                      icon={Trash2}
+                      danger
+                      onClick={() => setDeleteTeacherTarget(t)}
                     />
                   </>
                 }
@@ -1032,6 +1121,21 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
           <DialogFooter className="gap-2">
             <SaButton label="Cancel" variant="outline" onClick={() => setDeleteStudentTarget(null)} />
             <SaButton label="Delete" variant="danger" onClick={() => void executeDeleteStudent()} />
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleteTeacherTarget} onOpenChange={() => setDeleteTeacherTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete teacher?</DialogTitle>
+            <DialogDescription>
+              Remove {deleteTeacherTarget?.fullName || 'this teacher'}? This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <SaButton label="Cancel" variant="outline" onClick={() => setDeleteTeacherTarget(null)} />
+            <SaButton label="Delete" variant="danger" onClick={() => void executeDeleteTeacher()} />
           </DialogFooter>
         </DialogContent>
       </Dialog>

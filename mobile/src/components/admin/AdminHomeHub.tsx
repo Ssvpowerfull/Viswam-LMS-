@@ -16,9 +16,10 @@ import {
   persistAdminHomeScreenCache,
 } from '@/src/lib/admin-api';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
-import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
+import { isAbacusProductRef } from '@/src/lib/school-abacus';
 import {
   navigateToPathsContent,
+  navigateToPathsProduct,
   openPathsBrowse,
 } from '@/src/lib/paths-navigation';
 import { type TeacherProductScope } from '@/src/lib/teacher-api';
@@ -72,10 +73,17 @@ export function AdminHomeHub() {
   }, []);
 
   const load = useCallback(async () => {
-    const hadCache = Boolean(getCachedAdminProductWorkspace());
-    if (!hadCache) setLoading(true);
+    const cached = getCachedAdminProductWorkspace();
+    if (cached) {
+      const scope = buildSchoolAdminProductScope(cached);
+      setProductScope(scope);
+      setClassCount(cached.classes?.length ?? 0);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
 
-    const workspacePromise = fetchAdminProductWorkspace({ refresh: true });
+    const workspacePromise = fetchAdminProductWorkspace(cached ? { refresh: true } : undefined);
     const statsPromise = apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats');
 
     const workspace = await workspacePromise;
@@ -94,6 +102,9 @@ export function AdminHomeHub() {
       workspace,
       stats: nextStats,
     });
+
+    const { fetchAdminLearningPaths } = await import('@/src/lib/admin-api');
+    void fetchAdminLearningPaths().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -108,20 +119,28 @@ export function AdminHomeHub() {
 
   const assignedProducts = useMemo(
     () =>
-      (productScope?.products || []).map((product) => ({
-        productCode: product.productCode,
-        productName: product.productName,
-        structureType: product.structureType,
-        posterUrl: product.posterUrl,
-        posterCacheKey: product.posterUrl || product.updatedAt,
-      })),
+      (productScope?.products || [])
+        .filter((product) => !isAbacusProductRef(product.productCode, product.productName))
+        .map((product) => ({
+          productCode: product.productCode,
+          productName: product.productName,
+          structureType: product.structureType,
+          posterUrl: product.posterUrl,
+          posterCacheKey: product.posterUrl || product.updatedAt,
+        })),
     [productScope],
   );
 
-  const { myPrograms, unsubscribedPrograms } = useMemo(
-    () => buildDashboardProgramTiles(assignedProducts),
-    [assignedProducts],
-  );
+  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
+    const tiles = buildDashboardProgramTiles(assignedProducts);
+    const withoutAbacus = <T extends { key?: string; productCode?: string; name?: string }>(
+      rows: T[],
+    ) => rows.filter((row) => !isAbacusProductRef(row.productCode || row.key || '', row.name));
+    return {
+      myPrograms: withoutAbacus(tiles.myPrograms),
+      unsubscribedPrograms: withoutAbacus(tiles.unsubscribedPrograms),
+    };
+  }, [assignedProducts]);
 
   const bannerSlides = useMemo(
     () => buildWelcomeBannerSlides(myPrograms, { onOpenPaths: () => openPathsBrowse(router, 'admin') }),
@@ -152,7 +171,7 @@ export function AdminHomeHub() {
         onOpenVideo={(contentId, productCode) =>
           navigateToPathsContent(router, 'admin', contentId, productCode)
         }
-        onOpenProduct={(productCode) => navigateToLicensedProgram(router, 'admin', productCode)}
+        onOpenProduct={(productCode) => navigateToPathsProduct(router, 'admin', productCode)}
         statsLine={`${productCount} products · ${studentCount} students · ${teacherCount} teachers · ${resolvedClassCount} classes`}
       />
     </ScrollView>

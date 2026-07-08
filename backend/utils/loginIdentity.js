@@ -113,18 +113,49 @@ export function isValidOptionalContactEmail(email) {
 export function formatDuplicateKeyError(err, labels = {}) {
   if (err?.code !== 11000) return null;
   const keys = err.keyPattern ? Object.keys(err.keyPattern) : [];
+  const valueFor = (field) => {
+    const v = err.keyValue?.[field];
+    return v === undefined || v === null ? '' : String(v);
+  };
   if (keys.includes('username')) {
-    return labels.username || 'This username is already taken';
+    const v = valueFor('username');
+    return (
+      labels.username ||
+      (v ? `Username "${v}" is already taken` : 'This username is already taken')
+    );
   }
   if (keys.includes('email')) {
     const ev = err.keyValue?.email;
     if (ev === '' || ev == null) {
       return (
         labels.emailEmpty ||
-        'Could not save teacher — retry once. If it still fails, restart the API server so it can repair the email index.'
+        'Could not save — retry once. If it still fails, restart the API server so it can repair the email index.'
       );
     }
     return labels.email || 'This contact email is already in use';
+  }
+  if (keys.includes('schoolCode')) {
+    const v = valueFor('schoolCode');
+    return (
+      labels.schoolCode ||
+      (v
+        ? `School code "${v}" is already in use. Pick a different code.`
+        : 'A school with this school code already exists.')
+    );
+  }
+  if (keys.includes('adminUserId')) {
+    return labels.adminUserId || 'This school is already linked to an admin account.';
+  }
+  if (keys.includes('registrationNumber')) {
+    const v = valueFor('registrationNumber');
+    return v
+      ? `Registration number "${v}" is already in use`
+      : 'This registration number is already in use';
+  }
+  const firstKey = keys[0];
+  const firstVal = firstKey ? valueFor(firstKey) : '';
+  if (firstKey && firstVal) {
+    return `A record with ${firstKey} "${firstVal}" already exists`;
   }
   return labels.default || 'A record with this value already exists';
 }

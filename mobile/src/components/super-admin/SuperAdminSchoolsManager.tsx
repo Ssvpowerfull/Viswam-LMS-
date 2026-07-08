@@ -132,6 +132,7 @@ export function SuperAdminSchoolsManager({
   const [abacusLevel, setAbacusLevel] = useState('');
   const [abacusCatalog, setAbacusCatalog] = useState<{ name: string; levels: string[] }[]>([]);
   const sectionViewRefs = useRef<Partial<Record<SchoolValidationIssue['section'] | 'products', RNView | null>>>({});
+  const saveLock = useRef(false);
 
   const scrollToSection = (section: SchoolValidationIssue['section'] | 'products') => {
     const target = sectionViewRefs.current[section];
@@ -344,7 +345,7 @@ export function SuperAdminSchoolsManager({
       name: name.trim(),
       username: username.trim(),
       schoolName: schoolName.trim(),
-      schoolCode: schoolCode.trim().toUpperCase(),
+      schoolCode: sanitizeSchoolCodeInput(schoolCode),
       state: state.trim(),
       city: city.trim(),
       district: districtValue,
@@ -375,7 +376,30 @@ export function SuperAdminSchoolsManager({
     };
   };
 
+  const completeCreateSuccess = async (adminId?: string, successMsg = 'School created') => {
+    if (formHasAbacus && adminId) {
+      try {
+        await upsertAbacusSchoolForLmsAdmin(adminId, {
+          category: abacusCategory,
+          level: abacusLevel,
+        });
+      } catch (abacusErr) {
+        setMsg(
+          'School created — Abacus setup failed: ' +
+            (abacusErr instanceof Error ? abacusErr.message : 'try again from school menu'),
+        );
+        resetForm();
+        await load({ silent: true });
+        return;
+      }
+    }
+    setMsg(successMsg);
+    resetForm();
+    await load({ silent: true });
+  };
+
   const handleSave = async () => {
+    if (saving || saveLock.current) return;
     const districtValue = resolvedDistrict();
     const coreIssue = validateSchoolCoreFields({
       name,
@@ -411,55 +435,112 @@ export function SuperAdminSchoolsManager({
       return;
     }
     setProductAssignmentRows(rowsWithDefaults);
+    saveLock.current = true;
     setSaving(true);
     setMsg('');
     const payload = buildPayload(rowsWithDefaults);
-    const res = editId
-      ? await updateSchoolAdmin(editId, payload)
-      : await createSchoolAdmin(payload);
-    setSaving(false);
-    if (res.ok) {
-      let adminId =
-        editId ||
-        res.data?.id ||
-        res.data?._id;
-      if (!adminId && formHasAbacus) {
+    try {
+      const res = editId
+        ? await updateSchoolAdmin(editId, payload)
+        : await createSchoolAdmin(payload);
+      if (res.ok) {
+        let adminId =
+          editId ||
+          res.data?.id ||
+          res.data?._id;
+        if (!adminId && formHasAbacus) {
+          const refreshed = await fetchSchoolAdmins();
+          const created = refreshed.find(
+            (a) => a.username?.trim().toLowerCase() === username.trim().toLowerCase(),
+          );
+          adminId = created?._id;
+        }
+        if (editId) {
+          if (formHasAbacus && adminId) {
+            try {
+              await upsertAbacusSchoolForLmsAdmin(adminId, {
+                category: abacusCategory,
+                level: abacusLevel,
+              });
+            } catch (abacusErr) {
+              setMsg(
+                'School updated — Abacus setup failed: ' +
+                  (abacusErr instanceof Error ? abacusErr.message : 'try again from school menu'),
+              );
+              resetForm();
+              await load({ silent: true });
+              return;
+            }
+          } else if (adminId) {
+            try {
+              const linked = await fetchAbacusSchoolByLmsAdmin(adminId);
+              if (linked?.id) await deleteAbacusSchool(linked.id);
+            } catch {
+              /* backend revoke on school product update is authoritative */
+            }
+          }
+          setMsg('School updated');
+          resetForm();
+          await load({ silent: true });
+        } else {
+          if (!adminId) {
+            const refreshed = await fetchSchoolAdmins();
+            const created = refreshed.find(
+              (a) => a.username?.trim().toLowerCase() === username.trim().toLowerCase(),
+            );
+            adminId = created?._id;
+          }
+          await completeCreateSuccess(adminId, 'School created');
+        }
+        return;
+      }
+
+      const errorMessage = res.message || 'Save failed';
+      const duplicateField = String(res.duplicateField || '').toLowerCase();
+      const duplicateCode =
+        duplicateField === 'schoolcode' ||
+        (/school code/i.test(errorMessage) && /already/i.test(errorMessage));
+      const duplicateUsername =
+        duplicateField === 'username' ||
+        (/username/i.test(errorMessage) && /already/i.test(errorMessage));
+
+      if (!editId && (duplicateCode || duplicateUsername)) {
         const refreshed = await fetchSchoolAdmins();
         const created = refreshed.find(
           (a) => a.username?.trim().toLowerCase() === username.trim().toLowerCase(),
         );
-        adminId = created?._id;
-      }
-      if (formHasAbacus && adminId) {
-        try {
-          await upsertAbacusSchoolForLmsAdmin(adminId, {
-            category: abacusCategory,
-            level: abacusLevel,
-          });
-        } catch (abacusErr) {
-          setMsg(
-            editId
-              ? 'School updated — Abacus setup failed: '
-              : 'School created — Abacus setup failed: ' +
-                (abacusErr instanceof Error ? abacusErr.message : 'try again from school menu'),
+        if (created?._id) {
+          await completeCreateSuccess(
+            created._id,
+            'School was created successfully (duplicate submit ignored).',
           );
-          resetForm();
-          await load({ silent: true });
           return;
         }
-      } else if (adminId) {
-        try {
-          const linked = await fetchAbacusSchoolByLmsAdmin(adminId);
-          if (linked?.id) await deleteAbacusSchool(linked.id);
-        } catch {
-          /* backend revoke on school product update is authoritative */
-        }
       }
-      setMsg(editId ? 'School updated' : 'School created');
-      resetForm();
-      await load({ silent: true });
-    } else {
-      setMsg(res.message || 'Save failed');
+
+      if (duplicateField === 'username' || duplicateUsername) {
+        setMsg(
+          res.duplicateValue
+            ? `Username "${res.duplicateValue}" is already in use. Choose a different admin username.`
+            : 'This admin username is already in use. Choose a different username.',
+        );
+        scrollToSection('admin');
+        return;
+      }
+      if (duplicateField === 'schoolcode' || duplicateCode) {
+        setMsg(
+          res.duplicateValue
+            ? `School code "${res.duplicateValue}" is already in use. Pick a different school code.`
+            : 'This school code is already in use. Pick a different school code.',
+        );
+        scrollToSection('school');
+        return;
+      }
+
+      setMsg(errorMessage);
+    } finally {
+      setSaving(false);
+      saveLock.current = false;
     }
   };
 

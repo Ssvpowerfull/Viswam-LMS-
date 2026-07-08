@@ -1047,11 +1047,16 @@ export default function AdminManagement({
       } else {
         console.log('API Error Response:', createdJson);
         const errorMessage = createdJson.message || 'Failed to add school';
+        const duplicateField = String(createdJson.duplicateField || '').toLowerCase();
         const duplicateCode =
-          /school code/i.test(errorMessage) &&
-          (/already used/i.test(errorMessage) || /already exists/i.test(errorMessage));
+          duplicateField === 'schoolcode' ||
+          (/school code/i.test(errorMessage) &&
+            (/already used/i.test(errorMessage) || /already exists/i.test(errorMessage)));
+        const duplicateUsername =
+          duplicateField === 'username' ||
+          (/username/i.test(errorMessage) && /already/i.test(errorMessage));
 
-        if (duplicateCode && token) {
+        if ((duplicateCode || duplicateUsername) && token) {
           const refreshed = await refreshAdminsFromApi(token);
           const created = refreshed.find(
             (a: Admin) => a?.username?.trim().toLowerCase() === newAdmin.username.trim().toLowerCase(),
@@ -1065,7 +1070,18 @@ export default function AdminManagement({
           }
         }
 
-        throw new Error(errorMessage);
+        const friendlyMessage =
+          duplicateField === 'username' || duplicateUsername
+            ? createdJson.duplicateValue
+              ? `Username "${createdJson.duplicateValue}" is already in use. Choose a different admin username.`
+              : 'This admin username is already in use. Choose a different username.'
+            : duplicateField === 'schoolcode' || duplicateCode
+              ? createdJson.duplicateValue
+                ? `School code "${createdJson.duplicateValue}" is already in use. Pick a different school code.`
+                : 'This school code is already in use. Pick a different school code.'
+              : errorMessage;
+
+        throw new Error(friendlyMessage);
       }
     } catch (error) {
       console.error('Error adding admin:', error);

@@ -35,6 +35,7 @@ import {
   normalizePhoneTenDigits,
   isValidOptionalPhoneTenDigits,
   assertSchoolCodeAvailable,
+  cleanupStaleSchoolCreateArtifacts,
 } from '../services/schoolService.js';
 import { SUPER_ADMIN_CREDENTIALS_LIST } from '../constants/superAdminConstants.js';
 
@@ -737,6 +738,11 @@ export const createAdmin = async (req, res) => {
       });
     }
 
+    await cleanupStaleSchoolCreateArtifacts({
+      schoolCode: req.body.schoolCode,
+      username,
+    });
+
     try {
       schoolFields.schoolCode = await assertSchoolCodeAvailable(req.body.schoolCode);
     } catch (codeErr) {
@@ -760,14 +766,35 @@ export const createAdmin = async (req, res) => {
     const lookup = buildAccountLookupFilter(username);
     const existingAdmin = lookup ? await User.findOne(lookup) : null;
     if (existingAdmin) {
-      if (!existingAdmin.isActive || existingAdmin.role !== 'admin') {
-        console.log(`Found inactive/deleted admin with username ${username}, removing it first...`);
+      if (existingAdmin.role === 'admin') {
+        const linkedSchool = existingAdmin._id
+          ? await School.findOne({ adminUserId: existingAdmin._id }).select('_id').lean()
+          : null;
+        if (!linkedSchool) {
+          console.log(`Removing orphan admin login "${username}" (no school row)…`);
+          await User.deleteOne({ _id: existingAdmin._id });
+        } else if (!existingAdmin.isActive) {
+          console.log(`Removing inactive admin "${username}" and orphan school row…`);
+          await School.deleteOne({ _id: linkedSchool._id });
+          await User.deleteOne({ _id: existingAdmin._id });
+        } else {
+          return res.status(400).json({
+            success: false,
+            message: 'Admin with this username already exists',
+            hint: 'If you deleted this school, please wait a moment and try again',
+            duplicateField: 'username',
+            duplicateValue: username,
+          });
+        }
+      } else if (!existingAdmin.isActive) {
+        console.log(`Found inactive ${existingAdmin.role} with username ${username}, removing…`);
         await User.deleteOne({ _id: existingAdmin._id });
       } else {
         return res.status(400).json({
           success: false,
-          message: 'Admin with this username already exists',
-          hint: 'If you deleted this school, please wait a moment and try again',
+          message: `Username "${username}" is already used by a ${existingAdmin.role} account. Choose a different admin username.`,
+          duplicateField: 'username',
+          duplicateValue: username,
         });
       }
     }
@@ -868,14 +895,13 @@ export const createAdmin = async (req, res) => {
       status = 400;
       const { formatDuplicateKeyError } = await import('../utils/loginIdentity.js');
       const dupKey = error.keyPattern || {};
-      errorMessage =
-        formatDuplicateKeyError(error, {
-          username: 'Admin with this username already exists',
-          email: 'This contact email is already in use',
-          emailEmpty:
-            'Could not create school admin — retry once. If it persists, restart the API server to clear legacy email records.',
-          default: '',
-        }) || '';
+      errorMessage = formatDuplicateKeyError(error, {
+        username: 'Admin with this username already exists',
+        email: 'This contact email is already in use',
+        schoolCode: 'A school with this school code already exists. Use a different school code.',
+        emailEmpty:
+          'Could not create school admin — retry once. If it persists, restart the API server to clear legacy email records.',
+      });
       if (!errorMessage) {
         if (dupKey.schoolCode) {
           errorMessage =
@@ -903,6 +929,12 @@ export const createAdmin = async (req, res) => {
     res.status(status).json({ 
       success: false, 
       message: errorMessage,
+      duplicateField: error.code === 11000 && error.keyPattern
+        ? Object.keys(error.keyPattern)[0]
+        : undefined,
+      duplicateValue: error.code === 11000 && error.keyValue
+        ? Object.values(error.keyValue)[0]
+        : undefined,
       error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }

@@ -22,12 +22,21 @@ export async function saFetch<T = unknown>(
   });
 
   const json = await res.json().catch(() => ({}));
-  const payload = json as { data?: T; message?: string; code?: string };
+  const payload = json as {
+    data?: T;
+    message?: string;
+    code?: string;
+    duplicateField?: string;
+    duplicateValue?: string;
+  };
   return {
     ok: res.ok,
     status: res.status,
     data: (payload.data ?? json) as T,
     message: payload.message || (json as { message?: string }).message,
     code: payload.code || (json as { code?: string }).code,
+    duplicateField: payload.duplicateField,
+    duplicateValue:
+      payload.duplicateValue != null ? String(payload.duplicateValue) : undefined,
   };
 }

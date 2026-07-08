@@ -28,11 +28,57 @@ export async function assertSchoolCodeAvailable(schoolCode, excludeSchoolId = nu
   if (excludeSchoolId && mongoose.Types.ObjectId.isValid(String(excludeSchoolId))) {
     q._id = { $ne: new mongoose.Types.ObjectId(String(excludeSchoolId)) };
   }
-  const existing = await School.findOne(q).select('_id name').lean();
+  const existing = await School.findOne(q).select('_id name adminUserId').lean();
   if (existing) {
+    let adminValid = false;
+    if (existing.adminUserId) {
+      adminValid = Boolean(
+        await User.exists({ _id: existing.adminUserId, role: 'admin', isActive: { $ne: false } }),
+      );
+    }
+    if (!adminValid) {
+      await School.deleteOne({ _id: existing._id });
+      return code;
+    }
     throw new Error(`School code "${code}" is already used by ${existing.name || 'another school'}`);
   }
   return code;
+}
+
+/** Remove partial school-create rows left by failed API calls (not shown in school list). */
+export async function cleanupStaleSchoolCreateArtifacts({ schoolCode, username } = {}) {
+  const code = normalizeSchoolCode(schoolCode);
+  const login = String(username || '')
+    .trim()
+    .toLowerCase();
+
+  if (code) {
+    const orphans = await School.find({ schoolCode: code }).select('_id adminUserId').lean();
+    for (const row of orphans) {
+      if (!row.adminUserId) {
+        await School.deleteOne({ _id: row._id });
+        continue;
+      }
+      const adminOk = await User.exists({
+        _id: row.adminUserId,
+        role: 'admin',
+        isActive: { $ne: false },
+      });
+      if (!adminOk) {
+        await School.deleteOne({ _id: row._id });
+      }
+    }
+  }
+
+  if (login) {
+    const adminUser = await User.findOne({ username: login, role: 'admin' }).select('_id').lean();
+    if (adminUser?._id) {
+      const linked = await School.findOne({ adminUserId: adminUser._id }).select('_id').lean();
+      if (!linked) {
+        await User.deleteOne({ _id: adminUser._id });
+      }
+    }
+  }
 }
 
 export function normalizePhoneTenDigits(raw) {

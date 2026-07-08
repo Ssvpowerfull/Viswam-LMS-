@@ -6,6 +6,13 @@ import { Colors } from '@/constants/Colors';
 
 const TV_FOCUS = '#34d399';
 
+/** Matches CustomTabBar — hide Expo Router stack screens marked with href: null. */
+function isVisibleTab(options: BottomTabBarProps['descriptors'][string]['options']): boolean {
+  if ((options as { href?: string | null }).href === null) return false;
+  if (options.tabBarButton === null) return false;
+  return Boolean(options.tabBarIcon);
+}
+
 /** Reserve space above the TV bottom tab bar so scroll content is not covered. */
 export function tvTabBarBottomInset(bottomInset = 0): number {
   const bottom = Math.max(bottomInset, Platform.OS === 'android' ? 12 : 8);
@@ -21,6 +28,10 @@ export function TvRoleTabBar({ state, descriptors, navigation }: BottomTabBarPro
   const bottom = Math.max(insets.bottom, Platform.OS === 'android' ? 12 : 8);
   const [focusIndex, setFocusIndex] = useState(state.index);
 
+  const visibleRoutes = state.routes.filter((route) =>
+    isVisibleTab(descriptors[route.key].options),
+  );
+
   useEffect(() => {
     setFocusIndex(state.index);
   }, [state.index]);
@@ -28,8 +39,9 @@ export function TvRoleTabBar({ state, descriptors, navigation }: BottomTabBarPro
   return (
     <View style={[styles.wrap, { paddingBottom: bottom }]}>
       <View style={styles.bar} accessibilityRole="tablist">
-        {state.routes.map((route, index) => {
+        {visibleRoutes.map((route) => {
           const { options } = descriptors[route.key];
+          const index = state.routes.indexOf(route);
           const label =
             options.tabBarLabel !== undefined
               ? String(options.tabBarLabel)

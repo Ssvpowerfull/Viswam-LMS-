@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { LoadingView } from '@/src/components/LoadingView';
 import {
@@ -48,6 +58,8 @@ export function SuperAdminProductsManager() {
   const [saving, setSaving] = useState(false);
   const [savingCatalogCode, setSavingCatalogCode] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Product | null>(null);
+  const [deletingCode, setDeletingCode] = useState<string | null>(null);
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -208,284 +220,351 @@ export function SuperAdminProductsManager() {
     }
   };
 
-  const handleDelete = (p: Product) => {
-    Alert.alert('Delete product', `Remove ${p.name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            const res = await deleteProduct(p.code);
-            if (res.ok) {
-              await load({ silent: true });
-              setMsg('Deleted');
-            } else {
-              setMsg(res.message || 'Delete failed');
-            }
-          })();
-        },
-      },
-    ]);
+  const requestDelete = (p: Product) => {
+    setConfirmDelete(p);
   };
+
+  const executeDelete = async () => {
+    if (!confirmDelete?.code) return;
+    const codeToDelete = confirmDelete.code;
+    const label = confirmDelete.name || codeToDelete;
+    setConfirmDelete(null);
+    setDeletingCode(codeToDelete);
+    setMsg('');
+    try {
+      const res = await deleteProduct(codeToDelete);
+      if (res.ok) {
+        invalidateAdminContentCache();
+        invalidateTeacherContentCache();
+        setEditingCode((code) => (code === codeToDelete ? null : code));
+        setEditCatalog((m) => {
+          const next = { ...m };
+          delete next[codeToDelete];
+          return next;
+        });
+        setEditMeta((m) => {
+          const next = { ...m };
+          delete next[codeToDelete];
+          return next;
+        });
+        setProducts((prev) => prev.filter((x) => x.code !== codeToDelete));
+        setMsg(`${label} deleted`);
+        await load({ silent: true });
+      } else {
+        setMsg(res.message || 'Delete failed');
+      }
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setDeletingCode(null);
+    }
+  };
+
+  const msgIsError =
+    /fail|cannot|error|required|not found|denied|unable/i.test(msg);
 
   if (bootLoading) return <LoadingView label="Loading products…" />;
 
   return (
-    <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-      {refreshing ? <Text style={styles.refreshHint}>Refreshing…</Text> : null}
-      <SaMessage text={msg} type={msg.includes('fail') || msg.includes('required') ? 'error' : 'ok'} />
+    <View style={styles.root}>
+      <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+        {refreshing ? <Text style={styles.refreshHint}>Refreshing…</Text> : null}
+        <SaMessage text={msg} type={msgIsError ? 'error' : 'ok'} />
 
-      {!showCreate ? (
-        <SaButton label="+ Add product" onPress={() => setShowCreate(true)} />
-      ) : (
-        <SaPanel title="New product">
-          <SaField label="Code" value={code} onChangeText={setCode} placeholder="e.g. IT_PRIDE" />
-          <SaField label="Name" value={name} onChangeText={setName} placeholder="Display name" />
-          <SaField
-            label="Description"
-            value={description}
-            onChangeText={setDescription}
-            multiline
-          />
-          <Text style={styles.miniLabel}>Product poster</Text>
-          {createPosterPreviewUri || createPosterUrl ? (
-            <View style={styles.posterPreviewWrap}>
-              <Image
-                source={{
-                  uri:
-                    createPosterPreviewUri ||
-                    resolveProductPosterPreviewUrl(createPosterUrl) ||
-                    '',
-                }}
-                style={styles.posterPreview}
-              />
-              <Pressable
-                onPress={() => {
-                  setCreatePosterUrl('');
-                  setCreatePosterPreviewUri('');
-                }}
-                style={styles.posterRemove}
-              >
-                <Text style={styles.posterRemoveText}>Remove</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          <SaButton
-            label={uploadingCreatePoster ? 'Uploading poster…' : 'Choose poster photo'}
-            onPress={() => {
-              void (async () => {
-                setUploadingCreatePoster(true);
-                setMsg('');
-                await pickAndUploadPoster((posterUrl, previewUri) => {
-                  setCreatePosterUrl(posterUrl);
-                  setCreatePosterPreviewUri(previewUri);
-                });
-                setUploadingCreatePoster(false);
-              })();
-            }}
-            variant="outline"
-            disabled={uploadingCreatePoster}
-          />
-          <Text style={styles.posterHint}>Optional dashboard artwork (JPG/PNG, max 5MB).</Text>
-          <Text style={styles.miniLabel}>Product structure</Text>
-          <ChipRow
-            items={dedupeChipItems([
-              { id: 'class_based', label: 'Class based', key: 'st-class' },
-              { id: 'level_based', label: 'Level based', key: 'st-level' },
-            ])}
-            selected={form.structureType}
-            onSelect={(id) =>
-              setForm((f) => ({
-                ...f,
-                structureType: id as ProductCatalogEdit['structureType'],
-              }))
-            }
-          />
-          {form.structureType === 'level_based' ? (
-            <LevelBasedCatalogBlock edit={form} onChange={setForm} />
-          ) : (
-            <ClassBasedCatalogBlock edit={form} onChange={setForm} />
-          )}
-          <SaButton
-            label="Create product"
-            onPress={() => void handleCreate()}
-            loading={saving}
-            disabled={form.catalogClassNumbers.length === 0}
-          />
-          <SaButton label="Cancel" onPress={resetForm} variant="outline" />
-        </SaPanel>
-      )}
-
-      <SectionTitle>Product catalog ({products.length})</SectionTitle>
-      <Text style={styles.desc}>
-        Class-based: add class numbers and subjects. Level-based: add level numbers and optional
-        categories — same as web.
-      </Text>
-
-      {products.map((p) => {
-        const levelBased = isLevelBasedProduct(p);
-        const edit = editCatalog[p.code] || productToEdit(p);
-        const meta = editMeta[p.code] || productToMetaEdit(p);
-        const isEditing = editingCode === p.code;
-        const slotLabel = levelBased ? 'Levels' : 'Classes';
-        return (
-          <View key={p.code} style={styles.productCard}>
-            {!isEditing && (meta.posterUrl || p.posterUrl) ? (
-              <Image
-                source={{
-                  uri: resolveProductPosterPreviewUrl(meta.posterUrl || p.posterUrl) || '',
-                }}
-                style={styles.cardPoster}
-              />
+        {!showCreate ? (
+          <SaButton label="+ Add product" onPress={() => setShowCreate(true)} />
+        ) : (
+          <SaPanel title="New product">
+            <SaField label="Code" value={code} onChangeText={setCode} placeholder="e.g. IT_PRIDE" />
+            <SaField label="Name" value={name} onChangeText={setName} placeholder="Display name" />
+            <SaField
+              label="Description"
+              value={description}
+              onChangeText={setDescription}
+              multiline
+            />
+            <Text style={styles.miniLabel}>Product poster</Text>
+            {createPosterPreviewUri || createPosterUrl ? (
+              <View style={styles.posterPreviewWrap}>
+                <Image
+                  source={{
+                    uri:
+                      createPosterPreviewUri ||
+                      resolveProductPosterPreviewUrl(createPosterUrl) ||
+                      '',
+                  }}
+                  style={styles.posterPreview}
+                />
+                <Pressable
+                  onPress={() => {
+                    setCreatePosterUrl('');
+                    setCreatePosterPreviewUri('');
+                  }}
+                  style={styles.posterRemove}
+                >
+                  <Text style={styles.posterRemoveText}>Remove</Text>
+                </Pressable>
+              </View>
             ) : null}
-            <View style={styles.cardHead}>
-              <View style={styles.cardHeadText}>
-                {isEditing ? (
-                  <>
-                    <SaField
-                      label="Name"
-                      value={meta.name}
-                      onChangeText={(name) =>
-                        setEditMeta((m) => ({ ...m, [p.code]: { ...meta, name } }))
-                      }
-                    />
-                    <SaField
-                      label="Description"
-                      value={meta.description}
-                      onChangeText={(description) =>
-                        setEditMeta((m) => ({ ...m, [p.code]: { ...meta, description } }))
-                      }
-                      multiline
-                    />
-                    <Text style={styles.miniLabel}>Product poster</Text>
-                    {meta.posterUrl ? (
-                      <Image
-                        source={{ uri: resolveProductPosterPreviewUrl(meta.posterUrl) || '' }}
-                        style={styles.cardPoster}
+            <SaButton
+              label={uploadingCreatePoster ? 'Uploading poster…' : 'Choose poster photo'}
+              onPress={() => {
+                void (async () => {
+                  setUploadingCreatePoster(true);
+                  setMsg('');
+                  await pickAndUploadPoster((posterUrl, previewUri) => {
+                    setCreatePosterUrl(posterUrl);
+                    setCreatePosterPreviewUri(previewUri);
+                  });
+                  setUploadingCreatePoster(false);
+                })();
+              }}
+              variant="outline"
+              disabled={uploadingCreatePoster}
+            />
+            <Text style={styles.posterHint}>Optional dashboard artwork (JPG/PNG, max 5MB).</Text>
+            <Text style={styles.miniLabel}>Product structure</Text>
+            <ChipRow
+              items={dedupeChipItems([
+                { id: 'class_based', label: 'Class based', key: 'st-class' },
+                { id: 'level_based', label: 'Level based', key: 'st-level' },
+              ])}
+              selected={form.structureType}
+              onSelect={(id) =>
+                setForm((f) => ({
+                  ...f,
+                  structureType: id as ProductCatalogEdit['structureType'],
+                }))
+              }
+            />
+            {form.structureType === 'level_based' ? (
+              <LevelBasedCatalogBlock edit={form} onChange={setForm} />
+            ) : (
+              <ClassBasedCatalogBlock edit={form} onChange={setForm} />
+            )}
+            <SaButton
+              label="Create product"
+              onPress={() => void handleCreate()}
+              loading={saving}
+              disabled={form.catalogClassNumbers.length === 0}
+            />
+            <SaButton label="Cancel" onPress={resetForm} variant="outline" />
+          </SaPanel>
+        )}
+
+        <SectionTitle>Product catalog ({products.length})</SectionTitle>
+        <Text style={styles.desc}>
+          Class-based: add class numbers and subjects. Level-based: add level numbers and optional
+          categories — same as web.
+        </Text>
+
+        {products.map((p) => {
+          const levelBased = isLevelBasedProduct(p);
+          const edit = editCatalog[p.code] || productToEdit(p);
+          const meta = editMeta[p.code] || productToMetaEdit(p);
+          const isEditing = editingCode === p.code;
+          const slotLabel = levelBased ? 'Levels' : 'Classes';
+          return (
+            <View key={p.code} style={styles.productCard}>
+              {!isEditing && (meta.posterUrl || p.posterUrl) ? (
+                <Image
+                  source={{
+                    uri: resolveProductPosterPreviewUrl(meta.posterUrl || p.posterUrl) || '',
+                  }}
+                  style={styles.cardPoster}
+                />
+              ) : null}
+              <View style={styles.cardHead}>
+                <View style={styles.cardHeadText}>
+                  {isEditing ? (
+                    <>
+                      <SaField
+                        label="Name"
+                        value={meta.name}
+                        onChangeText={(name) =>
+                          setEditMeta((m) => ({ ...m, [p.code]: { ...meta, name } }))
+                        }
                       />
-                    ) : null}
-                    <SaButton
-                      label={
-                        uploadingEditPosterCode === p.code ? 'Uploading poster…' : 'Choose poster photo'
-                      }
-                      onPress={() => {
-                        void (async () => {
-                          setUploadingEditPosterCode(p.code);
-                          setMsg('');
-                          await pickAndUploadPoster(async (posterUrl) => {
+                      <SaField
+                        label="Description"
+                        value={meta.description}
+                        onChangeText={(description) =>
+                          setEditMeta((m) => ({ ...m, [p.code]: { ...meta, description } }))
+                        }
+                        multiline
+                      />
+                      <Text style={styles.miniLabel}>Product poster</Text>
+                      {meta.posterUrl ? (
+                        <Image
+                          source={{ uri: resolveProductPosterPreviewUrl(meta.posterUrl) || '' }}
+                          style={styles.cardPoster}
+                        />
+                      ) : null}
+                      <SaButton
+                        label={
+                          uploadingEditPosterCode === p.code
+                            ? 'Uploading poster…'
+                            : 'Choose poster photo'
+                        }
+                        onPress={() => {
+                          void (async () => {
+                            setUploadingEditPosterCode(p.code);
+                            setMsg('');
+                            await pickAndUploadPoster(async (posterUrl) => {
+                              setEditMeta((m) => ({
+                                ...m,
+                                [p.code]: { ...meta, posterUrl },
+                              }));
+                              const saved = await persistPosterUrl(p, posterUrl);
+                              if (saved) setMsg(`${meta.name.trim() || p.name} poster saved`);
+                            });
+                            setUploadingEditPosterCode(null);
+                          })();
+                        }}
+                        variant="outline"
+                        disabled={uploadingEditPosterCode === p.code}
+                      />
+                      {meta.posterUrl ? (
+                        <Pressable
+                          onPress={() =>
                             setEditMeta((m) => ({
                               ...m,
-                              [p.code]: { ...meta, posterUrl },
-                            }));
-                            const saved = await persistPosterUrl(p, posterUrl);
-                            if (saved) setMsg(`${meta.name.trim() || p.name} poster saved`);
-                          });
-                          setUploadingEditPosterCode(null);
-                        })();
-                      }}
-                      variant="outline"
-                      disabled={uploadingEditPosterCode === p.code}
-                    />
-                    {meta.posterUrl ? (
-                      <Pressable
-                        onPress={() =>
-                          setEditMeta((m) => ({
-                            ...m,
-                            [p.code]: { ...meta, posterUrl: '' },
-                          }))
-                        }
-                      >
-                        <Text style={styles.posterRemoveText}>Remove poster</Text>
-                      </Pressable>
-                    ) : null}
-                    <View style={styles.toggleRow}>
-                      <View style={styles.toggleText}>
-                        <Text style={styles.toggleLabel}>Period subtopics</Text>
-                        <Text style={styles.toggleHint}>
-                          On: Period → Subtopic → Videos. Off: Period → Videos (classic).
-                        </Text>
+                              [p.code]: { ...meta, posterUrl: '' },
+                            }))
+                          }
+                        >
+                          <Text style={styles.posterRemoveText}>Remove poster</Text>
+                        </Pressable>
+                      ) : null}
+                      <View style={styles.toggleRow}>
+                        <View style={styles.toggleText}>
+                          <Text style={styles.toggleLabel}>Period subtopics</Text>
+                          <Text style={styles.toggleHint}>
+                            On: Period → Subtopic → Videos. Off: Period → Videos (classic).
+                          </Text>
+                        </View>
+                        <Switch
+                          value={meta.periodUseSubtopics}
+                          onValueChange={(periodUseSubtopics) =>
+                            setEditMeta((m) => ({
+                              ...m,
+                              [p.code]: { ...meta, periodUseSubtopics },
+                            }))
+                          }
+                          trackColor={{ false: colors.border, true: colors.emerald }}
+                        />
                       </View>
-                      <Switch
-                        value={meta.periodUseSubtopics}
-                        onValueChange={(periodUseSubtopics) =>
-                          setEditMeta((m) => ({ ...m, [p.code]: { ...meta, periodUseSubtopics } }))
-                        }
-                        trackColor={{ false: colors.border, true: colors.emerald }}
-                      />
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.title}>{p.name}</Text>
-                    {p.description ? <Text style={styles.sub}>{p.description}</Text> : null}
-                  </>
-                )}
-                <Text style={styles.code}>{p.code}</Text>
-                <View style={styles.badgeRow}>
-                  <Text style={styles.badge}>{levelBased ? 'Level based' : 'Class based'}</Text>
-                  {p.isPremium !== false ? (
-                    <Text style={[styles.badge, styles.badgePremium]}>Premium</Text>
-                  ) : null}
-                  {p.periodUseSubtopics ? (
-                    <Text style={[styles.badge, styles.badgeSubtopics]}>Subtopic periods</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.title}>{p.name}</Text>
+                      {p.description ? <Text style={styles.sub}>{p.description}</Text> : null}
+                    </>
+                  )}
+                  <Text style={styles.code}>{p.code}</Text>
+                  <View style={styles.badgeRow}>
+                    <Text style={styles.badge}>{levelBased ? 'Level based' : 'Class based'}</Text>
+                    {p.isPremium !== false ? (
+                      <Text style={[styles.badge, styles.badgePremium]}>Premium</Text>
+                    ) : null}
+                    {p.periodUseSubtopics ? (
+                      <Text style={[styles.badge, styles.badgeSubtopics]}>Subtopic periods</Text>
+                    ) : null}
+                  </View>
+                  {!isEditing && edit.catalogClassNumbers.length > 0 ? (
+                    <Text style={styles.slots}>
+                      {slotLabel}:{' '}
+                      {edit.catalogClassNumbers
+                        .map((n) => (levelBased ? `Level ${n}` : `Class ${n}`))
+                        .join(', ')}
+                    </Text>
                   ) : null}
                 </View>
-                {!isEditing && edit.catalogClassNumbers.length > 0 ? (
-                  <Text style={styles.slots}>
-                    {slotLabel}:{' '}
-                    {edit.catalogClassNumbers
-                      .map((n) => (levelBased ? `Level ${n}` : `Class ${n}`))
-                      .join(', ')}
-                  </Text>
-                ) : null}
+                <View style={styles.cardActions}>
+                  {!isEditing ? (
+                    <SaButton label="Edit" onPress={() => startEdit(p)} variant="outline" />
+                  ) : null}
+                  <SaButton
+                    label="Delete"
+                    onPress={() => requestDelete(p)}
+                    variant="danger"
+                    disabled={deletingCode === p.code}
+                  />
+                </View>
               </View>
-              <View style={styles.cardActions}>
-                {!isEditing ? (
-                  <SaButton label="Edit" onPress={() => startEdit(p)} variant="outline" />
-                ) : null}
-                <SaButton label="Delete" onPress={() => handleDelete(p)} variant="danger" />
-              </View>
-            </View>
 
-            {isEditing ? (
-              <>
-                {levelBased ? (
-                  <LevelBasedCatalogBlock
-                    edit={edit}
-                    onChange={(next) => setEditCatalog((m) => ({ ...m, [p.code]: next }))}
-                  />
-                ) : (
-                  <ClassBasedCatalogBlock
-                    edit={edit}
-                    onChange={(next) => setEditCatalog((m) => ({ ...m, [p.code]: next }))}
-                  />
-                )}
-                <View style={styles.editActions}>
-                  <SaButton
-                    label="Save changes"
-                    onPress={() => void saveProduct(p)}
-                    loading={savingCatalogCode === p.code}
-                    disabled={edit.catalogClassNumbers.length === 0}
-                  />
-                  <SaButton
-                    label="Cancel"
-                    onPress={() => cancelEdit(p)}
-                    variant="outline"
-                    disabled={savingCatalogCode === p.code}
-                  />
-                </View>
-              </>
-            ) : null}
+              {isEditing ? (
+                <>
+                  {levelBased ? (
+                    <LevelBasedCatalogBlock
+                      edit={edit}
+                      onChange={(next) => setEditCatalog((m) => ({ ...m, [p.code]: next }))}
+                    />
+                  ) : (
+                    <ClassBasedCatalogBlock
+                      edit={edit}
+                      onChange={(next) => setEditCatalog((m) => ({ ...m, [p.code]: next }))}
+                    />
+                  )}
+                  <View style={styles.editActions}>
+                    <SaButton
+                      label="Save changes"
+                      onPress={() => void saveProduct(p)}
+                      loading={savingCatalogCode === p.code}
+                      disabled={edit.catalogClassNumbers.length === 0}
+                    />
+                    <SaButton
+                      label="Cancel"
+                      onPress={() => cancelEdit(p)}
+                      variant="outline"
+                      disabled={savingCatalogCode === p.code}
+                    />
+                  </View>
+                </>
+              ) : null}
+            </View>
+          );
+        })}
+        {!products.length ? <Text style={styles.empty}>No products yet.</Text> : null}
+      </ScrollView>
+
+      <Modal
+        visible={!!confirmDelete}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmDelete(null)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmBox}>
+            <Text style={styles.confirmTitle}>Delete product?</Text>
+            <Text style={styles.confirmBody}>
+              Remove {confirmDelete?.name || confirmDelete?.code || 'this product'} from the
+              catalog? If it is assigned to schools, those licenses will be removed first.
+            </Text>
+            <View style={styles.confirmActions}>
+              <SaButton
+                label="Cancel"
+                variant="outline"
+                onPress={() => setConfirmDelete(null)}
+              />
+              <SaButton label="Delete" variant="danger" onPress={() => void executeDelete()} />
+            </View>
           </View>
-        );
-      })}
-      {!products.length ? <Text style={styles.empty}>No products yet.</Text> : null}
-    </ScrollView>
+        </View>
+      </Modal>
+
+      <Modal visible={!!deletingCode} transparent animationType="fade">
+        <View style={styles.deletingBackdrop}>
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.deletingText}>Deleting product…</Text>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   wrap: { paddingHorizontal: spacing.md, paddingBottom: 48 },
   refreshHint: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginBottom: 4 },
   desc: { fontSize: 12, color: colors.textMuted, marginBottom: 12, lineHeight: 18 },
@@ -554,4 +633,27 @@ const styles = StyleSheet.create({
   posterRemove: { alignSelf: 'flex-start' },
   posterRemoveText: { fontSize: 12, fontWeight: '600', color: colors.danger, marginTop: 4 },
   empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.xl },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  confirmBox: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: 12,
+  },
+  confirmTitle: { fontSize: 18, fontWeight: '700', color: colors.navy },
+  confirmBody: { fontSize: 14, color: colors.textMuted, lineHeight: 20 },
+  confirmActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
+  deletingBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  deletingText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 });

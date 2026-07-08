@@ -11,7 +11,7 @@ function canProgrammaticallyRotate(): boolean {
   return Platform.OS !== 'web';
 }
 
-/** Android TV / Google TV / large classroom panels — never force portrait. */
+/** Android TV / Google TV (Platform.isTV) — never force portrait. */
 export function isTvDevice(
   width = Dimensions.get('window').width,
   height = Dimensions.get('window').height,

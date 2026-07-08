@@ -4,14 +4,11 @@ export type DeviceFormFactor = 'phone' | 'tablet' | 'tv';
 
 const TABLET_MIN_SHORT_SIDE = 600;
 
-/** Classify device from window size (phones vs tablets / TVs). */
+/** Classify device from window size (phones vs tablets). Real TVs use Platform.isTV only. */
 export function getDeviceFormFactor(width: number, height: number): DeviceFormFactor {
   if (Platform.isTV) return 'tv';
   const shortSide = Math.min(width, height);
-  const longSide = Math.max(width, height);
   if (shortSide < TABLET_MIN_SHORT_SIDE) return 'phone';
-  // Large landscape panels (TV, classroom displays)
-  if (longSide >= 1280 && shortSide >= 720) return 'tv';
   return 'tablet';
 }
 

@@ -111,6 +111,25 @@ export async function createProduct(payload) {
   return doc.toObject();
 }
 
+function stripProductFromAssignments(assignments, productCode) {
+  if (!Array.isArray(assignments) || !assignments.length) return assignments || [];
+  return assignments.filter(
+    (row) => normalizeProductCode(row?.productCode) !== productCode,
+  );
+}
+
+function nextPrimaryProductCode(codes, currentPrimary, removedCode) {
+  const remaining = (Array.isArray(codes) ? codes : [])
+    .map((c) => normalizeProductCode(c))
+    .filter((c) => c && c !== removedCode);
+  const primary = normalizeProductCode(currentPrimary);
+  if (primary && primary !== removedCode && remaining.includes(primary)) {
+    return primary;
+  }
+  return remaining[0] || '';
+}
+
+/** Detach school/admin licenses, then permanently remove the catalog product. */
 export async function deleteProduct(code) {
   const normalized = normalizeProductCode(code);
   if (!normalized) throw new Error('Product code is required');
@@ -118,26 +137,65 @@ export async function deleteProduct(code) {
   const doc = await Product.findOne({ code: normalized });
   if (!doc) throw new Error('Product not found');
 
-  const [schoolsUsing, adminsUsing, scopesUsing] = await Promise.all([
-    School.countDocuments({
-      $or: [{ productCodes: normalized }, { primaryProductCode: normalized }],
+  await SchoolProductScope.deleteMany({ productCode: normalized });
+
+  const [schools, admins] = await Promise.all([
+    School.find({
+      $or: [
+        { productCodes: normalized },
+        { primaryProductCode: normalized },
+        { 'productAssignments.productCode': normalized },
+      ],
     }),
-    User.countDocuments({
+    User.find({
       role: 'admin',
-      $or: [{ productCodes: normalized }, { primaryProductCode: normalized }],
+      $or: [
+        { productCodes: normalized },
+        { primaryProductCode: normalized },
+        { 'productAssignments.productCode': normalized },
+      ],
     }),
-    SchoolProductScope.countDocuments({ productCode: normalized }),
   ]);
 
-  const inUse = schoolsUsing + adminsUsing + scopesUsing;
-  if (inUse > 0) {
-    throw new Error(
-      `Cannot delete: product is assigned to ${schoolsUsing + adminsUsing} school(s) and has ${scopesUsing} class license record(s). Remove it from schools first.`,
+  for (const school of schools) {
+    school.productCodes = (school.productCodes || [])
+      .map((c) => normalizeProductCode(c))
+      .filter((c) => c && c !== normalized);
+    school.productAssignments = stripProductFromAssignments(
+      school.productAssignments,
+      normalized,
     );
+    school.primaryProductCode = nextPrimaryProductCode(
+      school.productCodes,
+      school.primaryProductCode,
+      normalized,
+    );
+    await school.save();
+  }
+
+  for (const admin of admins) {
+    admin.productCodes = (admin.productCodes || [])
+      .map((c) => normalizeProductCode(c))
+      .filter((c) => c && c !== normalized);
+    admin.productAssignments = stripProductFromAssignments(
+      admin.productAssignments,
+      normalized,
+    );
+    admin.primaryProductCode = nextPrimaryProductCode(
+      admin.productCodes,
+      admin.primaryProductCode,
+      normalized,
+    );
+    await admin.save();
   }
 
   await Product.deleteOne({ _id: doc._id });
-  return { code: normalized, name: doc.name };
+  return {
+    code: normalized,
+    name: doc.name,
+    detachedSchools: schools.length,
+    detachedAdmins: admins.length,
+  };
 }
 
 export async function updateProduct(code, payload) {

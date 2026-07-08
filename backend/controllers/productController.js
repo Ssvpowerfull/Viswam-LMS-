@@ -57,7 +57,16 @@ export async function updateProductHandler(req, res) {
 export async function deleteProductHandler(req, res) {
   try {
     const data = await deleteProduct(req.params.code);
-    res.json({ success: true, data, message: 'Product deleted' });
+    const detached =
+      (Number(data?.detachedSchools) || 0) + (Number(data?.detachedAdmins) || 0);
+    res.json({
+      success: true,
+      data,
+      message:
+        detached > 0
+          ? `Product deleted (removed from ${detached} school assignment(s))`
+          : 'Product deleted',
+    });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message || 'Failed to delete product' });
   }

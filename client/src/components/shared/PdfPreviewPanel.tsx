@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ExternalLink, Loader2 } from 'lucide-react';
@@ -33,6 +33,12 @@ function isPdfBuffer(buffer: ArrayBuffer): boolean {
 function isLocalPdfUrl(fileUrl: string): boolean {
   const raw = fileUrl?.trim() || '';
   return raw.startsWith('blob:') || raw.startsWith('data:');
+}
+
+function copyArrayBuffer(source: ArrayBuffer): ArrayBuffer {
+  const copy = new ArrayBuffer(source.byteLength);
+  new Uint8Array(copy).set(new Uint8Array(source));
+  return copy;
 }
 
 /** Same fetch strategy as working PDF thumbnails in subject-content-management. */
@@ -82,8 +88,46 @@ async function fetchPdfBytes(fileUrl: string, title?: string): Promise<ArrayBuff
   throw new Error('PDF_FETCH_FAILED');
 }
 
+class PdfPreviewErrorBoundary extends Component<
+  { children: ReactNode; onRetryOpen?: () => void },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
 
-export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfPreviewPanelProps) {
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('PDF preview crashed:', error);
+  }
+
+  componentDidUpdate(prevProps: { children: ReactNode }) {
+    if (prevProps.children !== this.props.children && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+          <p className="text-sm text-muted-foreground">
+            Preview crashed while loading this PDF. You can still open it in a new tab.
+          </p>
+          {this.props.onRetryOpen ? (
+            <Button type="button" onClick={this.props.onRetryOpen}>
+              Open PDF in new tab
+            </Button>
+          ) : null}
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const [pageWidth, setPageWidth] = useState(720);
@@ -121,12 +165,12 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
 
     fetchPdfBytes(fileUrl, title)
       .then((buf) => {
-        if (!cancelled) setPdfData(buf);
+        if (!cancelled) setPdfData(copyArrayBuffer(buf));
       })
       .catch(() => {
         if (!cancelled) {
           setPdfError(
-            'Could not download this PDF on the display. Check network or use Open in new tab.'
+            'Could not download this PDF on the display. Check network or use Open in new tab.',
           );
         }
       })
@@ -150,7 +194,8 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
     (async () => {
       if (cancelled) return;
 
-      const pdf = await pdfjs.getDocument({ data: pdfData }).promise;
+      // Always pass a fresh copy — pdf.js may detach the ArrayBuffer.
+      const pdf = await pdfjs.getDocument({ data: copyArrayBuffer(pdfData) }).promise;
       try {
         for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
           if (cancelled) break;
@@ -165,12 +210,13 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
           const ctx = canvas.getContext('2d');
           if (!ctx) continue;
           await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-          host.appendChild(canvas);
+          if (!cancelled) host.appendChild(canvas);
         }
       } finally {
         await pdf.destroy();
       }
-    })().catch(() => {
+    })().catch((err) => {
+      console.error('PDF render failed:', err);
       if (!cancelled) {
         setPdfError('Could not render this PDF. The file may be damaged or unsupported on this display.');
       }
@@ -218,5 +264,18 @@ export default function PdfPreviewPanel({ fileUrl, title, className = '' }: PdfP
         )}
       </div>
     </div>
+  );
+}
+
+export default function PdfPreviewPanel(props: PdfPreviewPanelProps) {
+  const openInNewTab = useCallback(() => {
+    const target = getPdfOpenInNewTabUrl(props.fileUrl, props.title);
+    if (target) window.open(target, '_blank', 'noopener,noreferrer');
+  }, [props.fileUrl, props.title]);
+
+  return (
+    <PdfPreviewErrorBoundary key={`${props.fileUrl}|${props.title || ''}`} onRetryOpen={openInNewTab}>
+      <PdfPreviewInner {...props} />
+    </PdfPreviewErrorBoundary>
   );
 }

@@ -302,22 +302,38 @@ export function SuperAdminContentStudioManager() {
     serverFileUrl?: string;
     isDraft?: boolean;
   }) => {
-    const url = await resolveDraftPdfPreviewUrl({
-      localUri: opts.localUri,
-      serverFileUrl: opts.serverFileUrl,
-      title: opts.previewTitle || 'preview.pdf',
-    });
-    if (!url) {
-      setMsg('Could not load PDF preview');
-      return;
+    try {
+      const url = await resolveDraftPdfPreviewUrl({
+        localUri: opts.localUri,
+        serverFileUrl: opts.serverFileUrl,
+        title: opts.previewTitle || 'preview.pdf',
+      });
+      if (!url) {
+        setMsg('Could not load PDF preview — file is ready; tap Preview after save if needed.');
+        return;
+      }
+      let openExternalUrl = url;
+      if (!opts.isDraft && opts.serverFileUrl) {
+        try {
+          openExternalUrl = await resolvePdfPreviewUrl(opts.serverFileUrl, opts.previewTitle);
+        } catch {
+          openExternalUrl = resolveMediaUrl(opts.serverFileUrl);
+        }
+      }
+      setPreview({
+        title: opts.previewTitle,
+        mode: 'pdf',
+        url,
+        // Draft: same URL — avoids "Open file" using direct /uploads (downloads on Android).
+        openExternalUrl,
+      });
+    } catch (err) {
+      console.error('PDF preview failed:', err);
+      setMsg(
+        'File uploaded, but preview failed. Tap Save, then open the chapter to preview.',
+      );
+      setPreview(null);
     }
-    setPreview({
-      title: opts.previewTitle,
-      mode: 'pdf',
-      url,
-      // Draft: same URL — avoids "Open file" using direct /uploads (downloads on Android).
-      openExternalUrl: opts.isDraft ? url : await resolvePdfPreviewUrl(opts.serverFileUrl || '', opts.previewTitle),
-    });
   };
 
   const openPreviewForItem = async (item: ChannelContent) => {

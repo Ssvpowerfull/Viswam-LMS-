@@ -375,24 +375,38 @@ export default function ProductCurriculumPanel() {
   const handleUploadFile = async () => {
     if (!uploadFile) return;
     setUploading(true);
-    const fd = new FormData();
-    fd.append("file", uploadFile);
-    fd.append("contentType", contentForm.type);
-    const res = await fetch(
-      `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=${encodeURIComponent(contentForm.type)}`,
-      { method: "POST", headers: { Authorization: `Bearer ${token()}` }, body: fd },
-    );
-    setUploading(false);
-    const json = await res.json().catch(() => ({}));
-    if (res.ok && json.fileUrl) {
-      setContentForm((f) => ({ ...f, fileUrl: json.fileUrl }));
-      if (uploadFile && isPdfContent(json.fileUrl, contentForm.type)) {
-        revokeDraftPreviewBlob();
-        setDraftPreviewBlobUrl(URL.createObjectURL(uploadFile));
+    try {
+      const fd = new FormData();
+      fd.append("file", uploadFile);
+      fd.append("contentType", contentForm.type);
+      const res = await fetch(
+        `${API_BASE_URL}/api/super-admin/content/upload-file?contentType=${encodeURIComponent(contentForm.type)}`,
+        { method: "POST", headers: { Authorization: `Bearer ${token()}` }, body: fd },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.fileUrl) {
+        setContentForm((f) => ({ ...f, fileUrl: json.fileUrl }));
+        if (uploadFile && isPdfContent(json.fileUrl, contentForm.type)) {
+          try {
+            revokeDraftPreviewBlob();
+            setDraftPreviewBlobUrl(URL.createObjectURL(uploadFile));
+          } catch (previewErr) {
+            console.error("Draft PDF preview URL failed:", previewErr);
+          }
+        }
+        toast({ title: "File uploaded", description: "Save content to attach to this subject." });
+      } else {
+        toast({ title: "Upload failed", description: json.message || "Try again", variant: "destructive" });
       }
-      toast({ title: "File uploaded", description: "Save content to attach to this subject." });
-    } else {
-      toast({ title: "Upload failed", description: json.message, variant: "destructive" });
+    } catch (err) {
+      console.error("Content upload failed:", err);
+      toast({
+        title: "Upload failed",
+        description: err instanceof Error ? err.message : "Network error",
+        variant: "destructive",
+      });
+    } finally {
+      setUploading(false);
     }
   };
 

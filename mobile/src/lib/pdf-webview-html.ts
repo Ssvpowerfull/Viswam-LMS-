@@ -1,6 +1,8 @@
 import { API_BASE_URL } from '@/src/lib/api';
 
 const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
+/** Embedding megabyte base64 into HTML blanks WebView on Android — keep under this. */
+const MAX_INLINE_BASE64_CHARS = 1_800_000;
 
 function escapeForHtmlJsString(value: string): string {
   return value
@@ -18,12 +20,16 @@ function extractPdfBase64(pdfSource: string): string | null {
 
 /**
  * Render PDF pages with pdf.js inside WebView (iframe navigations often download on Android).
+ * Large drafts: stream base64 in chunks via injected JS instead of embedding the whole file in HTML.
  */
 export function buildPdfWebViewHtml(pdfSource: string): string {
   const base64 = extractPdfBase64(pdfSource);
   const pdfUrl = base64 ? '' : pdfSource.trim();
-  const pdfBase64Js = base64 ? escapeForHtmlJsString(base64) : '';
+  const useChunkedBase64 = Boolean(base64 && base64.length > MAX_INLINE_BASE64_CHARS);
+  const pdfBase64Js =
+    base64 && !useChunkedBase64 ? escapeForHtmlJsString(base64) : '';
   const pdfUrlJs = pdfUrl ? escapeForHtmlJsString(pdfUrl) : '';
+  const waitForChunks = useChunkedBase64 ? 'true' : 'false';
 
   return `<!DOCTYPE html>
 <html>
@@ -59,6 +65,9 @@ export function buildPdfWebViewHtml(pdfSource: string): string {
 
     var PDF_BASE64 = '${pdfBase64Js}';
     var PDF_URL = '${pdfUrlJs}';
+    var WAIT_FOR_CHUNKS = ${waitForChunks};
+    var CHUNK_PARTS = [];
+    var CHUNK_READY = false;
 
     function b64ToUint8Array(b64) {
       var raw = atob(b64);
@@ -67,9 +76,23 @@ export function buildPdfWebViewHtml(pdfSource: string): string {
       return out;
     }
 
+    window.__appendPdfChunk = function(part) {
+      if (typeof part === 'string' && part.length) CHUNK_PARTS.push(part);
+    };
+    window.__finishPdfChunks = function() {
+      CHUNK_READY = true;
+      PDF_BASE64 = CHUNK_PARTS.join('');
+      CHUNK_PARTS = [];
+      renderPdf();
+    };
+
     async function renderPdf() {
       var status = document.getElementById('status');
       var pages = document.getElementById('pages');
+      if (WAIT_FOR_CHUNKS && !CHUNK_READY && !PDF_BASE64) {
+        status.textContent = 'Loading document…';
+        return;
+      }
       try {
         var loadingTask = PDF_BASE64
           ? pdfjsLib.getDocument({ data: b64ToUint8Array(PDF_BASE64) })
@@ -94,10 +117,39 @@ export function buildPdfWebViewHtml(pdfSource: string): string {
       }
     }
 
-    renderPdf();
+    if (!WAIT_FOR_CHUNKS) {
+      renderPdf();
+    }
   <\/script>
 </body>
 </html>`;
+}
+
+/** True when HTML should wait for injected base64 chunks (large drafts). */
+export function pdfWebViewNeedsChunkedInjection(pdfSource: string): boolean {
+  const base64 = extractPdfBase64(pdfSource);
+  return Boolean(base64 && base64.length > MAX_INLINE_BASE64_CHARS);
+}
+
+/** Build JS that pushes base64 chunks then starts render. */
+export function buildPdfBase64ChunkInjectScript(pdfSource: string): string {
+  const base64 = extractPdfBase64(pdfSource);
+  if (!base64) return '';
+  const chunkSize = 200_000;
+  const parts: string[] = [];
+  for (let i = 0; i < base64.length; i += chunkSize) {
+    parts.push(escapeForHtmlJsString(base64.slice(i, i + chunkSize)));
+  }
+  return `
+(function(){
+  try {
+    if (typeof window.__appendPdfChunk !== 'function') return;
+    ${parts.map((p) => `window.__appendPdfChunk('${p}');`).join('\n    ')}
+    if (typeof window.__finishPdfChunks === 'function') window.__finishPdfChunks();
+  } catch (e) {}
+})();
+true;
+`;
 }
 
 export function pdfWebViewBaseUrl(): string {

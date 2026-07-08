@@ -1,21 +1,21 @@
 ﻿{
-  "id": "9fc6ae04-8f3d-42b9-bd1f-0e67433c0bd9",
+  "id": "a784794d-2d65-475c-833b-94bb08c66059",
   "status": "FINISHED",
   "platform": "ANDROID",
   "artifacts": {
-    "buildUrl": "https://expo.dev/artifacts/eas/LOUBAJENyFF-2FQfa6IvKGHrgI-K9RA-9r0Au_tNjzY.apk",
-    "applicationArchiveUrl": "https://expo.dev/artifacts/eas/LOUBAJENyFF-2FQfa6IvKGHrgI-K9RA-9r0Au_tNjzY.apk"
+    "buildUrl": "https://expo.dev/artifacts/eas/czV4HEfuPYhx-C4SHTc9XyQvVO1iogs3yyS2Ma43Sjg.apk",
+    "applicationArchiveUrl": "https://expo.dev/artifacts/eas/czV4HEfuPYhx-C4SHTc9XyQvVO1iogs3yyS2Ma43Sjg.apk"
   },
   "fingerprint": {
-    "id": "019f38c9-0638-7d4b-817e-8e34ac23a2b9",
-    "hash": "74d9a3edbce9024064db9495a257ac20aed636d9"
+    "id": "019f406a-462a-7244-9046-4892cad73133",
+    "hash": "533e31cf1cb0578be9497fd17a01e2fd7178229b"
   },
   "initiatingActor": {
     "id": "5a826812-7121-48c3-a000-56d39dbf0d08",
     "displayName": "amenityforge"
   },
   "logFiles": [
-    "https://storage.googleapis.com/eas-workflows-production/logs/29b4583c-ef73-4458-bbe5-870a563a179c/9fc6ae04-8f3d-42b9-bd1f-0e67433c0bd9/2026-07-08T05%3A01%3A32Z-dbaf4a5f-fa72-44e1-ba49-dabd85fe5cba.txt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=www-production%40exponentjs.iam.gserviceaccount.com%2F20260708%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20260708T051451Z&X-Goog-Expires=900&X-Goog-SignedHeaders=host&X-Goog-Signature=57e50865d0ac78a23fed5381cc0076ba9bea0272015397d0c3dffff926f377a60bc2b0b4de70a281d12f9939f9e58941068e2dbabfdc9fc4b6fcde08ee55d353f0f406584e00e7ab41f84a39286b82123698a79e75d228e88e9aef75b3c625f646146e997b9ff14d739397ec47728ceb471bc28c95c71385b60dcf21cf7668c43f221d1c7cfff02e1718817e8135c5934304fd8eb7f4bceb812f282877b9fcf00ceae4a255dfa668420cc8b3642ea041b77fcaae2b328acf9d4c2eddebd0e51f1dc3f00d09b4499d70dbe0eeb7936e48aee30c49709dc3ce907e1a00e169e71132ac448a6bdd36a7a721c308acbd53910249cea6cd713c517ef4b9d6715b02c9"
+    "https://storage.googleapis.com/eas-workflows-production/logs/29b4583c-ef73-4458-bbe5-870a563a179c/a784794d-2d65-475c-833b-94bb08c66059/2026-07-08T06%3A29%3A01Z-b1bd11b4-e3eb-45ab-82b6-35fa4fb2572c.txt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=www-production%40exponentjs.iam.gserviceaccount.com%2F20260708%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20260708T064753Z&X-Goog-Expires=900&X-Goog-SignedHeaders=host&X-Goog-Signature=26e4efd3c9bb1254a64a66c22d9f7f25faba2928478efd939ba96814ef8d7f3702347c7aa5440399dafbb748260925635de968d4fdeff5d682747b87fd665c73363033051087dccb6ec0dd42bfe562260bce0eb6fb92c10f371e5201e6ac48453abf3e411e61bdad4cd7b1dc02f25912731cbe6cf0bb157b044e2440a697bf08c0f46b13d829cbf517d44ec0c6bb2306289551cb1287896ac81df6249726ff905d2725b1262985897555e58d9b7fbe1c385f8013977bf022e95a458cc09c50a13f8b395f04186ae8e503a012b3bedeaeb01d6228ab7cb57b026373f281e1edb3576960b1b2def518a57832e62cea646c8897291b47ad3cbb35b4dbb104a2350d"
   ],
   "project": {
     "id": "29b4583c-ef73-4458-bbe5-870a563a179c",
@@ -30,18 +30,18 @@
   "buildProfile": "apk",
   "sdkVersion": "54.0.0",
   "appVersion": "1.1.2",
-  "appBuildVersion": "47",
-  "gitCommitHash": "84b2172fbca4a3565e865e80e617808aa1bb3137",
+  "appBuildVersion": "48",
+  "gitCommitHash": "8d872477b15c0de8ff16716247c963d2fab15fab",
   "gitCommitMessage": "a",
   "priority": "HIGH",
-  "createdAt": "2026-07-08T05:01:30.518Z",
-  "updatedAt": "2026-07-08T05:15:28.703Z",
-  "completedAt": "2026-07-08T05:15:28.535Z",
-  "expirationDate": "2026-10-06T05:01:30.546Z",
+  "createdAt": "2026-07-08T06:28:54.413Z",
+  "updatedAt": "2026-07-08T06:44:27.581Z",
+  "completedAt": "2026-07-08T06:44:27.430Z",
+  "expirationDate": "2026-10-06T06:28:54.433Z",
   "isForIosSimulator": false,
   "metrics": {
-    "buildWaitTime": 823,
-    "buildQueueTime": 5468,
-    "buildDuration": 831726
+    "buildWaitTime": 6670,
+    "buildQueueTime": 4471,
+    "buildDuration": 921876
   }
 }

@@ -22,6 +22,12 @@ export async function resolveDraftPdfPreviewUrl(opts: {
       return uri;
     }
     try {
+      const info = await FileSystem.getInfoAsync(uri);
+      // Very large local PDFs as data URLs can freeze / blank the WebView — prefer server proxy.
+      const size = 'size' in info && typeof info.size === 'number' ? info.size : 0;
+      if (size > 1_200_000 && serverFileUrl?.trim()) {
+        return resolvePdfPreviewUrl(serverFileUrl, title);
+      }
       const base64 = await FileSystem.readAsStringAsync(uri, {
         encoding: FileSystem.EncodingType.Base64,
       });

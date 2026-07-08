@@ -1,11 +1,25 @@
-import { useEffect, useMemo } from 'react';
-import { BackHandler, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { WebView } from 'react-native-webview';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BackHandler,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import { ViswamAudioPlayer } from '@/src/components/ViswamAudioPlayer';
-import { buildPdfWebViewHtml, pdfWebViewBaseUrl } from '@/src/lib/pdf-webview-html';
+import {
+  buildPdfBase64ChunkInjectScript,
+  buildPdfWebViewHtml,
+  pdfWebViewBaseUrl,
+  pdfWebViewNeedsChunkedInjection,
+} from '@/src/lib/pdf-webview-html';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import { colors, radius, spacing } from '@/src/theme';
@@ -47,10 +61,29 @@ export function InlineContentPreview({
     return () => sub.remove();
   }, [modal, onClose]);
 
+  const webRef = useRef<WebView>(null);
+  const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
+
+  const needsChunkedPdf = mode === 'pdf' && !!url && pdfWebViewNeedsChunkedInjection(url);
+
   const pdfSource = useMemo(() => {
     if (mode !== 'pdf' || !url) return null;
     return { html: buildPdfWebViewHtml(url), baseUrl: pdfWebViewBaseUrl() };
   }, [mode, url]);
+
+  useEffect(() => {
+    setPdfLoadFailed(false);
+  }, [mode, url]);
+
+  const onPdfWebViewLoad = useCallback(() => {
+    if (!needsChunkedPdf || !url) return;
+    const script = buildPdfBase64ChunkInjectScript(url);
+    if (script) webRef.current?.injectJavaScript(script);
+  }, [needsChunkedPdf, url]);
+
+  const onPdfMessage = useCallback((_e: WebViewMessageEvent) => {
+    /* reserved for future status messages from pdf html */
+  }, []);
 
   if (!mode || !url) return null;
 
@@ -110,19 +143,40 @@ export function InlineContentPreview({
             bounces={false}
           />
         ) : mode === 'pdf' && pdfSource ? (
-          <WebView
-            source={pdfSource}
-            style={styles.mediaFill}
-            originWhitelist={['*']}
-            allowFileAccess
-            allowUniversalAccessFromFileURLs
-            mixedContentMode="always"
-            setSupportMultipleWindows={false}
-            javaScriptEnabled
-            domStorageEnabled
-            scrollEnabled
-            {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
-          />
+          pdfLoadFailed ? (
+            <View style={styles.pdfFallback}>
+              <Text style={styles.pdfFallbackText}>
+                Could not preview this PDF in the app. Use Download to open it.
+              </Text>
+              {external ? (
+                <Pressable
+                  onPress={() => void Linking.openURL(external)}
+                  style={styles.pdfFallbackBtn}
+                >
+                  <Text style={styles.pdfFallbackBtnText}>Download PDF</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : (
+            <WebView
+              ref={webRef}
+              source={pdfSource}
+              style={styles.mediaFill}
+              originWhitelist={['*']}
+              allowFileAccess
+              allowUniversalAccessFromFileURLs
+              mixedContentMode="always"
+              setSupportMultipleWindows={false}
+              javaScriptEnabled
+              domStorageEnabled
+              scrollEnabled
+              onLoadEnd={onPdfWebViewLoad}
+              onMessage={onPdfMessage}
+              onError={() => setPdfLoadFailed(true)}
+              onHttpError={() => setPdfLoadFailed(true)}
+              {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
+            />
+          )
         ) : mode === 'audio' ? (
           <ViswamAudioPlayer uri={url} title={title} style={styles.mediaFill} />
         ) : (
@@ -274,5 +328,29 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 22,
     backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  pdfFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+    backgroundColor: colors.surface,
+  },
+  pdfFallbackText: {
+    color: colors.textMuted,
+    textAlign: 'center',
+    fontSize: 14,
+    marginBottom: spacing.md,
+  },
+  pdfFallbackBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    backgroundColor: colors.navy,
+  },
+  pdfFallbackBtnText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
   },
 });

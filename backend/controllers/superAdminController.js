@@ -829,6 +829,7 @@ export const createAdmin = async (req, res) => {
         permissions: permissions || [],
         isActive: true,
       });
+      newAdmin.registrationNumber = undefined;
       if (contactEmail) {
         newAdmin.email = contactEmail;
       } else {

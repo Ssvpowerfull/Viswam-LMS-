@@ -205,7 +205,7 @@ mongoose.connect(MONGO_URI, {
     await ensureTeacherContactEmailIndex(Teacher);
     await ensureUserOptionalEmailIndex(User);
     console.log('✅ Teacher email index repaired (non-unique sparse)');
-    console.log('✅ User empty contact emails purged');
+    console.log('✅ User empty contact emails and registration numbers purged');
     const { ensurePrimarySuperAdminUsers } = await import('./services/superAdminOperatorService.js');
     await ensurePrimarySuperAdminUsers();
     console.log('✅ Super admin accounts synced');

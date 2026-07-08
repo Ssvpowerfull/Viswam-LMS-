@@ -94,11 +94,29 @@ export async function ensureTeacherContactEmailIndex(Teacher) {
   await ensureSparseEmailIndex(Teacher.collection);
 }
 
+/** Remove blank registration numbers that break the sparse unique index. */
+export async function purgeEmptyRegistrationNumbers(Model, extraFilter = {}) {
+  if (!Model?.updateMany) return 0;
+  const res = await Model.updateMany(
+    {
+      ...extraFilter,
+      $or: [
+        { registrationNumber: '' },
+        { registrationNumber: null },
+        { registrationNumber: { $exists: true, $regex: /^\s*$/ } },
+      ],
+    },
+    { $unset: { registrationNumber: '' } },
+  );
+  return res.modifiedCount ?? 0;
+}
+
 /** Admins/students: drop blank emails and rebuild email index (non-unique sparse). */
 export async function ensureUserOptionalEmailIndex(User) {
   if (!User?.collection) return;
   await dropLegacyEmailIndexes(User.collection);
   await purgeEmptyContactEmails(User);
+  await purgeEmptyRegistrationNumbers(User);
   await ensureSparseEmailIndex(User.collection);
 }
 
@@ -148,9 +166,16 @@ export function formatDuplicateKeyError(err, labels = {}) {
   }
   if (keys.includes('registrationNumber')) {
     const v = valueFor('registrationNumber');
-    return v
-      ? `Registration number "${v}" is already in use`
-      : 'This registration number is already in use';
+    if (!v) {
+      return (
+        labels.registrationNumberEmpty ||
+        'Could not save account — retry once. If it persists, restart the API server to repair registration numbers.'
+      );
+    }
+    return (
+      labels.registrationNumber ||
+      `Registration number "${v}" is already in use`
+    );
   }
   const firstKey = keys[0];
   const firstVal = firstKey ? valueFor(firstKey) : '';

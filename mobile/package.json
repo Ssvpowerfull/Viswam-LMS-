@@ -55,7 +55,7 @@
     "web": "expo start --web",
     "deploy": "node scripts/eas-build.js --platform android --profile apk --no-wait",
     "build:apk": "node scripts/eas-build.js --platform android --profile apk --no-wait",
-    "build:apk:wait": "node scripts/eas-build.js --platform android --profile apk",
+    "build:apk:wait": "node scripts/eas-build.js --platform android --profile apk --wait",
     "build:android": "node scripts/eas-build.js --platform android --profile production --no-wait",
     "build:android:wait": "node scripts/eas-build.js --platform android --profile production",
     "build:instrumentation": "npx eas-cli build --platform android --profile instrumentation",

@@ -67,7 +67,6 @@ const userSchema = new mongoose.Schema({
     type: String,
     trim: true,
     uppercase: true,
-    default: '',
   },
   firstLogin: {
     type: Boolean,
@@ -308,6 +307,9 @@ userSchema.pre('save', function(next) {
   }
   if (!this.email || !String(this.email).trim()) {
     this.email = undefined;
+  }
+  if (!this.registrationNumber || !String(this.registrationNumber).trim()) {
+    this.registrationNumber = undefined;
   }
   next();
 });

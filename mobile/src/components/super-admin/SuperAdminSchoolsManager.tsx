@@ -503,8 +503,11 @@ export function SuperAdminSchoolsManager({
       const duplicateUsername =
         duplicateField === 'username' ||
         (/username/i.test(errorMessage) && /already/i.test(errorMessage));
+      const duplicateReg =
+        duplicateField === 'registrationnumber' ||
+        (/registration number/i.test(errorMessage) && /already/i.test(errorMessage));
 
-      if (!editId && (duplicateCode || duplicateUsername)) {
+      if (!editId && (duplicateCode || duplicateUsername || duplicateReg)) {
         const refreshed = await fetchSchoolAdmins();
         const created = refreshed.find(
           (a) => a.username?.trim().toLowerCase() === username.trim().toLowerCase(),
@@ -534,6 +537,13 @@ export function SuperAdminSchoolsManager({
             : 'This school code is already in use. Pick a different school code.',
         );
         scrollToSection('school');
+        return;
+      }
+      if (duplicateField === 'registrationnumber' || duplicateReg) {
+        setMsg(
+          'Could not save school — server registration index conflict. Retry once; if it persists, update the API server.',
+        );
+        scrollToSection('admin');
         return;
       }
 

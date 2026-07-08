@@ -924,22 +924,6 @@ export default function AdminManagement({
       ));
     }
 
-    // Check if admin with this email already exists
-    const existingAdmin = admins?.find(
-      (admin) =>
-        admin?.username?.toLowerCase() === newAdmin.username.toLowerCase() ||
-        admin?.email?.toLowerCase() === newAdmin.username.toLowerCase(),
-    );
-
-    if (existingAdmin) {
-      toast({
-        title: "Admin Already Exists",
-        description: "A school with this username already exists. Please use a different username.",
-        variant: "destructive",
-      });
-      return;
-    }
-
     if (
       !editOnly &&
       newAdmin.accessMode === "limited" &&
@@ -1055,8 +1039,11 @@ export default function AdminManagement({
         const duplicateUsername =
           duplicateField === 'username' ||
           (/username/i.test(errorMessage) && /already/i.test(errorMessage));
+        const duplicateReg =
+          duplicateField === 'registrationnumber' ||
+          (/registration number/i.test(errorMessage) && /already/i.test(errorMessage));
 
-        if ((duplicateCode || duplicateUsername) && token) {
+        if ((duplicateCode || duplicateUsername || duplicateReg) && token) {
           const refreshed = await refreshAdminsFromApi(token);
           const created = refreshed.find(
             (a: Admin) => a?.username?.trim().toLowerCase() === newAdmin.username.trim().toLowerCase(),
@@ -1079,6 +1066,8 @@ export default function AdminManagement({
               ? createdJson.duplicateValue
                 ? `School code "${createdJson.duplicateValue}" is already in use. Pick a different school code.`
                 : 'This school code is already in use. Pick a different school code.'
+              : duplicateField === 'registrationnumber' || duplicateReg
+                ? 'Could not save school — server registration index conflict. Retry once; if it persists, update the API server.'
               : errorMessage;
 
         throw new Error(friendlyMessage);

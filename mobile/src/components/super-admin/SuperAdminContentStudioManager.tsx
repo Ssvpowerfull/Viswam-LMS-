@@ -828,7 +828,7 @@ export function SuperAdminContentStudioManager() {
                     ) : (
                       <SaEmptyState
                         title="No chapters"
-                        description="Upload a PDF or audio file and add it to curriculum."
+                        description="Upload a PDF, Excel, or audio file and add it to curriculum."
                       />
                     )}
                   </SaPanel>

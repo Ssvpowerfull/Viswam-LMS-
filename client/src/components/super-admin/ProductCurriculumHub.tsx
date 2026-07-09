@@ -12,8 +12,8 @@ export default function ProductCurriculumHub() {
           Curriculum, uploads & learning paths
         </h1>
         <p className="text-sm text-slate-500 mt-2 max-w-2xl">
-          Provision classes and subjects, upload PDF chapters with preview, then add YouTube learning
-          paths — all on one page.
+          Provision classes and subjects, upload PDF or Excel chapters (and other documents), then add
+          YouTube learning paths — all on one page.
         </p>
       </div>
 

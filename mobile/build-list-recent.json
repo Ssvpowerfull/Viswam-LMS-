@@ -1,0 +1,160 @@
+﻿node.exe : npm warn Unknown env config "devdir". This will stop working in the next major version of npm. See `npm 
+help npmrc` for supported config options.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn Unknow...config options.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Γÿà eas-cli@20.5.1 is now available.
+To upgrade, run:
+npm install -g eas-cli
+Proceeding with outdated version.
+
+Found eas-cli in your project dependencies.
+It's recommended to use the "cli.version" field in eas.json to enforce the eas-cli version for your project.
+Learn more: https://github.com/expo/eas-cli#enforcing-eas-cli-version-for-your-project
+
+[
+  {
+    "id": "a784794d-2d65-475c-833b-94bb08c66059",
+    "status": "FINISHED",
+    "platform": "ANDROID",
+    "artifacts": {
+      "buildUrl": "https://expo.dev/artifacts/eas/czV4HEfuPYhx-C4SHTc9XyQvVO1iogs3yyS2Ma43Sjg.apk",
+      "applicationArchiveUrl": "https://expo.dev/artifacts/eas/czV4HEfuPYhx-C4SHTc9XyQvVO1iogs3yyS2Ma43Sjg.apk"
+    },
+    "fingerprint": {
+      "id": "019f406a-462a-7244-9046-4892cad73133",
+      "hash": "533e31cf1cb0578be9497fd17a01e2fd7178229b"
+    },
+    "initiatingActor": {
+      "id": "5a826812-7121-48c3-a000-56d39dbf0d08",
+      "displayName": "amenityforge"
+    },
+    "logFiles": [
+      "https://storage.googleapis.com/eas-workflows-production/logs/29b4583c-ef73-4458-bbe5-870a563a179c/a784794d-2d65-475c-833b-94bb08c66059/2026-07-08T06%3A29%3A01Z-b1bd11b4-e3eb-45ab-82b6-35fa4fb2572c.txt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=www-production%40exponentjs.iam.gserviceaccount.com%2F20260708%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20260708T195108Z&X-Goog-Expires=900&X-Goog-SignedHeaders=host&X-Goog-Signature=6428cfc254e64c755b2dcd5e9c6bc6edf7ff4e9c4b5fd5b4ccbb7d97e726917ff152bae89f324ce2bc9c9ade2c7700e7d8259afc67baed0c7b4f183bfa3ae42b461dcb4c726bafa2697a30af45ae6eb673e2bbc3154982056a7e1a9510093575945137aed0fab50c86344e167c7ba2282791df3053b171c4e2e55b3ea246e7c81d0ca7917fbac8b0499886dfda1e654a8c465e99313acaa34658dea938255645723afe1d6e6a624e246f973f6643fa3d73dfc97e282bce6a312726d4465b4ef8d6434c7deba9cf393f7ee1a3da77016120aed8c3d093fe0e022189928fcad84f5d2741036d12d5c5e14015e093d9962ddfcdd4aeb30d4faf3eccf9b00f93aac0"
+    ],
+    "project": {
+      "id": "29b4583c-ef73-4458-bbe5-870a563a179c",
+      "name": "viswam-lms",
+      "slug": "viswam-lms",
+      "ownerAccount": {
+        "id": "7cbbd0df-79f1-4bcf-9157-e739bcd95f16",
+        "name": "amenityforge"
+      }
+    },
+    "distribution": "INTERNAL",
+    "buildProfile": "apk",
+    "sdkVersion": "54.0.0",
+    "appVersion": "1.1.2",
+    "appBuildVersion": "48",
+    "gitCommitHash": "8d872477b15c0de8ff16716247c963d2fab15fab",
+    "gitCommitMessage": "a",
+    "priority": "HIGH",
+    "createdAt": "2026-07-08T06:28:54.413Z",
+    "updatedAt": "2026-07-08T10:00:56.690Z",
+    "completedAt": "2026-07-08T06:44:27.430Z",
+    "expirationDate": "2026-10-06T06:28:54.433Z",
+    "isForIosSimulator": false,
+    "metrics": {
+      "buildWaitTime": 6670,
+      "buildQueueTime": 4471,
+      "buildDuration": 921876
+    }
+  },
+  {
+    "id": "9fc6ae04-8f3d-42b9-bd1f-0e67433c0bd9",
+    "status": "FINISHED",
+    "platform": "ANDROID",
+    "artifacts": {
+      "buildUrl": "https://expo.dev/artifacts/eas/LOUBAJENyFF-2FQfa6IvKGHrgI-K9RA-9r0Au_tNjzY.apk",
+      "applicationArchiveUrl": "https://expo.dev/artifacts/eas/LOUBAJENyFF-2FQfa6IvKGHrgI-K9RA-9r0Au_tNjzY.apk"
+    },
+    "fingerprint": {
+      "id": "019f38c9-0638-7d4b-817e-8e34ac23a2b9",
+      "hash": "74d9a3edbce9024064db9495a257ac20aed636d9"
+    },
+    "initiatingActor": {
+      "id": "5a826812-7121-48c3-a000-56d39dbf0d08",
+      "displayName": "amenityforge"
+    },
+    "logFiles": [
+      "https://storage.googleapis.com/eas-workflows-production/logs/29b4583c-ef73-4458-bbe5-870a563a179c/9fc6ae04-8f3d-42b9-bd1f-0e67433c0bd9/2026-07-08T05%3A01%3A32Z-dbaf4a5f-fa72-44e1-ba49-dabd85fe5cba.txt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=www-production%40exponentjs.iam.gserviceaccount.com%2F20260708%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20260708T195108Z&X-Goog-Expires=900&X-Goog-SignedHeaders=host&X-Goog-Signature=8431fc0a53599212102e0388438477b0f097c5b3cfb061d22be27bdd31f82ac9fdcb58dab67bf491c9b7b21dfc6205edd93575799afe419e0a49581e58d50b2c7c672a3076dfc56d10b29206692e9c4a4e402cf1e37abf404aa30054374caf9c750eb1c4bb4d40796fd92c9ccdd1577bca10263cdffb6eb246791a0d207713bd34000585f75a69dfe515ca39b83beb643372fa94402d987909003c262de70142a1344837d15d5b337ff109cba30dc983a25a111b0fdd346b2d41ddd496361e9f31009193392511c60ee2ed19cca9a2d732718226dcbed98f22ed93fccae21d457575920d21ac8fe7f07db9e76604bbbea5260f80dcc14aadf7aadbcae3f2b312"
+    ],
+    "project": {
+      "id": "29b4583c-ef73-4458-bbe5-870a563a179c",
+      "name": "viswam-lms",
+      "slug": "viswam-lms",
+      "ownerAccount": {
+        "id": "7cbbd0df-79f1-4bcf-9157-e739bcd95f16",
+        "name": "amenityforge"
+      }
+    },
+    "distribution": "INTERNAL",
+    "buildProfile": "apk",
+    "sdkVersion": "54.0.0",
+    "appVersion": "1.1.2",
+    "appBuildVersion": "47",
+    "gitCommitHash": "84b2172fbca4a3565e865e80e617808aa1bb3137",
+    "gitCommitMessage": "a",
+    "priority": "HIGH",
+    "createdAt": "2026-07-08T05:01:30.518Z",
+    "updatedAt": "2026-07-08T09:00:19.361Z",
+    "completedAt": "2026-07-08T05:15:28.535Z",
+    "expirationDate": "2026-10-06T05:01:30.546Z",
+    "isForIosSimulator": false,
+    "metrics": {
+      "buildWaitTime": 823,
+      "buildQueueTime": 5468,
+      "buildDuration": 831726
+    }
+  },
+  {
+    "id": "c2aa8323-ec9e-4c50-91d7-c93da376b186",
+    "status": "FINISHED",
+    "platform": "ANDROID",
+    "artifacts": {
+      "buildUrl": "https://expo.dev/artifacts/eas/AscGQz-6MbM5_Fi0Zw1iK0eGI4a2GpLlo3k7XEWBWZQ.apk",
+      "applicationArchiveUrl": "https://expo.dev/artifacts/eas/AscGQz-6MbM5_Fi0Zw1iK0eGI4a2GpLlo3k7XEWBWZQ.apk"
+    },
+    "fingerprint": {
+      "id": "019f38c9-0638-7d4b-817e-8e34ac23a2b9",
+      "hash": "74d9a3edbce9024064db9495a257ac20aed636d9"
+    },
+    "initiatingActor": {
+      "id": "5a826812-7121-48c3-a000-56d39dbf0d08",
+      "displayName": "amenityforge"
+    },
+    "logFiles": [
+      "https://storage.googleapis.com/eas-workflows-production/logs/29b4583c-ef73-4458-bbe5-870a563a179c/c2aa8323-ec9e-4c50-91d7-c93da376b186/2026-07-06T18%3A55%3A48Z-71e396f2-feab-496e-9e7a-a416400488c8.txt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=www-production%40exponentjs.iam.gserviceaccount.com%2F20260708%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20260708T195108Z&X-Goog-Expires=900&X-Goog-SignedHeaders=host&X-Goog-Signature=94728f9b8717c07857a63e5423cd2be1ef003f97c5fae5fa8676e902fd8264166d529d8d157aab777b31951f6b0cdc7168f5afcbf904ff9cc213fef57d88afcb3eb266db53938db45c302c6ff2c97726d1583cc7de01c9bd969771c9a207514e9744dd7ccd7f948daef6c138ddd171653ed5e1aa8323b8e8502ab3bfd4d9ad31faa6f2bcf73526c611b366cd78cd80bf3750485e7ae45479bfb878a8b18effbe9b89d2de3d771e9106c7cae507b0bb300b80085189a80ad32195f440ebb55ffcfffb043861f8090c12990e8c03639391681b8f950b1ff4a6cb4722c5e7ad2a0bcd2dc57e9c1c7837e9dc5f8e0dd32df2231da9031f01a4ea304a6c18ab23e342"
+    ],
+    "project": {
+      "id": "29b4583c-ef73-4458-bbe5-870a563a179c",
+      "name": "viswam-lms",
+      "slug": "viswam-lms",
+      "ownerAccount": {
+        "id": "7cbbd0df-79f1-4bcf-9157-e739bcd95f16",
+        "name": "amenityforge"
+      }
+    },
+    "distribution": "INTERNAL",
+    "buildProfile": "apk",
+    "sdkVersion": "54.0.0",
+    "appVersion": "1.1.2",
+    "appBuildVersion": "46",
+    "gitCommitHash": "c3d291be8c1814b3320f4fca35a56d0a7c335101",
+    "gitCommitMessage": "a",
+    "priority": "HIGH",
+    "createdAt": "2026-07-06T18:55:38.747Z",
+    "updatedAt": "2026-07-06T23:00:20.803Z",
+    "completedAt": "2026-07-06T19:10:37.792Z",
+    "expirationDate": "2026-10-04T18:55:38.768Z",
+    "isForIosSimulator": false,
+    "metrics": {
+      "buildWaitTime": 9432,
+      "buildQueueTime": 4755,
+      "buildDuration": 884858
+    }
+  }
+]

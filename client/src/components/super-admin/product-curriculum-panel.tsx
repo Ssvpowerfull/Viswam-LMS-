@@ -39,6 +39,14 @@ type ContentRow = {
 
 const CONTENT_TYPES = ["TextBook", "Workbook", "Material", "Audio"] as const;
 
+/** Matches super-admin content upload API (PDF, Office, OpenDocument, audio). */
+const CURRICULUM_FILE_ACCEPT =
+  ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.ods,.odp,.mp3,.wav,.ogg,.aac,.m4a,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,audio/*";
+
+function isPdfUploadFile(file: File) {
+  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+}
+
 function isPdfContent(fileUrl?: string, type?: string) {
   if (!fileUrl?.trim()) return false;
   if (/\.pdf(\?|$)/i.test(fileUrl)) return true;
@@ -710,20 +718,17 @@ export default function ProductCurriculumPanel() {
                         </Select>
                       </div>
                       <div className="space-y-2 col-span-2">
-                        <Label>PDF or audio file</Label>
+                        <Label>Document or audio file</Label>
                         <div className="flex flex-col sm:flex-row gap-2">
                           <Input
                             type="file"
-                            accept=".pdf,.mp3,.wav,application/pdf,audio/*"
+                            accept={CURRICULUM_FILE_ACCEPT}
                             className="h-11 flex-1"
                             onChange={(e) => {
                               revokeDraftPreviewBlob();
                               const file = e.target.files?.[0] || null;
                               setUploadFile(file);
-                              if (
-                                file &&
-                                (file.type === "application/pdf" || /\.pdf$/i.test(file.name))
-                              ) {
+                              if (file && isPdfUploadFile(file)) {
                                 setDraftPreviewBlobUrl(URL.createObjectURL(file));
                               }
                             }}
@@ -743,6 +748,15 @@ export default function ProductCurriculumPanel() {
                             Upload
                           </Button>
                         </div>
+                        <p className="text-xs text-slate-500">
+                          PDF, Excel (.xlsx/.xls), Word, PowerPoint, or audio. PDFs can be previewed
+                          here after upload.
+                        </p>
+                        {uploadFile && !contentForm.fileUrl ? (
+                          <p className="text-xs text-slate-600">
+                            Selected: <span className="font-medium">{uploadFile.name}</span>
+                          </p>
+                        ) : null}
                         {contentForm.fileUrl ? (
                           <p className="text-xs text-emerald-700">File ready to save</p>
                         ) : null}

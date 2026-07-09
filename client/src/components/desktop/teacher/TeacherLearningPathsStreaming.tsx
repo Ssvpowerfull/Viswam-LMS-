@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { getUser } from "@/lib/auth-utils";
 import { fetchAuthUser } from "@/lib/auth-session";
@@ -33,22 +32,26 @@ export default function TeacherLearningPathsStreaming({
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
 
   const cachedRows = readUiCache<LearningPathContentRow[]>(CACHE_KEY);
-  const [loading, setLoading] = useState(() => !cachedRows?.length);
+  const [loading, setLoading] = useState(true);
+  const [scopeReady, setScopeReady] = useState(() => Boolean(productScopeProp));
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(productScopeProp);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
 
   useEffect(() => {
     setProductScope(productScopeProp);
+    if (productScopeProp) setScopeReady(true);
   }, [productScopeProp]);
 
   useEffect(() => {
     if (productScopeProp) return;
     let cancelled = false;
     void fetchTeacherDashboard().then((data) => {
-      if (!cancelled && data?.productScope) {
+      if (cancelled) return;
+      if (data?.productScope) {
         setProductScope(data.productScope as TeacherProductScope);
       }
+      setScopeReady(true);
     });
     return () => {
       cancelled = true;
@@ -107,16 +110,7 @@ export default function TeacherLearningPathsStreaming({
     return assigned.map((p) => ({ code: p.productCode, name: p.productName }) as Product);
   }, [productScope, showAbacusProgram]);
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-3 py-24">
-        <Loader2 className="h-9 w-9 animate-spin" style={{ color: "var(--m-accent)" }} />
-        <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
-          Loading {MY_PROGRAMS_LABEL.toLowerCase()}…
-        </p>
-      </div>
-    );
-  }
+  const pageLoading = loading || !scopeReady;
 
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
@@ -130,6 +124,8 @@ export default function TeacherLearningPathsStreaming({
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
         productsPanelSubtitle="Choose a program, then pick a class"
+        loading={pageLoading}
+        loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
         onSelectProduct={(code) => {
           if (!isAbacusProductRef(code)) return false;
           openLicensedProgram("teacher", code, setLocation);

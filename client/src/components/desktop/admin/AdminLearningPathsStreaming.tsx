@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api-config";
 import {
   buildSchoolAdminProductScope,
@@ -57,7 +56,7 @@ export default function AdminLearningPathsStreaming() {
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
 
   const cachedRows = readCache();
-  const [loading, setLoading] = useState(() => !cachedRows?.length);
+  const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [products, setProducts] = useState<Product[]>([]);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
@@ -116,17 +115,6 @@ export default function AdminLearningPathsStreaming() {
     [products],
   );
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-3 py-24">
-        <Loader2 className="h-9 w-9 animate-spin" style={{ color: "var(--m-accent)" }} />
-        <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
-          Loading {MY_PROGRAMS_LABEL.toLowerCase()}…
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
       <StreamingLearningPathsBrowse
@@ -139,6 +127,8 @@ export default function AdminLearningPathsStreaming() {
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
         productsPanelSubtitle="Choose a program, then pick a class"
+        loading={loading}
+        loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
         onOpen={(row) => setPreview(row)}
       />
 

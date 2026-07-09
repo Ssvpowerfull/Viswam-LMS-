@@ -15,6 +15,7 @@ import {
   groupLearningPathsByProduct,
   groupLearningPathsBySubject,
   learningPathSegmentGrouping,
+  splitSubjectContentByChapter,
   type AdminLearningPathRow,
   type LearningPathTopicGroup,
   type AdminProductAssignment,
@@ -131,7 +132,7 @@ export function StreamingLearningPathsScreen({
     [audience],
   );
 
-  const [loading, setLoading] = useState(() => !cachedCatalog?.items.length);
+  const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<AdminProductAssignment[]>(() => cachedCatalog?.products ?? []);
   const [items, setItems] = useState<AdminLearningPathRow[]>(() => cachedCatalog?.items ?? []);
   const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
@@ -152,6 +153,8 @@ export function StreamingLearningPathsScreen({
   });
 
   const load = useCallback(async () => {
+    setLoading(true);
+
     let warm = peekStreamingLearningPathCatalog(audience);
     if (!warm) {
       await hydrateStreamingLearningPathCatalog(audience);
@@ -161,15 +164,11 @@ export function StreamingLearningPathsScreen({
     if (warm?.products.length || warm?.items.length) {
       setProducts(warm.products);
       setItems(warm.items);
-      setLoading(false);
-    } else {
-      setLoading(true);
     }
 
     const fastProducts = await fetchStreamingLearningPathProducts(audience).catch(() => [] as AdminProductAssignment[]);
     if (fastProducts.length) {
       setProducts(fastProducts);
-      setLoading(false);
     }
 
     const catalog = await loadStreamingLearningPathCatalog(audience, {
@@ -287,6 +286,14 @@ export function StreamingLearningPathsScreen({
       selectedSubject
         ? groupLearningPathsByChapter(selectedSubject.items, segmentGrouping)
         : [],
+    [selectedSubject, segmentGrouping],
+  );
+
+  const subjectContentSplit = useMemo(
+    () =>
+      selectedSubject
+        ? splitSubjectContentByChapter(selectedSubject.items, segmentGrouping)
+        : null,
     [selectedSubject, segmentGrouping],
   );
 
@@ -591,7 +598,34 @@ export function StreamingLearningPathsScreen({
     );
   }
 
-  if (selectedSubject && selectedClass && selectedProduct) {
+  if (selectedSubject && selectedClass && selectedProduct && !selectedChapter) {
+    const { directItems, chapterGroups: subjectChapterGroups } =
+      subjectContentSplit ?? { directItems: [], chapterGroups: [] };
+
+    if (subjectChapterGroups.length === 0) {
+      return (
+        <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+          {renderBack(selectedClass.label, goSubjects)}
+          <View style={styles.header}>
+            <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedSubject.label}</Text>
+            <Text style={[styles.pageSub, themeStyles.pageSub]}>
+              {directItems.length} item{directItems.length === 1 ? '' : 's'} · {selectedProduct.label}
+            </Text>
+          </View>
+          <FlatList
+            data={directItems}
+            keyExtractor={(item) => String(item._id)}
+            contentContainerStyle={styles.list}
+            ListEmptyComponent={
+              <Text style={[styles.empty, themeStyles.empty]}>No content for this subject yet.</Text>
+            }
+            renderItem={({ item }) => renderContentCard(item)}
+          />
+          {previewModal}
+        </SafeAreaView>
+      );
+    }
+
     const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
@@ -599,14 +633,25 @@ export function StreamingLearningPathsScreen({
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedSubject.label}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {chapterGroups.length} {chapterGroups.length === 1 ? segmentSingular : segmentPlural} ·{' '}
-            {selectedProduct.label}
+            {subjectChapterGroups.length}{' '}
+            {subjectChapterGroups.length === 1 ? segmentSingular : segmentPlural}
+            {directItems.length > 0
+              ? ` · ${directItems.length} other item${directItems.length === 1 ? '' : 's'}`
+              : ''}{' '}
+            · {selectedProduct.label}
           </Text>
         </View>
         <FlatList
-          data={chapterGroups}
+          data={subjectChapterGroups}
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
+          ListHeaderComponent={
+            directItems.length > 0 ? (
+              <View style={styles.directItemsBlock}>
+                {directItems.map((item) => renderContentCard(item))}
+              </View>
+            ) : null
+          }
           ListEmptyComponent={
             <Text style={[styles.empty, themeStyles.empty]}>
               No {segmentPlural} for this subject yet.
@@ -798,6 +843,10 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: layout.screenPadding,
     paddingBottom: 48,
+  },
+  directItemsBlock: {
+    marginBottom: spacing['4'],
+    gap: 10,
   },
   productCard: {
     flexDirection: 'row',

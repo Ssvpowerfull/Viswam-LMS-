@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
+  Loader2,
   PlayCircle,
   Search,
   Tv,
@@ -18,11 +19,28 @@ import {
   groupLearningPathsByTopic,
   learningPathSegmentGrouping,
   learningPathSubjectName,
+  splitSubjectContentByChapter,
   type LearningPathContentRow,
   type LearningPathTopicGroup,
 } from "@/lib/learning-path-groups";
 import { matchPlatformProduct } from "@/lib/desktop/dashboard-tiles";
 import { cn } from "@/lib/utils";
+
+/** Centered loader for My Programs / product browse screens. */
+export function ProgramsBrowseLoading({ label = "Loading…" }: { label?: string }) {
+  return (
+    <div className="flex min-h-[min(70dvh,520px)] flex-1 flex-col items-center justify-center gap-3 py-16">
+      <Loader2
+        className="h-9 w-9 animate-spin"
+        style={{ color: "var(--m-accent)" }}
+        aria-hidden
+      />
+      <p className="text-sm" style={{ color: "var(--m-text-muted)" }} role="status">
+        {label}
+      </p>
+    </div>
+  );
+}
 
 type Props = {
   items: LearningPathContentRow[];
@@ -42,6 +60,9 @@ type Props = {
   keepEmptyProducts?: boolean;
   /** Return true to handle navigation externally (skip drill-down). */
   onSelectProduct?: (productCode: string) => boolean;
+  /** Show centered loading state inside the browse shell. */
+  loading?: boolean;
+  loadingLabel?: string;
 };
 
 function itemMeta(row: LearningPathContentRow): { icon: typeof PlayCircle; label: string } {
@@ -214,6 +235,8 @@ export function StreamingLearningPathsBrowse({
   initialProductCode,
   keepEmptyProducts = false,
   onSelectProduct,
+  loading = false,
+  loadingLabel,
 }: Props) {
   const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
@@ -288,6 +311,14 @@ export function StreamingLearningPathsBrowse({
     [selectedSubject, segmentGrouping],
   );
 
+  const subjectContentSplit = useMemo(
+    () =>
+      selectedSubject
+        ? splitSubjectContentByChapter(selectedSubject.items, segmentGrouping)
+        : null,
+    [selectedSubject, segmentGrouping],
+  );
+
   const selectedChapter = useMemo(
     () => chapterGroups.find((g) => g.key === selectedChapterKey) ?? null,
     [chapterGroups, selectedChapterKey],
@@ -357,6 +388,14 @@ export function StreamingLearningPathsBrowse({
 
   const shellClass = cn("viswam-streaming-scope p-4 sm:p-6", className);
 
+  if (loading) {
+    return (
+      <div className={shellClass}>
+        <ProgramsBrowseLoading label={loadingLabel || `Loading ${productsPanelTitle.toLowerCase()}…`} />
+      </div>
+    );
+  }
+
   // Class drill-down: chapter → items
   if (drillDown === "class" && selectedChapter && selectedSubject && selectedClass && selectedProduct) {
     return (
@@ -376,8 +415,29 @@ export function StreamingLearningPathsBrowse({
     );
   }
 
-  // Class drill-down: subject → chapters
-  if (drillDown === "class" && selectedSubject && selectedClass && selectedProduct) {
+  // Class drill-down: subject → chapters (or direct items when no chapter names)
+  if (drillDown === "class" && selectedSubject && selectedClass && selectedProduct && !selectedChapter) {
+    const { directItems, chapterGroups: subjectChapterGroups } =
+      subjectContentSplit ?? { directItems: [], chapterGroups: [] };
+
+    if (subjectChapterGroups.length === 0) {
+      return (
+        <div className={shellClass}>
+          <button type="button" className="streaming-back mb-4" onClick={goSubjects}>
+            <ChevronLeft className="h-4 w-4" />
+            {selectedClass.label}
+          </button>
+          <div className="mb-4 space-y-1">
+            <h2 className="streaming-page-title">{selectedSubject.label}</h2>
+            <p className="streaming-page-sub">
+              {directItems.length} item{directItems.length === 1 ? "" : "s"} · {selectedProduct.label}
+            </p>
+          </div>
+          <ItemList rows={directItems} onOpen={onOpen} />
+        </div>
+      );
+    }
+
     return (
       <div className={shellClass}>
         <button type="button" className="streaming-back mb-4" onClick={goSubjects}>
@@ -387,12 +447,19 @@ export function StreamingLearningPathsBrowse({
         <div className="mb-4 space-y-1">
           <h2 className="streaming-page-title">{selectedSubject.label}</h2>
           <p className="streaming-page-sub">
-            {chapterGroups.length} {chapterGroups.length === 1 ? segmentSingular : segmentPlural} ·{" "}
+            {subjectChapterGroups.length} {subjectChapterGroups.length === 1 ? segmentSingular : segmentPlural}
+            {directItems.length > 0 ? ` · ${directItems.length} other item${directItems.length === 1 ? "" : "s"}` : ""}
+            {" · "}
             {selectedProduct.label}
           </p>
         </div>
+        {directItems.length > 0 ? (
+          <div className="mb-4">
+            <ItemList rows={directItems} onOpen={onOpen} />
+          </div>
+        ) : null}
         <GroupList
-          groups={chapterGroups}
+          groups={subjectChapterGroups}
           emptyMessage={`No ${segmentPlural} for this subject yet.`}
           onSelect={setSelectedChapterKey}
           icon="chapter"

@@ -92,65 +92,51 @@ function extractUnitNumber(value: string): string {
   return '';
 }
 
-function extractChapterFromTitle(title: string): string {
-  return extractChapterNumber(title);
+/** True only when super-admin set an explicit chapter/unit name on the content row. */
+export function learningPathHasExplicitChapter(row: AdminLearningPathRow): boolean {
+  return Boolean(String(row.chapter || '').trim());
 }
 
-function extractUnitFromTitle(title: string): string {
-  return extractUnitNumber(title);
-}
-
+/** Stable chapter/unit key — uses the chapter field only (never the title). */
 export function learningPathChapterKey(
   row: AdminLearningPathRow,
   grouping: LearningPathSegmentGrouping = 'chapter',
 ): string {
   const fromField = String(row.chapter || '').trim();
+  if (!fromField) return '';
+
   if (grouping === 'unit') {
     const fromUnitField = extractUnitNumber(fromField);
     if (fromUnitField) return fromUnitField;
-    const fromUnitTitle = extractUnitFromTitle(row.title || '');
-    if (fromUnitTitle) return fromUnitTitle;
     const fromChapterField = extractChapterNumber(fromField);
     if (fromChapterField) return fromChapterField;
-    const fromChapterTitle = extractChapterFromTitle(row.title || '');
-    return fromChapterTitle || 'general';
+    return `custom::${fromField.toLowerCase()}`;
   }
+
   const fromChapterField = extractChapterNumber(fromField);
   if (fromChapterField) return fromChapterField;
-  const fromTitle = extractChapterFromTitle(row.title || '');
-  return fromTitle || 'general';
+  return `custom::${fromField.toLowerCase()}`;
 }
 
+/** Human label for chapter/unit groups, e.g. "Chapter 1" or the custom name from super-admin. */
 export function learningPathChapterLabel(
   row: AdminLearningPathRow,
   grouping: LearningPathSegmentGrouping = 'chapter',
 ): string {
-  if (grouping === 'unit') {
-    const unitNumber =
-      extractUnitNumber(row.chapter || '') ||
-      extractUnitFromTitle(row.title || '') ||
-      extractChapterNumber(row.chapter || '') ||
-      extractChapterFromTitle(row.title || '');
-    if (unitNumber) return `Unit ${unitNumber}`;
-
-    const fromField = String(row.chapter || '').trim();
-    if (fromField) {
-      if (/^unit/i.test(fromField)) return fromField;
-      return fromField;
-    }
-    return 'Unit';
-  }
-
-  const chapterNumber =
-    extractChapterNumber(row.chapter || '') || extractChapterFromTitle(row.title || '');
-  if (chapterNumber) return `Chapter ${chapterNumber}`;
-
   const fromField = String(row.chapter || '').trim();
-  if (fromField) {
-    if (/^chapter/i.test(fromField)) return fromField;
+  if (!fromField) return '';
+
+  if (grouping === 'unit') {
+    const unitNumber = extractUnitNumber(fromField) || extractChapterNumber(fromField);
+    if (unitNumber) return `Unit ${unitNumber}`;
+    if (/^unit/i.test(fromField)) return fromField;
     return fromField;
   }
-  return 'General';
+
+  const chapterNumber = extractChapterNumber(fromField);
+  if (chapterNumber) return `Chapter ${chapterNumber}`;
+  if (/^chapter/i.test(fromField)) return fromField;
+  return fromField;
 }
 
 function currentMonthKey(): string {
@@ -647,9 +633,16 @@ export function groupLearningPathsBySubject(items: AdminLearningPathRow[]): Lear
   return [...map.entries()]
     .map(([key, subjectItems]) => {
       const subject = adminLearningPathSubjectName(subjectItems[0]) || 'General';
-      const chapters = new Set(subjectItems.map((row) => learningPathChapterKey(row)));
-      const chapterCount = chapters.has('general') ? chapters.size - 1 : chapters.size;
-      const chapterLabel = `${chapterCount || 1} chapter${chapterCount === 1 ? '' : 's'}`;
+      const chapterCount = new Set(
+        subjectItems
+          .filter(learningPathHasExplicitChapter)
+          .map((row) => learningPathChapterKey(row))
+          .filter(Boolean),
+      ).size;
+      const chapterLabel =
+        chapterCount > 0
+          ? `${chapterCount} chapter${chapterCount === 1 ? '' : 's'}`
+          : `${subjectItems.length} item${subjectItems.length === 1 ? '' : 's'}`;
       return {
         key,
         label: subject,
@@ -660,43 +653,62 @@ export function groupLearningPathsBySubject(items: AdminLearningPathRow[]): Lear
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
 
-/** Group subject content by chapter (or unit for EEL). */
+function sortChapterGroups(groups: LearningPathTopicGroup[]): LearningPathTopicGroup[] {
+  return [...groups].sort((a, b) => {
+    const na = parseInt(a.key, 10);
+    const nb = parseInt(b.key, 10);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+    const aCustom = a.key.startsWith('custom::');
+    const bCustom = b.key.startsWith('custom::');
+    if (!aCustom && bCustom) return -1;
+    if (aCustom && !bCustom) return 1;
+    return a.label.localeCompare(b.label, undefined, { numeric: true });
+  });
+}
+
+/** Group subject content by explicit chapter/unit only (rows without chapter are excluded). */
 export function groupLearningPathsByChapter(
   items: AdminLearningPathRow[],
   grouping: LearningPathSegmentGrouping = 'chapter',
 ): LearningPathTopicGroup[] {
   const map = new Map<string, AdminLearningPathRow[]>();
   for (const row of items) {
+    if (!learningPathHasExplicitChapter(row)) continue;
     const key = learningPathChapterKey(row, grouping);
+    if (!key) continue;
     const list = map.get(key) || [];
     list.push(row);
     map.set(key, list);
   }
 
-  return [...map.entries()]
-    .map(([key, chapterItems]) => {
-      const sample = chapterItems[0];
-      const label =
-        key === 'general'
-          ? grouping === 'unit'
-            ? 'Unit'
-            : 'Other content'
-          : learningPathChapterLabel(sample, grouping);
-      return {
-        key,
-        label,
-        subtitle: `${chapterItems.length} item${chapterItems.length === 1 ? '' : 's'}`,
-        items: sortByCatalogOrder(chapterItems),
-      };
-    })
-    .sort((a, b) => {
-      const na = parseInt(a.key, 10);
-      const nb = parseInt(b.key, 10);
-      if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
-      if (a.key === 'general') return 1;
-      if (b.key === 'general') return -1;
-      return a.label.localeCompare(b.label, undefined, { numeric: true });
-    });
+  const groups = [...map.entries()].map(([key, chapterItems]) => {
+    const sample = chapterItems[0];
+    return {
+      key,
+      label: learningPathChapterLabel(sample, grouping) || key,
+      subtitle: `${chapterItems.length} item${chapterItems.length === 1 ? '' : 's'}`,
+      items: sortByCatalogOrder(chapterItems),
+    };
+  });
+
+  return sortChapterGroups(groups);
+}
+
+/** Split subject items: no chapter → show directly; with chapter → chapter drill-down. */
+export function splitSubjectContentByChapter(
+  items: AdminLearningPathRow[],
+  grouping: LearningPathSegmentGrouping = 'chapter',
+): { directItems: AdminLearningPathRow[]; chapterGroups: LearningPathTopicGroup[] } {
+  const directItems: AdminLearningPathRow[] = [];
+  const chaptered: AdminLearningPathRow[] = [];
+  for (const row of items) {
+    if (learningPathHasExplicitChapter(row)) chaptered.push(row);
+    else directItems.push(row);
+  }
+  return {
+    directItems: sortByCatalogOrder(directItems),
+    chapterGroups: groupLearningPathsByChapter(chaptered, grouping),
+  };
 }
 
 function plainSubjectName(name: string): string {

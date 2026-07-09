@@ -261,8 +261,11 @@ export function TeacherPortalHome() {
         ) : tab === "content" ? (
           <Suspense
             fallback={
-              <div className="flex justify-center py-24">
-                <Loader2 className="h-8 w-8 animate-spin" style={{ color: "var(--m-accent)" }} />
+              <div className="vd-content flex min-h-[50vh] flex-col items-center justify-center gap-3 px-4 py-24">
+                <Loader2 className="h-9 w-9 animate-spin" style={{ color: "var(--m-accent)" }} />
+                <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
+                  Loading My Programs…
+                </p>
               </div>
             }
           >

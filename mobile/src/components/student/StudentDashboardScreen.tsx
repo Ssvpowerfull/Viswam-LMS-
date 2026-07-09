@@ -348,7 +348,7 @@ export function StudentDashboardScreen() {
             >
               {myPrograms.map((tile) => (
                 <Pressable
-                  key={tile.key}
+                  key={tile.productCode || tile.key}
                   style={styles.programCard}
                   onPress={() => navigateToLicensedProgram(router, 'student', tile.productCode || 'ABACUS')}
                 >

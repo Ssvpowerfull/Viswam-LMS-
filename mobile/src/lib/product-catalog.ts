@@ -121,6 +121,7 @@ export function buildDashboardProgramTiles(
     if (catalog) {
       return {
         ...catalog,
+        key: product.productCode,
         productCode: product.productCode,
         productName: product.productName,
         assigned: true,

@@ -82,7 +82,7 @@ import {
   teacherSubjectOptionsFromScope,
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
-import { classFilterValuesMatch, catalogItemMatchesSubjectFilter, resolveCatalogSubjectName } from '@/src/lib/subject-names';
+import { classFilterValuesMatch, catalogItemMatchesSubjectFilter, resolveCatalogSubjectName, uniqueCatalogSubjectFilterLabels } from '@/src/lib/subject-names';
 import { sortByCatalogOrder } from '@/src/lib/catalog-order';
 import {
   STREAMING_BG,
@@ -350,7 +350,7 @@ export function OttNativeApp({
   }, [catalog, productFilter]);
 
   const catalogSubjectOptions = useMemo(() => {
-    const names = new Set<string>();
+    const rawNames: string[] = [];
     catalog.forEach((item) => {
       if (productFilter !== 'all') {
         if (
@@ -362,9 +362,9 @@ export function OttNativeApp({
       }
       if (classFilter !== 'all' && String(item.classNumber || '') !== classFilter) return;
       const sub = resolveCatalogSubjectName(item);
-      if (sub) names.add(sub);
+      if (sub) rawNames.push(sub);
     });
-    return [...names].sort((a, b) => a.localeCompare(b));
+    return uniqueCatalogSubjectFilterLabels(rawNames);
   }, [catalog, productFilter, classFilter]);
 
   const scopeClassOptions = useMemo(() => {

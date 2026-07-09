@@ -135,6 +135,7 @@ export default function AdminLearningPathsStreaming() {
         products={browseProducts}
         drillDown="class"
         mobileLayout
+        keepEmptyProducts={browseProducts.length > 0}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
         productsPanelSubtitle="Choose a program, then pick a class"

@@ -47,6 +47,17 @@ export type AdminLearningPathRow = {
   subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };
 
+function adminPathRowProductCode(row: AdminLearningPathRow): string {
+  const direct = String(row.productCode || '').trim();
+  if (direct) return direct;
+  const sub = row.subject;
+  if (sub && typeof sub === 'object') {
+    const fromSubject = String(sub.productCode || '').trim();
+    if (fromSubject) return fromSubject;
+  }
+  return '';
+}
+
 export type LearningPathSegmentGrouping = 'chapter' | 'unit';
 
 /** EEL uses units; other products use chapters. */
@@ -514,7 +525,7 @@ export function filterLearningPathsToLicensedProducts(
   const licensed = new Set(products.map((p) => p.productCode).filter(Boolean));
   if (!licensed.size) return [];
   return items.filter((row) => {
-    const code = String((row as { productCode?: string }).productCode || '').trim();
+    const code = adminPathRowProductCode(row);
     return code && licensed.has(code);
   });
 }
@@ -530,9 +541,7 @@ export function groupLearningPathsByProduct(
   return list
     .map((code) => {
       const label = products.find((p) => p.productCode === code)?.productName || code;
-      const filtered = licensedItems.filter(
-        (row) => String((row as { productCode?: string }).productCode || '') === code,
-      );
+      const filtered = licensedItems.filter((row) => adminPathRowProductCode(row) === code);
       return { code, label, items: sortByCatalogOrder(filtered) };
     })
     .filter((group) => options?.keepEmpty || group.items.length > 0);

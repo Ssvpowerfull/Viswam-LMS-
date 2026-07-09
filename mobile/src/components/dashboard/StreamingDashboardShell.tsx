@@ -350,7 +350,7 @@ function ProgramRowRail({
           const locked = showLocked && !tile.assigned;
           return (
             <ProgramPoster
-              key={tile.key}
+              key={tile.productCode || tile.key}
               tile={tile}
               locked={locked}
               onPress={locked || !tile.productCode ? undefined : () => onPressProduct?.(tile)}
@@ -377,7 +377,7 @@ export function buildWelcomeBannerSlides(
   };
 
   const featured = myPrograms.slice(0, 5).map((program) => ({
-    id: program.key,
+    id: program.productCode || program.key,
     eyebrow: 'Featured program',
     title: program.name,
     subtitle: program.subtitle,

@@ -8,6 +8,7 @@ import { isAbacusProductRef, withLmsAbacusAssignedProducts } from "@/lib/abacus-
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 import type { Product } from "@/lib/products";
 import {
+  fetchTeacherDashboard,
   fetchTeacherLearningPaths,
   type TeacherProductScope,
 } from "@/lib/teacher-api";
@@ -22,7 +23,7 @@ import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
 const CACHE_KEY = "teacher-my-classes";
 
 export default function TeacherLearningPathsStreaming({
-  productScope,
+  productScope: productScopeProp,
 }: {
   productScope: TeacherProductScope | null;
 }) {
@@ -34,7 +35,25 @@ export default function TeacherLearningPathsStreaming({
   const cachedRows = readUiCache<LearningPathContentRow[]>(CACHE_KEY);
   const [loading, setLoading] = useState(() => !cachedRows?.length);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
+  const [productScope, setProductScope] = useState<TeacherProductScope | null>(productScopeProp);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
+
+  useEffect(() => {
+    setProductScope(productScopeProp);
+  }, [productScopeProp]);
+
+  useEffect(() => {
+    if (productScopeProp) return;
+    let cancelled = false;
+    void fetchTeacherDashboard().then((data) => {
+      if (!cancelled && data?.productScope) {
+        setProductScope(data.productScope as TeacherProductScope);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [productScopeProp]);
 
   useEffect(() => {
     void fetchAuthUser();
@@ -107,7 +126,7 @@ export default function TeacherLearningPathsStreaming({
         products={products}
         drillDown="class"
         mobileLayout
-        keepEmptyProducts={showAbacusProgram}
+        keepEmptyProducts={products.length > 0}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
         productsPanelSubtitle="Choose a program, then pick a class"

@@ -128,6 +128,18 @@ export function learningPathSubjectName(row: LearningPathContentRow): string {
   return "";
 }
 
+/** Resolve product line from row or populated subject (legacy rows often omit productCode). */
+export function resolvePathRowProductCode(row: LearningPathContentRow): string {
+  const direct = String(row.productCode || "").trim();
+  if (direct) return direct;
+  const sub = row.subject;
+  if (sub && typeof sub === "object") {
+    const fromSubject = String(sub.productCode || "").trim();
+    if (fromSubject) return fromSubject;
+  }
+  return "";
+}
+
 export function groupLearningPathsByProduct(
   items: LearningPathContentRow[],
   products: Product[],
@@ -138,7 +150,7 @@ export function groupLearningPathsByProduct(
   return list
     .map((code) => {
       const label = products.find((p) => p.code === code)?.name || code;
-      const filtered = items.filter((row) => String(row.productCode || "") === code);
+      const filtered = items.filter((row) => resolvePathRowProductCode(row) === code);
       return { code, label, items: sortByCatalogOrder(filtered) };
     })
     .filter((group) => options?.keepEmpty || group.items.length > 0);

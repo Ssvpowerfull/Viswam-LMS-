@@ -1,6 +1,6 @@
 import { API_BASE_URL } from "@/lib/api-config";
 import { schoolAdminApiUrl } from "@/lib/school-admin-api";
-import { extractPlainSubjectName } from "@/lib/subject-names";
+import { extractPlainSubjectName, uniqueCatalogSubjectFilterLabels } from "@/lib/subject-names";
 
 function authHeaders(): HeadersInit {
   const token = localStorage.getItem("authToken");
@@ -222,7 +222,7 @@ export function teacherSubjectOptionsFromScope(
       }
     }
   }
-  return [...set].sort((a, b) => a.localeCompare(b));
+  return uniqueCatalogSubjectFilterLabels([...set]);
 }
 
 export function teacherPeriodMatchesFilters(

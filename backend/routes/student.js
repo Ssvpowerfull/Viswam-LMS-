@@ -4325,7 +4325,7 @@ router.get('/content-preview', async (req, res) => {
       return res.redirect(302, bypass);
     }
 
-    const { readLocalUploadBuffer } = await import('../utils/contentFileSize.js');
+    const { readLocalUploadBuffer, localPathFromFileUrl } = await import('../utils/contentFileSize.js');
     const localFile = await readLocalUploadBuffer(url);
     if (localFile) {
       const safeFilename = typeof filename === 'string' && filename.trim()
@@ -4347,6 +4347,13 @@ router.get('/content-preview', async (req, res) => {
         filename: safeFilename,
       });
       return res.send(localFile.buffer);
+    }
+
+    if (localPathFromFileUrl(url)) {
+      return res.status(404).json({
+        success: false,
+        message: 'File not found on server',
+      });
     }
 
     const { buffer, upstreamType } = await fetchRemoteFileWithRetry(url, 'preview file');

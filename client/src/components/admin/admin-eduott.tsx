@@ -34,7 +34,8 @@ import { mapAdminRowToOttVideo, type AdminOttSourceRow } from '@/lib/ott/admin-m
 import {
   catalogItemMatchesSubjectFilter,
   classFilterValuesMatch,
-  subjectNameMatchesFilter,
+  resolveCatalogSubjectName,
+  uniqueCatalogSubjectFilterLabels,
 } from '@/lib/subject-names';
 import type { OttVideo } from '@/lib/ott/types';
 import { AdminOttFeaturedHero } from '@/components/admin/AdminOttFeaturedHero';
@@ -592,14 +593,15 @@ export default function AdminEduOTT() {
       videoClassFilter,
     );
     if (fromScope.length) return fromScope;
-    const names = new Set<string>();
+    const rawNames: string[] = [];
     ottVideos.forEach((v) => {
       if (videoClassFilter !== 'all' && !classFilterValuesMatch(v.classLabel, videoClassFilter)) {
         return;
       }
-      if (v.subjectName) names.add(v.subjectName);
+      const sub = resolveCatalogSubjectName({ subjectName: v.subjectName, title: v.title });
+      if (sub) rawNames.push(sub);
     });
-    return Array.from(names).sort((a, b) => a.localeCompare(b));
+    return uniqueCatalogSubjectFilterLabels(rawNames);
   }, [adminProductScope, ottVideos, videoClassFilter, videoProductFilter]);
 
   const filteredVideos = useMemo(() => {

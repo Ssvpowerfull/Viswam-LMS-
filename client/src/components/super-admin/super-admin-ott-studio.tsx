@@ -49,9 +49,11 @@ import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { useOttCatalogPreview } from "@/hooks/useOttCatalogPreview";
 import { fetchProducts, productLabel, type Product } from "@/lib/products";
 import {
+  catalogItemMatchesSubjectFilter,
   classFilterValuesMatch,
   extractPlainSubjectName,
-  subjectNameMatchesFilter,
+  resolveCatalogSubjectName,
+  uniqueCatalogSubjectFilterLabels,
 } from "@/lib/subject-names";
 import { useToast } from "@/hooks/use-toast";
 import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
@@ -376,7 +378,7 @@ export default function SuperAdminOttStudio() {
         if (code !== catalogProductFilter) return false;
       }
       if (catalogSubjectFilter !== "all") {
-        if (!subjectNameMatchesFilter(v.subject?.name || "", catalogSubjectFilter)) {
+        if (!catalogItemMatchesSubjectFilter(v, catalogSubjectFilter)) {
           return false;
         }
       }
@@ -399,7 +401,7 @@ export default function SuperAdminOttStudio() {
   }, [videos, catalogClassFilter, catalogProductFilter, catalogSubjectFilter, catalogSearch]);
 
   const catalogSubjectNames = useMemo(() => {
-    const names = new Set<string>();
+    const rawNames: string[] = [];
     videos.forEach((v) => {
       if (
         catalogClassFilter !== "all" &&
@@ -407,10 +409,10 @@ export default function SuperAdminOttStudio() {
       ) {
         return;
       }
-      const n = extractPlainSubjectName(v.subject?.name || "");
-      if (n) names.add(n);
+      const n = extractPlainSubjectName(resolveCatalogSubjectName(v));
+      if (n) rawNames.push(n);
     });
-    return [...names].sort();
+    return uniqueCatalogSubjectFilterLabels(rawNames);
   }, [videos, catalogClassFilter]);
 
   useEffect(() => {

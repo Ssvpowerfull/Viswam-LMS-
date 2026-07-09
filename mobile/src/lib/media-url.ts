@@ -68,6 +68,55 @@ function appendPdfViewerHash(src: string): string {
   return `${src}#toolbar=0&navpanes=0`;
 }
 
+/** LMS `/uploads/...` files are served as public static assets on the API host. */
+function isLmsUploadPdfUrl(fileUrl: string): boolean {
+  const raw = fileUrl.trim();
+  if (!raw) return false;
+  if (raw.startsWith('/uploads/')) return true;
+  try {
+    const pathname = new URL(resolveMediaUrl(raw)).pathname;
+    return pathname.includes('/uploads/');
+  } catch {
+    return raw.includes('/uploads/');
+  }
+}
+
+function pdfPreviewError(status: number): Error {
+  if (status === 401) {
+    return new Error(
+      'Your session ended because this account signed in on another device or browser. Please log in again.',
+    );
+  }
+  if (status === 403) {
+    return new Error('You do not have permission to preview this file.');
+  }
+  if (status === 404) {
+    return new Error('This PDF file was not found on the server.');
+  }
+  return new Error(`PDF preview failed (HTTP ${status})`);
+}
+
+async function downloadPdfToDataUrl(
+  downloadUrl: string,
+  headers?: Record<string, string>,
+): Promise<string> {
+  const cacheDir = FileSystem.cacheDirectory;
+  if (!cacheDir) {
+    throw new Error('Device storage unavailable for PDF preview');
+  }
+
+  const dest = `${cacheDir}lms-pdf-preview-${Date.now()}.pdf`;
+  const { status, uri } = await FileSystem.downloadAsync(downloadUrl, dest, { headers });
+  if (status < 200 || status >= 300) {
+    throw pdfPreviewError(status);
+  }
+  const base64 = await FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+  return `data:application/pdf;base64,${base64}`;
+}
+
 /**
  * Fetch PDF bytes via authenticated proxy and return a data URL for pdf.js in WebView.
  * Direct proxy URLs often fail inside RN WebView (CORS / credentialed fetch).
@@ -76,37 +125,50 @@ export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string):
   const trimmed = fileUrl.trim();
   if (trimmed.startsWith('data:application/pdf')) return trimmed;
 
+  const directUrl = resolveMediaUrl(trimmed);
   const proxyUrl = (await getPdfContentPreviewProxyUrl(fileUrl, title)).split('#')[0];
-  if (!proxyUrl) return '';
+  if (!proxyUrl && !directUrl) return '';
 
   if (Platform.OS === 'web') {
-    return appendPdfViewerHash(proxyUrl);
-  }
-
-  const cacheDir = FileSystem.cacheDirectory;
-  if (!cacheDir) {
-    throw new Error('Device storage unavailable for PDF preview');
+    return appendPdfViewerHash(proxyUrl || directUrl);
   }
 
   const token = await getToken();
-  const dest = `${cacheDir}lms-pdf-preview-${Date.now()}.pdf`;
-  try {
-    const { status, uri } = await FileSystem.downloadAsync(proxyUrl, dest, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    });
-    if (status < 200 || status >= 300) {
-      throw new Error(`PDF preview failed (HTTP ${status})`);
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
+
+  // Uploaded PDFs on our API — fetch directly (public static); avoids proxy 500s.
+  if (isLmsUploadPdfUrl(trimmed) && directUrl) {
+    try {
+      return await downloadPdfToDataUrl(directUrl);
+    } catch (directErr) {
+      if (directErr instanceof Error && directErr.message.includes('session ended')) {
+        throw directErr;
+      }
+      /* fall through to authenticated proxy */
     }
-    const base64 = await FileSystem.readAsStringAsync(uri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-    await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
-    return `data:application/pdf;base64,${base64}`;
-  } catch (err) {
+  }
+
+  if (!proxyUrl) {
+    if (directUrl) {
+      return downloadPdfToDataUrl(directUrl, authHeaders);
+    }
+    return '';
+  }
+
+  try {
+    return await downloadPdfToDataUrl(proxyUrl, authHeaders);
+  } catch (proxyErr) {
+    if (directUrl && directUrl !== proxyUrl) {
+      try {
+        return await downloadPdfToDataUrl(directUrl, authHeaders);
+      } catch {
+        /* use proxy error below */
+      }
+    }
     if (Platform.OS === 'web') {
       return appendPdfViewerHash(proxyUrl);
     }
-    throw err instanceof Error ? err : new Error('Could not load PDF preview');
+    throw proxyErr instanceof Error ? proxyErr : new Error('Could not load PDF preview');
   }
 }
 

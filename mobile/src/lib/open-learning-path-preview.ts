@@ -72,7 +72,18 @@ export async function buildLearningPathPreviewState(
   }
 
   if (isDocumentContent(item)) {
-    const previewUrl = await fetchPdfPreviewAsDataUrl(url, title);
+    let previewUrl = '';
+    try {
+      previewUrl = await fetchPdfPreviewAsDataUrl(url, title);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Could not load PDF preview. Check your connection and try again.';
+      opts?.onError?.(msg);
+      Alert.alert('Cannot open', msg);
+      return null;
+    }
     if (!previewUrl) {
       const msg = 'Could not load PDF preview. Check your connection and try again.';
       opts?.onError?.(msg);

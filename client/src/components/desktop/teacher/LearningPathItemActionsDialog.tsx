@@ -18,11 +18,12 @@ import {
   confirmTeacherOttDownload,
   fetchTeacherOttQuota,
   normalizeOttDownloadUrl,
+  ottShowDownload,
+  ottShowStream,
   requestAdminOttDownload,
   requestAdminOttStream,
   requestTeacherOttDownload,
   requestTeacherOttStream,
-  resolveOttMode,
   type SchoolOttQuota,
   type OttStreamPayload,
 } from "@/lib/ott/quota-api";
@@ -31,9 +32,11 @@ import {
   getDesktopOttPlaybackUrl,
   isDesktopOttAvailable,
   listDesktopOfflineOtt,
+  promptOttInAppOnly,
   subscribeDesktopOttProgress,
   notifyDesktopOttOfflineChanged,
 } from "@/lib/desktop-ott-offline";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 import { formatFileSize } from "@/lib/format-bytes";
 import { useToast } from "@/hooks/use-toast";
 
@@ -129,15 +132,13 @@ export function LearningPathItemActionsDialog({
     }
   }, [open]);
 
-  const ottMode = ottAudience === "admin" ? "hybrid" : resolveOttMode(quota);
+  const inDesktopShell = isDesktopApp();
   const showDownload =
     ottAudience === "admin"
       ? desktopApp
-      : (ottMode === "download" || ottMode === "hybrid") && desktopApp;
+      : ottShowDownload(quota) && (desktopApp || inDesktopShell);
   const showStream =
-    ottAudience === "admin"
-      ? true
-      : (ottMode === "stream" || ottMode === "hybrid") && quota?.streamingEnabled !== false;
+    ottAudience === "admin" ? true : ottShowStream(quota);
 
   const subjectLabel =
     typeof row?.subject === "object" && row.subject?.name
@@ -179,6 +180,18 @@ export function LearningPathItemActionsDialog({
 
   const startDownload = async () => {
     if (!row || !contentId || downloadPercent !== null) return;
+    if (!desktopApp) {
+      if (inDesktopShell) {
+        toast({
+          title: "Offline downloads unavailable",
+          description: "Update the desktop app to the latest version, then try again.",
+          variant: "destructive",
+        });
+      } else {
+        promptOttInAppOnly(toast);
+      }
+      return;
+    }
     if (ottAudience !== "admin" && quota?.downloadsEnabled === false) {
       toast({
         title: "Downloads disabled",
@@ -362,7 +375,7 @@ export function LearningPathItemActionsDialog({
                 {downloadPercent !== null && downloadPercent > 0 ? (
                   <Progress value={downloadPercent} className="h-2" />
                 ) : null}
-                {quota?.schoolMonthlyDownloadGB ? (
+                {showDownload && quota?.schoolMonthlyDownloadGB ? (
                   <p className="text-xs text-slate-500">
                     Monthly quota: {formatFileSize(quota.schoolBytesUsed || 0)} /{" "}
                     {quota.schoolMonthlyDownloadGB} GB

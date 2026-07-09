@@ -60,11 +60,18 @@ export function useLearningPathPreview(opts?: Options) {
       void (async () => {
         setPreviewLoading(true);
         setPreview(null);
-        const state = await buildLearningPathPreviewState(row, {
-          onError: (msg) => Alert.alert('Cannot open', msg),
-        });
-        setPreviewLoading(false);
-        if (state) setPreview(state);
+        try {
+          const state = await buildLearningPathPreviewState(row, {
+            onError: (msg) => Alert.alert('Cannot open', msg),
+          });
+          if (state) setPreview(state);
+        } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : 'Could not open this item. Try again.';
+          Alert.alert('Cannot open', msg);
+        } finally {
+          setPreviewLoading(false);
+        }
       })();
     },
     [opts?.onOttContent, ottAudience, router],

@@ -198,6 +198,20 @@ export function StreamingLearningPathsScreen({
 
   useFocusEffect(
     useCallback(() => {
+      if (audience !== 'teacher' && audience !== 'admin') return;
+      void (async () => {
+        const freshProducts = await fetchStreamingLearningPathProducts(audience).catch(
+          () => [] as AdminProductAssignment[],
+        );
+        if (freshProducts.length) {
+          setProducts(freshProducts);
+        }
+      })();
+    }, [audience]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
       if (audience === 'teacher') void refreshUser();
     }, [audience, refreshUser]),
   );

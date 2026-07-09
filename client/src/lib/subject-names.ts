@@ -107,6 +107,37 @@ export function catalogItemMatchesSubjectFilter(
   return subjectNameMatchesFilter(resolved, subjectFilter);
 }
 
+const CATALOG_SUBJECT_FILTER_LABELS: Record<string, string> = {
+  biology: 'Biology',
+  math: 'Maths',
+  physics: 'Physics',
+  chemistry: 'Chemistry',
+  english: 'English',
+};
+
+/** Display label for OTT catalog subject filter chips. */
+export function catalogSubjectFilterLabel(name: string): string {
+  const plain = extractPlainSubjectName(String(name || '')).trim();
+  if (!plain) return '';
+  const key = normalizeSubjectDisplayKey(plain);
+  if (CATALOG_SUBJECT_FILTER_LABELS[key]) return CATALOG_SUBJECT_FILTER_LABELS[key];
+  if (plain.length === 1) return plain.toUpperCase();
+  return plain.charAt(0).toUpperCase() + plain.slice(1).toLowerCase();
+}
+
+/** Case-insensitive unique subject labels for catalog / OTT filter dropdowns. */
+export function uniqueCatalogSubjectFilterLabels(names: Iterable<string>): string[] {
+  const byKey = new Map<string, string>();
+  for (const raw of names) {
+    const plain = extractPlainSubjectName(String(raw || '')).trim();
+    if (!plain) continue;
+    const key = normalizeSubjectDisplayKey(plain);
+    if (!key) continue;
+    if (!byKey.has(key)) byKey.set(key, catalogSubjectFilterLabel(plain));
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+
 /** Stable key for deduping catalog rows (e.g. Biology_8). */
 export function subjectPickerNameKey(name: string): string {
   return String(name || '').split('__deleted__')[0].trim().toLowerCase();

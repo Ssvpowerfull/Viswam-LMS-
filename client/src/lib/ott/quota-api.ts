@@ -69,16 +69,45 @@ export function quotaUsedPercent(quota: SchoolOttQuota): number {
   return Math.min(100, (quota.schoolBytesUsed / cap) * 100);
 }
 
+/** Flatten nested `delivery` flags from the quota API (matches mobile ott-api). */
+export function normalizeOttQuota(raw: SchoolOttQuota | null): SchoolOttQuota | null {
+  if (!raw) return null;
+  const delivery = raw.delivery || {};
+  return {
+    ...raw,
+    ottMode: (raw.ottMode || delivery.mode) as OttDeliveryMode | undefined,
+    streamingEnabled: raw.streamingEnabled ?? delivery.streamingEnabled,
+    downloadsEnabled: raw.downloadsEnabled ?? delivery.downloadsEnabled,
+  };
+}
+
 export function resolveOttMode(quota: SchoolOttQuota | null): OttDeliveryMode {
-  return (
-    quota?.ottMode ||
-    quota?.delivery?.mode ||
-    (quota?.streamingEnabled && !quota?.downloadsEnabled
-      ? "stream"
-      : quota?.downloadsEnabled && !quota?.streamingEnabled
-        ? "download"
-        : "hybrid")
-  );
+  const normalized = normalizeOttQuota(quota);
+  const explicit = normalized?.ottMode;
+  if (explicit === "download" || explicit === "stream" || explicit === "hybrid") {
+    return explicit;
+  }
+
+  const streamOn = normalized?.streamingEnabled !== false;
+  const downloadOn = normalized?.downloadsEnabled !== false;
+  if (streamOn && !downloadOn) return "stream";
+  if (downloadOn && !streamOn) return "download";
+  if (streamOn && downloadOn) return "hybrid";
+  return "download";
+}
+
+/** Whether the school plan allows streaming on this device. */
+export function ottShowStream(quota: SchoolOttQuota | null): boolean {
+  const mode = resolveOttMode(quota);
+  if (mode === "download") return false;
+  return normalizeOttQuota(quota)?.streamingEnabled !== false;
+}
+
+/** Whether the school plan allows downloads on this device. */
+export function ottShowDownload(quota: SchoolOttQuota | null): boolean {
+  const mode = resolveOttMode(quota);
+  if (mode === "stream") return false;
+  return normalizeOttQuota(quota)?.downloadsEnabled !== false;
 }
 
 /** Fix broken CDN URLs (e.g. https://https://host) from legacy server env. */

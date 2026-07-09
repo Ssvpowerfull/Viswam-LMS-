@@ -47,6 +47,7 @@ import {
   classFilterValuesMatch,
   extractPlainSubjectName,
   resolveCatalogSubjectName,
+  uniqueCatalogSubjectFilterLabels,
 } from "@/lib/subject-names";
 import {
   Dialog,
@@ -228,7 +229,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
   }, [videos, productCode]);
 
   const catalogSubjectChips = useMemo(() => {
-    const names = new Set<string>();
+    const rawNames: string[] = [];
     videos.forEach((v) => {
       if (productCode && String(v.productCode) !== productCode) return;
       if (
@@ -238,13 +239,11 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         return;
       }
       const plain = extractPlainSubjectName(resolveCatalogSubjectName(v));
-      if (plain) names.add(plain);
+      if (plain) rawNames.push(plain);
     });
     return [
       { id: "all", label: "All subjects" },
-      ...Array.from(names)
-        .sort((a, b) => a.localeCompare(b))
-        .map((n) => ({ id: n, label: n })),
+      ...uniqueCatalogSubjectFilterLabels(rawNames).map((n) => ({ id: n, label: n })),
     ];
   }, [videos, productCode, catalogClassFilter]);
 

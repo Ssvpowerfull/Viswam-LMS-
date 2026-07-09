@@ -11,6 +11,7 @@ import {
   extractPlainSubjectName,
   resolveCatalogSubjectName,
   subjectNameMatchesFilter,
+  uniqueCatalogSubjectFilterLabels,
 } from '@/src/lib/subject-names';
 import { getYouTubeEmbedUrl } from '@/src/lib/learning-path-content';
 import {
@@ -176,7 +177,7 @@ export function SuperAdminOttStudioManager() {
   }, [videos, productCode]);
 
   const catalogSubjectNames = useMemo(() => {
-    const names = new Set<string>();
+    const rawNames: string[] = [];
     videos.forEach((v) => {
       if (productCode && !sameProductCode(v.productCode, productCode)) return;
       if (
@@ -186,9 +187,9 @@ export function SuperAdminOttStudioManager() {
         return;
       }
       const n = extractPlainSubjectName(resolveCatalogSubjectName(v));
-      if (n) names.add(n);
+      if (n) rawNames.push(n);
     });
-    return [...names].sort((a, b) => a.localeCompare(b));
+    return uniqueCatalogSubjectFilterLabels(rawNames);
   }, [videos, productCode, catalogClassFilter]);
 
   const filtered = useMemo(() => {

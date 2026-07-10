@@ -1,7 +1,7 @@
 import { extractPeriodNumber, sortLearningPathContentRows } from "@/lib/catalog-order";
 import type { Product } from "@/lib/products";
 import { sortProductsByCatalogOrder, normalizeProductCode } from "@/lib/products";
-import { matchPlatformProduct, productCodesMatchCatalog } from "@/lib/product-catalog-match";
+import { matchPlatformProductCatalog, productCodesMatchCatalog } from "@/lib/product-catalog-match";
 
 export type LearningPathContentRow = {
   _id: string;
@@ -190,9 +190,9 @@ export function groupLearningPathsByProduct(
           typeof row.subject === "object" ? row.subject?.name : undefined;
         if (!rowCode) {
           if (ordered.length === 1) return code === ordered[0].code;
-          const inferred = matchPlatformProduct(undefined, subjectName);
+          const inferred = matchPlatformProductCatalog(undefined, subjectName);
           if (inferred) {
-            const groupCatalog = matchPlatformProduct(code);
+            const groupCatalog = matchPlatformProductCatalog(code);
             return groupCatalog?.key === inferred.key;
           }
           return false;

@@ -63,6 +63,11 @@ const contentSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  /** Super-admin Paths folder (custom topic per product). */
+  pathTopicFolderId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'PathTopicFolder',
+  },
   chapter: {
     type: String,
     trim: true

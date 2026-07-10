@@ -81,6 +81,8 @@ export type ChannelContent = {
   subject?: string | { _id?: string; name?: string; classNumber?: string; productCode?: string };
   catalogOrder?: number;
   createdAt?: string;
+  topic?: string;
+  pathTopicFolderId?: string;
 };
 
 /** Prefer uploaded file path for inline preview (parity with web EduOTT player). */
@@ -321,8 +323,7 @@ export async function assignContentToTopic(
   contentId: string,
   payload: {
     productCode: string;
-    subjectId: string;
-    classNumber: string;
+    pathTopicFolderId: string;
     catalogOrder?: number;
   },
 ): Promise<{ ok: boolean; message?: string }> {

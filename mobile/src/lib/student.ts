@@ -89,6 +89,85 @@ export async function fetchStudentSubjectContent(
   return Array.isArray(res.data?.data) ? res.data.data : [];
 }
 
+export type StudentLearningPathRow = {
+  _id: string;
+  title?: string;
+  type?: string;
+  contentType?: string;
+  fileUrl?: string;
+  fileUrls?: string[];
+  classNumber?: string;
+  productCode?: string;
+  contentChannel?: string;
+  catalogOrder?: number;
+  createdAt?: string;
+  chapter?: string;
+  module?: string;
+  topic?: string;
+  pathTopicFolderId?: string;
+  subject?: { name?: string; productCode?: string; classNumber?: string } | string;
+};
+
+function mapStudentLearningRow(row: StudentLearningPathRow) {
+  const subject =
+    row.subject && typeof row.subject === 'object'
+      ? row.subject
+      : row.subject
+        ? { name: String(row.subject) }
+        : undefined;
+  return {
+    _id: String(row._id),
+    title: row.title,
+    type: row.type || row.contentType,
+    fileUrl: row.fileUrl,
+    fileUrls: row.fileUrls,
+    classNumber: row.classNumber || (subject && typeof subject === 'object' ? subject.classNumber : undefined),
+    productCode: row.productCode || (subject && typeof subject === 'object' ? subject.productCode : undefined),
+    contentChannel: row.contentChannel,
+    catalogOrder: row.catalogOrder,
+    createdAt: row.createdAt,
+    chapter: row.chapter,
+    module: row.module,
+    topic: row.topic,
+    pathTopicFolderId: row.pathTopicFolderId ? String(row.pathTopicFolderId) : undefined,
+    subject,
+  };
+}
+
+/** Licensed learning-path + OTT rows for student My Programs browse. */
+export async function fetchStudentLearningPaths(): Promise<ReturnType<typeof mapStudentLearningRow>[]> {
+  const [lpRes, ottRes] = await Promise.all([
+    apiFetch<{ data?: StudentLearningPathRow[] }>(
+      '/api/student/vishwam-edu-content?channel=learning_path',
+    ),
+    apiFetch<{ data?: StudentLearningPathRow[] }>('/api/student/vishwam-edu-content?channel=ott'),
+  ]);
+  const lp =
+    lpRes.ok && Array.isArray(lpRes.data?.data)
+      ? lpRes.data.data.map(mapStudentLearningRow)
+      : [];
+  const ott =
+    ottRes.ok && Array.isArray(ottRes.data?.data)
+      ? ottRes.data.data.map(mapStudentLearningRow)
+      : [];
+  const seen = new Set<string>();
+  const merged: ReturnType<typeof mapStudentLearningRow>[] = [];
+  for (const row of [...lp, ...ott]) {
+    const id = String(row._id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    merged.push(row);
+  }
+  return merged.sort((a, b) => {
+    const oa = typeof a.catalogOrder === 'number' ? a.catalogOrder : 0;
+    const ob = typeof b.catalogOrder === 'number' ? b.catalogOrder : 0;
+    if (oa !== ob) return oa - ob;
+    const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return ta - tb;
+  });
+}
+
 export function getStudentFirstName(fullName?: string): string {
   const trimmed = String(fullName || 'Student').trim();
   return trimmed.split(/\s+/)[0] || 'Student';

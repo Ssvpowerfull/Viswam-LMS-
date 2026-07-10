@@ -7,7 +7,7 @@ import type { OttAudience } from '@/src/lib/ott-api';
 /** User-facing tab & screen title (programs browse). */
 export const MY_CLASSES_LABEL = 'My Programs';
 
-export type PathsAudience = Extract<OttAudience, 'admin' | 'teacher'> | 'super-admin';
+export type PathsAudience = Extract<OttAudience, 'admin' | 'teacher' | 'student'> | 'super-admin';
 
 /** My Programs tab — full programs browse (always use for tab bar). */
 

@@ -14,6 +14,8 @@ import StudentRemark from '../models/StudentRemark.js';
 import TeacherWorkDiary from '../models/TeacherWorkDiary.js';
 import RiskAnalysisReport from '../models/RiskAnalysisReport.js';
 import { verifyToken } from '../middleware/auth.js';
+import { noStoreJson } from '../middleware/noCache.js';
+import { listPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
 import {
   getStudentExamRanking,
   getAllStudentRankings
@@ -212,6 +214,7 @@ router.put('/complete-profile', async (req, res) => {
 
 router.use(requireProfileCompleted);
 
+router.get('/path-topic-folders', noStoreJson, listPathTopicFoldersHandler);
 router.get('/periods', listStudentPeriods);
 router.use('/ott', ottRoutes);
 
@@ -238,6 +241,7 @@ router.get('/dashboard-bootstrap', async (req, res) => {
       quizzes: payload.quizzes,
       stats: payload.stats,
       studyStreak: payload.studyStreak,
+      productScope: payload.productScope,
     });
   } catch (error) {
     console.error('dashboard-bootstrap error:', error);
@@ -396,55 +400,14 @@ async function resolveStudentClassDoc(student) {
 }
 
 /**
- * Subject IDs for student: class.assignedSubjects, subject.classIds, student.assignedSubjects.
- * Does not match subject names with class number suffixes.
+ * Subject IDs for student: class.assignedSubjects, subject.classIds, student.assignedSubjects,
+ * plus licensed catalog subjects for the school.
  */
 async function resolveStudentSubjectIdsForLibrary(student, adminBoardRaw, studentClassDoc) {
-  const idStrToOid = new Map();
-  const addId = (id) => {
-    if (!id) return;
-    const oid =
-      id instanceof mongoose.Types.ObjectId ? id : new mongoose.Types.ObjectId(String(id));
-    idStrToOid.set(oid.toString(), oid);
-  };
-
-  if (student.assignedSubjects?.length) {
-    for (const subj of student.assignedSubjects) {
-      addId(subj._id ? subj._id : subj);
-    }
-  }
-
-  if (studentClassDoc?.assignedSubjects?.length) {
-    for (const subj of studentClassDoc.assignedSubjects) {
-      addId(subj._id ? subj._id : subj);
-    }
-  }
-
-  if (studentClassDoc?._id) {
-    const linked = await Subject.find({
-      isActive: true,
-      name: { $not: /__deleted__/ },
-      classIds: studentClassDoc._id,
-    })
-      .select('_id')
-      .lean();
-    for (const row of linked) addId(row._id);
-  }
-
-  const adminId = student?.assignedAdmin?._id || student?.assignedAdmin;
-  if (adminId && studentClassDoc) {
-    const { getProductAssignmentsForAdmin } = await import(
-      '../services/productLicenseService.js'
-    );
-    const { resolveLicensedClassSubjectIds } = await import(
-      '../utils/licensedCatalogSubjects.js'
-    );
-    const assignments = await getProductAssignmentsForAdmin(adminId);
-    const licensedIds = await resolveLicensedClassSubjectIds(studentClassDoc, assignments);
-    for (const id of licensedIds) addId(id);
-  }
-
-  return Array.from(idStrToOid.values());
+  const { resolveStudentSubjectIdsForLibrary: resolveShared } = await import(
+    '../utils/studentLibraryContents.js'
+  );
+  return resolveShared(student, studentClassDoc);
 }
 
 /** Active catalog subjects assigned to the student's class (not whole board). */
@@ -1700,10 +1663,6 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
       isActive: true,
     };
 
-    if (licensedProductCode) {
-      query.productCode = licensedProductCode;
-    }
-
     if (channel === 'ott') {
       query.contentChannel = 'ott';
     } else if (channel === 'learning_path') {
@@ -1767,6 +1726,17 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
       studentClassNumber,
       librarySubjectIds
     );
+
+    if (licensedProductCode) {
+      const { productCodesMatchCatalog } = await import('../utils/productCatalogMatch.js');
+      contents = contents.filter((row) => {
+        const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
+        if (!rowCode) return true;
+        const rowName =
+          typeof row.subject === 'object' ? row.subject?.name || row.subject?.code : '';
+        return productCodesMatchCatalog(licensedProductCode, rowCode, rowName);
+      });
+    }
 
     if (channel === 'ott' || channel === 'learning_path') {
       const {
@@ -3238,6 +3208,19 @@ async function getStudentSubjectsHandler(req, res) {
 
 router.get('/subjects', getStudentSubjectsHandler);
 router.get('/my-subjects', getStudentSubjectsHandler);
+
+router.get('/learning-paths/content', async (req, res) => {
+  try {
+    const { loadStudentLearningPathContents } = await import(
+      '../utils/studentLearningPathContent.js'
+    );
+    const data = await loadStudentLearningPathContents(req.userId);
+    return res.json({ success: true, data });
+  } catch (error) {
+    console.error('student learning-paths/content:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load learning path content' });
+  }
+});
 
 // Get assigned quizzes for student
 router.get('/quizzes', async (req, res) => {

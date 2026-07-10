@@ -1,5 +1,6 @@
-import { StudentLearnScreen } from '@/src/components/student/StudentLearnScreen';
+import { StreamingLearningPathsScreen } from '@/src/components/learning-paths/StreamingLearningPathsScreen';
 
+/** Student My Programs — product → folders → videos (same as admin/teacher). */
 export default function StudentLearn() {
-  return <StudentLearnScreen />;
+  return <StreamingLearningPathsScreen audience="student" resetOnFocus />;
 }

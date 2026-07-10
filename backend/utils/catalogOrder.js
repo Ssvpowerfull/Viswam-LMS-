@@ -2,7 +2,17 @@ import mongoose from 'mongoose';
 import Content from '../models/Content.js';
 import { normalizeProductCode } from '../constants/products.js';
 
-function scopeQuery({ subjectId, classNumber, contentChannel, productCode }) {
+function scopeQuery({ subjectId, classNumber, contentChannel, productCode, pathTopicFolderId }) {
+  const folderId = String(pathTopicFolderId || '').trim();
+  if (folderId && mongoose.Types.ObjectId.isValid(folderId)) {
+    const q = {
+      pathTopicFolderId: folderId,
+      isActive: { $ne: false },
+    };
+    if (contentChannel) q.contentChannel = contentChannel;
+    return q;
+  }
+
   const q = {
     subject: subjectId,
     isActive: { $ne: false },
@@ -16,9 +26,15 @@ function scopeQuery({ subjectId, classNumber, contentChannel, productCode }) {
 }
 
 /** Next slot in a subject/class/channel group (1-based sequence). */
-export async function nextCatalogOrder({ subjectId, classNumber, contentChannel, productCode }) {
-  if (!subjectId) return 1;
-  const q = scopeQuery({ subjectId, classNumber, contentChannel, productCode });
+export async function nextCatalogOrder({
+  subjectId,
+  classNumber,
+  contentChannel,
+  productCode,
+  pathTopicFolderId,
+}) {
+  if (!subjectId && !pathTopicFolderId) return 1;
+  const q = scopeQuery({ subjectId, classNumber, contentChannel, productCode, pathTopicFolderId });
   const max = await Content.findOne(q)
     .sort({ catalogOrder: -1, createdAt: -1 })
     .select('catalogOrder')
@@ -33,6 +49,7 @@ export async function resolveCatalogOrderForCreate({
   classNumber,
   contentChannel,
   productCode,
+  pathTopicFolderId,
   replacesContentId,
 }) {
   if (replacesContentId && mongoose.Types.ObjectId.isValid(String(replacesContentId))) {
@@ -41,7 +58,13 @@ export async function resolveCatalogOrderForCreate({
       return old.catalogOrder;
     }
   }
-  return nextCatalogOrder({ subjectId, classNumber, contentChannel, productCode });
+  return nextCatalogOrder({
+    subjectId,
+    classNumber,
+    contentChannel,
+    productCode,
+    pathTopicFolderId,
+  });
 }
 
 export function compareContentCatalogOrder(a, b) {

@@ -5,133 +5,33 @@ import {
   FolderOpen,
   Layers,
   Loader2,
+  Pencil,
   Search,
+  Trash2,
 } from "lucide-react";
 import { SuperAdminPageShell } from "./SuperAdminPageShell";
-import { TopicPathContentEditor } from "./TopicPathContentEditor";
-import { SaButton, SaChipRow, SaField, SaPanel } from "./ui";
-import { sortByCatalogOrder } from "@/lib/catalog-order";
+import { SaButton, SaField, SaPanel } from "./ui";
+import { fetchProducts, type Product } from "@/lib/products";
 import {
-  groupLearningPathsByTopic,
-  learningPathSubjectName,
-  type LearningPathContentRow,
-} from "@/lib/learning-path-groups";
+  createPathTopicFolder,
+  deletePathTopicFolder,
+  fetchPathTopicFolders,
+  updatePathTopicFolder,
+  type PathTopicFolder,
+} from "@/lib/super-admin/path-topic-folders";
 import {
-  fetchProductCurriculum,
-  fetchProducts,
-  getProductClassNumbers,
-  isLevelBasedProduct,
-  normalizeClassNumber,
-  provisionProductCurriculum,
-  type Product,
-} from "@/lib/products";
-import { loadSuperAdminPathsCatalog } from "@/lib/super-admin/paths-catalog";
-import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
-import type { EduOTTVideoCardItem } from "@/components/eduott/EduOTTVideoCard";
-import { isYoutubeContent } from "@/lib/learning-path-content";
-import { resolveMediaUrl } from "@/lib/media-url";
-import { useToast } from "@/hooks/use-toast";
-import {
-  assignContentToTopic,
-  createChannelContent,
-  deleteChannelContent,
-  reorderChannelContent,
-} from "@/lib/super-admin/content-catalog";
-import { findProductByCode, sameProductCode } from "@/lib/super-admin/product-code";
-import {
-  buildSubjectCurriculumSlots,
-  dedupeChipItems,
-  extractPlainSubjectName,
-} from "@/lib/super-admin/subject-slots";
-
-const UNASSIGNED_PRODUCT_CODE = "__UNASSIGNED__";
+  childFolders,
+  countFoldersForProduct,
+  folderById,
+  folderParentId,
+  folderStructureSubtitle,
+} from "@/lib/super-admin/paths-folder-tree";
 
 type ProductGroup = {
   code: string;
   label: string;
-  items: LearningPathContentRow[];
-  topicCount: number;
-  isUnassigned?: boolean;
+  folderCount: number;
 };
-
-type ActiveTopic = {
-  key: string;
-  label: string;
-  classNumber: string;
-  subjectId: string;
-  subtitle: string;
-};
-
-function resolvePathRowProductCode(row: LearningPathContentRow): string {
-  const direct = String(row.productCode || "").trim();
-  if (direct) return direct;
-  const sub = row.subject;
-  if (sub && typeof sub === "object") {
-    const fromSubject = String(sub.productCode || "").trim();
-    if (fromSubject) return fromSubject;
-  }
-  return "";
-}
-
-function rowTopicKey(row: LearningPathContentRow): string {
-  return topicKeyFromMeta(String(row.classNumber || ""), learningPathSubjectName(row));
-}
-
-function topicKeyFromMeta(classNumber: string, subjectName: string): string {
-  const subject = extractPlainSubjectName(subjectName) || "General";
-  const classNum = String(classNumber || "").trim();
-  return classNum ? `${classNum}::${subject.toLowerCase()}` : subject.toLowerCase();
-}
-
-function pathRowSubjectId(row: LearningPathContentRow): string {
-  const s = row.subject;
-  if (s && typeof s === "object" && s._id) return String(s._id);
-  return "";
-}
-
-function groupProductsWithTopics(
-  items: LearningPathContentRow[],
-  products: Product[],
-): ProductGroup[] {
-  const normalized = items.map((row) => {
-    const productCode = resolvePathRowProductCode(row) || row.productCode;
-    return productCode && productCode !== row.productCode ? { ...row, productCode } : row;
-  });
-
-  const groups: ProductGroup[] = products.map((p) => {
-    const filtered = normalized.filter((row) => sameProductCode(row.productCode, p.code));
-    const sorted = sortByCatalogOrder(filtered);
-    return {
-      code: p.code,
-      label: p.name || p.code,
-      items: sorted,
-      topicCount: groupLearningPathsByTopic(sorted).length,
-    };
-  });
-
-  const orphans = sortByCatalogOrder(
-    normalized.filter((row) => {
-      const code = resolvePathRowProductCode(row);
-      if (!code) return true;
-      return !products.some((p) => sameProductCode(p.code, code));
-    }),
-  );
-
-  if (orphans.length) {
-    groups.unshift({
-      code: UNASSIGNED_PRODUCT_CODE,
-      label: "Other / no product tag",
-      items: orphans,
-      topicCount: groupLearningPathsByTopic(orphans).length,
-      isUnassigned: true,
-    });
-  }
-
-  return groups.sort((a, b) => {
-    if (a.items.length !== b.items.length) return b.items.length - a.items.length;
-    return a.label.localeCompare(b.label);
-  });
-}
 
 function SaMessage({ text }: { text: string }) {
   if (!text) return null;
@@ -150,350 +50,206 @@ function SaMessage({ text }: { text: string }) {
   );
 }
 
-/** Desktop (.exe) Super Admin Paths — full parity with mobile SuperAdminPathsManager. */
+/** Desktop Super Admin Paths — design folder structure only; assign videos in OTT Studio. */
 export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void }) {
-  const { toast } = useToast();
   const [bootLoading, setBootLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
-  const [items, setItems] = useState<LearningPathContentRow[]>([]);
   const [msg, setMsg] = useState("");
   const [query, setQuery] = useState("");
 
   const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
-  const [activeTopic, setActiveTopic] = useState<ActiveTopic | null>(null);
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [folders, setFolders] = useState<PathTopicFolder[]>([]);
+  const [allFolders, setAllFolders] = useState<PathTopicFolder[]>([]);
+  const [foldersLoading, setFoldersLoading] = useState(false);
+  const [showNewFolder, setShowNewFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
+  const [editingFolderName, setEditingFolderName] = useState("");
+  const [savingRename, setSavingRename] = useState(false);
 
-  const [classes, setClasses] = useState<{ classNumber: string; label?: string }[]>([]);
-  const [subjects, setSubjects] = useState<
-    { _id: string; name: string; classNumber?: string; board?: string }[]
-  >([]);
-  const [classNum, setClassNum] = useState("");
-  const [subjectId, setSubjectId] = useState("");
-  const [curriculumLoading, setCurriculumLoading] = useState(false);
-  const [provisioning, setProvisioning] = useState(false);
-  const [showNewTopic, setShowNewTopic] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [savingOrder, setSavingOrder] = useState(false);
-  const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
-  const [uploadTitle, setUploadTitle] = useState("");
-  const [uploadUrl, setUploadUrl] = useState("");
-  const [uploadingYoutube, setUploadingYoutube] = useState(false);
+  const folderCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const product of products) {
+      map.set(product.code, countFoldersForProduct(allFolders, product.code));
+    }
+    return map;
+  }, [allFolders, products]);
 
-  function isYoutubeUrl(url: string): boolean {
-    const u = url.trim().toLowerCase();
-    return u.includes("youtube.com") || u.includes("youtu.be");
-  }
-
-  const selectedProduct = useMemo(
-    () => findProductByCode(products, selectedProductCode || ""),
-    [products, selectedProductCode],
-  );
-
-  const productGroups = useMemo(() => groupProductsWithTopics(items, products), [items, products]);
+  const productGroups = useMemo((): ProductGroup[] => {
+    return products
+      .map((p) => ({
+        code: p.code,
+        label: p.name || p.code,
+        folderCount: folderCounts.get(p.code) ?? 0,
+      }))
+      .sort((a, b) => {
+        if (a.folderCount !== b.folderCount) return b.folderCount - a.folderCount;
+        return a.label.localeCompare(b.label);
+      });
+  }, [products, folderCounts]);
 
   const selectedProductGroup = useMemo(
     () => productGroups.find((g) => g.code === selectedProductCode) ?? null,
     [productGroups, selectedProductCode],
   );
 
-  const isUnassignedProduct = selectedProductGroup?.isUnassigned === true;
-
-  const topicGroups = useMemo(
-    () => (selectedProductGroup ? groupLearningPathsByTopic(selectedProductGroup.items) : []),
-    [selectedProductGroup],
+  const currentFolder = useMemo(
+    () => folderById(folders, currentFolderId),
+    [folders, currentFolderId],
   );
 
-  const topicItems = useMemo(() => {
-    if (!activeTopic) return [];
-    const group = topicGroups.find((t) => t.key === activeTopic.key);
-    if (group) return group.items;
-    return selectedProductGroup?.items.filter((row) => rowTopicKey(row) === activeTopic.key) ?? [];
-  }, [activeTopic, topicGroups, selectedProductGroup]);
-
-  const importCandidates = useMemo(() => {
-    if (!selectedProductCode || !activeTopic || isUnassignedProduct) return [];
-    return items.filter((row) => {
-      if (!sameProductCode(row.productCode, selectedProductCode)) return false;
-      return rowTopicKey(row) !== activeTopic.key;
-    });
-  }, [items, selectedProductCode, activeTopic, isUnassignedProduct]);
-
-  const subjectSlots = useMemo(
-    () => buildSubjectCurriculumSlots(selectedProduct ?? null, classNum, subjects),
-    [selectedProduct, classNum, subjects],
+  const visibleChildFolders = useMemo(
+    () => childFolders(folders, currentFolderId),
+    [folders, currentFolderId],
   );
 
-  const chipSubjects = useMemo(
-    () =>
-      dedupeChipItems(
-        subjectSlots
-          .filter((s) => s.provisioned && s.subjectId)
-          .map((s) => ({ id: s.subjectId!, label: s.name, key: s.key })),
-      ),
-    [subjectSlots],
-  );
-
-  const catalogStats = useMemo(() => {
-    const youtube = items.filter((r) => String(r.contentChannel || "").toLowerCase() !== "ott").length;
-    const ott = items.filter((r) => String(r.contentChannel || "").toLowerCase() === "ott").length;
-    return { total: items.length, youtube, ott };
-  }, [items]);
-
-  const levelBased = isLevelBasedProduct(selectedProduct);
-  const classUnit = levelBased ? "level" : "class";
-
-  const reloadItems = useCallback(async () => {
-    const loaded = await loadSuperAdminPathsCatalog();
-    setItems(loaded);
-    return loaded;
+  const reloadFolders = useCallback(async (productCode?: string | null) => {
+    const rows = await fetchPathTopicFolders(productCode || undefined);
+    if (productCode) setFolders(rows);
+    else setAllFolders(rows);
+    return rows;
   }, []);
 
   const loadBase = useCallback(async () => {
     setBootLoading(true);
     try {
-      const [prods, loadedItems] = await Promise.all([fetchProducts(), reloadItems()]);
+      const [prods, loadedFolders] = await Promise.all([fetchProducts(), reloadFolders()]);
       setProducts(prods);
-      if (!loadedItems.length) {
-        setMsg("No path content returned — check backend connection and reload.");
-      }
+      setAllFolders(loadedFolders);
     } finally {
       setBootLoading(false);
     }
-  }, [reloadItems]);
-
-  const syncCurriculumForProduct = useCallback(async () => {
-    if (
-      !selectedProductCode ||
-      selectedProductCode === UNASSIGNED_PRODUCT_CODE ||
-      !selectedProduct
-    ) {
-      setClasses([]);
-      setSubjects([]);
-      setCurriculumLoading(false);
-      return;
-    }
-    const classNumbers = getProductClassNumbers(selectedProduct);
-    setCurriculumLoading(true);
-    let data = await fetchProductCurriculum(selectedProductCode);
-
-    const existingClassNums = new Set(
-      (data?.classes || []).map((c) => normalizeClassNumber(String(c.classNumber))),
-    );
-    const needsProvision =
-      classNumbers.length > 0 &&
-      classNumbers.some((n) => !existingClassNums.has(normalizeClassNumber(n)));
-
-    if (needsProvision) {
-      setProvisioning(true);
-      const result = await provisionProductCurriculum(selectedProductCode, { classNumbers });
-      setProvisioning(false);
-      if (!result.ok) {
-        setMsg(result.message || "Could not sync curriculum");
-      } else {
-        data = await fetchProductCurriculum(selectedProductCode);
-      }
-    }
-
-    if (data) {
-      setClasses(data.classes);
-      setSubjects(data.subjects);
-      setClassNum((prev) => {
-        if (prev && data.classes.some((c) => String(c.classNumber) === prev)) return prev;
-        if (classNumbers.length) return classNumbers[0];
-        return data.classes[0]?.classNumber || "";
-      });
-    } else {
-      setClasses([]);
-      setSubjects([]);
-    }
-    setCurriculumLoading(false);
-  }, [selectedProductCode, selectedProduct]);
+  }, [reloadFolders]);
 
   useEffect(() => {
     void loadBase();
   }, [loadBase]);
 
   useEffect(() => {
-    if (!selectedProductCode) return;
-    void syncCurriculumForProduct();
-  }, [selectedProductCode, syncCurriculumForProduct]);
-
-  useEffect(() => {
-    if (!classNum || !chipSubjects.length) {
-      setSubjectId("");
+    if (!selectedProductCode) {
+      setFolders([]);
       return;
     }
-    if (!chipSubjects.some((s) => s.id === subjectId)) {
-      setSubjectId(chipSubjects[0]?.id || "");
-    }
-  }, [classNum, chipSubjects, subjectId]);
+    setFoldersLoading(true);
+    void reloadFolders(selectedProductCode).finally(() => setFoldersLoading(false));
+  }, [selectedProductCode, reloadFolders]);
 
   const goProducts = () => {
     setSelectedProductCode(null);
-    setActiveTopic(null);
-    setShowNewTopic(false);
+    setCurrentFolderId(null);
+    setShowNewFolder(false);
+    setNewFolderName("");
+    setEditingFolderId(null);
+    setEditingFolderName("");
     setQuery("");
   };
 
-  const goTopics = () => {
-    setActiveTopic(null);
-    setShowNewTopic(false);
-    setQuery("");
-  };
-
-  const openTopic = (topic: ActiveTopic) => {
-    setActiveTopic(topic);
-    setShowNewTopic(false);
-    setQuery("");
-    setUploadTitle("");
-    setUploadUrl("");
-  };
-
-  const resolveSubjectId = useCallback(
-    (classNumber: string, subjectName: string, fallbackRow?: LearningPathContentRow): string => {
-      const fromRow = fallbackRow ? pathRowSubjectId(fallbackRow) : "";
-      if (fromRow) return fromRow;
-      const plain = extractPlainSubjectName(subjectName).toLowerCase();
-      const match = subjects.find((s) => {
-        if (classNumber && String(s.classNumber || "") !== String(classNumber)) return false;
-        return extractPlainSubjectName(s.name).toLowerCase() === plain;
-      });
-      return match?._id || "";
-    },
-    [subjects],
-  );
-
-  const openExistingTopic = (key: string) => {
-    const group = topicGroups.find((t) => t.key === key);
-    if (!group) return;
-    const sample = group.items[0];
-    const classNumber = String(sample?.classNumber || "");
-    openTopic({
-      key: group.key,
-      label: group.label,
-      classNumber,
-      subjectId: resolveSubjectId(classNumber, group.label, sample),
-      subtitle: group.subtitle,
-    });
-  };
-
-  const openNewTopic = () => {
-    const slot = subjectSlots.find((s) => s.subjectId === subjectId);
-    if (!classNum || !subjectId || !slot) {
-      setMsg(`Pick a ${classUnit} and subject first`);
-      return;
-    }
-    const label = extractPlainSubjectName(slot.name);
-    openTopic({
-      key: topicKeyFromMeta(classNum, label),
-      label,
-      classNumber: classNum,
-      subjectId,
-      subtitle: `${levelBased ? "Level" : "Class"} ${classNum} · new topic`,
-    });
-  };
-
-  const importToTopic = async (contentId: string) => {
-    if (!selectedProductCode || !activeTopic?.subjectId) {
-      setMsg("Topic subject is not set — open Products and sync curriculum first");
-      return;
-    }
-    setImporting(true);
-    const res = await assignContentToTopic(contentId, {
-      productCode: selectedProductCode,
-      subjectId: activeTopic.subjectId,
-      classNumber: activeTopic.classNumber,
-      catalogOrder: topicItems.length + 1,
-    });
-    setImporting(false);
-    if (res.ok) {
-      setMsg("Added to topic");
-      await reloadItems();
+  const goBackFolder = () => {
+    if (currentFolder) {
+      setCurrentFolderId(folderParentId(currentFolder));
     } else {
-      setMsg(res.message || "Could not import");
+      goProducts();
+      return;
     }
+    setShowNewFolder(false);
+    setNewFolderName("");
+    setEditingFolderId(null);
+    setEditingFolderName("");
+    setQuery("");
   };
 
-  const uploadYoutubeToTopic = async () => {
-    if (!selectedProductCode || !activeTopic?.subjectId) {
-      setMsg("Topic subject is not set — open Products and sync curriculum first");
+  const openFolder = (folderId: string) => {
+    setCurrentFolderId(folderId);
+    setShowNewFolder(false);
+    setNewFolderName("");
+    setEditingFolderId(null);
+    setEditingFolderName("");
+    setQuery("");
+  };
+
+  const startRenameFolder = (folder: PathTopicFolder) => {
+    setEditingFolderId(folder._id);
+    setEditingFolderName(folder.name);
+  };
+
+  const cancelRenameFolder = () => {
+    setEditingFolderId(null);
+    setEditingFolderName("");
+  };
+
+  const saveRenameFolder = async () => {
+    if (!editingFolderId) return;
+    const name = editingFolderName.trim();
+    if (!name) {
+      setMsg("Enter a folder name");
       return;
     }
-    const url = uploadUrl.trim();
-    const title = uploadTitle.trim();
-    if (!isYoutubeUrl(url)) {
-      toast({
-        title: "YouTube only",
-        description: "Paste a valid youtube.com or youtu.be link.",
-        variant: "destructive",
-      });
+    setSavingRename(true);
+    const res = await updatePathTopicFolder(editingFolderId, { name });
+    setSavingRename(false);
+    if (!res.ok) {
+      setMsg(res.message || "Could not rename folder");
       return;
     }
-    if (!title) {
-      toast({
-        title: "Title required",
-        description: "Enter a title for this learning path video.",
-        variant: "destructive",
-      });
+    setMsg("Folder renamed");
+    cancelRenameFolder();
+    const [productFolders, all] = await Promise.all([
+      reloadFolders(selectedProductCode),
+      reloadFolders(),
+    ]);
+    setFolders(productFolders);
+    setAllFolders(all);
+  };
+
+  const createFolder = async () => {
+    if (!selectedProductCode) return;
+    const name = newFolderName.trim();
+    if (!name) {
+      setMsg("Enter a folder name");
       return;
     }
-    setUploadingYoutube(true);
-    const res = await createChannelContent({
-      contentChannel: "learning_path",
+    setCreatingFolder(true);
+    const res = await createPathTopicFolder({
       productCode: selectedProductCode,
-      subjectId: activeTopic.subjectId,
-      classNumber: activeTopic.classNumber,
-      title,
-      fileUrl: url,
-      catalogOrder: topicItems.length + 1,
+      name,
+      parentFolderId: currentFolderId,
     });
-    setUploadingYoutube(false);
-    if (res.ok) {
-      setUploadTitle("");
-      setUploadUrl("");
-      setMsg("Video uploaded to topic");
-      toast({ title: "Video added to learning path" });
-      await reloadItems();
-    } else {
-      setMsg(res.message || "Could not upload");
-      toast({ title: "Upload failed", description: res.message, variant: "destructive" });
-    }
-  };
-
-  const saveTopicOrder = async (orderedIds: string[]): Promise<boolean> => {
-    setSavingOrder(true);
-    const res = await reorderChannelContent(orderedIds);
-    setSavingOrder(false);
-    if (res.ok) {
-      setMsg("Play order saved");
-      await reloadItems();
-      return true;
-    }
-    setMsg(res.message || "Could not save order");
-    return false;
-  };
-
-  const openPreview = (item: LearningPathContentRow) => {
-    const url = String(item.fileUrl || "").trim();
-    if (!url) {
-      toast({ title: "No preview", description: "This item has no media URL.", variant: "destructive" });
+    setCreatingFolder(false);
+    if (!res.ok) {
+      setMsg(res.message || "Could not create folder");
       return;
     }
-    if (isYoutubeContent(item)) {
-      window.open(url, "_blank", "noopener,noreferrer");
-      return;
-    }
-    setPreview(item);
+    setMsg(currentFolderId ? "Subfolder created" : "Folder created");
+    setNewFolderName("");
+    setShowNewFolder(false);
+    const [productFolders, all] = await Promise.all([
+      reloadFolders(selectedProductCode),
+      reloadFolders(),
+    ]);
+    setFolders(productFolders);
+    setAllFolders(all);
   };
 
-  const removeFromTopic = (id: string) => {
-    if (!window.confirm("Remove this item from the catalog entirely?")) return;
+  const removeFolder = (folderId: string) => {
+    if (!window.confirm("Delete this folder? Videos assigned to it will become unassigned.")) return;
     void (async () => {
-      const res = await deleteChannelContent(id);
-      if (res.ok) {
-        setMsg("Removed");
-        await reloadItems();
-      } else {
-        setMsg(res.message || "Delete failed");
+      const res = await deletePathTopicFolder(folderId);
+      if (!res.ok) {
+        setMsg(res.message || "Could not delete folder");
+        return;
+      }
+      setMsg("Folder deleted");
+      const [productFolders, all] = await Promise.all([
+        reloadFolders(selectedProductCode),
+        reloadFolders(),
+      ]);
+      setFolders(productFolders);
+      setAllFolders(all);
+      if (currentFolderId === folderId) {
+        const deleted = folderById(folders, folderId);
+        setCurrentFolderId(deleted ? folderParentId(deleted) : null);
       }
     })();
   };
@@ -507,24 +263,22 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
     );
   }, [productGroups, q]);
 
-  const filteredTopics = useMemo(() => {
-    if (!q) return topicGroups;
-    return topicGroups.filter(
-      (t) => t.label.toLowerCase().includes(q) || t.subtitle.toLowerCase().includes(q),
-    );
-  }, [topicGroups, q]);
+  const filteredChildFolders = useMemo(() => {
+    if (!q) return visibleChildFolders;
+    return visibleChildFolders.filter((folder) => folder.name.toLowerCase().includes(q));
+  }, [visibleChildFolders, q]);
 
-  const shellTitle = activeTopic
-    ? activeTopic.label
-    : selectedProductGroup
-      ? selectedProductGroup.label
-      : "Paths";
+  const backLabel = currentFolder
+    ? folderById(folders, folderParentId(currentFolder))?.name || selectedProductGroup?.label || "Back"
+    : selectedProductGroup?.label || "All products";
 
-  const shellSubtitle = activeTopic
-    ? `${selectedProductGroup?.label || ""} · ${activeTopic.subtitle}`
+  const shellTitle = currentFolder?.name || selectedProductGroup?.label || "Paths";
+
+  const shellSubtitle = currentFolder
+    ? `${selectedProductGroup?.label || ""} · ${folderStructureSubtitle(currentFolder._id, folders)}`
     : selectedProductGroup
-      ? `${selectedProductGroup.items.length} items · import from catalog & set play order`
-      : `${catalogStats.total} items (${catalogStats.youtube} YouTube, ${catalogStats.ott} OTT)`;
+      ? `${visibleChildFolders.length} folder${visibleChildFolders.length === 1 ? "" : "s"} at this level · assign videos in OTT Studio`
+      : "Choose a product, then create topic folders for its learning path";
 
   const renderSearch = (placeholder: string) => (
     <div className="relative mb-4">
@@ -579,137 +333,156 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
   );
 
   return (
-    <SuperAdminPageShell
-      title={shellTitle}
-      subtitle={shellSubtitle}
-      showBack={false}
-    >
+    <SuperAdminPageShell title={shellTitle} subtitle={shellSubtitle} showBack={false}>
       {bootLoading ? (
         <div className="flex flex-col items-center gap-3 py-20">
           <Loader2 className="h-8 w-8 animate-spin" style={{ color: "var(--m-accent)" }} />
           <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
-            Loading learning paths…
+            Loading paths…
           </p>
         </div>
       ) : (
         <>
           <SaMessage text={msg} />
 
-          {activeTopic && selectedProductGroup ? (
+          {selectedProductGroup ? (
             <>
               <button
                 type="button"
-                onClick={goTopics}
+                onClick={goBackFolder}
                 className="mb-3 inline-flex items-center gap-1 text-sm font-bold"
                 style={{ color: "var(--m-accent)" }}
               >
                 <ChevronLeft className="h-4 w-4" />
-                {selectedProductGroup.label}
+                {currentFolder ? backLabel : "All products"}
               </button>
-              <SaPanel
-                title="Upload YouTube video"
-                subtitle="Add a new learning path video directly to this topic"
-              >
-                <SaField
-                  label="Video title"
-                  value={uploadTitle}
-                  onChange={setUploadTitle}
-                  placeholder="Enter your video title"
-                />
-                <SaField
-                  label="YouTube URL"
-                  value={uploadUrl}
-                  onChange={setUploadUrl}
-                  placeholder="https://www.youtube.com/watch?v=..."
-                />
-                <SaButton
-                  label={uploadingYoutube ? "Uploading…" : "Upload to topic"}
-                  onClick={() => void uploadYoutubeToTopic()}
-                  loading={uploadingYoutube}
-                  disabled={!uploadTitle.trim() || !uploadUrl.trim()}
-                />
-              </SaPanel>
-              <TopicPathContentEditor
-                topicSubtitle={activeTopic.subtitle}
-                items={topicItems}
-                importCandidates={importCandidates}
-                onReorder={saveTopicOrder}
-                onImport={importToTopic}
-                onRemove={removeFromTopic}
-                onPreview={openPreview}
-                importing={importing}
-                savingOrder={savingOrder}
-              />
-            </>
-          ) : selectedProductGroup ? (
-            <>
-              <button
-                type="button"
-                onClick={goProducts}
-                className="mb-3 inline-flex items-center gap-1 text-sm font-bold"
-                style={{ color: "var(--m-accent)" }}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                All products
-              </button>
-              {renderSearch("Search topics…")}
+              {renderSearch("Search folders…")}
 
-              {showNewTopic && !isUnassignedProduct ? (
+              {showNewFolder ? (
                 <SaPanel
-                  title="New topic"
-                  subtitle={`Choose ${classUnit} and subject — then add videos`}
+                  title={currentFolder ? "New subfolder" : "New folder"}
+                  subtitle="Type any name you want — e.g. Unit 1, Week 2, Introduction"
                 >
-                  {curriculumLoading || provisioning ? (
-                    <div className="flex justify-center py-6">
-                      <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--m-primary)" }} />
-                    </div>
-                  ) : (
-                    <>
-                      <SaChipRow
-                        items={dedupeChipItems(
-                          classes.map((c) => ({
-                            id: c.classNumber,
-                            label:
-                              c.label ||
-                              (levelBased ? `Level ${c.classNumber}` : `Class ${c.classNumber}`),
-                            key: `cls-${c.classNumber}`,
-                          })),
-                        )}
-                        selected={classNum}
-                        onSelect={setClassNum}
-                      />
-                      {chipSubjects.length ? (
-                        <SaChipRow items={chipSubjects} selected={subjectId} onSelect={setSubjectId} />
-                      ) : (
-                        <p className="mb-3 text-sm" style={{ color: "var(--m-text-muted)" }}>
-                          No subjects for this {classUnit}. Set up the product catalog first.
-                        </p>
-                      )}
-                      <SaButton label="Open topic" onClick={openNewTopic} />
-                      <SaButton label="Cancel" variant="outline" onClick={() => setShowNewTopic(false)} />
-                    </>
-                  )}
+                  <SaField
+                    label="Folder name"
+                    value={newFolderName}
+                    onChange={setNewFolderName}
+                    placeholder="Your custom topic name"
+                  />
+                  <SaButton
+                    label={creatingFolder ? "Creating…" : currentFolder ? "Create subfolder" : "Create folder"}
+                    onClick={() => void createFolder()}
+                    loading={creatingFolder}
+                    disabled={!newFolderName.trim()}
+                  />
+                  <SaButton label="Cancel" variant="outline" onClick={() => setShowNewFolder(false)} />
                 </SaPanel>
-              ) : !isUnassignedProduct ? (
-                <SaButton label="Add topic" onClick={() => setShowNewTopic(true)} />
-              ) : null}
+              ) : (
+                <SaButton
+                  label={currentFolder ? "Add subfolder" : "Add folder"}
+                  onClick={() => setShowNewFolder(true)}
+                />
+              )}
 
-              <SaPanel title={`Topics (${filteredTopics.length})`}>
-                {!filteredTopics.length ? (
+              <SaPanel
+                title={`Folders (${filteredChildFolders.length})`}
+                subtitle={
+                  currentFolder
+                    ? "Open a subfolder or go back to add folders at another level"
+                    : "Create folders with any names you want — teachers and students will see this structure"
+                }
+              >
+                {foldersLoading ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--m-primary)" }} />
+                  </div>
+                ) : !filteredChildFolders.length ? (
                   <p className="py-8 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
-                    No topics yet. Tap &quot;Add topic&quot; to pick a {classUnit} and subject, then assign
-                    videos.
+                    {currentFolder
+                      ? "No subfolders yet. Tap Add subfolder to create one."
+                      : 'No folders yet. Tap "Add folder" and name your first topic.'}
                   </p>
                 ) : (
-                  filteredTopics.map((topic) =>
-                    renderCardRow(
-                      topic.key,
-                      <FolderOpen className="h-5 w-5" style={{ color: "var(--m-accent)" }} />,
-                      topic.label,
-                      topic.subtitle,
-                      () => openExistingTopic(topic.key),
-                    ),
-                  )
+                  filteredChildFolders.map((folder) => {
+                    const subtitle = folderStructureSubtitle(folder._id, folders);
+                    const isEditing = editingFolderId === folder._id;
+                    return (
+                      <div
+                        key={folder._id}
+                        className="flex items-center gap-2 border-b py-2 last:border-b-0"
+                        style={{ borderColor: "var(--m-border)" }}
+                      >
+                        <div
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+                          style={{ background: "rgba(0,168,107,0.1)" }}
+                        >
+                          <FolderOpen className="h-5 w-5" style={{ color: "var(--m-accent)" }} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          {isEditing ? (
+                            <div className="flex flex-col gap-2">
+                              <input
+                                className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
+                                style={{
+                                  background: "var(--m-surface)",
+                                  borderColor: "var(--m-border)",
+                                  color: "var(--m-text)",
+                                }}
+                                value={editingFolderName}
+                                onChange={(e) => setEditingFolderName(e.target.value)}
+                                autoFocus
+                              />
+                              <div className="flex gap-2">
+                                <SaButton
+                                  label={savingRename ? "Saving…" : "Save name"}
+                                  onClick={() => void saveRenameFolder()}
+                                  loading={savingRename}
+                                  disabled={!editingFolderName.trim()}
+                                />
+                                <SaButton label="Cancel" variant="outline" onClick={cancelRenameFolder} />
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="w-full text-left"
+                              onClick={() => openFolder(folder._id)}
+                            >
+                              <div className="truncate text-base font-bold" style={{ color: "var(--m-text)" }}>
+                                {folder.name}
+                              </div>
+                              <div className="truncate text-sm" style={{ color: "var(--m-text-muted)" }}>
+                                {subtitle}
+                              </div>
+                            </button>
+                          )}
+                        </div>
+                        {!isEditing ? (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              className="rounded-lg p-2"
+                              aria-label={`Rename ${folder.name}`}
+                              onClick={() => startRenameFolder(folder)}
+                            >
+                              <Pencil className="h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded-lg p-2"
+                              aria-label={`Delete ${folder.name}`}
+                              onClick={() => removeFolder(folder._id)}
+                            >
+                              <Trash2 className="h-4 w-4" style={{ color: "#C0392B" }} />
+                            </button>
+                            <button type="button" onClick={() => openFolder(folder._id)} aria-label={`Open ${folder.name}`}>
+                              <ChevronRight className="h-5 w-5" style={{ color: "var(--m-text-muted)" }} />
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })
                 )}
               </SaPanel>
             </>
@@ -718,7 +491,7 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
               {renderSearch("Search products…")}
               <SaPanel
                 title="Products"
-                subtitle="Products with content appear first — YouTube + OTT from your catalog"
+                subtitle="Pick a product to design its folder structure — assign videos in OTT Studio"
               >
                 {!filteredProducts.length ? (
                   <p className="py-8 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
@@ -730,12 +503,12 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
                       group.code,
                       <Layers className="h-5 w-5" style={{ color: "var(--m-primary)" }} />,
                       group.label,
-                      (group.items.length
-                        ? `${group.topicCount} topic${group.topicCount === 1 ? "" : "s"} · ${group.items.length} item${group.items.length === 1 ? "" : "s"}`
-                        : "No content yet") +
-                        (group.isUnassigned ? " · legacy rows without product code" : ""),
+                      group.folderCount
+                        ? `${group.folderCount} folder${group.folderCount === 1 ? "" : "s"}`
+                        : "No folders yet",
                       () => {
                         setSelectedProductCode(group.code);
+                        setCurrentFolderId(null);
                         setQuery("");
                       },
                     ),
@@ -746,26 +519,6 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
           )}
         </>
       )}
-
-      {preview?.fileUrl ? (
-        <EduOTTVideoPlayerDialog
-          video={{
-            _id: preview._id,
-            id: preview._id,
-            title: preview.title || "Video",
-            fileUrl: preview.fileUrl,
-            videoUrl: resolveMediaUrl(preview.fileUrl),
-          } satisfies EduOTTVideoCardItem}
-          open
-          onOpenChange={(open) => {
-            if (!open) setPreview(null);
-          }}
-          meta={{
-            classNumber: preview.classNumber,
-            productCode: preview.productCode,
-          }}
-        />
-      ) : null}
     </SuperAdminPageShell>
   );
 }

@@ -12,8 +12,8 @@ import {
 import type { DashSlide, DashTile } from "@/components/desktop/StreamingDashboardShell";
 import { resolveProductPosterUrl } from "@/lib/media-url";
 import {
-  filterOutAbacusProducts,
   isAbacusProductRef,
+  withLmsAbacusAssignedProducts,
 } from "@/lib/abacus-product";
 import {
   dedupeLicensedProductsByCatalog,
@@ -147,9 +147,11 @@ export const CENTURY_SKILLS_SUBTITLE = "Programs not yet licensed for your schoo
 export function buildDashboardProgramTiles(
   assigned: AssignedProduct[],
   onPress?: (productCode?: string) => void,
-  options?: { includeCatalog?: boolean },
+  options?: { includeCatalog?: boolean; includeAbacus?: boolean },
 ): { myPrograms: DashTile[]; allPrograms: DashTile[]; unsubscribedPrograms: DashTile[] } {
-  const uniqueAssigned = dedupeLicensedProductsByCatalog(filterOutAbacusProducts(assigned));
+  const uniqueAssigned = dedupeLicensedProductsByCatalog(
+    withLmsAbacusAssignedProducts(assigned, options?.includeAbacus),
+  );
 
   const myPrograms: DashTile[] = dedupeDashboardTilesByCatalog(
     uniqueAssigned.map((product) => {

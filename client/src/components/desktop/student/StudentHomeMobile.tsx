@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
-import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { GamificationStrip } from "@/components/learning-ecosystem/GamificationStrip";
 import { StudentDashboardOttSection } from "@/components/desktop/student/StudentDashboardOttSection";
 import type { DashTile } from "@/components/desktop/StreamingDashboardShell";
@@ -27,8 +26,12 @@ import type { TeacherOttVideo } from "@/lib/ott/quota-api";
 import { getUser } from "@/lib/auth-utils";
 import { formatWelcomeGreeting } from "@/lib/time-greeting";
 import { fetchAuthUser } from "@/lib/auth-session";
-import { switchToAbacusPortal, shouldShowAbacusPortalEntry } from "@/lib/product-access";
+import { hasAbacusAccess } from "@/lib/product-access";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
+import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
+import { withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
+import { buildDashboardProgramTiles } from "@/lib/desktop/dashboard-tiles";
+import { sortLicensedProductsByCatalogOrder, type AssignedProduct } from "@/lib/products";
 import { subjectTheme } from "@/lib/gamification/constants";
 import { cn } from "@/lib/utils";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -87,7 +90,7 @@ export default function StudentHomeMobile() {
   usePageTitle("Home");
   const [, setLocation] = useLocation();
   const [portalUser, setPortalUser] = useState(() => getUser());
-  const showAbacus = shouldShowAbacusPortalEntry(portalUser);
+  const includeAbacus = hasAbacusAccess(portalUser);
 
   useEffect(() => {
     void fetchAuthUser().then((user) => {
@@ -177,7 +180,29 @@ export default function StudentHomeMobile() {
     [subjects, overallProgress],
   );
 
-  const myPrograms = useMemo<DashTile[]>(() => [], []);
+  const myPrograms = useMemo<DashTile[]>(() => {
+    const fromBootstrap = (bootstrap?.productScope?.products || []).map((p) => ({
+      productCode: p.productCode,
+      productName: p.productName,
+      structureType: p.structureType,
+      posterUrl: p.posterUrl,
+      posterCacheKey: p.posterUrl || p.updatedAt,
+      sortOrder: p.sortOrder,
+    })) as AssignedProduct[];
+
+    const assigned = sortLicensedProductsByCatalogOrder(
+      withLmsAbacusAssignedProducts(fromBootstrap, includeAbacus),
+    );
+
+    if (!assigned.length) return [];
+
+    const { myPrograms: tiles } = buildDashboardProgramTiles(
+      assigned,
+      (productCode) => openLicensedProgram("student", productCode, setLocation),
+      { includeAbacus },
+    );
+    return tiles;
+  }, [bootstrap?.productScope?.products, includeAbacus, setLocation]);
 
   const handleLogout = () => {
     localStorage.removeItem("authToken");
@@ -237,16 +262,6 @@ export default function StudentHomeMobile() {
     <div className="vd-content scroll-pb-32 px-4 pb-32 pt-3 sm:px-6">
       <div className="relative flex items-center justify-between">
         <ViswamLogo size="sm" showCompany={false} variant="dark" className="max-w-[168px] z-[2]" />
-        {showAbacus ? (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-20">
-            <div className="pointer-events-auto">
-              <PortalNavButton
-                portal="abacus"
-                onClick={() => setLocation(switchToAbacusPortal(portalUser?.role))}
-              />
-            </div>
-          </div>
-        ) : null}
         <div className="z-[2] flex items-center gap-2">
           <button
             type="button"

@@ -39,7 +39,7 @@ export async function listChannelContentHandler(req, res) {
     if (req.query.productCode) q.productCode = normalizeProductCode(req.query.productCode);
     let rows = await Content.find(q)
       .select(
-        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter publishSchedule',
+        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter publishSchedule topic pathTopicFolderId',
       )
       .populate('subject', 'name classNumber productCode')
       .sort({ catalogOrder: 1, createdAt: 1 })
@@ -187,22 +187,45 @@ export async function createChannelContentHandler(req, res) {
 
     const productCode = normalizeProductCode(req.body.productCode);
     const classNumber = String(req.body.classNumber || '').trim();
-    const subjectId = req.body.subjectId;
+    const pathTopicFolderId = String(req.body.pathTopicFolderId || '').trim();
+    let subjectId = req.body.subjectId;
 
-    if (channel === 'ott' && !classNumber) {
+    if (channel === 'ott' && !classNumber && !pathTopicFolderId) {
       return res.status(400).json({
         success: false,
         message: 'Class is required for OTT videos so only students in that class can view them.',
       });
     }
 
-    if (!mongoose.Types.ObjectId.isValid(subjectId)) {
-      return res.status(400).json({ success: false, message: 'Valid subject is required' });
+    let pathTopicFolder = null;
+    if (pathTopicFolderId) {
+      if (!mongoose.Types.ObjectId.isValid(pathTopicFolderId)) {
+        return res.status(400).json({ success: false, message: 'Invalid path topic folder' });
+      }
+      const { getPathTopicFolderById } = await import('../services/pathTopicFolderService.js');
+      pathTopicFolder = await getPathTopicFolderById(pathTopicFolderId);
+      if (!pathTopicFolder) {
+        return res.status(404).json({ success: false, message: 'Path topic folder not found' });
+      }
+      if (productCode && pathTopicFolder.productCode !== productCode) {
+        return res.status(400).json({
+          success: false,
+          message: 'Folder does not belong to the selected product.',
+        });
+      }
     }
 
-    const subject = await Subject.findById(subjectId);
+    let subject = null;
+    if (mongoose.Types.ObjectId.isValid(subjectId)) {
+      subject = await Subject.findById(subjectId);
+    }
+    if (!subject && pathTopicFolder) {
+      const { resolvePathsPlaceholderSubject } = await import('../services/pathTopicFolderService.js');
+      subject = await resolvePathsPlaceholderSubject(productCode || pathTopicFolder.productCode);
+      subjectId = subject._id;
+    }
     if (!subject) {
-      return res.status(404).json({ success: false, message: 'Subject not found' });
+      return res.status(400).json({ success: false, message: 'Valid subject is required' });
     }
 
     if (channel === 'ott' && classNumber && subject.classNumber) {
@@ -223,7 +246,8 @@ export async function createChannelContentHandler(req, res) {
       subjectId: subject._id,
       classNumber: classNumber || subject.classNumber || '',
       contentChannel: channel,
-      productCode: productCode || subject.productCode || '',
+      productCode: productCode || subject.productCode || pathTopicFolder?.productCode || '',
+      pathTopicFolderId: pathTopicFolder?._id,
       replacesContentId: req.body.replacesContentId,
     });
     const chapter =
@@ -240,10 +264,12 @@ export async function createChannelContentHandler(req, res) {
       title: req.body.title?.trim() || 'Untitled',
       description: req.body.description?.trim() || '',
       chapter,
+      topic: pathTopicFolder?.name || String(req.body.topic || '').trim() || undefined,
+      pathTopicFolderId: pathTopicFolder?._id,
       type: 'Video',
       contentChannel: channel,
-      board: subject.board || productCodeToLegacyBoard(productCode),
-      productCode: productCode || subject.productCode || '',
+      board: subject.board || productCodeToLegacyBoard(productCode || pathTopicFolder?.productCode),
+      productCode: productCode || subject.productCode || pathTopicFolder?.productCode || '',
       subject: subject._id,
       classNumber: classNumber || subject.classNumber || '',
       catalogOrder,
@@ -377,6 +403,43 @@ export async function updateChannelContentHandler(req, res) {
 
     if (req.body.chapter !== undefined || req.body.chapterName !== undefined) {
       doc.chapter = String(req.body.chapter ?? req.body.chapterName ?? '').trim();
+    }
+
+    if (req.body.topic !== undefined) {
+      doc.topic = String(req.body.topic || '').trim();
+    }
+
+    if (req.body.pathTopicFolderId !== undefined) {
+      const folderId = String(req.body.pathTopicFolderId || '').trim();
+      if (!folderId) {
+        doc.pathTopicFolderId = undefined;
+        doc.topic = '';
+      } else if (!mongoose.Types.ObjectId.isValid(folderId)) {
+        return res.status(400).json({ success: false, message: 'Invalid path topic folder' });
+      } else {
+        const { getPathTopicFolderById } = await import('../services/pathTopicFolderService.js');
+        const folder = await getPathTopicFolderById(folderId);
+        if (!folder) {
+          return res.status(404).json({ success: false, message: 'Path topic folder not found' });
+        }
+        const rowProduct = normalizeProductCode(doc.productCode || req.body.productCode);
+        if (rowProduct && folder.productCode !== rowProduct) {
+          return res.status(400).json({
+            success: false,
+            message: 'Folder does not belong to this product.',
+          });
+        }
+        doc.pathTopicFolderId = folder._id;
+        doc.topic = folder.name;
+        const incomingProduct = normalizeProductCode(req.body.productCode);
+        doc.productCode = incomingProduct || folder.productCode || doc.productCode;
+        if (!doc.subject) {
+          const { resolvePathsPlaceholderSubject } = await import('../services/pathTopicFolderService.js');
+          const pathsSubject = await resolvePathsPlaceholderSubject(folder.productCode);
+          doc.subject = pathsSubject._id;
+          doc.board = pathsSubject.board || doc.board;
+        }
+      }
     }
 
     if (req.body.catalogOrder !== undefined) {

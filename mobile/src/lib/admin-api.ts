@@ -1,7 +1,7 @@
 import { apiFetch } from '@/src/lib/api';
 import { sortLearningPathContentRows, extractPeriodNumber, sortLicensedProductsByCatalogOrder, sortProductsByCatalogOrder } from '@/src/lib/catalog-order';
 import { dedupeLicensedProductsByCatalog, matchPlatformProduct, productCodesMatchCatalog } from '@/src/lib/product-catalog';
-import { filterOutAbacusProducts } from '@/src/lib/school-abacus';
+import { withLmsAbacusProductAssignments, schoolHasAbacusProduct } from '@/src/lib/school-abacus';
 import { clearScreenCache, readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
 import {
   normalizeTeacherProductCode,
@@ -46,6 +46,8 @@ export type AdminLearningPathRow = {
   createdAt?: string;
   chapter?: string;
   module?: string;
+  topic?: string;
+  pathTopicFolderId?: string;
   subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };
 
@@ -564,16 +566,18 @@ export function buildSchoolAdminProductScope(
 
 export function adminProductsFromWorkspace(
   workspace: AdminProductWorkspace | null | undefined,
+  includeAbacus?: boolean,
 ): AdminProductAssignment[] {
   const scope = buildSchoolAdminProductScope(workspace ?? null);
-  return dedupeLicensedProductsByCatalog(
-    filterOutAbacusProducts(
-      scope?.products?.map((p) => ({
-        productCode: p.productCode,
-        productName: p.productName,
-      })) ?? [],
-    ),
-  );
+  const raw =
+    scope?.products?.map((p) => ({
+      productCode: p.productCode,
+      productName: p.productName,
+    })) ?? [];
+  const include =
+    includeAbacus ??
+    schoolHasAbacusProduct(raw.map((p) => p.productCode));
+  return dedupeLicensedProductsByCatalog(withLmsAbacusProductAssignments(raw, include));
 }
 
 export async function fetchAdminProducts(): Promise<AdminProductAssignment[]> {
@@ -647,6 +651,13 @@ export type LearningPathTopicGroup = {
 export function groupLearningPathsByTopic(items: AdminLearningPathRow[]): LearningPathTopicGroup[] {
   const map = new Map<string, AdminLearningPathRow[]>();
   for (const row of items) {
+    const folderId = String(row.pathTopicFolderId || '').trim();
+    if (folderId) {
+      const list = map.get(`folder::${folderId}`) || [];
+      list.push(row);
+      map.set(`folder::${folderId}`, list);
+      continue;
+    }
     const subject = adminLearningPathSubjectName(row) || 'General';
     const classNum = String(row.classNumber || '').trim();
     const key = classNum ? `${classNum}::${subject.toLowerCase()}` : subject.toLowerCase();
@@ -658,6 +669,17 @@ export function groupLearningPathsByTopic(items: AdminLearningPathRow[]): Learni
   return [...map.entries()]
     .map(([key, topicItems]) => {
       const sample = topicItems[0];
+      const folderId = String(sample?.pathTopicFolderId || '').trim();
+      if (folderId) {
+        const folderName = String(sample?.topic || '').trim() || 'Folder';
+        const countLabel = `${topicItems.length} item${topicItems.length === 1 ? '' : 's'}`;
+        return {
+          key,
+          label: folderName,
+          subtitle: countLabel,
+          items: sortLearningPathContentRows(topicItems),
+        };
+      }
       const subject = adminLearningPathSubjectName(sample) || 'General';
       const classNum = String(sample.classNumber || '').trim();
       const countLabel = `${topicItems.length} item${topicItems.length === 1 ? '' : 's'}`;
@@ -669,6 +691,9 @@ export function groupLearningPathsByTopic(items: AdminLearningPathRow[]): Learni
       };
     })
     .sort((a, b) => {
+      const folderA = String(a.items[0]?.pathTopicFolderId || '');
+      const folderB = String(b.items[0]?.pathTopicFolderId || '');
+      if (folderA && folderB) return a.label.localeCompare(b.label, undefined, { numeric: true });
       const classA = String(a.items[0]?.classNumber || '');
       const classB = String(b.items[0]?.classNumber || '');
       const na = parseInt(classA, 10);
@@ -676,6 +701,56 @@ export function groupLearningPathsByTopic(items: AdminLearningPathRow[]): Learni
       if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
       return a.label.localeCompare(b.label, undefined, { numeric: true });
     });
+}
+
+export type PathTopicFolderRef = {
+  _id: string;
+  productCode?: string;
+  name: string;
+  sortOrder?: number;
+};
+
+export function groupLearningPathsByPathFolder(
+  items: AdminLearningPathRow[],
+  folders: PathTopicFolderRef[],
+): LearningPathTopicGroup[] {
+  const byFolder = new Map<string, AdminLearningPathRow[]>();
+  const legacy: AdminLearningPathRow[] = [];
+
+  for (const row of items) {
+    const folderId = String(row.pathTopicFolderId || '').trim();
+    if (folderId) {
+      const list = byFolder.get(folderId) || [];
+      list.push(row);
+      byFolder.set(folderId, list);
+    } else {
+      legacy.push(row);
+    }
+  }
+
+  const sortedFolders = [...folders].sort((a, b) => {
+    const oa = typeof a.sortOrder === 'number' ? a.sortOrder : 0;
+    const ob = typeof b.sortOrder === 'number' ? b.sortOrder : 0;
+    if (oa !== ob) return oa - ob;
+    return a.name.localeCompare(b.name, undefined, { numeric: true });
+  });
+
+  const result: LearningPathTopicGroup[] = sortedFolders.map((folder) => {
+    const topicItems = byFolder.get(String(folder._id)) || [];
+    const countLabel = `${topicItems.length} item${topicItems.length === 1 ? '' : 's'}`;
+    return {
+      key: `folder::${folder._id}`,
+      label: folder.name,
+      subtitle: countLabel,
+      items: sortLearningPathContentRows(topicItems),
+    };
+  });
+
+  if (legacy.length) {
+    result.push(...groupLearningPathsByTopic(legacy));
+  }
+
+  return result;
 }
 
 /** Group product content by class (Class 1, Class 2 …) for class-wise drill-down. */

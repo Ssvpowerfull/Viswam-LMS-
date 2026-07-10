@@ -1,0 +1,113 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useSearch } from "wouter";
+import {
+  filterOutAbacusLearningPathRows,
+  isAbacusProductRef,
+  withLmsAbacusAssignedProducts,
+} from "@/lib/abacus-product";
+import type { Product } from "@/lib/products";
+import {
+  filterLearningPathsToLicensedProducts,
+  toBrowseProducts,
+  type LicensedProductAssignment,
+} from "@/lib/learning-paths-catalog";
+import type { LearningPathContentRow } from "@/lib/learning-path-groups";
+import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
+import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
+import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
+import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
+import { getUser } from "@/lib/auth-utils";
+import { hasAbacusAccess } from "@/lib/product-access";
+import { fetchDashboardBootstrap } from "@/lib/dashboard-bootstrap";
+import { fetchStudentLearningPathRows } from "@/lib/student-learning-paths";
+
+function productsFromBootstrap(
+  products: LicensedProductAssignment[] | undefined,
+  includeAbacus: boolean,
+): LicensedProductAssignment[] {
+  return withLmsAbacusAssignedProducts(products || [], includeAbacus);
+}
+
+export default function StudentLearningPathsStreaming() {
+  const [, setLocation] = useLocation();
+  const search = useSearch();
+  const q = search.startsWith("?") ? search.slice(1) : search;
+  const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
+
+  const includeAbacus = hasAbacusAccess(getUser());
+  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useState<LearningPathContentRow[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [bootstrap, contentRows] = await Promise.all([
+        fetchDashboardBootstrap({ force: true }),
+        fetchStudentLearningPathRows(),
+      ]);
+
+      const licensed = productsFromBootstrap(
+        bootstrap?.productScope?.products?.map((p) => ({
+          productCode: p.productCode,
+          productName: p.productName,
+          sortOrder: p.sortOrder,
+          posterUrl: p.posterUrl,
+          updatedAt: p.updatedAt,
+        })),
+        includeAbacus,
+      );
+
+      const browseProducts = toBrowseProducts(licensed);
+      const filteredRows = filterLearningPathsToLicensedProducts(contentRows, licensed);
+
+      setProducts(browseProducts);
+      setRows(filteredRows);
+    } finally {
+      setLoading(false);
+    }
+  }, [includeAbacus]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
+  const browseProducts = useMemo(() => products, [products]);
+
+  const onSelectProduct = useCallback(
+    (productCode: string) => {
+      if (!isAbacusProductRef(productCode)) return false;
+      openLicensedProgram("student", productCode, setLocation);
+      return true;
+    },
+    [setLocation],
+  );
+
+  return (
+    <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
+      <StreamingLearningPathsBrowse
+        className="min-h-[calc(100dvh-7.5rem)]"
+        items={viswamRows}
+        products={browseProducts}
+        drillDown="class"
+        mobileLayout
+        keepEmptyProducts={browseProducts.length > 0}
+        initialProductCode={initialProductCode}
+        productsPanelTitle={MY_PROGRAMS_LABEL}
+        productsPanelSubtitle="Choose a program, then pick a class"
+        loading={loading}
+        loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
+        onSelectProduct={onSelectProduct}
+        onOpen={(row) => setPreview(row)}
+      />
+
+      <LearningPathItemActionsDialog
+        row={preview}
+        open={!!preview}
+        onClose={() => setPreview(null)}
+      />
+    </div>
+  );
+}

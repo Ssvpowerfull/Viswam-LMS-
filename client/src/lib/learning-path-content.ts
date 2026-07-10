@@ -103,6 +103,18 @@ export function isOfficeDocumentUrl(url?: string): boolean {
   return OFFICE_DOC_EXT.test(String(url || '').trim());
 }
 
+export function isSpreadsheetDocumentUrl(url?: string): boolean {
+  return /\.(xls|xlsx|ods|csv)(\?|$)/i.test(String(url || '').trim());
+}
+
+export function isSpreadsheetDocument(item: LearningPathItem): boolean {
+  const url = contentPlaybackUrl(item);
+  if (isSpreadsheetDocumentUrl(url)) return true;
+  const title = String(item.title || '').trim();
+  if (/\.(xls|xlsx|ods|csv)(\s|$)/i.test(title)) return true;
+  return false;
+}
+
 export function isPdfDocumentUrl(url?: string): boolean {
   return /\.pdf(\?|$)/i.test(String(url || '').trim());
 }
@@ -120,11 +132,16 @@ export function isDocumentContent(item: LearningPathItem): boolean {
 /** PDF iframe preview — not Word/Excel/PowerPoint (those should download/open externally). */
 export function isPdfPreviewableDocument(item: LearningPathItem): boolean {
   if (!isDocumentContent(item)) return false;
+  if (isSpreadsheetDocument(item)) return false;
   const url = contentPlaybackUrl(item);
   if (isOfficeDocumentUrl(url)) return false;
   if (isPdfDocumentUrl(url)) return true;
   const t = String(item.type || '').toLowerCase();
   return ['textbook', 'workbook', 'material', 'homework'].includes(t);
+}
+
+export function isSpreadsheetPreviewableDocument(item: LearningPathItem): boolean {
+  return isDocumentContent(item) && isSpreadsheetDocument(item);
 }
 
 export function mergeLearningPathItems(...lists: LearningPathItem[][]): LearningPathItem[] {

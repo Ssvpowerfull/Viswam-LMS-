@@ -223,7 +223,7 @@ export function showStudentLmsAbacusFeatures(
   return role === 'student' && isLmsAbacusEmbed(resolved);
 }
 
-/** Show Abacus button (center tab / home header) — opens Abacus hub only, not My Programs. */
+/** Center tab / home header Abacus — standalone Abacus portal logins only (not LMS My Programs). */
 export function shouldShowAbacusPortalEntry(
   user?: Parameters<typeof hasAbacusAccess>[0],
 ): boolean {
@@ -233,7 +233,8 @@ export function shouldShowAbacusPortalEntry(
     (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
     '';
   if (!['student', 'teacher'].includes(role)) return false;
-  return hasAbacusAccess(resolved ? { ...resolved, role } : { role });
+  const withRole = resolved ? { ...resolved, role } : { role };
+  return isStandaloneAbacusPortal(withRole) && hasAbacusAccess(withRole);
 }
 
 export function hasViswamAccess(

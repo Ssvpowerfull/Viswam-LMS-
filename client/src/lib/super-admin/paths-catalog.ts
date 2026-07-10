@@ -40,6 +40,8 @@ function mapChannelRow(row: CatalogRow): LearningPathContentRow {
     contentChannel: row.contentChannel,
     catalogOrder: row.catalogOrder,
     createdAt: row.createdAt,
+    topic: row.topic,
+    pathTopicFolderId: row.pathTopicFolderId ? String(row.pathTopicFolderId) : undefined,
     subject,
   };
 }

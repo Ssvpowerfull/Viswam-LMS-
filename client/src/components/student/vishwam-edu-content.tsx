@@ -9,6 +9,7 @@ import { Play, FileText, File, Image, Video, Download, Search, Filter, BookOpen,
 import { API_BASE_URL } from '@/lib/api-config';
 import { PRODUCT_NAME } from '@/lib/brand';
 import PdfPreviewPanel from '@/components/shared/PdfPreviewPanel';
+import SpreadsheetPreviewPanel from '@/components/shared/SpreadsheetPreviewPanel';
 import {
   filterContentsBySchoolProgram,
   getAllowedContentTypes,
@@ -414,6 +415,7 @@ export default function VishwamEduContent() {
             const fileUrl = extractDirectFileUrl(getNormalizedContentUrl(previewContent?.fileUrl));
             const lower = fileUrl.toLowerCase();
             const isPdf = lower.endsWith('.pdf') || lower.includes('.pdf');
+            const isSpreadsheet = /\.(xls|xlsx|ods|csv)(\?|$)/i.test(lower);
             const isImage = /\.(jpg|jpeg|png|gif|webp|svg|bmp)$/.test(lower);
             const isAudio = /\.(mp3|wav|ogg|m4a|aac|flac)$/.test(lower) || previewContent?.type === 'Audio';
             const isVideo = /\.(mp4|webm|ogg|mov|avi|mkv)$/.test(lower) || previewContent?.type === 'Video';
@@ -438,6 +440,16 @@ export default function VishwamEduContent() {
             if (isPdf) {
               return (
                 <PdfPreviewPanel
+                  fileUrl={previewContent?.fileUrl || fileUrl}
+                  title={previewContent?.title}
+                  className="w-full min-h-[min(50dvh,640px)]"
+                />
+              );
+            }
+
+            if (isSpreadsheet) {
+              return (
+                <SpreadsheetPreviewPanel
                   fileUrl={previewContent?.fileUrl || fileUrl}
                   title={previewContent?.title}
                   className="w-full min-h-[min(50dvh,640px)]"

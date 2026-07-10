@@ -1,4 +1,4 @@
-import { filterOutAbacusProducts } from "@/lib/abacus-product";
+import { withLmsAbacusAssignedProducts, schoolHasAbacusProduct } from "@/lib/abacus-product";
 import { sortLearningPathContentRows } from "@/lib/catalog-order";
 import { readUiCache } from "@/lib/desktop/ui-cache";
 import {
@@ -42,34 +42,46 @@ type AdminHomeCache = {
   workspace?: ProductWorkspace | null;
 };
 
+function licensedForMyPrograms(
+  products: LicensedProductAssignment[],
+  includeAbacus?: boolean,
+): LicensedProductAssignment[] {
+  const include =
+    includeAbacus ??
+    schoolHasAbacusProduct(products.map((p) => p.productCode));
+  return withLmsAbacusAssignedProducts(products, include);
+}
+
 /** Licensed product tiles — same source as dashboard home rails (mobile parity). */
 export function adminProductsFromWorkspace(
   workspace: ProductWorkspace | null | undefined,
+  includeAbacus?: boolean,
 ): LicensedProductAssignment[] {
   const scope = buildSchoolAdminProductScope(workspace ?? null);
-  return filterOutAbacusProducts(
+  const raw =
     scope?.products?.map((p) => ({
       productCode: p.productCode,
       productName: p.productName,
       sortOrder: p.sortOrder,
       posterUrl: p.posterUrl,
       updatedAt: p.updatedAt,
-    })) ?? [],
-  );
+    })) ?? [];
+  return licensedForMyPrograms(raw, includeAbacus);
 }
 
 function teacherProductsFromScope(
   scope: TeacherProductScope | null | undefined,
+  includeAbacus?: boolean,
 ): LicensedProductAssignment[] {
-  return filterOutAbacusProducts(
+  const raw =
     scope?.products?.map((p) => ({
       productCode: p.productCode,
       productName: p.productName,
       sortOrder: p.sortOrder,
       posterUrl: p.posterUrl,
       updatedAt: p.updatedAt,
-    })) ?? [],
-  );
+    })) ?? [];
+  return licensedForMyPrograms(raw, includeAbacus);
 }
 
 function readWarmTeacherScope(): TeacherProductScope | null {
@@ -86,30 +98,32 @@ function readWarmAdminWorkspace(): ProductWorkspace | null {
 
 export function peekStreamingLearningPathProducts(
   audience: PathsAudience,
+  includeAbacus?: boolean,
 ): LicensedProductAssignment[] {
   if (audience === "teacher") {
-    return filterOutAbacusProducts(teacherProductsFromScope(readWarmTeacherScope()));
+    return teacherProductsFromScope(readWarmTeacherScope(), includeAbacus);
   }
   const workspace = readWarmAdminWorkspace();
-  return filterOutAbacusProducts(adminProductsFromWorkspace(workspace));
+  return adminProductsFromWorkspace(workspace, includeAbacus);
 }
 
 /** Fast licensed product list for My Programs tiles. */
 export async function fetchStreamingLearningPathProducts(
   audience: PathsAudience,
   scope?: TeacherProductScope | null,
+  includeAbacus?: boolean,
 ): Promise<LicensedProductAssignment[]> {
   if (audience === "admin") {
     const workspace = await fetchAdminProductWorkspace();
-    return filterOutAbacusProducts(adminProductsFromWorkspace(workspace));
+    return adminProductsFromWorkspace(workspace, includeAbacus);
   }
 
   if (scope?.products?.length) {
-    return filterOutAbacusProducts(teacherProductsFromScope(scope));
+    return teacherProductsFromScope(scope, includeAbacus);
   }
 
   const dashboard = await fetchTeacherDashboard();
-  return filterOutAbacusProducts(teacherProductsFromScope(dashboard?.productScope));
+  return teacherProductsFromScope(dashboard?.productScope, includeAbacus);
 }
 
 export function filterLearningPathsToLicensedProducts(
@@ -160,7 +174,7 @@ export function toBrowseProducts(
 
 export async function loadStreamingLearningPathCatalog(
   audience: PathsAudience,
-  opts?: { teacherScope?: TeacherProductScope | null },
+  opts?: { teacherScope?: TeacherProductScope | null; includeAbacus?: boolean },
 ): Promise<{
   products: LicensedProductAssignment[];
   items: LearningPathContentRow[];
@@ -172,7 +186,7 @@ export async function loadStreamingLearningPathCatalog(
       fetchAdminProductWorkspace(),
       fetchAdminLearningPathRows(),
     ]);
-    const products = filterOutAbacusProducts(adminProductsFromWorkspace(workspace));
+    const products = adminProductsFromWorkspace(workspace, opts?.includeAbacus);
     return {
       products,
       items: filterLearningPathsToLicensedProducts(pathRows, products),
@@ -188,7 +202,7 @@ export async function loadStreamingLearningPathCatalog(
     fetchTeacherLearningPathRows(),
   ]);
   const teacherScope = (dashboard?.productScope as TeacherProductScope | null) ?? opts?.teacherScope ?? null;
-  const products = filterOutAbacusProducts(teacherProductsFromScope(teacherScope));
+  const products = teacherProductsFromScope(teacherScope, opts?.includeAbacus);
   return {
     products,
     items: filterLearningPathsToLicensedProducts(pathRows, products),

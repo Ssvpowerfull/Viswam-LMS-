@@ -1,0 +1,185 @@
+import mongoose from 'mongoose';
+import PathTopicFolder from '../models/PathTopicFolder.js';
+import Content from '../models/Content.js';
+import Subject from '../models/Subject.js';
+import { normalizeProductCode, productCodeToLegacyBoard } from '../constants/products.js';
+
+const PATHS_SUBJECT_NAME = 'Learning Paths';
+
+function normalizeParentFolderId(parentFolderId) {
+  const raw = String(parentFolderId || '').trim();
+  if (!raw) return null;
+  if (!mongoose.Types.ObjectId.isValid(raw)) {
+    throw new Error('Invalid parent folder');
+  }
+  return raw;
+}
+
+function siblingQuery(productCode, parentFolderId) {
+  const q = {
+    productCode,
+    isActive: { $ne: false },
+  };
+  if (parentFolderId) {
+    q.parentFolderId = parentFolderId;
+  } else {
+    q.$or = [{ parentFolderId: null }, { parentFolderId: { $exists: false } }];
+  }
+  return q;
+}
+
+export async function resolvePathsPlaceholderSubject(productCode) {
+  const code = normalizeProductCode(productCode);
+  if (!code) throw new Error('Product code is required');
+
+  let subject = await Subject.findOne({
+    productCode: code,
+    name: PATHS_SUBJECT_NAME,
+    classNumber: '',
+  });
+
+  if (!subject) {
+    subject = await Subject.create({
+      name: PATHS_SUBJECT_NAME,
+      board: productCodeToLegacyBoard(code),
+      productCode: code,
+      classNumber: '',
+      isActive: true,
+      createdBy: 'super-admin',
+    });
+  } else if (subject.isActive === false) {
+    subject.isActive = true;
+    await subject.save();
+  }
+
+  return subject;
+}
+
+export async function listPathTopicFolders(productCode) {
+  const code = normalizeProductCode(productCode);
+  const q = { isActive: { $ne: false } };
+  if (code) q.productCode = code;
+
+  return PathTopicFolder.find(q).sort({ sortOrder: 1, name: 1 }).lean();
+}
+
+export async function createPathTopicFolder({ productCode, name, parentFolderId }) {
+  const code = normalizeProductCode(productCode);
+  const trimmedName = String(name || '').trim();
+  if (!code) throw new Error('Product code is required');
+  if (!trimmedName) throw new Error('Folder name is required');
+
+  const parentId = normalizeParentFolderId(parentFolderId);
+  if (parentId) {
+    const parent = await PathTopicFolder.findOne({
+      _id: parentId,
+      productCode: code,
+      isActive: { $ne: false },
+    });
+    if (!parent) throw new Error('Parent folder not found');
+  }
+
+  const existing = await PathTopicFolder.findOne({
+    ...siblingQuery(code, parentId),
+    name: trimmedName,
+  });
+  if (existing) {
+    throw new Error('A folder with this name already exists at this level');
+  }
+
+  const max = await PathTopicFolder.findOne(siblingQuery(code, parentId))
+    .sort({ sortOrder: -1 })
+    .select('sortOrder')
+    .lean();
+  const sortOrder = (typeof max?.sortOrder === 'number' ? max.sortOrder : 0) + 1;
+
+  return PathTopicFolder.create({
+    productCode: code,
+    parentFolderId: parentId,
+    name: trimmedName,
+    sortOrder,
+    createdBy: 'super-admin',
+  });
+}
+
+export async function updatePathTopicFolder(id, { name, sortOrder }) {
+  if (!mongoose.Types.ObjectId.isValid(id)) throw new Error('Invalid folder id');
+
+  const folder = await PathTopicFolder.findById(id);
+  if (!folder || folder.isActive === false) throw new Error('Folder not found');
+
+  if (name !== undefined) {
+    const trimmedName = String(name || '').trim();
+    if (!trimmedName) throw new Error('Folder name is required');
+    const parentId = folder.parentFolderId ? String(folder.parentFolderId) : null;
+    const duplicate = await PathTopicFolder.findOne({
+      _id: { $ne: folder._id },
+      ...siblingQuery(folder.productCode, parentId),
+      name: trimmedName,
+    });
+    if (duplicate) throw new Error('A folder with this name already exists at this level');
+    folder.name = trimmedName;
+    await Content.updateMany(
+      { pathTopicFolderId: folder._id, isActive: { $ne: false } },
+      { $set: { topic: trimmedName } },
+    );
+  }
+
+  if (sortOrder !== undefined) {
+    const n = Number(sortOrder);
+    if (Number.isFinite(n) && n >= 0) folder.sortOrder = Math.floor(n);
+  }
+
+  await folder.save();
+  return folder;
+}
+
+async function deactivateFolderTree(folderId) {
+  const children = await PathTopicFolder.find({
+    parentFolderId: folderId,
+    isActive: { $ne: false },
+  })
+    .select('_id')
+    .lean();
+
+  for (const child of children) {
+    await deactivateFolderTree(child._id);
+  }
+
+  await PathTopicFolder.updateOne({ _id: folderId }, { $set: { isActive: false } });
+  await Content.updateMany(
+    { pathTopicFolderId: folderId, isActive: { $ne: false } },
+    { $unset: { pathTopicFolderId: 1, topic: 1 } },
+  );
+}
+
+export async function deletePathTopicFolder(id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) throw new Error('Invalid folder id');
+
+  const folder = await PathTopicFolder.findById(id);
+  if (!folder || folder.isActive === false) throw new Error('Folder not found');
+
+  await deactivateFolderTree(folder._id);
+  return folder;
+}
+
+export async function reorderPathTopicFolders(orderedIds) {
+  if (!Array.isArray(orderedIds) || !orderedIds.length) {
+    throw new Error('orderedIds array is required');
+  }
+
+  const updates = [];
+  for (let i = 0; i < orderedIds.length; i += 1) {
+    const id = String(orderedIds[i] || '').trim();
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      throw new Error(`Invalid id at position ${i + 1}`);
+    }
+    updates.push(PathTopicFolder.updateOne({ _id: id }, { $set: { sortOrder: i + 1 } }));
+  }
+  await Promise.all(updates);
+}
+
+export async function getPathTopicFolderById(id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
+  return PathTopicFolder.findOne({ _id: id, isActive: { $ne: false } }).lean();
+}

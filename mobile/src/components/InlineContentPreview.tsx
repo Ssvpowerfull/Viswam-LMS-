@@ -22,11 +22,12 @@ import {
 } from '@/src/lib/pdf-webview-html';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
+import { fetchSpreadsheetPreviewHtml } from '@/src/lib/spreadsheet-preview';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
   title: string;
-  mode: 'pdf' | 'youtube' | 'video' | 'audio' | null;
+  mode: 'pdf' | 'youtube' | 'video' | 'audio' | 'spreadsheet' | null;
   url: string | null;
   onClose: () => void;
   /** System browser / PDF app (parity with web “Open in new tab”). */
@@ -63,6 +64,9 @@ export function InlineContentPreview({
 
   const webRef = useRef<WebView>(null);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
+  const [spreadsheetHtml, setSpreadsheetHtml] = useState<string | null>(null);
+  const [spreadsheetLoadFailed, setSpreadsheetLoadFailed] = useState(false);
+  const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
 
   const needsChunkedPdf = mode === 'pdf' && !!url && pdfWebViewNeedsChunkedInjection(url);
 
@@ -73,7 +77,28 @@ export function InlineContentPreview({
 
   useEffect(() => {
     setPdfLoadFailed(false);
+    setSpreadsheetLoadFailed(false);
+    setSpreadsheetHtml(null);
   }, [mode, url]);
+
+  useEffect(() => {
+    if (mode !== 'spreadsheet' || !url) return;
+    let cancelled = false;
+    setSpreadsheetLoading(true);
+    void fetchSpreadsheetPreviewHtml(url, title)
+      .then((html) => {
+        if (!cancelled) setSpreadsheetHtml(html);
+      })
+      .catch(() => {
+        if (!cancelled) setSpreadsheetLoadFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setSpreadsheetLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, title, url]);
 
   const onPdfWebViewLoad = useCallback(() => {
     if (!needsChunkedPdf || !url) return;
@@ -110,6 +135,14 @@ export function InlineContentPreview({
           >
             <Text style={styles.open}>Download</Text>
           </Pressable>
+        ) : mode === 'spreadsheet' && external ? (
+          <Pressable
+            onPress={() => void Linking.openURL(external)}
+            hitSlop={8}
+            style={styles.barBtn}
+          >
+            <Text style={styles.open}>Download</Text>
+          </Pressable>
         ) : null}
         <Pressable
           onPress={onClose}
@@ -128,7 +161,11 @@ export function InlineContentPreview({
   const media = (
     <View
       style={[
-        mode === 'audio' ? styles.mediaStageAudio : styles.mediaStage,
+        mode === 'audio'
+          ? styles.mediaStageAudio
+          : mode === 'pdf' || mode === 'spreadsheet'
+            ? styles.mediaStageDocument
+            : styles.mediaStage,
         expanded && mode !== 'audio' && styles.mediaStageExpanded,
         expanded && mode === 'audio' && styles.mediaStageAudioExpanded,
       ]}
@@ -174,6 +211,35 @@ export function InlineContentPreview({
               onMessage={onPdfMessage}
               onError={() => setPdfLoadFailed(true)}
               onHttpError={() => setPdfLoadFailed(true)}
+              {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
+            />
+          )
+        ) : mode === 'spreadsheet' ? (
+          spreadsheetLoading ? (
+            <View style={styles.pdfFallback}>
+              <Text style={styles.pdfFallbackText}>Loading spreadsheet…</Text>
+            </View>
+          ) : spreadsheetLoadFailed || !spreadsheetHtml ? (
+            <View style={styles.pdfFallback}>
+              <Text style={styles.pdfFallbackText}>
+                Could not preview this spreadsheet in the app. Use Download to open it.
+              </Text>
+              {external ? (
+                <Pressable
+                  onPress={() => void Linking.openURL(external)}
+                  style={styles.pdfFallbackBtn}
+                >
+                  <Text style={styles.pdfFallbackBtnText}>Download file</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : (
+            <WebView
+              source={{ html: spreadsheetHtml }}
+              style={styles.mediaFill}
+              originWhitelist={['*']}
+              javaScriptEnabled={false}
+              scrollEnabled
               {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
             />
           )
@@ -296,6 +362,13 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 16 / 9,
     backgroundColor: '#000',
+    overflow: 'hidden',
+  },
+  mediaStageDocument: {
+    width: '100%',
+    minHeight: 420,
+    flex: 1,
+    backgroundColor: colors.surface,
     overflow: 'hidden',
   },
   mediaStageAudio: {

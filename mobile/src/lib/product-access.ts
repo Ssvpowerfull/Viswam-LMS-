@@ -89,10 +89,10 @@ export function hasAbacusAccess(user?: AuthUser | null): boolean {
   return getAvailableProducts(user).abacus;
 }
 
-/** Show Abacus button (tab bar / home header) — opens Abacus hub only, not My Programs. */
+/** Center tab / home header Abacus — standalone Abacus portal logins only (not LMS My Programs). */
 export function shouldShowAbacusPortalEntry(user?: AuthUser | null): boolean {
   if (!user || !['student', 'teacher'].includes(user.role)) return false;
-  return hasAbacusAccess(user);
+  return isStandaloneAbacusPortal(user) && hasAbacusAccess(user);
 }
 
 /** Teacher LMS Classes — About Abacus + Abacus tab (super-admin per-teacher toggle). */

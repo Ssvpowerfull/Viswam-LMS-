@@ -2,7 +2,7 @@ import { SuperAdminPathsManager } from '@/src/components/super-admin/SuperAdminP
 
 
 
-/** Super admin paths tab — product → topic → assign videos (same hierarchy schools browse). */
+/** Super admin paths tab — design folder structure only (videos assigned in OTT Studio). */
 
 export default function SuperAdminPathsTab() {
 

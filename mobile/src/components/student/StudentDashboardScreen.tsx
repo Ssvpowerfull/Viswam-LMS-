@@ -32,7 +32,9 @@ import {
 } from '@/src/lib/student';
 import { fetchOttCatalog, type OttVideo } from '@/src/lib/ott';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
-import { abacusHomePath, shouldShowAbacusPortalEntry } from '@/src/lib/product-access';
+import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
+import { hasAbacusAccess } from '@/src/lib/product-access';
+import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -251,7 +253,16 @@ export function StudentDashboardScreen() {
     [subjects, overallProgress],
   );
 
-  const myPrograms = useMemo(() => [], []);
+  const includeAbacus = hasAbacusAccess(user);
+
+  const myPrograms = useMemo(() => {
+    if (!includeAbacus) return [];
+    const { myPrograms: tiles } = buildDashboardProgramTiles(
+      withLmsAbacusProductAssignments([], true),
+      { includeAbacus: true },
+    );
+    return tiles;
+  }, [includeAbacus]);
 
   if (loading && !bootstrap) {
     return <LoadingView label="Loading dashboard…" icon="school-outline" />;
@@ -286,11 +297,6 @@ export function StudentDashboardScreen() {
           welcomeName={displayName}
           roleCaption={studentCaption}
           onLogout={() => void handleLogout()}
-          onOpenAbacus={
-            shouldShowAbacusPortalEntry(user)
-              ? () => router.push(abacusHomePath(user?.role, user) as Href)
-              : undefined
-          }
         />
 
         <HeroSection

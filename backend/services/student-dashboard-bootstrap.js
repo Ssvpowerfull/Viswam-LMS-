@@ -228,12 +228,17 @@ export async function buildStudentDashboardBootstrap(userId) {
   const isVishwamEduExclusive = resolveIsVishwamEduExclusive(student, student.assignedAdmin);
   const user = serializeStudentUser(student, displayBoard, isVishwamEduExclusive);
 
-  const [libraryBundle, subjectRows, quizzes, examCount, examResultCount] = await Promise.all([
+  const [libraryBundle, subjectRows, quizzes, examCount, examResultCount, productScope] =
+    await Promise.all([
     loadStudentLibraryContents(userId, student, studentClassDoc, adminBoard),
     loadSubjectsSummary(student, studentClassDoc, adminBoard),
     loadStudentQuizzes(userId, student),
     Exam.countDocuments({ isPublished: true }).catch(() => 0),
     ExamResult.countDocuments({ student: userId }).catch(() => 0),
+    (async () => {
+      const { formatStudentProductScopeForApi } = await import('./studentProductScope.js');
+      return formatStudentProductScopeForApi(student, studentClassDoc);
+    })(),
   ]);
 
   const subjects = await enrichSubjectsWithMedia(student, subjectRows);
@@ -268,5 +273,6 @@ export async function buildStudentDashboardBootstrap(userId) {
           }
         : null,
     studentClassNumber: resolveStudentClassNumber(student, studentClassDoc) || '',
+    productScope,
   };
 }

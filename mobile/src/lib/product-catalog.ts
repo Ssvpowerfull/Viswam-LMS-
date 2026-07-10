@@ -1,7 +1,11 @@
 import type { ImageSourcePropType } from 'react-native';
 import type { Ionicons } from '@expo/vector-icons';
 import { getProductPoster, normalizePosterKey } from '@/src/lib/product-posters';
-import { filterOutAbacusProducts, isAbacusProductRef } from '@/src/lib/school-abacus';
+import {
+  schoolHasAbacusProduct,
+  withLmsAbacusProductAssignments,
+  isAbacusProductRef,
+} from '@/src/lib/school-abacus';
 
 export type PlatformProductCatalogEntry = {
   key: string;
@@ -290,8 +294,11 @@ export function buildDashboardProgramTiles(
     posterUrl?: string;
     posterCacheKey?: string;
   }>,
+  options?: { includeAbacus?: boolean },
 ): { myPrograms: DashboardProgramTile[]; allPrograms: DashboardProgramTile[]; unsubscribedPrograms: DashboardProgramTile[] } {
-  const uniqueAssigned = dedupeLicensedProductsByCatalog(filterOutAbacusProducts(assigned));
+  const uniqueAssigned = dedupeLicensedProductsByCatalog(
+    withLmsAbacusProductAssignments(assigned, options?.includeAbacus),
+  );
 
   const myPrograms: DashboardProgramTile[] = dedupeDashboardTilesByCatalog(
     uniqueAssigned.map((product) => {

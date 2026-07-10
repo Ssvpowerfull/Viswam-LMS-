@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, ExternalLink, Loader2, Play, Tv } from "lucide-react";
+import { Download, ExternalLink, FileSpreadsheet, FileText, Loader2, Play, Tv } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,13 @@ import {
   isOfficeDocumentUrl,
   isOttVideoContent,
   isPdfPreviewableDocument,
+  isSpreadsheetPreviewableDocument,
+  contentPlaybackUrl,
   type LearningPathItem,
 } from "@/lib/learning-path-content";
 import { getContentDownloadProxyUrl, getPdfOpenInNewTabUrl } from "@/lib/api-config";
+import PdfPreviewPanel from "@/components/shared/PdfPreviewPanel";
+import SpreadsheetPreviewPanel from "@/components/shared/SpreadsheetPreviewPanel";
 import {
   confirmAdminOttDownload,
   confirmTeacherOttDownload,
@@ -78,8 +82,13 @@ export function LearningPathItemActionsDialog({
   const isOtt = item ? isOttVideoContent(item) : false;
   const isVideo = item ? isLearningPathVideoContent(item) || isOtt : false;
   const isDocument = item ? isDocumentContent(item) : false;
-  const isOfficeDoc = item ? isOfficeDocumentUrl(item.fileUrl || "") : false;
+  const isOfficeDoc = item ? isOfficeDocumentUrl(contentPlaybackUrl(item)) : false;
+  const isSpreadsheetDoc = item ? isSpreadsheetPreviewableDocument(item) : false;
   const isPdfDoc = item ? isPdfPreviewableDocument(item) : false;
+  const docFileUrl = item ? contentPlaybackUrl(item) : "";
+  const showPlayOverlay = isVideo || isOtt;
+  const showDocumentPreview = isDocument && (isPdfDoc || isSpreadsheetDoc);
+  const HeroIcon = isSpreadsheetDoc ? FileSpreadsheet : isDocument ? FileText : Tv;
   const [ottBridgeReady, setOttBridgeReady] = useState(() => isDesktopOttAvailable());
 
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
@@ -311,7 +320,8 @@ export function LearningPathItemActionsDialog({
   };
 
   const openDocument = () => {
-    if (!item?.fileUrl) {
+    const fileUrl = item ? contentPlaybackUrl(item) : "";
+    if (!fileUrl) {
       toast({
         title: "No file",
         description: "This item has no file attached yet.",
@@ -321,8 +331,8 @@ export function LearningPathItemActionsDialog({
     }
     const title = row?.title || "Document";
     const url = isOfficeDoc
-      ? getContentDownloadProxyUrl(item.fileUrl, title)
-      : getPdfOpenInNewTabUrl(item.fileUrl, title);
+      ? getContentDownloadProxyUrl(fileUrl, title)
+      : getPdfOpenInNewTabUrl(fileUrl, title);
     if (!url) {
       toast({
         title: "Cannot open",
@@ -339,14 +349,53 @@ export function LearningPathItemActionsDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="max-w-md gap-0 overflow-hidden p-0">
+        <DialogContent
+          className={
+            showDocumentPreview
+              ? "flex max-h-[92dvh] max-w-4xl flex-col gap-0 overflow-hidden p-0"
+              : "max-w-md gap-0 overflow-hidden p-0"
+          }
+        >
+          {showDocumentPreview ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-5">
+              <DialogHeader className="shrink-0">
+                <DialogTitle className="pr-6 text-left text-lg leading-snug">
+                  {row.title || "Untitled"}
+                </DialogTitle>
+              </DialogHeader>
+              <p className="mb-3 shrink-0 text-sm text-slate-500">
+                {[subjectLabel, row.classNumber ? `Class ${row.classNumber}` : "", row.productCode]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <div className="min-h-0 flex-1 overflow-hidden">
+                {isPdfDoc && docFileUrl ? (
+                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full" />
+                ) : isSpreadsheetDoc && docFileUrl ? (
+                  <SpreadsheetPreviewPanel
+                    fileUrl={docFileUrl}
+                    title={row.title}
+                    className="h-full"
+                  />
+                ) : null}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2 shrink-0">
+                {row.classNumber ? <Badge>Class {row.classNumber}</Badge> : null}
+                {subjectLabel ? <Badge variant="outline">{subjectLabel}</Badge> : null}
+                {row.productCode ? <Badge variant="secondary">{row.productCode}</Badge> : null}
+              </div>
+            </div>
+          ) : (
+            <>
           <div className="relative aspect-video bg-gradient-to-br from-[#1A3557] to-[#0B1F3A]">
             <div className="flex h-full w-full items-center justify-center">
-              <Tv className="h-12 w-12 text-white/40" />
+              <HeroIcon className="h-12 w-12 text-white/40" />
             </div>
-            <div className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/35 bg-black/55">
-              <Play className="h-5 w-5 fill-white text-white" />
-            </div>
+            {showPlayOverlay ? (
+              <div className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/35 bg-black/55">
+                <Play className="h-5 w-5 fill-white text-white" />
+              </div>
+            ) : null}
           </div>
 
           <div className="space-y-4 p-5">
@@ -458,6 +507,8 @@ export function LearningPathItemActionsDialog({
               {row.productCode ? <Badge variant="secondary">{row.productCode}</Badge> : null}
             </div>
           </div>
+          </>
+          )}
         </DialogContent>
       </Dialog>
 

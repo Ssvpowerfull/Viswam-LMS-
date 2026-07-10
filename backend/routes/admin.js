@@ -25,6 +25,7 @@ import {
   addAdminIdToBody
 } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
+import { listPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
 import { cleanCsvCell } from '../utils/csv-encoding.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
 import { adminOttAnalyticsHandler } from './ott.js';
@@ -163,6 +164,9 @@ router.get('/learning-paths/content', async (req, res) => {
     res.status(500).json({ success: false, message: 'Failed to load learning paths' });
   }
 });
+
+router.get('/path-topic-folders', noStoreJson, listPathTopicFoldersHandler);
+
 router.get('/curriculum/channel-content', noStoreJson, listAdminChannelContentHandler);
 
 // Periods — school admin: read-only; writes are super-admin school workspace only

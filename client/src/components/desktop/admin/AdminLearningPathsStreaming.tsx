@@ -153,6 +153,7 @@ export default function AdminLearningPathsStreaming() {
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
         onSelectProduct={onSelectProduct}
         onOpen={(row) => setPreview(row)}
+        pathsAudience="admin"
       />
 
       <LearningPathItemActionsDialog

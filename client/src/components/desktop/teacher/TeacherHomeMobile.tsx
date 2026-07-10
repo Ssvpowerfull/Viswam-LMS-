@@ -10,10 +10,10 @@ import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { getUser } from "@/lib/auth-utils";
 import { fetchAuthUser } from "@/lib/auth-session";
-import { switchToAbacusPortal, shouldShowAbacusPortalEntry } from "@/lib/product-access";
+import { hasAbacusAccess } from "@/lib/product-access";
 import { useLocation } from "wouter";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
-import { filterOutAbacusProducts } from "@/lib/abacus-product";
+import { withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
 import { sortLicensedProductsByCatalogOrder } from "@/lib/products";
 
 type TeacherHomeCache = {
@@ -115,9 +115,11 @@ export default function TeacherHomeMobile({
     return () => window.removeEventListener("focus", refresh);
   }, [desktop, productScopeProp]);
 
+  const includeAbacus = hasAbacusAccess(navUser);
+
   const assignedProducts = useMemo<AssignedProduct[]>(() => {
     return sortLicensedProductsByCatalogOrder(
-      filterOutAbacusProducts(
+      withLmsAbacusAssignedProducts(
         (scope?.products || []).map((p) => ({
           productCode: p.productCode,
           productName: p.productName,
@@ -126,10 +128,11 @@ export default function TeacherHomeMobile({
           posterCacheKey: p.posterUrl || p.updatedAt,
           sortOrder: p.sortOrder,
         })),
+        includeAbacus,
       ),
       undefined,
     );
-  }, [scope]);
+  }, [includeAbacus, scope]);
 
   const openContent = useCallback(() => onNavigate("content"), [onNavigate]);
 
@@ -145,8 +148,8 @@ export default function TeacherHomeMobile({
   );
 
   const { myPrograms } = useMemo(
-    () => buildDashboardProgramTiles(assignedProducts, openProduct),
-    [assignedProducts, openProduct],
+    () => buildDashboardProgramTiles(assignedProducts, openProduct, { includeAbacus }),
+    [assignedProducts, includeAbacus, openProduct],
   );
 
   const slides = useMemo(
@@ -174,11 +177,6 @@ export default function TeacherHomeMobile({
       myPrograms={myPrograms}
       onLogout={onLogout}
       onOpenPaths={openContent}
-      onOpenAbacus={
-        shouldShowAbacusPortalEntry(navUser)
-          ? () => setLocation(switchToAbacusPortal(navUser?.role))
-          : undefined
-      }
     />
   );
 }

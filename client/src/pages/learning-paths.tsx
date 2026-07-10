@@ -14,11 +14,32 @@ import {
   Loader2,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import { LearningRoadmap, StudentBottomNav, SubjectJourneyCard, type RoadmapStage } from "@/components/learning-ecosystem";
 import { API_BASE_URL } from "@/lib/api-config";
 import { getStudentDisplayName } from "@/lib/auth-utils";
 import { extractPlainSubjectName } from "@/lib/subject-names";
+import { ProgramsBrowseLoading } from "@/components/super-admin/StreamingLearningPathsBrowse";
+
+const StudentLearningPathsStreaming = lazy(
+  () => import("@/components/desktop/student/StudentLearningPathsStreaming"),
+);
+
+function LearningPathsDesktop() {
+  return (
+    <div className={cn("viswam-student-app pb-20")}>
+      <Suspense
+        fallback={
+          <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
+            <ProgramsBrowseLoading label="Loading My Programs…" />
+          </div>
+        }
+      >
+        <StudentLearningPathsStreaming />
+      </Suspense>
+    </div>
+  );
+}
 
 export default function LearningPaths() {
   const [, setLocation] = useLocation();
@@ -513,6 +534,10 @@ export default function LearningPaths() {
   }, []);
 
   const desktopApp = isDesktopApp();
+
+  if (desktopApp) {
+    return <LearningPathsDesktop />;
+  }
 
   return (
     <div className={cn("viswam-student-app", desktopApp && "pb-20")}>

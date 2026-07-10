@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import Content from '../models/Content.js';
 import Subject from '../models/Subject.js';
+import { getProductAssignmentsForAdmin } from '../services/productLicenseService.js';
+import { resolveLicensedClassSubjectIds } from './licensedCatalogSubjects.js';
 import { resolveUserDisplayBoard } from '../constants/boards.js';
 import {
   filterToActiveCatalogSubjectIds,
@@ -45,6 +47,13 @@ export async function resolveStudentSubjectIdsForLibrary(student, studentClassDo
       .select('_id')
       .lean();
     for (const row of linked) addId(row._id);
+  }
+
+  const adminId = student?.assignedAdmin?._id || student?.assignedAdmin;
+  if (adminId && studentClassDoc) {
+    const assignments = await getProductAssignmentsForAdmin(adminId);
+    const licensedIds = await resolveLicensedClassSubjectIds(studentClassDoc, assignments);
+    for (const id of licensedIds) addId(id);
   }
 
   return Array.from(idStrToOid.values());

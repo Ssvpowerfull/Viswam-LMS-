@@ -20,12 +20,22 @@ export const LMS_ABACUS_ASSIGNED_PRODUCT: AbacusAssignedProduct = {
   structureType: 'level_based',
 };
 
-/** @deprecated Abacus is opened via the Abacus button only — not My Programs. */
+/** Include Abacus in My Programs when licensed (school or per-user toggle). */
 export function withLmsAbacusAssignedProducts<T extends AbacusAssignedProduct>(
   assigned: T[],
-  _includeAbacus?: boolean,
+  includeAbacus?: boolean,
 ): T[] {
-  return filterOutAbacusProducts(assigned);
+  if (!includeAbacus) {
+    return filterOutAbacusProducts(assigned);
+  }
+  const abacusFromList = assigned.find((p) =>
+    isAbacusProductRef(p.productCode, p.productName),
+  );
+  const rest = filterOutAbacusProducts(assigned);
+  if (abacusFromList) {
+    return [abacusFromList, ...rest];
+  }
+  return [LMS_ABACUS_ASSIGNED_PRODUCT as T, ...rest];
 }
 
 /** Keep Viswam curriculum products separate from Abacus (Abacus has its own hub). */

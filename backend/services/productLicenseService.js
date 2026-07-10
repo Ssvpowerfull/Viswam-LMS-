@@ -134,6 +134,15 @@ function mergeAssignmentRowsByCode(rows) {
   return [...byCode.values()];
 }
 
+function aliasCodeFromCatalogAlias(alias) {
+  return String(alias || '')
+    .toUpperCase()
+    .trim()
+    .replace(/\+/g, 'PLUS')
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Z0-9_]/g, '');
+}
+
 /** Include alias/canonical codes so RISERS assignments resolve IIT_RISERS product metadata. */
 export function expandProductCodesForCatalogLookup(codes = []) {
   const out = new Set();
@@ -142,7 +151,12 @@ export function expandProductCodesForCatalogLookup(codes = []) {
     if (!code) continue;
     out.add(code);
     const catalog = matchPlatformProduct(code);
-    if (catalog?.canonicalCode) out.add(normalizeProductCode(catalog.canonicalCode));
+    if (!catalog) continue;
+    if (catalog.canonicalCode) out.add(normalizeProductCode(catalog.canonicalCode));
+    for (const alias of catalog.aliases || []) {
+      const aliasCode = aliasCodeFromCatalogAlias(alias);
+      if (aliasCode) out.add(aliasCode);
+    }
   }
   return [...out];
 }

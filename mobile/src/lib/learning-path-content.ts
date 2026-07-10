@@ -94,6 +94,10 @@ export function isOfficeDocumentUrl(url?: string): boolean {
   return OFFICE_DOC_EXT.test(String(url || '').trim());
 }
 
+export function isSpreadsheetDocumentUrl(url?: string): boolean {
+  return /\.(xls|xlsx|ods)(\?|$)/i.test(String(url || '').trim());
+}
+
 export function isPdfDocumentUrl(url?: string): boolean {
   return /\.pdf(\?|$)/i.test(String(url || '').trim());
 }

@@ -238,8 +238,8 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
     );
     const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
     const assignmentsToTry = rowProductCode
-      ? teacherAssignments.filter(
-          (a) => normalizeProductCode(a.productCode) === rowProductCode,
+      ? teacherAssignments.filter((a) =>
+          productCodesMatchCatalog(a.productCode, rowProductCode),
         )
       : teacherAssignments;
 
@@ -319,7 +319,9 @@ export function teacherLearningPathRowMatchesAssignments(row, teacherAssignments
   );
   const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
   const assignmentsToTry = rowProductCode
-    ? teacherAssignments.filter((a) => normalizeProductCode(a.productCode) === rowProductCode)
+    ? teacherAssignments.filter((a) =>
+        productCodesMatchCatalog(a.productCode, rowProductCode),
+      )
     : teacherAssignments;
 
   if (classNum) {

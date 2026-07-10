@@ -48,12 +48,9 @@ import {
 import { classFilterValuesMatch } from '@/src/lib/subject-names';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
 import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
-import { filterOutAbacusProducts } from '@/src/lib/school-abacus';
+import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
+import { hasAbacusAccess } from '@/src/lib/product-access';
 import { sortLicensedProductsByCatalogOrder } from '@/src/lib/catalog-order';
-import {
-  abacusHomePath,
-  shouldShowAbacusPortalEntry,
-} from '@/src/lib/product-access';
 import {
   navigateToPathsContent,
   openPathsBrowse,
@@ -433,10 +430,12 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     [router],
   );
 
+  const includeAbacus = hasAbacusAccess(user);
+
   const assignedProducts = useMemo(
     () =>
       sortLicensedProductsByCatalogOrder(
-        filterOutAbacusProducts(
+        withLmsAbacusProductAssignments(
           (productScope?.products || []).map((product) => ({
             productCode: product.productCode,
             productName: product.productName,
@@ -445,14 +444,15 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
             posterCacheKey: product.posterUrl || product.updatedAt,
             sortOrder: product.sortOrder,
           })),
+          includeAbacus,
         ),
       ),
-    [productScope],
+    [includeAbacus, productScope],
   );
 
   const { myPrograms } = useMemo(
-    () => buildDashboardProgramTiles(assignedProducts),
-    [assignedProducts],
+    () => buildDashboardProgramTiles(assignedProducts, { includeAbacus }),
+    [assignedProducts, includeAbacus],
   );
 
   const productCount = assignedProducts.length;
@@ -524,11 +524,6 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
               navigateToPathsContent(router, 'teacher', contentId, productCode)
             }
             onOpenProduct={openProduct}
-            onOpenAbacus={
-              shouldShowAbacusPortalEntry(user)
-                ? () => router.push(abacusHomePath(user?.role, user) as Href)
-                : undefined
-            }
           />
         ) : null}
 

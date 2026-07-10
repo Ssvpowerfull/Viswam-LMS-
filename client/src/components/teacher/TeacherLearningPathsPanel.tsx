@@ -19,10 +19,10 @@ import {
 } from "@/lib/subject-names";
 import {
   fetchTeacherLearningPaths,
-  normalizeTeacherProductCode,
   type TeacherLearningSubject,
   type TeacherProductScope,
 } from "@/lib/teacher-api";
+import { productCodesMatchCatalog } from "@/lib/product-catalog-match";
 
 type Props = {
   productScope: TeacherProductScope | null;
@@ -63,9 +63,8 @@ export function TeacherLearningPathsPanel({
 
   const scopedSubjects = useMemo(() => {
     if (selectedProduct === "all") return subjects;
-    const want = normalizeTeacherProductCode(selectedProduct);
-    return subjects.filter(
-      (s) => normalizeTeacherProductCode(s.productCode) === want,
+    return subjects.filter((s) =>
+      productCodesMatchCatalog(selectedProduct, s.productCode, s.name),
     );
   }, [subjects, selectedProduct]);
 
@@ -93,10 +92,8 @@ export function TeacherLearningPathsPanel({
           const classLabel = getLearningPathClassLabel(subj) || "Unassigned";
           const displayName = extractPlainSubjectName(subj.name || "");
           const productName =
-            productScope?.products?.find(
-              (p) =>
-                normalizeTeacherProductCode(p.productCode) ===
-                normalizeTeacherProductCode(subj.productCode),
+            productScope?.products?.find((p) =>
+              productCodesMatchCatalog(p.productCode, subj.productCode, subj.name),
             )?.productName || subj.productCode || "";
           return {
             key: String(subj._id),

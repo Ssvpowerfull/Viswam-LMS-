@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import PdfPreviewPanel from '@/components/shared/PdfPreviewPanel';
+import SpreadsheetPreviewPanel from '@/components/shared/SpreadsheetPreviewPanel';
 import { useToast } from '@/hooks/use-toast';
 
 interface ContentItem {
@@ -277,6 +278,7 @@ export default function CalendarView({
     const isVideo = ['mp4', 'webm', 'ogg'].includes(fileExtension);
     const isPDF =
       fileExtension === 'pdf' || previewUrl.toLowerCase().includes('.pdf');
+    const isSpreadsheet = ['xls', 'xlsx', 'ods', 'csv'].includes(fileExtension);
     const isAudio = ['mp3', 'wav', 'ogg', 'm4a'].includes(fileExtension);
     
     // Handle YouTube videos
@@ -334,6 +336,16 @@ export default function CalendarView({
           fileUrl={content.fileUrl}
           title={content.title}
           className="w-full"
+        />
+      );
+    }
+
+    if (isSpreadsheet) {
+      return (
+        <SpreadsheetPreviewPanel
+          fileUrl={content.fileUrl}
+          title={content.title}
+          className="w-full min-h-[min(50dvh,480px)]"
         />
       );
     }

@@ -5,6 +5,7 @@ import {
   isLearningPathVideoContent,
   isOfficeDocumentUrl,
   isOttVideoContent,
+  isSpreadsheetDocumentUrl,
   normalizeLearningPathItem,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
@@ -32,7 +33,7 @@ export function isPdfContent(fileUrl?: string, type?: string): boolean {
   return t === 'textbook' || t === 'workbook' || t === 'material' || t === 'pdf';
 }
 
-export type PreviewMode = 'pdf' | 'youtube' | 'video' | 'audio';
+export type PreviewMode = 'pdf' | 'youtube' | 'video' | 'audio' | 'spreadsheet';
 
 export function isAudioContent(item: LearningPathItem): boolean {
   const t = String(normalizeLearningPathItem(item).type || '').toLowerCase();
@@ -42,6 +43,7 @@ export function isAudioContent(item: LearningPathItem): boolean {
 export function getPreviewModeForItem(item: LearningPathItem): PreviewMode | null {
   if (isDocumentContent(item)) {
     const url = contentPlaybackUrl(item);
+    if (isSpreadsheetDocumentUrl(url)) return 'spreadsheet';
     if (isOfficeDocumentUrl(url)) return null;
     return 'pdf';
   }

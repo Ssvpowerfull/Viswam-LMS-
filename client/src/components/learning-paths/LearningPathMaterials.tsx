@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { BookOpen, Play, FileText, Tv } from "lucide-react";
+import { BookOpen, Play, FileText, FileSpreadsheet, Tv } from "lucide-react";
 import PdfPreviewPanel from "@/components/shared/PdfPreviewPanel";
+import SpreadsheetPreviewPanel from "@/components/shared/SpreadsheetPreviewPanel";
 import {
   contentPlaybackUrl,
   getYouTubeEmbedUrl,
@@ -11,6 +12,7 @@ import {
   isOfficeDocumentUrl,
   isOttVideoContent,
   isPdfPreviewableDocument,
+  isSpreadsheetPreviewableDocument,
   type LearningPathItem,
 } from "@/lib/learning-path-content";
 import { getContentDownloadProxyUrl } from "@/lib/api-config";
@@ -32,6 +34,7 @@ export function LearningPathMaterials({
 }: Props) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState("");
+  const [previewKind, setPreviewKind] = useState<"pdf" | "spreadsheet" | null>(null);
   const [videoEmbedUrl, setVideoEmbedUrl] = useState<string | null>(null);
   const [videoTitle, setVideoTitle] = useState("");
 
@@ -42,6 +45,7 @@ export function LearningPathMaterials({
 
   const closePreviews = () => {
     setPreviewUrl(null);
+    setPreviewKind(null);
     setVideoEmbedUrl(null);
   };
 
@@ -65,6 +69,9 @@ export function LearningPathMaterials({
           <div className="grid gap-3 sm:grid-cols-2">
             {documents.map((doc) => {
               const url = contentPlaybackUrl(doc);
+              const isSpreadsheet = isSpreadsheetPreviewableDocument(doc);
+              const isPdf = isPdfPreviewableDocument(doc);
+              const DocIcon = isSpreadsheet ? FileSpreadsheet : FileText;
               return (
                 <button
                   key={doc._id || doc.title}
@@ -72,18 +79,24 @@ export function LearningPathMaterials({
                   onClick={() => {
                     closePreviews();
                     setPreviewTitle(doc.title || "Textbook");
-                    if (isOfficeDocumentUrl(url)) {
+                    if (isSpreadsheet) {
+                      setPreviewKind("spreadsheet");
+                      setPreviewUrl(url);
+                      return;
+                    }
+                    if (isOfficeDocumentUrl(url) && !isPdf) {
                       const downloadUrl = getContentDownloadProxyUrl(url, doc.title || "document");
                       if (downloadUrl) window.open(downloadUrl, "_blank", "noopener,noreferrer");
                       return;
                     }
-                    if (!isPdfPreviewableDocument(doc)) return;
+                    if (!isPdf) return;
+                    setPreviewKind("pdf");
                     setPreviewUrl(url);
                   }}
                   className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:border-emerald-300 hover:shadow-md transition-all"
                 >
                   <div className="h-10 w-10 shrink-0 rounded-lg bg-emerald-50 flex items-center justify-center">
-                    <FileText className="h-5 w-5 text-emerald-700" />
+                    <DocIcon className="h-5 w-5 text-emerald-700" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-slate-900 truncate">{doc.title || "Untitled"}</p>
@@ -93,15 +106,31 @@ export function LearningPathMaterials({
               );
             })}
           </div>
-          {previewUrl ? (
+          {previewUrl && previewKind ? (
             <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
               <div className="px-4 py-2 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
                 <p className="text-sm font-medium text-slate-800 truncate">{previewTitle}</p>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewUrl(null)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setPreviewUrl(null);
+                    setPreviewKind(null);
+                  }}
+                >
                   Close preview
                 </Button>
               </div>
-              <PdfPreviewPanel fileUrl={previewUrl} title={previewTitle} className="min-h-[480px]" />
+              {previewKind === "pdf" ? (
+                <PdfPreviewPanel fileUrl={previewUrl} title={previewTitle} className="min-h-[480px]" />
+              ) : (
+                <SpreadsheetPreviewPanel
+                  fileUrl={previewUrl}
+                  title={previewTitle}
+                  className="min-h-[480px]"
+                />
+              )}
             </div>
           ) : null}
         </section>

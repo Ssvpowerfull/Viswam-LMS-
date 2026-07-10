@@ -30,6 +30,16 @@ export type DashboardBootstrapPayload = {
     quizCount: number;
   };
   studyStreak: { count: number; message?: string } | null;
+  productScope?: {
+    products: Array<{
+      productCode: string;
+      productName: string;
+      structureType?: string;
+      posterUrl?: string;
+      updatedAt?: string;
+      sortOrder?: number;
+    }>;
+  };
 };
 
 const BOOTSTRAP_CACHE_MS = 60_000;

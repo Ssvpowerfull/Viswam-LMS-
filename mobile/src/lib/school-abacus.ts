@@ -12,12 +12,26 @@ export function isAbacusProductRef(codeOrProduct?: string | Product, name?: stri
   return /abacus/i.test(String(codeOrProduct || ''));
 }
 
-/** @deprecated Abacus is opened via the Abacus button only — not My Programs. */
+export const LMS_ABACUS_ASSIGNED_PRODUCT = {
+  productCode: 'ABACUS',
+  productName: 'Abacus',
+  structureType: 'level_based' as const,
+};
+
+/** Include Abacus in My Programs when licensed (school or per-user toggle). */
 export function withLmsAbacusProductAssignments<T extends { productCode?: string; productName?: string }>(
   rows: T[],
-  _includeAbacus?: boolean,
+  includeAbacus?: boolean,
 ): T[] {
-  return filterOutAbacusProducts(rows);
+  if (!includeAbacus) {
+    return filterOutAbacusProducts(rows);
+  }
+  const abacusFromList = rows.find((p) => isAbacusProductRef(p.productCode, p.productName));
+  const rest = filterOutAbacusProducts(rows);
+  if (abacusFromList) {
+    return [abacusFromList, ...rest];
+  }
+  return [LMS_ABACUS_ASSIGNED_PRODUCT, ...rest];
 }
 
 export function filterOutAbacusProducts<T extends { productCode?: string; productName?: string }>(

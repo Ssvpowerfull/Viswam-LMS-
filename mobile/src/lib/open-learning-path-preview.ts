@@ -8,6 +8,7 @@ import {
   isOfficeDocumentUrl,
   isOttVideoContent,
   isPdfPreviewableDocument,
+  isSpreadsheetDocumentUrl,
   isVideoContent,
   normalizeLearningPathItem,
   type LearningPathItem,
@@ -22,7 +23,7 @@ import {
 
 export type LearningPathPreviewState = {
   title: string;
-  mode: 'pdf' | 'youtube' | 'video' | 'audio';
+  mode: 'pdf' | 'youtube' | 'video' | 'audio' | 'spreadsheet';
   url: string;
   openExternalUrl?: string;
 };
@@ -74,6 +75,17 @@ export async function buildLearningPathPreviewState(
   }
 
   if (isDocumentContent(item)) {
+    if (isSpreadsheetDocumentUrl(url)) {
+      const downloadUrl =
+        (await getPdfContentDownloadProxyUrl(url, title)) || getPdfOpenUrl(url);
+      return {
+        title,
+        mode: 'spreadsheet',
+        url,
+        openExternalUrl: downloadUrl,
+      };
+    }
+
     if (isOfficeDocumentUrl(url)) {
       const downloadUrl =
         (await getPdfContentDownloadProxyUrl(url, title)) || getPdfOpenUrl(url);
@@ -84,7 +96,7 @@ export async function buildLearningPathPreviewState(
         }
       } catch {
         const msg =
-          'This spreadsheet or document is not on the server. Re-upload it in Content Studio, or try again when online.';
+          'This document is not on the server. Re-upload it in Content Studio, or try again when online.';
         opts?.onError?.(msg);
         Alert.alert('Cannot open', msg);
       }

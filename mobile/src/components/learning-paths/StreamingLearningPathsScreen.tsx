@@ -36,6 +36,13 @@ import {
   peekStreamingLearningPathCatalog,
   resolvePathRowProductCode,
 } from '@/src/lib/learning-paths-catalog';
+import { fetchLicensedPathTopicFolders, type LicensedPathTopicFolder } from '@/src/lib/path-topic-folders';
+import {
+  childFolders,
+  folderById,
+  folderParentId,
+  folderSubtitle,
+} from '@/src/lib/super-admin/paths-folder-tree';
 import {
   matchPlatformProduct,
   findProductGroupByCatalogCode,
@@ -43,8 +50,14 @@ import {
   resolveProductGroupCatalogCode,
 } from '@/src/lib/product-catalog';
 import { MY_CLASSES_LABEL, type PathsAudience } from '@/src/lib/paths-navigation';
+import { type OttAudience } from '@/src/lib/ott-api';
 import { useAuth } from '@/src/lib/auth';
-import { filterOutAbacusProducts, isAbacusProductRef } from '@/src/lib/school-abacus';
+import {
+  schoolHasAbacusProduct,
+  withLmsAbacusProductAssignments,
+  isAbacusProductRef,
+} from '@/src/lib/school-abacus';
+import { hasAbacusAccess } from '@/src/lib/product-access';
 import { navigateToAbacusHub } from '@/src/lib/abacus-navigation';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -94,11 +107,33 @@ function itemMeta(row: AdminLearningPathRow): { icon: keyof typeof Ionicons.glyp
   };
 }
 
-function ottAudience(audience: PathsAudience): 'admin' | 'teacher' {
-  return audience === 'teacher' ? 'teacher' : 'admin';
+function ottAudience(audience: PathsAudience): OttAudience {
+  if (audience === 'teacher') return 'teacher';
+  if (audience === 'admin') return 'admin';
+  return 'student';
 }
 
-type ProductGroup = ReturnType<typeof groupLearningPathsByProduct>[number] & { topicCount?: number };
+function pathsFolderRole(audience: PathsAudience): 'admin' | 'teacher' | 'student' | null {
+  if (audience === 'admin') return 'admin';
+  if (audience === 'teacher') return 'teacher';
+  if (audience === 'student') return 'student';
+  return null;
+}
+
+type ProductGroup = ReturnType<typeof groupLearningPathsByProduct>[number] & {
+  classCount?: number;
+  usesFolders?: boolean;
+  productFolders?: LicensedPathTopicFolder[];
+  folderCount?: number;
+};
+
+function foldersForProduct(
+  folders: LicensedPathTopicFolder[],
+  productCode: string,
+): LicensedPathTopicFolder[] {
+  const code = String(productCode || '').trim().toUpperCase();
+  return folders.filter((f) => String(f.productCode || '').trim().toUpperCase() === code);
+}
 
 function findProductGroupForRow(
   row: AdminLearningPathRow,
@@ -147,6 +182,8 @@ export function StreamingLearningPathsScreen({
   const [selectedClassKey, setSelectedClassKey] = useState<string | null>(null);
   const [selectedSubjectKey, setSelectedSubjectKey] = useState<string | null>(null);
   const [selectedChapterKey, setSelectedChapterKey] = useState<string | null>(null);
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>([]);
   const [selectedOttRow, setSelectedOttRow] = useState<AdminLearningPathRow | null>(null);
   const deepLinkHandledRef = useRef(false);
   const productLinkHandledRef = useRef(false);
@@ -159,6 +196,8 @@ export function StreamingLearningPathsScreen({
       if (row) openOttDetailRef.current(row);
     },
   });
+
+  const includeAbacus = hasAbacusAccess(user);
 
   const load = useCallback(async () => {
     let warm = peekStreamingLearningPathCatalog(audience);
@@ -177,8 +216,10 @@ export function StreamingLearningPathsScreen({
     }
 
     const [fastProducts, catalog] = await Promise.all([
-      fetchStreamingLearningPathProducts(audience).catch(() => [] as AdminProductAssignment[]),
-      loadStreamingLearningPathCatalog(audience, { refresh: hasData }),
+      fetchStreamingLearningPathProducts(audience, includeAbacus).catch(
+        () => [] as AdminProductAssignment[],
+      ),
+      loadStreamingLearningPathCatalog(audience, { refresh: hasData, includeAbacus }),
     ]);
 
     if (fastProducts.length) {
@@ -187,17 +228,35 @@ export function StreamingLearningPathsScreen({
     setProducts(catalog.products);
     setItems(catalog.items);
     setLoading(false);
-  }, [audience]);
+  }, [audience, includeAbacus]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const role = pathsFolderRole(audience);
+    if (!role) {
+      setAllPathFolders([]);
+      return;
+    }
+    void fetchLicensedPathTopicFolders(role).then(setAllPathFolders);
+  }, [audience]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const role = pathsFolderRole(audience);
+      if (!role) return;
+      void fetchLicensedPathTopicFolders(role).then(setAllPathFolders);
+    }, [audience]),
+  );
 
   const resetBrowseState = useCallback(() => {
     setSelectedProductCode(null);
     setSelectedClassKey(null);
     setSelectedSubjectKey(null);
     setSelectedChapterKey(null);
+    setCurrentFolderId(null);
     setSelectedOttRow(null);
     deepLinkHandledRef.current = false;
     productLinkHandledRef.current = false;
@@ -207,16 +266,16 @@ export function StreamingLearningPathsScreen({
 
   useFocusEffect(
     useCallback(() => {
-      if (audience !== 'teacher' && audience !== 'admin') return;
+      if (audience !== 'teacher' && audience !== 'admin' && audience !== 'student') return;
       void (async () => {
-        const freshProducts = await fetchStreamingLearningPathProducts(audience).catch(
+        const freshProducts = await fetchStreamingLearningPathProducts(audience, includeAbacus).catch(
           () => [] as AdminProductAssignment[],
         );
         if (freshProducts.length) {
           setProducts(freshProducts);
         }
       })();
-    }, [audience]),
+    }, [audience, includeAbacus]),
   );
 
   useFocusEffect(
@@ -233,7 +292,9 @@ export function StreamingLearningPathsScreen({
   );
 
   const licensedProducts = useMemo(() => {
-    const base = filterOutAbacusProducts(products);
+    const showAbacus =
+      includeAbacus || schoolHasAbacusProduct(products.map((p) => p.productCode));
+    const base = withLmsAbacusProductAssignments(products, showAbacus);
     return sortProductsByCatalogOrder(
       base.map((p) => ({
         ...p,
@@ -246,7 +307,7 @@ export function StreamingLearningPathsScreen({
       classesFrom: p.classesFrom,
       classesTo: p.classesTo,
     }));
-  }, [products]);
+  }, [includeAbacus, products]);
 
   const viswamItems = useMemo(() => {
     return items.filter((row) => {
@@ -258,11 +319,20 @@ export function StreamingLearningPathsScreen({
   const productGroups = useMemo(() => {
     return groupLearningPathsByProduct(viswamItems, licensedProducts, {
       keepEmpty: licensedProducts.length > 0,
-    }).map((group) => ({
-      ...group,
-      classCount: groupLearningPathsByClass(group.items).length,
-    }));
-  }, [viswamItems, licensedProducts]);
+    }).map((group) => {
+      const productFolders = foldersForProduct(allPathFolders, group.code);
+      const usesFolders = productFolders.length > 0;
+      return {
+        ...group,
+        classCount: usesFolders
+          ? childFolders(productFolders, null).length
+          : groupLearningPathsByClass(group.items).length,
+        usesFolders,
+        productFolders,
+        folderCount: productFolders.length,
+      };
+    });
+  }, [viswamItems, licensedProducts, allPathFolders]);
 
   const selectedProduct = useMemo(
     () =>
@@ -271,6 +341,40 @@ export function StreamingLearningPathsScreen({
         : null,
     [productGroups, selectedProductCode],
   );
+
+  const productPathFolders = useMemo(
+    () => (selectedProduct?.usesFolders ? selectedProduct.productFolders || [] : []),
+    [selectedProduct],
+  );
+
+  const currentPathFolder = useMemo(
+    () => folderById(productPathFolders, currentFolderId),
+    [productPathFolders, currentFolderId],
+  );
+
+  const folderChildGroups = useMemo((): LearningPathTopicGroup[] => {
+    if (!selectedProduct?.usesFolders) return [];
+    return childFolders(productPathFolders, currentFolderId).map((folder) => {
+      const videoCount = selectedProduct.items.filter(
+        (row) => String(row.pathTopicFolderId || '') === String(folder._id),
+      ).length;
+      return {
+        key: `folder::${folder._id}`,
+        label: folder.name,
+        subtitle: folderSubtitle(folder._id, productPathFolders, videoCount),
+        items: [],
+      };
+    });
+  }, [selectedProduct, productPathFolders, currentFolderId]);
+
+  const folderItems = useMemo(() => {
+    if (!currentFolderId || !selectedProduct) return [];
+    return sortLearningPathContentRows(
+      selectedProduct.items.filter(
+        (row) => String(row.pathTopicFolderId || '') === currentFolderId,
+      ),
+    );
+  }, [currentFolderId, selectedProduct]);
 
   const classGroups = useMemo(
     () => (selectedProduct ? groupLearningPathsByClass(selectedProduct.items) : []),
@@ -389,7 +493,10 @@ export function StreamingLearningPathsScreen({
     const opensOtt = isOttVideoContent(toLearningItem(row));
     if (resolvedCode) {
       setSelectedProductCode(resolvedCode);
-      if (group && !opensOtt) {
+      const folderId = String(row.pathTopicFolderId || '').trim();
+      if (folderId) {
+        setCurrentFolderId(folderId);
+      } else if (group && !opensOtt) {
         const classKey = findTopicKeyForRow(row, group.items);
         if (classKey) setSelectedClassKey(classKey);
       }
@@ -413,6 +520,7 @@ export function StreamingLearningPathsScreen({
       !selectedClassKey &&
       !selectedSubjectKey &&
       !selectedChapterKey &&
+      !currentFolderId &&
       !selectedOttRow;
     if (fromHomeStack && atProgramsRoot) {
       router.back();
@@ -422,6 +530,7 @@ export function StreamingLearningPathsScreen({
     setSelectedClassKey(null);
     setSelectedSubjectKey(null);
     setSelectedChapterKey(null);
+    setCurrentFolderId(null);
     setSelectedOttRow(null);
     productLinkHandledRef.current = false;
     clearPathParams();
@@ -457,6 +566,22 @@ export function StreamingLearningPathsScreen({
     clearPathParams();
   }, [clearPathParams]);
 
+  const goFolderParent = useCallback(() => {
+    if (currentPathFolder) {
+      setCurrentFolderId(folderParentId(currentPathFolder));
+    } else {
+      goProducts();
+    }
+    clearPathParams();
+  }, [clearPathParams, currentPathFolder, goProducts]);
+
+  const openPathFolder = useCallback((folderKey: string) => {
+    const id = folderKey.replace(/^folder::/, '');
+    setCurrentFolderId(id || null);
+    setSelectedOttRow(null);
+    clearPathParams();
+  }, [clearPathParams]);
+
   const exitToHome = useCallback(() => {
     router.back();
   }, [router]);
@@ -485,6 +610,10 @@ export function StreamingLearningPathsScreen({
           goClasses();
           return true;
         }
+        if (currentFolderId) {
+          goFolderParent();
+          return true;
+        }
         if (selectedProductCode) {
           goProducts();
           return true;
@@ -497,9 +626,11 @@ export function StreamingLearningPathsScreen({
       fromHomeStack,
       goChapters,
       goClasses,
+      goFolderParent,
       goProducts,
       goSubjects,
       router,
+      currentFolderId,
       selectedChapterKey,
       selectedClassKey,
       selectedOttRow,
@@ -738,6 +869,92 @@ export function StreamingLearningPathsScreen({
     );
   }
 
+  if (selectedProduct?.usesFolders && currentFolderId && currentPathFolder) {
+    const backLabel =
+      folderById(productPathFolders, folderParentId(currentPathFolder))?.name ||
+      selectedProduct.label;
+    const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        {renderBack(backLabel, goFolderParent)}
+        <View style={styles.header}>
+          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{currentPathFolder.name}</Text>
+          <Text style={[styles.pageSub, themeStyles.pageSub]}>
+            {folderSubtitle(currentPathFolder._id, productPathFolders, folderItems.length)} ·{' '}
+            {selectedProduct.label}
+          </Text>
+        </View>
+        <FlatList
+          data={folderChildGroups}
+          keyExtractor={(item) => item.key}
+          contentContainerStyle={styles.list}
+          ListFooterComponent={
+            folderItems.length > 0 ? (
+              <View style={styles.directItemsBlock}>
+                {folderItems.map((item) => renderContentCard(item))}
+              </View>
+            ) : folderChildGroups.length === 0 ? (
+              <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
+            ) : null
+          }
+          ListEmptyComponent={
+            folderItems.length === 0 ? (
+              <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
+            ) : null
+          }
+          renderItem={({ item: grp }) =>
+            renderGroupCard(grp, () => openPathFolder(grp.key), catalog?.gradient)
+          }
+        />
+        {previewModal}
+      </SafeAreaView>
+    );
+  }
+
+  if (selectedProduct?.usesFolders && !currentFolderId) {
+    const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        {renderBack('Programs', goProducts)}
+        <View style={styles.header}>
+          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
+          <Text style={[styles.pageSub, themeStyles.pageSub]}>
+            {folderChildGroups.length} folder{folderChildGroups.length === 1 ? '' : 's'} ·{' '}
+            {selectedProduct.items.length} item{selectedProduct.items.length === 1 ? '' : 's'}
+          </Text>
+        </View>
+        <FlatList
+          data={folderChildGroups}
+          keyExtractor={(item) => item.key}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <Text style={[styles.empty, themeStyles.empty]}>
+              No folders for this program yet.
+            </Text>
+          }
+          renderItem={({ item: grp }) => (
+            <Pressable style={styles.topicCard} onPress={() => openPathFolder(grp.key)}>
+              <LinearGradient
+                colors={catalog?.gradient || ['#1A3557', '#254A73']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.topicIcon}
+              >
+                <Ionicons name="folder-open-outline" size={22} color="#fff" />
+              </LinearGradient>
+              <View style={styles.cardBody}>
+                <Text style={styles.topicTitle}>{grp.label}</Text>
+                <Text style={styles.topicSub}>{grp.subtitle}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={STREAMING_TEXT_MUTED} />
+            </Pressable>
+          )}
+        />
+        {previewModal}
+      </SafeAreaView>
+    );
+  }
+
   if (selectedProduct) {
     const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
     return (
@@ -800,7 +1017,7 @@ export function StreamingLearningPathsScreen({
             <View style={styles.header}>
               <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{MY_CLASSES_LABEL}</Text>
               <Text style={[styles.pageSub, themeStyles.pageSub]}>
-                Choose a program, then pick a class
+                Choose a program, then browse topics or classes
               </Text>
             </View>
           </>
@@ -826,6 +1043,7 @@ export function StreamingLearningPathsScreen({
                 }
                 setSelectedProductCode(group.code);
                 setSelectedClassKey(null);
+                setCurrentFolderId(null);
                 setSelectedOttRow(null);
                 clearPathParams();
               }}
@@ -841,8 +1059,9 @@ export function StreamingLearningPathsScreen({
               <View style={styles.cardBody}>
                 <Text style={styles.productTitle}>{group.label}</Text>
                 <Text style={styles.productSub}>
-                  {group.classCount} class{group.classCount === 1 ? '' : 'es'} ·{' '}
-                  {group.items.length} item{group.items.length === 1 ? '' : 's'}
+                  {group.usesFolders
+                    ? `${group.classCount} folder${group.classCount === 1 ? '' : 's'} · ${group.items.length} item${group.items.length === 1 ? '' : 's'}`
+                    : `${group.classCount} class${group.classCount === 1 ? '' : 'es'} · ${group.items.length} item${group.items.length === 1 ? '' : 's'}`}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={STREAMING_TEXT_MUTED} />

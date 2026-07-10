@@ -28,9 +28,13 @@ import {
   hydrateTeacherLearningPathsFromScreenCache,
   type TeacherLearningSubject,
 } from '@/src/lib/teacher-api';
-import { filterOutAbacusProducts } from '@/src/lib/school-abacus';
-import { dedupeLicensedProductsByCatalog, productCodesMatchCatalog } from '@/src/lib/product-catalog';
+import {
+  schoolHasAbacusProduct,
+  withLmsAbacusProductAssignments,
+} from '@/src/lib/school-abacus';
+import { dedupeLicensedProductsByCatalog, matchPlatformProduct, productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import type { PathsAudience } from '@/src/lib/paths-navigation';
+import { fetchStudentLearningPaths } from '@/src/lib/student';
 
 /** Resolve product line from row or populated subject (legacy rows often omit productCode). */
 export function resolvePathRowProductCode(row: {
@@ -70,6 +74,8 @@ function mapChannelRow(row: ChannelContent): AdminLearningPathRow {
     contentChannel: row.contentChannel,
     catalogOrder: extra.catalogOrder,
     createdAt: extra.createdAt,
+    topic: row.topic,
+    pathTopicFolderId: row.pathTopicFolderId ? String(row.pathTopicFolderId) : undefined,
     subject,
   };
 }
@@ -91,6 +97,10 @@ function flattenTeacherSubjects(subjects: TeacherLearningSubject[]): AdminLearni
         createdAt: (row as { createdAt?: string }).createdAt,
         chapter: (row as { chapter?: string }).chapter,
         module: (row as { module?: string }).module,
+        topic: (row as { topic?: string }).topic,
+        pathTopicFolderId: (row as { pathTopicFolderId?: string }).pathTopicFolderId
+          ? String((row as { pathTopicFolderId?: string }).pathTopicFolderId)
+          : undefined,
         subject: { name: subject.name },
       });
     }
@@ -98,16 +108,41 @@ function flattenTeacherSubjects(subjects: TeacherLearningSubject[]): AdminLearni
   return sortLearningPathContentRows(rows);
 }
 
+function studentProductsFromRows(items: AdminLearningPathRow[]): AdminProductAssignment[] {
+  const codes = new Map<string, string>();
+  for (const row of items) {
+    const code = resolvePathRowProductCode(row);
+    if (!code) continue;
+    if (!codes.has(code)) {
+      const label = matchPlatformProduct(code)?.name || code;
+      codes.set(code, label);
+    }
+  }
+  return [...codes.entries()].map(([productCode, productName]) => ({ productCode, productName }));
+}
+
+function licensedForMyPrograms(
+  products: AdminProductAssignment[],
+  includeAbacus?: boolean,
+): AdminProductAssignment[] {
+  const include =
+    includeAbacus ??
+    schoolHasAbacusProduct(products.map((p) => p.productCode));
+  return withLmsAbacusProductAssignments(products, include);
+}
+
 function buildTeacherCatalogFromSubjects(
   dashboard: Awaited<ReturnType<typeof fetchTeacherDashboard>>,
   subjects: TeacherLearningSubject[],
+  includeAbacus?: boolean,
 ): { products: AdminProductAssignment[]; items: AdminLearningPathRow[] } {
   const prods = dedupeLicensedProductsByCatalog(
-    filterOutAbacusProducts(
+    licensedForMyPrograms(
       dashboard?.productScope?.products?.map((p) => ({
         productCode: p.productCode,
         productName: p.productName,
       })) ?? [],
+      includeAbacus,
     ),
   );
   const items = flattenTeacherSubjects(subjects);
@@ -159,42 +194,51 @@ export function peekStreamingLearningPathCatalog(audience: PathsAudience): {
     };
   }
 
+  if (audience === 'student') {
+    return null;
+  }
+
   return null;
 }
 
 /** Licensed product list only — fast path for My Programs tiles. */
 export async function fetchStreamingLearningPathProducts(
   audience: PathsAudience,
+  includeAbacus?: boolean,
 ): Promise<AdminProductAssignment[]> {
   if (audience === 'admin') {
     const workspace = await fetchAdminProductWorkspace();
-    return adminProductsFromWorkspace(workspace);
+    return adminProductsFromWorkspace(workspace, includeAbacus);
   }
   if (audience === 'teacher') {
     const dashboard = await fetchTeacherDashboard();
-    return dedupeLicensedProductsByCatalog(
-      filterOutAbacusProducts(
-        dashboard?.productScope?.products?.map((p) => ({
-          productCode: p.productCode,
-          productName: p.productName,
-        })) ?? [],
-      ),
+    return licensedForMyPrograms(
+      dashboard?.productScope?.products?.map((p) => ({
+        productCode: p.productCode,
+        productName: p.productName,
+      })) ?? [],
+      includeAbacus,
     );
   }
+  if (audience === 'student') {
+    const items = await fetchStudentLearningPaths();
+    return licensedForMyPrograms(studentProductsFromRows(items), includeAbacus);
+  }
   const products: Product[] = await fetchProducts();
-  return products.map((p) => ({ productCode: p.code, productName: p.name }));
+  const prods = products.map((p) => ({ productCode: p.code, productName: p.name }));
+  return licensedForMyPrograms(prods, includeAbacus);
 }
 
 export async function loadStreamingLearningPathCatalog(
   audience: PathsAudience,
-  opts?: { refresh?: boolean },
+  opts?: { refresh?: boolean; includeAbacus?: boolean },
 ): Promise<{
   products: AdminProductAssignment[];
   items: AdminLearningPathRow[];
 }> {
   if (audience === 'admin') {
     const workspace = await fetchAdminProductWorkspace(opts);
-    const prods = adminProductsFromWorkspace(workspace);
+    const prods = adminProductsFromWorkspace(workspace, opts?.includeAbacus);
     const paths = await fetchAdminLearningPaths(opts);
     return {
       products: prods,
@@ -207,11 +251,20 @@ export async function loadStreamingLearningPathCatalog(
       fetchTeacherDashboard(opts),
       fetchTeacherLearningPaths(undefined, opts),
     ]);
-    return buildTeacherCatalogFromSubjects(dashboard, subjects);
+    return buildTeacherCatalogFromSubjects(dashboard, subjects, opts?.includeAbacus);
+  }
+
+  if (audience === 'student') {
+    const items = await fetchStudentLearningPaths();
+    const prods = licensedForMyPrograms(studentProductsFromRows(items), opts?.includeAbacus);
+    return { products: prods, items };
   }
 
   const products: Product[] = await fetchProducts();
-  const prods = products.map((p) => ({ productCode: p.code, productName: p.name }));
+  const prods = licensedForMyPrograms(
+    products.map((p) => ({ productCode: p.code, productName: p.name })),
+    opts?.includeAbacus,
+  );
   const [learningPathRows, ottRows] = await Promise.all([
     fetchChannelContent('learning_path'),
     fetchChannelContent('ott'),

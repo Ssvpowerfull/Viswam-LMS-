@@ -14,6 +14,8 @@ export type CatalogRow = {
   contentChannel?: string;
   catalogOrder?: number;
   createdAt?: string;
+  topic?: string;
+  pathTopicFolderId?: string;
   maxStreamQuality?: string;
   size?: number;
   fileUrl?: string;
@@ -104,8 +106,9 @@ export async function createChannelContent(
   payload: {
     contentChannel: CatalogChannel;
     productCode: string;
-    subjectId: string;
+    subjectId?: string;
     classNumber?: string;
+    pathTopicFolderId?: string;
     chapter?: string;
     title: string;
     fileUrl: string;
@@ -162,6 +165,7 @@ export async function updateChannelContent(
     subjectId?: string;
     classNumber?: string;
     productCode?: string;
+    pathTopicFolderId?: string;
     catalogOrder?: number;
     publishSchedule?: import("@/lib/ott-publish-schedule").OttPublishSchedule;
   },
@@ -197,8 +201,7 @@ export async function assignContentToTopic(
   contentId: string,
   payload: {
     productCode: string;
-    subjectId: string;
-    classNumber: string;
+    pathTopicFolderId: string;
     catalogOrder?: number;
   },
 ): Promise<{ ok: boolean; message?: string }> {

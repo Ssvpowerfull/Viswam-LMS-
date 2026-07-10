@@ -27,6 +27,13 @@ import {
   listSchoolsForOttHandler,
   listSchoolOttAccessVideosHandler,
 } from '../controllers/curriculumHubController.js';
+import {
+  createPathTopicFolderHandler,
+  deletePathTopicFolderHandler,
+  listPathTopicFoldersHandler,
+  reorderPathTopicFoldersHandler,
+  updatePathTopicFolderHandler,
+} from '../controllers/pathTopicFolderController.js';
 import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from '../constants/uploadLimits.js';
 import {
   superAdminListProductPeriods,
@@ -523,6 +530,12 @@ router.post('/curriculum/channel-content', createChannelContentHandler);
 router.put('/curriculum/channel-content/reorder', reorderChannelContentHandler);
 router.put('/curriculum/channel-content/:id', updateChannelContentHandler);
 router.delete('/curriculum/channel-content/:id', deleteChannelContentHandler);
+router.use('/path-topic-folders', noStoreJson);
+router.get('/path-topic-folders', listPathTopicFoldersHandler);
+router.post('/path-topic-folders', createPathTopicFolderHandler);
+router.put('/path-topic-folders/reorder', reorderPathTopicFoldersHandler);
+router.put('/path-topic-folders/:id', updatePathTopicFolderHandler);
+router.delete('/path-topic-folders/:id', deletePathTopicFolderHandler);
 router.get('/ott/schools', listSchoolsForOttHandler);
 router.get('/ott/schools/:schoolId/access-videos', listSchoolOttAccessVideosHandler);
 router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandler);

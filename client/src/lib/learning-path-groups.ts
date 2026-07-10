@@ -1,7 +1,7 @@
 import { extractPeriodNumber, sortLearningPathContentRows } from "@/lib/catalog-order";
 import type { Product } from "@/lib/products";
 import { sortProductsByCatalogOrder, normalizeProductCode } from "@/lib/products";
-import { productCodesMatchCatalog } from "@/lib/product-catalog-match";
+import { matchPlatformProduct, productCodesMatchCatalog } from "@/lib/product-catalog-match";
 
 export type LearningPathContentRow = {
   _id: string;
@@ -16,6 +16,8 @@ export type LearningPathContentRow = {
   createdAt?: string;
   chapter?: string;
   module?: string;
+  topic?: string;
+  pathTopicFolderId?: string;
   subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };
 
@@ -186,6 +188,15 @@ export function groupLearningPathsByProduct(
         const rowCode = resolvePathRowProductCode(row);
         const subjectName =
           typeof row.subject === "object" ? row.subject?.name : undefined;
+        if (!rowCode) {
+          if (ordered.length === 1) return code === ordered[0].code;
+          const inferred = matchPlatformProduct(undefined, subjectName);
+          if (inferred) {
+            const groupCatalog = matchPlatformProduct(code);
+            return groupCatalog?.key === inferred.key;
+          }
+          return false;
+        }
         return productCodesMatchCatalog(code, rowCode, subjectName);
       });
       return { code, label, items: sortLearningPathContentRows(filtered) };
@@ -340,6 +351,13 @@ export function groupLearningPathsByTopic(
 ): LearningPathTopicGroup[] {
   const map = new Map<string, LearningPathContentRow[]>();
   for (const row of items) {
+    const folderId = String(row.pathTopicFolderId || "").trim();
+    if (folderId) {
+      const list = map.get(`folder::${folderId}`) || [];
+      list.push(row);
+      map.set(`folder::${folderId}`, list);
+      continue;
+    }
     const subject = learningPathSubjectName(row) || "General";
     const classNum = String(row.classNumber || "").trim();
     const key = classNum ? `${classNum}::${subject.toLowerCase()}` : subject.toLowerCase();
@@ -351,6 +369,17 @@ export function groupLearningPathsByTopic(
   return Array.from(map.entries())
     .map(([key, topicItems]) => {
       const sample = topicItems[0];
+      const folderId = String(sample?.pathTopicFolderId || "").trim();
+      if (folderId) {
+        const folderName = String(sample?.topic || "").trim() || "Folder";
+        const countLabel = `${topicItems.length} item${topicItems.length === 1 ? "" : "s"}`;
+        return {
+          key,
+          label: folderName,
+          subtitle: countLabel,
+          items: sortLearningPathContentRows(topicItems),
+        };
+      }
       const subject = learningPathSubjectName(sample) || "General";
       const classNum = String(sample.classNumber || "").trim();
       const countLabel = `${topicItems.length} item${topicItems.length === 1 ? "" : "s"}`;
@@ -362,6 +391,9 @@ export function groupLearningPathsByTopic(
       };
     })
     .sort((a, b) => {
+      const folderA = String(a.items[0]?.pathTopicFolderId || "");
+      const folderB = String(b.items[0]?.pathTopicFolderId || "");
+      if (folderA && folderB) return a.label.localeCompare(b.label, undefined, { numeric: true });
       const classA = String(a.items[0]?.classNumber || "");
       const classB = String(b.items[0]?.classNumber || "");
       const na = parseInt(classA, 10);
@@ -369,4 +401,55 @@ export function groupLearningPathsByTopic(
       if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
       return a.label.localeCompare(b.label, undefined, { numeric: true });
     });
+}
+
+export type PathTopicFolderRef = {
+  _id: string;
+  productCode?: string;
+  name: string;
+  sortOrder?: number;
+};
+
+/** Group by super-admin folders; includes empty folders and legacy rows without a folder. */
+export function groupLearningPathsByPathFolder(
+  items: LearningPathContentRow[],
+  folders: PathTopicFolderRef[],
+): LearningPathTopicGroup[] {
+  const byFolder = new Map<string, LearningPathContentRow[]>();
+  const legacy: LearningPathContentRow[] = [];
+
+  for (const row of items) {
+    const folderId = String(row.pathTopicFolderId || "").trim();
+    if (folderId) {
+      const list = byFolder.get(folderId) || [];
+      list.push(row);
+      byFolder.set(folderId, list);
+    } else {
+      legacy.push(row);
+    }
+  }
+
+  const sortedFolders = [...folders].sort((a, b) => {
+    const oa = typeof a.sortOrder === "number" ? a.sortOrder : 0;
+    const ob = typeof b.sortOrder === "number" ? b.sortOrder : 0;
+    if (oa !== ob) return oa - ob;
+    return a.name.localeCompare(b.name, undefined, { numeric: true });
+  });
+
+  const result: LearningPathTopicGroup[] = sortedFolders.map((folder) => {
+    const topicItems = byFolder.get(String(folder._id)) || [];
+    const countLabel = `${topicItems.length} item${topicItems.length === 1 ? "" : "s"}`;
+    return {
+      key: `folder::${folder._id}`,
+      label: folder.name,
+      subtitle: countLabel,
+      items: sortLearningPathContentRows(topicItems),
+    };
+  });
+
+  if (legacy.length) {
+    result.push(...groupLearningPathsByTopic(legacy));
+  }
+
+  return result;
 }

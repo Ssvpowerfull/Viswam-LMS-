@@ -7,5 +7,3 @@ export function isAbacusUser(user?: AuthUser | null): boolean {
   if (isAbacusLogin(loginId)) return true;
   return false;
 }
-
-export { abacusHomePath } from './product-access';

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Loader2, Play, Tv } from "lucide-react";
+import { Download, ExternalLink, Loader2, Play, Tv } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,10 +9,14 @@ import { extractPlainSubjectName } from "@/lib/subject-names";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
 import {
   getYouTubeEmbedUrl,
+  isDocumentContent,
   isLearningPathVideoContent,
+  isOfficeDocumentUrl,
   isOttVideoContent,
+  isPdfPreviewableDocument,
   type LearningPathItem,
 } from "@/lib/learning-path-content";
+import { getContentDownloadProxyUrl, getPdfOpenInNewTabUrl } from "@/lib/api-config";
 import {
   confirmAdminOttDownload,
   confirmTeacherOttDownload,
@@ -36,7 +40,6 @@ import {
   subscribeDesktopOttProgress,
   notifyDesktopOttOfflineChanged,
 } from "@/lib/desktop-ott-offline";
-import { isDesktopApp } from "@/lib/is-desktop-app";
 import { formatFileSize } from "@/lib/format-bytes";
 import { useToast } from "@/hooks/use-toast";
 
@@ -74,7 +77,10 @@ export function LearningPathItemActionsDialog({
   const item = useMemo(() => (row ? rowToItem(row) : null), [row]);
   const isOtt = item ? isOttVideoContent(item) : false;
   const isVideo = item ? isLearningPathVideoContent(item) || isOtt : false;
-  const desktopApp = isDesktopOttAvailable();
+  const isDocument = item ? isDocumentContent(item) : false;
+  const isOfficeDoc = item ? isOfficeDocumentUrl(item.fileUrl || "") : false;
+  const isPdfDoc = item ? isPdfPreviewableDocument(item) : false;
+  const [ottBridgeReady, setOttBridgeReady] = useState(() => isDesktopOttAvailable());
 
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
   const [quotaLoading, setQuotaLoading] = useState(false);
@@ -87,14 +93,38 @@ export function LearningPathItemActionsDialog({
 
   const contentId = row?._id ? String(row._id) : "";
 
+  useEffect(() => {
+    if (!open) {
+      setOttBridgeReady(isDesktopOttAvailable());
+      return;
+    }
+    if (isDesktopOttAvailable()) {
+      setOttBridgeReady(true);
+      return;
+    }
+    let tries = 0;
+    const id = window.setInterval(() => {
+      tries += 1;
+      if (isDesktopOttAvailable()) {
+        setOttBridgeReady(true);
+        window.clearInterval(id);
+      } else if (tries >= 30) {
+        window.clearInterval(id);
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [open]);
+
+  const canDownloadOffline = ottBridgeReady;
+
   const refreshLocal = useCallback(async () => {
-    if (!contentId || !desktopApp) {
+    if (!contentId || !canDownloadOffline) {
       setOnDevice(false);
       return;
     }
     const files = await listDesktopOfflineOtt(ottAudience);
     setOnDevice(files.some((f) => f.contentId === contentId));
-  }, [contentId, desktopApp, ottAudience]);
+  }, [contentId, canDownloadOffline, ottAudience]);
 
   useEffect(() => {
     if (!open || !isOtt) return;
@@ -118,11 +148,11 @@ export function LearningPathItemActionsDialog({
   }, [open, isOtt, refreshLocal, ottAudience]);
 
   useEffect(() => {
-    if (!open || !desktopApp || !contentId) return;
+    if (!open || !canDownloadOffline || !contentId) return;
     return subscribeDesktopOttProgress(({ contentId: id, percent }) => {
       if (id === contentId) setDownloadPercent(percent);
     });
-  }, [open, desktopApp, contentId]);
+  }, [open, canDownloadOffline, contentId]);
 
   useEffect(() => {
     if (!open) {
@@ -132,11 +162,9 @@ export function LearningPathItemActionsDialog({
     }
   }, [open]);
 
-  const inDesktopShell = isDesktopApp();
   const showDownload =
-    ottAudience === "admin"
-      ? desktopApp
-      : ottShowDownload(quota) && (desktopApp || inDesktopShell);
+    canDownloadOffline &&
+    (ottAudience === "admin" || ottShowDownload(quota));
   const showStream =
     ottAudience === "admin" ? true : ottShowStream(quota);
 
@@ -180,16 +208,8 @@ export function LearningPathItemActionsDialog({
 
   const startDownload = async () => {
     if (!row || !contentId || downloadPercent !== null) return;
-    if (!desktopApp) {
-      if (inDesktopShell) {
-        toast({
-          title: "Offline downloads unavailable",
-          description: "Update the desktop app to the latest version, then try again.",
-          variant: "destructive",
-        });
-      } else {
-        promptOttInAppOnly(toast);
-      }
+    if (!canDownloadOffline) {
+      promptOttInAppOnly(toast);
       return;
     }
     if (ottAudience !== "admin" && quota?.downloadsEnabled === false) {
@@ -288,6 +308,30 @@ export function LearningPathItemActionsDialog({
       description: "This item cannot be played yet.",
       variant: "destructive",
     });
+  };
+
+  const openDocument = () => {
+    if (!item?.fileUrl) {
+      toast({
+        title: "No file",
+        description: "This item has no file attached yet.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const title = row?.title || "Document";
+    const url = isOfficeDoc
+      ? getContentDownloadProxyUrl(item.fileUrl, title)
+      : getPdfOpenInNewTabUrl(item.fileUrl, title);
+    if (!url) {
+      toast({
+        title: "Cannot open",
+        description: "This file has no valid URL.",
+        variant: "destructive",
+      });
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   if (!row || !item) return null;
@@ -390,6 +434,19 @@ export function LearningPathItemActionsDialog({
               >
                 <Play className="mr-2 h-4 w-4" />
                 Watch now
+              </Button>
+            ) : isDocument ? (
+              <Button
+                type="button"
+                className="w-full bg-emerald-700 hover:bg-emerald-800"
+                onClick={openDocument}
+              >
+                {isOfficeDoc ? (
+                  <Download className="mr-2 h-4 w-4" />
+                ) : (
+                  <ExternalLink className="mr-2 h-4 w-4" />
+                )}
+                {isOfficeDoc ? "Download file" : isPdfDoc ? "Open PDF" : "Open file"}
               </Button>
             ) : (
               <p className="text-sm text-slate-500">Open this item from your learning path materials.</p>

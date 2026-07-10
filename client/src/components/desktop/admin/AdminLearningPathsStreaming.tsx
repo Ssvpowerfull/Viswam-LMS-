@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
-import { API_BASE_URL } from "@/lib/api-config";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import {
-  buildSchoolAdminProductScope,
-  fetchAdminProductWorkspace,
-  normalizeProductCode,
-  type Product,
-} from "@/lib/products";
-import { sortByCatalogOrder } from "@/lib/catalog-order";
+  filterOutAbacusLearningPathRows,
+  filterOutAbacusProducts,
+  isAbacusProductRef,
+} from "@/lib/abacus-product";
+import type { Product } from "@/lib/products";
+import {
+  fetchStreamingLearningPathProducts,
+  loadStreamingLearningPathCatalog,
+  peekStreamingLearningPathProducts,
+  toBrowseProducts,
+} from "@/lib/learning-paths-catalog";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
 import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
-import { useSearch } from "wouter";
+import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 
 const CACHE_KEY = "admin-my-programs";
 
@@ -34,92 +39,109 @@ function writeCache(rows: LearningPathContentRow[]) {
   }
 }
 
-async function fetchAdminLearningPathRows(): Promise<LearningPathContentRow[]> {
-  const token = localStorage.getItem("authToken");
-  const res = await fetch(`${API_BASE_URL}/api/admin/learning-paths/content`, {
-    headers: {
-      Authorization: `Bearer ${token || ""}`,
-      "Content-Type": "application/json",
-    },
-    cache: "default",
-  });
-  if (!res.ok) return [];
-  const json = await res.json().catch(() => ({}));
-  const rows = json.data || json || [];
-  if (!Array.isArray(rows)) return [];
-  return sortByCatalogOrder(rows as LearningPathContentRow[]);
-}
-
 export default function AdminLearningPathsStreaming() {
+  const [, setLocation] = useLocation();
   const search = useSearch();
   const q = search.startsWith("?") ? search.slice(1) : search;
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
 
   const cachedRows = readCache();
-  const [loading, setLoading] = useState(true);
+  const warmProducts = peekStreamingLearningPathProducts("admin");
+  const initialProducts = toBrowseProducts(warmProducts);
+  const hasWarmData = Boolean(initialProducts.length || cachedRows?.length);
+
+  const [loading, setLoading] = useState(!hasWarmData);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [workspace, setWorkspace] = useState<Awaited<
+    ReturnType<typeof loadStreamingLearningPathCatalog>
+  >["workspace"]>(null);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      const [workspace, pathRows] = await Promise.all([
-        fetchAdminProductWorkspace(),
-        fetchAdminLearningPathRows(),
-      ]);
-      if (cancelled) return;
-
-      const scope = buildSchoolAdminProductScope(workspace);
-      const byCode = new Map(
-        (workspace?.products || []).map((p) => [normalizeProductCode(p.code), p]),
-      );
-      const licensed = new Set(
-        (scope?.products || []).map((p) => normalizeProductCode(p.productCode)).filter(Boolean),
-      );
-
-      const licensedRows = pathRows.filter((row) => {
-        const code = normalizeProductCode(row.productCode);
-        return code && licensed.has(code);
-      });
-
-      const nextProducts: Product[] = (scope?.products || []).map((p) => {
-        const prod = byCode.get(normalizeProductCode(p.productCode));
-        return {
-          code: p.productCode,
-          name: prod?.name || p.productName,
-          posterUrl: prod?.posterUrl || p.posterUrl,
-          updatedAt: prod?.updatedAt || p.updatedAt,
-        } as Product;
-      });
-
-      setProducts(nextProducts);
-      setRows(licensedRows);
-      writeCache(licensedRows);
+  const load = useCallback(async () => {
+    if (warmProducts.length) {
+      setProducts(toBrowseProducts(warmProducts));
       setLoading(false);
-    };
+    } else if (!cachedRows?.length) {
+      setLoading(true);
+    }
+
+    const [fastProducts, catalog] = await Promise.all([
+      fetchStreamingLearningPathProducts("admin").catch(() => []),
+      loadStreamingLearningPathCatalog("admin").catch(() => null),
+    ]);
+
+    if (fastProducts.length) {
+      setProducts(toBrowseProducts(fastProducts, catalog?.workspace));
+    }
+
+    if (catalog) {
+      setWorkspace(catalog.workspace);
+      setProducts(toBrowseProducts(catalog.products, catalog.workspace));
+      setRows(catalog.items);
+      if (catalog.items.length) writeCache(catalog.items);
+    }
+
+    setLoading(false);
+  }, [cachedRows?.length, warmProducts.length]);
+
+  useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    const refreshCatalog = () => {
+      void loadStreamingLearningPathCatalog("admin").then((catalog) => {
+        if (!catalog) return;
+        setWorkspace(catalog.workspace);
+        setProducts(toBrowseProducts(catalog.products, catalog.workspace));
+        setRows(catalog.items);
+        if (catalog.items.length) writeCache(catalog.items);
+      });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshCatalog();
+    };
+    window.addEventListener("focus", refreshCatalog);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      cancelled = true;
+      window.removeEventListener("focus", refreshCatalog);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
+  const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
   const browseProducts = useMemo(
     () =>
-      products.map((p) => ({
-        code: p.code,
-        name: p.name,
-        posterUrl: p.posterUrl,
-        updatedAt: p.updatedAt,
-      })),
-    [products],
+      toBrowseProducts(
+        filterOutAbacusProducts(
+          products.map((p) => ({
+            productCode: p.code,
+            productName: p.name,
+            sortOrder: p.sortOrder,
+            posterUrl: p.posterUrl,
+            updatedAt: p.updatedAt,
+          })),
+        ),
+        workspace,
+      ),
+    [products, workspace],
+  );
+
+  const onSelectProduct = useCallback(
+    (productCode: string) => {
+      if (!isAbacusProductRef(productCode)) return false;
+      openLicensedProgram("admin", productCode, setLocation);
+      return true;
+    },
+    [setLocation],
   );
 
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
       <StreamingLearningPathsBrowse
         className="min-h-[calc(100dvh-7.5rem)]"
-        items={rows}
+        items={viswamRows}
         products={browseProducts}
         drillDown="class"
         mobileLayout
@@ -129,6 +151,7 @@ export default function AdminLearningPathsStreaming() {
         productsPanelSubtitle="Choose a program, then pick a class"
         loading={loading}
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
+        onSelectProduct={onSelectProduct}
         onOpen={(row) => setPreview(row)}
       />
 

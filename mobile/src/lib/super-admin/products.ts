@@ -20,6 +20,7 @@ export type Product = {
   subjectsByClass?: SubjectsByClass;
   catalogCategories?: string[];
   periodUseSubtopics?: boolean;
+  sortOrder?: number;
 };
 
 export type ProductCatalogEdit = {

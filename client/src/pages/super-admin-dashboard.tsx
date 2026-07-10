@@ -71,6 +71,7 @@ const SuperAdminOttStudioMobile = lazy(() => import("@/components/desktop/supera
 const SuperAdminOttAccessMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOttAccessMobile"));
 const OttSchoolAccessPanel = lazy(() => import("@/components/super-admin/OttSchoolAccessPanel"));
 const SuperAdminContentStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminContentStudioMobile"));
+const SuperAdminProductsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminProductsMobile"));
 const SuperAdminModulesMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminModulesMobile"));
 const SuperAdminPathsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminPathsMobile"));
 const SuperAdminLearningPaths = lazy(() => import("@/components/super-admin/super-admin-learning-paths"));
@@ -889,6 +890,20 @@ export default function SuperAdminDashboard() {
         );
         break;
       case "products":
+        if (DESKTOP_APP) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminProductsMobile onBack={backToModules} />
+            </Suspense>
+          );
+        }
+        if (superAdminDrawerNav) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminProductsMobile onBack={backToDashboard} />
+            </Suspense>
+          );
+        }
         body = (
           <Suspense fallback={lazySectionFallback}>
             <ProductManagement />

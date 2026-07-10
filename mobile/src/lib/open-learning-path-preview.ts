@@ -1,11 +1,13 @@
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { getPreviewModeForItem, isAudioContent } from '@/src/lib/content-preview';
 import {
   contentPlaybackUrl,
   getYouTubeEmbedUrl,
   isDocumentContent,
   isLearningPathVideoContent,
+  isOfficeDocumentUrl,
   isOttVideoContent,
+  isPdfPreviewableDocument,
   isVideoContent,
   normalizeLearningPathItem,
   type LearningPathItem,
@@ -72,6 +74,30 @@ export async function buildLearningPathPreviewState(
   }
 
   if (isDocumentContent(item)) {
+    if (isOfficeDocumentUrl(url)) {
+      const downloadUrl =
+        (await getPdfContentDownloadProxyUrl(url, title)) || getPdfOpenUrl(url);
+      try {
+        const opened = await Linking.openURL(downloadUrl);
+        if (!opened) {
+          throw new Error('Could not open download link on this device.');
+        }
+      } catch {
+        const msg =
+          'This spreadsheet or document is not on the server. Re-upload it in Content Studio, or try again when online.';
+        opts?.onError?.(msg);
+        Alert.alert('Cannot open', msg);
+      }
+      return null;
+    }
+
+    if (!isPdfPreviewableDocument(item)) {
+      const msg = 'Preview is not available for this file type.';
+      opts?.onError?.(msg);
+      Alert.alert('Cannot open', msg);
+      return null;
+    }
+
     let previewUrl = '';
     try {
       previewUrl = await fetchPdfPreviewAsDataUrl(url, title);

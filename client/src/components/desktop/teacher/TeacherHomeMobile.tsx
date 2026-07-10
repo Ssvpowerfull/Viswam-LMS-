@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchTeacherDashboard, type TeacherProductScope } from "@/lib/teacher-api";
+import { fetchTeacherDashboard, prefetchTeacherLearningPathRows, type TeacherProductScope } from "@/lib/teacher-api";
 import {
   buildDashboardProgramTiles,
   buildWelcomeBannerSlides,
@@ -9,10 +9,12 @@ import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboard
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { getUser } from "@/lib/auth-utils";
-import { switchToAbacusPortal, shouldShowAbacusPortalEntry, showTeacherLmsAbacusFeatures } from "@/lib/product-access";
+import { fetchAuthUser } from "@/lib/auth-session";
+import { switchToAbacusPortal, shouldShowAbacusPortalEntry } from "@/lib/product-access";
 import { useLocation } from "wouter";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
-import { withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
+import { filterOutAbacusProducts } from "@/lib/abacus-product";
+import { sortLicensedProductsByCatalogOrder } from "@/lib/products";
 
 type TeacherHomeCache = {
   stats: Record<string, number>;
@@ -45,8 +47,14 @@ export default function TeacherHomeMobile({
   stats?: Record<string, number>;
 }) {
   const [, setLocation] = useLocation();
-  const navUser = getUser();
+  const [navUser, setNavUser] = useState(() => getUser());
   const desktop = isDesktopApp();
+
+  useEffect(() => {
+    void fetchAuthUser().then((user) => {
+      if (user && typeof user === "object") setNavUser(user as ReturnType<typeof getUser>);
+    });
+  }, []);
   const cached = desktop ? null : readUiCache<TeacherHomeCache>(CACHE_KEY);
   const [scope, setScope] = useState<TeacherProductScope | null>(
     productScopeProp ?? cached?.scope ?? null,
@@ -86,6 +94,7 @@ export default function TeacherHomeMobile({
         stats: nextStats,
         scope: nextScope,
       });
+      prefetchTeacherLearningPathRows();
     };
     void load();
     return () => {
@@ -107,16 +116,20 @@ export default function TeacherHomeMobile({
   }, [desktop, productScopeProp]);
 
   const assignedProducts = useMemo<AssignedProduct[]>(() => {
-    const base = (scope?.products || []).map((p) => ({
-      productCode: p.productCode,
-      productName: p.productName,
-      structureType: p.structureType,
-      posterUrl: p.posterUrl,
-      posterCacheKey:
-        [p.posterUrl, p.updatedAt].filter(Boolean).join("|") || p.posterUrl,
-    }));
-    return withLmsAbacusAssignedProducts(base, showTeacherLmsAbacusFeatures(navUser));
-  }, [scope, navUser]);
+    return sortLicensedProductsByCatalogOrder(
+      filterOutAbacusProducts(
+        (scope?.products || []).map((p) => ({
+          productCode: p.productCode,
+          productName: p.productName,
+          structureType: p.structureType,
+          posterUrl: p.posterUrl,
+          posterCacheKey: p.posterUrl || p.updatedAt,
+          sortOrder: p.sortOrder,
+        })),
+      ),
+      undefined,
+    );
+  }, [scope]);
 
   const openContent = useCallback(() => onNavigate("content"), [onNavigate]);
 
@@ -141,12 +154,6 @@ export default function TeacherHomeMobile({
     [myPrograms, openContent],
   );
 
-  const productCount = assignedProducts.length;
-  const studentCount = stats.totalStudents ?? 0;
-  const classCount = stats.totalClasses ?? 0;
-  const avg = stats.averagePerformance ?? 0;
-  const statsLine = `${productCount} products · ${studentCount} students · ${classCount} classes · ${avg}% avg`;
-
   if (loading && !scope && productScopeProp === undefined) {
     return (
       <div className="flex justify-center py-24">
@@ -165,7 +172,6 @@ export default function TeacherHomeMobile({
       roleCaption={`${email || "Teacher"} — classes, content & offline learning`}
       slides={slides}
       myPrograms={myPrograms}
-      statsLine={statsLine}
       onLogout={onLogout}
       onOpenPaths={openContent}
       onOpenAbacus={

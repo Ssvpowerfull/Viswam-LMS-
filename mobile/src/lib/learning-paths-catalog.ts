@@ -11,7 +11,7 @@ import {
   type AdminLearningPathRow,
   type AdminProductAssignment,
 } from '@/src/lib/admin-api';
-import { sortByCatalogOrder } from '@/src/lib/catalog-order';
+import { sortLearningPathContentRows } from '@/src/lib/catalog-order';
 import {
   isLearningPathVideoContent,
   isOttVideoContent,
@@ -28,6 +28,8 @@ import {
   hydrateTeacherLearningPathsFromScreenCache,
   type TeacherLearningSubject,
 } from '@/src/lib/teacher-api';
+import { filterOutAbacusProducts } from '@/src/lib/school-abacus';
+import { dedupeLicensedProductsByCatalog, productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import type { PathsAudience } from '@/src/lib/paths-navigation';
 
 /** Resolve product line from row or populated subject (legacy rows often omit productCode). */
@@ -93,21 +95,32 @@ function flattenTeacherSubjects(subjects: TeacherLearningSubject[]): AdminLearni
       });
     }
   }
-  return sortByCatalogOrder(rows);
+  return sortLearningPathContentRows(rows);
 }
 
 function buildTeacherCatalogFromSubjects(
   dashboard: Awaited<ReturnType<typeof fetchTeacherDashboard>>,
   subjects: TeacherLearningSubject[],
 ): { products: AdminProductAssignment[]; items: AdminLearningPathRow[] } {
-  const prods =
-    dashboard?.productScope?.products?.map((p) => ({
-      productCode: p.productCode,
-      productName: p.productName,
-    })) ?? [];
+  const prods = dedupeLicensedProductsByCatalog(
+    filterOutAbacusProducts(
+      dashboard?.productScope?.products?.map((p) => ({
+        productCode: p.productCode,
+        productName: p.productName,
+      })) ?? [],
+    ),
+  );
   const items = flattenTeacherSubjects(subjects);
   const licensed = prods.length
-    ? items.filter((row) => prods.some((p) => p.productCode === row.productCode))
+    ? items.filter((row) => {
+        const rowCode = resolvePathRowProductCode(row);
+        if (!rowCode) return false;
+        const subjectName =
+          typeof row.subject === 'object' ? row.subject?.name : undefined;
+        return prods.some((p) =>
+          productCodesMatchCatalog(p.productCode, rowCode, subjectName),
+        );
+      })
     : items;
   return { products: prods, items: licensed };
 }
@@ -159,11 +172,13 @@ export async function fetchStreamingLearningPathProducts(
   }
   if (audience === 'teacher') {
     const dashboard = await fetchTeacherDashboard();
-    return (
-      dashboard?.productScope?.products?.map((p) => ({
-        productCode: p.productCode,
-        productName: p.productName,
-      })) ?? []
+    return dedupeLicensedProductsByCatalog(
+      filterOutAbacusProducts(
+        dashboard?.productScope?.products?.map((p) => ({
+          productCode: p.productCode,
+          productName: p.productName,
+        })) ?? [],
+      ),
     );
   }
   const products: Product[] = await fetchProducts();
@@ -201,7 +216,7 @@ export async function loadStreamingLearningPathCatalog(
     fetchChannelContent('learning_path'),
     fetchChannelContent('ott'),
   ]);
-  const merged = sortByCatalogOrder([
+  const merged = sortLearningPathContentRows([
     ...learningPathRows.map(mapChannelRow),
     ...ottRows.map(mapChannelRow),
   ]);
@@ -257,7 +272,7 @@ export function recentVideosFromLearningPathRows(items: AdminLearningPathRow[]):
 export async function fetchRecentPathVideos(audience: OttAudience | 'super-admin'): Promise<OttCatalogItem[]> {
   if (audience === 'super-admin') {
     const ottRows = await fetchChannelContent('ott');
-    return sortByCatalogOrder(ottRows.map(mapChannelRow))
+    return sortLearningPathContentRows(ottRows.map(mapChannelRow))
       .slice()
       .sort((a, b) => {
         const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;

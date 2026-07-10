@@ -17,6 +17,7 @@ export type TeacherProductScope = {
     structureType: 'class_based' | 'level_based';
     posterUrl?: string;
     updatedAt?: string;
+    sortOrder?: number;
     slots: TeacherProductSlot[];
   }[];
 };
@@ -81,6 +82,8 @@ type CacheEntry<T> = { at: number; data: T };
 
 let dashboardCache: CacheEntry<TeacherDashboardData | null> | null = null;
 const learningPathsCache = new Map<string, CacheEntry<TeacherLearningSubject[]>>();
+let dashboardInflight: Promise<TeacherDashboardData | null> | null = null;
+const learningPathsInflight = new Map<string, Promise<TeacherLearningSubject[]>>();
 
 function learningPathsCacheKey(subjectId?: string): string {
   return subjectId && subjectId !== 'all' ? String(subjectId) : '__all__';
@@ -89,6 +92,8 @@ function learningPathsCacheKey(subjectId?: string): string {
 export function invalidateTeacherContentCache(): void {
   dashboardCache = null;
   learningPathsCache.clear();
+  dashboardInflight = null;
+  learningPathsInflight.clear();
   void clearScreenCache(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY);
 }
 
@@ -115,13 +120,24 @@ export async function fetchTeacherDashboard(opts?: { refresh?: boolean }): Promi
   if (!opts?.refresh) {
     const cached = getCachedTeacherDashboard();
     if (cached !== undefined) return cached;
+    if (dashboardInflight) return dashboardInflight;
   }
 
-  const res = await apiFetch('/api/teacher/dashboard');
-  if (!res.ok) return null;
-  const data = unwrapData<TeacherDashboardData>(res.data);
-  dashboardCache = { at: Date.now(), data };
-  return data;
+  const run = async () => {
+    const res = await apiFetch('/api/teacher/dashboard');
+    if (!res.ok) return null;
+    const data = unwrapData<TeacherDashboardData>(res.data);
+    dashboardCache = { at: Date.now(), data };
+    return data;
+  };
+
+  if (opts?.refresh) return run();
+
+  const promise = run().finally(() => {
+    dashboardInflight = null;
+  });
+  dashboardInflight = promise;
+  return promise;
 }
 
 export async function fetchTeacherLearningPaths(
@@ -132,21 +148,33 @@ export async function fetchTeacherLearningPaths(
   if (!opts?.refresh) {
     const cached = getCachedTeacherLearningPaths(subjectId);
     if (cached !== undefined) return cached;
+    const inflight = learningPathsInflight.get(key);
+    if (inflight) return inflight;
   }
 
-  const q =
-    subjectId && subjectId !== 'all'
-      ? `?subject=${encodeURIComponent(subjectId)}`
-      : '';
-  const res = await apiFetch(`/api/teacher/learning-paths/content${q}`);
-  if (!res.ok) return [];
-  const rows = unwrapData<TeacherLearningSubject[]>(res.data);
-  const data = Array.isArray(rows) ? rows : [];
-  learningPathsCache.set(key, { at: Date.now(), data });
-  if (key === '__all__' && data.length) {
-    void writeScreenCache(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY, data);
-  }
-  return data;
+  const run = async () => {
+    const q =
+      subjectId && subjectId !== 'all'
+        ? `?subject=${encodeURIComponent(subjectId)}`
+        : '';
+    const res = await apiFetch(`/api/teacher/learning-paths/content${q}`);
+    if (!res.ok) return [];
+    const rows = unwrapData<TeacherLearningSubject[]>(res.data);
+    const data = Array.isArray(rows) ? rows : [];
+    learningPathsCache.set(key, { at: Date.now(), data });
+    if (key === '__all__' && data.length) {
+      void writeScreenCache(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY, data);
+    }
+    return data;
+  };
+
+  if (opts?.refresh) return run();
+
+  const promise = run().finally(() => {
+    learningPathsInflight.delete(key);
+  });
+  learningPathsInflight.set(key, promise);
+  return promise;
 }
 
 export function normalizeTeacherProductCode(code?: string | null): string {

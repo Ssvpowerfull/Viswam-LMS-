@@ -25,11 +25,23 @@ const TEACHER_TABS: { id: AbacusModeRoute; label: string; icon: keyof typeof Ion
 ];
 
 function activeModeFromPath(pathname: string): AbacusModeRoute | null {
+  if (pathname.includes('/teacher-tool') || pathname.includes('/tool')) return 'tool';
   if (pathname.includes('/physical')) return 'physical';
   if (pathname.includes('/assessment')) return 'assessment';
-  if (pathname.includes('/tool')) return 'tool';
-  if (pathname.includes('/practice')) return 'practice';
+  if (pathname.includes('/digital')) return 'practice';
+  if (pathname.includes('/practice') && !/\/practice\/?$/.test(pathname)) return 'practice';
   return null;
+}
+
+function modeHref(base: string, tabId: AbacusModeRoute): string {
+  const nestedPractice = /\/(student|teacher)\/abacus\/practice$/.test(base);
+  if (nestedPractice) {
+    if (tabId === 'practice') return `${base}/digital`;
+    if (tabId === 'physical') return `${base}/physical`;
+    if (tabId === 'assessment') return `${base}/assessment`;
+    if (tabId === 'tool') return `${base}/teacher-tool`;
+  }
+  return `${base}/${tabId}`;
 }
 
 export function AbacusModeTopNav({
@@ -55,7 +67,7 @@ export function AbacusModeTopNav({
               key={tab.id}
               style={[styles.tab, on ? styles.tabOn : null]}
               onPress={() => {
-                if (!on) router.replace(`${base}/${tab.id}`);
+                if (!on) router.replace(modeHref(base, tab.id) as '/');
               }}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}

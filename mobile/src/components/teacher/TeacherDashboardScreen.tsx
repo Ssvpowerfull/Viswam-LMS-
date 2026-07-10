@@ -48,10 +48,10 @@ import {
 import { classFilterValuesMatch } from '@/src/lib/subject-names';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
 import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
-import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
+import { filterOutAbacusProducts } from '@/src/lib/school-abacus';
+import { sortLicensedProductsByCatalogOrder } from '@/src/lib/catalog-order';
 import {
   abacusHomePath,
-  showTeacherLmsAbacusFeatures,
   shouldShowAbacusPortalEntry,
 } from '@/src/lib/product-access';
 import {
@@ -435,17 +435,19 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
 
   const assignedProducts = useMemo(
     () =>
-      withLmsAbacusProductAssignments(
-        (productScope?.products || []).map((product) => ({
-          productCode: product.productCode,
-          productName: product.productName,
-          structureType: product.structureType,
-          posterUrl: product.posterUrl,
-          posterCacheKey: product.posterUrl || product.updatedAt,
-        })),
-        showTeacherLmsAbacusFeatures(user),
+      sortLicensedProductsByCatalogOrder(
+        filterOutAbacusProducts(
+          (productScope?.products || []).map((product) => ({
+            productCode: product.productCode,
+            productName: product.productName,
+            structureType: product.structureType,
+            posterUrl: product.posterUrl,
+            posterCacheKey: product.posterUrl || product.updatedAt,
+            sortOrder: product.sortOrder,
+          })),
+        ),
       ),
-    [productScope, user],
+    [productScope],
   );
 
   const { myPrograms } = useMemo(
@@ -527,7 +529,6 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
                 ? () => router.push(abacusHomePath(user?.role, user) as Href)
                 : undefined
             }
-            statsLine={`${productCount} products · ${stats.totalStudents} students · ${stats.totalClasses} classes · ${stats.averagePerformance}% avg`}
           />
         ) : null}
 

@@ -26,13 +26,17 @@ import {
   extractPlainSubjectNameForContent,
   subjectGroupKey,
 } from './resolveSubjectContentIds.js';
+import { productCodesMatchCatalog } from './productCatalogMatch.js';
 
 function productCodeMatchesRow(productCode, row) {
   if (!productCode) return true;
   const code = normalizeProductCode(productCode);
   if (!code) return true;
   const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
-  return rowCode === code;
+  if (!rowCode) return true;
+  const rowName =
+    typeof row.subject === 'object' ? row.subject?.name || row.subject?.code : '';
+  return productCodesMatchCatalog(code, rowCode, rowName);
 }
 
 function subjectNameFromRow(row) {
@@ -214,7 +218,7 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
     .lean();
   if (!teacher?.adminId) return [];
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
   if (!teacherAssignments.length) return [];
 
   const schoolAssignments = await getProductAssignmentsForAdmin(teacher.adminId);
@@ -350,7 +354,7 @@ export async function loadTeacherAllowedLearningPathContentIds(teacherId) {
   const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
   if (!teacher?.adminId) return new Set();
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
   if (!teacherAssignments.length) return new Set();
 
   const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
@@ -379,7 +383,7 @@ export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
   const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
   if (!teacher?.adminId) return [];
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
   if (!teacherAssignments.length) return [];
 
   const licensedCodes = [
@@ -433,7 +437,7 @@ export async function getTeacherLicensedLibrarySubjectIds(teacherId) {
   const fromClasses = await getEffectiveTeacherSubjectObjectIds(teacherDoc);
   fromClasses.forEach((id) => addId(id));
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
   if (teacherAssignments.length && teacher.adminId) {
     const schoolAssignments = await getProductAssignmentsForAdmin(teacher.adminId);
     const contexts = await buildTeacherContentContexts(

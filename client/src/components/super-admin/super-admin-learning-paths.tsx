@@ -46,6 +46,7 @@ import {
   fetchAdminProductWorkspace,
   fetchAdminProductCurriculum,
   getProductCatalogTags,
+  sortProductsByCatalogOrder,
   type Product,
 } from "@/lib/products";
 import { extractPlainSubjectName, subjectNameMatchesFilter } from "@/lib/subject-names";
@@ -190,7 +191,9 @@ export default function SuperAdminLearningPaths({
           ...(ws?.admin?.productCodes || []),
         ].filter(Boolean) as string[],
       );
-      const licensed = (ws?.products || []).filter((p) => codes.has(p.code));
+      const licensed = sortProductsByCatalogOrder(
+        (ws?.products || []).filter((p) => codes.has(p.code)),
+      );
       setProducts(licensed);
       writeUiCache(productsCacheKey, licensed);
       if (!productCode && ws?.admin?.primaryProductCode) {

@@ -3,6 +3,7 @@ import {
   getYouTubeEmbedUrl,
   isDocumentContent,
   isLearningPathVideoContent,
+  isOfficeDocumentUrl,
   isOttVideoContent,
   normalizeLearningPathItem,
   type LearningPathItem,
@@ -25,6 +26,7 @@ export type ContentStudioType = (typeof CONTENT_STUDIO_TYPES)[number];
 
 export function isPdfContent(fileUrl?: string, type?: string): boolean {
   if (!fileUrl?.trim()) return false;
+  if (isOfficeDocumentUrl(fileUrl)) return false;
   if (/\.pdf(\?|$)/i.test(fileUrl)) return true;
   const t = String(type || '').toLowerCase();
   return t === 'textbook' || t === 'workbook' || t === 'material' || t === 'pdf';
@@ -38,7 +40,11 @@ export function isAudioContent(item: LearningPathItem): boolean {
 }
 
 export function getPreviewModeForItem(item: LearningPathItem): PreviewMode | null {
-  if (isDocumentContent(item)) return 'pdf';
+  if (isDocumentContent(item)) {
+    const url = contentPlaybackUrl(item);
+    if (isOfficeDocumentUrl(url)) return null;
+    return 'pdf';
+  }
   if (isAudioContent(item)) return 'audio';
   if (isLearningPathVideoContent(item) || isOttVideoContent(item)) {
     const url = contentPlaybackUrl(item);

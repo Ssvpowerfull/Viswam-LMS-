@@ -349,6 +349,14 @@ app.use(express.json({ limit: '10gb' }));
 app.use(express.urlencoded({ extended: true, limit: '10gb' }));
 
 // Serve uploaded files directly from disk (inline PDFs for Content Studio preview)
+for (const uploadSubdir of ['content', 'events', 'files', 'questions', 'content/thumbnails']) {
+  try {
+    fs.mkdirSync(join(__dirname, 'uploads', uploadSubdir), { recursive: true });
+  } catch (e) {
+    console.warn('[uploads] Could not create directory:', uploadSubdir, e?.message || e);
+  }
+}
+
 app.use('/uploads', (req, res, next) => {
   // Desktop/Electron fetches poster images cross-origin — static responses need CORS.
   res.header('Access-Control-Allow-Origin', req.headers.origin || '*');

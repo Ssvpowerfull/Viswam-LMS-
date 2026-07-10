@@ -3,7 +3,6 @@ import { Text, View } from 'react-native';
 import { AbacusPracticeFlow } from '@/src/components/abacus/AbacusPracticeFlow';
 import { LoadingView } from '@/src/components/LoadingView';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
-import { lmsAbacusHubPath } from '@/src/lib/abacus-navigation';
 import type { PracticeMode } from '@/src/lib/abacus/practice-utils';
 import type { AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav';
 import { colors, spacing } from '@/src/theme';
@@ -18,7 +17,12 @@ type Props = {
 export function LmsAbacusPracticeScreen({ mode, portalRole, routeBase, badge }: Props) {
   const router = useRouter();
   const { loading, profile, error } = useAbacusPortal();
-  const backToHub = () => router.push(lmsAbacusHubPath(portalRole));
+  const backToPractice = () =>
+    router.push(
+      (portalRole === 'teacher'
+        ? '/teacher/abacus/practice'
+        : '/student/abacus/practice') as '/',
+    );
 
   if (loading) return <LoadingView label="Loading Abacus…" />;
   if (error || !profile) {
@@ -36,7 +40,7 @@ export function LmsAbacusPracticeScreen({ mode, portalRole, routeBase, badge }: 
       badge={badge}
       portalRole={portalRole}
       routeBase={routeBase}
-      onBackHub={backToHub}
+      onBackHub={backToPractice}
     />
   );
 }

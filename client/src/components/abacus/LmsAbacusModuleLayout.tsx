@@ -27,9 +27,18 @@ type Props = {
   children: React.ReactNode;
   wide?: boolean;
   requiredRole: 'student' | 'teacher';
+  backHref?: string;
+  backLabel?: string;
 };
 
-export function LmsAbacusModuleLayout({ title, children, wide, requiredRole }: Props) {
+export function LmsAbacusModuleLayout({
+  title,
+  children,
+  wide,
+  requiredRole,
+  backHref,
+  backLabel = 'Back to Abacus',
+}: Props) {
   const { loading, profile, error } = useAbacusPortal({ role: requiredRole, strict: true });
   const [pathname, setLocation] = useLocation();
   const user = getUser();
@@ -90,10 +99,10 @@ export function LmsAbacusModuleLayout({ title, children, wide, requiredRole }: P
           variant="ghost"
           size="sm"
           className="mb-3 -ml-2"
-          onClick={() => setLocation(lmsAbacusHubPath(requiredRole))}
+          onClick={() => setLocation(backHref ?? lmsAbacusHubPath(requiredRole))}
         >
           <ArrowLeft className="mr-1 h-4 w-4" />
-          Back to Abacus
+          {backLabel}
         </Button>
         <header className="mb-4">
           <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Abacus</p>

@@ -4,8 +4,11 @@ import 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { TvPointerProvider } from '@/src/components/tv/TvPointerContext';
+import { TvPointerRoot } from '@/src/components/tv/TvPointerOverlay';
 import { AuthProvider } from '@/src/lib/auth';
 import { ThemeProvider } from '@/src/design-system';
 import { defaultScreenOptions } from '../App';
@@ -42,6 +45,8 @@ function RootNavigation() {
 }
 
 export default function RootLayout() {
+  const { width, height } = useWindowDimensions();
+
   useEffect(() => {
     SplashScreen.hideAsync();
     const timer = setTimeout(() => {
@@ -54,10 +59,14 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <AuthProvider>
-          <AppUpdateGate>
-            <DeviceOrientationManager />
-            <RootNavigation />
-          </AppUpdateGate>
+          <TvPointerProvider width={width} height={height}>
+            <TvPointerRoot>
+              <AppUpdateGate>
+                <DeviceOrientationManager />
+                <RootNavigation />
+              </AppUpdateGate>
+            </TvPointerRoot>
+          </TvPointerProvider>
         </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>

@@ -1,5 +1,7 @@
 import { apiFetch } from '@/src/lib/api';
-import { sortByCatalogOrder } from '@/src/lib/catalog-order';
+import { sortLearningPathContentRows, extractPeriodNumber, sortLicensedProductsByCatalogOrder, sortProductsByCatalogOrder } from '@/src/lib/catalog-order';
+import { dedupeLicensedProductsByCatalog, matchPlatformProduct, productCodesMatchCatalog } from '@/src/lib/product-catalog';
+import { filterOutAbacusProducts } from '@/src/lib/school-abacus';
 import { clearScreenCache, readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
 import {
   normalizeTeacherProductCode,
@@ -92,19 +94,34 @@ function extractUnitNumber(value: string): string {
   return '';
 }
 
-/** True only when super-admin set an explicit chapter/unit name on the content row. */
+/** True when super-admin set an explicit chapter/unit name on the content row. */
 export function learningPathHasExplicitChapter(row: AdminLearningPathRow): boolean {
   return Boolean(String(row.chapter || '').trim());
 }
 
-/** Stable chapter/unit key — uses the chapter field only (never the title). */
-export function learningPathChapterKey(
+function inferSegmentKeyFromTitle(
+  row: AdminLearningPathRow,
+  grouping: LearningPathSegmentGrouping,
+): string {
+  const title = String(row.title || '').trim();
+  if (!title || extractPeriodNumber(title) !== null) return '';
+
+  if (grouping === 'unit') {
+    return extractUnitNumber(title) || extractChapterNumber(title);
+  }
+  return extractChapterNumber(title);
+}
+
+/** Row belongs in a chapter/unit folder — explicit field or Chapter-N in title (Period titles stay direct). */
+export function learningPathUsesChapterGrouping(
   row: AdminLearningPathRow,
   grouping: LearningPathSegmentGrouping = 'chapter',
-): string {
-  const fromField = String(row.chapter || '').trim();
-  if (!fromField) return '';
+): boolean {
+  if (learningPathHasExplicitChapter(row)) return true;
+  return Boolean(inferSegmentKeyFromTitle(row, grouping));
+}
 
+function chapterKeyFromField(fromField: string, grouping: LearningPathSegmentGrouping): string {
   if (grouping === 'unit') {
     const fromUnitField = extractUnitNumber(fromField);
     if (fromUnitField) return fromUnitField;
@@ -118,25 +135,51 @@ export function learningPathChapterKey(
   return `custom::${fromField.toLowerCase()}`;
 }
 
-/** Human label for chapter/unit groups, e.g. "Chapter 1" or the custom name from super-admin. */
+/** Stable chapter/unit key — chapter field first, else Chapter-N / Unit-N in title. */
+export function learningPathChapterKey(
+  row: AdminLearningPathRow,
+  grouping: LearningPathSegmentGrouping = 'chapter',
+): string {
+  const fromField = String(row.chapter || '').trim();
+  if (fromField) return chapterKeyFromField(fromField, grouping);
+
+  const fromTitle = inferSegmentKeyFromTitle(row, grouping);
+  if (!fromTitle) return '';
+  if (/^\d+$/.test(fromTitle)) return fromTitle;
+  return `custom::${fromTitle.toLowerCase()}`;
+}
+
+/** Human label for chapter/unit groups. */
 export function learningPathChapterLabel(
   row: AdminLearningPathRow,
   grouping: LearningPathSegmentGrouping = 'chapter',
 ): string {
   const fromField = String(row.chapter || '').trim();
-  if (!fromField) return '';
+  if (fromField) {
+    if (grouping === 'unit') {
+      const unitNumber = extractUnitNumber(fromField) || extractChapterNumber(fromField);
+      if (unitNumber) return `Unit ${unitNumber}`;
+      if (/^unit/i.test(fromField)) return fromField;
+      return fromField;
+    }
 
-  if (grouping === 'unit') {
-    const unitNumber = extractUnitNumber(fromField) || extractChapterNumber(fromField);
-    if (unitNumber) return `Unit ${unitNumber}`;
-    if (/^unit/i.test(fromField)) return fromField;
+    const chapterNumber = extractChapterNumber(fromField);
+    if (chapterNumber) return `Chapter ${chapterNumber}`;
+    if (/^chapter/i.test(fromField)) return fromField;
     return fromField;
   }
 
-  const chapterNumber = extractChapterNumber(fromField);
-  if (chapterNumber) return `Chapter ${chapterNumber}`;
-  if (/^chapter/i.test(fromField)) return fromField;
-  return fromField;
+  const title = String(row.title || '').trim();
+  if (!title || extractPeriodNumber(title) !== null) return '';
+
+  if (grouping === 'unit') {
+    const unitNumber = extractUnitNumber(title) || extractChapterNumber(title);
+    if (unitNumber) return `Unit ${unitNumber}`;
+  } else {
+    const chapterNumber = extractChapterNumber(title);
+    if (chapterNumber) return `Chapter ${chapterNumber}`;
+  }
+  return '';
 }
 
 function currentMonthKey(): string {
@@ -304,10 +347,14 @@ type AdminHomeScreenCache = {
 
 let adminLearningPathsCache: AdminCacheEntry<AdminLearningPathRow[]> | null = null;
 let adminProductWorkspaceCache: AdminCacheEntry<AdminProductWorkspace | null> | null = null;
+let adminWorkspaceInflight: Promise<AdminProductWorkspace | null> | null = null;
+let adminLearningPathsInflight: Promise<AdminLearningPathRow[]> | null = null;
 
 export function invalidateAdminContentCache(): void {
   adminLearningPathsCache = null;
   adminProductWorkspaceCache = null;
+  adminWorkspaceInflight = null;
+  adminLearningPathsInflight = null;
   void clearScreenCache(ADMIN_HOME_SCREEN_CACHE_KEY);
   void clearScreenCache(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY);
 }
@@ -348,15 +395,26 @@ export async function fetchAdminLearningPaths(opts?: { refresh?: boolean }): Pro
   if (!opts?.refresh) {
     const cached = getCachedAdminLearningPaths();
     if (cached !== undefined) return cached;
+    if (adminLearningPathsInflight) return adminLearningPathsInflight;
   }
 
-  const res = await apiFetch<{ data?: AdminLearningPathRow[] }>('/api/admin/learning-paths/content');
-  const body = res.data as { data?: AdminLearningPathRow[] };
-  const rows = res.ok && Array.isArray(body?.data) ? body.data : [];
-  const data = sortByCatalogOrder(rows);
-  seedAdminLearningPathsCache(data);
-  if (data.length) void writeScreenCache(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY, data);
-  return data;
+  const run = async () => {
+    const res = await apiFetch<{ data?: AdminLearningPathRow[] }>('/api/admin/learning-paths/content');
+    const body = res.data as { data?: AdminLearningPathRow[] };
+    const rows = res.ok && Array.isArray(body?.data) ? body.data : [];
+    const data = sortLearningPathContentRows(rows);
+    seedAdminLearningPathsCache(data);
+    if (data.length) void writeScreenCache(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY, data);
+    return data;
+  };
+
+  if (opts?.refresh) return run();
+
+  const promise = run().finally(() => {
+    adminLearningPathsInflight = null;
+  });
+  adminLearningPathsInflight = promise;
+  return promise;
 }
 
 export type AdminProductAssignment = {
@@ -382,7 +440,7 @@ export type AdminProductWorkspace = {
     productAssignments?: AdminWorkspaceAssignment[];
     productCodes?: string[];
   };
-  products?: { code: string; name?: string; structureType?: 'class_based' | 'level_based'; posterUrl?: string; updatedAt?: string }[];
+  products?: { code: string; name?: string; structureType?: 'class_based' | 'level_based'; posterUrl?: string; updatedAt?: string; sortOrder?: number }[];
   classes?: {
     _id: string;
     classNumber: string;
@@ -410,30 +468,54 @@ export async function fetchAdminProductWorkspace(opts?: { refresh?: boolean }): 
   if (!opts?.refresh) {
     const hit = adminProductWorkspaceCache;
     if (hit && Date.now() - hit.at < ADMIN_CONTENT_CACHE_TTL_MS) return hit.data;
+    if (adminWorkspaceInflight) return adminWorkspaceInflight;
   }
 
-  const res = await apiFetch<{ data?: AdminProductWorkspace }>('/api/admin/products/workspace');
-  if (!res.ok) return null;
-  const body = res.data as { data?: AdminProductWorkspace } | AdminProductWorkspace;
-  const data =
-    body && typeof body === 'object' && 'data' in body && body.data
-      ? body.data
-      : (body as AdminProductWorkspace) || null;
-  seedAdminProductWorkspaceCache(data);
-  return data;
+  const run = async () => {
+    const res = await apiFetch<{ data?: AdminProductWorkspace }>('/api/admin/products/workspace');
+    if (!res.ok) return null;
+    const body = res.data as { data?: AdminProductWorkspace } | AdminProductWorkspace;
+    const data =
+      body && typeof body === 'object' && 'data' in body && body.data
+        ? body.data
+        : (body as AdminProductWorkspace) || null;
+    seedAdminProductWorkspaceCache(data);
+    return data;
+  };
+
+  if (opts?.refresh) return run();
+
+  const promise = run().finally(() => {
+    adminWorkspaceInflight = null;
+  });
+  adminWorkspaceInflight = promise;
+  return promise;
 }
 
 /** Licensed products/classes/subjects for school admin — same shape as teacher scope filters. */
+function findWorkspaceProduct(
+  workspace: AdminProductWorkspace | null,
+  assignmentCode?: string,
+): AdminProductWorkspace['products'][number] | undefined {
+  const catalog = workspace?.products || [];
+  const normalized = normProductCode(assignmentCode);
+  const exact = catalog.find((p) => normProductCode(p.code) === normalized);
+  if (exact) return exact;
+  const hit = matchPlatformProduct(assignmentCode);
+  if (!hit) return undefined;
+  return catalog.find((p) => matchPlatformProduct(p.code, p.name)?.key === hit.key);
+}
+
 export function buildSchoolAdminProductScope(
   workspace: AdminProductWorkspace | null,
 ): TeacherProductScope | null {
   const assignments = workspace?.admin?.productAssignments || [];
   if (!assignments.length) return null;
 
-  const products = assignments.map((a) => {
-    const prod = (workspace?.products || []).find(
-      (p) => normProductCode(p.code) === normProductCode(a.productCode),
-    );
+  const products = sortLicensedProductsByCatalogOrder(
+    dedupeLicensedProductsByCatalog(
+      assignments.map((a) => {
+    const prod = findWorkspaceProduct(workspace, a.productCode);
     const isLevel = prod?.structureType === 'level_based';
     const slots: TeacherProductSlot[] = [];
 
@@ -466,13 +548,16 @@ export function buildSchoolAdminProductScope(
 
     return {
       productCode: a.productCode,
-      productName: prod?.name || a.productCode,
+      productName: prod?.name || matchPlatformProduct(a.productCode)?.name || a.productCode,
       structureType: isLevel ? 'level_based' : 'class_based',
       posterUrl: posterRaw || undefined,
       updatedAt,
       slots,
     } as TeacherProductScope['products'][number];
-  });
+  }),
+    ),
+    workspace?.products,
+  );
 
   return { teacherId: 'school-admin', products };
 }
@@ -481,11 +566,13 @@ export function adminProductsFromWorkspace(
   workspace: AdminProductWorkspace | null | undefined,
 ): AdminProductAssignment[] {
   const scope = buildSchoolAdminProductScope(workspace ?? null);
-  return (
-    scope?.products?.map((p) => ({
-      productCode: p.productCode,
-      productName: p.productName,
-    })) ?? []
+  return dedupeLicensedProductsByCatalog(
+    filterOutAbacusProducts(
+      scope?.products?.map((p) => ({
+        productCode: p.productCode,
+        productName: p.productName,
+      })) ?? [],
+    ),
   );
 }
 
@@ -508,11 +595,15 @@ export function filterLearningPathsToLicensedProducts(
   items: AdminLearningPathRow[],
   products: AdminProductAssignment[],
 ): AdminLearningPathRow[] {
-  const licensed = new Set(products.map((p) => p.productCode).filter(Boolean));
-  if (!licensed.size) return [];
+  if (!products.length) return [];
   return items.filter((row) => {
-    const code = adminPathRowProductCode(row);
-    return code && licensed.has(code);
+    const rowCode = adminPathRowProductCode(row);
+    if (!rowCode) return false;
+    const subjectName =
+      typeof row.subject === 'object' ? row.subject?.name : undefined;
+    return products.some((p) =>
+      productCodesMatchCatalog(p.productCode, rowCode, subjectName),
+    );
   });
 }
 
@@ -521,14 +612,26 @@ export function groupLearningPathsByProduct(
   products: AdminProductAssignment[],
   options?: { keepEmpty?: boolean },
 ): { code: string; label: string; items: AdminLearningPathRow[] }[] {
-  const licensedItems = filterLearningPathsToLicensedProducts(items, products);
-  const list = products.map((p) => p.productCode).filter(Boolean);
+  const ordered = sortProductsByCatalogOrder(
+    products.map((p) => ({
+      ...p,
+      code: p.productCode,
+      name: p.productName,
+    })),
+  );
+  const list = ordered.map((p) => p.productCode).filter(Boolean);
   if (!list.length) return [];
+  const licensedItems = filterLearningPathsToLicensedProducts(items, products);
   return list
     .map((code) => {
-      const label = products.find((p) => p.productCode === code)?.productName || code;
-      const filtered = licensedItems.filter((row) => adminPathRowProductCode(row) === code);
-      return { code, label, items: sortByCatalogOrder(filtered) };
+      const label = ordered.find((p) => p.productCode === code)?.productName || code;
+      const filtered = licensedItems.filter((row) => {
+        const rowCode = adminPathRowProductCode(row);
+        const subjectName =
+          typeof row.subject === 'object' ? row.subject?.name : undefined;
+        return productCodesMatchCatalog(code, rowCode, subjectName);
+      });
+      return { code, label, items: sortLearningPathContentRows(filtered) };
     })
     .filter((group) => options?.keepEmpty || group.items.length > 0);
 }
@@ -562,7 +665,7 @@ export function groupLearningPathsByTopic(items: AdminLearningPathRow[]): Learni
         key,
         label: subject,
         subtitle: classNum ? `Class ${classNum} · ${countLabel}` : countLabel,
-        items: sortByCatalogOrder(topicItems),
+        items: sortLearningPathContentRows(topicItems),
       };
     })
     .sort((a, b) => {
@@ -594,14 +697,7 @@ export function groupLearningPathsByClass(items: AdminLearningPathRow[]): Learni
       );
       const itemLabel = `${classItems.length} item${classItems.length === 1 ? '' : 's'}`;
       const subjectLabel = `${subjects.size} subject${subjects.size === 1 ? '' : 's'}`;
-      const sorted = [...classItems].sort((a, b) => {
-        const sa = adminLearningPathSubjectName(a) || 'General';
-        const sb = adminLearningPathSubjectName(b) || 'General';
-        const cmp = sa.localeCompare(sb, undefined, { numeric: true });
-        if (cmp !== 0) return cmp;
-        return ((a as { catalogOrder?: number }).catalogOrder ?? 0) -
-          ((b as { catalogOrder?: number }).catalogOrder ?? 0);
-      });
+      const sorted = sortLearningPathContentRows(classItems);
       return {
         key,
         label: classNum ? `Class ${classNum}` : 'General',
@@ -635,7 +731,6 @@ export function groupLearningPathsBySubject(items: AdminLearningPathRow[]): Lear
       const subject = adminLearningPathSubjectName(subjectItems[0]) || 'General';
       const chapterCount = new Set(
         subjectItems
-          .filter(learningPathHasExplicitChapter)
           .map((row) => learningPathChapterKey(row))
           .filter(Boolean),
       ).size;
@@ -647,7 +742,7 @@ export function groupLearningPathsBySubject(items: AdminLearningPathRow[]): Lear
         key,
         label: subject,
         subtitle: `${chapterLabel} · ${subjectItems.length} item${subjectItems.length === 1 ? '' : 's'}`,
-        items: sortByCatalogOrder(subjectItems),
+        items: sortLearningPathContentRows(subjectItems),
       };
     })
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
@@ -673,7 +768,7 @@ export function groupLearningPathsByChapter(
 ): LearningPathTopicGroup[] {
   const map = new Map<string, AdminLearningPathRow[]>();
   for (const row of items) {
-    if (!learningPathHasExplicitChapter(row)) continue;
+    if (!learningPathUsesChapterGrouping(row, grouping)) continue;
     const key = learningPathChapterKey(row, grouping);
     if (!key) continue;
     const list = map.get(key) || [];
@@ -687,7 +782,7 @@ export function groupLearningPathsByChapter(
       key,
       label: learningPathChapterLabel(sample, grouping) || key,
       subtitle: `${chapterItems.length} item${chapterItems.length === 1 ? '' : 's'}`,
-      items: sortByCatalogOrder(chapterItems),
+      items: sortLearningPathContentRows(chapterItems),
     };
   });
 
@@ -702,11 +797,11 @@ export function splitSubjectContentByChapter(
   const directItems: AdminLearningPathRow[] = [];
   const chaptered: AdminLearningPathRow[] = [];
   for (const row of items) {
-    if (learningPathHasExplicitChapter(row)) chaptered.push(row);
+    if (learningPathUsesChapterGrouping(row, grouping)) chaptered.push(row);
     else directItems.push(row);
   }
   return {
-    directItems: sortByCatalogOrder(directItems),
+    directItems: sortLearningPathContentRows(directItems),
     chapterGroups: groupLearningPathsByChapter(chaptered, grouping),
   };
 }

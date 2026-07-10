@@ -1,5 +1,7 @@
-import { sortByCatalogOrder } from "@/lib/catalog-order";
+import { extractPeriodNumber, sortLearningPathContentRows } from "@/lib/catalog-order";
 import type { Product } from "@/lib/products";
+import { sortProductsByCatalogOrder, normalizeProductCode } from "@/lib/products";
+import { productCodesMatchCatalog } from "@/lib/product-catalog-match";
 
 export type LearningPathContentRow = {
   _id: string;
@@ -51,19 +53,38 @@ function extractUnitNumber(value: string): string {
   return "";
 }
 
-/** True only when super-admin set an explicit chapter/unit name on the content row. */
+/** True when super-admin set an explicit chapter/unit name on the content row. */
 export function learningPathHasExplicitChapter(row: LearningPathContentRow): boolean {
   return Boolean(String(row.chapter || "").trim());
 }
 
-/** Stable chapter/unit key — uses the chapter field only (never the title). */
-export function learningPathChapterKey(
+/** Infer chapter/unit index from title when the chapter field is empty (not for Period lessons). */
+function inferSegmentKeyFromTitle(
+  row: LearningPathContentRow,
+  grouping: LearningPathSegmentGrouping,
+): string {
+  const title = String(row.title || "").trim();
+  if (!title || extractPeriodNumber(title) !== null) return "";
+
+  if (grouping === "unit") {
+    return extractUnitNumber(title) || extractChapterNumber(title);
+  }
+  return extractChapterNumber(title);
+}
+
+/** Row belongs in a chapter/unit folder — explicit field or Chapter-N in title (Period titles stay direct). */
+export function learningPathUsesChapterGrouping(
   row: LearningPathContentRow,
   grouping: LearningPathSegmentGrouping = "chapter",
-): string {
-  const fromField = String(row.chapter || "").trim();
-  if (!fromField) return "";
+): boolean {
+  if (learningPathHasExplicitChapter(row)) return true;
+  return Boolean(inferSegmentKeyFromTitle(row, grouping));
+}
 
+function chapterKeyFromField(
+  fromField: string,
+  grouping: LearningPathSegmentGrouping,
+): string {
   if (grouping === "unit") {
     const fromUnitField = extractUnitNumber(fromField);
     if (fromUnitField) return fromUnitField;
@@ -77,25 +98,51 @@ export function learningPathChapterKey(
   return `custom::${fromField.toLowerCase()}`;
 }
 
-/** Human label for chapter/unit groups, e.g. "Chapter 1" or the custom name from super-admin. */
+/** Stable chapter/unit key — chapter field first, else Chapter-N / Unit-N in title. */
+export function learningPathChapterKey(
+  row: LearningPathContentRow,
+  grouping: LearningPathSegmentGrouping = "chapter",
+): string {
+  const fromField = String(row.chapter || "").trim();
+  if (fromField) return chapterKeyFromField(fromField, grouping);
+
+  const fromTitle = inferSegmentKeyFromTitle(row, grouping);
+  if (!fromTitle) return "";
+  if (/^\d+$/.test(fromTitle)) return fromTitle;
+  return `custom::${fromTitle.toLowerCase()}`;
+}
+
+/** Human label for chapter/unit groups. */
 export function learningPathChapterLabel(
   row: LearningPathContentRow,
   grouping: LearningPathSegmentGrouping = "chapter",
 ): string {
   const fromField = String(row.chapter || "").trim();
-  if (!fromField) return "";
+  if (fromField) {
+    if (grouping === "unit") {
+      const unitNumber = extractUnitNumber(fromField) || extractChapterNumber(fromField);
+      if (unitNumber) return `Unit ${unitNumber}`;
+      if (/^unit/i.test(fromField)) return fromField;
+      return fromField;
+    }
 
-  if (grouping === "unit") {
-    const unitNumber = extractUnitNumber(fromField) || extractChapterNumber(fromField);
-    if (unitNumber) return `Unit ${unitNumber}`;
-    if (/^unit/i.test(fromField)) return fromField;
+    const chapterNumber = extractChapterNumber(fromField);
+    if (chapterNumber) return `Chapter ${chapterNumber}`;
+    if (/^chapter/i.test(fromField)) return fromField;
     return fromField;
   }
 
-  const chapterNumber = extractChapterNumber(fromField);
-  if (chapterNumber) return `Chapter ${chapterNumber}`;
-  if (/^chapter/i.test(fromField)) return fromField;
-  return fromField;
+  const title = String(row.title || "").trim();
+  if (!title || extractPeriodNumber(title) !== null) return "";
+
+  if (grouping === "unit") {
+    const unitNumber = extractUnitNumber(title) || extractChapterNumber(title);
+    if (unitNumber) return `Unit ${unitNumber}`;
+  } else {
+    const chapterNumber = extractChapterNumber(title);
+    if (chapterNumber) return `Chapter ${chapterNumber}`;
+  }
+  return "";
 }
 
 function plainSubjectName(name: string): string {
@@ -129,13 +176,19 @@ export function groupLearningPathsByProduct(
   products: Product[],
   options?: { keepEmpty?: boolean },
 ): { code: string; label: string; items: LearningPathContentRow[] }[] {
-  const list = products.map((p) => p.code).filter(Boolean);
+  const ordered = sortProductsByCatalogOrder(products);
+  const list = ordered.map((p) => p.code).filter(Boolean);
   if (!list.length) return [];
   return list
     .map((code) => {
-      const label = products.find((p) => p.code === code)?.name || code;
-      const filtered = items.filter((row) => resolvePathRowProductCode(row) === code);
-      return { code, label, items: sortByCatalogOrder(filtered) };
+      const label = ordered.find((p) => p.code === code)?.name || code;
+      const filtered = items.filter((row) => {
+        const rowCode = resolvePathRowProductCode(row);
+        const subjectName =
+          typeof row.subject === "object" ? row.subject?.name : undefined;
+        return productCodesMatchCatalog(code, rowCode, subjectName);
+      });
+      return { code, label, items: sortLearningPathContentRows(filtered) };
     })
     .filter((group) => options?.keepEmpty || group.items.length > 0);
 }
@@ -173,13 +226,7 @@ export function groupLearningPathsByClass(
       );
       const itemLabel = `${classItems.length} item${classItems.length === 1 ? "" : "s"}`;
       const subjectLabel = `${subjects.size} subject${subjects.size === 1 ? "" : "s"}`;
-      const sorted = [...classItems].sort((a, b) => {
-        const sa = learningPathSubjectName(a) || "General";
-        const sb = learningPathSubjectName(b) || "General";
-        const cmp = sa.localeCompare(sb, undefined, { numeric: true });
-        if (cmp !== 0) return cmp;
-        return (a.catalogOrder ?? 0) - (b.catalogOrder ?? 0);
-      });
+      const sorted = sortLearningPathContentRows(classItems);
       return {
         key,
         label: classNum ? `Class ${classNum}` : "General",
@@ -213,7 +260,6 @@ export function groupLearningPathsBySubject(
       const subject = learningPathSubjectName(subjectItems[0]) || "General";
       const chapterCount = new Set(
         subjectItems
-          .filter(learningPathHasExplicitChapter)
           .map((row) => learningPathChapterKey(row))
           .filter(Boolean),
       ).size;
@@ -225,7 +271,7 @@ export function groupLearningPathsBySubject(
         key,
         label: subject,
         subtitle: `${chapterLabel} · ${subjectItems.length} item${subjectItems.length === 1 ? "" : "s"}`,
-        items: sortByCatalogOrder(subjectItems),
+        items: sortLearningPathContentRows(subjectItems),
       };
     })
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
@@ -244,14 +290,14 @@ function sortChapterGroups(groups: LearningPathTopicGroup[]): LearningPathTopicG
   });
 }
 
-/** Group subject content by explicit chapter/unit only (rows without chapter are excluded). */
+/** Group subject content by chapter/unit (explicit field or Chapter-N in title). */
 export function groupLearningPathsByChapter(
   items: LearningPathContentRow[],
   grouping: LearningPathSegmentGrouping = "chapter",
 ): LearningPathTopicGroup[] {
   const map = new Map<string, LearningPathContentRow[]>();
   for (const row of items) {
-    if (!learningPathHasExplicitChapter(row)) continue;
+    if (!learningPathUsesChapterGrouping(row, grouping)) continue;
     const key = learningPathChapterKey(row, grouping);
     if (!key) continue;
     const list = map.get(key) || [];
@@ -265,7 +311,7 @@ export function groupLearningPathsByChapter(
       key,
       label: learningPathChapterLabel(sample, grouping) || key,
       subtitle: `${chapterItems.length} item${chapterItems.length === 1 ? "" : "s"}`,
-      items: sortByCatalogOrder(chapterItems),
+      items: sortLearningPathContentRows(chapterItems),
     };
   });
 
@@ -280,11 +326,11 @@ export function splitSubjectContentByChapter(
   const directItems: LearningPathContentRow[] = [];
   const chaptered: LearningPathContentRow[] = [];
   for (const row of items) {
-    if (learningPathHasExplicitChapter(row)) chaptered.push(row);
+    if (learningPathUsesChapterGrouping(row, grouping)) chaptered.push(row);
     else directItems.push(row);
   }
   return {
-    directItems: sortByCatalogOrder(directItems),
+    directItems: sortLearningPathContentRows(directItems),
     chapterGroups: groupLearningPathsByChapter(chaptered, grouping),
   };
 }
@@ -312,7 +358,7 @@ export function groupLearningPathsByTopic(
         key,
         label: subject,
         subtitle: classNum ? `Class ${classNum} · ${countLabel}` : countLabel,
-        items: sortByCatalogOrder(topicItems),
+        items: sortLearningPathContentRows(topicItems),
       };
     })
     .sort((a, b) => {

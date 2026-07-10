@@ -18,6 +18,7 @@ import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlaye
 import { OttPlaybackModal } from '@/src/components/ott/OttPlaybackModal';
 import { OttStreamPlayer } from '@/src/components/ott/OttStreamPlayer';
 import { OttActiveDownloadsBanner } from '@/src/components/ott/OttActiveDownloadsBanner';
+import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
 import { LoadingView } from '@/src/components/LoadingView';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
@@ -910,8 +911,10 @@ export function OttNativeApp({
 
         {ottTabs.length > 1 ? (
           <View style={[styles.tabs, isTv && styles.tabsTv, { marginHorizontal: horizontalPad }]}>
-            {ottTabs.map((row) => (
-              <Pressable
+            {ottTabs.map((row) => {
+              const TabButton = isTv ? TvFocusablePressable : Pressable;
+              return (
+              <TabButton
                 key={row.key}
                 focusable={isTv}
                 style={(state) => {
@@ -927,8 +930,9 @@ export function OttNativeApp({
                 onPress={() => setTab(row.key)}
               >
                 <Text style={[styles.tabText, tab === row.key && styles.tabTextActive]}>{row.label}</Text>
-              </Pressable>
-            ))}
+              </TabButton>
+              );
+            })}
           </View>
         ) : null}
 

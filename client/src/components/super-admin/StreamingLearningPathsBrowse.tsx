@@ -24,6 +24,8 @@ import {
   type LearningPathTopicGroup,
 } from "@/lib/learning-path-groups";
 import { matchPlatformProduct } from "@/lib/desktop/dashboard-tiles";
+import { findProductGroupByCatalogCode, resolveProductGroupCatalogCode } from "@/lib/product-catalog-match";
+import { extractLessonSequenceNumber, extractPeriodNumber, sortByCatalogOrder } from "@/lib/catalog-order";
 import { cn } from "@/lib/utils";
 
 /** Centered loader for My Programs / product browse screens. */
@@ -185,18 +187,24 @@ function ItemList({
   rows: LearningPathContentRow[];
   onOpen: (row: LearningPathContentRow) => void;
 }) {
-  if (!rows.length) {
+  const sortedRows = useMemo(() => sortByCatalogOrder(rows), [rows]);
+
+  if (!sortedRows.length) {
     return <p className="streaming-empty">No content here yet.</p>;
   }
   return (
     <div className="space-y-2">
-      {rows.map((row, index) => {
+      {sortedRows.map((row, index) => {
         const meta = itemMeta(row);
         const Icon = meta.icon;
         const order =
-          typeof row.catalogOrder === "number" && row.catalogOrder > 0
+          extractPeriodNumber(row.title) ??
+          extractPeriodNumber(row.chapter) ??
+          (typeof row.catalogOrder === "number" && row.catalogOrder > 0
             ? row.catalogOrder
-            : index + 1;
+            : extractLessonSequenceNumber(row.title) ??
+              extractLessonSequenceNumber(row.chapter) ??
+              index + 1);
         return (
           <button
             key={row._id}
@@ -244,15 +252,6 @@ export function StreamingLearningPathsBrowse({
   const [selectedChapterKey, setSelectedChapterKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
-  useEffect(() => {
-    const code = String(initialProductCode || "").trim();
-    if (!code) return;
-    setSelectedProductCode(code);
-    setSelectedGroupKey(null);
-    setSelectedSubjectKey(null);
-    setSelectedChapterKey(null);
-  }, [initialProductCode]);
-
   const productGroups = useMemo(
     () =>
       groupLearningPathsByProduct(items, products, { keepEmpty: keepEmptyProducts }).map((group) => ({
@@ -262,6 +261,16 @@ export function StreamingLearningPathsBrowse({
     [items, products, drillDown, keepEmptyProducts],
   );
 
+  useEffect(() => {
+    const code = String(initialProductCode || "").trim();
+    if (!code) return;
+    const resolved = resolveProductGroupCatalogCode(code, productGroups) ?? code;
+    setSelectedProductCode(resolved);
+    setSelectedGroupKey(null);
+    setSelectedSubjectKey(null);
+    setSelectedChapterKey(null);
+  }, [initialProductCode, productGroups]);
+
   const selectProduct = (code: string) => {
     if (onSelectProduct?.(code)) return;
     setSelectedProductCode(code);
@@ -269,7 +278,10 @@ export function StreamingLearningPathsBrowse({
   };
 
   const selectedProduct = useMemo(
-    () => productGroups.find((g) => g.code === selectedProductCode) ?? null,
+    () =>
+      selectedProductCode
+        ? findProductGroupByCatalogCode(selectedProductCode, productGroups)
+        : null,
     [productGroups, selectedProductCode],
   );
 
@@ -388,7 +400,10 @@ export function StreamingLearningPathsBrowse({
 
   const shellClass = cn("viswam-streaming-scope p-4 sm:p-6", className);
 
-  if (loading) {
+  const awaitingInitialData =
+    loading && filteredProducts.length === 0 && !selectedProduct && items.length === 0;
+
+  if (awaitingInitialData) {
     return (
       <div className={shellClass}>
         <ProgramsBrowseLoading label={loadingLabel || `Loading ${productsPanelTitle.toLowerCase()}…`} />
@@ -448,16 +463,13 @@ export function StreamingLearningPathsBrowse({
           <h2 className="streaming-page-title">{selectedSubject.label}</h2>
           <p className="streaming-page-sub">
             {subjectChapterGroups.length} {subjectChapterGroups.length === 1 ? segmentSingular : segmentPlural}
-            {directItems.length > 0 ? ` · ${directItems.length} other item${directItems.length === 1 ? "" : "s"}` : ""}
+            {directItems.length > 0
+              ? ` · ${directItems.length} lesson${directItems.length === 1 ? "" : "s"}`
+              : ""}
             {" · "}
             {selectedProduct.label}
           </p>
         </div>
-        {directItems.length > 0 ? (
-          <div className="mb-4">
-            <ItemList rows={directItems} onOpen={onOpen} />
-          </div>
-        ) : null}
         <GroupList
           groups={subjectChapterGroups}
           emptyMessage={`No ${segmentPlural} for this subject yet.`}
@@ -467,6 +479,11 @@ export function StreamingLearningPathsBrowse({
           productCode={selectedProduct.code}
           productLabel={selectedProduct.label}
         />
+        {directItems.length > 0 ? (
+          <div className="mt-4">
+            <ItemList rows={directItems} onOpen={onOpen} />
+          </div>
+        ) : null}
       </div>
     );
   }

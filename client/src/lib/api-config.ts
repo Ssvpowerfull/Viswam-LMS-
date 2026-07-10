@@ -258,6 +258,41 @@ export function getPdfContentPreviewProxyUrl(fileUrl: string, title?: string): s
   );
 }
 
+function downloadFilename(title: string, fileUrl: string): string {
+  const safeTitle = title?.trim() || "document";
+  try {
+    const pathOnly = fileUrl.startsWith("http")
+      ? new URL(fileUrl).pathname
+      : fileUrl.split("?")[0] || "";
+    const ext = pathOnly.match(/\.[a-z0-9]+$/i)?.[0] || "";
+    if (ext && safeTitle.toLowerCase().endsWith(ext.toLowerCase())) return safeTitle;
+    if (ext) return `${safeTitle}${ext}`;
+  } catch {
+    /* ignore */
+  }
+  if (/\.pdf(\?|$)/i.test(fileUrl)) {
+    return safeTitle.toLowerCase().endsWith(".pdf") ? safeTitle : `${safeTitle}.pdf`;
+  }
+  return safeTitle;
+}
+
+/** Authenticated download for PDFs, spreadsheets, and other uploaded documents. */
+export function getContentDownloadProxyUrl(fileUrl: string, title?: string): string {
+  const absolute = toAbsoluteMediaUrlForProxy(fileUrl);
+  if (!absolute) return "";
+  const token =
+    typeof window !== "undefined"
+      ? localStorage.getItem("authToken") || ""
+      : "";
+  const filename = downloadFilename(title || "document", absolute);
+  return (
+    `${API_BASE_URL}/api/student/content-download` +
+    `?url=${encodeURIComponent(absolute)}` +
+    `&filename=${encodeURIComponent(filename)}` +
+    `&token=${encodeURIComponent(token)}`
+  );
+}
+
 function isSameOriginMediaUrl(url: string): boolean {
   if (typeof window === "undefined") return true;
   if (url.startsWith("/") || url.startsWith("blob:") || url.startsWith("data:")) {

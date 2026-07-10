@@ -1,25 +1,45 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
-import { getUser } from "@/lib/auth-utils";
-import { fetchAuthUser } from "@/lib/auth-session";
-import { showTeacherLmsAbacusFeatures } from "@/lib/product-access";
-import { isAbacusProductRef, withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
-import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
+import {
+  filterOutAbacusLearningPathRows,
+  filterOutAbacusProducts,
+  isAbacusProductRef,
+} from "@/lib/abacus-product";
 import type { Product } from "@/lib/products";
 import {
-  fetchTeacherDashboard,
-  fetchTeacherLearningPaths,
-  type TeacherProductScope,
-} from "@/lib/teacher-api";
-import {
-  StreamingLearningPathsBrowse,
-} from "@/components/super-admin/StreamingLearningPathsBrowse";
+  fetchStreamingLearningPathProducts,
+  loadStreamingLearningPathCatalog,
+  peekStreamingLearningPathProducts,
+  toBrowseProducts,
+} from "@/lib/learning-paths-catalog";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
+import type { TeacherProductScope } from "@/lib/teacher-api";
+import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
+import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 
 const CACHE_KEY = "teacher-my-classes";
+
+function scopeToLicensedProducts(scope: TeacherProductScope | null) {
+  return filterOutAbacusProducts(
+    (scope?.products || []).map((p) => ({
+      productCode: p.productCode,
+      productName: p.productName,
+      sortOrder: p.sortOrder,
+      posterUrl: p.posterUrl,
+      updatedAt: p.updatedAt,
+    })),
+  );
+}
+
+function warmTeacherProducts(scope: TeacherProductScope | null): Product[] {
+  if (scope?.products?.length) {
+    return toBrowseProducts(scopeToLicensedProducts(scope));
+  }
+  return toBrowseProducts(peekStreamingLearningPathProducts("teacher"));
+}
 
 export default function TeacherLearningPathsStreaming({
   productScope: productScopeProp,
@@ -32,105 +52,130 @@ export default function TeacherLearningPathsStreaming({
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
 
   const cachedRows = readUiCache<LearningPathContentRow[]>(CACHE_KEY);
-  const [loading, setLoading] = useState(true);
-  const [scopeReady, setScopeReady] = useState(() => Boolean(productScopeProp));
+  const initialProducts = warmTeacherProducts(productScopeProp);
+  const hasWarmData = Boolean(initialProducts.length || cachedRows?.length);
+
+  const [loading, setLoading] = useState(!hasWarmData);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
-  const [productScope, setProductScope] = useState<TeacherProductScope | null>(productScopeProp);
+  const [products, setProducts] = useState<Product[]>(initialProducts);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
 
-  useEffect(() => {
-    setProductScope(productScopeProp);
-    if (productScopeProp) setScopeReady(true);
-  }, [productScopeProp]);
+  const applyProducts = useCallback(
+    (scope: TeacherProductScope | null) => {
+      const next = warmTeacherProducts(scope);
+      if (next.length) setProducts(next);
+    },
+    [],
+  );
 
-  useEffect(() => {
-    if (productScopeProp) return;
-    let cancelled = false;
-    void fetchTeacherDashboard().then((data) => {
-      if (cancelled) return;
-      if (data?.productScope) {
-        setProductScope(data.productScope as TeacherProductScope);
-      }
-      setScopeReady(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [productScopeProp]);
-
-  useEffect(() => {
-    void fetchAuthUser();
-    let cancelled = false;
-    const load = async () => {
-      const subjects = await fetchTeacherLearningPaths().catch(() => []);
-      if (cancelled) return;
-      const flat: LearningPathContentRow[] = [];
-      for (const subj of subjects) {
-        for (const it of subj.vishwamEduContent || []) {
-          flat.push({
-            _id: String(it._id),
-            title: it.title,
-            type: it.contentType,
-            fileUrl: it.fileUrl,
-            classNumber: it.classNumber || subj.classNumber,
-            productCode: it.productCode || subj.productCode,
-            contentChannel: it.contentChannel,
-            chapter: (it as { chapter?: string }).chapter,
-            module: (it as { module?: string }).module,
-            catalogOrder: (it as { catalogOrder?: number }).catalogOrder,
-            createdAt: (it as { createdAt?: string }).createdAt,
-            subject: { name: subj.name },
-          });
-        }
-      }
-      setRows(flat);
-      writeUiCache(CACHE_KEY, flat);
+  const load = useCallback(async () => {
+    if (productScopeProp?.products?.length) {
+      applyProducts(productScopeProp);
       setLoading(false);
-    };
+    } else {
+      const warm = peekStreamingLearningPathProducts("teacher");
+      if (warm.length) {
+        setProducts(toBrowseProducts(warm));
+        setLoading(false);
+      } else if (!cachedRows?.length) {
+        setLoading(true);
+      }
+    }
+
+    const [fastProducts, catalog] = await Promise.all([
+      fetchStreamingLearningPathProducts("teacher", productScopeProp).catch(() => []),
+      loadStreamingLearningPathCatalog("teacher", { teacherScope: productScopeProp }).catch(
+        () => null,
+      ),
+    ]);
+
+    if (fastProducts.length) {
+      setProducts(toBrowseProducts(fastProducts));
+    }
+
+    if (catalog) {
+      setProducts(toBrowseProducts(catalog.products));
+      setRows(catalog.items);
+      if (catalog.items.length) writeUiCache(CACHE_KEY, catalog.items);
+      if (catalog.teacherScope) applyProducts(catalog.teacherScope);
+    }
+
+    setLoading(false);
+  }, [applyProducts, cachedRows?.length, productScopeProp]);
+
+  useEffect(() => {
     void load();
-    return () => {
-      cancelled = true;
+  }, [load]);
+
+  useEffect(() => {
+    if (productScopeProp?.products?.length) {
+      applyProducts(productScopeProp);
+    }
+  }, [applyProducts, productScopeProp]);
+
+  useEffect(() => {
+    const refreshCatalog = () => {
+      void loadStreamingLearningPathCatalog("teacher", { teacherScope: productScopeProp }).then(
+        (catalog) => {
+          if (!catalog) return;
+          setProducts(toBrowseProducts(catalog.products));
+          setRows(catalog.items);
+          if (catalog.items.length) writeUiCache(CACHE_KEY, catalog.items);
+        },
+      );
     };
-  }, []);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshCatalog();
+    };
+    window.addEventListener("focus", refreshCatalog);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", refreshCatalog);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [productScopeProp]);
 
-  const portalUser = getUser();
-  const showAbacusProgram = showTeacherLmsAbacusFeatures(portalUser);
+  const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
+  const browseProducts = useMemo(
+    () =>
+      toBrowseProducts(
+        filterOutAbacusProducts(
+          products.map((p) => ({
+            productCode: p.code,
+            productName: p.name,
+            sortOrder: p.sortOrder,
+            posterUrl: p.posterUrl,
+            updatedAt: p.updatedAt,
+          })),
+        ),
+      ),
+    [products],
+  );
 
-  const products = useMemo<Product[]>(() => {
-    const base = (productScope?.products || []).map(
-      (p) => ({ code: p.productCode, name: p.productName }) as Product,
-    );
-    const assigned = withLmsAbacusAssignedProducts(
-      base.map((p) => ({
-        productCode: p.code,
-        productName: p.name,
-      })),
-      showAbacusProgram,
-    );
-    return assigned.map((p) => ({ code: p.productCode, name: p.productName }) as Product);
-  }, [productScope, showAbacusProgram]);
-
-  const pageLoading = loading || !scopeReady;
+  const onSelectProduct = useCallback(
+    (productCode: string) => {
+      if (!isAbacusProductRef(productCode)) return false;
+      openLicensedProgram("teacher", productCode, setLocation);
+      return true;
+    },
+    [setLocation],
+  );
 
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
       <StreamingLearningPathsBrowse
         className="min-h-[calc(100dvh-7.5rem)]"
-        items={rows}
-        products={products}
+        items={viswamRows}
+        products={browseProducts}
         drillDown="class"
         mobileLayout
-        keepEmptyProducts={products.length > 0}
+        keepEmptyProducts={browseProducts.length > 0}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
         productsPanelSubtitle="Choose a program, then pick a class"
-        loading={pageLoading}
+        loading={loading}
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
-        onSelectProduct={(code) => {
-          if (!isAbacusProductRef(code)) return false;
-          openLicensedProgram("teacher", code, setLocation);
-          return true;
-        }}
+        onSelectProduct={onSelectProduct}
         onOpen={(row) => setPreview(row)}
       />
 

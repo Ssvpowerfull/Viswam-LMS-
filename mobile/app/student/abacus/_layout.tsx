@@ -5,8 +5,7 @@ export default function StudentLmsAbacusLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="practice" />
-      <Stack.Screen name="physical" />
-      <Stack.Screen name="assessment" />
+      <Stack.Screen name="videos" />
       <Stack.Screen name="about" />
     </Stack>
   );

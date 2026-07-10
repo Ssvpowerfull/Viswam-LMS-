@@ -2,17 +2,35 @@
 export const LMS_ABACUS_ROUTES = {
   teacher: {
     hub: '/teacher/abacus',
-    practice: '/teacher/abacus/practice',
-    physicalPractice: '/teacher/abacus/physical-practice',
-    teacherTool: '/teacher/abacus/teacher-tool',
     about: '/teacher/abacus/about',
+    practice: '/teacher/abacus/practice',
+    practiceDigital: '/teacher/abacus/practice/digital',
+    practicePhysical: '/teacher/abacus/practice/physical',
+    teacherTool: '/teacher/abacus/practice/teacher-tool',
+    videos: '/teacher/abacus/videos',
   },
   student: {
     hub: '/student/abacus',
-    practice: '/student/abacus/practice',
-    physicalPractice: '/student/abacus/physical-practice',
-    assessment: '/student/abacus/assessment',
     about: '/student/abacus/about',
+    practice: '/student/abacus/practice',
+    practiceDigital: '/student/abacus/practice/digital',
+    practicePhysical: '/student/abacus/practice/physical',
+    practiceAssessment: '/student/abacus/practice/assessment',
+    videos: '/student/abacus/videos',
+  },
+} as const;
+
+/** @deprecated Use nested practice routes */
+export const LMS_ABACUS_LEGACY_ROUTES = {
+  teacher: {
+    practice: '/teacher/abacus/practice/digital',
+    physicalPractice: '/teacher/abacus/practice/physical',
+    teacherTool: '/teacher/abacus/practice/teacher-tool',
+  },
+  student: {
+    practice: '/student/abacus/practice/digital',
+    physicalPractice: '/student/abacus/practice/physical',
+    assessment: '/student/abacus/practice/assessment',
   },
 } as const;
 

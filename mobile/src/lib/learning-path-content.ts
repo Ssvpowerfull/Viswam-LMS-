@@ -88,6 +88,16 @@ export function isLearningPathVideoContent(item: LearningPathItem): boolean {
   return isVideoContent(item);
 }
 
+const OFFICE_DOC_EXT = /\.(doc|docx|ppt|pptx|xls|xlsx|odt|ods|odp)(\?|$)/i;
+
+export function isOfficeDocumentUrl(url?: string): boolean {
+  return OFFICE_DOC_EXT.test(String(url || '').trim());
+}
+
+export function isPdfDocumentUrl(url?: string): boolean {
+  return /\.pdf(\?|$)/i.test(String(url || '').trim());
+}
+
 export function isDocumentContent(item: LearningPathItem): boolean {
   const normalized = normalizeLearningPathItem(item);
   const t = String(normalized.type || '').toLowerCase();
@@ -96,6 +106,17 @@ export function isDocumentContent(item: LearningPathItem): boolean {
   if (looksLikeMediaFile(url)) return false;
   if (['textbook', 'workbook', 'material', 'homework'].includes(t)) return true;
   if (url.endsWith('.pdf')) return true;
+  if (isOfficeDocumentUrl(url)) return true;
   if (normalized.contentChannel === 'curriculum' && !isYoutubeContent(normalized)) return true;
   return false;
+}
+
+export function isPdfPreviewableDocument(item: LearningPathItem): boolean {
+  if (!isDocumentContent(item)) return false;
+  const normalized = normalizeLearningPathItem(item);
+  const url = contentPlaybackUrl(normalized);
+  if (isOfficeDocumentUrl(url)) return false;
+  if (isPdfDocumentUrl(url)) return true;
+  const t = String(normalized.type || '').toLowerCase();
+  return ['textbook', 'workbook', 'material', 'homework'].includes(t);
 }

@@ -8,9 +8,12 @@ import {
   getYouTubeEmbedUrl,
   isDocumentContent,
   isLearningPathVideoContent,
+  isOfficeDocumentUrl,
   isOttVideoContent,
+  isPdfPreviewableDocument,
   type LearningPathItem,
 } from "@/lib/learning-path-content";
+import { getContentDownloadProxyUrl } from "@/lib/api-config";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -69,6 +72,12 @@ export function LearningPathMaterials({
                   onClick={() => {
                     closePreviews();
                     setPreviewTitle(doc.title || "Textbook");
+                    if (isOfficeDocumentUrl(url)) {
+                      const downloadUrl = getContentDownloadProxyUrl(url, doc.title || "document");
+                      if (downloadUrl) window.open(downloadUrl, "_blank", "noopener,noreferrer");
+                      return;
+                    }
+                    if (!isPdfPreviewableDocument(doc)) return;
                     setPreviewUrl(url);
                   }}
                   className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:border-emerald-300 hover:shadow-md transition-all"

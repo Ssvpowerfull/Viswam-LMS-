@@ -374,6 +374,26 @@ export async function enrichTeacherListWithProductLabels(teachers) {
   });
 }
 
+function expandAssignmentClassLicenses(assignment) {
+  const licenses = Array.isArray(assignment?.classLicenses) ? assignment.classLicenses : [];
+  if (licenses.length) {
+    return licenses
+      .map((l) => ({
+        classNumber: normalizeClassNumber(l.classNumber),
+        subjects: normalizeSubjectNames(l.subjects),
+      }))
+      .filter((l) => l.classNumber);
+  }
+  const from = parseInt(String(assignment?.classesFrom || ''), 10);
+  const to = parseInt(String(assignment?.classesTo || ''), 10);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return [];
+  const out = [];
+  for (let n = Math.min(from, to); n <= Math.max(from, to); n += 1) {
+    out.push({ classNumber: String(n), subjects: [] });
+  }
+  return out;
+}
+
 /**
  * Teacher's effective product rows.
  * @param {{ strict?: boolean }} options — strict: only explicit teacher assignments (no school-wide fallback)
@@ -385,16 +405,12 @@ export async function getTeacherProductAssignments(teacher, options = {}) {
   if (explicit.length) return explicit;
   if (strict) return [];
   if (teacher.adminId) {
-    return (await getProductAssignmentsForAdmin(teacher.adminId)).map((a) => ({
-      productCode: normalizeProductCode(a.productCode),
-      classLicenses: (Array.isArray(a.classLicenses) && a.classLicenses.length
-        ? a.classLicenses
-        : []
-      ).map((l) => ({
-        classNumber: normalizeClassNumber(l.classNumber),
-        subjects: normalizeSubjectNames(l.subjects),
-      })).filter((l) => l.classNumber),
-    })).filter((r) => r.classLicenses.length);
+    return (await getProductAssignmentsForAdmin(teacher.adminId))
+      .map((a) => ({
+        productCode: normalizeProductCode(a.productCode),
+        classLicenses: expandAssignmentClassLicenses(a),
+      }))
+      .filter((r) => r.productCode);
   }
   return [];
 }
@@ -422,35 +438,63 @@ export async function formatTeacherProductScopeForApi(teacherId) {
   if (!teacher) return null;
 
   const rows = await getTeacherProductAssignments(teacher, { strict: false });
-  const products = await Product.find({
-    code: { $in: rows.map((r) => r.productCode) },
-    isActive: { $ne: false },
-  })
-    .select('code name structureType catalogCategories catalogSubjects posterUrl updatedAt')
-    .lean();
+  const { dedupeAssignmentsByCatalog } = await import('../utils/productCatalogMatch.js');
+  const { expandProductCodesForCatalogLookup } = await import('./productLicenseService.js');
+  const dedupedAssignments = dedupeAssignmentsByCatalog(rows);
+  const lookupCodes = expandProductCodesForCatalogLookup(
+    dedupedAssignments.map((r) => r.productCode),
+  );
+  const products = lookupCodes.length
+    ? await Product.find({
+        code: { $in: lookupCodes },
+        isActive: { $ne: false },
+      })
+        .select('code name structureType catalogCategories catalogSubjects posterUrl updatedAt sortOrder')
+        .lean()
+    : [];
 
   const productMap = new Map(products.map((p) => [normalizeProductCode(p.code), p]));
 
+  const { sortRowsByProductCatalogOrder } = await import('../utils/productSort.js');
+  const { resolveCatalogDisplayName, matchPlatformProduct } = await import('../utils/productCatalogMatch.js');
+
+  const resolveProductForRow = (productCode) => {
+    const normalized = normalizeProductCode(productCode);
+    const direct = productMap.get(normalized);
+    if (direct) return direct;
+    const catalog = matchPlatformProduct(normalized);
+    if (!catalog) return null;
+    const canonical = productMap.get(normalizeProductCode(catalog.canonicalCode));
+    if (canonical) return canonical;
+    for (const product of products) {
+      if (matchPlatformProduct(product.code, product.name)?.key === catalog.key) return product;
+    }
+    return null;
+  };
+
+  const dedupedRows = dedupedAssignments.map((row) => {
+    const product = resolveProductForRow(row.productCode);
+    const isLevel = product?.structureType === 'level_based';
+    return {
+      productCode: row.productCode,
+      productName: resolveCatalogDisplayName(row.productCode, product?.name || row.productCode),
+      structureType: product?.structureType || 'class_based',
+      posterUrl: product?.posterUrl || undefined,
+      updatedAt: product?.updatedAt
+        ? new Date(product.updatedAt).toISOString()
+        : undefined,
+      sortOrder: Number(product?.sortOrder) || 0,
+      slots: (row.classLicenses || []).map((slot) => ({
+        classNumber: slot.classNumber,
+        label: isLevel ? `Level ${slot.classNumber}` : `Class ${slot.classNumber}`,
+        subjects: slot.subjects || [],
+        tag: isLevel ? 'categories' : 'subjects',
+      })),
+    };
+  });
+
   return {
     teacherId: String(teacherId),
-    products: rows.map((row) => {
-      const product = productMap.get(normalizeProductCode(row.productCode));
-      const isLevel = product?.structureType === 'level_based';
-      return {
-        productCode: row.productCode,
-        productName: product?.name || row.productCode,
-        structureType: product?.structureType || 'class_based',
-        posterUrl: product?.posterUrl || undefined,
-        updatedAt: product?.updatedAt
-          ? new Date(product.updatedAt).toISOString()
-          : undefined,
-        slots: (row.classLicenses || []).map((slot) => ({
-          classNumber: slot.classNumber,
-          label: isLevel ? `Level ${slot.classNumber}` : `Class ${slot.classNumber}`,
-          subjects: slot.subjects || [],
-          tag: isLevel ? 'categories' : 'subjects',
-        })),
-      };
-    }),
+    products: sortRowsByProductCatalogOrder(dedupedRows, products),
   };
 }

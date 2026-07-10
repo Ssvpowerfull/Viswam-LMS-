@@ -7,7 +7,6 @@ import {
   ChevronRight,
   LogOut,
   Play,
-  BarChart3,
   Lock,
   type LucideIcon,
 } from "lucide-react";
@@ -391,7 +390,6 @@ export function StreamingDashboardShell({
   myPrograms,
   centurySkillsPrograms,
   centurySkillsSubtitle,
-  statsLine,
   onLogout,
   onOpenAbacus,
   onOpenPaths,
@@ -407,7 +405,6 @@ export function StreamingDashboardShell({
   /** Admin — platform catalog programs not licensed for this school. */
   centurySkillsPrograms?: DashTile[];
   centurySkillsSubtitle?: string;
-  statsLine?: string;
   onLogout: () => void;
   onOpenAbacus?: () => void;
   onOpenPaths?: () => void;
@@ -468,18 +465,6 @@ export function StreamingDashboardShell({
       </p>
 
       <BannerCarousel slides={slides} />
-
-      {statsLine ? (
-        <div
-          className="mt-3 flex items-center gap-2 rounded-xl border px-3 py-2.5"
-          style={{ background: "var(--m-stats-strip-bg)", borderColor: "var(--m-border)" }}
-        >
-          <BarChart3 className="h-3.5 w-3.5" style={{ color: "var(--m-accent)" }} />
-          <span className="text-[11px] font-semibold" style={{ color: "var(--m-text-muted)" }}>
-            {statsLine}
-          </span>
-        </div>
-      ) : null}
 
       {children}
 

@@ -91,7 +91,9 @@ function pdfPreviewError(status: number): Error {
     return new Error('You do not have permission to preview this file.');
   }
   if (status === 404) {
-    return new Error('This PDF file was not found on the server.');
+    return new Error(
+      'This file was not found on the server. Re-upload it in Content Studio or ask your administrator.',
+    );
   }
   return new Error(`PDF preview failed (HTTP ${status})`);
 }
@@ -179,6 +181,24 @@ export async function resolvePdfPreviewUrl(fileUrl: string, title?: string): Pro
   return fetchPdfPreviewAsDataUrl(fileUrl, title);
 }
 
+function downloadFilename(title: string, fileUrl: string): string {
+  const safeTitle = title?.trim() || 'document';
+  try {
+    const pathOnly = fileUrl.startsWith('http')
+      ? new URL(fileUrl).pathname
+      : fileUrl.split('?')[0] || '';
+    const ext = pathOnly.match(/\.[a-z0-9]+$/i)?.[0] || '';
+    if (ext && safeTitle.toLowerCase().endsWith(ext.toLowerCase())) return safeTitle;
+    if (ext) return `${safeTitle}${ext}`;
+  } catch {
+    /* ignore */
+  }
+  if (/\.pdf(\?|$)/i.test(fileUrl)) {
+    return safeTitle.toLowerCase().endsWith('.pdf') ? safeTitle : `${safeTitle}.pdf`;
+  }
+  return safeTitle;
+}
+
 /** Authenticated download/open link for PDFs (works for admin, teacher, student tokens). */
 export async function getPdfContentDownloadProxyUrl(
   fileUrl: string,
@@ -189,8 +209,7 @@ export async function getPdfContentDownloadProxyUrl(
   const absolute =
     raw.startsWith('http://') || raw.startsWith('https://') ? raw : resolveMediaUrl(raw);
   const token = await getToken();
-  const safeTitle = title?.trim() || 'document';
-  const filename = safeTitle.toLowerCase().endsWith('.pdf') ? safeTitle : `${safeTitle}.pdf`;
+  const filename = downloadFilename(title || 'document', absolute);
   const q = new URLSearchParams({ url: absolute, filename });
   if (token) q.set('token', token);
   return `${API_BASE_URL}/api/student/content-download?${q.toString()}`;

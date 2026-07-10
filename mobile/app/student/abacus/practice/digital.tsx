@@ -1,12 +1,12 @@
 import { LmsAbacusPracticeScreen } from '@/src/components/abacus/LmsAbacusPracticeScreen';
 
-const ROUTE_BASE = '/teacher/abacus';
+const ROUTE_BASE = '/student/abacus/practice';
 
-export default function TeacherLmsAbacusPractice() {
+export default function StudentLmsAbacusDigitalPractice() {
   return (
     <LmsAbacusPracticeScreen
       mode="practice"
-      portalRole="teacher"
+      portalRole="student"
       routeBase={ROUTE_BASE}
       badge="Abacus"
     />

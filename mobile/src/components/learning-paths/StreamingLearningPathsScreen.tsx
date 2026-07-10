@@ -20,6 +20,7 @@ import {
   type LearningPathTopicGroup,
   type AdminProductAssignment,
 } from '@/src/lib/admin-api';
+import { sortLearningPathContentRows, sortProductsByCatalogOrder } from '@/src/lib/catalog-order';
 import {
   isDocumentContent,
   isLearningPathVideoContent,
@@ -35,11 +36,15 @@ import {
   peekStreamingLearningPathCatalog,
   resolvePathRowProductCode,
 } from '@/src/lib/learning-paths-catalog';
-import { matchPlatformProduct } from '@/src/lib/product-catalog';
+import {
+  matchPlatformProduct,
+  findProductGroupByCatalogCode,
+  productCodesMatchCatalog,
+  resolveProductGroupCatalogCode,
+} from '@/src/lib/product-catalog';
 import { MY_CLASSES_LABEL, type PathsAudience } from '@/src/lib/paths-navigation';
 import { useAuth } from '@/src/lib/auth';
-import { showTeacherLmsAbacusFeatures, showStudentLmsAbacusFeatures } from '@/src/lib/product-access';
-import { isAbacusProductRef, withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
+import { filterOutAbacusProducts, isAbacusProductRef } from '@/src/lib/school-abacus';
 import { navigateToAbacusHub } from '@/src/lib/abacus-navigation';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -100,9 +105,11 @@ function findProductGroupForRow(
   groups: ProductGroup[],
 ): { code: string; group: ProductGroup | null } {
   const rowCode = resolvePathRowProductCode(row);
+  const subjectName =
+    typeof row.subject === 'object' ? row.subject?.name : undefined;
   if (rowCode) {
-    const byCode = groups.find((g) => g.code === rowCode);
-    if (byCode) return { code: rowCode, group: byCode };
+    const byCode = findProductGroupByCatalogCode(rowCode, groups, subjectName);
+    if (byCode) return { code: byCode.code, group: byCode };
   }
   const containing = groups.find((g) => g.items.some((item) => String(item._id) === String(row._id)));
   if (containing) return { code: containing.code, group: containing };
@@ -131,8 +138,9 @@ export function StreamingLearningPathsScreen({
     () => peekStreamingLearningPathCatalog(audience),
     [audience],
   );
+  const hasWarmCatalog = Boolean(cachedCatalog?.products.length || cachedCatalog?.items.length);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasWarmCatalog);
   const [products, setProducts] = useState<AdminProductAssignment[]>(() => cachedCatalog?.products ?? []);
   const [items, setItems] = useState<AdminLearningPathRow[]>(() => cachedCatalog?.items ?? []);
   const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
@@ -153,27 +161,29 @@ export function StreamingLearningPathsScreen({
   });
 
   const load = useCallback(async () => {
-    setLoading(true);
-
     let warm = peekStreamingLearningPathCatalog(audience);
     if (!warm) {
       await hydrateStreamingLearningPathCatalog(audience);
       warm = peekStreamingLearningPathCatalog(audience);
     }
 
-    if (warm?.products.length || warm?.items.length) {
-      setProducts(warm.products);
-      setItems(warm.items);
+    const hasData = Boolean(warm?.products.length || warm?.items.length);
+    if (hasData) {
+      setProducts(warm!.products);
+      setItems(warm!.items);
+      setLoading(false);
+    } else {
+      setLoading(true);
     }
 
-    const fastProducts = await fetchStreamingLearningPathProducts(audience).catch(() => [] as AdminProductAssignment[]);
+    const [fastProducts, catalog] = await Promise.all([
+      fetchStreamingLearningPathProducts(audience).catch(() => [] as AdminProductAssignment[]),
+      loadStreamingLearningPathCatalog(audience, { refresh: hasData }),
+    ]);
+
     if (fastProducts.length) {
       setProducts(fastProducts);
     }
-
-    const catalog = await loadStreamingLearningPathCatalog(audience, {
-      refresh: Boolean(warm?.products.length || warm?.items.length),
-    });
     setProducts(catalog.products);
     setItems(catalog.items);
     setLoading(false);
@@ -222,32 +232,43 @@ export function StreamingLearningPathsScreen({
     }, [resetBrowseState, resetOnFocus]),
   );
 
-  const showAbacusProgram =
-    audience === 'teacher'
-      ? showTeacherLmsAbacusFeatures(user)
-      : audience === 'admin'
-        ? false
-        : showStudentLmsAbacusFeatures(user);
-
   const licensedProducts = useMemo(() => {
-    const base = withLmsAbacusProductAssignments(products, showAbacusProgram);
-    if (audience === 'admin') {
-      return base.filter((p) => !isAbacusProductRef(p.productCode, p.productName));
-    }
-    return base;
-  }, [products, showAbacusProgram, audience]);
+    const base = filterOutAbacusProducts(products);
+    return sortProductsByCatalogOrder(
+      base.map((p) => ({
+        ...p,
+        code: p.productCode,
+        name: p.productName,
+      })),
+    ).map((p) => ({
+      productCode: p.productCode,
+      productName: p.productName,
+      classesFrom: p.classesFrom,
+      classesTo: p.classesTo,
+    }));
+  }, [products]);
+
+  const viswamItems = useMemo(() => {
+    return items.filter((row) => {
+      const code = String(row.productCode || '').trim();
+      return !isAbacusProductRef(code, typeof row.subject === 'object' ? row.subject?.name : undefined);
+    });
+  }, [items]);
 
   const productGroups = useMemo(() => {
-    return groupLearningPathsByProduct(items, licensedProducts, {
+    return groupLearningPathsByProduct(viswamItems, licensedProducts, {
       keepEmpty: licensedProducts.length > 0,
     }).map((group) => ({
       ...group,
       classCount: groupLearningPathsByClass(group.items).length,
     }));
-  }, [items, licensedProducts, showAbacusProgram]);
+  }, [viswamItems, licensedProducts]);
 
   const selectedProduct = useMemo(
-    () => productGroups.find((g) => g.code === selectedProductCode) ?? null,
+    () =>
+      selectedProductCode
+        ? findProductGroupByCatalogCode(selectedProductCode, productGroups)
+        : null,
     [productGroups, selectedProductCode],
   );
 
@@ -302,6 +323,16 @@ export function StreamingLearningPathsScreen({
     [chapterGroups, selectedChapterKey],
   );
 
+  const sortedChapterItems = useMemo(
+    () => sortLearningPathContentRows(selectedChapter?.items ?? []),
+    [selectedChapter],
+  );
+
+  const sortedDirectItems = useMemo(() => {
+    const direct = subjectContentSplit?.directItems ?? [];
+    return sortLearningPathContentRows(direct);
+  }, [subjectContentSplit]);
+
   const openOttDetail = useCallback((row: AdminLearningPathRow) => {
     setSelectedOttRow(row);
   }, []);
@@ -324,17 +355,26 @@ export function StreamingLearningPathsScreen({
   );
 
   useEffect(() => {
-    if (loading || !items.length) return;
+    if (loading) return;
 
     if (initialProductCode && !productLinkHandledRef.current) {
-      const exists = productGroups.some((g) => g.code === initialProductCode);
+      const resolved =
+        resolveProductGroupCatalogCode(initialProductCode, productGroups) ?? initialProductCode;
+      const exists =
+        Boolean(findProductGroupByCatalogCode(initialProductCode, productGroups)) ||
+        licensedProducts.some(
+          (p) =>
+            p.productCode === initialProductCode ||
+            productCodesMatchCatalog(initialProductCode, p.productCode, p.productName),
+        );
       if (exists) {
         productLinkHandledRef.current = true;
-        setSelectedProductCode(initialProductCode);
+        setSelectedProductCode(resolved);
         if (!initialContentId) clearPathParams();
       }
     }
 
+    if (!items.length) return;
     if (!initialContentId || deepLinkHandledRef.current) return;
 
     const row = items.find((r) => String(r._id) === initialContentId);
@@ -342,7 +382,10 @@ export function StreamingLearningPathsScreen({
 
     deepLinkHandledRef.current = true;
     const { code, group } = findProductGroupForRow(row, productGroups);
-    const resolvedCode = code || initialProductCode;
+    const resolvedCode =
+      resolveProductGroupCatalogCode(code || initialProductCode, productGroups) ||
+      code ||
+      initialProductCode;
     const opensOtt = isOttVideoContent(toLearningItem(row));
     if (resolvedCode) {
       setSelectedProductCode(resolvedCode);
@@ -357,6 +400,7 @@ export function StreamingLearningPathsScreen({
     loading,
     items,
     productGroups,
+    licensedProducts,
     initialContentId,
     initialProductCode,
     openRow,
@@ -538,7 +582,7 @@ export function StreamingLearningPathsScreen({
     <LearningPathPreviewModal preview={preview} loading={previewLoading} onClose={closePreview} />
   );
 
-  if (loading) {
+  if (loading && !licensedProducts.length && !items.length) {
     return <LoadingView label={`Loading ${MY_CLASSES_LABEL.toLowerCase()}…`} variant="auto" />;
   }
 
@@ -583,7 +627,7 @@ export function StreamingLearningPathsScreen({
           </Text>
         </View>
         <FlatList
-          data={selectedChapter.items}
+          data={sortedChapterItems}
           keyExtractor={(item) => String(item._id)}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
@@ -609,11 +653,11 @@ export function StreamingLearningPathsScreen({
           <View style={styles.header}>
             <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedSubject.label}</Text>
             <Text style={[styles.pageSub, themeStyles.pageSub]}>
-              {directItems.length} item{directItems.length === 1 ? '' : 's'} · {selectedProduct.label}
+              {sortedDirectItems.length} item{sortedDirectItems.length === 1 ? '' : 's'} · {selectedProduct.label}
             </Text>
           </View>
           <FlatList
-            data={directItems}
+            data={sortedDirectItems}
             keyExtractor={(item) => String(item._id)}
             contentContainerStyle={styles.list}
             ListEmptyComponent={
@@ -635,8 +679,8 @@ export function StreamingLearningPathsScreen({
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
             {subjectChapterGroups.length}{' '}
             {subjectChapterGroups.length === 1 ? segmentSingular : segmentPlural}
-            {directItems.length > 0
-              ? ` · ${directItems.length} other item${directItems.length === 1 ? '' : 's'}`
+            {sortedDirectItems.length > 0
+              ? ` · ${sortedDirectItems.length} lesson${sortedDirectItems.length === 1 ? '' : 's'}`
               : ''}{' '}
             · {selectedProduct.label}
           </Text>
@@ -645,10 +689,10 @@ export function StreamingLearningPathsScreen({
           data={subjectChapterGroups}
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
-          ListHeaderComponent={
-            directItems.length > 0 ? (
+          ListFooterComponent={
+            sortedDirectItems.length > 0 ? (
               <View style={styles.directItemsBlock}>
-                {directItems.map((item) => renderContentCard(item))}
+                {sortedDirectItems.map((item) => renderContentCard(item))}
               </View>
             ) : null
           }

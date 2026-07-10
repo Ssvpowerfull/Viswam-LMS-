@@ -21,6 +21,7 @@ import { TeacherOttPanel } from "@/components/teacher/TeacherOttPanel";
 import { TeacherScopeFilters } from "@/components/teacher/TeacherScopeFilters";
 import {
   fetchTeacherDashboard,
+  prefetchTeacherLearningPathRows,
   teacherClassOptionsFromScope,
   teacherSubjectOptionsFromScope,
   type TeacherProductScope,
@@ -33,7 +34,9 @@ import { getUser } from "@/lib/auth-utils";
 import { shouldShowAbacusPortalEntry, switchToAbacusPortal } from "@/lib/product-access";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { useUrlTabParam } from "@/lib/desktop/use-url-tab";
+import { writeUiCache } from "@/lib/desktop/ui-cache";
 import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
+import { ProgramsBrowseLoading } from "@/components/super-admin/StreamingLearningPathsBrowse";
 
 const TeacherHomeMobile = lazy(() => import("@/components/desktop/teacher/TeacherHomeMobile"));
 const TeacherLearningPathsStreaming = lazy(
@@ -119,8 +122,13 @@ export function TeacherPortalHome() {
       setStats((data.stats as DashboardStats) || null);
       setProductScope((data.productScope as TeacherProductScope) || null);
       setAssignedClasses((data.assignedClasses as AssignedClass[]) || []);
+      writeUiCache("teacher-home", {
+        stats: (data.stats as Record<string, number>) || {},
+        scope: (data.productScope as TeacherProductScope) || null,
+      });
     }
     setLoading(false);
+    prefetchTeacherLearningPathRows();
   }, []);
 
   useEffect(() => {
@@ -235,8 +243,8 @@ export function TeacherPortalHome() {
         {tab === "overview" ? (
           <Suspense
             fallback={
-              <div className="flex justify-center py-24">
-                <Loader2 className="h-8 w-8 animate-spin" style={{ color: "var(--m-accent)" }} />
+              <div className="vd-content flex min-h-[50vh] flex-col items-center justify-center gap-3 px-4 py-24">
+                <ProgramsBrowseLoading label="Loading…" />
               </div>
             }
           >
@@ -259,16 +267,11 @@ export function TeacherPortalHome() {
             ottAudience="teacher"
           />
         ) : tab === "content" ? (
-          <Suspense
-            fallback={
-              <div className="vd-content flex min-h-[50vh] flex-col items-center justify-center gap-3 px-4 py-24">
-                <Loader2 className="h-9 w-9 animate-spin" style={{ color: "var(--m-accent)" }} />
-                <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
-                  Loading My Programs…
-                </p>
-              </div>
-            }
-          >
+          <Suspense fallback={
+            <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
+              <ProgramsBrowseLoading label="Loading My Programs…" />
+            </div>
+          }>
             <TeacherLearningPathsStreaming productScope={productScope} />
           </Suspense>
         ) : tab === "periods" ? (

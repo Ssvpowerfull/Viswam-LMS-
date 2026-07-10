@@ -1,6 +1,7 @@
 import { API_BASE_URL } from "@/lib/api-config";
 import { schoolAdminApiUrl } from "@/lib/school-admin-api";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
+import { dedupeLicensedProductsByCatalog, matchPlatformProductCatalog } from "@/lib/product-catalog-match";
 import type { TeacherProductScope, TeacherProductSlot } from "@/lib/teacher-api";
 
 export type ProductStructureType = "class_based" | "level_based";
@@ -435,7 +436,8 @@ export async function fetchAdminProductWorkspace(
     const json = await res.json();
     const data = (json.data || null) as ProductWorkspace | null;
 
-    if (!schoolAdminId && data) {
+    // Lite summary is for fast UI paint only — never replace the full workspace cache.
+    if (!schoolAdminId && data && !opts?.lite) {
       storeAdminWorkspaceCache(data);
     }
 
@@ -571,17 +573,74 @@ function normProductCode(code?: string | null): string {
   return normalizeProductCode(code);
 }
 
+type ProductSortable = {
+  code?: string;
+  productCode?: string;
+  name?: string;
+  productName?: string;
+  sortOrder?: number;
+};
+
+/** Match Super Admin → Paths product rail order (`sortOrder`, then name). */
+export function compareProductsByCatalogOrder(a: ProductSortable, b: ProductSortable): number {
+  const oa = Number(a.sortOrder) || 0;
+  const ob = Number(b.sortOrder) || 0;
+  if (oa !== ob) return oa - ob;
+  const na = String(a.name || a.productName || a.code || a.productCode || "");
+  const nb = String(b.name || b.productName || b.code || b.productCode || "");
+  return na.localeCompare(nb, undefined, { numeric: true, sensitivity: "base" });
+}
+
+export function sortProductsByCatalogOrder<T extends ProductSortable>(products: T[]): T[] {
+  return [...products].sort(compareProductsByCatalogOrder);
+}
+
+/** Sort licensed scope rows using full catalog metadata when available. */
+export function sortLicensedProductsByCatalogOrder<T extends ProductSortable>(
+  rows: T[],
+  catalog?: Array<{ code?: string; sortOrder?: number; name?: string }>,
+): T[] {
+  if (!catalog?.length) return sortProductsByCatalogOrder(rows);
+  const byCode = new Map(catalog.map((p) => [normProductCode(p.code), p]));
+  return [...rows].sort((a, b) => {
+    const codeA = normProductCode(a.productCode || a.code);
+    const codeB = normProductCode(b.productCode || b.code);
+    const pa = byCode.get(codeA);
+    const pb = byCode.get(codeB);
+    return compareProductsByCatalogOrder(
+      { ...a, sortOrder: pa?.sortOrder ?? a.sortOrder, name: pa?.name ?? a.name ?? a.productName },
+      { ...b, sortOrder: pb?.sortOrder ?? b.sortOrder, name: pb?.name ?? b.name ?? b.productName },
+    );
+  });
+}
+
 /** Licensed products/classes/subjects for school admin filters (same shape as teacher scope). */
+function findWorkspaceProduct(
+  workspace: ProductWorkspace | null,
+  assignmentCode?: string,
+  assignmentName?: string,
+): Product | undefined {
+  const catalog = workspace?.products || [];
+  const normalized = normProductCode(assignmentCode);
+  const exact = catalog.find((p) => normProductCode(p.code) === normalized);
+  if (exact) return exact;
+  const hit = matchPlatformProductCatalog(assignmentCode, assignmentName);
+  if (!hit) return undefined;
+  return catalog.find(
+    (p) => matchPlatformProductCatalog(p.code, p.name)?.key === hit.key,
+  );
+}
+
 export function buildSchoolAdminProductScope(
   workspace: ProductWorkspace | null,
 ): TeacherProductScope | null {
   const assignments = workspace?.admin?.productAssignments || [];
   if (!assignments.length) return null;
 
-  const products = assignments.map((a) => {
-    const prod = workspace?.products?.find(
-      (p) => normProductCode(p.code) === normProductCode(a.productCode),
-    );
+  const products = sortLicensedProductsByCatalogOrder(
+    dedupeLicensedProductsByCatalog(
+      assignments.map((a) => {
+    const prod = findWorkspaceProduct(workspace, a.productCode, a.productCode);
     const isLevel = isLevelBasedProduct(prod);
     const slots: TeacherProductSlot[] = [];
 
@@ -614,13 +673,17 @@ export function buildSchoolAdminProductScope(
 
     return {
       productCode: a.productCode,
-      productName: prod?.name || a.productCode,
+      productName:
+        prod?.name || matchPlatformProductCatalog(a.productCode, prod?.name || a.productCode)?.name || a.productCode,
       structureType: isLevel ? "level_based" : "class_based",
       posterUrl: posterRaw || undefined,
       updatedAt,
       slots,
     };
-  });
+  }),
+    ),
+    workspace?.products,
+  );
 
   return { teacherId: "school-admin", products };
 }

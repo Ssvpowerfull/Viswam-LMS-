@@ -1,18 +1,34 @@
 /** Shared helpers for Learning Paths (textbooks + YouTube + teacher videos). */
 
+import { sortLearningPathContentRows } from "@/lib/catalog-order";
+
 export type LearningPathItem = {
   _id?: string;
   id?: string;
   title?: string;
   description?: string;
   type?: string;
+  contentType?: string;
   fileUrl?: string;
+  fileUrls?: string[];
   youtubeUrl?: string;
   contentChannel?: string;
   subject?: string | { _id?: string; name?: string };
+  catalogOrder?: number;
+  chapter?: string;
+  module?: string;
   createdAt?: string;
   date?: string;
 };
+
+export function normalizeLearningPathItem(
+  row: LearningPathItem & { contentType?: string },
+): LearningPathItem {
+  return {
+    ...row,
+    type: row.type || row.contentType,
+  };
+}
 
 export function getContentSubjectId(content: LearningPathItem): string | null {
   const subj = content?.subject;
@@ -23,7 +39,16 @@ export function getContentSubjectId(content: LearningPathItem): string | null {
 }
 
 export function contentPlaybackUrl(item: LearningPathItem): string {
-  return String(item.fileUrl || item.youtubeUrl || '').trim();
+  const direct = String(item.fileUrl || item.youtubeUrl || '').trim();
+  if (direct) return direct;
+  const urls = item.fileUrls;
+  if (Array.isArray(urls)) {
+    for (const entry of urls) {
+      const u = String(entry || '').trim();
+      if (u) return u;
+    }
+  }
+  return '';
 }
 
 export function isYoutubeContent(item: LearningPathItem): boolean {
@@ -72,13 +97,34 @@ export function isVideoContent(item: LearningPathItem): boolean {
   return isYoutubeContent(item);
 }
 
+const OFFICE_DOC_EXT = /\.(doc|docx|ppt|pptx|xls|xlsx|odt|ods|odp)(\?|$)/i;
+
+export function isOfficeDocumentUrl(url?: string): boolean {
+  return OFFICE_DOC_EXT.test(String(url || '').trim());
+}
+
+export function isPdfDocumentUrl(url?: string): boolean {
+  return /\.pdf(\?|$)/i.test(String(url || '').trim());
+}
+
 export function isDocumentContent(item: LearningPathItem): boolean {
   const t = String(item.type || '').toLowerCase();
   if (['textbook', 'workbook', 'material', 'homework'].includes(t)) return true;
   const url = contentPlaybackUrl(item).toLowerCase();
   if (url.endsWith('.pdf')) return true;
+  if (isOfficeDocumentUrl(url)) return true;
   if (item.contentChannel === 'curriculum' && !isYoutubeContent(item)) return true;
   return false;
+}
+
+/** PDF iframe preview — not Word/Excel/PowerPoint (those should download/open externally). */
+export function isPdfPreviewableDocument(item: LearningPathItem): boolean {
+  if (!isDocumentContent(item)) return false;
+  const url = contentPlaybackUrl(item);
+  if (isOfficeDocumentUrl(url)) return false;
+  if (isPdfDocumentUrl(url)) return true;
+  const t = String(item.type || '').toLowerCase();
+  return ['textbook', 'workbook', 'material', 'homework'].includes(t);
 }
 
 export function mergeLearningPathItems(...lists: LearningPathItem[][]): LearningPathItem[] {
@@ -92,11 +138,7 @@ export function mergeLearningPathItems(...lists: LearningPathItem[][]): Learning
       out.push(row);
     }
   }
-  return out.sort((a, b) => {
-    const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
-    return tb - ta;
-  });
+  return sortLearningPathContentRows(out);
 }
 
 /** Admin dashboard deep link into Viswam OTT player */

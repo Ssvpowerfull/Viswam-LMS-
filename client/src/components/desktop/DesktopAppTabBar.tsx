@@ -74,6 +74,12 @@ const STUDENT_TABS_BASE: TabItem[] = [
     match: (p) => p.startsWith("/edu-ott") && !p.includes("/downloads"),
   },
   {
+    href: "/edu-ott/downloads",
+    label: "Downloads",
+    icon: Download,
+    match: (p) => p.startsWith("/edu-ott/downloads"),
+  },
+  {
     href: "/learning-paths",
     label: MY_PROGRAMS_LABEL,
     icon: GraduationCap,

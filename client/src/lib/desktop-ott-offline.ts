@@ -58,9 +58,7 @@ declare global {
 }
 
 export function isDesktopOttAvailable(): boolean {
-  return Boolean(
-    typeof window !== 'undefined' && window.viswamDesktop?.isDesktopApp && window.viswamDesktop?.ottOffline,
-  );
+  return Boolean(typeof window !== 'undefined' && window.viswamDesktop?.ottOffline);
 }
 
 export function formatDesktopOttBytes(bytes: number): string {
@@ -199,6 +197,6 @@ export function promptOttInAppOnly(toast: (opts: {
   toast({
     title: 'In-app download only',
     description:
-      `Install the ${PRODUCT_NAME} desktop app or use the mobile app to save and watch videos inside the app — like Netflix downloads.`,
+      `Use the ${PRODUCT_NAME} Windows desktop app (.exe) or Android app to save and watch videos offline. Close the browser tab and open SkillHour from your desktop shortcut.`,
   });
 }

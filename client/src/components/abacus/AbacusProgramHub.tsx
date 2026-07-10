@@ -1,20 +1,13 @@
-import { ArrowLeft, BookOpen, Calculator, GraduationCap } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calculator, PlayCircle } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { AbacusActionCard } from '@/components/abacus/AbacusActionCard';
-import { AbacusQuickAccessTile } from '@/components/abacus/AbacusQuickAccessTile';
 import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
 import { useAbacusPortal } from '@/hooks/use-abacus-portal';
 import { usePageTitle } from '@/hooks/use-page-title';
-import {
-  ASSIGNMENT_LABEL,
-  DIGITAL_PRACTICE_LABEL,
-  PHYSICAL_PRACTICE_LABEL,
-  TEACHER_TOOL_LABEL,
-} from '@/lib/abacus-practice-labels';
 import { ABACUS_THEME } from '@/lib/abacus-theme';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
-import { lmsAbacusProductPath, studentProgramsTabUrl } from '@/lib/lms-abacus-navigation';
+import { studentProgramsTabUrl } from '@/lib/lms-abacus-navigation';
 import { teacherProgramsTabUrl } from '@/lib/desktop/paths-navigation';
 import {
   isLmsAbacusEmbed,
@@ -28,10 +21,9 @@ type Role = 'student' | 'teacher';
 
 type Props = {
   role: Role;
-  productCode?: string;
 };
 
-export function AbacusProgramHub({ role, productCode = 'ABACUS' }: Props) {
+export function AbacusProgramHub({ role }: Props) {
   usePageTitle('Abacus');
   const [, setLocation] = useLocation();
   const user = getUser();
@@ -59,9 +51,7 @@ export function AbacusProgramHub({ role, productCode = 'ABACUS' }: Props) {
     );
   }
 
-  const productHref = lmsAbacusProductPath(role, productCode);
-  const teacherRoutes = LMS_ABACUS_ROUTES.teacher;
-  const studentRoutes = LMS_ABACUS_ROUTES.student;
+  const routes = role === 'teacher' ? LMS_ABACUS_ROUTES.teacher : LMS_ABACUS_ROUTES.student;
   const programsBackHref =
     role === 'teacher' ? teacherProgramsTabUrl() : studentProgramsTabUrl();
 
@@ -85,94 +75,33 @@ export function AbacusProgramHub({ role, productCode = 'ABACUS' }: Props) {
             <p className="mt-1 text-sm text-slate-600">{profile.school.name}</p>
           ) : null}
           <p className="mt-2 text-sm text-slate-600">
-            About the program, daily practice, and your licensed curriculum.
+            Learn about the soroban, practice daily, and watch lesson videos.
           </p>
         </header>
 
-        <section className="mb-8">
-          <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-slate-800">
-            About Abacus
-          </h2>
+        <div className="grid gap-3 sm:grid-cols-1">
           <AbacusActionCard
             title="About Abacus"
             description="Study guide for parts, finger technique, and soroban basics."
             icon={BookOpen}
-            href={role === 'teacher' ? teacherRoutes.about : studentRoutes.about}
+            href={routes.about}
             accent="gold"
           />
-        </section>
-
-        <section className="mb-8">
-          <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-slate-800">
-            Abacus practices
-          </h2>
-          <div className="space-y-2">
-            {role === 'teacher' ? (
-              <>
-                <AbacusQuickAccessTile
-                  href={teacherRoutes.teacherTool}
-                  title={TEACHER_TOOL_LABEL}
-                  subtitle="Interactive soroban & sample problems"
-                />
-                <AbacusQuickAccessTile
-                  href={teacherRoutes.practice}
-                  title={DIGITAL_PRACTICE_LABEL}
-                  subtitle="Try questions at your level"
-                />
-                <AbacusQuickAccessTile
-                  href={teacherRoutes.physicalPractice}
-                  title={PHYSICAL_PRACTICE_LABEL}
-                  subtitle="Use your abacus, enter answers"
-                />
-              </>
-            ) : (
-              <>
-                <AbacusQuickAccessTile
-                  href={studentRoutes.practice}
-                  title={DIGITAL_PRACTICE_LABEL}
-                  subtitle="Practice on screen at your level"
-                />
-                <AbacusQuickAccessTile
-                  href={studentRoutes.physicalPractice}
-                  title={PHYSICAL_PRACTICE_LABEL}
-                  subtitle="Use your abacus, enter answers"
-                />
-                <AbacusQuickAccessTile
-                  href={studentRoutes.assessment}
-                  title={ASSIGNMENT_LABEL}
-                  subtitle="Assigned practice & tests"
-                />
-              </>
-            )}
-          </div>
-        </section>
-
-        <section>
-          <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-slate-800">
-            Abacus product
-          </h2>
-          <button
-            type="button"
-            onClick={() => setLocation(productHref)}
-            className="group block w-full text-left"
-          >
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/90 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-              <div className="flex h-full flex-col border-b bg-gradient-to-br from-slate-700/10 to-slate-900/5 p-5 text-slate-800">
-                <span className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-white/80 shadow-sm ring-1 ring-black/5">
-                  <GraduationCap className="h-5 w-5" strokeWidth={2} />
-                </span>
-                <h3 className="text-base font-semibold text-slate-900">Licensed curriculum</h3>
-                <p className="mt-1.5 flex-1 text-sm leading-relaxed text-slate-600">
-                  Learning paths, lessons, and materials for your school&apos;s Abacus program.
-                </p>
-                <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-slate-800 group-hover:gap-2 transition-all">
-                  Open curriculum
-                  <Calculator className="h-4 w-4" />
-                </span>
-              </div>
-            </div>
-          </button>
-        </section>
+          <AbacusActionCard
+            title="Practice"
+            description="Digital practice, physical abacus drills, and assessments."
+            icon={Calculator}
+            href={routes.practice}
+            accent="emerald"
+          />
+          <AbacusActionCard
+            title="Videos"
+            description="Lesson videos and learning materials for your level."
+            icon={PlayCircle}
+            href={routes.videos}
+            accent="navy"
+          />
+        </div>
       </div>
     </div>
   );

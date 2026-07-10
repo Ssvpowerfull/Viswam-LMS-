@@ -47,10 +47,72 @@ export async function resolveCatalogOrderForCreate({
 export function compareContentCatalogOrder(a, b) {
   const oa = typeof a?.catalogOrder === 'number' && a.catalogOrder > 0 ? a.catalogOrder : 0;
   const ob = typeof b?.catalogOrder === 'number' && b.catalogOrder > 0 ? b.catalogOrder : 0;
-  if (oa > 0 && ob > 0 && oa !== ob) return oa - ob;
-  if (oa > 0 && ob === 0) return -1;
-  if (oa === 0 && ob > 0) return 1;
+  if (oa > 0 || ob > 0) {
+    if (oa > 0 && ob > 0 && oa !== ob) return oa - ob;
+    if (oa > 0 && ob === 0) return -1;
+    if (oa === 0 && ob > 0) return 1;
+    const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+    if (ta !== tb) return ta - tb;
+    return String(a?.title || '').localeCompare(String(b?.title || ''), undefined, {
+      numeric: true,
+    });
+  }
+
+  const periodFrom = (row) => {
+    const fields = [row?.title, row?.chapter, row?.module];
+    for (const value of fields) {
+      const t = String(value || '').trim();
+      if (!t) continue;
+      const period = t.match(/\bperiod\b[\s:\-–—]*(\d+)/i);
+      if (period?.[1]) {
+        const n = parseInt(period[1], 10);
+        if (!Number.isNaN(n)) return n;
+      }
+    }
+    return null;
+  };
+
+  const periodA = periodFrom(a);
+  const periodB = periodFrom(b);
+  if (periodA !== null && periodB !== null && periodA !== periodB) return periodA - periodB;
+  if (periodA !== null && periodB === null) return -1;
+  if (periodA === null && periodB !== null) return 1;
+
+  const sequenceFrom = (row) => {
+    const fields = [row?.title, row?.chapter, row?.module];
+    for (const value of fields) {
+      const t = String(value || '').trim();
+      if (!t) continue;
+      const period = t.match(/\bperiod\b[\s:\-–—]*(\d+)/i);
+      if (period?.[1]) {
+        const n = parseInt(period[1], 10);
+        if (!Number.isNaN(n)) return n;
+      }
+      const unit = t.match(/\bunit\b[\s:\-–—]*(\d+)/i);
+      if (unit?.[1]) {
+        const n = parseInt(unit[1], 10);
+        if (!Number.isNaN(n)) return n;
+      }
+      const chapter = t.match(/\bchapter\b[\s:\-–—]*(\d+)/i);
+      if (chapter?.[1]) {
+        const n = parseInt(chapter[1], 10);
+        if (!Number.isNaN(n)) return n;
+      }
+    }
+    return null;
+  };
+
+  const sa = sequenceFrom(a);
+  const sb = sequenceFrom(b);
+  if (sa !== null && sb !== null && sa !== sb) return sa - sb;
+  if (sa !== null && sb === null) return -1;
+  if (sa === null && sb !== null) return 1;
+
   const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
   const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
-  return ta - tb;
+  if (ta !== tb) return ta - tb;
+  return String(a?.title || '').localeCompare(String(b?.title || ''), undefined, {
+    numeric: true,
+  });
 }

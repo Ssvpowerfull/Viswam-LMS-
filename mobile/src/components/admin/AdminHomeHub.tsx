@@ -17,6 +17,7 @@ import {
 } from '@/src/lib/admin-api';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
 import { isAbacusProductRef } from '@/src/lib/school-abacus';
+import { sortLicensedProductsByCatalogOrder } from '@/src/lib/catalog-order';
 import {
   navigateToPathsContent,
   navigateToPathsProduct,
@@ -111,34 +112,30 @@ export function AdminHomeHub() {
     void load();
   }, [load]);
 
-  const productCount = productScope?.products?.length ?? 0;
   const welcomeName = adminWelcomeName(user?.schoolName, user?.fullName, user?.username);
-  const studentCount = stats.totalStudents ?? 0;
-  const teacherCount = stats.totalTeachers ?? 0;
-  const resolvedClassCount = classCount || (stats.totalClasses ?? 0);
 
   const assignedProducts = useMemo(
     () =>
-      (productScope?.products || [])
-        .filter((product) => !isAbacusProductRef(product.productCode, product.productName))
-        .map((product) => ({
-          productCode: product.productCode,
-          productName: product.productName,
-          structureType: product.structureType,
-          posterUrl: product.posterUrl,
-          posterCacheKey: product.posterUrl || product.updatedAt,
-        })),
+      sortLicensedProductsByCatalogOrder(
+        (productScope?.products || [])
+          .filter((product) => !isAbacusProductRef(product.productCode, product.productName))
+          .map((product) => ({
+            productCode: product.productCode,
+            productName: product.productName,
+            structureType: product.structureType,
+            posterUrl: product.posterUrl,
+            posterCacheKey: product.posterUrl || product.updatedAt,
+            sortOrder: product.sortOrder,
+          })),
+      ),
     [productScope],
   );
 
   const { myPrograms, unsubscribedPrograms } = useMemo(() => {
     const tiles = buildDashboardProgramTiles(assignedProducts);
-    const withoutAbacus = <T extends { key?: string; productCode?: string; name?: string }>(
-      rows: T[],
-    ) => rows.filter((row) => !isAbacusProductRef(row.productCode || row.key || '', row.name));
     return {
-      myPrograms: withoutAbacus(tiles.myPrograms),
-      unsubscribedPrograms: withoutAbacus(tiles.unsubscribedPrograms),
+      myPrograms: tiles.myPrograms,
+      unsubscribedPrograms: tiles.unsubscribedPrograms,
     };
   }, [assignedProducts]);
 
@@ -172,7 +169,6 @@ export function AdminHomeHub() {
           navigateToPathsContent(router, 'admin', contentId, productCode)
         }
         onOpenProduct={(productCode) => navigateToPathsProduct(router, 'admin', productCode)}
-        statsLine={`${productCount} products · ${studentCount} students · ${teacherCount} teachers · ${resolvedClassCount} classes`}
       />
     </ScrollView>
   );

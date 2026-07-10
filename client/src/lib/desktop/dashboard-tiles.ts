@@ -11,6 +11,15 @@ import {
 } from "lucide-react";
 import type { DashSlide, DashTile } from "@/components/desktop/StreamingDashboardShell";
 import { resolveProductPosterUrl } from "@/lib/media-url";
+import {
+  filterOutAbacusProducts,
+  isAbacusProductRef,
+} from "@/lib/abacus-product";
+import {
+  dedupeLicensedProductsByCatalog,
+  dedupeDashboardTilesByCatalog,
+  matchPlatformProductCatalog,
+} from "@/lib/product-catalog-match";
 
 type CatalogEntry = {
   key: string;
@@ -100,7 +109,7 @@ export const PLATFORM_PRODUCT_CATALOG: CatalogEntry[] = [
   },
   {
     key: "financial_literacy",
-    aliases: ["financial literacy", "entrepreneurship", "financial_literacy"],
+    aliases: ["fle", "financial literacy", "entrepreneurship", "financial_literacy"],
     name: "Financial Literacy & Entrepreneurship",
     subtitle: "Money skills & entrepreneurship",
     gradient: grad("#1e3a5f", "#0369a1"),
@@ -118,18 +127,10 @@ export const PLATFORM_PRODUCT_CATALOG: CatalogEntry[] = [
   },
 ];
 
-function haystack(code?: string, name?: string): string {
-  return `${code || ""} ${name || ""}`.toLowerCase().replace(/[_-]+/g, " ");
-}
-
 export function matchPlatformProduct(code?: string, name?: string): CatalogEntry | null {
-  const hay = haystack(code, name);
-  if (!hay.trim()) return null;
-  return (
-    PLATFORM_PRODUCT_CATALOG.find((entry) =>
-      entry.aliases.some((alias) => hay.includes(alias.replace(/[_-]+/g, " "))),
-    ) ?? null
-  );
+  const hit = matchPlatformProductCatalog(code, name);
+  if (!hit) return null;
+  return PLATFORM_PRODUCT_CATALOG.find((entry) => entry.key === hit.key) ?? null;
 }
 
 export type AssignedProduct = {
@@ -148,45 +149,53 @@ export function buildDashboardProgramTiles(
   onPress?: (productCode?: string) => void,
   options?: { includeCatalog?: boolean },
 ): { myPrograms: DashTile[]; allPrograms: DashTile[]; unsubscribedPrograms: DashTile[] } {
-  const myPrograms: DashTile[] = assigned.map((product) => {
+  const uniqueAssigned = dedupeLicensedProductsByCatalog(filterOutAbacusProducts(assigned));
+
+  const myPrograms: DashTile[] = dedupeDashboardTilesByCatalog(
+    uniqueAssigned.map((product) => {
     const catalog = matchPlatformProduct(product.productCode, product.productName);
     const posterFromDb = resolveProductPosterUrl(
       product.posterUrl,
       product.posterCacheKey || product.posterUrl,
     );
-    const base = catalog ?? {
+    if (catalog) {
+      const staticPoster = catalog.image || staticPosterForProduct(product.productCode, product.productName);
+      return {
+        key: catalog.key,
+        name: catalog.name,
+        subtitle: catalog.subtitle,
+        gradient: catalog.gradient,
+        icon: catalog.icon,
+        image: posterFromDb || staticPoster,
+        fallbackImage: posterFromDb && staticPoster ? staticPoster : undefined,
+        onPress: () => onPress?.(product.productCode),
+      };
+    }
+    const staticPoster = staticPosterForProduct(product.productCode, product.productName);
+    return {
       key: product.productCode,
       name: product.productName,
       subtitle:
         product.structureType === "level_based" ? "Level-based program" : "Class-based program",
       gradient: grad("#0B1F3A", "#153456"),
       icon: BookOpen,
-    };
-    const staticPoster =
-      ("image" in base ? base.image : undefined) ||
-      staticPosterForProduct(product.productCode, product.productName);
-    return {
-      key: product.productCode || base.key,
-      name: base.name,
-      subtitle: base.subtitle,
-      gradient: base.gradient,
-      icon: base.icon,
       image: posterFromDb || staticPoster,
       fallbackImage: posterFromDb && staticPoster ? staticPoster : undefined,
       onPress: () => onPress?.(product.productCode),
     };
-  });
+  }),
+  );
 
   if (options?.includeCatalog === false) {
     return { myPrograms, allPrograms: [], unsubscribedPrograms: [] };
   }
 
   const assignedKeys = new Set(
-    assigned.map((p) => matchPlatformProduct(p.productCode, p.productName)?.key || p.productCode),
+    uniqueAssigned.map((p) => matchPlatformProduct(p.productCode, p.productName)?.key || p.productCode),
   );
 
   const allPrograms: DashTile[] = PLATFORM_PRODUCT_CATALOG.map((entry) => {
-    const match = assigned.find(
+    const match = uniqueAssigned.find(
       (p) => matchPlatformProduct(p.productCode, p.productName)?.key === entry.key,
     );
     const isAssigned = assignedKeys.has(entry.key);
@@ -209,7 +218,9 @@ export function buildDashboardProgramTiles(
     };
   });
 
-  const unsubscribedPrograms = allPrograms.filter((entry) => entry.locked);
+  const unsubscribedPrograms = allPrograms.filter(
+    (entry) => entry.locked && !isAbacusProductRef(entry.key, entry.name),
+  );
 
   return { myPrograms, allPrograms, unsubscribedPrograms };
 }

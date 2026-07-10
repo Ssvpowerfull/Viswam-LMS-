@@ -1,6 +1,26 @@
 import { API_BASE_URL } from "@/lib/api-config";
 import { schoolAdminApiUrl } from "@/lib/school-admin-api";
+import { sortLearningPathContentRows } from "@/lib/catalog-order";
+import type { LearningPathContentRow } from "@/lib/learning-path-groups";
 import { extractPlainSubjectName, uniqueCatalogSubjectFilterLabels } from "@/lib/subject-names";
+import { writeUiCache } from "@/lib/desktop/ui-cache";
+
+const TEACHER_PATHS_UI_CACHE_KEY = "teacher-my-classes";
+const ADMIN_PATHS_UI_CACHE_KEY = "admin-my-programs";
+
+function warmTeacherPathsCache(rows: LearningPathContentRow[]) {
+  if (!rows.length) return;
+  writeUiCache(TEACHER_PATHS_UI_CACHE_KEY, rows);
+}
+
+function warmAdminPathsCache(rows: LearningPathContentRow[]) {
+  if (!rows.length || typeof sessionStorage === "undefined") return;
+  try {
+    sessionStorage.setItem(ADMIN_PATHS_UI_CACHE_KEY, JSON.stringify(rows));
+  } catch {
+    /* ignore */
+  }
+}
 
 function authHeaders(): HeadersInit {
   const token = localStorage.getItem("authToken");
@@ -25,6 +45,7 @@ export type TeacherProductScope = {
     structureType: "class_based" | "level_based";
     posterUrl?: string;
     updatedAt?: string;
+    sortOrder?: number;
     slots: TeacherProductSlot[];
   }[];
 };
@@ -38,12 +59,124 @@ export type TeacherLearningSubject = {
     _id: string;
     title?: string;
     fileUrl?: string;
+    fileUrls?: string[];
     contentType?: string;
+    type?: string;
     contentChannel?: string;
     classNumber?: string;
     productCode?: string;
+    chapter?: string;
+    module?: string;
+    catalogOrder?: number;
+    createdAt?: string;
+    subject?: { name?: string };
   }>;
 };
+
+function subjectNameFromLearningRow(row: unknown, fallback = ""): string {
+  const r = row as {
+    subject?: { name?: string } | string;
+    name?: string;
+  };
+  if (typeof r.subject === "object" && r.subject?.name) {
+    return extractPlainSubjectName(r.subject.name);
+  }
+  if (typeof r.subject === "string") return extractPlainSubjectName(r.subject);
+  return extractPlainSubjectName(fallback || r.name || "");
+}
+
+/** Normalize teacher learning-path API payload to flat rows (desktop + web My Programs). */
+export function flattenTeacherLearningPathPayload(data: unknown[]): LearningPathContentRow[] {
+  if (!data.length) return [];
+
+  const first = data[0] as Record<string, unknown>;
+  const isFlatRow =
+    first &&
+    !Array.isArray(first.vishwamEduContent) &&
+    Boolean(first._id || first.id);
+
+  if (isFlatRow) {
+    return sortLearningPathContentRows(
+      data.map((row) => {
+        const r = row as LearningPathContentRow & {
+          contentType?: string;
+          id?: string;
+        };
+        return {
+          _id: String(r._id || r.id),
+          title: r.title,
+          type: r.type || r.contentType,
+          fileUrl: r.fileUrl,
+          fileUrls: r.fileUrls,
+          classNumber:
+            r.classNumber ||
+            (typeof r.subject === "object" ? r.subject?.classNumber : undefined),
+          productCode:
+            r.productCode ||
+            (typeof r.subject === "object" ? r.subject?.productCode : undefined),
+          contentChannel: r.contentChannel,
+          chapter: r.chapter,
+          module: r.module,
+          catalogOrder: r.catalogOrder,
+          createdAt: r.createdAt,
+          subject: { name: subjectNameFromLearningRow(r) },
+        };
+      }),
+    );
+  }
+
+  const flat: LearningPathContentRow[] = [];
+  for (const subj of data as TeacherLearningSubject[]) {
+    const groupName = subj.name || "";
+    for (const it of subj.vishwamEduContent || []) {
+      flat.push({
+        _id: String(it._id),
+        title: it.title,
+        type: it.type || it.contentType,
+        fileUrl: it.fileUrl,
+        fileUrls: it.fileUrls,
+        classNumber: it.classNumber || subj.classNumber,
+        productCode: it.productCode || subj.productCode,
+        contentChannel: it.contentChannel,
+        chapter: it.chapter,
+        module: it.module,
+        catalogOrder: it.catalogOrder,
+        createdAt: it.createdAt,
+        subject: { name: subjectNameFromLearningRow(it, groupName) },
+      });
+    }
+  }
+  return sortLearningPathContentRows(flat);
+}
+
+export async function fetchTeacherLearningPathRows(
+  subjectId?: string,
+): Promise<LearningPathContentRow[]> {
+  const payload = await fetchTeacherLearningPaths(subjectId);
+  return flattenTeacherLearningPathPayload(payload);
+}
+
+/** Warm My Programs content while the user is still on Home. */
+export function prefetchTeacherLearningPathRows(): void {
+  void fetchTeacherLearningPathRows().then(warmTeacherPathsCache).catch(() => {});
+}
+
+export async function fetchAdminLearningPathRows(): Promise<LearningPathContentRow[]> {
+  const res = await fetch(`${API_BASE_URL}/api/admin/learning-paths/content`, {
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+  if (!res.ok) return [];
+  const json = await res.json().catch(() => ({}));
+  const rows = json.data || json || [];
+  if (!Array.isArray(rows)) return [];
+  return sortLearningPathContentRows(rows as LearningPathContentRow[]);
+}
+
+/** Warm school-admin My Programs while the user is still on Home. */
+export function prefetchAdminLearningPathRows(): void {
+  void fetchAdminLearningPathRows().then(warmAdminPathsCache).catch(() => {});
+}
 
 export async function fetchTeacherDashboard(): Promise<{
   stats?: Record<string, number>;
@@ -74,6 +207,7 @@ export async function fetchTeacherLearningPaths(
   const q = subjectId && subjectId !== "all" ? `?subject=${encodeURIComponent(subjectId)}` : "";
   const res = await fetch(`${API_BASE_URL}/api/teacher/learning-paths/content${q}`, {
     headers: authHeaders(),
+    cache: "no-store",
   });
   if (!res.ok) return [];
   const json = await res.json();

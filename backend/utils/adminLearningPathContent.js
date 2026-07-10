@@ -14,6 +14,7 @@ import {
   resolveLicensedClassSubjectIds,
 } from './licensedCatalogSubjects.js';
 import { normalizeProductCode } from '../constants/products.js';
+import { productCodesMatchCatalog } from './productCatalogMatch.js';
 import {
   buildActiveSubjectIdSet,
   filterContentRowsForActiveCatalog,
@@ -52,7 +53,10 @@ function productCodeMatchesRow(productCode, row) {
   const code = normalizeProductCode(productCode);
   if (!code) return true;
   const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
-  return rowCode === code;
+  if (!rowCode) return true;
+  const rowName =
+    typeof row.subject === 'object' ? row.subject?.name || row.subject?.code : '';
+  return productCodesMatchCatalog(code, rowCode, rowName);
 }
 
 async function loadPeriodContentIdsByProduct(assignments = []) {

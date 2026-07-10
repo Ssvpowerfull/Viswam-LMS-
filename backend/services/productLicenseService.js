@@ -9,6 +9,11 @@ import User from '../models/User.js';
 import Class from '../models/Class.js';
 
 import { normalizeProductCode } from '../constants/products.js';
+import { dedupeAssignmentsByCatalog, matchPlatformProduct, mergeClassLicenses } from '../utils/productCatalogMatch.js';
+import {
+  sortProductsByCatalogOrder,
+  sortRowsByProductCatalogOrder,
+} from '../utils/productSort.js';
 
 
 
@@ -85,6 +90,80 @@ export function countClassSlotsInRange(classesFrom, classesTo) {
 
 
 
+function mapRawProductAssignmentRow(a) {
+  const productCode = normalizeProductCode(a.productCode);
+  const classLicenses = Array.isArray(a.classLicenses)
+    ? a.classLicenses.map((l) => {
+        const subjects = Array.isArray(l.subjects)
+          ? l.subjects.map((s) => String(s).trim()).filter(Boolean)
+          : [];
+        const row = {
+          classNumber: String(l.classNumber || '').trim(),
+          maxStrength: Math.max(1, Math.floor(Number(l.maxStrength) || 1)),
+        };
+        if (subjects.length) row.subjects = subjects;
+        return row;
+      })
+    : [];
+  return {
+    productCode,
+    classesFrom: String(a.classesFrom || '').trim(),
+    classesTo: String(a.classesTo || '').trim(),
+    maxStrength: Math.max(1, Math.floor(Number(a.maxStrength) || 1)),
+    classLicenses,
+  };
+}
+
+function mergeAssignmentRowsByCode(rows) {
+  const byCode = new Map();
+  for (const row of rows) {
+    if (!row?.productCode) continue;
+    const existing = byCode.get(row.productCode);
+    if (!existing) {
+      byCode.set(row.productCode, row);
+      continue;
+    }
+    byCode.set(row.productCode, {
+      ...existing,
+      classesFrom: existing.classesFrom || row.classesFrom,
+      classesTo: existing.classesTo || row.classesTo,
+      maxStrength: Math.max(existing.maxStrength || 1, row.maxStrength || 1),
+      classLicenses: mergeClassLicenses(existing.classLicenses, row.classLicenses),
+    });
+  }
+  return [...byCode.values()];
+}
+
+/** Include alias/canonical codes so RISERS assignments resolve IIT_RISERS product metadata. */
+export function expandProductCodesForCatalogLookup(codes = []) {
+  const out = new Set();
+  for (const raw of codes) {
+    const code = normalizeProductCode(raw);
+    if (!code) continue;
+    out.add(code);
+    const catalog = matchPlatformProduct(code);
+    if (catalog?.canonicalCode) out.add(normalizeProductCode(catalog.canonicalCode));
+  }
+  return [...out];
+}
+
+function resolveProductMetaForAssignment(productByCode, assignmentCode, catalogProducts = []) {
+  const normalized = normalizeProductCode(assignmentCode);
+  if (!normalized) return null;
+  const direct = productByCode.get(normalized);
+  if (direct) return direct;
+  const catalog = matchPlatformProduct(normalized);
+  if (!catalog) return null;
+  const canonical = productByCode.get(normalizeProductCode(catalog.canonicalCode));
+  if (canonical) return canonical;
+  for (const product of catalogProducts) {
+    if (matchPlatformProduct(product.code, product.name)?.key === catalog.key) return product;
+  }
+  return null;
+}
+
+
+
 export async function getProductAssignmentsForAdmin(adminId) {
 
   const admin = await User.findById(adminId)
@@ -99,46 +178,49 @@ export async function getProductAssignmentsForAdmin(adminId) {
 
   let school = null;
   if (admin.schoolId) {
-    school = await School.findById(admin.schoolId).select('productAssignments').lean();
+    school = await School.findById(admin.schoolId)
+      .select('productAssignments productCodes')
+      .lean();
   }
   if (!school?.productAssignments?.length) {
     school = await School.findOne({ adminUserId: adminId })
-      .select('productAssignments')
+      .select('productAssignments productCodes')
       .lean();
   }
 
   const schoolAssignments = school?.productAssignments || [];
   const adminAssignments = admin.productAssignments || [];
-  // School record is the license source of truth (admin copy can be stale after multi-product updates).
-  const assignments = schoolAssignments.length ? schoolAssignments : adminAssignments;
+  const mapped = mergeAssignmentRowsByCode([
+    ...schoolAssignments.map(mapRawProductAssignmentRow),
+    ...adminAssignments.map(mapRawProductAssignmentRow),
+  ]);
 
+  const licensedCodes = [
+    ...new Set(
+      [
+        ...mapped.map((a) => a.productCode),
+        ...(admin.productCodes || []).map(normalizeProductCode),
+        ...(school?.productCodes || []).map(normalizeProductCode),
+      ].filter(Boolean),
+    ),
+  ];
 
+  const byCode = new Map(mapped.map((row) => [row.productCode, row]));
+  for (const code of licensedCodes) {
+    if (!byCode.has(code)) {
+      byCode.set(code, {
+        productCode: code,
+        classesFrom: '',
+        classesTo: '',
+        maxStrength: 1,
+        classLicenses: [],
+      });
+    }
+  }
 
-  return assignments
-    .map((a) => {
-      const productCode = normalizeProductCode(a.productCode);
-      const classLicenses = Array.isArray(a.classLicenses)
-        ? a.classLicenses.map((l) => {
-            const subjects = Array.isArray(l.subjects)
-              ? l.subjects.map((s) => String(s).trim()).filter(Boolean)
-              : [];
-            const row = {
-              classNumber: String(l.classNumber || '').trim(),
-              maxStrength: Math.max(1, Math.floor(Number(l.maxStrength) || 1)),
-            };
-            if (subjects.length) row.subjects = subjects;
-            return row;
-          })
-        : [];
-      return {
-        productCode,
-        classesFrom: String(a.classesFrom || '').trim(),
-        classesTo: String(a.classesTo || '').trim(),
-        maxStrength: Math.max(1, Math.floor(Number(a.maxStrength) || 1)),
-        classLicenses,
-      };
-    })
-    .filter((a) => a.productCode);
+  return dedupeAssignmentsByCatalog(
+    [...byCode.values()].filter((a) => a.productCode),
+  );
 
 }
 
@@ -601,6 +683,7 @@ export async function buildWorkspaceWithCapacity(adminId) {
   const schoolCodes = (school?.productCodes || []).map(normalizeProductCode).filter(Boolean);
   const adminCodes = (admin.productCodes || []).map(normalizeProductCode).filter(Boolean);
   const productCodes = [...new Set([...schoolCodes, ...adminCodes, ...assignmentCodes])];
+  const lookupCodes = expandProductCodesForCatalogLookup(productCodes);
 
   const ProductModel = (await import('../models/Product.js')).default;
 
@@ -622,7 +705,7 @@ export async function buildWorkspaceWithCapacity(adminId) {
 
     ProductModel
 
-      .find({ code: { $in: productCodes.length ? productCodes : ['__none__'] }, isActive: true })
+      .find({ code: { $in: lookupCodes.length ? lookupCodes : ['__none__'] }, isActive: true })
 
       .lean(),
 
@@ -638,7 +721,9 @@ export async function buildWorkspaceWithCapacity(adminId) {
   let products = activeProducts;
   if (missingCodes.length) {
     const extra = await ProductModel.find({ code: { $in: missingCodes } }).lean();
-    products = [...activeProducts, ...extra];
+    products = sortProductsByCatalogOrder([...activeProducts, ...extra]);
+  } else {
+    products = sortProductsByCatalogOrder(activeProducts);
   }
 
   const productByCode = new Map(
@@ -647,7 +732,8 @@ export async function buildWorkspaceWithCapacity(adminId) {
 
 
 
-  const assignmentsWithUsage = assignments.map((a) => {
+  const assignmentsWithUsage = sortRowsByProductCatalogOrder(
+    assignments.map((a) => {
       const hasPerClass = Array.isArray(a.classLicenses) && a.classLicenses.length > 0;
       const maxStrengthPerClass = a.maxStrength;
       const classSlotsInRange = hasPerClass
@@ -658,7 +744,7 @@ export async function buildWorkspaceWithCapacity(adminId) {
         : maxStrengthPerClass * classSlotsInRange;
 
       const currentCount = countStudentsForAssignmentFromMap(a, classes, studentCountByClassId);
-      const meta = productByCode.get(normalizeProductCode(a.productCode));
+      const meta = resolveProductMetaForAssignment(productByCode, a.productCode, products);
 
       return {
 
@@ -683,7 +769,9 @@ export async function buildWorkspaceWithCapacity(adminId) {
 
       };
 
-    });
+    }),
+    products,
+  );
 
 
 
@@ -733,21 +821,27 @@ export async function buildWorkspaceProgramsSummary(adminId) {
   const assignmentCodes = [...new Set(assignments.map((a) => normalizeProductCode(a.productCode)).filter(Boolean))];
   const adminCodes = (admin.productCodes || []).map(normalizeProductCode).filter(Boolean);
   const productCodes = [...new Set([...adminCodes, ...assignmentCodes])];
+  const lookupCodes = expandProductCodesForCatalogLookup(productCodes);
 
   const ProductModel = (await import('../models/Product.js')).default;
-  const products = productCodes.length
-    ? await ProductModel.find({ code: { $in: productCodes }, isActive: { $ne: false } }).lean()
+  const products = lookupCodes.length
+    ? sortProductsByCatalogOrder(
+        await ProductModel.find({ code: { $in: lookupCodes }, isActive: { $ne: false } }).lean(),
+      )
     : [];
 
   const productByCode = new Map(products.map((p) => [normalizeProductCode(p.code), p]));
-  const assignmentsWithMeta = assignments.map((a) => {
-    const meta = productByCode.get(normalizeProductCode(a.productCode));
+  const assignmentsWithMeta = sortRowsByProductCatalogOrder(
+    assignments.map((a) => {
+    const meta = resolveProductMetaForAssignment(productByCode, a.productCode, products);
     return {
       ...a,
       posterUrl: meta?.posterUrl ? String(meta.posterUrl).trim() : '',
       productUpdatedAt: meta?.updatedAt ? new Date(meta.updatedAt).toISOString() : undefined,
     };
-  });
+    }),
+    products,
+  );
 
   return {
     admin: {

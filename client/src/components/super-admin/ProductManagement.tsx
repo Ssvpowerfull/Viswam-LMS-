@@ -428,7 +428,7 @@ const emptyForm = (): ProductCatalogEdit => ({
   catalogCategories: [],
 });
 
-export default function ProductManagement() {
+export default function ProductManagement({ embedded = false }: { embedded?: boolean }) {
   const { toast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -568,11 +568,13 @@ export default function ProductManagement() {
 
   return (
     <div className="sa-premium-scope space-y-6">
-      <SuperAdminPageHeader
-        title="Product catalog"
-        description="Class-based products need class numbers; level-based products need level numbers (and optional categories). Use “Same subjects for all classes” when every class shares one subject list."
-        icon={Package}
-      />
+      {!embedded ? (
+        <SuperAdminPageHeader
+          title="Product catalog"
+          description="Class-based products need class numbers; level-based products need level numbers (and optional categories). Use “Same subjects for all classes” when every class shares one subject list."
+          icon={Package}
+        />
+      ) : null}
 
       <Card className="rounded-2xl border-2 border-[var(--brand-navy)]/10">
         <CardHeader>

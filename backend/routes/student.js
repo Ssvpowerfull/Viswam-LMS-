@@ -4229,7 +4229,7 @@ router.get('/content-download', async (req, res) => {
         success: false,
         code: 'FILE_NOT_FOUND',
         message:
-          'Video file is missing on the server. Re-upload it in Super Admin → Viswam OTT Studio.',
+          'File is missing on the server. Re-upload it in Content Studio (Super Admin → Paths / OTT Studio).',
       });
     }
 
@@ -4352,7 +4352,9 @@ router.get('/content-preview', async (req, res) => {
     if (localPathFromFileUrl(url)) {
       return res.status(404).json({
         success: false,
-        message: 'File not found on server',
+        code: 'FILE_NOT_FOUND',
+        message:
+          'File is missing on the server. Re-upload it in Content Studio (Super Admin → Paths / OTT Studio).',
       });
     }
 

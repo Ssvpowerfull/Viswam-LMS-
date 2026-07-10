@@ -36,6 +36,17 @@ Install on Android TV / Google TV via USB sideload or Play Store (Android TV cat
 
 Use `mobile/tv/useAndroidTvRemote.ts` in OTT screens for D-pad key handling.
 
+## On-screen pointer (TV only)
+
+When installed from Play Store on Android TV / Google TV (`Platform.isTV`), the app shows a
+movable on-screen pointer:
+
+- **USB mouse / air mouse** — pointer follows movement
+- **D-pad / remote** — pointer snaps to focused controls (tab bar, OTT tabs, etc.)
+
+Phones and tablets are unchanged. Use `TvFocusablePressable` on new TV focus targets so the
+pointer follows D-pad focus.
+
 ## Samsung + LG
 
 Use `client/tv/` web build — see `client/tv/README.md`.

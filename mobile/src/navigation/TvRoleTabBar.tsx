@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Colors } from '@/constants/Colors';
@@ -65,7 +66,7 @@ export function TvRoleTabBar({ state, descriptors, navigation }: BottomTabBarPro
           };
 
           return (
-            <Pressable
+            <TvFocusablePressable
               key={route.key}
               focusable
               onFocus={() => setFocusIndex(index)}
@@ -96,7 +97,7 @@ export function TvRoleTabBar({ state, descriptors, navigation }: BottomTabBarPro
                 {label}
               </Text>
               {isTvFocused ? <View style={styles.focusPip} /> : null}
-            </Pressable>
+            </TvFocusablePressable>
           );
         })}
       </View>

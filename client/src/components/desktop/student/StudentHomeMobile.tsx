@@ -14,6 +14,7 @@ import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { GamificationStrip } from "@/components/learning-ecosystem/GamificationStrip";
 import { StudentDashboardOttSection } from "@/components/desktop/student/StudentDashboardOttSection";
+import type { DashTile } from "@/components/desktop/StreamingDashboardShell";
 import { fetchDashboardBootstrap } from "@/lib/dashboard-bootstrap";
 import {
   computeGamificationProfile,
@@ -26,10 +27,7 @@ import type { TeacherOttVideo } from "@/lib/ott/quota-api";
 import { getUser } from "@/lib/auth-utils";
 import { formatWelcomeGreeting } from "@/lib/time-greeting";
 import { fetchAuthUser } from "@/lib/auth-session";
-import { switchToAbacusPortal, shouldShowAbacusPortalEntry, showStudentLmsAbacusFeatures } from "@/lib/product-access";
-import { buildDashboardProgramTiles } from "@/lib/desktop/dashboard-tiles";
-import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
-import { withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
+import { switchToAbacusPortal, shouldShowAbacusPortalEntry } from "@/lib/product-access";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
 import { subjectTheme } from "@/lib/gamification/constants";
 import { cn } from "@/lib/utils";
@@ -179,13 +177,7 @@ export default function StudentHomeMobile() {
     [subjects, overallProgress],
   );
 
-  const myPrograms = useMemo(() => {
-    if (!showStudentLmsAbacusFeatures(portalUser)) return [];
-    return buildDashboardProgramTiles(
-      withLmsAbacusAssignedProducts([], true),
-      (code) => openLicensedProgram("student", code ?? "ABACUS", setLocation),
-    ).myPrograms;
-  }, [portalUser, setLocation]);
+  const myPrograms = useMemo<DashTile[]>(() => [], []);
 
   const handleLogout = () => {
     localStorage.removeItem("authToken");

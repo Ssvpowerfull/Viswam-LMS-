@@ -78,7 +78,6 @@ type Props = {
   onOpenPaths?: () => void;
   onOpenVideo?: (contentId: string, productCode?: string) => void;
   onOpenProduct?: (productCode: string) => void;
-  statsLine?: string;
   afterStats?: React.ReactNode;
   children?: React.ReactNode;
   /** @deprecated use onOpenPaths */
@@ -409,7 +408,6 @@ export function StreamingDashboardShell({
   onOpenOtt,
   onOpenVideo,
   onOpenProduct,
-  statsLine,
   afterStats,
   children,
 }: Props) {
@@ -435,20 +433,6 @@ export function StreamingDashboardShell({
         />
 
         <WelcomeBannerCarousel slides={slides} />
-
-        {statsLine ? (
-          <View
-            style={[
-              styles.statsStrip,
-              { backgroundColor: colors.statsStripBg, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="stats-chart-outline" size={14} color={colors.accent} />
-            <Text style={[styles.statsStripText, { color: colors.textMuted }]} numberOfLines={2}>
-              {statsLine}
-            </Text>
-          </View>
-        ) : null}
 
         {afterStats}
 
@@ -622,23 +606,6 @@ const styles = StyleSheet.create({
   dotActive: {
     width: 18,
     backgroundColor: '#fff',
-  },
-  statsStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginHorizontal: 16,
-    marginTop: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  statsStripText: {
-    flex: 1,
-    fontSize: 11,
-    fontWeight: '600',
-    lineHeight: 15,
   },
   rowSection: {
     marginTop: 18,

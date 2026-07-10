@@ -1,5 +1,5 @@
 import { Suspense, lazy } from "react";
-import { Switch, Route, useLocation } from "wouter";
+import { Switch, Route, useLocation, Redirect } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { AppUpdateGate } from "@/components/AppUpdateGate";
@@ -67,15 +67,19 @@ const AdminDailyDoseHubPage = lazy(() => import("./pages/admin/daily-dose/index"
 const StudentExamsPage = lazy(() => import("./pages/student-exams"));
 const StudentPeriodsPage = lazy(() => import("./pages/student-periods"));
 const TeacherLmsAbacusIndexPage = lazy(() => import("./pages/teacher/lms-abacus-index"));
+const TeacherLmsAbacusPracticeHubPage = lazy(() => import("./pages/teacher/lms-abacus-practice-hub"));
 const TeacherLmsAbacusPracticePage = lazy(() => import("./pages/teacher/lms-abacus-practice"));
 const TeacherLmsAbacusPhysicalPage = lazy(() => import("./pages/teacher/lms-abacus-physical"));
 const TeacherLmsAbacusToolPage = lazy(() => import("./pages/teacher/lms-abacus-teacher-tool"));
 const TeacherLmsAbacusAboutPage = lazy(() => import("./pages/teacher/lms-abacus-about"));
+const TeacherLmsAbacusVideosPage = lazy(() => import("./pages/teacher/lms-abacus-videos"));
 const StudentLmsAbacusIndexPage = lazy(() => import("./pages/student/lms-abacus-index"));
+const StudentLmsAbacusPracticeHubPage = lazy(() => import("./pages/student/lms-abacus-practice-hub"));
 const StudentLmsAbacusPracticePage = lazy(() => import("./pages/student/lms-abacus-practice"));
 const StudentLmsAbacusPhysicalPage = lazy(() => import("./pages/student/lms-abacus-physical"));
 const StudentLmsAbacusAssessmentPage = lazy(() => import("./pages/student/lms-abacus-assessment"));
 const StudentLmsAbacusAboutPage = lazy(() => import("./pages/student/lms-abacus-about"));
+const StudentLmsAbacusVideosPage = lazy(() => import("./pages/student/lms-abacus-videos"));
 const CompleteProfilePage = lazy(() => import("./pages/complete-profile"));
 import { StudentProfileGate } from "@/components/auth/StudentProfileGate";
 
@@ -147,15 +151,31 @@ function Router() {
       <Route path="/admin/timetable" component={TimetableManagementPage} />
       <Route path="/teacher/dashboard" component={TeacherDashboard} />
       <Route path="/teacher/abacus" component={TeacherLmsAbacusIndexPage} />
-      <Route path="/teacher/abacus/practice" component={TeacherLmsAbacusPracticePage} />
-      <Route path="/teacher/abacus/physical-practice" component={TeacherLmsAbacusPhysicalPage} />
-      <Route path="/teacher/abacus/teacher-tool" component={TeacherLmsAbacusToolPage} />
+      <Route path="/teacher/abacus/practice/digital" component={TeacherLmsAbacusPracticePage} />
+      <Route path="/teacher/abacus/practice/physical" component={TeacherLmsAbacusPhysicalPage} />
+      <Route path="/teacher/abacus/practice/teacher-tool" component={TeacherLmsAbacusToolPage} />
+      <Route path="/teacher/abacus/practice" component={TeacherLmsAbacusPracticeHubPage} />
+      <Route path="/teacher/abacus/videos" component={TeacherLmsAbacusVideosPage} />
       <Route path="/teacher/abacus/about" component={TeacherLmsAbacusAboutPage} />
+      <Route path="/teacher/abacus/physical-practice">
+        <Redirect to="/teacher/abacus/practice/physical" />
+      </Route>
+      <Route path="/teacher/abacus/teacher-tool">
+        <Redirect to="/teacher/abacus/practice/teacher-tool" />
+      </Route>
       <Route path="/student/abacus" component={StudentLmsAbacusIndexPage} />
-      <Route path="/student/abacus/practice" component={StudentLmsAbacusPracticePage} />
-      <Route path="/student/abacus/physical-practice" component={StudentLmsAbacusPhysicalPage} />
-      <Route path="/student/abacus/assessment" component={StudentLmsAbacusAssessmentPage} />
+      <Route path="/student/abacus/practice/digital" component={StudentLmsAbacusPracticePage} />
+      <Route path="/student/abacus/practice/physical" component={StudentLmsAbacusPhysicalPage} />
+      <Route path="/student/abacus/practice/assessment" component={StudentLmsAbacusAssessmentPage} />
+      <Route path="/student/abacus/practice" component={StudentLmsAbacusPracticeHubPage} />
+      <Route path="/student/abacus/videos" component={StudentLmsAbacusVideosPage} />
       <Route path="/student/abacus/about" component={StudentLmsAbacusAboutPage} />
+      <Route path="/student/abacus/physical-practice">
+        <Redirect to="/student/abacus/practice/physical" />
+      </Route>
+      <Route path="/student/abacus/assessment">
+        <Redirect to="/student/abacus/practice/assessment" />
+      </Route>
       <Route path="/teacher/downloads" component={TeacherDownloadsPage} />
       <Route path="/teacher/daily-dose/word" component={TeacherDailyDoseWordPage} />
       <Route path="/teacher/daily-dose/question" component={TeacherDailyDoseQuestionPage} />

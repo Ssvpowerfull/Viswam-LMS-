@@ -288,7 +288,7 @@ function createWindow(cfg) {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true,
+      sandbox: false,
       partition: 'persist:viswam',
       // Live Vercel UI uses same-origin /api (identical to browser).
       webSecurity: true,

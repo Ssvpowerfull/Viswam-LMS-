@@ -34,12 +34,29 @@ import { isDesktopApp } from '@/lib/is-desktop-app';
 import { fetchAuthUser, peekCachedAuthUser } from '@/lib/auth-session';
 import { getUser } from '@/lib/auth-utils';
 import { useUrlTabParam } from '@/lib/desktop/use-url-tab';
+import { ProgramsBrowseLoading } from '@/components/super-admin/StreamingLearningPathsBrowse';
+import { Loader2 } from 'lucide-react';
 
 const DESKTOP_APP = isDesktopApp();
 
 const lazySectionFallback = (
   <div className="rounded-xl border border-sky-100 bg-white p-3 sm:p-4 lg:p-6 text-xs sm:text-sm text-slate-600 shadow-sm">
     Loading section...
+  </div>
+);
+
+const desktopProgramsFallback = (
+  <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
+    <ProgramsBrowseLoading label="Loading My Programs…" />
+  </div>
+);
+
+const desktopLazyFallback = (
+  <div className="vd-content flex min-h-[50vh] flex-col items-center justify-center gap-3 px-4 py-24">
+    <Loader2 className="h-9 w-9 animate-spin" style={{ color: 'var(--m-accent)' }} />
+    <p className="text-sm" style={{ color: 'var(--m-text-muted)' }}>
+      Loading…
+    </p>
   </div>
 );
 
@@ -289,7 +306,7 @@ const AdminDashboard = () => {
     return (
       <div key={activeTab}>
         {activeTab === 'overview' ? (
-          <Suspense fallback={lazySectionFallback}>
+          <Suspense fallback={desktopLazyFallback}>
             <AdminHomeMobile
               key="admin-home"
               schoolName={userData?.schoolName}
@@ -299,7 +316,11 @@ const AdminDashboard = () => {
             />
           </Suspense>
         ) : (
-          <Suspense fallback={lazySectionFallback}>
+          <Suspense
+            fallback={
+              activeTab === 'learning-paths' ? desktopProgramsFallback : desktopLazyFallback
+            }
+          >
             {activeTab === 'account' ? (
             <AccountScreenMobile
               name={userData?.schoolName || userData?.fullName}

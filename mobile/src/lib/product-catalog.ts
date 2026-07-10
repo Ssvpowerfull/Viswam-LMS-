@@ -1,6 +1,7 @@
 import type { ImageSourcePropType } from 'react-native';
 import type { Ionicons } from '@expo/vector-icons';
 import { getProductPoster, normalizePosterKey } from '@/src/lib/product-posters';
+import { filterOutAbacusProducts, isAbacusProductRef } from '@/src/lib/school-abacus';
 
 export type PlatformProductCatalogEntry = {
   key: string;
@@ -63,7 +64,7 @@ export const PLATFORM_PRODUCT_CATALOG: PlatformProductCatalogEntry[] = [
   },
   {
     key: 'financial_literacy',
-    aliases: ['financial literacy', 'entrepreneurship', 'financial_literacy'],
+    aliases: ['fle', 'financial literacy', 'entrepreneurship', 'financial_literacy'],
     name: 'Financial Literacy & Entrepreneurship',
     subtitle: 'Money skills & entrepreneurship',
     gradient: ['#1e3a5f', '#0369a1'],
@@ -92,14 +93,190 @@ function productHaystack(code?: string, name?: string): string {
   return `${code || ''} ${name || ''}`.toLowerCase().replace(/[_-]+/g, ' ');
 }
 
-export function matchPlatformProduct(code?: string, name?: string): PlatformProductCatalogEntry | null {
+function normalizeAliasCode(alias: string): string {
+  return String(alias || '')
+    .toUpperCase()
+    .trim()
+    .replace(/\+/g, 'PLUS')
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Z0-9_]/g, '');
+}
+
+function codeMatchesAlias(normalizedCode: string, alias: string): boolean {
+  const aliasCode = normalizeAliasCode(alias);
+  if (!aliasCode || !normalizedCode) return false;
+  if (normalizedCode === aliasCode) return true;
+  const compact = (s: string) => s.replace(/_/g, '');
+  return compact(normalizedCode) === compact(aliasCode);
+}
+
+function entryMatchesProduct(
+  code: string | undefined,
+  name: string | undefined,
+  entry: PlatformProductCatalogEntry,
+): boolean {
+  const normalized = normalizeProductCode(code);
+  if (!normalized && !String(name || '').trim()) return false;
+
+  for (const alias of entry.aliases) {
+    if (codeMatchesAlias(normalized, alias)) return true;
+  }
+
   const hay = productHaystack(code, name);
-  if (!hay.trim()) return null;
+  for (const alias of entry.aliases) {
+    const phrase = String(alias).replace(/[_-]+/g, ' ').trim().toLowerCase();
+    if (!phrase.includes(' ') && phrase.length < 12) continue;
+    if (hay.includes(phrase)) return true;
+  }
+  return false;
+}
+
+export function matchPlatformProduct(code?: string, name?: string): PlatformProductCatalogEntry | null {
+  let best: PlatformProductCatalogEntry | null = null;
+  let bestLen = 0;
+  for (const entry of PLATFORM_PRODUCT_CATALOG) {
+    if (!entryMatchesProduct(code, name, entry)) continue;
+    const label = entry.name || entry.key;
+    if (label.length >= bestLen) {
+      best = entry;
+      bestLen = label.length;
+    }
+  }
+  return best;
+}
+
+const CATALOG_CANONICAL_CODES: Record<string, string> = {
+  eel: 'EEL',
+  iit_prime: 'IIT_PRIME',
+  iit_risers: 'IIT_RISERS',
+  iit_winners: 'IIT_WINNERS',
+  abacus: 'ABACUS',
+  vedic_math: 'VEDIC_MATH',
+  financial_literacy: 'FINANCIAL_LITERACY',
+  reasoning_aptitude: 'REASONING_APTITUDE',
+};
+
+function normalizeProductCode(code?: string): string {
+  return String(code || '')
+    .toUpperCase()
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Z0-9_]/g, '');
+}
+
+function catalogGroupKey(code?: string, name?: string): string {
+  const catalog = matchPlatformProduct(code, name);
+  if (catalog) return `catalog:${catalog.key}`;
+  const normalized = normalizeProductCode(code);
+  if (normalized) return `code:${normalized}`;
+  return `name:${String(name || '').trim().toLowerCase()}`;
+}
+
+function assignmentScore(product: {
+  productCode: string;
+  productName: string;
+  posterUrl?: string;
+  posterCacheKey?: string;
+}): number {
+  const code = normalizeProductCode(product.productCode);
+  const catalog = matchPlatformProduct(code, product.productName);
+  let score = 0;
+  if (catalog) {
+    const canonical = CATALOG_CANONICAL_CODES[catalog.key];
+    if (canonical && code === normalizeProductCode(canonical)) score += 1000;
+    if (code.startsWith('IIT_')) score += 100;
+  }
+  if (product.posterUrl) score += 10;
+  return score;
+}
+
+export function dedupeLicensedProductsByCatalog<T extends { productCode: string; productName: string; posterUrl?: string; posterCacheKey?: string }>(
+  rows: T[],
+): T[] {
+  const byCode = new Map<string, T>();
+  for (const row of rows) {
+    const code = normalizeProductCode(row.productCode);
+    if (!code) continue;
+    const existing = byCode.get(code);
+    if (!existing || assignmentScore(row) > assignmentScore(existing)) {
+      byCode.set(code, { ...row, productCode: code } as T);
+    }
+  }
+
+  const grouped = new Map<string, T>();
+  for (const row of byCode.values()) {
+    const catalog = matchPlatformProduct(row.productCode, row.productName);
+    const key = catalog ? `catalog:${catalog.key}` : catalogGroupKey(row.productCode, row.productName);
+    const canonicalCode = catalog ? CATALOG_CANONICAL_CODES[catalog.key] || row.productCode : row.productCode;
+    const candidate = {
+      ...row,
+      productCode: canonicalCode,
+      productName: catalog?.name || row.productName,
+    } as T;
+    const prev = grouped.get(key);
+    if (!prev || assignmentScore(candidate) > assignmentScore(prev)) {
+      grouped.set(key, candidate);
+    }
+  }
+  return [...grouped.values()];
+}
+
+/** True when two codes refer to the same catalog program (FLE ↔ FINANCIAL_LITERACY). */
+export function productCodesMatchCatalog(
+  codeA?: string,
+  codeB?: string,
+  nameB?: string,
+): boolean {
+  const a = normalizeProductCode(codeA);
+  const b = normalizeProductCode(codeB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const catalogA = matchPlatformProduct(a);
+  const catalogB = matchPlatformProduct(b, nameB);
+  if (catalogA && catalogB) return catalogA.key === catalogB.key;
+  return false;
+}
+
+export function findProductGroupByCatalogCode<T extends { code: string; label?: string }>(
+  productCode: string | undefined,
+  groups: T[],
+  productName?: string,
+): T | null {
+  const code = String(productCode || '').trim();
+  if (!code || !groups.length) return null;
+  const exact = groups.find((g) => g.code === code);
+  if (exact) return exact;
   return (
-    PLATFORM_PRODUCT_CATALOG.find((entry) =>
-      entry.aliases.some((alias) => hay.includes(alias.replace(/[_-]+/g, ' '))),
-    ) ?? null
+    groups.find((g) => productCodesMatchCatalog(code, g.code, g.label || productName)) ?? null
   );
+}
+
+export function resolveProductGroupCatalogCode(
+  productCode: string | undefined,
+  groups: { code: string; label?: string }[],
+  productName?: string,
+): string | null {
+  const hit = findProductGroupByCatalogCode(productCode, groups, productName);
+  if (hit) return hit.code;
+  const trimmed = String(productCode || '').trim();
+  return trimmed || null;
+}
+
+/** One rail tile per catalog program — safety net after tile mapping. */
+export function dedupeDashboardTilesByCatalog<
+  T extends { key: string; name: string; image?: ImageSourcePropType; assigned?: boolean },
+>(tiles: T[]): T[] {
+  const grouped = new Map<string, T>();
+  for (const tile of tiles) {
+    const groupKey = catalogGroupKey(tile.key, tile.name);
+    const prev = grouped.get(groupKey);
+    if (!prev) {
+      grouped.set(groupKey, tile);
+      continue;
+    }
+    if (!prev.image && tile.image) grouped.set(groupKey, tile);
+  }
+  return [...grouped.values()];
 }
 
 export const CENTURY_SKILLS_LABEL = '21st Century Skills';
@@ -114,16 +291,19 @@ export function buildDashboardProgramTiles(
     posterCacheKey?: string;
   }>,
 ): { myPrograms: DashboardProgramTile[]; allPrograms: DashboardProgramTile[]; unsubscribedPrograms: DashboardProgramTile[] } {
-  const myPrograms: DashboardProgramTile[] = assigned.map((product) => {
+  const uniqueAssigned = dedupeLicensedProductsByCatalog(filterOutAbacusProducts(assigned));
+
+  const myPrograms: DashboardProgramTile[] = dedupeDashboardTilesByCatalog(
+    uniqueAssigned.map((product) => {
     const catalog = matchPlatformProduct(product.productCode, product.productName);
     const cacheKey = product.posterCacheKey || product.posterUrl;
     const posterFromDb = getProductPoster(undefined, product.posterUrl, cacheKey);
     if (catalog) {
       return {
         ...catalog,
-        key: product.productCode,
+        key: catalog.key,
         productCode: product.productCode,
-        productName: product.productName,
+        productName: catalog.name,
         assigned: true,
         structureType: product.structureType,
         image: posterFromDb ?? getProductPoster(catalog.key),
@@ -143,14 +323,15 @@ export function buildDashboardProgramTiles(
       structureType: product.structureType,
       image: posterFromDb ?? getProductPoster(posterKey),
     };
-  });
+  }),
+  );
 
   const assignedKeys = new Set(
-    assigned.map((p) => matchPlatformProduct(p.productCode, p.productName)?.key || p.productCode),
+    uniqueAssigned.map((p) => matchPlatformProduct(p.productCode, p.productName)?.key || p.productCode),
   );
 
   const allPrograms: DashboardProgramTile[] = PLATFORM_PRODUCT_CATALOG.map((entry) => {
-    const match = assigned.find(
+    const match = uniqueAssigned.find(
       (p) => matchPlatformProduct(p.productCode, p.productName)?.key === entry.key,
     );
     return {
@@ -163,7 +344,9 @@ export function buildDashboardProgramTiles(
     };
   });
 
-  const unsubscribedPrograms = allPrograms.filter((entry) => !entry.assigned);
+  const unsubscribedPrograms = allPrograms.filter(
+    (entry) => !entry.assigned && !isAbacusProductRef(entry.key, entry.name),
+  );
 
   return { myPrograms, allPrograms, unsubscribedPrograms };
 }

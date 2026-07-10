@@ -223,7 +223,7 @@ export function showStudentLmsAbacusFeatures(
   return role === 'student' && isLmsAbacusEmbed(resolved);
 }
 
-/** Show golden center Abacus button on LMS bottom bar (standalone portal users only). */
+/** Show Abacus button (center tab / home header) — opens Abacus hub only, not My Programs. */
 export function shouldShowAbacusPortalEntry(
   user?: Parameters<typeof hasAbacusAccess>[0],
 ): boolean {
@@ -233,7 +233,6 @@ export function shouldShowAbacusPortalEntry(
     (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
     '';
   if (!['student', 'teacher'].includes(role)) return false;
-  if (isLmsAbacusEmbed(resolved)) return false;
   return hasAbacusAccess(resolved ? { ...resolved, role } : { role });
 }
 

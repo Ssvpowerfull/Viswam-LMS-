@@ -442,6 +442,13 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
   const [formMeta, setFormMeta] = useState({ code: "", name: "", description: "", posterUrl: "" });
   const [uploadingCreatePoster, setUploadingCreatePoster] = useState(false);
   const [uploadingEditPosterCode, setUploadingEditPosterCode] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+
+  const resetCreateForm = () => {
+    setFormMeta({ code: "", name: "", description: "", posterUrl: "" });
+    setForm(emptyForm());
+    setShowCreate(false);
+  };
 
   const syncProductEdits = (list: Product[]) => {
     const catalogMap: Record<string, ProductCatalogEdit> = {};
@@ -495,6 +502,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
       invalidateAdminProductWorkspaceCache();
       setFormMeta({ code: "", name: "", description: "", posterUrl: "" });
       setForm(emptyForm());
+      setShowCreate(false);
       toast({ title: "Product created" });
       await load();
     } else {
@@ -576,9 +584,23 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
         />
       ) : null}
 
+      {embedded && !showCreate ? (
+        <Button
+          type="button"
+          className="w-full rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)] sm:w-fit"
+          onClick={() => setShowCreate(true)}
+        >
+          <Plus className="mr-2 h-4 w-4" />
+          Add product
+        </Button>
+      ) : null}
+
+      {(!embedded || showCreate) ? (
       <Card className="rounded-2xl border-2 border-[var(--brand-navy)]/10">
         <CardHeader>
-          <CardTitle className="text-lg text-[var(--brand-navy)]">Add product</CardTitle>
+          <CardTitle className="text-lg text-[var(--brand-navy)]">
+            {embedded ? "New product" : "Add product"}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
@@ -695,24 +717,48 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
             <ClassBasedCatalogBlock edit={form} onChange={setForm} />
           )}
 
-          <Button
-            type="button"
-            className="w-fit rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)]"
-            onClick={handleCreate}
-            disabled={creating || form.catalogClassNumbers.length === 0}
-          >
-            {creating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
-            Create product
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              className="w-fit rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)]"
+              onClick={handleCreate}
+              disabled={creating || form.catalogClassNumbers.length === 0}
+            >
+              {creating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+              Create product
+            </Button>
+            {embedded ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-fit rounded-xl"
+                onClick={resetCreateForm}
+                disabled={creating}
+              >
+                Cancel
+              </Button>
+            ) : null}
+          </div>
         </CardContent>
       </Card>
+      ) : null}
+
+      {embedded ? (
+        <div className="space-y-1">
+          <h2 className="text-base font-bold text-slate-900">Product catalog ({products.length})</h2>
+          <p className="text-sm leading-relaxed text-slate-600">
+            Class-based: add class numbers and subjects. Level-based: add level numbers and optional
+            categories — same as mobile.
+          </p>
+        </div>
+      ) : null}
 
       {loading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={cn("grid gap-4", embedded ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-3")}>
           {products.map((p) => {
             const levelBased = isLevelBasedProduct(p);
             const edit = editCatalog[p.code] || productToEdit(p);

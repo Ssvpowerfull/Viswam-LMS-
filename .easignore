@@ -27,6 +27,8 @@ mobile/**/*.aab
 mobile/.expo/
 mobile/.expo-tmp-export/
 mobile/.expo-test-bundle/
+mobile/.tmp-aab/
+mobile/log.txt
 mobile/dist/
 mobile/web-build/
 mobile/android-test/

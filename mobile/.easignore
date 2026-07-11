@@ -13,6 +13,8 @@ node_modules/
 .expo/
 .expo-tmp-export/
 .expo-test-bundle/
+.tmp-aab/
+log.txt
 android-test/
 firebase-test-lab/
 dist/

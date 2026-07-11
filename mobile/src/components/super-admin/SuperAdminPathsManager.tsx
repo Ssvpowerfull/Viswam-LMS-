@@ -220,24 +220,38 @@ export function SuperAdminPathsManager() {
     [importCandidates],
   );
 
+  const resetInteractionState = useCallback(() => {
+    ottPreview.closePreview();
+    closePreview();
+    setImporting(false);
+    setCreatingFolder(false);
+    setSavingRename(false);
+    setSavingOrder(false);
+    setFoldersLoading(false);
+  }, [closePreview, ottPreview]);
+
   const handleImportContent = async (contentId: string) => {
     if (!selectedProductCode || !currentFolderId) return;
     setImporting(true);
-    const res = await assignContentToTopic(contentId, {
-      productCode: selectedProductCode,
-      pathTopicFolderId: currentFolderId,
-      catalogOrder: folderItems.length + 1,
-    });
-    setImporting(false);
-    if (!res.ok) {
-      setMsg(res.message || 'Could not import video');
-      return;
+    try {
+      const res = await assignContentToTopic(contentId, {
+        productCode: selectedProductCode,
+        pathTopicFolderId: currentFolderId,
+        catalogOrder: folderItems.length + 1,
+      });
+      if (!res.ok) {
+        setMsg(res.message || 'Could not import video');
+        return;
+      }
+      setMsg('Video added to this folder');
+      await reloadCatalog();
+    } finally {
+      setImporting(false);
     }
-    setMsg('Video added to this folder');
-    await reloadCatalog();
   };
 
   const handleRemoveContent = (contentId: string) => {
+    resetInteractionState();
     Alert.alert(
       'Remove from folder',
       'Remove this video from the folder? It stays in OTT / Content Studio.',
@@ -248,13 +262,17 @@ export function SuperAdminPathsManager() {
           style: 'destructive',
           onPress: () => {
             void (async () => {
-              const res = await unassignContentFromTopicFolder(contentId);
-              if (!res.ok) {
-                setMsg(res.message || 'Could not remove video');
-                return;
+              try {
+                const res = await unassignContentFromTopicFolder(contentId);
+                if (!res.ok) {
+                  setMsg(res.message || 'Could not remove video');
+                  return;
+                }
+                setMsg('Video removed from folder');
+                await reloadCatalog();
+              } finally {
+                resetInteractionState();
               }
-              setMsg('Video removed from folder');
-              await reloadCatalog();
             })();
           },
         },
@@ -264,14 +282,17 @@ export function SuperAdminPathsManager() {
 
   const handleReorderContent = async (orderedIds: string[]): Promise<boolean> => {
     setSavingOrder(true);
-    const res = await reorderChannelContent(orderedIds);
-    setSavingOrder(false);
-    if (!res.ok) {
-      setMsg(res.message || 'Could not save order');
-      return false;
+    try {
+      const res = await reorderChannelContent(orderedIds);
+      if (!res.ok) {
+        setMsg(res.message || 'Could not save order');
+        return false;
+      }
+      await reloadCatalog();
+      return true;
+    } finally {
+      setSavingOrder(false);
     }
-    await reloadCatalog();
-    return true;
   };
 
   useEffect(() => {
@@ -408,28 +429,36 @@ export function SuperAdminPathsManager() {
       return;
     }
     setCreatingFolder(true);
-    const res = await createPathTopicFolder({
-      productCode: selectedProductCode,
-      name,
-      parentFolderId: currentFolderId,
-    });
-    setCreatingFolder(false);
-    if (!res.ok) {
-      setMsg(res.message || 'Could not create folder');
-      return;
+    try {
+      const res = await createPathTopicFolder({
+        productCode: selectedProductCode,
+        name,
+        parentFolderId: currentFolderId,
+      });
+      if (!res.ok) {
+        setMsg(res.message || 'Could not create folder');
+        return;
+      }
+      setMsg(currentFolderId ? 'Subfolder created' : 'Folder created');
+      setNewFolderName('');
+      setShowNewFolder(false);
+      const [productFolders, all] = await Promise.all([
+        reloadFolders(selectedProductCode),
+        reloadFolders(),
+      ]);
+      setFolders(productFolders);
+      setAllFolders(all);
+    } finally {
+      setCreatingFolder(false);
     }
-    setMsg(currentFolderId ? 'Subfolder created' : 'Folder created');
-    setNewFolderName('');
-    setShowNewFolder(false);
-    const [productFolders, all] = await Promise.all([
-      reloadFolders(selectedProductCode),
-      reloadFolders(),
-    ]);
-    setFolders(productFolders);
-    setAllFolders(all);
   };
 
   const removeFolder = (folderId: string) => {
+    resetInteractionState();
+    const parentAfterDelete =
+      currentFolderId === folderId
+        ? folderParentId(folderById(folders, folderId) || { parentFolderId: null })
+        : currentFolderId;
     Alert.alert('Delete folder', 'Videos assigned to it will become unassigned.', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -437,21 +466,29 @@ export function SuperAdminPathsManager() {
         style: 'destructive',
         onPress: () => {
           void (async () => {
-            const res = await deletePathTopicFolder(folderId);
-            if (!res.ok) {
-              setMsg(res.message || 'Could not delete folder');
-              return;
-            }
-            setMsg('Folder deleted');
-            const [productFolders, all] = await Promise.all([
-              reloadFolders(selectedProductCode),
-              reloadFolders(),
-            ]);
-            setFolders(productFolders);
-            setAllFolders(all);
-            if (currentFolderId === folderId) {
-              const deleted = folderById(folders, folderId);
-              setCurrentFolderId(deleted ? folderParentId(deleted) : null);
+            try {
+              const res = await deletePathTopicFolder(folderId);
+              if (!res.ok) {
+                setMsg(res.message || 'Could not delete folder');
+                return;
+              }
+              setMsg('Folder deleted');
+              if (currentFolderId === folderId) {
+                setCurrentFolderId(parentAfterDelete);
+                setShowNewFolder(false);
+                setNewFolderName('');
+                setEditingFolderId(null);
+                setEditingFolderName('');
+              }
+              const [productFolders, all] = await Promise.all([
+                reloadFolders(selectedProductCode),
+                reloadFolders(),
+              ]);
+              setFolders(productFolders);
+              setAllFolders(all);
+              await reloadCatalog();
+            } finally {
+              resetInteractionState();
             }
           })();
         },

@@ -47,7 +47,6 @@ import {
   folderParentId,
   folderSubtitle,
   foldersForCatalogProduct,
-  foldersForProductExact,
 } from "@/lib/super-admin/paths-folder-tree";
 import {
   abacusPathBrowseRows,
@@ -397,7 +396,7 @@ export function StreamingLearningPathsBrowse({
         const productFolders = pathsOnlyBrowse
           ? isAbacusGroup
             ? foldersForCatalogProduct(allPathFolders, group.code, group.label, abacusRows)
-            : foldersForProductExact(allPathFolders, group.code)
+            : foldersForCatalogProduct(allPathFolders, group.code, group.label, pathItems)
           : pathsAudience
             ? foldersForCatalogProduct(allPathFolders, group.code, group.label, group.items)
             : foldersForCatalogProduct(allPathFolders, group.code, group.label);

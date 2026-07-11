@@ -34,19 +34,9 @@ function hasPathTopicFolder(row) {
   return id != null && String(id).trim() !== '';
 }
 
-function classLabelsMatch(a, b) {
-  if (!a || !b) return false;
-  return normalizeClassNumberLabel(a) === normalizeClassNumberLabel(b);
-}
-
 function pathFolderRowMatchesContext(row, ctx) {
   if (!hasPathTopicFolder(row)) return false;
-  if (!productCodeMatchesRow(ctx.productCode, row)) return false;
-  const label = normalizeClassNumberLabel(classLabelFromContent(row));
-  const ctxClass = normalizeClassNumberLabel(ctx.classNum);
-  if (!label) return true;
-  if (!ctxClass) return false;
-  return classLabelsMatch(label, ctxClass);
+  return productCodeMatchesRow(ctx.productCode, row);
 }
 
 function pushPathBrowseContext(contexts, seenContextKeys, payload) {

@@ -55,6 +55,7 @@ import {
   folderParentId,
   folderStructureSubtitle,
 } from "@/lib/super-admin/paths-folder-tree";
+import { nativeConfirm, releaseRadixDialogLock } from "@/lib/radix-dialog-lock";
 
 type ProductGroup = {
   code: string;
@@ -149,6 +150,17 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
     [folders, currentFolderId],
   );
 
+  const resetInteractionState = useCallback(() => {
+    ottPreview.closePreview();
+    setYoutubePreview(null);
+    setImporting(false);
+    setCreatingFolder(false);
+    setSavingRename(false);
+    setSavingOrder(false);
+    setFoldersLoading(false);
+    releaseRadixDialogLock();
+  }, [ottPreview]);
+
   const reloadCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
@@ -182,6 +194,8 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
   useEffect(() => {
     void loadBase();
   }, [loadBase]);
+
+  useEffect(() => () => releaseRadixDialogLock(), []);
 
   useEffect(() => {
     if (!selectedProductCode) {
@@ -227,43 +241,57 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
   const handleImportContent = async (contentId: string) => {
     if (!selectedProductCode || !currentFolderId) return;
     setImporting(true);
-    const res = await assignContentToTopic(contentId, {
-      productCode: selectedProductCode,
-      pathTopicFolderId: currentFolderId,
-      catalogOrder: folderItems.length + 1,
-    });
-    setImporting(false);
-    if (!res.ok) {
-      setMsg(res.message || "Could not import video");
-      return;
+    try {
+      const res = await assignContentToTopic(contentId, {
+        productCode: selectedProductCode,
+        pathTopicFolderId: currentFolderId,
+        catalogOrder: folderItems.length + 1,
+      });
+      if (!res.ok) {
+        setMsg(res.message || "Could not import video");
+        return;
+      }
+      setMsg("Video added to this folder");
+      await reloadCatalog();
+    } finally {
+      setImporting(false);
+      releaseRadixDialogLock();
     }
-    setMsg("Video added to this folder");
-    await reloadCatalog();
   };
 
   const handleRemoveContent = (contentId: string) => {
-    if (!window.confirm("Remove this video from the folder? It stays in OTT / Content Studio.")) return;
+    ottPreview.closePreview();
+    setYoutubePreview(null);
+    if (!nativeConfirm("Remove this video from the folder? It stays in OTT / Content Studio.")) return;
     void (async () => {
-      const res = await unassignContentFromTopicFolder(contentId);
-      if (!res.ok) {
-        setMsg(res.message || "Could not remove video");
-        return;
+      try {
+        const res = await unassignContentFromTopicFolder(contentId);
+        if (!res.ok) {
+          setMsg(res.message || "Could not remove video");
+          return;
+        }
+        setMsg("Video removed from folder");
+        await reloadCatalog();
+      } finally {
+        resetInteractionState();
       }
-      setMsg("Video removed from folder");
-      await reloadCatalog();
     })();
   };
 
   const handleReorderContent = async (orderedIds: string[]): Promise<boolean> => {
     setSavingOrder(true);
-    const res = await reorderChannelContent(orderedIds);
-    setSavingOrder(false);
-    if (!res.ok) {
-      setMsg(res.message || "Could not save order");
-      return false;
+    try {
+      const res = await reorderChannelContent(orderedIds);
+      if (!res.ok) {
+        setMsg(res.message || "Could not save order");
+        return false;
+      }
+      await reloadCatalog();
+      return true;
+    } finally {
+      setSavingOrder(false);
+      releaseRadixDialogLock();
     }
-    await reloadCatalog();
-    return true;
   };
 
   const handlePreviewContent = (item: LearningPathContentRow) => {
@@ -387,45 +415,63 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
       return;
     }
     setCreatingFolder(true);
-    const res = await createPathTopicFolder({
-      productCode: selectedProductCode,
-      name,
-      parentFolderId: currentFolderId,
-    });
-    setCreatingFolder(false);
-    if (!res.ok) {
-      setMsg(res.message || "Could not create folder");
-      return;
-    }
-    setMsg(currentFolderId ? "Subfolder created" : "Folder created");
-    setNewFolderName("");
-    setShowNewFolder(false);
-    const [productFolders, all] = await Promise.all([
-      reloadFolders(selectedProductCode),
-      reloadFolders(),
-    ]);
-    setFolders(productFolders);
-    setAllFolders(all);
-  };
-
-  const removeFolder = (folderId: string) => {
-    if (!window.confirm("Delete this folder? Videos assigned to it will become unassigned.")) return;
-    void (async () => {
-      const res = await deletePathTopicFolder(folderId);
+    try {
+      const res = await createPathTopicFolder({
+        productCode: selectedProductCode,
+        name,
+        parentFolderId: currentFolderId,
+      });
       if (!res.ok) {
-        setMsg(res.message || "Could not delete folder");
+        setMsg(res.message || "Could not create folder");
         return;
       }
-      setMsg("Folder deleted");
+      setMsg(currentFolderId ? "Subfolder created" : "Folder created");
+      setNewFolderName("");
+      setShowNewFolder(false);
       const [productFolders, all] = await Promise.all([
         reloadFolders(selectedProductCode),
         reloadFolders(),
       ]);
       setFolders(productFolders);
       setAllFolders(all);
-      if (currentFolderId === folderId) {
-        const deleted = folderById(folders, folderId);
-        setCurrentFolderId(deleted ? folderParentId(deleted) : null);
+    } finally {
+      setCreatingFolder(false);
+      releaseRadixDialogLock();
+    }
+  };
+
+  const removeFolder = (folderId: string) => {
+    ottPreview.closePreview();
+    setYoutubePreview(null);
+    if (!nativeConfirm("Delete this folder? Videos assigned to it will become unassigned.")) return;
+    const parentAfterDelete =
+      currentFolderId === folderId
+        ? folderParentId(folderById(folders, folderId) || { parentFolderId: null })
+        : currentFolderId;
+    void (async () => {
+      try {
+        const res = await deletePathTopicFolder(folderId);
+        if (!res.ok) {
+          setMsg(res.message || "Could not delete folder");
+          return;
+        }
+        setMsg("Folder deleted");
+        if (currentFolderId === folderId) {
+          setCurrentFolderId(parentAfterDelete);
+          setShowNewFolder(false);
+          setNewFolderName("");
+          setEditingFolderId(null);
+          setEditingFolderName("");
+        }
+        const [productFolders, all] = await Promise.all([
+          reloadFolders(selectedProductCode),
+          reloadFolders(),
+        ]);
+        setFolders(productFolders);
+        setAllFolders(all);
+        await reloadCatalog();
+      } finally {
+        resetInteractionState();
       }
     })();
   };
@@ -765,16 +811,32 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
 
       <EduOTTVideoPlayerDialog
         open={Boolean(ottPreview.previewVideo)}
-        onOpenChange={(open) => !open && ottPreview.closePreview()}
+        onOpenChange={(open) => {
+          if (!open) {
+            ottPreview.closePreview();
+            releaseRadixDialogLock();
+          }
+        }}
         video={ottPreview.previewVideo}
       />
       <OttStreamPlayerModal
         open={Boolean(ottPreview.streamPlayer)}
-        onClose={ottPreview.closePreview}
+        onClose={() => {
+          ottPreview.closePreview();
+          releaseRadixDialogLock();
+        }}
         title={ottPreview.streamPlayer?.title || "Preview"}
         playbackUrl={ottPreview.streamPlayer?.playbackUrl || ""}
       />
-      <Dialog open={Boolean(youtubePreview)} onOpenChange={(open) => !open && setYoutubePreview(null)}>
+      <Dialog
+        open={Boolean(youtubePreview)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setYoutubePreview(null);
+            releaseRadixDialogLock();
+          }
+        }}
+      >
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>{youtubePreview?.title || "Preview"}</DialogTitle>

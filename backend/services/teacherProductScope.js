@@ -5,6 +5,7 @@ import Teacher from '../models/Teacher.js';
 import User from '../models/User.js';
 import Product from '../models/Product.js';
 import { normalizeProductCode } from '../constants/products.js';
+import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 import {
   getProductAssignmentsForAdmin,
   classNumberInAssignmentRange,
@@ -425,7 +426,7 @@ export function isClassLicensedForTeacher(classNumber, productCode, teacherAssig
   const cn = normalizeClassNumber(classNumber);
   const code = normalizeProductCode(productCode);
   for (const row of teacherAssignments) {
-    if (code && normalizeProductCode(row.productCode) !== code) continue;
+    if (code && !productCodesMatchCatalog(code, row.productCode)) continue;
     for (const slot of row.classLicenses || []) {
       if (normalizeClassNumber(slot.classNumber) === cn) return slot;
     }

@@ -77,7 +77,10 @@ export function useLearningPathPreview(opts?: Options) {
     [opts?.onOttContent, ottAudience, router],
   );
 
-  const closePreview = useCallback(() => setPreview(null), []);
+  const closePreview = useCallback(() => {
+    setPreview(null);
+    setPreviewLoading(false);
+  }, []);
 
   return {
     preview,

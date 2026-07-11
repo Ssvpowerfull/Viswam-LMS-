@@ -3,7 +3,6 @@ import Class from '../models/Class.js';
 import {
   normalizeClassNumberLabel,
   resolveStudentClassNumber,
-  classLabelFromContent,
 } from './studentClassContent.js';
 
 async function resolveStudentClassDoc(student) {
@@ -49,13 +48,7 @@ export async function loadStudentLearningPathContents(userId) {
   if (!wantClass) return rows;
 
   return rows.filter((row) => {
-    if (row.pathTopicFolderId) {
-      const rowClass = normalizeClassNumberLabel(
-        row.classNumber || row.subject?.classNumber || classLabelFromContent(row),
-      );
-      if (!rowClass) return true;
-      return rowClass === wantClass;
-    }
+    if (row.pathTopicFolderId) return true;
     const rowClass = normalizeClassNumberLabel(
       row.classNumber || row.subject?.classNumber,
     );

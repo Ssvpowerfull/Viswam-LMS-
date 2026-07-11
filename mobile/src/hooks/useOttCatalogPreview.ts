@@ -27,7 +27,7 @@ export function useOttCatalogPreview() {
   const [streamPreview, setStreamPreview] = useState<OttCatalogPreviewPayload | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
-  const previewShellVisible = previewOpen || !!streamPreview;
+  const previewShellVisible = previewOpen || !!streamPreview || previewLoading;
 
   const closePreview = useCallback(() => {
     setPreviewOpen(false);

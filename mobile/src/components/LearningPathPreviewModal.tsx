@@ -30,9 +30,7 @@ export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
       visible={!!preview || loading}
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={() => {
-        if (!loading) handleClose();
-      }}
+      onRequestClose={handleClose}
     >
       <SafeAreaView
         style={[styles.root, immersiveVideo && styles.rootImmersive]}

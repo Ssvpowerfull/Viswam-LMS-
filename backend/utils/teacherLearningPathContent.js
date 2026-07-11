@@ -53,6 +53,34 @@ function isPathFolderRow(row) {
   return id != null && String(id).trim() !== '';
 }
 
+/** Path-folder videos are product-scoped — any licensed class on that product is enough. */
+function firstTeacherSlotForProduct(productCode, teacherAssignments) {
+  const code = normalizeProductCode(productCode);
+  for (const assignment of teacherAssignments) {
+    if (code && !productCodesMatchCatalog(code, assignment.productCode)) continue;
+    for (const slot of assignment.classLicenses || []) {
+      const classNumber = normalizeClassNumberLabel(slot.classNumber);
+      if (!classNumber) continue;
+      return {
+        slot,
+        productCode: normalizeProductCode(assignment.productCode),
+        classNumber,
+      };
+    }
+  }
+  return null;
+}
+
+function teacherCanAccessPathFolderRow(row, teacherAssignments) {
+  const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
+  if (rowProductCode) {
+    return Boolean(firstTeacherSlotForProduct(rowProductCode, teacherAssignments));
+  }
+  return teacherAssignments.some(
+    (assignment) => Boolean(firstTeacherSlotForProduct(assignment.productCode, teacherAssignments)),
+  );
+}
+
 export function contentFileUrl(row) {
   const direct = String(row?.fileUrl || '').trim();
   if (direct) return direct;
@@ -252,40 +280,52 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
     let matchedProductCode = '';
     let matchedClassNum = classNum;
 
-    for (const assignment of assignmentsToTry) {
-      if (classNum) {
-        const slot = isClassLicensedForTeacher(
-          classNum,
-          assignment.productCode,
-          teacherAssignments,
-        );
-        if (!slot) continue;
-        if (!isPathFolderRow(row) && !teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
-          continue;
-        }
-        matchedSlot = slot;
-        matchedProductCode = normalizeProductCode(assignment.productCode);
-        break;
+    if (isPathFolderRow(row)) {
+      const hit = firstTeacherSlotForProduct(
+        rowProductCode || assignmentsToTry[0]?.productCode,
+        teacherAssignments,
+      );
+      if (hit) {
+        matchedSlot = hit.slot;
+        matchedProductCode = hit.productCode;
+        matchedClassNum = classNum || hit.classNumber;
       }
+    } else {
+      for (const assignment of assignmentsToTry) {
+        if (classNum) {
+          const slot = isClassLicensedForTeacher(
+            classNum,
+            assignment.productCode,
+            teacherAssignments,
+          );
+          if (!slot) continue;
+          if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
+            continue;
+          }
+          matchedSlot = slot;
+          matchedProductCode = normalizeProductCode(assignment.productCode);
+          break;
+        }
 
-      for (const slot of assignment.classLicenses || []) {
-        const slotClass = normalizeClassNumberLabel(slot.classNumber);
-        if (!slotClass) continue;
-        if (!isPathFolderRow(row) && !teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
-          continue;
+        for (const slot of assignment.classLicenses || []) {
+          const slotClass = normalizeClassNumberLabel(slot.classNumber);
+          if (!slotClass) continue;
+          if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
+            continue;
+          }
+          const licensed = isClassLicensedForTeacher(
+            slotClass,
+            assignment.productCode,
+            teacherAssignments,
+          );
+          if (!licensed) continue;
+          matchedSlot = licensed;
+          matchedProductCode = normalizeProductCode(assignment.productCode);
+          matchedClassNum = slotClass;
+          break;
         }
-        const licensed = isClassLicensedForTeacher(
-          slotClass,
-          assignment.productCode,
-          teacherAssignments,
-        );
-        if (!licensed) continue;
-        matchedSlot = licensed;
-        matchedProductCode = normalizeProductCode(assignment.productCode);
-        matchedClassNum = slotClass;
-        break;
+        if (matchedSlot) break;
       }
-      if (matchedSlot) break;
     }
     if (!matchedSlot) continue;
 
@@ -333,11 +373,15 @@ export function teacherLearningPathRowMatchesAssignments(row, teacherAssignments
       )
     : teacherAssignments;
 
+  if (isPathFolderRow(row)) {
+    return teacherCanAccessPathFolderRow(row, teacherAssignments);
+  }
+
   if (classNum) {
     for (const assignment of assignmentsToTry) {
       const slot = isClassLicensedForTeacher(classNum, assignment.productCode, teacherAssignments);
       if (!slot) continue;
-      if (!isPathFolderRow(row) && !teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
+      if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
         continue;
       }
       return true;
@@ -349,7 +393,7 @@ export function teacherLearningPathRowMatchesAssignments(row, teacherAssignments
     for (const slot of assignment.classLicenses || []) {
       const slotClass = normalizeClassNumberLabel(slot.classNumber);
       if (!slotClass) continue;
-      if (!isPathFolderRow(row) && !teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
+      if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
         continue;
       }
       const licensed = isClassLicensedForTeacher(slotClass, assignment.productCode, teacherAssignments);

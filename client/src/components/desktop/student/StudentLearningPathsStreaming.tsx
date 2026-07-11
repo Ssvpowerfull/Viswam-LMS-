@@ -73,8 +73,8 @@ export default function StudentLearningPathsStreaming() {
     void load();
   }, [load]);
 
-  const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
   const browseProducts = useMemo(() => products, [products]);
+  const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
 
   const onSelectProduct = useCallback(
     (productCode: string) => {
@@ -88,19 +88,21 @@ export default function StudentLearningPathsStreaming() {
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
       <StreamingLearningPathsBrowse
-        className="min-h-[calc(100dvh-7.5rem)]"
+        className="my-programs-desktop-browse min-h-[calc(100dvh-7.5rem)]"
         items={viswamRows}
         products={browseProducts}
-        drillDown="class"
+        drillDown="topic"
         mobileLayout
         keepEmptyProducts={browseProducts.length > 0}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
-        productsPanelSubtitle="Choose a program, then pick a class"
+        productsPanelSubtitle="Choose a program, then pick a folder"
         loading={loading}
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
-        onSelectProduct={onSelectProduct}
         onOpen={(row) => setPreview(row)}
+        onSelectProduct={onSelectProduct}
+        pathsAudience="student"
+        folderReferenceItems={rows}
       />
 
       <LearningPathItemActionsDialog

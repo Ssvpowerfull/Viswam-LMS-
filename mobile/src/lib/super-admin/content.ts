@@ -1,6 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
-import { API_BASE_URL, getToken, resolveUploadApiBaseUrl } from '@/src/lib/api';
+import { API_BASE_URL, getToken, resolveUploadApiBaseUrl, unwrapApiRows } from '@/src/lib/api';
 import { saFetch } from './fetch';
 
 export const MAX_CONTENT_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024;
@@ -47,6 +47,90 @@ function formatUploadBytes(bytes: number): string {
 
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Android document picker often returns content:// URIs that FileSystem upload cannot read. */
+function nativeUriNeedsFormDataUpload(uri: string): boolean {
+  const u = String(uri || '').trim();
+  return (
+    u.startsWith('content://') ||
+    u.startsWith('/document/') ||
+    (!u.startsWith('file://') && Platform.OS !== 'web')
+  );
+}
+
+function shouldAppendUploadHint(message: string): boolean {
+  const m = message.toLowerCase();
+  if (
+    m.includes('directory') ||
+    m.includes('document/') ||
+    m.includes('filesystem') ||
+    m.includes('uploadtask')
+  ) {
+    return false;
+  }
+  return isRetryableUploadError(message);
+}
+
+async function uploadViaMultipartFormData(
+  url: string,
+  uri: string,
+  name: string,
+  mimeType: string,
+  contentType: string,
+  token: string | null,
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<{ fileUrl?: string; message?: string }> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    const fd = new FormData();
+    fd.append('file', {
+      uri,
+      name: name || 'upload.bin',
+      type: mimeType || 'application/octet-stream',
+    } as unknown as Blob);
+    fd.append('contentType', contentType);
+
+    xhr.open('POST', url);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+    xhr.upload.onprogress = (event) => {
+      if (!onProgress) return;
+      onProgress({
+        totalBytes: event.lengthComputable ? event.total : 0,
+        sentBytes: event.loaded,
+      });
+    };
+
+    xhr.onload = () => {
+      resolve(parseUploadResponse(xhr.responseText || '', xhr.status));
+    };
+    xhr.onerror = () => {
+      resolve({ message: 'Upload failed — network error' });
+    };
+    xhr.onabort = () => {
+      resolve({ message: 'Upload cancelled' });
+    };
+
+    try {
+      xhr.send(fd);
+    } catch (err) {
+      resolve({
+        message: err instanceof Error ? err.message : 'Upload failed — could not send file',
+      });
+    }
+  });
+}
+
+async function prepareFileUriForUpload(
+  uri: string,
+  name: string,
+): Promise<string> {
+  if (!nativeUriNeedsFormDataUpload(uri)) return uri;
+  const safeName = (name || 'upload.bin').trim().replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload.bin';
+  const dest = `${FileSystem.cacheDirectory}ott-upload-${Date.now()}-${safeName}`;
+  await FileSystem.copyAsync({ from: uri, to: dest });
+  return dest;
 }
 
 function parseUploadResponse(body: string, status: number): { fileUrl?: string; message?: string } {
@@ -150,14 +234,16 @@ export async function fetchChannelContent(
 ): Promise<ChannelContent[]> {
   const q = new URLSearchParams({ channel });
   if (productCode) q.set('productCode', productCode);
-  const res = await saFetch<ChannelContent[]>(
-    `/api/super-admin/curriculum/channel-content?${q}`,
-  );
+  const res = await saFetch(`/api/super-admin/curriculum/channel-content?${q}`);
   if (!res.ok) {
     console.warn('[fetchChannelContent]', res.status, res.message);
     return [];
   }
-  return Array.isArray(res.data) ? res.data : [];
+  return unwrapApiRows<ChannelContent>(res.data).map((row) => ({
+    ...row,
+    _id: String(row._id || ''),
+    pathTopicFolderId: row.pathTopicFolderId ? String(row.pathTopicFolderId) : undefined,
+  }));
 }
 
 export async function fetchSubjectContent(
@@ -197,23 +283,16 @@ export async function uploadContentFile(
 
   const uploadOnce = async (): Promise<{ fileUrl?: string; message?: string }> => {
     try {
-      if (Platform.OS === 'web') {
-        const fd = new FormData();
-        fd.append('file', { uri, name, type: mimeType } as unknown as Blob);
-        fd.append('contentType', contentType);
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          body: fd,
-        });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          return { message: (json as { message?: string }).message || 'Upload failed' };
-        }
-        return {
-          fileUrl: (json as { fileUrl?: string }).fileUrl,
-          message: (json as { message?: string }).message,
-        };
+      if (Platform.OS === 'web' || nativeUriNeedsFormDataUpload(uri)) {
+        return uploadViaMultipartFormData(
+          url,
+          uri,
+          name,
+          mimeType,
+          contentType,
+          token,
+          opts?.onProgress,
+        );
       }
 
       const uploadOptions: FileSystem.FileSystemUploadOptions = {
@@ -238,6 +317,37 @@ export async function uploadContentFile(
       return parseUploadResponse(result.body, result.status);
     } catch (err) {
       const base = err instanceof Error ? err.message : 'Network request failed';
+      if (nativeUriNeedsFormDataUpload(uri)) {
+        try {
+          const cachedUri = await prepareFileUriForUpload(uri, name);
+          const uploadOptions: FileSystem.FileSystemUploadOptions = {
+            httpMethod: 'POST',
+            uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+            fieldName: 'file',
+            mimeType: mimeType || 'application/octet-stream',
+            parameters: { contentType },
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          };
+          const result = await FileSystem.createUploadTask(
+            url,
+            cachedUri,
+            uploadOptions,
+            (data) => {
+              opts?.onProgress?.({
+                totalBytes: data.totalBytesExpectedToSend,
+                sentBytes: data.totalBytesSent,
+              });
+            },
+          ).uploadAsync();
+          if (!result) {
+            return { message: 'Upload failed — no response from server' };
+          }
+          return parseUploadResponse(result.body, result.status);
+        } catch (copyErr) {
+          const copyMsg = copyErr instanceof Error ? copyErr.message : base;
+          return { message: copyMsg };
+        }
+      }
       return { message: base };
     }
   };
@@ -255,7 +365,7 @@ export async function uploadContentFile(
     break;
   }
 
-  return { message: lastMessage + uploadApiHint() };
+  return { message: lastMessage + (shouldAppendUploadHint(lastMessage) ? uploadApiHint() : '') };
 }
 
 export async function createContent(payload: Record<string, unknown>): Promise<{
@@ -299,6 +409,7 @@ export async function updateChannelContent(
     subjectId?: string;
     classNumber?: string;
     productCode?: string;
+    pathTopicFolderId?: string;
     catalogOrder?: number;
   },
 ): Promise<{ ok: boolean; message?: string }> {
@@ -328,6 +439,12 @@ export async function assignContentToTopic(
   },
 ): Promise<{ ok: boolean; message?: string }> {
   return updateChannelContent(contentId, payload);
+}
+
+export async function unassignContentFromTopicFolder(
+  contentId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  return updateChannelContent(contentId, { pathTopicFolderId: '' });
 }
 
 export async function deleteChannelContent(id: string): Promise<{ ok: boolean; message?: string }> {

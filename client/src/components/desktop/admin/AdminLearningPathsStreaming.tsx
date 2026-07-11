@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import {
   filterOutAbacusLearningPathRows,
-  filterOutAbacusProducts,
   isAbacusProductRef,
 } from "@/lib/abacus-product";
 import type { Product } from "@/lib/products";
@@ -53,9 +52,6 @@ export default function AdminLearningPathsStreaming() {
   const [loading, setLoading] = useState(!hasWarmData);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [workspace, setWorkspace] = useState<Awaited<
-    ReturnType<typeof loadStreamingLearningPathCatalog>
-  >["workspace"]>(null);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
 
   const load = useCallback(async () => {
@@ -76,7 +72,6 @@ export default function AdminLearningPathsStreaming() {
     }
 
     if (catalog) {
-      setWorkspace(catalog.workspace);
       setProducts(toBrowseProducts(catalog.products, catalog.workspace));
       setRows(catalog.items);
       if (catalog.items.length) writeCache(catalog.items);
@@ -93,7 +88,6 @@ export default function AdminLearningPathsStreaming() {
     const refreshCatalog = () => {
       void loadStreamingLearningPathCatalog("admin").then((catalog) => {
         if (!catalog) return;
-        setWorkspace(catalog.workspace);
         setProducts(toBrowseProducts(catalog.products, catalog.workspace));
         setRows(catalog.items);
         if (catalog.items.length) writeCache(catalog.items);
@@ -110,23 +104,8 @@ export default function AdminLearningPathsStreaming() {
     };
   }, []);
 
+  const browseProducts = useMemo(() => products, [products]);
   const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
-  const browseProducts = useMemo(
-    () =>
-      toBrowseProducts(
-        filterOutAbacusProducts(
-          products.map((p) => ({
-            productCode: p.code,
-            productName: p.name,
-            sortOrder: p.sortOrder,
-            posterUrl: p.posterUrl,
-            updatedAt: p.updatedAt,
-          })),
-        ),
-        workspace,
-      ),
-    [products, workspace],
-  );
 
   const onSelectProduct = useCallback(
     (productCode: string) => {
@@ -140,20 +119,21 @@ export default function AdminLearningPathsStreaming() {
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
       <StreamingLearningPathsBrowse
-        className="min-h-[calc(100dvh-7.5rem)]"
+        className="my-programs-desktop-browse min-h-[calc(100dvh-7.5rem)]"
         items={viswamRows}
         products={browseProducts}
-        drillDown="class"
+        drillDown="topic"
         mobileLayout
         keepEmptyProducts={browseProducts.length > 0}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
-        productsPanelSubtitle="Choose a program, then pick a class"
+        productsPanelSubtitle="Choose a program, then pick a folder"
         loading={loading}
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
-        onSelectProduct={onSelectProduct}
         onOpen={(row) => setPreview(row)}
+        onSelectProduct={onSelectProduct}
         pathsAudience="admin"
+        folderReferenceItems={rows}
       />
 
       <LearningPathItemActionsDialog

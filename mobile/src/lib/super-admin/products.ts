@@ -2,6 +2,11 @@ import { saFetch } from './fetch';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { API_BASE_URL, getToken } from '@/src/lib/api';
+import { matchPlatformProduct, productCodesMatchCatalog } from '@/src/lib/product-catalog';
+import {
+  resolveAbacusOttSubjectId,
+  ABACUS_OTT_CURRICULUM_CLASS,
+} from '@/src/lib/super-admin/abacus-ott-slots';
 
 export type ProductStructureType = 'class_based' | 'level_based';
 export type SubjectsByClass = Record<string, string[]>;
@@ -53,12 +58,17 @@ export function getProductLevelNumbers(product?: Product | null): string[] {
 /** Class or level slot numbers from catalog (parity with web). */
 export function getProductClassNumbers(product?: Product | null): string[] {
   if (!product) return [];
-  if (isLevelBasedProduct(product)) return getProductLevelNumbers(product);
   const nums = (product.catalogClassNumbers || []).map(normalizeClassNumber).filter(Boolean);
   if (nums.length) return sortNumericStrings(nums);
   if (product.sameSubjectsForAllClasses === false && product.subjectsByClass) {
     return sortNumericStrings(
       Object.keys(product.subjectsByClass).map(normalizeClassNumber).filter(Boolean),
+    );
+  }
+  if (isLevelBasedProduct(product)) {
+    const n = Math.max(1, (product.catalogCategories || []).length);
+    return sortNumericStrings(
+      Array.from({ length: Math.min(n, 12) }, (_, i) => String(i + 1)),
     );
   }
   const hay = `${product.code || ''} ${product.name || ''}`;
@@ -156,7 +166,11 @@ export function buildProductSavePayload(edit: ProductCatalogEdit): Record<string
 }
 
 export function productLabel(code: string, products: Product[]): string {
-  return products.find((p) => p.code === code)?.name || code;
+  const direct = products.find(
+    (p) => productCodesMatchCatalog(code, p.code, p.name),
+  );
+  if (direct?.name) return direct.name;
+  return matchPlatformProduct(code)?.name || code.replace(/_/g, ' ');
 }
 
 export type SchoolLicenseRow = {
@@ -323,4 +337,47 @@ export async function provisionProductCurriculum(
     },
   );
   return { ok: res.ok, message: res.message };
+}
+
+export async function ensureAbacusOttSubjectId(
+  code: string,
+  level: string,
+  classNumber: string = '1',
+): Promise<{ ok: boolean; subjectId?: string; message?: string }> {
+  const qs = new URLSearchParams({ level, classNumber });
+  let apiMessage = '';
+  const getRes = await saFetch<{ subjectId?: string }>(
+    `/api/super-admin/products/${encodeURIComponent(code)}/abacus-ott-subject?${qs.toString()}`,
+  );
+  apiMessage = String(getRes.message || '').trim();
+  const getId = (getRes.data as { subjectId?: string })?.subjectId;
+  if (getRes.ok && getId) {
+    return { ok: true, subjectId: getId, message: getRes.message };
+  }
+
+  const postRes = await saFetch<{ subjectId?: string }>(
+    `/api/super-admin/products/${encodeURIComponent(code)}/abacus-ott-subject`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ level, classNumber }),
+    },
+  );
+  apiMessage = String(postRes.message || apiMessage || '').trim();
+  const postId = (postRes.data as { subjectId?: string })?.subjectId;
+  if (postRes.ok && postId) {
+    return { ok: true, subjectId: postId, message: postRes.message };
+  }
+
+  const curriculum = await fetchProductCurriculum(code);
+  const subjectId = resolveAbacusOttSubjectId(
+    curriculum.subjects,
+    level,
+    classNumber || ABACUS_OTT_CURRICULUM_CLASS,
+  );
+  if (subjectId) return { ok: true, subjectId };
+
+  return {
+    ok: false,
+    message: apiMessage || `Could not link Abacus level ${level}`,
+  };
 }

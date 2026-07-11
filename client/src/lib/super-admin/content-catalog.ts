@@ -208,6 +208,12 @@ export async function assignContentToTopic(
   return updateChannelContent(contentId, payload);
 }
 
+export async function unassignContentFromTopicFolder(
+  contentId: string,
+): Promise<{ ok: boolean; message?: string }> {
+  return updateChannelContent(contentId, { pathTopicFolderId: "" });
+}
+
 export async function provisionOttCatalogVideo(
   contentId: string,
 ): Promise<{

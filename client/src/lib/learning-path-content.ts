@@ -56,6 +56,12 @@ export function isYoutubeContent(item: LearningPathItem): boolean {
   return url.includes('youtube.com') || url.includes('youtu.be');
 }
 
+const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|mp3|wav|m4a|aac|ogg)(\?|$)/i;
+
+function looksLikeMediaFile(url: string): boolean {
+  return VIDEO_EXT.test(String(url || '').toLowerCase());
+}
+
 export function getYouTubeEmbedUrl(rawUrl: string): string | null {
   const url = String(rawUrl || '').trim();
   if (!url) return null;
@@ -93,7 +99,11 @@ export function isVideoContent(item: LearningPathItem): boolean {
   if (isOttVideoContent(item)) return true;
   const t = String(item.type || '').toLowerCase();
   if (t === 'video' || t === 'audio') return true;
-  if (item.contentChannel === 'learning_path') return isYoutubeContent(item) || t === 'video';
+  const url = contentPlaybackUrl(item);
+  if (looksLikeMediaFile(url)) return true;
+  if (item.contentChannel === 'learning_path') {
+    return isYoutubeContent(item) || t === 'video' || t === 'audio';
+  }
   return isYoutubeContent(item);
 }
 
@@ -120,12 +130,15 @@ export function isPdfDocumentUrl(url?: string): boolean {
 }
 
 export function isDocumentContent(item: LearningPathItem): boolean {
-  const t = String(item.type || '').toLowerCase();
+  const normalized = normalizeLearningPathItem(item);
+  const t = String(normalized.type || '').toLowerCase();
+  if (t === 'video' || t === 'audio') return false;
+  const url = contentPlaybackUrl(normalized).toLowerCase();
+  if (looksLikeMediaFile(url)) return false;
   if (['textbook', 'workbook', 'material', 'homework'].includes(t)) return true;
-  const url = contentPlaybackUrl(item).toLowerCase();
   if (url.endsWith('.pdf')) return true;
   if (isOfficeDocumentUrl(url)) return true;
-  if (item.contentChannel === 'curriculum' && !isYoutubeContent(item)) return true;
+  if (normalized.contentChannel === 'curriculum' && !isYoutubeContent(normalized)) return true;
   return false;
 }
 
@@ -142,6 +155,43 @@ export function isPdfPreviewableDocument(item: LearningPathItem): boolean {
 
 export function isSpreadsheetPreviewableDocument(item: LearningPathItem): boolean {
   return isDocumentContent(item) && isSpreadsheetDocument(item);
+}
+
+export type LearningPathContentDisplayKind =
+  | 'ott'
+  | 'video'
+  | 'spreadsheet'
+  | 'pdf'
+  | 'document'
+  | 'content';
+
+/** Human-readable type for learning-path list subtitles (e.g. "Maths · PDF"). */
+export function learningPathContentTypeLabel(item: LearningPathItem): string {
+  const normalized = normalizeLearningPathItem(item);
+  const t = String(normalized.type || '').trim();
+  if (t === 'TextBook') return 'Textbook';
+  if (t) return t;
+
+  const url = contentPlaybackUrl(normalized);
+  if (isSpreadsheetDocumentUrl(url)) return 'Spreadsheet';
+  if (isPdfDocumentUrl(url)) return 'PDF';
+  if (/\.(doc|docx)(\?|$)/i.test(url)) return 'Document';
+  if (/\.(ppt|pptx)(\?|$)/i.test(url)) return 'Presentation';
+  if (isOfficeDocumentUrl(url)) return 'Document';
+  if (isOttVideoContent(normalized)) return 'OTT video';
+  if (isLearningPathVideoContent(normalized)) return 'Video';
+  if (isDocumentContent(normalized)) return 'Document';
+  return 'Content';
+}
+
+export function learningPathContentDisplayKind(item: LearningPathItem): LearningPathContentDisplayKind {
+  const normalized = normalizeLearningPathItem(item);
+  if (isOttVideoContent(normalized)) return 'ott';
+  if (isLearningPathVideoContent(normalized)) return 'video';
+  if (isSpreadsheetPreviewableDocument(normalized)) return 'spreadsheet';
+  if (isPdfPreviewableDocument(normalized)) return 'pdf';
+  if (isDocumentContent(normalized)) return 'document';
+  return 'content';
 }
 
 export function mergeLearningPathItems(...lists: LearningPathItem[][]): LearningPathItem[] {

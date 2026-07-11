@@ -1,4 +1,5 @@
-import { apiFetch } from '@/src/lib/api';
+import { apiFetch, unwrapApiRows } from '@/src/lib/api';
+import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 import { sortLearningPathContentRows, extractPeriodNumber, sortLicensedProductsByCatalogOrder, sortProductsByCatalogOrder } from '@/src/lib/catalog-order';
 import { dedupeLicensedProductsByCatalog, matchPlatformProduct, productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import { withLmsAbacusProductAssignments, schoolHasAbacusProduct } from '@/src/lib/school-abacus';
@@ -39,6 +40,8 @@ export type AdminLearningPathRow = {
   type?: string;
   fileUrl?: string;
   fileUrls?: string[];
+  downloadUrl?: string;
+  streamVideoId?: string;
   classNumber?: string;
   productCode?: string;
   contentChannel?: string;
@@ -401,10 +404,14 @@ export async function fetchAdminLearningPaths(opts?: { refresh?: boolean }): Pro
   }
 
   const run = async () => {
-    const res = await apiFetch<{ data?: AdminLearningPathRow[] }>('/api/admin/learning-paths/content');
-    const body = res.data as { data?: AdminLearningPathRow[] };
-    const rows = res.ok && Array.isArray(body?.data) ? body.data : [];
-    const data = sortLearningPathContentRows(rows);
+    const res = await apiFetch('/api/admin/learning-paths/content?sync=1');
+    const rows = res.ok ? unwrapApiRows<AdminLearningPathRow>(res.data) : [];
+    const data = sortLearningPathContentRows(
+      rows.map((row) => ({
+        ...row,
+        pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
+      })),
+    );
     seedAdminLearningPathsCache(data);
     if (data.length) void writeScreenCache(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY, data);
     return data;
@@ -599,16 +606,24 @@ export function filterLearningPathsToLicensedProducts(
   items: AdminLearningPathRow[],
   products: AdminProductAssignment[],
 ): AdminLearningPathRow[] {
-  if (!products.length) return [];
-  return items.filter((row) => {
-    const rowCode = adminPathRowProductCode(row);
-    if (!rowCode) return false;
-    const subjectName =
-      typeof row.subject === 'object' ? row.subject?.name : undefined;
-    return products.some((p) =>
-      productCodesMatchCatalog(p.productCode, rowCode, subjectName),
-    );
-  });
+  const licensed = dedupeLicensedProductsByCatalog(
+    products.map((p) => ({
+      productCode: p.productCode,
+      productName: p.productName,
+    })),
+  );
+  if (!licensed.length) return [];
+  return sortLearningPathContentRows(
+    items.filter((row) => {
+      const rowCode = normProductCode(adminPathRowProductCode(row));
+      if (!rowCode) return true;
+      const subjectName =
+        typeof row.subject === 'object' ? row.subject?.name : undefined;
+      return licensed.some((p) =>
+        productCodesMatchCatalog(p.productCode, rowCode, subjectName),
+      );
+    }),
+  );
 }
 
 export function groupLearningPathsByProduct(
@@ -625,14 +640,22 @@ export function groupLearningPathsByProduct(
   );
   const list = ordered.map((p) => p.productCode).filter(Boolean);
   if (!list.length) return [];
-  const licensedItems = filterLearningPathsToLicensedProducts(items, products);
   return list
     .map((code) => {
       const label = ordered.find((p) => p.productCode === code)?.productName || code;
-      const filtered = licensedItems.filter((row) => {
+      const filtered = items.filter((row) => {
         const rowCode = adminPathRowProductCode(row);
         const subjectName =
           typeof row.subject === 'object' ? row.subject?.name : undefined;
+        if (!rowCode) {
+          if (ordered.length === 1) return code === ordered[0].productCode;
+          const inferred = matchPlatformProduct(undefined, subjectName);
+          if (inferred) {
+            const groupCatalog = matchPlatformProduct(code);
+            return groupCatalog?.key === inferred.key;
+          }
+          return false;
+        }
         return productCodesMatchCatalog(code, rowCode, subjectName);
       });
       return { code, label, items: sortLearningPathContentRows(filtered) };

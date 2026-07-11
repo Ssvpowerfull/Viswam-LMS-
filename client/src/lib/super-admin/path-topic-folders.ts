@@ -6,11 +6,18 @@ export type PathTopicFolder = {
   name: string;
   parentFolderId?: string | null;
   sortOrder?: number;
+  isActive?: boolean;
 };
 
-export async function fetchPathTopicFolders(productCode?: string): Promise<PathTopicFolder[]> {
+export async function fetchPathTopicFolders(
+  productCode?: string,
+  options?: { includeInactive?: boolean },
+): Promise<PathTopicFolder[]> {
   try {
-    const q = productCode ? `?productCode=${encodeURIComponent(productCode)}` : "";
+    const params = new URLSearchParams();
+    if (productCode) params.set("productCode", productCode);
+    if (options?.includeInactive) params.set("includeInactive", "1");
+    const q = params.toString() ? `?${params.toString()}` : "";
     const res = await apiFetch(`/api/super-admin/path-topic-folders${q}`);
     const json = await res.json().catch(() => ({}));
     if (!res.ok) return [];
@@ -62,6 +69,25 @@ export async function updatePathTopicFolder(
     return { ok: res.ok, message: json?.message };
   } catch {
     return { ok: false, message: "Could not update folder" };
+  }
+}
+
+export async function reactivatePathTopicFolder(
+  id: string,
+): Promise<{ ok: boolean; data?: PathTopicFolder; message?: string }> {
+  try {
+    const res = await apiFetch(
+      `/api/super-admin/path-topic-folders/${encodeURIComponent(id)}/reactivate`,
+      { method: "POST" },
+    );
+    const json = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok,
+      data: json?.data as PathTopicFolder | undefined,
+      message: json?.message,
+    };
+  } catch {
+    return { ok: false, message: "Could not restore folder" };
   }
 }
 

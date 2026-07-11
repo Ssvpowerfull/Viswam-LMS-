@@ -9,6 +9,10 @@ import {
   hasOttCatalogPlayableSource,
   type CatalogRow,
 } from "@/lib/super-admin/content-catalog";
+import {
+  pickOttCatalogStreamPlaybackUrl,
+  resolveOttCatalogFilePlaybackUrl,
+} from "@/lib/ott-catalog-playback";
 
 export type OttCatalogPreviewRow = Pick<
   CatalogRow,
@@ -26,11 +30,7 @@ function pickStreamPlaybackUrl(data: {
   mp4Url?: string | null;
   nativePlaybackUrl?: string | null;
 }): string {
-  if (data.mp4Url) return data.mp4Url;
-  if (data.playbackUrl.includes("iframe.mediadelivery.net")) return data.playbackUrl;
-  const native = data.nativePlaybackUrl || "";
-  if (native && !native.includes(".m3u8")) return native;
-  return data.hlsUrl || data.playbackUrl || native;
+  return pickOttCatalogStreamPlaybackUrl(data);
 }
 
 function rowToPlayerItem(row: OttCatalogPreviewRow, source: string): EduOTTVideoCardItem {
@@ -84,7 +84,12 @@ export function useOttCatalogPreview() {
           return;
         }
         if (api.ok && api.data?.mode === "file" && api.data.playbackSource) {
-          setPreviewVideo(rowToPlayerItem(row, api.data.playbackSource));
+          setPreviewVideo(
+            rowToPlayerItem(
+              row,
+              resolveOttCatalogFilePlaybackUrl(api.data.playbackSource, title),
+            ),
+          );
           return;
         }
 
@@ -109,7 +114,7 @@ export function useOttCatalogPreview() {
           return;
         }
 
-        setPreviewVideo(rowToPlayerItem(row, localSource));
+        setPreviewVideo(rowToPlayerItem(row, resolveOttCatalogFilePlaybackUrl(localSource, title)));
       } catch (err) {
         toast({
           title: "Preview failed",

@@ -12,6 +12,19 @@ export function isAbacusProductRef(codeOrProduct?: string | Product, name?: stri
   return /abacus/i.test(String(codeOrProduct || ''));
 }
 
+export function isAbacusLearningPathRow(row: {
+  productCode?: string;
+  subject?: { name?: string; productCode?: string } | string;
+}): boolean {
+  if (isAbacusProductRef(row.productCode)) return true;
+  const sub = row.subject;
+  if (typeof sub === 'object' && sub) {
+    if (isAbacusProductRef(sub.productCode, sub.name)) return true;
+  }
+  if (typeof sub === 'string' && isAbacusProductRef(sub)) return true;
+  return false;
+}
+
 export const LMS_ABACUS_ASSIGNED_PRODUCT = {
   productCode: 'ABACUS',
   productName: 'Abacus',
@@ -38,6 +51,29 @@ export function filterOutAbacusProducts<T extends { productCode?: string; produc
   products: T[],
 ): T[] {
   return products.filter((p) => !isAbacusProductRef(p.productCode, p.productName));
+}
+
+/** Strip Abacus rows from My Programs browse — those live under the Abacus hub. */
+export function filterOutAbacusLearningPathRows<
+  T extends { productCode?: string; subject?: { name?: string; productCode?: string } | string },
+>(rows: T[]): T[] {
+  return rows.filter((row) => !isAbacusLearningPathRow(row));
+}
+
+/** Abacus folder browse rows — kept separate from other My Programs products. */
+export function abacusPathBrowseRows<
+  T extends {
+    productCode?: string;
+    subject?: { name?: string; productCode?: string } | string;
+    pathTopicFolderId?: string | null;
+  },
+>(rows: T[], pathsOnlyBrowse: boolean): T[] {
+  const abacusOnly = rows.filter((row) => isAbacusLearningPathRow(row));
+  if (!pathsOnlyBrowse) return abacusOnly;
+  return abacusOnly.filter((row) => {
+    const folderId = row.pathTopicFolderId;
+    return folderId != null && String(folderId).trim() !== '';
+  });
 }
 
 export function schoolHasAbacusProduct(codes?: Array<string | undefined>): boolean {

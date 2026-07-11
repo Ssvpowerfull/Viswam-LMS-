@@ -25,8 +25,86 @@ import { resolveStudentContentBoard } from './studentLibraryContents.js';
 import {
   normalizeClassNumberLabel,
   filterContentsForStudentClass,
+  classLabelFromContent,
 } from './studentClassContent.js';
 import { filterLearningContentsStrict } from './studentOttAccess.js';
+
+function hasPathTopicFolder(row) {
+  const id = row?.pathTopicFolderId;
+  return id != null && String(id).trim() !== '';
+}
+
+function classLabelsMatch(a, b) {
+  if (!a || !b) return false;
+  return normalizeClassNumberLabel(a) === normalizeClassNumberLabel(b);
+}
+
+function pathFolderRowMatchesContext(row, ctx) {
+  if (!hasPathTopicFolder(row)) return false;
+  if (!productCodeMatchesRow(ctx.productCode, row)) return false;
+  const label = normalizeClassNumberLabel(classLabelFromContent(row));
+  const ctxClass = normalizeClassNumberLabel(ctx.classNum);
+  if (!label) return true;
+  if (!ctxClass) return false;
+  return classLabelsMatch(label, ctxClass);
+}
+
+function pushPathBrowseContext(contexts, seenContextKeys, payload) {
+  const code = normalizeProductCode(payload.productCode);
+  const classNum = normalizeClassNumberLabel(payload.classNum);
+  const key = `${code || 'none'}::${classNum || '__product__'}`;
+  if (seenContextKeys.has(key)) return;
+  seenContextKeys.add(key);
+  contexts.push({
+    classNum: classNum || '',
+    productCode: code,
+    librarySubjectIds: payload.librarySubjectIds || [],
+    queryIds: payload.queryIds || [],
+    activeIdSet: payload.activeIdSet || new Set(),
+  });
+}
+
+function serializePathTopicFolderId(value) {
+  if (value == null || value === '') return undefined;
+  if (typeof value === 'object' && value !== null && '_id' in value) {
+    const id = String(value._id || '').trim();
+    return id || undefined;
+  }
+  const id = String(value).trim();
+  return id || undefined;
+}
+
+async function loadLicensedPathFolderContentRows(assignments, idsOnly) {
+  const codes = [
+    ...new Set(assignments.map((row) => normalizeProductCode(row.productCode)).filter(Boolean)),
+  ];
+  if (!codes.length) return [];
+
+  let query = Content.find({
+    pathTopicFolderId: { $exists: true, $type: 'objectId' },
+    isActive: { $ne: false },
+    $or: [
+      { contentChannel: 'learning_path' },
+      { contentChannel: 'ott' },
+      { contentChannel: 'curriculum' },
+      { contentChannel: { $exists: false } },
+      { contentChannel: null },
+    ],
+  }).populate('subject', 'name isActive classNumber productCode board');
+
+  if (idsOnly) {
+    query = query.select(
+      '_id subject contentChannel classNumber productCode pathTopicFolderId createdAt catalogOrder',
+    );
+  }
+
+  const rows = await query.sort({ catalogOrder: 1, createdAt: 1 }).limit(400).lean();
+  return rows.filter((row) => {
+    const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
+    const rowName = typeof row.subject === 'object' ? row.subject?.name || '' : '';
+    return codes.some((code) => productCodesMatchCatalog(code, rowCode, rowName));
+  });
+}
 
 const ADMIN_LEARNING_PATH_CACHE_TTL_MS = 45_000;
 const adminLearningPathCache = new Map();
@@ -170,7 +248,17 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
               licensedSubjectNames,
             );
           }
-          if (!librarySubjectIds.length) continue;
+
+          if (!librarySubjectIds.length) {
+            pushPathBrowseContext(contexts, seenContextKeys, {
+              productCode,
+              classNum,
+              librarySubjectIds: [],
+              queryIds: [],
+              activeIdSet: new Set(),
+            });
+            continue;
+          }
 
           const contentSubjectIds = await resolveSubjectContentIdsMany(librarySubjectIds, {
             board: boardUpperFast,
@@ -190,6 +278,16 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
             librarySubjectIds,
             queryIds,
             activeIdSet: buildActiveSubjectIdSet(queryIds),
+          });
+        }
+
+        if (!slots.length) {
+          pushPathBrowseContext(contexts, seenContextKeys, {
+            productCode,
+            classNum: '',
+            librarySubjectIds: [],
+            queryIds: [],
+            activeIdSet: new Set(),
           });
         }
       }
@@ -227,7 +325,17 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
         licensedSubjectNames,
       );
     }
-    if (librarySubjectIds.length === 0) return;
+
+    if (!librarySubjectIds.length) {
+      pushPathBrowseContext(contexts, seenContextKeys, {
+        productCode: code,
+        classNum,
+        librarySubjectIds: [],
+        queryIds: [],
+        activeIdSet: new Set(),
+      });
+      return;
+    }
 
     const contentSubjectIds = await resolveSubjectContentIdsMany(librarySubjectIds, {
       board: boardUpper,
@@ -288,11 +396,47 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
     }
   }
 
-  if (!contexts.length) return [];
+  if (!contexts.length && !assignments.length) return [];
 
   const periodContentByProduct = assignments.length
     ? await loadPeriodContentIdsByProduct(assignments)
     : new Map();
+
+  const pathFolderRows = assignments.length
+    ? await loadLicensedPathFolderContentRows(assignments, idsOnly)
+    : [];
+
+  if (!contexts.length) {
+    const merged = [];
+    for (const row of pathFolderRows) {
+      if (!rowMatchesSubjectFilter(row, subjectIdFilter)) continue;
+      const productKey = normalizeProductCode(row.productCode || row.subject?.productCode);
+      const contentClass = normalizeClassNumberLabel(classLabelFromContent(row));
+      const folderId = serializePathTopicFolderId(row.pathTopicFolderId);
+      if (idsOnly) {
+        merged.push({
+          _id: row._id,
+          classNumber: contentClass || row.classNumber,
+          productCode: productKey,
+          subject: row.subject,
+          contentChannel: row.contentChannel,
+          pathTopicFolderId: folderId,
+        });
+      } else {
+        merged.push({
+          ...row,
+          classNumber: contentClass || row.classNumber,
+          productCode: productKey,
+          pathTopicFolderId: folderId,
+        });
+      }
+    }
+    if (!idsOnly) {
+      const { compareContentCatalogOrder } = await import('./catalogOrder.js');
+      merged.sort(compareContentCatalogOrder);
+    }
+    return merged;
+  }
 
   const allQueryIdStrs = new Set();
   for (const ctx of contexts) {
@@ -303,50 +447,78 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
     .filter((id) => mongoose.Types.ObjectId.isValid(id))
     .map((id) => new mongoose.Types.ObjectId(id));
 
-  if (!allQueryOids.length) return [];
+  let allRows = [];
+  if (allQueryOids.length) {
+    const baseQuery = {
+      subject: { $in: allQueryOids },
+      isActive: true,
+      $or: [
+        { contentChannel: 'learning_path' },
+        { contentChannel: 'curriculum' },
+        { contentChannel: 'ott' },
+        { contentChannel: { $exists: false } },
+        { contentChannel: null },
+      ],
+    };
 
-  const baseQuery = {
-    subject: { $in: allQueryOids },
-    isActive: true,
-    $or: [
-      { contentChannel: 'learning_path' },
-      { contentChannel: 'curriculum' },
-      { contentChannel: 'ott' },
-      { contentChannel: { $exists: false } },
-      { contentChannel: null },
-    ],
-  };
-
-  let contentQuery = Content.find(baseQuery).populate(
-    'subject',
-    'name isActive classNumber productCode board',
-  );
-  if (idsOnly) {
-    contentQuery = contentQuery.select(
-      '_id subject contentChannel classNumber productCode createdAt',
+    let contentQuery = Content.find(baseQuery).populate(
+      'subject',
+      'name isActive classNumber productCode board',
     );
+    if (idsOnly) {
+      contentQuery = contentQuery.select(
+        '_id subject contentChannel classNumber productCode createdAt',
+      );
+    }
+    allRows = await contentQuery.sort({ catalogOrder: 1, createdAt: 1 }).limit(800).lean();
   }
-  let allRows = await contentQuery.sort({ catalogOrder: 1, createdAt: 1 }).limit(800).lean();
 
   const seen = new Set();
   const merged = [];
 
   for (const ctx of contexts) {
     const queryIdSet = new Set(ctx.queryIds.map((id) => String(id)));
-    let rows = allRows.filter((r) => {
+    const regularRows = allRows.filter((r) => {
       const sid = String(r.subject?._id || r.subject || '');
       return queryIdSet.has(sid);
     });
 
-    rows = filterContentRowsForActiveCatalog(rows, ctx.activeIdSet);
-    rows = filterContentsForStudentClass(rows, ctx.classNum, ctx.librarySubjectIds);
-    rows = filterLearningContentsStrict(rows, ctx.classNum, ctx.librarySubjectIds);
+    const pathRowsForCtx = pathFolderRows.filter((row) => pathFolderRowMatchesContext(row, ctx));
+
+    let rows = [...regularRows, ...pathRowsForCtx];
+
+    rows = [
+      ...filterContentRowsForActiveCatalog(
+        rows.filter((row) => !hasPathTopicFolder(row)),
+        ctx.activeIdSet,
+      ),
+      ...rows.filter((row) => hasPathTopicFolder(row) && pathFolderRowMatchesContext(row, ctx)),
+    ];
+
+    rows = [
+      ...filterContentsForStudentClass(
+        rows.filter((row) => !hasPathTopicFolder(row)),
+        ctx.classNum,
+        ctx.librarySubjectIds,
+      ),
+      ...rows.filter((row) => hasPathTopicFolder(row) && pathFolderRowMatchesContext(row, ctx)),
+    ];
+
+    rows = [
+      ...filterLearningContentsStrict(
+        rows.filter((row) => !hasPathTopicFolder(row)),
+        ctx.classNum,
+        ctx.librarySubjectIds,
+      ),
+      ...rows.filter((row) => hasPathTopicFolder(row) && pathFolderRowMatchesContext(row, ctx)),
+    ];
     rows = rows.filter((r) => productCodeMatchesRow(ctx.productCode, r));
 
     const productKey = normalizeProductCode(ctx.productCode);
     const periodIds = productKey ? periodContentByProduct.get(productKey) : null;
     if (periodIds?.size) {
       rows = rows.filter((r) => {
+        if (hasPathTopicFolder(r)) return true;
         // OTT + curriculum studio uploads are visible by class/subject — not period-gated.
         const ch = String(r.contentChannel || 'curriculum').toLowerCase();
         if (ch === 'ott' || ch === 'curriculum') return true;
@@ -359,21 +531,61 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
       const key = String(row._id);
       if (seen.has(key)) continue;
       seen.add(key);
+      const contentClass = normalizeClassNumberLabel(classLabelFromContent(row));
+      const resolvedClassNumber =
+        contentClass || row.classNumber || (hasPathTopicFolder(row) ? undefined : ctx.classNum);
       if (idsOnly) {
         merged.push({
           _id: row._id,
-          classNumber: row.classNumber || ctx.classNum,
+          classNumber: resolvedClassNumber,
           productCode:
             productKey || normalizeProductCode(row.productCode || row.subject?.productCode) || '',
           subject: row.subject,
           contentChannel: row.contentChannel,
+          pathTopicFolderId: serializePathTopicFolderId(row.pathTopicFolderId),
         });
       } else {
         merged.push({
           ...row,
-          classNumber: row.classNumber || ctx.classNum,
+          classNumber: resolvedClassNumber,
           productCode:
             productKey || normalizeProductCode(row.productCode || row.subject?.productCode) || '',
+          pathTopicFolderId: serializePathTopicFolderId(row.pathTopicFolderId),
+        });
+      }
+    }
+  }
+
+  // Path-folder rows can be product-wide (no class contexts) — still return them once.
+  if (pathFolderRows.length) {
+    for (const row of pathFolderRows) {
+      const key = String(row._id);
+      if (seen.has(key)) continue;
+      const productKey = normalizeProductCode(row.productCode || row.subject?.productCode);
+      if (!productKey) continue;
+      const licensed = assignments.some((assignment) =>
+        productCodesMatchCatalog(assignment.productCode, productKey),
+      );
+      if (!licensed) continue;
+      if (!rowMatchesSubjectFilter(row, subjectIdFilter)) continue;
+      seen.add(key);
+      const contentClass = normalizeClassNumberLabel(classLabelFromContent(row));
+      const folderId = serializePathTopicFolderId(row.pathTopicFolderId);
+      if (idsOnly) {
+        merged.push({
+          _id: row._id,
+          classNumber: contentClass || row.classNumber,
+          productCode: productKey,
+          subject: row.subject,
+          contentChannel: row.contentChannel,
+          pathTopicFolderId: folderId,
+        });
+      } else {
+        merged.push({
+          ...row,
+          classNumber: contentClass || row.classNumber,
+          productCode: productKey,
+          pathTopicFolderId: folderId,
         });
       }
     }

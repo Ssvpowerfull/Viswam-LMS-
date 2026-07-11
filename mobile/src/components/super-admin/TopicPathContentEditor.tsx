@@ -5,29 +5,108 @@ import { SaButton } from '@/src/components/super-admin/form-ui';
 import { SaEmptyState, SaPanel } from '@/src/components/super-admin/premium-ui';
 import type { AdminLearningPathRow } from '@/src/lib/admin-api';
 import { sortByCatalogOrder } from '@/src/lib/catalog-order';
-import { normalizeLearningPathItem, type LearningPathItem } from '@/src/lib/learning-path-content';
 import { colors, spacing } from '@/src/theme';
 
 type Props = {
   topicSubtitle: string;
   items: AdminLearningPathRow[];
-  importCandidates: AdminLearningPathRow[];
+  ottImportCandidates: AdminLearningPathRow[];
+  contentStudioImportCandidates: AdminLearningPathRow[];
   onReorder: (orderedIds: string[]) => Promise<boolean>;
   onImport: (contentId: string) => Promise<void>;
   onRemove: (contentId: string) => void;
-  onPreview: (item: LearningPathItem) => void;
+  onPreview: (item: AdminLearningPathRow) => void;
   importing?: boolean;
   savingOrder?: boolean;
 };
 
 function channelLabel(row: AdminLearningPathRow): string {
-  return String(row.contentChannel || '').toLowerCase() === 'ott' ? 'OTT' : 'YouTube';
+  const ch = String(row.contentChannel || '').toLowerCase();
+  if (ch === 'ott') return 'Viswam OTT';
+  if (ch === 'learning_path') return 'Content Studio';
+  return 'Content Studio';
+}
+
+function ImportCatalogPanel({
+  title,
+  subtitle,
+  emptyMessage,
+  candidates,
+  importing,
+  onImport,
+}: {
+  title: string;
+  subtitle: string;
+  emptyMessage: string;
+  candidates: AdminLearningPathRow[];
+  importing: boolean;
+  onImport: (contentId: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return candidates;
+    return candidates.filter((row) => {
+      const titleText = String(row.title || '').toLowerCase();
+      const classNum = String(row.classNumber || '').toLowerCase();
+      return titleText.includes(q) || classNum.includes(q);
+    });
+  }, [candidates, query]);
+
+  return (
+    <SaPanel title={title} subtitle={subtitle}>
+      <SaButton
+        label={open ? 'Hide list' : `Import (${candidates.length} available)`}
+        variant="outline"
+        onPress={() => setOpen((v) => !v)}
+        disabled={!candidates.length && !open}
+      />
+      {open ? (
+        <>
+          <TextInput
+            style={styles.search}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search by title…"
+            placeholderTextColor={colors.textMuted}
+          />
+          {!filtered.length ? (
+            <Text style={styles.hint}>{candidates.length ? 'No matches — try another search.' : emptyMessage}</Text>
+          ) : (
+            filtered.slice(0, 40).map((row) => (
+              <Pressable
+                key={row._id}
+                style={styles.importRow}
+                disabled={importing}
+                onPress={() => void onImport(row._id)}
+              >
+                <View style={styles.importBody}>
+                  <Text style={styles.listTitle}>{row.title || 'Untitled'}</Text>
+                  <Text style={styles.listSub}>
+                    {row.classNumber ? `Class ${row.classNumber} · ` : ''}
+                    Tap to add to this folder
+                  </Text>
+                </View>
+                <Ionicons name="add-circle-outline" size={22} color={colors.emerald} />
+              </Pressable>
+            ))
+          )}
+          {filtered.length > 40 ? (
+            <Text style={styles.hint}>Showing first 40 — refine search to find more.</Text>
+          ) : null}
+        </>
+      ) : null}
+    </SaPanel>
+  );
 }
 
 export function TopicPathContentEditor({
   topicSubtitle,
   items,
-  importCandidates,
+  ottImportCandidates,
+  contentStudioImportCandidates,
   onReorder,
   onImport,
   onRemove,
@@ -36,22 +115,10 @@ export function TopicPathContentEditor({
   savingOrder = false,
 }: Props) {
   const [ordered, setOrdered] = useState<AdminLearningPathRow[]>([]);
-  const [showImport, setShowImport] = useState(false);
-  const [importQuery, setImportQuery] = useState('');
 
   useEffect(() => {
     setOrdered(sortByCatalogOrder(items));
   }, [items]);
-
-  const filteredImport = useMemo(() => {
-    const q = importQuery.trim().toLowerCase();
-    if (!q) return importCandidates;
-    return importCandidates.filter((row) => {
-      const title = String(row.title || '').toLowerCase();
-      const ch = channelLabel(row).toLowerCase();
-      return title.includes(q) || ch.includes(q);
-    });
-  }, [importCandidates, importQuery]);
 
   const moveItem = useCallback(
     async (index: number, direction: -1 | 1) => {
@@ -72,54 +139,23 @@ export function TopicPathContentEditor({
 
   return (
     <View style={styles.root}>
-      <SaPanel
-        title="Import from catalog"
-        subtitle="Content studio & OTT studio uploads — tap to assign to this topic"
-      >
-        <SaButton
-          label={showImport ? 'Hide catalog' : `Import (${importCandidates.length} available)`}
-          variant="outline"
-          onPress={() => setShowImport((v) => !v)}
-        />
-        {showImport ? (
-          <>
-            <TextInput
-              style={styles.search}
-              value={importQuery}
-              onChangeText={setImportQuery}
-              placeholder="Search catalog…"
-              placeholderTextColor={colors.textMuted}
-            />
-            {!filteredImport.length ? (
-              <Text style={styles.hint}>
-                {importCandidates.length
-                  ? 'No matches — try another search.'
-                  : 'All catalog items for this product are already in this topic.'}
-              </Text>
-            ) : (
-              filteredImport.slice(0, 40).map((row) => (
-                <Pressable
-                  key={row._id}
-                  style={styles.importRow}
-                  disabled={importing}
-                  onPress={() => void onImport(row._id)}
-                >
-                  <View style={styles.importBody}>
-                    <Text style={styles.listTitle}>{row.title || 'Untitled'}</Text>
-                    <Text style={styles.listSub}>
-                      {channelLabel(row)} · tap to add to topic
-                    </Text>
-                  </View>
-                  <Ionicons name="add-circle-outline" size={22} color={colors.emerald} />
-                </Pressable>
-              ))
-            )}
-            {filteredImport.length > 40 ? (
-              <Text style={styles.hint}>Showing first 40 — refine search to find more.</Text>
-            ) : null}
-          </>
-        ) : null}
-      </SaPanel>
+      <ImportCatalogPanel
+        title="Import from Viswam OTT"
+        subtitle="Uploaded MP4 / streaming videos from OTT Studio"
+        emptyMessage="No OTT videos to import — upload in the OTT tab first, or all are already in this folder."
+        candidates={ottImportCandidates}
+        importing={importing}
+        onImport={onImport}
+      />
+
+      <ImportCatalogPanel
+        title="Import from Content Studio"
+        subtitle="YouTube learning-path videos from Content Studio"
+        emptyMessage="No Content Studio videos to import — add YouTube links in Content Studio first, or all are already in this folder."
+        candidates={contentStudioImportCandidates}
+        importing={importing}
+        onImport={onImport}
+      />
 
       <SaPanel
         title={`Topic order (${ordered.length})`}
@@ -129,18 +165,10 @@ export function TopicPathContentEditor({
         {!ordered.length ? (
           <SaEmptyState
             title="No content in this topic"
-            description="Import videos from Content studio or OTT studio using the button above."
+            description="Import from Viswam OTT or Content Studio using the panels above."
           />
         ) : (
-          ordered.map((item, index) => {
-            const learningItem = normalizeLearningPathItem({
-              _id: item._id,
-              title: item.title,
-              type: item.type,
-              fileUrl: item.fileUrl,
-              contentChannel: item.contentChannel,
-            });
-            return (
+          ordered.map((item, index) => (
               <View key={item._id} style={styles.listRow}>
                 <View style={styles.orderCol}>
                   <Text style={styles.orderBadge}>#{index + 1}</Text>
@@ -176,12 +204,11 @@ export function TopicPathContentEditor({
                   </Text>
                 </View>
                 <View style={styles.rowBtns}>
-                  <SaButton label="Preview" variant="outline" onPress={() => onPreview(learningItem)} />
+                  <SaButton label="Preview" variant="outline" onPress={() => onPreview(item)} />
                   <SaButton label="Remove" variant="danger" onPress={() => onRemove(item._id)} />
                 </View>
               </View>
-            );
-          })
+            ))
         )}
       </SaPanel>
     </View>

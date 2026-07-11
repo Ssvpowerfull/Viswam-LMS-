@@ -2,6 +2,7 @@ import { API_BASE_URL } from "@/lib/api-config";
 import { getAuthToken } from "@/lib/auth-utils";
 import { sortLearningPathContentRows } from "@/lib/catalog-order";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
+import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 
 function subjectNameFromRow(row: LearningPathContentRow, fallback = ""): string {
   const sub = row.subject;
@@ -43,6 +44,8 @@ export async function fetchStudentLearningPathRows(): Promise<LearningPathConten
       contentChannel: row.contentChannel,
       chapter: row.chapter,
       module: row.module,
+      topic: row.topic,
+      pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
       catalogOrder: row.catalogOrder,
       createdAt: row.createdAt,
       subject: { name: subjectNameFromRow(row) },

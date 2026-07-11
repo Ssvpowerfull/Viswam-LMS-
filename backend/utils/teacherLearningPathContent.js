@@ -48,6 +48,11 @@ function subjectNameFromRow(row) {
   return '';
 }
 
+function isPathFolderRow(row) {
+  const id = row?.pathTopicFolderId;
+  return id != null && String(id).trim() !== '';
+}
+
 export function contentFileUrl(row) {
   const direct = String(row?.fileUrl || '').trim();
   if (direct) return direct;
@@ -255,7 +260,9 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
           teacherAssignments,
         );
         if (!slot) continue;
-        if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+        if (!isPathFolderRow(row) && !teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
+          continue;
+        }
         matchedSlot = slot;
         matchedProductCode = normalizeProductCode(assignment.productCode);
         break;
@@ -264,7 +271,9 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
       for (const slot of assignment.classLicenses || []) {
         const slotClass = normalizeClassNumberLabel(slot.classNumber);
         if (!slotClass) continue;
-        if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+        if (!isPathFolderRow(row) && !teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
+          continue;
+        }
         const licensed = isClassLicensedForTeacher(
           slotClass,
           assignment.productCode,
@@ -328,7 +337,9 @@ export function teacherLearningPathRowMatchesAssignments(row, teacherAssignments
     for (const assignment of assignmentsToTry) {
       const slot = isClassLicensedForTeacher(classNum, assignment.productCode, teacherAssignments);
       if (!slot) continue;
-      if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+      if (!isPathFolderRow(row) && !teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
+        continue;
+      }
       return true;
     }
     return false;
@@ -338,7 +349,9 @@ export function teacherLearningPathRowMatchesAssignments(row, teacherAssignments
     for (const slot of assignment.classLicenses || []) {
       const slotClass = normalizeClassNumberLabel(slot.classNumber);
       if (!slotClass) continue;
-      if (!teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) continue;
+      if (!isPathFolderRow(row) && !teacherSlotIncludesSubjectName(slot, subjectNameFromRow(row))) {
+        continue;
+      }
       const licensed = isClassLicensedForTeacher(slotClass, assignment.productCode, teacherAssignments);
       if (!licensed) continue;
       return true;

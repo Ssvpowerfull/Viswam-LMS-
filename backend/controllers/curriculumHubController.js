@@ -18,6 +18,8 @@ import {
   attachOttPublishState,
   normalizePublishScheduleInput,
 } from '../utils/ottPublishSchedule.js';
+import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
+import { invalidateAdminLearningPathContentCache } from '../utils/adminLearningPathContent.js';
 
 function isYoutubeUrl(url) {
   const u = String(url || '').toLowerCase();
@@ -423,7 +425,10 @@ export async function updateChannelContentHandler(req, res) {
           return res.status(404).json({ success: false, message: 'Path topic folder not found' });
         }
         const rowProduct = normalizeProductCode(doc.productCode || req.body.productCode);
-        if (rowProduct && folder.productCode !== rowProduct) {
+        if (
+          rowProduct &&
+          !productCodesMatchCatalog(rowProduct, folder.productCode, folder.name)
+        ) {
           return res.status(400).json({
             success: false,
             message: 'Folder does not belong to this product.',
@@ -455,7 +460,12 @@ export async function updateChannelContentHandler(req, res) {
     }
 
     const fileUrlChanged = req.body.fileUrl !== undefined;
+    const pathFolderChanged = req.body.pathTopicFolderId !== undefined;
     await doc.save();
+
+    if (pathFolderChanged) {
+      invalidateAdminLearningPathContentCache();
+    }
 
     let provision = null;
     if (channel === 'ott' && fileUrlChanged) {

@@ -18,7 +18,7 @@ import { SaPanel, SaStatCard, SaPageHeader } from '@/src/components/super-admin/
 import { SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
 import {
   fetchSchoolClasses,
-  fetchSchoolLicenseAssignments,
+  fetchSchoolProductWorkspace,
   fetchSchoolStudents,
   fetchSchoolTeachers,
   fetchSchoolWorkspaceDetail,
@@ -127,13 +127,13 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
     if (silent) setRefreshing(true);
     else setBootLoading(true);
     try {
-      const [detail, classRows, studentRows, teacherRows, licenses, catalog, linkedAbacus] =
+      const [detail, classRows, studentRows, teacherRows, workspace, catalog, linkedAbacus] =
         await Promise.all([
         fetchSchoolWorkspaceDetail(schoolAdminId),
         fetchSchoolClasses(schoolAdminId),
         fetchSchoolStudents(schoolAdminId),
         fetchSchoolTeachers(schoolAdminId),
-        fetchSchoolLicenseAssignments(schoolAdminId),
+        fetchSchoolProductWorkspace(schoolAdminId),
         fetchProducts(),
         fetchAbacusSchoolByLmsAdmin(schoolAdminId).catch(() => null),
       ]);
@@ -142,11 +142,13 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       setClasses((prev) => mergeListOnRefresh(prev, classRows, silent));
       setStudents((prev) => mergeListOnRefresh(prev, studentRows, silent));
       setTeachers((prev) => mergeListOnRefresh(prev, teacherRows, silent));
-      if (catalog.length) setProducts(catalog);
-      setSchoolAssignments((prev) => {
-        const next = licenses.length ? licenses : detail.productAssignments || [];
-        return mergeListOnRefresh(prev, next, silent);
-      });
+      const licenses =
+        workspace?.admin?.productAssignments?.length
+          ? workspace.admin.productAssignments
+          : detail.productAssignments || [];
+      const productCatalog = workspace?.products?.length ? workspace.products : catalog;
+      if (productCatalog.length) setProducts(productCatalog);
+      setSchoolAssignments((prev) => mergeListOnRefresh(prev, licenses, silent));
       setAbacusDefaults({
         category: linkedAbacus?.category || '',
         level: linkedAbacus?.level || '',

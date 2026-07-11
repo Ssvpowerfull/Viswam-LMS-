@@ -26,12 +26,23 @@ import {
   getProductCatalogTags,
 } from "@/lib/products";
 import { extractPlainSubjectName } from "@/lib/subject-names";
+import {
+  fetchAbacusCatalog,
+  sanitizeAbacusCatalog,
+  type AbacusCategory,
+} from "@/lib/abacus-api";
+import { isAbacusProductRef } from "@/lib/abacus-product";
+import { resolveAbacusOttSubjectId, ABACUS_OTT_CURRICULUM_CLASS } from "@/lib/super-admin/abacus-ott-slots";
 
 export type ProductSubjectSelection = {
   productCode: string;
   catalogSubject: string;
   classNumber: string;
   subjectId: string;
+  /** Abacus-only: practice category (Star Juniors, Juniors, …). */
+  abacusCategory?: string;
+  /** Abacus-only: practice level (SJ1, J2, …). */
+  abacusLevel?: string;
 };
 
 type Props = {
@@ -128,19 +139,26 @@ function StepRow({
 export default function ProductSubjectPicker({ products, value, onChange, className }: Props) {
   const [loading, setLoading] = useState(false);
   const [curriculum, setCurriculum] = useState<ProductCurriculum | null>(null);
+  const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
 
   const productCode = value.productCode || "";
   const catalogSubject = value.catalogSubject || "";
   const classNumber = value.classNumber || "";
+  const abacusCategory = value.abacusCategory || "";
+  const abacusLevel = value.abacusLevel || "";
 
   const sortedProducts = useMemo(() => sortProducts(products), [products]);
   const selectedProduct = products.find((p) => p.code === productCode);
 
-  const levelBased = isLevelBasedProduct(selectedProduct);
-  const tagLabel = levelBased ? "Category" : "Subject";
-  const classStepLabel = levelBased ? "Level" : "Class";
+  const isAbacusProduct = isAbacusProductRef(productCode, selectedProduct?.name);
+  const levelBased = isLevelBasedProduct(selectedProduct) && !isAbacusProduct;
+  const tagLabel = isAbacusProduct ? "Category" : levelBased ? "Category" : "Subject";
+  const classStepLabel = isAbacusProduct ? "Class" : levelBased ? "Level" : "Class";
 
   const catalogSubjects = useMemo(() => {
+    if (isAbacusProduct) {
+      return sanitizeAbacusCatalog(abacusCatalog).map((c) => c.name);
+    }
     const fromProduct = getProductCatalogTags(selectedProduct);
     if (fromProduct.length) return fromProduct;
     const fromCurriculum = new Set<string>();
@@ -149,45 +167,125 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
       if (n) fromCurriculum.add(n);
     });
     return [...fromCurriculum].sort();
-  }, [selectedProduct, curriculum]);
+  }, [isAbacusProduct, abacusCatalog, selectedProduct, curriculum]);
+
+  const abacusLevels = useMemo(() => {
+    if (!isAbacusProduct || !abacusCategory) return [];
+    const cat = sanitizeAbacusCatalog(abacusCatalog).find(
+      (c) => c.name.toLowerCase() === abacusCategory.toLowerCase(),
+    );
+    return cat?.levels || [];
+  }, [isAbacusProduct, abacusCatalog, abacusCategory]);
 
   useEffect(() => {
     if (!productCode) {
       setCurriculum(null);
+      setAbacusCatalog([]);
       return;
     }
     setLoading(true);
-    fetchProductCurriculum(productCode).then((data) => {
-      setCurriculum(data);
-      setLoading(false);
-    });
-  }, [productCode]);
+    const tasks: Promise<void>[] = [
+      fetchProductCurriculum(productCode).then((data) => {
+        setCurriculum(data);
+      }),
+    ];
+    if (isAbacusProductRef(productCode, selectedProduct?.name)) {
+      tasks.push(
+        fetchAbacusCatalog()
+          .then((rows) => setAbacusCatalog(sanitizeAbacusCatalog(rows)))
+          .catch(() => setAbacusCatalog([])),
+      );
+    } else {
+      setAbacusCatalog([]);
+    }
+    void Promise.all(tasks).finally(() => setLoading(false));
+  }, [productCode, selectedProduct?.name]);
 
   useEffect(() => {
-    if (!productCode || !catalogSubject || !classNumber) return;
+    if (!productCode) return;
+    if (isAbacusProduct) {
+      if (!abacusCategory || !abacusLevel) return;
+      const subjectId = resolveAbacusOttSubjectId(
+        curriculum?.subjects || [],
+        abacusLevel,
+      );
+      const catalogSubject = `${abacusCategory} · ${abacusLevel}`;
+      const classNumber = ABACUS_OTT_CURRICULUM_CLASS;
+      if (
+        subjectId !== value.subjectId ||
+        catalogSubject !== value.catalogSubject ||
+        classNumber !== value.classNumber ||
+        abacusCategory !== value.abacusCategory ||
+        abacusLevel !== value.abacusLevel
+      ) {
+        onChange({
+          productCode,
+          catalogSubject,
+          classNumber,
+          subjectId,
+          abacusCategory,
+          abacusLevel,
+        });
+      }
+      return;
+    }
+    if (!catalogSubject || !classNumber) return;
     const subjectId = resolveSubjectIdForCatalog(curriculum, catalogSubject, classNumber);
     if (subjectId && subjectId !== value.subjectId) {
       onChange({ productCode, catalogSubject, classNumber, subjectId });
     } else if (!subjectId && value.subjectId) {
       onChange({ productCode, catalogSubject, classNumber, subjectId: "" });
     }
-  }, [curriculum, productCode, catalogSubject, classNumber]);
+  }, [
+    curriculum,
+    productCode,
+    catalogSubject,
+    classNumber,
+    isAbacusProduct,
+    abacusCategory,
+    abacusLevel,
+    value.subjectId,
+    value.catalogSubject,
+    value.abacusCategory,
+    value.abacusLevel,
+  ]);
 
   const classes = useMemo(
     () => [...(curriculum?.classes || [])].sort((a, b) => Number(a.classNumber) - Number(b.classNumber)),
     [curriculum],
   );
 
-  const subjectReady = !!(value.subjectId && catalogSubject && classNumber);
+  const subjectReady = isAbacusProduct
+    ? !!(value.subjectId && abacusCategory && abacusLevel)
+    : !!(value.subjectId && catalogSubject && classNumber);
   const stepProductDone = !!productCode;
-  const stepSubjectDone = !!catalogSubject;
   const stepClassDone = !!classNumber;
+  const stepSubjectDone = isAbacusProduct ? !!abacusCategory : !!catalogSubject;
+  const stepLevelDone = isAbacusProduct ? !!abacusLevel : stepClassDone;
 
   const pickProduct = (code: string) => {
-    onChange({ productCode: code, catalogSubject: "", classNumber: "", subjectId: "" });
+    onChange({
+      productCode: code,
+      catalogSubject: "",
+      classNumber: "",
+      subjectId: "",
+      abacusCategory: "",
+      abacusLevel: "",
+    });
   };
 
   const pickSubject = (name: string) => {
+    if (isAbacusProduct) {
+      onChange({
+        productCode,
+        catalogSubject: "",
+        classNumber: ABACUS_OTT_CURRICULUM_CLASS,
+        subjectId: "",
+        abacusCategory: name,
+        abacusLevel: "",
+      });
+      return;
+    }
     onChange({
       productCode,
       catalogSubject: name,
@@ -197,11 +295,34 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
   };
 
   const pickClass = (cn: string) => {
+    if (isAbacusProduct) {
+      onChange({
+        productCode,
+        catalogSubject: "",
+        classNumber: cn,
+        subjectId: "",
+        abacusCategory: "",
+        abacusLevel: "",
+      });
+      return;
+    }
     onChange({
       productCode,
       catalogSubject,
       classNumber: cn,
       subjectId: resolveSubjectIdForCatalog(curriculum, catalogSubject, cn),
+    });
+  };
+
+  const pickAbacusLevel = (level: string) => {
+    const subjectId = resolveAbacusOttSubjectId(curriculum?.subjects || [], level);
+    onChange({
+      productCode,
+      catalogSubject: abacusCategory ? `${abacusCategory} · ${level}` : level,
+      classNumber: ABACUS_OTT_CURRICULUM_CLASS,
+      subjectId,
+      abacusCategory,
+      abacusLevel: level,
     });
   };
 
@@ -240,9 +361,11 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
         </Select>
         {selectedProduct ? (
           <p className="mt-1.5 text-xs text-slate-500">
-            {getProductCatalogTags(selectedProduct).length > 0
-              ? `${levelBased ? "Categories" : "Subjects"} on catalog: ${getProductCatalogTags(selectedProduct).join(", ")}`
-              : `Add ${levelBased ? "categories" : "subjects"} in Products, then provision curriculum in Content studio.`}
+            {isAbacusProduct
+              ? "Abacus videos are organized by practice category and level."
+              : getProductCatalogTags(selectedProduct).length > 0
+                ? `${levelBased ? "Categories" : "Subjects"} on catalog: ${getProductCatalogTags(selectedProduct).join(", ")}`
+                : `Add ${levelBased ? "categories" : "subjects"} in Products, then provision curriculum in Content studio.`}
           </p>
         ) : null}
       </StepRow>
@@ -262,12 +385,18 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
             </div>
           ) : catalogSubjects.length === 0 ? (
             <p className="text-sm text-amber-900 bg-amber-50 border border-amber-100 rounded-lg p-3">
-              No subjects on this product. Add them under <strong>Products</strong>, then{" "}
-              <strong>Create classes & subjects</strong> in Content studio.
+              {isAbacusProduct
+                ? "No Abacus categories found. Add them under Products → Abacus practice catalog."
+                : (
+                  <>
+                    No subjects on this product. Add them under <strong>Products</strong>, then{" "}
+                    <strong>Create classes & subjects</strong> in Content studio.
+                  </>
+                )}
             </p>
           ) : (
             <Select
-              value={catalogSubject || "_"}
+              value={(isAbacusProduct ? abacusCategory : catalogSubject) || "_"}
               onValueChange={(v) => pickSubject(v === "_" ? "" : v)}
             >
               <SelectTrigger className="h-11 bg-white border-slate-200 shadow-sm">
@@ -288,7 +417,37 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
         </StepRow>
       ) : null}
 
-      {productCode && catalogSubject ? (
+      {productCode && isAbacusProduct && abacusCategory ? (
+        <StepRow
+          step={3}
+          label="Level"
+          icon={GraduationCap}
+          active={stepSubjectDone && !stepLevelDone}
+          done={stepLevelDone}
+        >
+          <Select
+            value={abacusLevel || "_"}
+            onValueChange={(v) => pickAbacusLevel(v === "_" ? "" : v)}
+            disabled={abacusLevels.length === 0}
+          >
+            <SelectTrigger className="h-11 bg-white border-slate-200 shadow-sm">
+              <SelectValue placeholder={abacusLevels.length ? "Choose level…" : "No levels in this category"} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_" disabled>
+                Choose level…
+              </SelectItem>
+              {abacusLevels.map((level) => (
+                <SelectItem key={level} value={level}>
+                  {level}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </StepRow>
+      ) : null}
+
+      {productCode && !isAbacusProduct && catalogSubject ? (
         <StepRow
           step={3}
           label={classStepLabel}
@@ -328,7 +487,7 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
         </StepRow>
       ) : null}
 
-      {catalogSubject && classNumber ? (
+      {(isAbacusProduct ? abacusCategory && abacusLevel : catalogSubject && classNumber) ? (
         <div
           className={cn(
             "rounded-xl px-4 py-3 text-sm flex items-start gap-3 border",
@@ -348,23 +507,47 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
                 <p className="font-semibold text-[var(--brand-navy)]">Ready to publish</p>
                 <div className="mt-1 flex flex-wrap items-center gap-1 text-slate-700">
                   <Badge className="bg-[var(--brand-navy)] text-white">{selectedProduct?.name}</Badge>
-                  <ChevronRight className="h-3 w-3 text-slate-400" />
-                  <Badge variant="outline" className="border-emerald-300 text-emerald-800">
-                    {catalogSubject}
-                  </Badge>
-                  <ChevronRight className="h-3 w-3 text-slate-400" />
-                  <Badge className="bg-[var(--brand-gold)]/90 text-[var(--brand-navy)]">
-                    Class {classNumber}
-                  </Badge>
+                  {isAbacusProduct ? (
+                    <>
+                      <ChevronRight className="h-3 w-3 text-slate-400" />
+                      <Badge variant="outline" className="border-emerald-300 text-emerald-800">
+                        {abacusCategory}
+                      </Badge>
+                      <ChevronRight className="h-3 w-3 text-slate-400" />
+                      <Badge variant="outline" className="border-emerald-300 text-emerald-800">
+                        {abacusLevel}
+                      </Badge>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronRight className="h-3 w-3 text-slate-400" />
+                      <Badge variant="outline" className="border-emerald-300 text-emerald-800">
+                        {catalogSubject}
+                      </Badge>
+                      <ChevronRight className="h-3 w-3 text-slate-400" />
+                      <Badge className="bg-[var(--brand-gold)]/90 text-[var(--brand-navy)]">
+                        Class {classNumber}
+                      </Badge>
+                    </>
+                  )}
                 </div>
               </>
             ) : (
               <>
                 <p className="font-semibold">Curriculum not linked yet</p>
                 <p className="mt-1">
-                  <strong>{catalogSubject}</strong> for Class {classNumber} is not provisioned. Open{" "}
-                  <strong>Content studio → Curriculum</strong> and run{" "}
-                  <strong>Create classes & subjects</strong>.
+                  {isAbacusProduct ? (
+                    <>
+                      <strong>{abacusCategory} · {abacusLevel}</strong> is not provisioned yet. Reopen
+                      OTT Studio or run curriculum setup for Abacus.
+                    </>
+                  ) : (
+                    <>
+                      <strong>{catalogSubject}</strong> for Class {classNumber} is not provisioned. Open{" "}
+                      <strong>Content studio → Curriculum</strong> and run{" "}
+                      <strong>Create classes & subjects</strong>.
+                    </>
+                  )}
                 </p>
               </>
             )}

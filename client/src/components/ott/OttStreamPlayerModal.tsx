@@ -1,6 +1,10 @@
-import { useCallback, useRef } from "react";
-import { Shield, X } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
+import { AlertCircle, Shield, X } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  isBunnyStreamEmbedPlaybackUrl,
+  isProgressiveVideoPlaybackUrl,
+} from "@/lib/ott-catalog-playback";
 
 type Props = {
   open: boolean;
@@ -21,6 +25,7 @@ export function OttStreamPlayerModal({
   screenProtectionEnabled = false,
 }: Props) {
   const startedRef = useRef(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const notifyStart = useCallback(() => {
     if (startedRef.current) return;
@@ -34,6 +39,7 @@ export function OttStreamPlayerModal({
       onOpenChange={(v) => {
         if (!v) {
           startedRef.current = false;
+          setLoadError(null);
           onClose();
         }
       }}
@@ -52,19 +58,13 @@ export function OttStreamPlayerModal({
             </button>
           </div>
           {playbackUrl ? (
-            playbackUrl.startsWith("viswam-ott://") ||
-            playbackUrl.endsWith(".mp4") ||
-            !playbackUrl.includes("iframe.mediadelivery.net") ? (
-              <video
-                key={playbackUrl}
-                src={playbackUrl}
-                className="h-full w-full bg-black object-contain"
-                controls
-                autoPlay
-                playsInline
-                onPlay={notifyStart}
-              />
-            ) : (
+            loadError ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-white/80">
+                <AlertCircle className="h-10 w-10 text-red-400" aria-hidden />
+                <p className="text-sm">{loadError}</p>
+                <p className="text-xs text-white/50">Try Sync to cloud in the catalog, then preview again.</p>
+              </div>
+            ) : isBunnyStreamEmbedPlaybackUrl(playbackUrl) ? (
               <iframe
                 key={playbackUrl}
                 title={title}
@@ -74,6 +74,24 @@ export function OttStreamPlayerModal({
                 allowFullScreen
                 onLoad={notifyStart}
               />
+            ) : isProgressiveVideoPlaybackUrl(playbackUrl) ? (
+              <video
+                key={playbackUrl}
+                src={playbackUrl}
+                className="h-full w-full bg-black object-contain"
+                controls
+                autoPlay
+                playsInline
+                onPlay={notifyStart}
+                onError={() =>
+                  setLoadError("Could not play this video. Re-sync the file or check your connection.")
+                }
+              />
+            ) : (
+              <div className="flex flex-1 items-center justify-center px-6 text-center text-white/70 text-sm">
+                This stream format is not supported in the desktop player. Use Sync to cloud or open on
+                mobile.
+              </div>
             )
           ) : (
             <div className="flex flex-1 items-center justify-center text-white/70 text-sm">

@@ -3,6 +3,34 @@ import Subject from '../models/Subject.js';
 import CatalogClass from '../models/CatalogClass.js';
 import { normalizeProductCode, productCodeToLegacyBoard } from '../constants/products.js';
 import { extractPlainSubjectNameForContent } from '../utils/resolveSubjectContentIds.js';
+import { getCatalogCategories } from './abacusService.js';
+
+function isAbacusProduct(product) {
+  const hay = `${product?.code || ''} ${product?.name || ''}`;
+  return /ABACUS/i.test(hay);
+}
+
+function isLevelBasedAbacusCatalog(product) {
+  if (!isLevelBasedProduct(product)) return false;
+  const cats = (product?.catalogCategories || []).map((c) => String(c).toLowerCase());
+  return cats.some((c) => /juniors|seniors|star/i.test(c));
+}
+
+function usesAbacusLevelSubjects(product) {
+  return isAbacusProduct(product) || isLevelBasedAbacusCatalog(product);
+}
+
+async function abacusLevelNamesForProduct() {
+  const categories = await getCatalogCategories();
+  const levels = [];
+  for (const cat of categories) {
+    for (const level of cat.levels || []) {
+      const norm = String(level || '').trim();
+      if (norm) levels.push(norm);
+    }
+  }
+  return [...new Set(levels)];
+}
 
 function parseGradeFromProductCode(code) {
   const m =
@@ -150,6 +178,17 @@ function subjectPlainNameKey(name) {
   return extractPlainSubjectNameForContent(name).toLowerCase().trim();
 }
 
+/** Abacus OTT subjects are stored as `{level}_{classNumber}` (e.g. SJ1_4). */
+function abacusSubjectLevelKey(name, classNumber) {
+  const cn = normalizeClassSlotKey(classNumber);
+  const base = String(name || '').split('__deleted__')[0].trim();
+  const suffix = `_${cn}`;
+  if (cn && base.endsWith(suffix)) {
+    return base.slice(0, -suffix.length).toLowerCase().trim();
+  }
+  return subjectPlainNameKey(name);
+}
+
 /** Deactivate catalog rows removed from the product definition; reactivate rows that belong again. */
 export async function alignProductCurriculumWithCatalog(product, desiredClassNumbers) {
   const code = normalizeProductCode(product?.code);
@@ -190,11 +229,22 @@ export async function alignProductCurriculumWithCatalog(product, desiredClassNum
     const cn = normalizeClassSlotKey(sub.classNumber);
     let shouldBeActive = desiredSet.has(cn);
     if (shouldBeActive) {
-      const allowed = inferCatalogSubjectsForClass(product, cn).map((s) =>
-        String(s).toLowerCase().trim(),
-      );
+      let allowed;
+      if (usesAbacusLevelSubjects(product)) {
+        allowed = (await abacusLevelNamesForProduct()).map((s) =>
+          String(s).toLowerCase().trim(),
+        );
+      } else {
+        allowed = inferCatalogSubjectsForClass(product, cn).map((s) =>
+          String(s).toLowerCase().trim(),
+        );
+      }
       const allowedSet = new Set(allowed);
-      shouldBeActive = allowedSet.has(subjectPlainNameKey(sub.name));
+      if (usesAbacusLevelSubjects(product)) {
+        shouldBeActive = allowedSet.has(abacusSubjectLevelKey(sub.name, cn));
+      } else {
+        shouldBeActive = allowedSet.has(subjectPlainNameKey(sub.name));
+      }
     }
 
     if (shouldBeActive && sub.isActive === false) {
@@ -235,6 +285,8 @@ export async function provisionProductCurriculum(productCode, options = {}) {
   let subjectsSkipped = 0;
 
   const levelBased = isLevelBasedProduct(product);
+  const abacus = usesAbacusLevelSubjects(product);
+  const abacusLevels = abacus ? await abacusLevelNamesForProduct() : null;
 
   for (const classNumber of classNums) {
     const label = levelBased ? `Level ${classNumber}` : `Class ${classNumber}`;
@@ -255,7 +307,9 @@ export async function provisionProductCurriculum(productCode, options = {}) {
       }
     }
 
-    const subjectNames = inferCatalogSubjectsForClass(product, classNumber);
+    const subjectNames = abacus
+      ? abacusLevels
+      : inferCatalogSubjectsForClass(product, classNumber);
     for (const plainName of subjectNames) {
       const storedName = `${plainName}_${classNumber}`;
       const exists = await Subject.findOne({
@@ -299,6 +353,83 @@ export async function provisionProductCurriculum(productCode, options = {}) {
     subjectsSkipped,
     ...alignStats,
   };
+}
+
+/** Resolve (and provision if needed) Abacus OTT level subject id, e.g. SJ1 → SJ1_1. */
+export async function ensureAbacusOttSubjectId(
+  productCode,
+  level,
+  classNum = '1',
+) {
+  const code = normalizeProductCode(productCode);
+  if (!code) throw new Error('Product code is required');
+  const lvl = String(level || '').trim();
+  if (!lvl) throw new Error('Abacus level is required');
+
+  const product = await Product.findOne({ code, isActive: { $ne: false } });
+  if (!product) throw new Error('Product not found');
+  if (!usesAbacusLevelSubjects(product)) {
+    throw new Error('Product is not Abacus level-based');
+  }
+
+  const cn = normalizeClassSlotKey(classNum);
+  const stored = `${lvl}_${cn}`;
+  const legacyBoard = productCodeToLegacyBoard(code);
+
+  const existsClass = await CatalogClass.findOne({ productCode: code, classNumber: cn });
+  if (!existsClass) {
+    await CatalogClass.create({
+      productCode: code,
+      classNumber: cn,
+      label: `Level ${cn}`,
+      description: `Curriculum for ${product.name} — Level ${cn}`,
+    });
+  } else if (existsClass.isActive === false) {
+    existsClass.isActive = true;
+    await existsClass.save();
+  }
+
+  let row = await Subject.findOne({
+    productCode: code,
+    classNumber: cn,
+    name: stored,
+  });
+
+  if (!row) {
+    const candidates = await Subject.find({
+      productCode: code,
+      classNumber: cn,
+      name: { $not: /__deleted__/ },
+    });
+    row =
+      candidates.find(
+        (s) => abacusSubjectLevelKey(s.name, cn) === lvl.toLowerCase(),
+      ) || null;
+  }
+
+  if (row) {
+    let dirty = false;
+    if (row.isActive === false) {
+      row.isActive = true;
+      dirty = true;
+    }
+    if (!row.productCode) {
+      row.productCode = code;
+      dirty = true;
+    }
+    if (dirty) await row.save();
+    return String(row._id);
+  }
+
+  row = await Subject.create({
+    name: stored,
+    board: legacyBoard,
+    productCode: code,
+    classNumber: cn,
+    isActive: true,
+    createdBy: 'super-admin',
+  });
+  return String(row._id);
 }
 
 /** @deprecated use provisionProductCurriculum */

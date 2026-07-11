@@ -21,7 +21,7 @@ export function catalogSubjectMatches(dbPlain: string, catalogName: string): boo
   };
   if ((alias[b] || []).includes(a)) return true;
   if ((alias[a] || []).includes(b)) return true;
-  return a.includes(b) || b.includes(a);
+  return false;
 }
 
 export type SubjectCurriculumSlot = {
@@ -99,12 +99,12 @@ export function buildSubjectSlots(
 
 export function dedupeChipItems<T extends { id: string; label: string; key?: string }>(
   items: T[],
-): (T & { key: string })[] {
+): T[] {
   const seen = new Set<string>();
-  return items.map((item, index) => {
-    const key = item.key ?? `${item.id}__${index}`;
-    if (seen.has(key)) return { ...item, key: `${key}__dup${index}` };
-    seen.add(key);
-    return { ...item, key };
+  return items.filter((it) => {
+    const k = it.key || it.id;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
   });
 }

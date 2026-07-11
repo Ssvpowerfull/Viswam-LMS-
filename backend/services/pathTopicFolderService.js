@@ -28,6 +28,25 @@ function siblingQuery(productCode, parentFolderId) {
   return q;
 }
 
+/** Match folder by product + parent + name (includes soft-deleted rows). */
+function folderByNameQuery(productCode, parentFolderId, name) {
+  const q = { productCode, name };
+  if (parentFolderId) {
+    q.parentFolderId = parentFolderId;
+  } else {
+    q.$or = [{ parentFolderId: null }, { parentFolderId: { $exists: false } }];
+  }
+  return q;
+}
+
+async function nextSiblingSortOrder(productCode, parentFolderId) {
+  const max = await PathTopicFolder.findOne(siblingQuery(productCode, parentFolderId))
+    .sort({ sortOrder: -1 })
+    .select('sortOrder')
+    .lean();
+  return (typeof max?.sortOrder === 'number' ? max.sortOrder : 0) + 1;
+}
+
 export async function resolvePathsPlaceholderSubject(productCode) {
   const code = normalizeProductCode(productCode);
   if (!code) throw new Error('Product code is required');
@@ -55,12 +74,32 @@ export async function resolvePathsPlaceholderSubject(productCode) {
   return subject;
 }
 
-export async function listPathTopicFolders(productCode) {
+export async function listPathTopicFolders(productCode, options = {}) {
   const code = normalizeProductCode(productCode);
-  const q = { isActive: { $ne: false } };
+  const q = {};
+  if (!options.includeInactive) {
+    q.isActive = { $ne: false };
+  }
   if (code) q.productCode = code;
 
   return PathTopicFolder.find(q).sort({ sortOrder: 1, name: 1 }).lean();
+}
+
+/** Restore a soft-deleted folder so it appears in Paths and school dashboards again. */
+export async function reactivatePathTopicFolder(id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) throw new Error('Invalid folder id');
+
+  const folder = await PathTopicFolder.findById(id);
+  if (!folder) throw new Error('Folder not found');
+  if (folder.isActive !== false) return folder;
+
+  folder.isActive = true;
+  folder.sortOrder = await nextSiblingSortOrder(
+    folder.productCode,
+    folder.parentFolderId ? String(folder.parentFolderId) : null,
+  );
+  await folder.save();
+  return folder;
 }
 
 export async function createPathTopicFolder({ productCode, name, parentFolderId }) {
@@ -87,11 +126,18 @@ export async function createPathTopicFolder({ productCode, name, parentFolderId 
     throw new Error('A folder with this name already exists at this level');
   }
 
-  const max = await PathTopicFolder.findOne(siblingQuery(code, parentId))
-    .sort({ sortOrder: -1 })
-    .select('sortOrder')
-    .lean();
-  const sortOrder = (typeof max?.sortOrder === 'number' ? max.sortOrder : 0) + 1;
+  const inactive = await PathTopicFolder.findOne({
+    ...folderByNameQuery(code, parentId, trimmedName),
+    isActive: false,
+  });
+  if (inactive) {
+    inactive.isActive = true;
+    inactive.sortOrder = await nextSiblingSortOrder(code, parentId);
+    await inactive.save();
+    return inactive;
+  }
+
+  const sortOrder = await nextSiblingSortOrder(code, parentId);
 
   return PathTopicFolder.create({
     productCode: code,
@@ -182,4 +228,63 @@ export async function reorderPathTopicFolders(orderedIds) {
 export async function getPathTopicFolderById(id) {
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
   return PathTopicFolder.findOne({ _id: id, isActive: { $ne: false } }).lean();
+}
+
+/** Import root-level folders from existing OTT / learning-path content topic names. */
+export async function syncPathTopicFoldersFromContent(productCode) {
+  const code = productCode ? normalizeProductCode(productCode) : null;
+  const contentQuery = {
+    isActive: { $ne: false },
+    contentChannel: { $in: ['ott', 'learning_path'] },
+    topic: { $exists: true, $nin: [null, ''] },
+  };
+  if (code) contentQuery.productCode = code;
+
+  const rows = await Content.find(contentQuery)
+    .select('productCode topic pathTopicFolderId')
+    .lean();
+
+  const topicsByProduct = new Map();
+  for (const row of rows) {
+    const pCode = normalizeProductCode(row.productCode);
+    const topicName = String(row.topic || '').trim();
+    if (!pCode || !topicName) continue;
+    if (!topicsByProduct.has(pCode)) topicsByProduct.set(pCode, new Set());
+    topicsByProduct.get(pCode).add(topicName);
+  }
+
+  let created = 0;
+  let linked = 0;
+
+  for (const [pCode, topicNames] of topicsByProduct) {
+    for (const topicName of topicNames) {
+      let folder = await PathTopicFolder.findOne({
+        ...siblingQuery(pCode, null),
+        name: topicName,
+      });
+
+      if (!folder) {
+        folder = await createPathTopicFolder({
+          productCode: pCode,
+          name: topicName,
+          parentFolderId: null,
+        });
+        created += 1;
+      }
+
+      const linkResult = await Content.updateMany(
+        {
+          isActive: { $ne: false },
+          productCode: pCode,
+          contentChannel: { $in: ['ott', 'learning_path'] },
+          topic: topicName,
+          $or: [{ pathTopicFolderId: { $exists: false } }, { pathTopicFolderId: null }],
+        },
+        { $set: { pathTopicFolderId: folder._id } },
+      );
+      linked += linkResult.modifiedCount || 0;
+    }
+  }
+
+  return { created, linked, products: topicsByProduct.size };
 }

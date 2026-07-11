@@ -912,17 +912,17 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
                           <AlertDialogTrigger asChild>
                             <Button
                               type="button"
-                              variant="destructive"
+                              variant="outline"
                               size="icon"
-                              className="h-8 w-8 bg-red-600 text-white hover:bg-red-700 border-red-600"
+                              className="h-8 w-8 border-slate-200 hover:bg-red-50 hover:border-red-200"
                               disabled={deletingCode === p.code}
                               aria-label={`Delete ${p.name}`}
                               title="Delete product"
                             >
                               {deletingCode === p.code ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
+                                <Loader2 className="h-4 w-4 animate-spin text-red-600" />
                               ) : (
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="h-4 w-4 text-red-600" />
                               )}
                             </Button>
                           </AlertDialogTrigger>

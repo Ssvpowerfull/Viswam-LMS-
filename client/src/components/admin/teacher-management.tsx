@@ -23,6 +23,7 @@ import {
   type ProductWorkspace,
   type SchoolProductAssignment,
 } from '@/lib/products';
+import { productCodesMatchCatalog } from '@/lib/product-catalog-match';
 import {
   TeacherProductAssignmentEditor,
   teacherRowsFromApi,
@@ -384,12 +385,13 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
     setLoadingLicenses(true);
     try {
       const [workspace, products, licenses] = await Promise.all([
-        fetchAdminProductWorkspace(schoolAdminId),
+        fetchAdminProductWorkspace(schoolAdminId, { force: true }),
         fetchProducts(),
         fetchSchoolLicenseAssignments(schoolAdminId),
       ]);
       setProductWorkspace(workspace);
-      setCatalogProducts(products);
+      const catalog = workspace?.products?.length ? workspace.products : products;
+      setCatalogProducts(catalog);
       const rows =
         licenses.length > 0
           ? licenses
@@ -402,10 +404,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
   };
 
   const findCatalogProduct = (productCode: string, products: Product[]) =>
-    products.find(
-      (p) =>
-        p.code === productCode || p.code.toUpperCase() === productCode.toUpperCase(),
-    );
+    products.find((p) => productCodesMatchCatalog(productCode, p.code, p.name));
 
   useEffect(() => {
     void refreshSchoolLicenses();

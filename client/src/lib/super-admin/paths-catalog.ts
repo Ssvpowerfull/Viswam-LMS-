@@ -54,3 +54,20 @@ export async function loadSuperAdminPathsCatalog(): Promise<LearningPathContentR
   ]);
   return sortByCatalogOrder([...learningPathRows, ...ottRows].map(mapChannelRow));
 }
+
+export function catalogRowsForProduct(
+  rows: LearningPathContentRow[],
+  productCode: string,
+): LearningPathContentRow[] {
+  const code = String(productCode || "").trim().toUpperCase();
+  if (!code) return rows;
+  return rows.filter((row) => String(row.productCode || "").trim().toUpperCase() === code);
+}
+
+export function isOttCatalogRow(row: LearningPathContentRow): boolean {
+  return String(row.contentChannel || "").toLowerCase() === "ott";
+}
+
+export function isContentStudioPathRow(row: LearningPathContentRow): boolean {
+  return String(row.contentChannel || "").toLowerCase() === "learning_path";
+}

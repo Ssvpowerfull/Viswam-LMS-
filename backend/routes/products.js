@@ -11,6 +11,7 @@ import {
   superAdminAssignSchoolProductsHandler,
   importSubjectsFromProductHandler,
   getProductCurriculumHandler,
+  resolveAbacusOttSubjectHandler,
 } from '../controllers/productController.js';
 
 const router = express.Router();
@@ -21,6 +22,8 @@ router.post('/', createProductHandler);
 router.patch('/:code', updateProductHandler);
 router.delete('/:code', deleteProductHandler);
 router.get('/:code/curriculum', getProductCurriculumHandler);
+router.get('/:code/abacus-ott-subject', resolveAbacusOttSubjectHandler);
+router.post('/:code/abacus-ott-subject', resolveAbacusOttSubjectHandler);
 router.post('/:code/import-subjects', importSubjectsFromProductHandler);
 router.post('/:code/provision-curriculum', importSubjectsFromProductHandler);
 

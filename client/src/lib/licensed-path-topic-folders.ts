@@ -1,4 +1,5 @@
-import { API_BASE_URL } from "@/lib/api-config";
+import { apiFetch } from "@/lib/api-config";
+import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 
 export type LicensedPathTopicFolder = {
   _id: string;
@@ -8,27 +9,26 @@ export type LicensedPathTopicFolder = {
   sortOrder?: number;
 };
 
-function authHeaders(): HeadersInit {
-  const token = localStorage.getItem("authToken");
-  return {
-    Authorization: `Bearer ${token || ""}`,
-    "Content-Type": "application/json",
-  };
-}
-
-/** Read-only path folder tree for school admin / teacher My Programs browse. */
+/** Read-only path folder tree for school admin / teacher / student My Programs browse. */
 export async function fetchLicensedPathTopicFolders(
-  role: "admin" | "teacher",
+  role: "admin" | "teacher" | "student",
   productCode?: string,
 ): Promise<LicensedPathTopicFolder[]> {
   try {
     const q = productCode ? `?productCode=${encodeURIComponent(productCode)}` : "";
-    const res = await fetch(`${API_BASE_URL}/api/${role}/path-topic-folders${q}`, {
-      headers: authHeaders(),
-    });
-    const json = await res.json().catch(() => ({}));
+    const res = await apiFetch(`/api/${role}/path-topic-folders${q}`, { cache: "no-store" });
     if (!res.ok) return [];
-    return Array.isArray(json?.data) ? (json.data as LicensedPathTopicFolder[]) : [];
+    const json = await res.json().catch(() => ({}));
+    return (Array.isArray(json?.data) ? (json.data as LicensedPathTopicFolder[]) : []).map(
+      (folder) => ({
+        ...folder,
+        _id: String(folder._id || "").trim(),
+        productCode: String(folder.productCode || "").trim(),
+        parentFolderId: folder.parentFolderId
+          ? normalizePathTopicFolderId(folder.parentFolderId) || null
+          : null,
+      }),
+    );
   } catch {
     return [];
   }

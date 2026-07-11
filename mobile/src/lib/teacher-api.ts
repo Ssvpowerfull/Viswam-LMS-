@@ -44,6 +44,10 @@ export type TeacherLearningSubject = {
     classNumber?: string;
     catalogOrder?: number;
     createdAt?: string;
+    topic?: string;
+    pathTopicFolderId?: string;
+    productCode?: string;
+    contentChannel?: string;
   }>;
 };
 

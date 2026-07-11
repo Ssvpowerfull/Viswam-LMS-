@@ -197,3 +197,166 @@
   flex-shrink: 0;
   background: linear-gradient(135deg, #1a3557, #254a73);
 }
+
+.viswam-streaming-scope .streaming-program-card-kicker,
+.viswam-streaming-scope .streaming-program-card-meta {
+  display: none;
+}
+
+.viswam-streaming-scope .streaming-program-card-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--streaming-muted);
+}
+
+/* Desktop My Programs redesign: admin, teacher, and student dashboards. */
+.viswam-streaming-scope.my-programs-desktop-browse {
+  position: relative;
+  isolation: isolate;
+  border-radius: 1.75rem;
+  border-color: rgba(255, 255, 255, 0.1);
+  background:
+    radial-gradient(circle at 8% 0%, rgba(212, 175, 90, 0.16), transparent 28rem),
+    radial-gradient(circle at 100% 10%, rgba(91, 143, 212, 0.15), transparent 30rem),
+    linear-gradient(180deg, rgba(18, 18, 24, 0.98), #09090d 72%);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent 70%);
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-page-title {
+  font-size: clamp(2rem, 3vw, 3rem);
+  line-height: 1;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-page-sub {
+  max-width: 38rem;
+  font-size: 0.95rem;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-grid > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card {
+  position: relative;
+  min-height: 9.5rem;
+  align-items: flex-start;
+  gap: 1rem;
+  overflow: hidden;
+  padding: 1.15rem;
+  border-radius: 1.35rem;
+  border-color: rgba(255, 255, 255, 0.1);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025)),
+    rgba(18, 18, 24, 0.92);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 42px rgba(0, 0, 0, 0.18);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card::after {
+  content: "";
+  position: absolute;
+  inset: auto -25% -55% 25%;
+  height: 7rem;
+  border-radius: 999px;
+  background: rgba(212, 175, 90, 0.1);
+  filter: blur(28px);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:hover,
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:focus-visible {
+  border-color: rgba(212, 175, 90, 0.46);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 24px 54px rgba(0, 0, 0, 0.26);
+  transform: translateY(-3px);
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:hover::after,
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:focus-visible::after {
+  opacity: 1;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-mobile-product-icon {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 1.1rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 14px 24px rgba(0, 0, 0, 0.22);
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-kicker {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--streaming-gold);
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-card-title {
+  font-size: 1.05rem;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-sub {
+  display: none !important;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-meta span {
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.07);
+  padding: 0.28rem 0.58rem;
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-arrow {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.66);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:hover .streaming-program-card-arrow,
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:focus-visible .streaming-program-card-arrow {
+  background: rgba(212, 175, 90, 0.17);
+  color: var(--streaming-gold);
+  transform: translateX(2px);
+}
+
+@media (max-width: 720px) {
+  .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-grid {
+    grid-template-columns: 1fr;
+  }
+}

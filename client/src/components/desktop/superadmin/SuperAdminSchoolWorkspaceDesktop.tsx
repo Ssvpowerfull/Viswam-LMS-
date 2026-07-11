@@ -61,6 +61,7 @@ import {
   type SchoolTeacher,
 } from '@/lib/school-workspace-api';
 import {
+  fetchAdminProductWorkspace,
   fetchProducts,
   fetchClassCapacity,
   productLabel,
@@ -311,13 +312,13 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
       if (silent) setRefreshing(true);
       else setBootLoading(true);
       try {
-        const [detail, classRows, studentRows, teacherRows, licenses, catalog, linkedAbacus] =
+        const [detail, classRows, studentRows, teacherRows, workspace, catalog, linkedAbacus] =
           await Promise.all([
             fetchSchoolWorkspaceDetail(schoolAdminId),
             fetchSchoolClasses(schoolAdminId),
             fetchSchoolStudents(schoolAdminId),
             fetchSchoolTeachers(schoolAdminId),
-            fetchSchoolLicenseAssignments(schoolAdminId),
+            fetchAdminProductWorkspace(schoolAdminId, { force: true }),
             fetchProducts(),
             fetchAbacusSchoolByLmsAdmin(schoolAdminId).catch(() => null),
           ]);
@@ -326,7 +327,12 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
         setClasses(classRows);
         setStudents(studentRows);
         setTeachers(teacherRows);
-        if (catalog.length) setProducts(catalog);
+        const licenses =
+          workspace?.admin?.productAssignments?.length
+            ? workspace.admin.productAssignments
+            : await fetchSchoolLicenseAssignments(schoolAdminId);
+        const productCatalog = workspace?.products?.length ? workspace.products : catalog;
+        if (productCatalog.length) setProducts(productCatalog);
         setSchoolAssignments(
           licenses.length ? licenses : detail.productAssignments || [],
         );

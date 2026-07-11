@@ -3,6 +3,10 @@ import { schoolAdminApiUrl } from "@/lib/school-admin-api";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { dedupeLicensedProductsByCatalog, matchPlatformProductCatalog } from "@/lib/product-catalog-match";
 import type { TeacherProductScope, TeacherProductSlot } from "@/lib/teacher-api";
+import {
+  resolveAbacusOttSubjectId,
+  ABACUS_OTT_CURRICULUM_CLASS,
+} from "@/lib/super-admin/abacus-ott-slots";
 
 export type ProductStructureType = "class_based" | "level_based";
 
@@ -186,6 +190,65 @@ export async function provisionProductCurriculum(
   const json = await res.json().catch(() => ({}));
   if (!res.ok) return { ok: false, message: json.message || "Setup failed" };
   return { ok: true, data: json.data, message: json.message };
+}
+
+export async function ensureAbacusOttSubjectId(
+  productCode: string,
+  level: string,
+  classNumber: string = "1",
+): Promise<{ ok: boolean; subjectId?: string; message?: string }> {
+  const qs = new URLSearchParams({ level, classNumber });
+  let apiMessage = "";
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/super-admin/products/${encodeURIComponent(productCode)}/abacus-ott-subject?${qs.toString()}`,
+      { headers: authHeaders() },
+    );
+    const json = await res.json().catch(() => ({}));
+    apiMessage = String(json?.message || "").trim();
+    const subjectId = json?.data?.subjectId as string | undefined;
+    if (res.ok && subjectId) {
+      return { ok: true, subjectId, message: json.message };
+    }
+  } catch {
+    /* try POST below */
+  }
+
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/super-admin/products/${encodeURIComponent(productCode)}/abacus-ott-subject`,
+      {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ level, classNumber }),
+      },
+    );
+    const json = await res.json().catch(() => ({}));
+    apiMessage = String(json?.message || apiMessage || "").trim();
+    const subjectId = json?.data?.subjectId as string | undefined;
+    if (res.ok && subjectId) {
+      return { ok: true, subjectId, message: json.message };
+    }
+  } catch {
+    /* fall through */
+  }
+
+  const curriculum = await fetchProductCurriculum(productCode);
+  const subjectId = curriculum
+    ? resolveAbacusOttSubjectId(
+        curriculum.subjects,
+        level,
+        classNumber || ABACUS_OTT_CURRICULUM_CLASS,
+      )
+    : "";
+  if (subjectId) return { ok: true, subjectId };
+
+  return {
+    ok: false,
+    message:
+      apiMessage ||
+      `Could not link Abacus level ${level}. Restart the backend, then try Save again.`,
+  };
 }
 
 /** @deprecated */

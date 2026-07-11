@@ -213,7 +213,7 @@ function listOffline(userDataPath, scope) {
   return valid.sort((a, b) => String(b.downloadedAt).localeCompare(String(a.downloadedAt)));
 }
 
-function getOffline(userDataPath, scope, contentId) {
+function getOfflineWithScope(userDataPath, scope, contentId) {
   const { role, accountId } = splitStorageScope(scope);
   if (accountId) migrateLegacyOfflineToScoped(userDataPath, role, accountId);
 
@@ -232,7 +232,32 @@ function getOffline(userDataPath, scope, contentId) {
         writeIndex(userDataPath, scoped, scopedIndex);
       }
     }
-    return row;
+    return { row, scope: lookupScope };
+  }
+  return null;
+}
+
+function getOffline(userDataPath, scope, contentId) {
+  return getOfflineWithScope(userDataPath, scope, contentId)?.row ?? null;
+}
+
+/** Last-resort lookup when scope in the playback URL does not match storage. */
+function getOfflineByContentId(userDataPath, contentId) {
+  const id = String(contentId || '').trim();
+  if (!id) return null;
+  const base = path.join(userDataPath, 'ott-offline');
+  if (!fs.existsSync(base)) return null;
+
+  for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const folder = entry.name;
+    let scope = folder;
+    const roleMatch = /^(admin|teacher|student)(?:_(.+))?$/.exec(folder);
+    if (roleMatch) {
+      scope = roleMatch[2] ? `${roleMatch[1]}:${roleMatch[2]}` : roleMatch[1];
+    }
+    const found = getOfflineWithScope(userDataPath, scope, id);
+    if (found?.row?.localPath && pathExists(found.row.localPath)) return found;
   }
   return null;
 }
@@ -431,6 +456,8 @@ function deleteOffline(userDataPath, scope, contentId) {
 module.exports = {
   listOffline,
   getOffline,
+  getOfflineWithScope,
+  getOfflineByContentId,
   downloadToDevice,
   cancelDownload,
   deleteOffline,

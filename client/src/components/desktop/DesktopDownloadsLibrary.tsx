@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { Download, Film, Play, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { TeacherScopeFilters } from "@/components/teacher/TeacherScopeFilters";
 import { fetchAuthUser } from "@/lib/auth-session";
@@ -12,6 +12,7 @@ import {
   cancelDesktopOttDownload,
   deleteDesktopOfflineOtt,
   formatDesktopOttBytes,
+  getDesktopOfflineOtt,
   getDesktopOttPlaybackUrl,
   getResolvedDesktopOttScope,
   isDesktopOttAvailable,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/ott/quota-api";
 import { normalizeOttAccountId, type OttOfflineRole } from "@/lib/ott-offline-scope";
 import { OttMobileOnlyGate } from "@/components/viswam-ott/OttMobileOnlyGate";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 type SortKey = "newest" | "oldest" | "title-asc" | "title-desc" | "size-desc" | "size-asc";
@@ -68,6 +70,7 @@ function formatDownloadedAt(iso: string): string {
 
 /** Offline OTT library — parity with mobile `OttDownloadsLibrary`. */
 export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
+  const { toast } = useToast();
   const [location] = useLocation();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -244,8 +247,23 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const totalBytes = useMemo(() => files.reduce((sum, f) => sum + (f.bytes || 0), 0), [files]);
 
   const playFile = async (item: DesktopOfflineOttFile) => {
+    const verified = await getDesktopOfflineOtt(item.contentId, offlineScope);
+    if (!verified?.localPath) {
+      toast({
+        title: "File not found on this device",
+        description: "Remove this entry and download again when you are online.",
+        variant: "destructive",
+      });
+      await load();
+      return;
+    }
     const url = await getDesktopOttPlaybackUrl(item.contentId, offlineScope);
     if (!url) {
+      toast({
+        title: "Cannot play offline video",
+        description: "Try downloading this video again from My Programs.",
+        variant: "destructive",
+      });
       await load();
       return;
     }
@@ -429,7 +447,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
         </ul>
       )}
 
-      <OttStreamPlayerModal
+      <OttOfflinePlayerModal
         open={!!player}
         title={player?.title || "Video"}
         playbackUrl={player?.url || null}

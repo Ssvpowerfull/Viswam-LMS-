@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiFetch } from './api';
+import { sortLearningPathContentRows } from '@/src/lib/catalog-order';
+import { apiFetch, unwrapApiRows } from './api';
+import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 import type { ServerGamificationProfile } from './gamification';
 
 export type DashboardSubject = {
@@ -27,6 +29,16 @@ export type DashboardBootstrap = {
     examResultCount?: number;
   };
   studyStreak?: { count?: number; message?: string } | null;
+  productScope?: {
+    products: Array<{
+      productCode: string;
+      productName: string;
+      structureType?: string;
+      posterUrl?: string;
+      updatedAt?: string;
+      sortOrder?: number;
+    }>;
+  };
 };
 
 const CACHE_KEY = 'viswam_student_dashboard_bootstrap';
@@ -129,27 +141,32 @@ function mapStudentLearningRow(row: StudentLearningPathRow) {
     chapter: row.chapter,
     module: row.module,
     topic: row.topic,
-    pathTopicFolderId: row.pathTopicFolderId ? String(row.pathTopicFolderId) : undefined,
+    pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
     subject,
   };
 }
 
+/** Flat rows from student learning-paths API (web parity — includes path folders + catalog order). */
+export async function fetchStudentLearningPathRows(): Promise<
+  ReturnType<typeof mapStudentLearningRow>[]
+> {
+  const res = await apiFetch('/api/student/learning-paths/content');
+  if (!res.ok) return [];
+  const rows = unwrapApiRows<StudentLearningPathRow>(res.data);
+  return sortLearningPathContentRows(rows.map(mapStudentLearningRow));
+}
+
 /** Licensed learning-path + OTT rows for student My Programs browse. */
 export async function fetchStudentLearningPaths(): Promise<ReturnType<typeof mapStudentLearningRow>[]> {
+  const primary = await fetchStudentLearningPathRows();
+  if (primary.length) return primary;
+
   const [lpRes, ottRes] = await Promise.all([
-    apiFetch<{ data?: StudentLearningPathRow[] }>(
-      '/api/student/vishwam-edu-content?channel=learning_path',
-    ),
-    apiFetch<{ data?: StudentLearningPathRow[] }>('/api/student/vishwam-edu-content?channel=ott'),
+    apiFetch('/api/student/vishwam-edu-content?channel=learning_path'),
+    apiFetch('/api/student/vishwam-edu-content?channel=ott'),
   ]);
-  const lp =
-    lpRes.ok && Array.isArray(lpRes.data?.data)
-      ? lpRes.data.data.map(mapStudentLearningRow)
-      : [];
-  const ott =
-    ottRes.ok && Array.isArray(ottRes.data?.data)
-      ? ottRes.data.data.map(mapStudentLearningRow)
-      : [];
+  const lp = lpRes.ok ? unwrapApiRows<StudentLearningPathRow>(lpRes.data).map(mapStudentLearningRow) : [];
+  const ott = ottRes.ok ? unwrapApiRows<StudentLearningPathRow>(ottRes.data).map(mapStudentLearningRow) : [];
   const seen = new Set<string>();
   const merged: ReturnType<typeof mapStudentLearningRow>[] = [];
   for (const row of [...lp, ...ott]) {
@@ -158,14 +175,7 @@ export async function fetchStudentLearningPaths(): Promise<ReturnType<typeof map
     seen.add(id);
     merged.push(row);
   }
-  return merged.sort((a, b) => {
-    const oa = typeof a.catalogOrder === 'number' ? a.catalogOrder : 0;
-    const ob = typeof b.catalogOrder === 'number' ? b.catalogOrder : 0;
-    if (oa !== ob) return oa - ob;
-    const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-    return ta - tb;
-  });
+  return sortLearningPathContentRows(merged);
 }
 
 export function getStudentFirstName(fullName?: string): string {

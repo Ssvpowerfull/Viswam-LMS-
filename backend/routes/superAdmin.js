@@ -31,7 +31,9 @@ import {
   createPathTopicFolderHandler,
   deletePathTopicFolderHandler,
   listPathTopicFoldersHandler,
+  reactivatePathTopicFolderHandler,
   reorderPathTopicFoldersHandler,
+  syncPathTopicFoldersFromContentHandler,
   updatePathTopicFolderHandler,
 } from '../controllers/pathTopicFolderController.js';
 import { MAX_OTT_VIDEO_UPLOAD_BYTES, MAX_OTT_VIDEO_UPLOAD_GB } from '../constants/uploadLimits.js';
@@ -530,12 +532,13 @@ router.post('/curriculum/channel-content', createChannelContentHandler);
 router.put('/curriculum/channel-content/reorder', reorderChannelContentHandler);
 router.put('/curriculum/channel-content/:id', updateChannelContentHandler);
 router.delete('/curriculum/channel-content/:id', deleteChannelContentHandler);
-router.use('/path-topic-folders', noStoreJson);
-router.get('/path-topic-folders', listPathTopicFoldersHandler);
-router.post('/path-topic-folders', createPathTopicFolderHandler);
-router.put('/path-topic-folders/reorder', reorderPathTopicFoldersHandler);
-router.put('/path-topic-folders/:id', updatePathTopicFolderHandler);
-router.delete('/path-topic-folders/:id', deletePathTopicFolderHandler);
+router.get('/path-topic-folders', noStoreJson, listPathTopicFoldersHandler);
+router.post('/path-topic-folders', noStoreJson, createPathTopicFolderHandler);
+router.post('/path-topic-folders/sync-from-content', noStoreJson, syncPathTopicFoldersFromContentHandler);
+router.put('/path-topic-folders/reorder', noStoreJson, reorderPathTopicFoldersHandler);
+router.post('/path-topic-folders/:id/reactivate', noStoreJson, reactivatePathTopicFolderHandler);
+router.put('/path-topic-folders/:id', noStoreJson, updatePathTopicFolderHandler);
+router.delete('/path-topic-folders/:id', noStoreJson, deletePathTopicFolderHandler);
 router.get('/ott/schools', listSchoolsForOttHandler);
 router.get('/ott/schools/:schoolId/access-videos', listSchoolOttAccessVideosHandler);
 router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandler);

@@ -289,6 +289,14 @@ export function unwrapApiData<T>(payload: unknown): T | null {
   return (payload as T) ?? null;
 }
 
+/** Extract array payloads from LMS API responses. */
+export function unwrapApiRows<T>(payload: unknown): T[] {
+  if (Array.isArray(payload)) return payload as T[];
+  const data = unwrapApiData<unknown>(payload);
+  if (Array.isArray(data)) return data as T[];
+  return [];
+}
+
 export async function apiFetch<T = unknown>(
   endpoint: string,
   options: RequestInit = {},

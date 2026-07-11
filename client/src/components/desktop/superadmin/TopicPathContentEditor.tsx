@@ -10,12 +10,13 @@ import {
 } from "lucide-react";
 import { sortByCatalogOrder } from "@/lib/catalog-order";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
-import { SaButton, SaChipRow, SaPanel } from "./ui";
+import { SaButton, SaPanel } from "./ui";
 
 type Props = {
   topicSubtitle: string;
   items: LearningPathContentRow[];
-  importCandidates: LearningPathContentRow[];
+  ottImportCandidates: LearningPathContentRow[];
+  contentStudioImportCandidates: LearningPathContentRow[];
   onReorder: (orderedIds: string[]) => Promise<boolean>;
   onImport: (contentId: string) => Promise<void>;
   onRemove: (contentId: string) => void;
@@ -25,13 +26,112 @@ type Props = {
 };
 
 function channelLabel(row: LearningPathContentRow): string {
-  return String(row.contentChannel || "").toLowerCase() === "ott" ? "OTT" : "YouTube";
+  const ch = String(row.contentChannel || "").toLowerCase();
+  if (ch === "ott") return "Viswam OTT";
+  if (ch === "learning_path") return "Content Studio";
+  return "Content Studio";
+}
+
+function ImportCatalogPanel({
+  title,
+  subtitle,
+  emptyMessage,
+  candidates,
+  importing,
+  onImport,
+}: {
+  title: string;
+  subtitle: string;
+  emptyMessage: string;
+  candidates: LearningPathContentRow[];
+  importing: boolean;
+  onImport: (contentId: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return candidates;
+    return candidates.filter((row) => {
+      const titleText = String(row.title || "").toLowerCase();
+      const classNum = String(row.classNumber || "").toLowerCase();
+      return titleText.includes(q) || classNum.includes(q);
+    });
+  }, [candidates, query]);
+
+  return (
+    <SaPanel title={title} subtitle={subtitle}>
+      <SaButton
+        label={open ? "Hide list" : `Import (${candidates.length} available)`}
+        variant="outline"
+        onClick={() => setOpen((v) => !v)}
+        disabled={!candidates.length && !open}
+      />
+      {open ? (
+        <>
+          <div className="relative mb-3 mt-2">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+              style={{ color: "var(--m-text-muted)" }}
+            />
+            <input
+              className="w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none"
+              style={{
+                background: "var(--m-bg)",
+                borderColor: "var(--m-border)",
+                color: "var(--m-text)",
+              }}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by title…"
+            />
+          </div>
+          {!filtered.length ? (
+            <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
+              {candidates.length ? "No matches — try another search." : emptyMessage}
+            </p>
+          ) : (
+            <div className="max-h-56 space-y-0 overflow-y-auto">
+              {filtered.slice(0, 40).map((row) => (
+                <button
+                  key={row._id}
+                  type="button"
+                  disabled={importing}
+                  onClick={() => void onImport(row._id)}
+                  className="flex w-full items-center gap-3 border-b py-3 text-left disabled:opacity-50"
+                  style={{ borderColor: "var(--m-border)" }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-bold" style={{ color: "var(--m-text)" }}>
+                      {row.title || "Untitled"}
+                    </div>
+                    <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                      {row.classNumber ? `Class ${row.classNumber} · ` : ""}
+                      Tap to add to this folder
+                    </div>
+                  </div>
+                  <PlusCircle className="h-5 w-5 shrink-0" style={{ color: "var(--m-accent)" }} />
+                </button>
+              ))}
+            </div>
+          )}
+          {filtered.length > 40 ? (
+            <p className="mt-2 text-xs" style={{ color: "var(--m-text-muted)" }}>
+              Showing first 40 — refine search to find more.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+    </SaPanel>
+  );
 }
 
 export function TopicPathContentEditor({
   topicSubtitle,
   items,
-  importCandidates,
+  ottImportCandidates,
+  contentStudioImportCandidates,
   onReorder,
   onImport,
   onRemove,
@@ -40,22 +140,10 @@ export function TopicPathContentEditor({
   savingOrder = false,
 }: Props) {
   const [ordered, setOrdered] = useState<LearningPathContentRow[]>([]);
-  const [showImport, setShowImport] = useState(false);
-  const [importQuery, setImportQuery] = useState("");
 
   useEffect(() => {
     setOrdered(sortByCatalogOrder(items));
   }, [items]);
-
-  const filteredImport = useMemo(() => {
-    const q = importQuery.trim().toLowerCase();
-    if (!q) return importCandidates;
-    return importCandidates.filter((row) => {
-      const title = String(row.title || "").toLowerCase();
-      const ch = channelLabel(row).toLowerCase();
-      return title.includes(q) || ch.includes(q);
-    });
-  }, [importCandidates, importQuery]);
 
   const moveItem = useCallback(
     async (index: number, direction: -1 | 1) => {
@@ -76,72 +164,23 @@ export function TopicPathContentEditor({
 
   return (
     <div className="space-y-4">
-      <SaPanel
-        title="Import from catalog"
-        subtitle="Content studio & OTT studio uploads — tap to assign to this topic"
-      >
-        <SaButton
-          label={showImport ? "Hide catalog" : `Import (${importCandidates.length} available)`}
-          variant="outline"
-          onClick={() => setShowImport((v) => !v)}
-        />
-        {showImport ? (
-          <>
-            <div className="relative mb-3 mt-2">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
-                style={{ color: "var(--m-text-muted)" }}
-              />
-              <input
-                className="w-full rounded-xl border py-2.5 pl-9 pr-3 text-sm outline-none"
-                style={{
-                  background: "var(--m-bg)",
-                  borderColor: "var(--m-border)",
-                  color: "var(--m-text)",
-                }}
-                value={importQuery}
-                onChange={(e) => setImportQuery(e.target.value)}
-                placeholder="Search catalog…"
-              />
-            </div>
-            {!filteredImport.length ? (
-              <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
-                {importCandidates.length
-                  ? "No matches — try another search."
-                  : "All catalog items for this product are already in this topic."}
-              </p>
-            ) : (
-              <div className="max-h-64 space-y-0 overflow-y-auto">
-                {filteredImport.slice(0, 40).map((row) => (
-                  <button
-                    key={row._id}
-                    type="button"
-                    disabled={importing}
-                    onClick={() => void onImport(row._id)}
-                    className="flex w-full items-center gap-3 border-b py-3 text-left disabled:opacity-50"
-                    style={{ borderColor: "var(--m-border)" }}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-bold" style={{ color: "var(--m-text)" }}>
-                        {row.title || "Untitled"}
-                      </div>
-                      <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-                        {channelLabel(row)} · tap to add to topic
-                      </div>
-                    </div>
-                    <PlusCircle className="h-5 w-5 shrink-0" style={{ color: "var(--m-accent)" }} />
-                  </button>
-                ))}
-              </div>
-            )}
-            {filteredImport.length > 40 ? (
-              <p className="mt-2 text-xs" style={{ color: "var(--m-text-muted)" }}>
-                Showing first 40 — refine search to find more.
-              </p>
-            ) : null}
-          </>
-        ) : null}
-      </SaPanel>
+      <ImportCatalogPanel
+        title="Import from Viswam OTT"
+        subtitle="Uploaded MP4 / streaming videos from OTT Studio"
+        emptyMessage="No OTT videos to import — upload in the OTT tab first, or all are already in this folder."
+        candidates={ottImportCandidates}
+        importing={importing}
+        onImport={onImport}
+      />
+
+      <ImportCatalogPanel
+        title="Import from Content Studio"
+        subtitle="YouTube learning-path videos from Content Studio"
+        emptyMessage="No Content Studio videos to import — add YouTube links in Content Studio first, or all are already in this folder."
+        candidates={contentStudioImportCandidates}
+        importing={importing}
+        onImport={onImport}
+      />
 
       <SaPanel
         title={`Topic order (${ordered.length})`}
@@ -155,7 +194,7 @@ export function TopicPathContentEditor({
         ) : null}
         {!ordered.length ? (
           <p className="py-6 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
-            No content in this topic yet. Import videos using the panel above.
+            No content in this topic yet. Import from Viswam OTT or Content Studio above.
           </p>
         ) : (
           <div className="space-y-3">

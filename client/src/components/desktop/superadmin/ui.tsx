@@ -56,6 +56,46 @@ export function SaChipRow({
   );
 }
 
+/** Native select dropdown — mirrors mobile OttFilterDropdown / SaSelect. */
+export function SaFilterDropdown({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="mb-3">
+      <label
+        className="mb-1 block text-[11px] font-bold uppercase tracking-wide"
+        style={{ color: "var(--m-text-muted)" }}
+      >
+        {label}
+      </label>
+      <select
+        className="w-full rounded-xl border px-3 py-2.5 text-sm font-semibold"
+        style={{
+          background: "var(--m-surface)",
+          borderColor: "var(--m-border)",
+          color: "var(--m-text)",
+        }}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export type SaRowAction = {
   icon: LucideIcon;
   label: string;

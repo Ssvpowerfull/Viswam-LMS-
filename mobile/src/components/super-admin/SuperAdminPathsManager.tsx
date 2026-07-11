@@ -8,21 +8,47 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
 import { SaEmptyState, SaPanel } from '@/src/components/super-admin/premium-ui';
 import { SuperAdminPageShell } from '@/src/components/super-admin/SuperAdminPageShell';
+import { TopicPathContentEditor } from '@/src/components/super-admin/TopicPathContentEditor';
+import { OttCatalogPreviewModal } from '@/src/components/super-admin/OttCatalogPreviewModal';
+import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
+import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
+import { useOttCatalogPreview } from '@/src/hooks/useOttCatalogPreview';
 import {
   createPathTopicFolder,
   deletePathTopicFolder,
   fetchPathTopicFolders,
+  reactivatePathTopicFolder,
   updatePathTopicFolder,
   type PathTopicFolder,
 } from '@/src/lib/super-admin/path-topic-folders';
 import {
+  assignContentToTopic,
+  reorderChannelContent,
+  unassignContentFromTopicFolder,
+} from '@/src/lib/super-admin/content';
+import {
+  catalogRowsForProduct,
+  isContentStudioPathRow,
+  isOttCatalogRow,
+  loadSuperAdminPathsCatalog,
+  rowAssignedToFolder,
+} from '@/src/lib/super-admin/paths-catalog';
+import type { AdminLearningPathRow } from '@/src/lib/admin-api';
+import {
+  getYouTubeEmbedUrl,
+  isOttVideoContent,
+  isYoutubeContent,
+  normalizeLearningPathItem,
+} from '@/src/lib/learning-path-content';
+import {
   childFolders,
-  countFoldersForProduct,
+  countRootFoldersForProductExact,
   folderById,
   folderParentId,
   folderStructureSubtitle,
@@ -46,8 +72,21 @@ function NavBack({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-/** Super Admin Paths — folder structure only; assign videos in OTT Studio. */
+/** Super Admin Paths — folders + import from Viswam OTT & Content Studio. */
 export function SuperAdminPathsManager() {
+  const ottPreview = useOttCatalogPreview();
+  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+    onOttContent: (item) => {
+      void ottPreview.openPreview({
+        _id: String(item._id || item.id || ''),
+        title: item.title,
+        fileUrl: item.fileUrl,
+        fileUrls: item.fileUrls,
+        streamVideoId: (item as { streamVideoId?: string }).streamVideoId,
+        downloadUrl: (item as { downloadUrl?: string }).downloadUrl,
+      });
+    },
+  });
   const [bootLoading, setBootLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [msg, setMsg] = useState('');
@@ -64,14 +103,45 @@ export function SuperAdminPathsManager() {
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [editingFolderName, setEditingFolderName] = useState('');
   const [savingRename, setSavingRename] = useState(false);
+  const [catalog, setCatalog] = useState<AdminLearningPathRow[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [restoringFolderId, setRestoringFolderId] = useState<string | null>(null);
+
+  const activeAllFolders = useMemo(
+    () => allFolders.filter((folder) => folder.isActive !== false),
+    [allFolders],
+  );
 
   const folderCounts = useMemo(() => {
     const map = new Map<string, number>();
     for (const product of products) {
-      map.set(product.code, countFoldersForProduct(allFolders, product.code));
+      map.set(product.code, countRootFoldersForProductExact(activeAllFolders, product.code));
     }
     return map;
-  }, [allFolders, products]);
+  }, [activeAllFolders, products]);
+
+  const reloadFolders = useCallback(async (productCode?: string | null) => {
+    const rows = await fetchPathTopicFolders(productCode || undefined, { includeInactive: true });
+    if (productCode) setFolders(rows);
+    else setAllFolders(rows);
+    return rows;
+  }, []);
+
+  const loadBase = useCallback(async () => {
+    setBootLoading(true);
+    try {
+      const [prods, loadedFolders] = await Promise.all([
+        fetchProducts(),
+        fetchPathTopicFolders(undefined, { includeInactive: true }),
+      ]);
+      setProducts(prods);
+      setAllFolders(loadedFolders);
+    } finally {
+      setBootLoading(false);
+    }
+  }, []);
 
   const productGroups = useMemo((): ProductGroup[] => {
     return products
@@ -101,36 +171,143 @@ export function SuperAdminPathsManager() {
     [folders, currentFolderId],
   );
 
-  const reloadFolders = useCallback(async (productCode?: string | null) => {
-    const rows = await fetchPathTopicFolders(productCode || undefined);
-    if (productCode) setFolders(rows);
-    else setAllFolders(rows);
-    return rows;
+  const reloadCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    try {
+      setCatalog(await loadSuperAdminPathsCatalog());
+    } finally {
+      setCatalogLoading(false);
+    }
   }, []);
 
-  const loadBase = useCallback(async () => {
-    setBootLoading(true);
-    try {
-      const [prods, loadedFolders] = await Promise.all([fetchProducts(), reloadFolders()]);
-      setProducts(prods);
-      setAllFolders(loadedFolders);
-    } finally {
-      setBootLoading(false);
+  useEffect(() => {
+    if (!selectedProductCode) {
+      setFolders([]);
+      setCatalog([]);
+      return;
     }
-  }, [reloadFolders]);
+    setFoldersLoading(true);
+    void Promise.all([reloadFolders(selectedProductCode), reloadCatalog()]).finally(() =>
+      setFoldersLoading(false),
+    );
+  }, [selectedProductCode, reloadFolders, reloadCatalog]);
+
+  const productCatalog = useMemo(
+    () =>
+      selectedProductCode
+        ? catalogRowsForProduct(catalog, selectedProductCode, selectedProductGroup?.label)
+        : [],
+    [catalog, selectedProductCode, selectedProductGroup?.label],
+  );
+
+  const folderItems = useMemo(() => {
+    if (!currentFolderId) return [];
+    return productCatalog.filter((row) => rowAssignedToFolder(row, currentFolderId));
+  }, [productCatalog, currentFolderId]);
+
+  const importCandidates = useMemo(() => {
+    if (!currentFolderId) return [];
+    return productCatalog.filter((row) => !rowAssignedToFolder(row, currentFolderId));
+  }, [productCatalog, currentFolderId]);
+
+  const ottImportCandidates = useMemo(
+    () => importCandidates.filter(isOttCatalogRow),
+    [importCandidates],
+  );
+
+  const contentStudioImportCandidates = useMemo(
+    () => importCandidates.filter(isContentStudioPathRow),
+    [importCandidates],
+  );
+
+  const handleImportContent = async (contentId: string) => {
+    if (!selectedProductCode || !currentFolderId) return;
+    setImporting(true);
+    const res = await assignContentToTopic(contentId, {
+      productCode: selectedProductCode,
+      pathTopicFolderId: currentFolderId,
+      catalogOrder: folderItems.length + 1,
+    });
+    setImporting(false);
+    if (!res.ok) {
+      setMsg(res.message || 'Could not import video');
+      return;
+    }
+    setMsg('Video added to this folder');
+    await reloadCatalog();
+  };
+
+  const handleRemoveContent = (contentId: string) => {
+    Alert.alert(
+      'Remove from folder',
+      'Remove this video from the folder? It stays in OTT / Content Studio.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              const res = await unassignContentFromTopicFolder(contentId);
+              if (!res.ok) {
+                setMsg(res.message || 'Could not remove video');
+                return;
+              }
+              setMsg('Video removed from folder');
+              await reloadCatalog();
+            })();
+          },
+        },
+      ],
+    );
+  };
+
+  const handleReorderContent = async (orderedIds: string[]): Promise<boolean> => {
+    setSavingOrder(true);
+    const res = await reorderChannelContent(orderedIds);
+    setSavingOrder(false);
+    if (!res.ok) {
+      setMsg(res.message || 'Could not save order');
+      return false;
+    }
+    await reloadCatalog();
+    return true;
+  };
 
   useEffect(() => {
     void loadBase();
   }, [loadBase]);
 
-  useEffect(() => {
-    if (!selectedProductCode) {
-      setFolders([]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!selectedProductCode) return;
+      void Promise.all([reloadFolders(selectedProductCode), reloadCatalog()]);
+    }, [selectedProductCode, reloadCatalog, reloadFolders]),
+  );
+
+  const handlePreviewContent = (item: AdminLearningPathRow) => {
+    if (isYoutubeContent(item)) {
+      openLearningPathItem(normalizeLearningPathItem(item));
       return;
     }
-    setFoldersLoading(true);
-    void reloadFolders(selectedProductCode).finally(() => setFoldersLoading(false));
-  }, [selectedProductCode, reloadFolders]);
+    if (isOttVideoContent(item) || String(item.contentChannel || '').toLowerCase() === 'ott') {
+      void ottPreview.openPreview({
+        _id: item._id,
+        title: item.title,
+        fileUrl: item.fileUrl,
+        fileUrls: item.fileUrls,
+        streamVideoId: item.streamVideoId,
+        downloadUrl: item.downloadUrl,
+      });
+      return;
+    }
+    const embed = getYouTubeEmbedUrl(String(item.fileUrl || ''));
+    if (embed) {
+      openLearningPathItem(normalizeLearningPathItem(item));
+      return;
+    }
+    setMsg('No preview available for this item');
+  };
 
   const goProducts = () => {
     setSelectedProductCode(null);
@@ -157,12 +334,36 @@ export function SuperAdminPathsManager() {
   };
 
   const openFolder = (folderId: string) => {
+    const folder = folderById(folders, folderId);
+    if (folder?.isActive === false) {
+      setMsg('This folder was removed. Tap Restore to use it again.');
+      return;
+    }
     setCurrentFolderId(folderId);
     setShowNewFolder(false);
     setNewFolderName('');
     setEditingFolderId(null);
     setEditingFolderName('');
     setQuery('');
+  };
+
+  const restoreFolder = (folderId: string) => {
+    void (async () => {
+      setRestoringFolderId(folderId);
+      const res = await reactivatePathTopicFolder(folderId);
+      setRestoringFolderId(null);
+      if (!res.ok) {
+        setMsg(res.message || 'Could not restore folder');
+        return;
+      }
+      setMsg('Folder restored — re-import videos if they were removed from this folder');
+      const [productFolders, all] = await Promise.all([
+        reloadFolders(selectedProductCode),
+        reloadFolders(),
+      ]);
+      setFolders(productFolders);
+      setAllFolders(all);
+    })();
   };
 
   const startRenameFolder = (folder: PathTopicFolder) => {
@@ -276,13 +477,21 @@ export function SuperAdminPathsManager() {
     ? folderById(folders, folderParentId(currentFolder))?.name || selectedProductGroup?.label || 'Back'
     : selectedProductGroup?.label || 'All products';
 
-  const shellTitle = currentFolder?.name || selectedProductGroup?.label || 'Learning paths';
+  const shellTitle = currentFolder?.name || selectedProductGroup?.label || 'Paths';
 
   const shellSubtitle = currentFolder
-    ? `${selectedProductGroup?.label || ''} · ${folderStructureSubtitle(currentFolder._id, folders)}`
+    ? `${selectedProductGroup?.label || ''} · ${folderStructureSubtitle(currentFolder._id, folders)} · import Viswam OTT & Content Studio videos below`
     : selectedProductGroup
-      ? `${visibleChildFolders.length} folder${visibleChildFolders.length === 1 ? '' : 's'} at this level · assign videos in OTT Studio`
+      ? `${visibleChildFolders.length} folder${visibleChildFolders.length === 1 ? '' : 's'} at this level · open a folder to import videos`
       : 'Choose a product, then create topic folders for its learning path';
+
+  const msgIsError =
+    msg.includes('fail') ||
+    msg.includes('Could not') ||
+    msg.includes('Pick a') ||
+    msg.includes('already exists') ||
+    msg.includes('Enter a') ||
+    msg.includes('No preview');
 
   if (bootLoading) return <LoadingView label="Loading paths…" />;
 
@@ -294,10 +503,7 @@ export function SuperAdminPathsManager() {
       logoSize="xl"
     >
       <View style={styles.wrap}>
-        <SaMessage
-          text={msg}
-          type={msg.includes('fail') || msg.includes('Could not') || msg.includes('valid') ? 'error' : 'ok'}
-        />
+        <SaMessage text={msg} type={msgIsError ? 'error' : 'ok'} />
 
         {selectedProductGroup ? (
           <>
@@ -360,6 +566,7 @@ export function SuperAdminPathsManager() {
                 filteredChildFolders.map((folder) => {
                   const subtitle = folderStructureSubtitle(folder._id, folders);
                   const isEditing = editingFolderId === folder._id;
+                  const isRemoved = folder.isActive === false;
                   return (
                     <View key={folder._id} style={styles.folderRow}>
                       {isEditing ? (
@@ -381,21 +588,47 @@ export function SuperAdminPathsManager() {
                           </View>
                         </View>
                       ) : (
-                        <Pressable style={[styles.cardRow, styles.folderCard]} onPress={() => openFolder(folder._id)}>
-                          <View style={styles.cardIcon}>
-                            <Ionicons name="folder-open-outline" size={22} color={colors.emerald} />
+                        <Pressable
+                          style={[styles.cardRow, styles.folderCard, isRemoved ? styles.folderRemoved : null]}
+                          onPress={() => openFolder(folder._id)}
+                        >
+                          <View style={[styles.cardIcon, isRemoved ? styles.cardIconRemoved : null]}>
+                            <Ionicons
+                              name="folder-open-outline"
+                              size={22}
+                              color={isRemoved ? colors.danger : colors.emerald}
+                            />
                           </View>
                           <View style={styles.cardBody}>
-                            <Text style={styles.cardTitle}>{folder.name}</Text>
-                            <Text style={styles.cardSub}>{subtitle}</Text>
+                            <Text style={styles.cardTitle}>
+                              {folder.name}
+                              {isRemoved ? ' · Removed' : ''}
+                            </Text>
+                            <Text style={styles.cardSub}>
+                              {isRemoved
+                                ? 'Hidden from teachers and students — restore to use again'
+                                : subtitle}
+                            </Text>
                           </View>
-                          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+                          {!isRemoved ? (
+                            <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+                          ) : null}
                         </Pressable>
                       )}
                       {!isEditing ? (
                         <View style={styles.rowBtns}>
-                          <SaButton label="Rename" variant="outline" onPress={() => startRenameFolder(folder)} />
-                          <SaButton label="Delete" variant="outline" onPress={() => removeFolder(folder._id)} />
+                          {isRemoved ? (
+                            <SaButton
+                              label={restoringFolderId === folder._id ? 'Restoring…' : 'Restore'}
+                              onPress={() => restoreFolder(folder._id)}
+                              loading={restoringFolderId === folder._id}
+                            />
+                          ) : (
+                            <>
+                              <SaButton label="Rename" variant="outline" onPress={() => startRenameFolder(folder)} />
+                              <SaButton label="Delete" variant="outline" onPress={() => removeFolder(folder._id)} />
+                            </>
+                          )}
                         </View>
                       ) : null}
                     </View>
@@ -403,6 +636,39 @@ export function SuperAdminPathsManager() {
                 })
               )}
             </SaPanel>
+
+            {currentFolder && selectedProductCode ? (
+              catalogLoading && !catalog.length ? (
+                <ActivityIndicator color={colors.navy} style={styles.loader} />
+              ) : (
+                <>
+                  {!catalogLoading && productCatalog.length === 0 ? (
+                    <SaPanel
+                      title="No videos for this product yet"
+                      subtitle="Upload in OTT Studio or Content Studio first, then return here to import into this folder."
+                    >
+                      <SaButton
+                        label="Reload catalog"
+                        variant="outline"
+                        onPress={() => void reloadCatalog()}
+                      />
+                    </SaPanel>
+                  ) : null}
+                  <TopicPathContentEditor
+                  topicSubtitle={currentFolder.name}
+                  items={folderItems}
+                  ottImportCandidates={ottImportCandidates}
+                  contentStudioImportCandidates={contentStudioImportCandidates}
+                  onReorder={handleReorderContent}
+                  onImport={handleImportContent}
+                  onRemove={handleRemoveContent}
+                  onPreview={handlePreviewContent}
+                  importing={importing}
+                    savingOrder={savingOrder}
+                  />
+                </>
+              )
+            ) : null}
           </>
         ) : (
           <>
@@ -415,7 +681,7 @@ export function SuperAdminPathsManager() {
             />
             <SaPanel
               title="Products"
-              subtitle="Pick a product to design its folder structure — assign videos in OTT Studio"
+              subtitle="Pick a product to design its folder structure — open a folder to import OTT & Content Studio videos"
             >
               {!filteredProducts.length ? (
                 <SaEmptyState
@@ -452,6 +718,22 @@ export function SuperAdminPathsManager() {
           </>
         )}
       </View>
+
+      <OttCatalogPreviewModal
+        visible={ottPreview.previewShellVisible}
+        title={ottPreview.previewTitle}
+        loading={ottPreview.previewLoading}
+        error={ottPreview.previewError}
+        mode={ottPreview.previewMode}
+        url={ottPreview.previewUrl}
+        stream={ottPreview.streamPreview}
+        onClose={ottPreview.closePreview}
+      />
+      <LearningPathPreviewModal
+        preview={preview}
+        loading={previewLoading}
+        onClose={closePreview}
+      />
     </SuperAdminPageShell>
   );
 }
@@ -504,6 +786,8 @@ const styles = StyleSheet.create({
   cardSub: { fontSize: 13, color: colors.textMuted },
   folderRow: { gap: 8, marginBottom: 4 },
   folderCard: { flex: 1, borderBottomWidth: 0 },
+  folderRemoved: { opacity: 0.75 },
+  cardIconRemoved: { backgroundColor: 'rgba(192,57,43,0.1)' },
   editBlock: { gap: 8, marginBottom: spacing.sm },
   rowBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   loader: { marginVertical: spacing.md },

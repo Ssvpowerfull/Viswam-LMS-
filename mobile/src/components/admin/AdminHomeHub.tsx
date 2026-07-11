@@ -18,9 +18,9 @@ import {
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
 import { isAbacusProductRef } from '@/src/lib/school-abacus';
 import { sortLicensedProductsByCatalogOrder } from '@/src/lib/catalog-order';
+import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
 import {
   navigateToPathsContent,
-  navigateToPathsProduct,
   openPathsBrowse,
 } from '@/src/lib/paths-navigation';
 import { type TeacherProductScope } from '@/src/lib/teacher-api';
@@ -168,7 +168,13 @@ export function AdminHomeHub() {
         onOpenVideo={(contentId, productCode) =>
           navigateToPathsContent(router, 'admin', contentId, productCode)
         }
-        onOpenProduct={(productCode) => navigateToPathsProduct(router, 'admin', productCode)}
+        onOpenProduct={(productCode) => {
+          if (!productCode) {
+            openPathsBrowse(router, 'admin');
+            return;
+          }
+          navigateToLicensedProgram(router, 'admin', productCode);
+        }}
       />
     </ScrollView>
   );

@@ -1,22 +1,10 @@
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain, protocol } = require('electron');
+const http = require('http');
+const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain } = require('electron');
 const ottOffline = require('./ott-offline.cjs');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
-
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: 'viswam-ott',
-    privileges: {
-      secure: true,
-      standard: true,
-      supportFetchAPI: true,
-      stream: true,
-      corsEnabled: true,
-    },
-  },
-]);
 
 const isDev = process.argv.includes('--dev');
 const configPath = path.join(__dirname, '..', 'config.default.json');
@@ -475,12 +463,13 @@ function registerOttOfflineIpc() {
     ottOffline.getStorageStats(userData(), scope || 'teacher'),
   );
 
-  ipcMain.handle('viswam-ott:playback-url', (_event, scope, contentId) => {
-    const row = ottOffline.getOffline(userData(), scope || 'teacher', contentId);
-    if (!row) return null;
-    const scopeSeg = encodeURIComponent(String(scope || 'teacher'));
-    const id = encodeURIComponent(String(contentId));
-    return `viswam-ott://offline/${scopeSeg}/${id}`;
+  ipcMain.handle('viswam-ott:playback-url', async (_event, scope, contentId) => {
+    const found =
+      ottOffline.getOfflineWithScope(userData(), scope || 'teacher', contentId) ||
+      ottOffline.getOfflineByContentId(userData(), contentId);
+    if (!found?.row) return null;
+    await ensureOttPlaybackServer();
+    return buildOttPlaybackHttpUrl(found.scope, contentId);
   });
 
   ipcMain.handle('viswam-ott:delete', (_event, scope, contentId) => {
@@ -516,33 +505,124 @@ function registerOttOfflineIpc() {
   );
 }
 
-function registerOttPlaybackProtocol() {
-  protocol.registerFileProtocol('viswam-ott', (request, callback) => {
-    try {
-      const url = new URL(request.url);
-      let scope = 'teacher';
-      let contentId = '';
-      const pathParts = url.pathname.split('/').filter(Boolean);
-      if (url.hostname === 'offline') {
-        scope = decodeURIComponent(pathParts[0] || 'teacher');
-        contentId = decodeURIComponent(pathParts[1] || '');
-      } else if (pathParts[0] === 'offline') {
-        scope = decodeURIComponent(pathParts[1] || 'teacher');
-        contentId = decodeURIComponent(pathParts[2] || '');
-      } else {
-        scope = decodeURIComponent(pathParts[0] || 'teacher');
-        contentId = decodeURIComponent(pathParts[1] || '');
-      }
-      const row = ottOffline.getOffline(app.getPath('userData'), scope, contentId);
-      if (!row?.localPath) {
-        callback({ error: -2 });
+const RANGE_RE = /^bytes=(\d+)-(\d*)$/i;
+let ottPlaybackServer = null;
+let ottPlaybackPort = 0;
+let ottPlaybackServerReady = null;
+
+function mimeForPlaybackPath(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.mp4' || ext === '.m4v') return 'video/mp4';
+  if (ext === '.webm') return 'video/webm';
+  if (ext === '.mp3' || ext === '.m4a') return 'audio/mpeg';
+  return 'application/octet-stream';
+}
+
+function resolveOttPlaybackFile(scope, contentId) {
+  const userDataPath = app.getPath('userData');
+  let found =
+    ottOffline.getOfflineWithScope(userDataPath, scope || 'teacher', contentId) ||
+    ottOffline.getOfflineByContentId(userDataPath, contentId);
+  if (!found?.row?.localPath) return null;
+  const localPath = path.normalize(found.row.localPath);
+  if (!fs.existsSync(localPath)) return null;
+  return { ...found, localPath };
+}
+
+function serveLocalFileWithRange(req, res, filePath) {
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+
+  const size = stat.size;
+  const contentType = mimeForPlaybackPath(filePath);
+  const range = req.headers.range;
+
+  if (range) {
+    const match = RANGE_RE.exec(String(range).trim());
+    if (match) {
+      const start = Number(match[1]);
+      const end = match[2] ? Number(match[2]) : size - 1;
+      if (Number.isFinite(start) && start >= 0 && start < size) {
+        const safeEnd = Math.min(Number.isFinite(end) ? end : size - 1, size - 1);
+        const chunk = safeEnd - start + 1;
+        res.writeHead(206, {
+          'Content-Range': `bytes ${start}-${safeEnd}/${size}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': chunk,
+          'Content-Type': contentType,
+          'Cache-Control': 'no-store',
+        });
+        fs.createReadStream(filePath, { start, end: safeEnd }).pipe(res);
         return;
       }
-      callback({ path: row.localPath });
-    } catch {
-      callback({ error: -2 });
     }
+  }
+
+  if (req.method === 'HEAD') {
+    res.writeHead(200, {
+      'Content-Length': size,
+      'Content-Type': contentType,
+      'Accept-Ranges': 'bytes',
+    });
+    res.end();
+    return;
+  }
+
+  res.writeHead(200, {
+    'Content-Length': size,
+    'Content-Type': contentType,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store',
   });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+function ensureOttPlaybackServer() {
+  if (ottPlaybackServerReady) return ottPlaybackServerReady;
+  ottPlaybackServerReady = new Promise((resolve, reject) => {
+    ottPlaybackServer = http.createServer((req, res) => {
+      try {
+        const url = new URL(req.url || '/', `http://127.0.0.1:${ottPlaybackPort || 0}`);
+        if (url.pathname !== '/ott/play') {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        const scope = decodeURIComponent(url.searchParams.get('scope') || 'teacher');
+        const contentId = decodeURIComponent(url.searchParams.get('id') || '');
+        const found = resolveOttPlaybackFile(scope, contentId);
+        if (!found?.localPath) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        serveLocalFileWithRange(req, res, found.localPath);
+      } catch {
+        res.writeHead(500);
+        res.end();
+      }
+    });
+    ottPlaybackServer.on('error', reject);
+    ottPlaybackServer.listen(0, '127.0.0.1', () => {
+      ottPlaybackPort = ottPlaybackServer.address().port;
+      resolve(ottPlaybackPort);
+    });
+  });
+  return ottPlaybackServerReady;
+}
+
+function buildOttPlaybackHttpUrl(scope, contentId) {
+  const q = new URLSearchParams({
+    scope: String(scope || 'teacher'),
+    id: String(contentId),
+  });
+  return `http://127.0.0.1:${ottPlaybackPort}/ott/play?${q.toString()}`;
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -559,7 +639,7 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     const cfg = loadConfig();
 
-    registerOttPlaybackProtocol();
+    await ensureOttPlaybackServer();
     registerOttOfflineIpc();
 
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) => {
@@ -611,6 +691,12 @@ if (!gotLock) {
     if (apiProxyServer) {
       apiProxyServer.close();
       apiProxyServer = null;
+    }
+    if (ottPlaybackServer) {
+      ottPlaybackServer.close();
+      ottPlaybackServer = null;
+      ottPlaybackPort = 0;
+      ottPlaybackServerReady = null;
     }
     if (process.platform !== 'darwin') {
       app.quit();

@@ -2,7 +2,7 @@ import { SuperAdminPathsManager } from '@/src/components/super-admin/SuperAdminP
 
 
 
-/** Super admin paths tab — design folder structure only (videos assigned in OTT Studio). */
+/** Super admin paths tab — folder structure + import from Viswam OTT & Content Studio. */
 
 export default function SuperAdminPathsTab() {
 

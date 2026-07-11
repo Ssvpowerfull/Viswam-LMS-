@@ -9,6 +9,10 @@ import {
   type Product,
 } from '@/src/lib/super-admin/products';
 import type { SchoolProductAssignment } from '@/src/lib/school-workspace-api';
+import {
+  matchPlatformProduct,
+  productCodesMatchCatalog,
+} from '@/src/lib/product-catalog';
 import { MultiChipRow, SaButton, SaField } from '@/src/components/super-admin/form-ui';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -23,8 +27,42 @@ export type TeacherProductRow = {
   classSlots: TeacherSlotRow[];
 };
 
-function productCodesMatch(a?: string, b?: string) {
-  return String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
+function findCatalogProduct(products: Product[], code?: string): Product | undefined {
+  if (!code) return undefined;
+  return products.find((p) => productCodesMatchCatalog(code, p.code, p.name));
+}
+
+function findSchoolAssignment(
+  schoolAssignments: SchoolProductAssignment[],
+  code?: string,
+): SchoolProductAssignment | undefined {
+  if (!code) return undefined;
+  return schoolAssignments.find((s) =>
+    productCodesMatchCatalog(code, s.productCode, s.productCode),
+  );
+}
+
+function licensedAssignmentOptions(
+  schoolAssignments: SchoolProductAssignment[],
+  products: Product[],
+): { code: string; label: string; product?: Product }[] {
+  const seen = new Set<string>();
+  const options: { code: string; label: string; product?: Product }[] = [];
+  for (const schoolRow of schoolAssignments) {
+    const code = String(schoolRow.productCode || '').trim();
+    if (!code) continue;
+    const catalog = matchPlatformProduct(code);
+    const key = catalog ? `catalog:${catalog.key}` : code.toUpperCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const product = findCatalogProduct(products, code);
+    const label =
+      product?.name ||
+      catalog?.name ||
+      productLabel(code, products);
+    options.push({ code, label, product });
+  }
+  return options;
 }
 
 function schoolSlots(product: Product, schoolRow?: SchoolProductAssignment): TeacherSlotRow[] {
@@ -54,8 +92,8 @@ export function newTeacherProductRow(
   schoolAssignments: SchoolProductAssignment[],
   products: Product[],
 ): TeacherProductRow {
-  const product = products.find((p) => productCodesMatch(p.code, productCode));
-  const schoolRow = schoolAssignments.find((s) => productCodesMatch(s.productCode, productCode));
+  const product = findCatalogProduct(products, productCode);
+  const schoolRow = findSchoolAssignment(schoolAssignments, productCode);
   return {
     productCode,
     classSlots: product ? schoolSlots(product, schoolRow) : [],
@@ -114,8 +152,8 @@ export function rowsFromTeacherApi(
     return [newTeacherProductRow(first.productCode, schoolAssignments, products)];
   }
   return assignments.map((a) => {
-    const product = products.find((p) => productCodesMatch(p.code, a.productCode));
-    const schoolRow = schoolAssignments.find((s) => productCodesMatch(s.productCode, a.productCode));
+    const product = findCatalogProduct(products, a.productCode);
+    const schoolRow = findSchoolAssignment(schoolAssignments, a.productCode);
     const base = schoolSlots(product!, schoolRow);
     const saved = new Map((a.classLicenses || []).map((l) => [String(l.classNumber), l]));
     return {
@@ -157,11 +195,8 @@ type Props = {
 };
 
 export function TeacherProductAssignmentNative({ rows, onChange, schoolAssignments, products }: Props) {
-  const licensedProducts = useMemo(
-    () =>
-      products.filter((p) =>
-        schoolAssignments.some((s) => productCodesMatch(s.productCode, p.code)),
-      ),
+  const licensedOptions = useMemo(
+    () => licensedAssignmentOptions(schoolAssignments, products),
     [products, schoolAssignments],
   );
 
@@ -194,10 +229,8 @@ export function TeacherProductAssignmentNative({ rows, onChange, schoolAssignmen
   return (
     <ScrollView style={styles.wrap} nestedScrollEnabled>
       {rows.map((row) => {
-        const product = products.find((p) => productCodesMatch(p.code, row.productCode));
-        const schoolRow = schoolAssignments.find((s) =>
-          productCodesMatch(s.productCode, row.productCode),
-        );
+        const product = findCatalogProduct(products, row.productCode);
+        const schoolRow = findSchoolAssignment(schoolAssignments, row.productCode);
         const levelBased = isLevelBasedProduct(product || undefined);
         const enabled = row.classSlots.filter((s) => s.enabled);
         const disabled = row.classSlots.filter((s) => !s.enabled);
@@ -294,13 +327,13 @@ export function TeacherProductAssignmentNative({ rows, onChange, schoolAssignmen
         );
       })}
 
-      {licensedProducts.length > 1 ? (
+      {licensedOptions.length > 1 ? (
         <SaButton
           label="Add another product"
           variant="outline"
           onPress={() => {
-            const next = licensedProducts.find(
-              (p) => !rows.some((r) => productCodesMatch(r.productCode, p.code)),
+            const next = licensedOptions.find(
+              (opt) => !rows.some((r) => productCodesMatchCatalog(r.productCode, opt.code, opt.label)),
             );
             if (!next) return;
             onChange([...rows, newTeacherProductRow(next.code, schoolAssignments, products)]);

@@ -6,13 +6,64 @@ export type PathTopicFolder = {
   name: string;
   parentFolderId?: string | null;
   sortOrder?: number;
+  isActive?: boolean;
 };
 
-export async function fetchPathTopicFolders(productCode?: string): Promise<PathTopicFolder[]> {
-  const q = productCode ? `?productCode=${encodeURIComponent(productCode)}` : '';
-  const res = await saFetch(`/api/super-admin/path-topic-folders${q}`);
-  if (!res.ok) return [];
-  return Array.isArray(res.data) ? (res.data as PathTopicFolder[]) : [];
+/** Coerce API / state values to a folder array (avoids .filter crashes on bad payloads). */
+export function normalizePathTopicFolders(value: unknown): PathTopicFolder[] {
+  let raw: unknown[] = [];
+  if (Array.isArray(value)) raw = value;
+  else if (value && typeof value === 'object') {
+    const nested = (value as { data?: unknown }).data;
+    if (Array.isArray(nested)) raw = nested;
+  }
+  return raw
+    .map((row) => {
+      if (!row || typeof row !== 'object') return null;
+      const folder = row as PathTopicFolder & {
+        _id?: unknown;
+        productCode?: unknown;
+        name?: unknown;
+        parentFolderId?: unknown;
+      };
+      const id = String(folder._id || '').trim();
+      const name = String(folder.name || '').trim();
+      const productCode = String(folder.productCode || '').trim();
+      if (!id || !name) return null;
+      const parentRaw = folder.parentFolderId;
+      const parentFolderId =
+        parentRaw == null || parentRaw === ''
+          ? null
+          : typeof parentRaw === 'object' && parentRaw !== null && '_id' in parentRaw
+            ? String((parentRaw as { _id?: unknown })._id || '').trim() || null
+            : String(parentRaw).trim() || null;
+      return {
+        _id: id,
+        name,
+        productCode,
+        parentFolderId,
+        sortOrder: typeof folder.sortOrder === 'number' ? folder.sortOrder : undefined,
+        isActive: folder.isActive === false ? false : true,
+      } satisfies PathTopicFolder;
+    })
+    .filter((folder): folder is PathTopicFolder => Boolean(folder));
+}
+
+export async function fetchPathTopicFolders(
+  productCode?: string,
+  options?: { includeInactive?: boolean },
+): Promise<PathTopicFolder[]> {
+  try {
+    const params = new URLSearchParams();
+    if (productCode) params.set('productCode', productCode);
+    if (options?.includeInactive) params.set('includeInactive', '1');
+    const q = params.toString() ? `?${params.toString()}` : '';
+    const res = await saFetch(`/api/super-admin/path-topic-folders${q}`);
+    if (!res.ok) return [];
+    return normalizePathTopicFolders(res.data);
+  } catch {
+    return [];
+  }
 }
 
 export async function createPathTopicFolder(payload: {
@@ -48,6 +99,22 @@ export async function updatePathTopicFolder(
     body: JSON.stringify(payload),
   });
   return { ok: res.ok, message: res.message };
+}
+
+export async function reactivatePathTopicFolder(
+  id: string,
+): Promise<{ ok: boolean; data?: PathTopicFolder; message?: string }> {
+  const res = await saFetch(`/api/super-admin/path-topic-folders/${encodeURIComponent(id)}/reactivate`, {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    return { ok: false, message: res.message };
+  }
+  return {
+    ok: true,
+    data: res.data as PathTopicFolder | undefined,
+    message: res.message,
+  };
 }
 
 export async function deletePathTopicFolder(id: string): Promise<{ ok: boolean; message?: string }> {

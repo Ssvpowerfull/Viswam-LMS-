@@ -1,4 +1,5 @@
-import { apiFetch } from '@/src/lib/api';
+import { apiFetch, unwrapApiRows } from '@/src/lib/api';
+import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 
 export type LicensedPathTopicFolder = {
   _id: string;
@@ -15,12 +16,16 @@ export async function fetchLicensedPathTopicFolders(
 ): Promise<LicensedPathTopicFolder[]> {
   try {
     const q = productCode ? `?productCode=${encodeURIComponent(productCode)}` : '';
-    const res = await apiFetch<{ data?: LicensedPathTopicFolder[] }>(
-      `/api/${role}/path-topic-folders${q}`,
-    );
-    const body = res.data as { data?: LicensedPathTopicFolder[] };
+    const res = await apiFetch(`/api/${role}/path-topic-folders${q}`);
     if (!res.ok) return [];
-    return Array.isArray(body?.data) ? body.data : [];
+    return unwrapApiRows<LicensedPathTopicFolder>(res.data).map((folder) => ({
+      ...folder,
+      _id: String(folder._id || '').trim(),
+      productCode: String(folder.productCode || '').trim(),
+      parentFolderId: folder.parentFolderId
+        ? normalizePathTopicFolderId(folder.parentFolderId) || null
+        : null,
+    }));
   } catch {
     return [];
   }

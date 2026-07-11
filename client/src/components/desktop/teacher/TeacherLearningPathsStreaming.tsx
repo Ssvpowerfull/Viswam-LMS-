@@ -49,7 +49,6 @@ export default function TeacherLearningPathsStreaming({
 }: {
   productScope: TeacherProductScope | null;
 }) {
-  const [, setLocation] = useLocation();
   const search = useSearch();
   const q = search.startsWith("?") ? search.slice(1) : search;
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
@@ -124,14 +123,12 @@ export default function TeacherLearningPathsStreaming({
       void loadStreamingLearningPathCatalog("teacher", {
         teacherScope: productScopeProp,
         includeAbacus,
-      }).then(
-        (catalog) => {
-          if (!catalog) return;
-          setProducts(toBrowseProducts(catalog.products));
-          setRows(catalog.items);
-          if (catalog.items.length) writeUiCache(CACHE_KEY, catalog.items);
-        },
-      );
+      }).then((catalog) => {
+        if (!catalog) return;
+        setProducts(toBrowseProducts(catalog.products));
+        setRows(catalog.items);
+        if (catalog.items.length) writeUiCache(CACHE_KEY, catalog.items);
+      });
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") refreshCatalog();
@@ -144,8 +141,9 @@ export default function TeacherLearningPathsStreaming({
     };
   }, [includeAbacus, productScopeProp]);
 
-  const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
   const browseProducts = useMemo(() => products, [products]);
+  const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
+  const [, setLocation] = useLocation();
 
   const onSelectProduct = useCallback(
     (productCode: string) => {
@@ -159,20 +157,21 @@ export default function TeacherLearningPathsStreaming({
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
       <StreamingLearningPathsBrowse
-        className="min-h-[calc(100dvh-7.5rem)]"
+        className="my-programs-desktop-browse min-h-[calc(100dvh-7.5rem)]"
         items={viswamRows}
         products={browseProducts}
-        drillDown="class"
+        drillDown="topic"
         mobileLayout
         keepEmptyProducts={browseProducts.length > 0}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
-        productsPanelSubtitle="Choose a program, then pick a class"
+        productsPanelSubtitle="Choose a program, then pick a folder"
         loading={loading}
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
-        onSelectProduct={onSelectProduct}
         onOpen={(row) => setPreview(row)}
+        onSelectProduct={onSelectProduct}
         pathsAudience="teacher"
+        folderReferenceItems={rows}
       />
 
       <LearningPathItemActionsDialog

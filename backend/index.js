@@ -50,7 +50,16 @@ import timetableRoutes from './routes/timetable.js';
 import abacusRoutes from './routes/abacus.js';
 import abacusPortalRoutes from './routes/abacusPortal.js';
 import { verifyToken, verifySuperAdmin, canAccessAdminData } from './middleware/auth.js';
+import { noStoreJson } from './middleware/noCache.js';
 import { getCalendarEvents, createCalendarEvent } from './controllers/calendarController.js';
+import {
+  createPathTopicFolderHandler,
+  deletePathTopicFolderHandler,
+  listPathTopicFoldersHandler,
+  reorderPathTopicFoldersHandler,
+  syncPathTopicFoldersFromContentHandler,
+  updatePathTopicFolderHandler,
+} from './controllers/pathTopicFolderController.js';
 import { uploadSchoolsCsv, downloadSchoolsCsvTemplate } from './controllers/superAdminController.js';
 import { uploadTeachersCsv, uploadStudentsCsv } from './controllers/adminController.js';
 import { injectSchoolAdminScope } from './middleware/schoolAdminScope.js';
@@ -994,6 +1003,49 @@ app.post('/api/calendar/events', verifyToken, verifySuperAdmin, createCalendarEv
 // Same handlers under /api/super-admin (avoids 404 if sub-router order/load differs)
 app.get('/api/super-admin/calendar/events', verifyToken, verifySuperAdmin, getCalendarEvents);
 app.post('/api/super-admin/calendar/events', verifyToken, verifySuperAdmin, createCalendarEvent);
+// Path topic folders (OTT Paths studio) — explicit routes avoid 404 if sub-router order/load differs
+app.get(
+  '/api/super-admin/path-topic-folders',
+  verifyToken,
+  verifySuperAdmin,
+  noStoreJson,
+  listPathTopicFoldersHandler,
+);
+app.post(
+  '/api/super-admin/path-topic-folders',
+  verifyToken,
+  verifySuperAdmin,
+  noStoreJson,
+  createPathTopicFolderHandler,
+);
+app.post(
+  '/api/super-admin/path-topic-folders/sync-from-content',
+  verifyToken,
+  verifySuperAdmin,
+  noStoreJson,
+  syncPathTopicFoldersFromContentHandler,
+);
+app.put(
+  '/api/super-admin/path-topic-folders/reorder',
+  verifyToken,
+  verifySuperAdmin,
+  noStoreJson,
+  reorderPathTopicFoldersHandler,
+);
+app.put(
+  '/api/super-admin/path-topic-folders/:id',
+  verifyToken,
+  verifySuperAdmin,
+  noStoreJson,
+  updatePathTopicFolderHandler,
+);
+app.delete(
+  '/api/super-admin/path-topic-folders/:id',
+  verifyToken,
+  verifySuperAdmin,
+  noStoreJson,
+  deletePathTopicFolderHandler,
+);
 
 const superAdminCsvUpload = multer({
   storage: multer.memoryStorage(),

@@ -19,6 +19,10 @@ import {
   type Product,
   type SchoolProductAssignment,
 } from "@/lib/products";
+import {
+  matchPlatformProductCatalog,
+  productCodesMatchCatalog,
+} from "@/lib/product-catalog-match";
 
 export type TeacherSlot = {
   classNumber: string;
@@ -47,8 +51,45 @@ function slotLabel(product: Product | undefined, classNumber: string) {
   return isLevelBasedProduct(product) ? `Level ${classNumber}` : `Class ${classNumber}`;
 }
 
-function productCodesMatch(a?: string, b?: string) {
-  return String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
+function findCatalogProduct(
+  catalogProducts: Product[],
+  code?: string,
+): Product | undefined {
+  if (!code) return undefined;
+  return catalogProducts.find((p) => productCodesMatchCatalog(code, p.code, p.name));
+}
+
+function findSchoolAssignment(
+  schoolAssignments: SchoolProductAssignment[],
+  code?: string,
+): SchoolProductAssignment | undefined {
+  if (!code) return undefined;
+  return schoolAssignments.find((s) =>
+    productCodesMatchCatalog(code, s.productCode, s.productCode),
+  );
+}
+
+function licensedProductOptions(
+  schoolAssignments: SchoolProductAssignment[],
+  catalogProducts: Product[],
+): { code: string; label: string; product?: Product }[] {
+  const seen = new Set<string>();
+  const options: { code: string; label: string; product?: Product }[] = [];
+  for (const schoolRow of schoolAssignments) {
+    const code = String(schoolRow.productCode || "").trim();
+    if (!code) continue;
+    const catalog = matchPlatformProductCatalog(code);
+    const key = catalog ? `catalog:${catalog.key}` : code.toUpperCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const product = findCatalogProduct(catalogProducts, code);
+    const label =
+      product?.name ||
+      matchPlatformProductCatalog(code)?.name ||
+      productLabel(code, catalogProducts);
+    options.push({ code, label, product });
+  }
+  return options;
 }
 
 function schoolSlotsForProduct(
@@ -101,12 +142,12 @@ export function teacherRowsFromApi(
 ): TeacherProductRow[] {
   if (!assignments?.length) {
     const first = schoolAssignments[0];
-    const product = catalogProducts.find((p) => productCodesMatch(p.code, first?.productCode));
+    const product = catalogProducts.find((p) => productCodesMatchCatalog(first?.productCode, p.code, p.name));
     return first ? [newTeacherProductRow(first.productCode, product, first)] : [];
   }
   return assignments.map((a, i) => {
-    const product = catalogProducts.find((p) => productCodesMatch(p.code, a.productCode));
-    const schoolRow = schoolAssignments.find((s) => productCodesMatch(s.productCode, a.productCode));
+    const product = catalogProducts.find((p) => productCodesMatchCatalog(a.productCode, p.code, p.name));
+    const schoolRow = findSchoolAssignment(schoolAssignments, a.productCode);
     const baseSlots = schoolSlotsForProduct(product, schoolRow);
     const licensed = new Map(
       (a.classLicenses || []).map((l) => [String(l.classNumber), l]),
@@ -339,17 +380,15 @@ export function TeacherProductAssignmentEditor({
   catalogProducts,
   schoolAssignments,
 }: Props) {
-  const licensedProducts = catalogProducts.filter((p) =>
-    schoolAssignments.some((s) => productCodesMatch(s.productCode, p.code)),
-  );
+  const licensedOptions = licensedProductOptions(schoolAssignments, catalogProducts);
 
   const updateRow = (id: string, patch: Partial<TeacherProductRow>) => {
     onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   };
 
   const onProductSelect = (rowId: string, productCode: string) => {
-    const product = catalogProducts.find((p) => productCodesMatch(p.code, productCode));
-    const schoolRow = schoolAssignments.find((s) => productCodesMatch(s.productCode, productCode));
+    const product = findCatalogProduct(catalogProducts, productCode);
+    const schoolRow = findSchoolAssignment(schoolAssignments, productCode);
     updateRow(rowId, {
       productCode,
       classSlots: schoolSlotsForProduct(product, schoolRow),
@@ -367,9 +406,9 @@ export function TeacherProductAssignmentEditor({
   };
 
   const addRow = () => {
-    const code = licensedProducts[0]?.code || "";
-    const product = catalogProducts.find((p) => p.code === code);
-    const schoolRow = schoolAssignments.find((s) => productCodesMatch(s.productCode, code));
+    const code = licensedOptions[0]?.code || "";
+    const product = findCatalogProduct(catalogProducts, code);
+    const schoolRow = findSchoolAssignment(schoolAssignments, code);
     onChange([...rows, newTeacherProductRow(code, product, schoolRow)]);
   };
 
@@ -406,10 +445,8 @@ export function TeacherProductAssignmentEditor({
       </div>
 
       {rows.map((row, index) => {
-        const product = catalogProducts.find((p) => productCodesMatch(p.code, row.productCode));
-        const schoolRow = schoolAssignments.find((s) =>
-          productCodesMatch(s.productCode, row.productCode),
-        );
+        const product = findCatalogProduct(catalogProducts, row.productCode);
+        const schoolRow = findSchoolAssignment(schoolAssignments, row.productCode);
         const enabled = row.classSlots.filter((s) => s.enabled);
         const disabled = row.classSlots.filter((s) => !s.enabled);
         const slotWord = isLevelBasedProduct(product) ? "levels" : "classes";
@@ -430,9 +467,9 @@ export function TeacherProductAssignmentEditor({
                     <SelectValue placeholder="Select product" />
                   </SelectTrigger>
                   <SelectContent>
-                    {licensedProducts.map((p) => (
-                      <SelectItem key={p.code} value={p.code}>
-                        {p.name}
+                    {licensedOptions.map((opt) => (
+                      <SelectItem key={opt.code} value={opt.code}>
+                        {opt.label}
                       </SelectItem>
                     ))}
                   </SelectContent>

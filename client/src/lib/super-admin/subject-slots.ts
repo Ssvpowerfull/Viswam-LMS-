@@ -21,7 +21,7 @@ export function catalogSubjectMatches(dbPlain: string, catalogName: string): boo
   };
   if ((alias[b] || []).includes(a)) return true;
   if ((alias[a] || []).includes(b)) return true;
-  return a.includes(b) || b.includes(a);
+  return false;
 }
 
 export type SubjectCurriculumSlot = {

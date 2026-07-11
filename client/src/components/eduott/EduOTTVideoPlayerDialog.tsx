@@ -40,6 +40,7 @@ export function EduOTTVideoPlayerDialog({
 }: EduOTTVideoPlayerDialogProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const { isYouTube, url: playbackUrl } = video
     ? getEduOTTPlaybackUrl(video)
@@ -50,6 +51,7 @@ export function EduOTTVideoPlayerDialog({
   useEffect(() => {
     if (!open) {
       setIsPlaying(false);
+      setLoadError(null);
       videoRef.current?.pause();
     }
   }, [open, playbackUrl]);
@@ -147,6 +149,8 @@ export function EduOTTVideoPlayerDialog({
                     allowFullScreen
                   />
                 </div>
+              ) : loadError ? (
+                <p className="p-8 text-center text-sm text-red-300">{loadError}</p>
               ) : (
                 <div
                   className="mx-auto w-full max-w-full"
@@ -164,6 +168,11 @@ export function EduOTTVideoPlayerDialog({
                     onPlay={() => setIsPlaying(true)}
                     onPause={() => setIsPlaying(false)}
                     onEnded={() => setIsPlaying(false)}
+                    onError={() =>
+                      setLoadError(
+                        "Could not load this video. Try Sync to cloud in OTT Studio, or re-upload the file.",
+                      )
+                    }
                   />
                 </div>
               )}

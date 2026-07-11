@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/lib/api-config";
+import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 import { schoolAdminApiUrl } from "@/lib/school-admin-api";
 import { sortLearningPathContentRows } from "@/lib/catalog-order";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
@@ -67,6 +68,8 @@ export type TeacherLearningSubject = {
     productCode?: string;
     chapter?: string;
     module?: string;
+    topic?: string;
+    pathTopicFolderId?: string;
     catalogOrder?: number;
     createdAt?: string;
     subject?: { name?: string };
@@ -117,6 +120,8 @@ export function flattenTeacherLearningPathPayload(data: unknown[]): LearningPath
           contentChannel: r.contentChannel,
           chapter: r.chapter,
           module: r.module,
+          topic: r.topic,
+          pathTopicFolderId: normalizePathTopicFolderId(r.pathTopicFolderId),
           catalogOrder: r.catalogOrder,
           createdAt: r.createdAt,
           subject: { name: subjectNameFromLearningRow(r) },
@@ -140,6 +145,8 @@ export function flattenTeacherLearningPathPayload(data: unknown[]): LearningPath
         contentChannel: it.contentChannel,
         chapter: it.chapter,
         module: it.module,
+        topic: it.topic,
+        pathTopicFolderId: normalizePathTopicFolderId(it.pathTopicFolderId),
         catalogOrder: it.catalogOrder,
         createdAt: it.createdAt,
         subject: { name: subjectNameFromLearningRow(it, groupName) },
@@ -162,7 +169,7 @@ export function prefetchTeacherLearningPathRows(): void {
 }
 
 export async function fetchAdminLearningPathRows(): Promise<LearningPathContentRow[]> {
-  const res = await fetch(`${API_BASE_URL}/api/admin/learning-paths/content`, {
+  const res = await fetch(`${API_BASE_URL}/api/admin/learning-paths/content?sync=1`, {
     headers: authHeaders(),
     cache: "no-store",
   });
@@ -170,7 +177,12 @@ export async function fetchAdminLearningPathRows(): Promise<LearningPathContentR
   const json = await res.json().catch(() => ({}));
   const rows = json.data || json || [];
   if (!Array.isArray(rows)) return [];
-  return sortLearningPathContentRows(rows as LearningPathContentRow[]);
+  return sortLearningPathContentRows(
+    (rows as LearningPathContentRow[]).map((row) => ({
+      ...row,
+      pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
+    })),
+  );
 }
 
 /** Warm school-admin My Programs while the user is still on Home. */

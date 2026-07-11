@@ -14,6 +14,7 @@ import {
   type SchoolProductAssignment,
 } from '@/src/lib/school-workspace-api';
 import { productLabel, type Product } from '@/src/lib/super-admin/products';
+import { matchPlatformProduct } from '@/src/lib/product-catalog';
 import { AbacusAccessPanelNative } from '@/src/components/super-admin/AbacusAccessPanelNative';
 import type { AbacusCategory } from '@/src/lib/abacus/types';
 import { filterBookProducts } from '@/src/lib/school-abacus';
@@ -116,7 +117,9 @@ export function AddTeacherModalNative({
   const onProductNameChange = (name: string) => {
     setForm((f) => ({ ...f, productName: name }));
     const license = licenses.find(
-      (row) => productLabel(row.productCode, bookProducts) === name,
+      (row) =>
+        productLabel(row.productCode, bookProducts) === name ||
+        matchPlatformProduct(row.productCode)?.name === name,
     );
     if (license) {
       setAssignRows([newTeacherProductRow(license.productCode, licenses, bookProducts)]);

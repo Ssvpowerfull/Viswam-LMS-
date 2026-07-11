@@ -67,6 +67,22 @@ export function filterOutAbacusLearningPathRows<T extends { productCode?: string
   return rows.filter((row) => !isAbacusLearningPathRow(row));
 }
 
+/** Abacus folder browse rows — kept separate from other My Programs products. */
+export function abacusPathBrowseRows<
+  T extends {
+    productCode?: string;
+    subject?: { name?: string; productCode?: string } | string;
+    pathTopicFolderId?: string | null;
+  },
+>(rows: T[], pathsOnlyBrowse: boolean): T[] {
+  const abacusOnly = rows.filter((row) => isAbacusLearningPathRow(row));
+  if (!pathsOnlyBrowse) return abacusOnly;
+  return abacusOnly.filter((row) => {
+    const folderId = row.pathTopicFolderId;
+    return folderId != null && String(folderId).trim() !== '';
+  });
+}
+
 export function schoolHasAbacusProduct(codes?: Array<string | undefined>): boolean {
   return (codes || []).some((c) => isAbacusProductRef(String(c || '')));
 }

@@ -21,7 +21,7 @@ export function resolveGeminiModel(storedProvider) {
     storedProvider?.model?.trim() ||
     process.env.VIDYA_AI_GEMINI_MODEL?.trim() ||
     process.env.GEMINI_MODEL?.trim() ||
-    'gemini-2.0-flash'
+    'gemini-3.1-flash-lite'
   );
 }
 

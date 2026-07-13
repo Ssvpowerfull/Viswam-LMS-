@@ -1,71 +1,160 @@
 import BookChunk from '../../models/BookChunk.js';
+import { generateEmbedding, cosineSimilarity } from './embedding-service.js';
 
-function cosineSimilarity(a, b) {
-  if (!a?.length || !b?.length || a.length !== b.length) return 0;
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  if (!na || !nb) return 0;
-  return dot / (Math.sqrt(na) * Math.sqrt(nb));
+const TOP_K = Number(process.env.BOOK_RAG_TOP_K) || 4;
+const MAX_CONTEXT = Number(process.env.BOOK_RAG_MAX_CONTEXT_CHARS) || 10000;
+const CANDIDATE_LIMIT = Number(process.env.BOOK_RAG_CANDIDATE_LIMIT) || 600;
+
+export function buildBookRetrievalQuery(scope) {
+  return [scope.subjectName || scope.subject, scope.topicName || scope.topic, scope.subtopicName || scope.subtopic, scope.toolSlug]
+    .filter(Boolean)
+    .join(' — ');
 }
 
-export async function searchBookChunks({ bookId, query, topic, limit = 8 }) {
-  const chunks = await BookChunk.find({ bookId }).sort({ chunkIndex: 1 }).lean();
-  if (!chunks.length) return [];
+function chunkContent(c) {
+  return c.content || c.text || '';
+}
 
-  const q = String(query || topic || '').toLowerCase().trim();
-  const hasEmbeddings = chunks.some((c) => c.embedding?.length);
+function metadataBonus(chunk, scope) {
+  let bonus = 0;
+  const hay = chunkContent(chunk).toLowerCase();
+  const board = String(scope.board || '').toLowerCase();
+  const subject = String(scope.subjectName || scope.subject || '').toLowerCase();
+  const cls = String(scope.className || scope.classNumber || '').toLowerCase();
+  const topic = String(scope.topicName || scope.topic || '').toLowerCase();
+  const subtopic = String(scope.subtopicName || scope.subtopic || '').toLowerCase();
 
-  if (!q) {
-    return chunks.slice(0, limit);
+  if (board && hay.includes(board)) bonus += 0.04;
+  if (subject && hay.includes(subject)) bonus += 0.05;
+  if (cls && hay.includes(cls)) bonus += 0.04;
+  if (topic && hay.includes(topic)) bonus += 0.08;
+  if (subtopic && hay.includes(subtopic)) bonus += 0.12;
+  for (const t of topic.split(/\s+/).filter((w) => w.length >= 4)) {
+    if (hay.includes(t)) bonus += 0.05;
   }
+  return bonus;
+}
 
-  if (hasEmbeddings) {
-    const { geminiEmbedText, resolveGeminiApiKey } = await import('./geminiClient.js');
-    const { getAiStudioSettings } = await import('./settingsService.js');
-    const settings = await getAiStudioSettings();
-    const provider = (settings.providers || []).find((p) => p.provider === 'gemini');
-    const apiKey = resolveGeminiApiKey(provider);
-    let queryVec = [];
-    try {
-      if (apiKey) {
-        queryVec = await geminiEmbedText({
-          apiKey,
-          model: settings.embeddingModel || 'text-embedding-004',
-          text: q,
-        });
-      }
-    } catch {
-      /* keyword fallback */
-    }
-    if (queryVec.length) {
-      return chunks
-        .map((c) => ({ ...c, score: cosineSimilarity(queryVec, c.embedding) }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, limit);
-    }
-  }
-
-  const terms = q.split(/\s+/).filter(Boolean);
+export function rerankBookChunks(chunks, scope, topK = TOP_K) {
   return chunks
-    .map((c) => {
-      const hay = c.text.toLowerCase();
-      const score = terms.reduce((n, t) => (hay.includes(t) ? n + 1 : n), 0);
-      return { ...c, score };
-    })
-    .filter((c) => c.score > 0)
+    .map((c) => ({ ...c, score: (c.score || 0) + metadataBonus(c, scope) }))
     .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
+    .slice(0, topK);
+}
+
+export async function searchRelevantChunks({ query, bookId, topK = TOP_K, queryEmbedding }) {
+  const candidates = await BookChunk.find({ bookId })
+    .select('text content embedding chapter topic subtopic chunkIndex')
+    .sort({ chunkIndex: 1 })
+    .limit(CANDIDATE_LIMIT)
+    .lean();
+
+  if (!candidates.length) return [];
+
+  const qEmb = queryEmbedding || (await generateEmbedding(query)).embedding;
+  return candidates
+    .map((c) => ({ ...c, score: cosineSimilarity(qEmb, c.embedding || []) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK);
+}
+
+export function formatBookContextForPrompt(chunks, meta = {}) {
+  const header = [
+    '<<<TEXTBOOK_INSTRUCTIONS>>>',
+    'TEXTBOOK CONTENT (PRIMARY SOURCE — use this as the main factual basis):',
+    'Priority: (1) Uploaded Book  (2) Uploaded Notes  (3) General knowledge only when the book is silent.',
+    'Use terminology, definitions, formulae, and examples from the passages below only.',
+    '<<<END_TEXTBOOK_INSTRUCTIONS>>>',
+    meta.bookTitle ? `Book: ${meta.bookTitle}` : '',
+    meta.subject ? `Subject: ${meta.subject}` : '',
+    meta.class ? `Class: ${meta.class}` : '',
+  ].filter(Boolean).join('\n');
+
+  const blocks = chunks.map((c, i) => {
+    const label = [c.chapter, c.topic, c.subtopic].filter(Boolean).join(' › ') || `Passage ${i + 1}`;
+    return `[${i + 1}] (${label})\n${chunkContent(c)}`;
+  });
+
+  let body = blocks.join('\n\n');
+  const combined = `${header}\n\n${body}`;
+  if (combined.length <= MAX_CONTEXT) return combined;
+  while (body.length > 200 && `${header}\n\n${body}`.length > MAX_CONTEXT) {
+    const parts = body.split('\n\n');
+    parts.pop();
+    body = parts.join('\n\n');
+  }
+  return `${header}\n\n${body}`;
+}
+
+export function buildCurriculumTargetBlock(scope) {
+  return [
+    'USER-SELECTED CURRICULUM (generate content for this exact scope):',
+    `Board: ${scope.board || ''}`,
+    `Class: ${scope.className || scope.classNumber || ''}`,
+    `Subject: ${scope.subjectName || scope.subject || ''}`,
+    `Topic: ${scope.topicName || scope.topic || ''}`,
+    `Sub-topic: ${scope.subtopicName || scope.subtopic || ''}`,
+    `Tool: ${scope.toolSlug || scope.tool || ''}`,
+    'Use the textbook passages below as the PRIMARY source. Every question and explanation must stay on this sub-topic.',
+    'Ask directly about definitions, formulas, numericals, and explanations from the book — no scenario or role-play framing.',
+  ].join('\n');
+}
+
+export async function retrieveBookContextForGeneration(scope) {
+  const query = buildBookRetrievalQuery(scope);
+  const { embedding } = await generateEmbedding(query);
+  let chunks = await searchRelevantChunks({
+    query,
+    bookId: scope.bookId,
+    queryEmbedding: embedding,
+    topK: Number(scope.topK) || 12,
+  });
+  chunks = rerankBookChunks(chunks, scope, scope.topK || TOP_K);
+
+  const bookContext = formatBookContextForPrompt(chunks, {
+    bookTitle: scope.bookTitle,
+    subject: scope.subjectName || scope.subject,
+    class: scope.className || scope.classNumber,
+  });
+  const curriculumBlock = buildCurriculumTargetBlock(scope);
+  const contextText = `${curriculumBlock}\n\n${bookContext}`;
+
+  return {
+    chunks,
+    contextText,
+    chunkCount: chunks.length,
+    hasBookPassages: chunks.length > 0,
+  };
+}
+
+export function buildBookContextTextForVariant(ragBase, scope, variantIndex) {
+  const chunks = ragBase.chunks || [];
+  if (!chunks.length) return ragBase.contextText;
+  const topK = Number(scope.topK) || TOP_K;
+  const windowSize = Math.max(2, Math.min(4, topK));
+  const stride = Math.max(1, Math.floor(windowSize / 2));
+  const start = ((variantIndex - 1) * stride) % chunks.length;
+  const selected = Array.from({ length: Math.min(windowSize, chunks.length) }, (_, i) => chunks[(start + i) % chunks.length]);
+  const bookContext = formatBookContextForPrompt(selected, {
+    bookTitle: scope.bookTitle,
+    subject: scope.subjectName || scope.subject,
+    class: scope.className || scope.classNumber,
+  });
+  const curriculumBlock = buildCurriculumTargetBlock(scope);
+  const variantNote = variantIndex > 1 ? `\nVariant ${variantIndex}: use a different angle while staying grounded in these passages.` : '';
+  return `${curriculumBlock}${variantNote}\n\n${bookContext}`;
+}
+
+/** Legacy adapter */
+export async function searchBookChunks({ bookId, query, topic, limit = 8 }) {
+  const q = query || topic || '';
+  const chunks = await searchRelevantChunks({ query: q, bookId, topK: limit });
+  return chunks.map((c) => ({ ...c, text: chunkContent(c) }));
 }
 
 export function buildRagContext(chunks) {
-  return chunks
-    .map((c, i) => `[Excerpt ${i + 1}]\n${c.text}`)
-    .join('\n\n')
-    .slice(0, 24000);
+  return formatBookContextForPrompt(
+    (chunks || []).map((c) => ({ ...c, content: c.text || c.content })),
+    {},
+  ).slice(0, MAX_CONTEXT);
 }

@@ -28,6 +28,16 @@ import {
   getPrompt,
   putPrompt,
   postPromptRollback,
+  reindexBookHandler,
+  deleteBookHandler,
+  getBookChaptersHandler,
+  getBookTextHandler,
+  getBookChunksHandler,
+  getGeneratorTools,
+  listGeneratorBooks,
+  postGenerateBatch,
+  getBatchJob,
+  postReleaseLock,
 } from '../controllers/aiContentStudioController.js';
 
 const router = express.Router();
@@ -49,9 +59,13 @@ const textbookUpload = multer({
   storage: textbookStorage,
   limits: { fileSize: 80 * 1024 * 1024 },
   fileFilter(_req, file, cb) {
-    if (file.fieldname === 'pdf') {
-      const ok = file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname || '');
-      return cb(ok ? null : new Error('Only PDF files are allowed'), ok);
+    if (file.fieldname === 'pdf' || file.fieldname === 'file') {
+      const okType =
+        file.mimetype === 'application/pdf' ||
+        file.mimetype === 'text/plain' ||
+        file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+        /\.(pdf|txt|docx)$/i.test(file.originalname || '');
+      return cb(okType ? null : new Error('Only PDF, DOCX, and TXT files are allowed'), okType);
     }
     if (file.fieldname === 'cover') {
       const ok = (file.mimetype || '').startsWith('image/');
@@ -71,6 +85,7 @@ router.post(
   (req, res, next) => {
     textbookUpload.fields([
       { name: 'pdf', maxCount: 1 },
+      { name: 'file', maxCount: 1 },
       { name: 'cover', maxCount: 1 },
     ])(req, res, (err) => {
       if (err) return res.status(400).json({ success: false, message: err.message || 'Upload error' });
@@ -80,7 +95,18 @@ router.post(
   uploadTextbook,
 );
 router.get('/books/:id', getBook);
+router.get('/books/:id/chapters', getBookChaptersHandler);
+router.get('/books/:id/text', getBookTextHandler);
+router.get('/books/:id/chunks', getBookChunksHandler);
+router.post('/books/:id/reindex', reindexBookHandler);
+router.delete('/books/:id', deleteBookHandler);
 router.post('/books/ingest', ingestBook);
+
+router.get('/generator/tools', getGeneratorTools);
+router.get('/generator/books', listGeneratorBooks);
+router.post('/generate-batch', postGenerateBatch);
+router.get('/batch-jobs/:jobId', getBatchJob);
+router.post('/release-lock', postReleaseLock);
 
 router.post('/estimate', postEstimate);
 router.post('/generate', postGenerate);

@@ -40,6 +40,21 @@ export type BookKnowledgeBase = {
   chunkCount?: number;
   pageCount?: number;
   indexedAt?: string;
+  errorMessage?: string;
+  embeddingsCreated?: boolean;
+  requiresOcr?: boolean;
+};
+
+export type BookChunkPreview = {
+  _id: string;
+  chunkIndex: number;
+  chapter?: string;
+  topic?: string;
+  subtopic?: string;
+  text: string;
+  wordCount?: number;
+  tokenCount?: number;
+  embeddingModel?: string;
 };
 
 export type AiGenerationRecord = {
@@ -61,6 +76,14 @@ export type AiGenerationRecord = {
   costUsd?: number;
   tokensInput?: number;
   tokensOutput?: number;
+  ragChunkCount?: number;
+  bookTextUsed?: boolean;
+  createdAt?: string;
+  validation?: {
+    valid?: boolean;
+    issues?: string[];
+    repaired?: boolean;
+  };
   createdAt: string;
   bookId?: string;
 };
@@ -119,6 +142,21 @@ export const aiStudioApi = {
     ),
   generate: (body: Record<string, unknown>) =>
     json<AiGenerationJob>(apiFetch(`${BASE}/generate`, { method: "POST", body: JSON.stringify(body) })),
+  generateBatch: (body: Record<string, unknown>) =>
+    json<{ jobId: string; status: string; async?: boolean }>(
+      apiFetch(`${BASE}/generate-batch`, { method: "POST", body: JSON.stringify(body) }),
+    ),
+  getBatchJob: (id: string) =>
+    json<{ jobId: string; status: string; progress: string; done: boolean; result?: unknown; error?: string }>(
+      apiFetch(`${BASE}/batch-jobs/${id}`),
+    ),
+  releaseLock: (body: Record<string, unknown>) =>
+    json(apiFetch(`${BASE}/release-lock`, { method: "POST", body: JSON.stringify(body) })),
+  reindexBook: (id: string) => json(apiFetch(`${BASE}/books/${id}/reindex`, { method: "POST" })),
+  deleteBook: (id: string) => json(apiFetch(`${BASE}/books/${id}`, { method: "DELETE" })),
+  getBookChunks: (id: string) => json<BookChunkPreview[]>(apiFetch(`${BASE}/books/${id}/chunks`)),
+  getBookChapters: (id: string) =>
+    json<Array<{ title: string; startPage?: number }>>(apiFetch(`${BASE}/books/${id}/chapters`)),
   getJob: (id: string) => json<AiGenerationJob>(apiFetch(`${BASE}/jobs/${id}`)),
   listRecords: (params?: Record<string, string>) => {
     const q = params ? `?${new URLSearchParams(params)}` : "";

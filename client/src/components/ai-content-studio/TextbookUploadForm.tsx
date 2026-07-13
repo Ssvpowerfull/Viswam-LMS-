@@ -32,7 +32,8 @@ export function TextbookUploadForm({ onUploaded, className }: Props) {
     setError("");
     try {
       const fd = new FormData();
-      fd.append("pdf", pdfFile);
+      const fieldName = /\.(docx|txt)$/i.test(pdfFile.name) ? "file" : "pdf";
+      fd.append(fieldName, pdfFile);
       if (coverFile) fd.append("cover", coverFile);
       fd.append("title", title.trim());
       fd.append("classNumber", classNumber.trim());
@@ -73,7 +74,7 @@ export function TextbookUploadForm({ onUploaded, className }: Props) {
         <div>
           <h3 className="text-lg font-bold text-slate-900">Upload textbook</h3>
           <p className="text-sm text-slate-600">
-            Add a PDF with class and subject — indexing starts automatically
+            Add a PDF, DOCX, or TXT file with class and subject — indexing starts automatically
           </p>
         </div>
       </div>
@@ -116,7 +117,7 @@ export function TextbookUploadForm({ onUploaded, className }: Props) {
           />
         </div>
         <div>
-          <Label>PDF textbook</Label>
+          <Label>Textbook file (PDF, DOCX, TXT)</Label>
           <button
             type="button"
             onClick={() => pdfRef.current?.click()}
@@ -127,13 +128,13 @@ export function TextbookUploadForm({ onUploaded, className }: Props) {
           >
             <FileText className={cn("h-5 w-5", pdfFile ? "text-emerald-600" : "text-slate-400")} />
             <span className="truncate text-sm text-slate-700">
-              {pdfFile ? pdfFile.name : "Choose PDF file"}
+              {pdfFile ? pdfFile.name : "Choose file"}
             </span>
           </button>
           <input
             ref={pdfRef}
             type="file"
-            accept="application/pdf,.pdf"
+            accept="application/pdf,.pdf,text/plain,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx"
             className="hidden"
             onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
           />

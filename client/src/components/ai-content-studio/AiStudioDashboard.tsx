@@ -13,6 +13,7 @@ import {
 import { aiStudioApi } from "@/lib/ai-content-studio-api";
 import { SuperAdminStatCard } from "@/components/super-admin/premium/SuperAdminStatCard";
 import { StudioHeroArt } from "./illustrations";
+import { AiStudioTools } from "./AiStudioTools";
 
 function formatMs(ms: number) {
   if (!ms) return "—";
@@ -20,7 +21,7 @@ function formatMs(ms: number) {
   return `${(ms / 60000).toFixed(1)}m`;
 }
 
-export function AiStudioDashboard({ onGenerate }: { onGenerate: () => void }) {
+export function AiStudioDashboard({ onGenerate }: { onGenerate: (toolId?: string) => void }) {
   const { data, isLoading } = useQuery({
     queryKey: ["ai-studio-dashboard"],
     queryFn: () => aiStudioApi.dashboard(),
@@ -53,14 +54,14 @@ export function AiStudioDashboard({ onGenerate }: { onGenerate: () => void }) {
               Generate curriculum-aligned learning experiences
             </h1>
             <p className="mt-3 text-base text-slate-600">
-              Transform textbook knowledge into premium student content — study guides, practice sets,
-              flashcards, and more. Saved permanently for learners.
+              Transform textbook knowledge into book-grounded content — concept explainers, practice Q&A,
+              chapter summaries, and key point extracts. Saved permanently for learners.
             </p>
             <motion.button
               type="button"
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={onGenerate}
+              onClick={() => onGenerate()}
               className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-200"
             >
               <Sparkles className="h-4 w-4" />
@@ -86,6 +87,25 @@ export function AiStudioDashboard({ onGenerate }: { onGenerate: () => void }) {
           accent="navy"
         />
       </div>
+
+      <section className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">AI generation tools</h2>
+            <p className="mt-1 text-sm text-slate-500">Book-grounded tools for curriculum-aligned content.</p>
+          </div>
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => onGenerate()}
+            className="text-sm font-semibold text-violet-700 hover:text-violet-900"
+          >
+            Open wizard →
+          </motion.button>
+        </div>
+        <AiStudioTools compact onSelectTool={onGenerate} />
+      </section>
 
       <section className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-bold text-slate-900">Recent activity</h2>

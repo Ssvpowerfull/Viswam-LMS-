@@ -106,7 +106,7 @@ export function AiStudioSettingsPanel() {
                 <Label>Model</Label>
                 <Input
                   className="mt-1 rounded-xl"
-                  placeholder={provider === "gemini" ? "gemini-2.0-flash" : "model id"}
+                  placeholder={provider === "gemini" ? "gemini-3.1-flash-lite" : "model id"}
                   value={models[provider] ?? row?.model ?? ""}
                   onChange={(e) => setModels((m) => ({ ...m, [provider]: e.target.value }))}
                 />

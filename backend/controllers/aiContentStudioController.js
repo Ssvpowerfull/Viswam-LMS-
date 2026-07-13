@@ -3,6 +3,11 @@ import {
   getBookById,
   ingestContentAsBook,
   uploadAndIngestTextbook,
+  reindexBook,
+  deleteBookKnowledge,
+  getBookChapters,
+  getBookTextPreview,
+  getBookChunkPreviews,
 } from '../services/aiStudio/bookIngestionService.js';
 import {
   getDashboardStats,
@@ -32,6 +37,15 @@ import {
   rollbackPrompt,
 } from '../services/aiStudio/promptService.js';
 import { GENERATION_TOOLS, BOOK_PIPELINE_STAGES } from '../constants/aiContentStudio.js';
+import { getBookGeneratorTools } from '../config/bookBasedTools.js';
+import { runBookGeneratorBatch } from '../services/aiStudio/bookGeneratorBatchOrchestrator.js';
+import {
+  createBookGeneratorJob,
+  getBookGeneratorJob,
+  runBookGeneratorJob,
+  findActiveBookGeneratorJob,
+} from '../services/aiStudio/bookGeneratorJobService.js';
+import { releaseGenerationLock, buildLockScopeKey } from '../services/aiStudio/bookGeneratorLockService.js';
 
 function ok(res, data, status = 200) {
   return res.status(status).json({ success: true, data });
@@ -87,12 +101,14 @@ export async function ingestBook(req, res) {
 
 export async function uploadTextbook(req, res) {
   try {
-    const pdf = req.files?.pdf?.[0];
-    if (!pdf) return err(res, 'PDF file is required (field name: pdf)');
+    const file = req.files?.pdf?.[0] || req.files?.file?.[0];
+    if (!file) return err(res, 'File is required (field name: pdf or file)');
     const userId = req.user?._id || req.user?.id;
     const book = await uploadAndIngestTextbook({
-      pdfPath: pdf.path,
-      originalName: pdf.originalname,
+      filePath: file.path,
+      pdfPath: file.path,
+      originalName: file.originalname,
+      mimeType: file.mimetype,
       coverPath: req.files?.cover?.[0]?.path,
       meta: req.body,
       userId,
@@ -100,6 +116,151 @@ export async function uploadTextbook(req, res) {
     ok(res, book, 201);
   } catch (e) {
     err(res, e?.message || 'Upload failed', 500);
+  }
+}
+
+export async function reindexBookHandler(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const book = await reindexBook(req.params.id, userId);
+    ok(res, book);
+  } catch (e) {
+    err(res, e?.message || 'Reindex failed', 500);
+  }
+}
+
+export async function deleteBookHandler(req, res) {
+  try {
+    const result = await deleteBookKnowledge(req.params.id);
+    ok(res, result);
+  } catch (e) {
+    err(res, e?.message || 'Delete failed', 500);
+  }
+}
+
+export async function getBookChaptersHandler(req, res) {
+  try {
+    const chapters = await getBookChapters(req.params.id);
+    ok(res, chapters);
+  } catch (e) {
+    err(res, e?.message || 'Failed to load chapters', 500);
+  }
+}
+
+export async function getBookTextHandler(req, res) {
+  try {
+    const data = await getBookTextPreview(req.params.id);
+    ok(res, data);
+  } catch (e) {
+    err(res, e?.message || 'Failed to load text', 500);
+  }
+}
+
+export async function getBookChunksHandler(req, res) {
+  try {
+    const chunks = await getBookChunkPreviews(req.params.id);
+    ok(res, chunks);
+  } catch (e) {
+    err(res, e?.message || 'Failed to load chunks', 500);
+  }
+}
+
+export async function getGeneratorTools(req, res) {
+  ok(res, getBookGeneratorTools());
+}
+
+export async function listGeneratorBooks(req, res) {
+  try {
+    const books = await listIndexedBooks({ status: 'ready' });
+    ok(res, books.filter((b) => b.embeddingsCreated !== false && b.chunkCount > 0));
+  } catch (e) {
+    err(res, e?.message || 'Failed to list books', 500);
+  }
+}
+
+export async function postGenerateBatch(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body || {};
+    const meta = {
+      toolSlug: body.toolSlug || body.tool,
+      bookId: body.bookId,
+      board: body.board,
+      className: body.className || body.classNumber,
+      subjectName: body.subjectName || body.subject,
+      topicName: body.topicName || body.topic,
+      subtopicName: body.subtopicName || body.subtopic,
+      batchSize: body.batchSize,
+      qualityTier: body.qualityTier,
+      forceUnlock: body.forceUnlock,
+    };
+
+    const active = findActiveBookGeneratorJob(meta);
+    if (active) {
+      return res.status(409).json({
+        success: false,
+        locked: true,
+        message: 'A batch job is already running for this scope',
+        data: { jobId: active.id, status: active.status },
+      });
+    }
+
+    const { conflict, jobId } = createBookGeneratorJob(meta);
+    if (conflict) {
+      return res.status(409).json({
+        success: false,
+        locked: true,
+        message: 'Batch already queued',
+        data: { jobId, status: 'queued' },
+      });
+    }
+
+    void runBookGeneratorJob(jobId, (onProgress) =>
+      runBookGeneratorBatch({ ...body, toolSlug: meta.toolSlug }, userId, onProgress),
+    );
+
+    return res.status(202).json({
+      success: true,
+      async: true,
+      jobId,
+      data: { jobId, status: 'queued' },
+    });
+  } catch (e) {
+    err(res, e?.message || 'Batch generation failed', 500);
+  }
+}
+
+export async function getBatchJob(req, res) {
+  try {
+    const job = getBookGeneratorJob(req.params.jobId);
+    if (!job) return err(res, 'Job not found', 404);
+    ok(res, {
+      jobId: job.id,
+      status: job.status,
+      progress: job.progress,
+      done: job.done,
+      result: job.result,
+      error: job.error,
+    });
+  } catch (e) {
+    err(res, e?.message || 'Failed to get job', 500);
+  }
+}
+
+export async function postReleaseLock(req, res) {
+  try {
+    const scopeKey = req.body?.scopeKey || buildLockScopeKey({
+      toolSlug: req.body.toolSlug || req.body.tool,
+      board: req.body.board,
+      className: req.body.className || req.body.classNumber,
+      subjectName: req.body.subjectName || req.body.subject,
+      topicName: req.body.topicName || req.body.topic,
+      subtopicName: `${req.body.subtopicName || req.body.subtopic || ''}::book:${req.body.bookId}`,
+    });
+    await releaseGenerationLock(scopeKey);
+    ok(res, { released: true, scopeKey });
+  } catch (e) {
+    err(res, e?.message || 'Release failed', 500);
   }
 }
 

@@ -6,26 +6,45 @@ import {
   defaultValidationPrompt,
   PROMPT_VERSION,
 } from '../../constants/aiContentStudio.js';
+import { mongoCreatedBy } from './actorId.js';
 
 export async function ensureDefaultPrompts() {
   for (const tool of GENERATION_TOOLS) {
-    const exists = await AiStudioPrompt.findOne({ tool: tool.id });
-    if (exists) continue;
-    await AiStudioPrompt.create({
-      tool: tool.id,
-      toolName: tool.name,
-      systemPrompt: defaultSystemPrompt(tool.id),
-      templatePrompt: defaultTemplatePrompt(tool.id),
-      validationPrompt: defaultValidationPrompt(),
-      activeVersion: PROMPT_VERSION,
-      history: [],
-    });
+    const doc = await AiStudioPrompt.findOne({ tool: tool.id });
+    if (!doc) {
+      await AiStudioPrompt.create({
+        tool: tool.id,
+        toolName: tool.name,
+        systemPrompt: defaultSystemPrompt(tool.id),
+        templatePrompt: defaultTemplatePrompt(tool.id),
+        validationPrompt: defaultValidationPrompt(),
+        activeVersion: PROMPT_VERSION,
+        history: [],
+      });
+      continue;
+    }
+    if (doc.activeVersion !== PROMPT_VERSION) {
+      doc.history.push({
+        version: doc.activeVersion || 'unknown',
+        systemPrompt: doc.systemPrompt,
+        templatePrompt: doc.templatePrompt,
+        validationPrompt: doc.validationPrompt,
+        note: `Before ${PROMPT_VERSION} default refresh`,
+      });
+      doc.toolName = tool.name;
+      doc.systemPrompt = defaultSystemPrompt(tool.id);
+      doc.templatePrompt = defaultTemplatePrompt(tool.id);
+      doc.validationPrompt = defaultValidationPrompt();
+      doc.activeVersion = PROMPT_VERSION;
+      await doc.save();
+    }
   }
 }
 
 export async function listPrompts() {
   await ensureDefaultPrompts();
-  return AiStudioPrompt.find({}).sort({ toolName: 1 }).lean();
+  const activeToolIds = GENERATION_TOOLS.map((t) => t.id);
+  return AiStudioPrompt.find({ tool: { $in: activeToolIds } }).sort({ toolName: 1 }).lean();
 }
 
 export async function getPromptForTool(tool) {
@@ -42,7 +61,7 @@ export async function updatePrompt(tool, { systemPrompt, templatePrompt, validat
     systemPrompt: doc.systemPrompt,
     templatePrompt: doc.templatePrompt,
     validationPrompt: doc.validationPrompt,
-    createdBy: userId,
+    ...mongoCreatedBy(userId),
     note: note || 'Before update',
   });
   if (systemPrompt != null) doc.systemPrompt = systemPrompt;

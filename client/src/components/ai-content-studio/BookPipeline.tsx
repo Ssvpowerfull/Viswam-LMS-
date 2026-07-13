@@ -76,6 +76,15 @@ export function BookPipeline({ pipeline, status }: { pipeline: Stage[]; status?:
           Book indexed and ready for AI generation
         </motion.p>
       )}
+      {status === "needs_ocr" && (
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="text-center text-sm font-semibold text-orange-700"
+        >
+          Text extraction failed — re-upload a searchable PDF or TXT, or enable OCR fallback
+        </motion.p>
+      )}
     </div>
   );
 }

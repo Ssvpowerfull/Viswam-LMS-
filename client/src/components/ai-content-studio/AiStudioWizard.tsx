@@ -1,52 +1,102 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  Sparkles,
+  Lightbulb,
+  ClipboardCheck,
+  FileText,
+  Star,
+  Loader2,
+  FileText as PdfIcon,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { Badge } from "@/components/ui/badge";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { aiStudioApi, type AiStudioTool, type BookKnowledgeBase } from "@/lib/ai-content-studio-api";
-import { TextbookUploadForm } from "./TextbookUploadForm";
+  aiStudioApi,
+  type BookKnowledgeBase,
+} from "@/lib/ai-content-studio-api";
 import { ToolIllustration } from "./illustrations";
-import { GenerationPipeline } from "./GenerationPipeline";
-import { BookPipeline } from "./BookPipeline";
+import { SavedContentTree } from "./SavedContentTree";
+import { ACTIVE_TOOL_IDS, TOOL_OUTPUT_LINES, filterActiveTools } from "./activeTools";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
-const STEPS = ["Select book", "Curriculum", "Choose tool", "Options", "Generate"];
+export { ACTIVE_TOOL_IDS };
+
+const TOOL_ICONS: Record<string, LucideIcon> = {
+  lightbulb: Lightbulb,
+  "clipboard-check": ClipboardCheck,
+  "file-text": FileText,
+  star: Star,
+};
 
 type WizardProps = {
   onComplete?: () => void;
-  onCancel?: () => void;
+  initialTool?: string;
+  initialBookId?: string;
 };
 
-export function AiStudioWizard({ onComplete, onCancel }: WizardProps) {
+function SectionShell({
+  step,
+  title,
+  subtitle,
+  children,
+  disabled,
+}: {
+  step: number;
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <section
+      className={cn(
+        "rounded-[24px] border bg-white p-5 shadow-sm sm:p-6",
+        disabled ? "border-slate-100 opacity-60" : "border-slate-200",
+      )}
+    >
+      <div className="mb-5 flex items-start gap-3">
+        <span
+          className={cn(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold",
+            disabled ? "bg-slate-100 text-slate-400" : "bg-violet-600 text-white",
+          )}
+        >
+          {step}
+        </span>
+        <div>
+          <h3 className="text-base font-bold text-slate-900">{title}</h3>
+          {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function AiStudioWizard({ onComplete, initialTool = "", initialBookId = "" }: WizardProps) {
   const { toast } = useToast();
-  const [step, setStep] = useState(0);
   const [selectedBook, setSelectedBook] = useState<BookKnowledgeBase | null>(null);
   const [classNumber, setClassNumber] = useState("");
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState("");
   const [subtopic, setSubtopic] = useState("");
-  const [tool, setTool] = useState("");
+  const [tool, setTool] = useState(initialTool);
   const [variants, setVariants] = useState(1);
-  const [difficulty, setDifficulty] = useState("medium");
-  const [language, setLanguage] = useState("en");
-  const [creativity, setCreativity] = useState(0.7);
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [batchJobId, setBatchJobId] = useState<string | null>(null);
+  const [highlightRecordId, setHighlightRecordId] = useState<string | null>(null);
+  const batchToastShownRef = useRef<string | null>(null);
 
   const hasProcessing = (list: BookKnowledgeBase[]) =>
     list.some((b) => b.status === "processing" || b.status === "pending");
 
-  const { data: books = [], refetch: refetchBooks } = useQuery({
+  const { data: books = [] } = useQuery({
     queryKey: ["ai-studio-books"],
     queryFn: () => aiStudioApi.listBooks(),
     refetchInterval: (q) => (hasProcessing(q.state.data || []) ? 3000 : false),
@@ -57,64 +107,136 @@ export function AiStudioWizard({ onComplete, onCancel }: WizardProps) {
     queryFn: () => aiStudioApi.meta(),
   });
 
-  const tools: AiStudioTool[] = meta?.tools || [];
+  const activeTools = filterActiveTools(meta?.tools || []);
 
-  const { data: estimate } = useQuery({
-    queryKey: ["ai-estimate", tool, variants],
-    queryFn: () => aiStudioApi.estimate({ tool, variants, batchSize: 1 }),
-    enabled: Boolean(tool) && step >= 3,
+  const { data: savedFromDb, refetch: refetchSaved, isLoading: savedLoading } = useQuery({
+    queryKey: ["ai-saved-records"],
+    queryFn: () =>
+      aiStudioApi.listRecords({
+        status: "ready",
+        limit: "500",
+        page: "1",
+      }),
   });
 
-  const { data: job, refetch: pollJob } = useQuery({
-    queryKey: ["ai-job", jobId],
-    queryFn: () => aiStudioApi.getJob(jobId!),
-    enabled: Boolean(jobId),
-    refetchInterval: (q) => {
-      const status = q.state.data?.status;
-      return status === "completed" || status === "failed" ? false : 1500;
-    },
+  const savedItems = savedFromDb?.items || [];
+
+  const { data: batchJob, refetch: pollBatchJob } = useQuery({
+    queryKey: ["ai-batch-job", batchJobId],
+    queryFn: () => aiStudioApi.getBatchJob(batchJobId!),
+    enabled: Boolean(batchJobId),
+    refetchInterval: (q) => (q.state.data?.done ? false : 3000),
   });
 
   useEffect(() => {
-    if (job?.status === "completed") {
-      toast({ title: "Generation complete", description: "Your content has been saved." });
-      onComplete?.();
-    }
-    if (job?.status === "failed") {
-      toast({ title: "Generation failed", description: job.errorMessage, variant: "destructive" });
-    }
-  }, [job?.status, job?.errorMessage, onComplete, toast]);
+    if (!batchJobId || !batchJob?.done) return;
+    if (batchToastShownRef.current === batchJobId) return;
+
+    const loadResults = async () => {
+      if (batchJob.status === "completed") {
+        batchToastShownRef.current = batchJobId;
+        const saved = (batchJob.result as { savedCount?: number })?.savedCount ?? 0;
+
+        if (saved > 0) {
+          await refetchSaved();
+          const ids = (batchJob.result as { recordIds?: string[] })?.recordIds || [];
+          if (ids[0]) setHighlightRecordId(ids[0]);
+          toast({
+            title: "Saved to database",
+            description: `${saved} record(s) stored. Expand the tree below to view.`,
+          });
+          onComplete?.();
+        } else {
+          toast({
+            title: "No content saved",
+            description: "Check your Gemini API key and model settings.",
+            variant: "destructive",
+          });
+        }
+        return;
+      }
+
+      if (batchJob.status === "failed") {
+        batchToastShownRef.current = batchJobId;
+        const msg =
+          batchJob.error ||
+          (batchJob.result as { lastError?: string })?.lastError ||
+          "Generation failed";
+        const short = /quota/i.test(msg)
+          ? "Gemini API quota exceeded. Update GEMINI_API_KEY or enable billing."
+          : msg;
+        toast({ title: "Generation failed", description: short, variant: "destructive" });
+      }
+    };
+
+    void loadResults();
+  }, [batchJobId, batchJob?.done, batchJob?.status, batchJob?.result, batchJob?.error, onComplete, toast, refetchSaved]);
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => aiStudioApi.deleteRecord(id),
+    onSuccess: (_, id) => {
+      void refetchSaved();
+      if (highlightRecordId === id) setHighlightRecordId(null);
+      toast({ title: "Deleted from database" });
+    },
+    onError: (e: Error) => toast({ title: "Delete failed", description: e.message, variant: "destructive" }),
+  });
+
+  const releaseLockMut = useMutation({
+    mutationFn: () =>
+      aiStudioApi.releaseLock({
+        toolSlug: tool,
+        bookId: selectedBook!._id,
+        board: "CBSE",
+        className: classNumber,
+        subjectName: subject,
+        topicName: topic,
+        subtopicName: subtopic,
+      }),
+    onSuccess: () => toast({ title: "Lock released" }),
+    onError: (e: Error) => toast({ title: "Release failed", description: e.message, variant: "destructive" }),
+  });
 
   const generateMut = useMutation({
     mutationFn: () =>
-      aiStudioApi.generate({
+      aiStudioApi.generateBatch({
+        toolSlug: tool,
         bookId: selectedBook!._id,
-        tool,
+        board: "CBSE",
+        className: classNumber,
         classNumber,
+        subjectName: subject,
         subject,
+        topicName: topic,
         topic,
+        subtopicName: subtopic,
         subtopic,
-        variants,
-        difficulty,
-        language,
-        creativity,
-        batchSize: 1,
+        batchSize: variants,
+        qualityTier: "premium",
+        useBookKnowledge: true,
+        async: true,
       }),
     onSuccess: (j) => {
-      setJobId(j._id);
-      setStep(4);
-      pollJob();
+      batchToastShownRef.current = null;
+      setBatchJobId(j.jobId);
+      setHighlightRecordId(null);
+      pollBatchJob();
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => {
+      const locked = /locked|already running|409/i.test(e.message);
+      toast({
+        title: locked ? "Generation locked" : "Error",
+        description: locked ? "Wait or click Release lock." : e.message,
+        variant: "destructive",
+      });
+    },
   });
 
-  const canNext = useCallback(() => {
-    if (step === 0) return Boolean(selectedBook?.status === "ready");
-    if (step === 1) return Boolean(classNumber && subject && topic);
-    if (step === 2) return Boolean(tool);
-    if (step === 3) return true;
-    return false;
-  }, [step, selectedBook, classNumber, subject, topic, tool]);
+  const bookReady = selectedBook?.status === "ready";
+  const canPickTool = bookReady;
+  const canFillInputs = bookReady && Boolean(tool);
+  const canGenerate = canFillInputs && Boolean(classNumber && subject && topic);
+  const generating = generateMut.isPending || Boolean(batchJobId && batchJob && !batchJob.done);
 
   useEffect(() => {
     if (selectedBook) {
@@ -123,213 +245,209 @@ export function AiStudioWizard({ onComplete, onCancel }: WizardProps) {
     }
   }, [selectedBook]);
 
-  const handleUploaded = () => {
-    refetchBooks();
-    toast({ title: "Textbook uploaded", description: "Indexing pipeline started." });
+  useEffect(() => {
+    if (initialTool && ACTIVE_TOOL_IDS.includes(initialTool as (typeof ACTIVE_TOOL_IDS)[number])) {
+      setTool(initialTool);
+    }
+  }, [initialTool]);
+
+  useEffect(() => {
+    if (!initialBookId || !books.length) return;
+    const book = books.find((b) => b._id === initialBookId);
+    if (book?.status === "ready") setSelectedBook(book);
+  }, [initialBookId, books]);
+
+  const selectBook = (book: BookKnowledgeBase) => {
+    if (book.status !== "ready") return;
+    setSelectedBook(book);
+    setHighlightRecordId(null);
+    setBatchJobId(null);
   };
 
+  const readyBooks = books.filter((b) => b.status === "ready");
+  const otherBooks = books.filter((b) => b.status !== "ready");
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2">
-        {STEPS.map((label, i) => (
-          <div
-            key={label}
-            className={cn(
-              "rounded-full px-3 py-1 text-xs font-semibold",
-              i === step ? "bg-violet-600 text-white" : i < step ? "bg-violet-100 text-violet-800" : "bg-slate-100 text-slate-500",
+    <div className="space-y-5">
+      {/* 1 — PDF selection */}
+      <SectionShell
+        step={1}
+        title="Select textbook (PDF)"
+        subtitle="Choose an indexed book from your knowledge base"
+      >
+        {books.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
+            No textbooks yet. Upload or import a PDF in the first tab, then return here.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <div className="space-y-2">
+              {readyBooks.map((book) => {
+                const selected = selectedBook?._id === book._id;
+                return (
+                  <motion.button
+                    key={book._id}
+                    type="button"
+                    whileHover={{ scale: 1.005 }}
+                    onClick={() => selectBook(book)}
+                    className={cn(
+                      "flex w-full items-center gap-4 rounded-2xl border px-4 py-3.5 text-left transition sm:px-5 sm:py-4",
+                      selected
+                        ? "border-violet-500 bg-violet-50 ring-2 ring-violet-200"
+                        : "border-slate-200 bg-white hover:border-violet-200 hover:bg-slate-50/80",
+                    )}
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-100">
+                      <PdfIcon className="h-5 w-5 text-violet-600" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-bold text-slate-900 sm:text-base">{book.title}</p>
+                        <Badge variant="success" className="text-[10px]">Ready</Badge>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+                        Class {book.classNumber} · {book.subject} · {book.chunkCount ?? 0} chunks
+                      </p>
+                    </div>
+                    {selected && (
+                      <span className="shrink-0 rounded-full bg-violet-600 px-3 py-1 text-xs font-semibold text-white">
+                        Selected
+                      </span>
+                    )}
+                  </motion.button>
+                );
+              })}
+            </div>
+            {otherBooks.length > 0 && (
+              <p className="text-xs text-slate-400">
+                {otherBooks.length} book(s) still indexing — only ready books can be used.
+              </p>
             )}
-          >
-            {i + 1}. {label}
           </div>
-        ))}
-      </div>
+        )}
+      </SectionShell>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={step}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          className="min-h-[320px]"
-        >
-          {step === 0 && (
-            <div className="space-y-6">
-              <TextbookUploadForm onUploaded={handleUploaded} />
-
-              <div>
-                <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">
-                  Your textbooks
-                </h3>
-                {books.length === 0 ? (
-                  <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
-                    No textbooks yet. Upload a PDF above to build your knowledge base.
-                  </p>
-                ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {books.map((book) => (
-                      <motion.button
-                        key={book._id}
-                        type="button"
-                        whileHover={{ y: -4 }}
-                        onClick={() => book.status === "ready" && setSelectedBook(book)}
-                        disabled={book.status !== "ready"}
-                        className={cn(
-                          "rounded-[24px] border p-4 text-left transition shadow-sm",
-                          selectedBook?._id === book._id
-                            ? "border-violet-400 bg-violet-50 ring-2 ring-violet-200"
-                            : "border-slate-200 bg-white hover:border-violet-200",
-                          book.status !== "ready" && "opacity-90",
-                        )}
-                      >
-                        <div className="flex h-28 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-100 to-violet-50">
-                          {book.coverImageUrl ? (
-                            <img src={book.coverImageUrl} alt="" className="h-full w-full rounded-2xl object-cover" />
-                          ) : (
-                            <span className="text-4xl">📚</span>
-                          )}
-                        </div>
-                        <h3 className="mt-3 font-bold text-slate-900 line-clamp-2">{book.title}</h3>
-                        <p className="text-xs text-slate-500">
-                          Class {book.classNumber} · {book.subject}
-                        </p>
-                        <span
-                          className={cn(
-                            "mt-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold",
-                            book.status === "ready"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : book.status === "error"
-                                ? "bg-red-100 text-red-800"
-                                : "bg-amber-100 text-amber-800",
-                          )}
-                        >
-                          {book.status}
-                        </span>
-                        {(book.status === "processing" || book.status === "pending") && book.pipeline?.length > 0 && (
-                          <div className="mt-3">
-                            <BookPipeline pipeline={book.pipeline} status={book.status} />
-                          </div>
-                        )}
-                      </motion.button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {step === 1 && (
-            <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-              <div>
-                <Label>Class</Label>
-                <Input className="mt-1" value={classNumber} onChange={(e) => setClassNumber(e.target.value)} placeholder="e.g. 8" />
-              </div>
-              <div>
-                <Label>Subject</Label>
-                <Input className="mt-1" value={subject} onChange={(e) => setSubject(e.target.value)} />
-              </div>
-              <div className="sm:col-span-2">
-                <Label>Topic</Label>
-                <Input className="mt-1" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="What should this content focus on?" />
-              </div>
-              <div className="sm:col-span-2">
-                <Label>Subtopic (optional)</Label>
-                <Input className="mt-1" value={subtopic} onChange={(e) => setSubtopic(e.target.value)} />
-              </div>
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {tools.map((t) => (
-                <motion.button
+      {/* 2 — Tool selection */}
+      <SectionShell
+        step={2}
+        title="Select generation tool"
+        subtitle="Pick what type of content to create from the textbook"
+        disabled={!canPickTool}
+      >
+        {!canPickTool ? (
+          <p className="text-sm text-slate-500">Select a ready textbook above first.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {activeTools.map((t) => {
+              const selected = tool === t.id;
+              const Icon = TOOL_ICONS[t.icon] || Lightbulb;
+              return (
+                <button
                   key={t.id}
                   type="button"
-                  whileHover={{ y: -6, boxShadow: "0 20px 40px rgba(99,102,241,0.15)" }}
+                  disabled={!canPickTool}
                   onClick={() => setTool(t.id)}
                   className={cn(
-                    "rounded-[24px] border p-5 text-left",
-                    tool === t.id ? "border-violet-400 bg-violet-50" : "border-slate-200 bg-white",
+                    "rounded-2xl border p-4 text-left transition",
+                    selected ? "border-violet-500 bg-violet-50 ring-2 ring-violet-200" : "border-slate-200 hover:border-violet-200",
                   )}
                 >
-                  <ToolIllustration name={t.illustration} className="h-16 w-16" />
-                  <h3 className="mt-3 font-bold text-slate-900">{t.name}</h3>
-                  <p className="mt-1 text-xs text-slate-500 line-clamp-2">{t.description}</p>
-                  <p className="mt-2 text-xs font-medium text-violet-700">
-                    ~{t.estimatedMinutes} min · {t.sectionsCount} sections
-                  </p>
-                </motion.button>
-              ))}
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="mx-auto max-w-lg space-y-5">
-              <div>
-                <Label>Variants</Label>
-                <Slider className="mt-2" min={1} max={3} step={1} value={[variants]} onValueChange={([v]) => setVariants(v)} />
-                <p className="text-xs text-slate-500 mt-1">{variants} variant(s)</p>
-              </div>
-              <div>
-                <Label>Difficulty</Label>
-                <Select value={difficulty} onValueChange={setDifficulty}>
-                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="easy">Easy</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="hard">Hard</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Language</Label>
-                <Select value={language} onValueChange={setLanguage}>
-                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="en">English</SelectItem>
-                    <SelectItem value="hi">Hindi</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Creativity</Label>
-                <Slider className="mt-2" min={0.3} max={1} step={0.1} value={[creativity]} onValueChange={([v]) => setCreativity(v)} />
-              </div>
-              {estimate && (
-                <div className="rounded-2xl border border-violet-100 bg-violet-50/50 p-4 text-sm">
-                  <p>Estimated tokens: <strong>{estimate.estimatedTokens.toLocaleString()}</strong></p>
-                  <p>Estimated cost: <strong>${estimate.estimatedCostUsd}</strong></p>
-                  <p>Estimated time: <strong>{Math.round(estimate.estimatedTimeMs / 60000)} min</strong></p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {step === 4 && job && (
-            <div className="py-8">
-              <GenerationPipeline job={job} />
-            </div>
-          )}
-        </motion.div>
-      </AnimatePresence>
-
-      <div className="flex items-center justify-between border-t border-slate-200 pt-4">
-        <Button type="button" variant="ghost" onClick={step === 0 ? onCancel : () => setStep((s) => s - 1)}>
-          <ChevronLeft className="mr-1 h-4 w-4" />
-          {step === 0 ? "Cancel" : "Back"}
-        </Button>
-        {step < 3 && (
-          <Button type="button" disabled={!canNext()} onClick={() => setStep((s) => s + 1)}>
-            Next
-            <ChevronRight className="ml-1 h-4 w-4" />
-          </Button>
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900">{t.name}</p>
+                      <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                        {TOOL_OUTPUT_LINES[t.id as keyof typeof TOOL_OUTPUT_LINES] || t.description}
+                      </p>
+                    </div>
+                    <ToolIllustration name={t.illustration} className="ml-auto h-8 w-8 opacity-30" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         )}
-        {step === 3 && (
-          <Button type="button" disabled={generateMut.isPending} onClick={() => generateMut.mutate()}>
-            <Sparkles className="mr-2 h-4 w-4" />
-            Generate
-          </Button>
+      </SectionShell>
+
+      {/* 3 — Inputs + Generate */}
+      <SectionShell
+        step={3}
+        title="Curriculum inputs"
+        subtitle="Set class, subject, and topic — then generate"
+        disabled={!canFillInputs}
+      >
+        {!canFillInputs ? (
+          <p className="text-sm text-slate-500">Select a textbook and tool above first.</p>
+        ) : (
+          <div className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label className="text-xs text-slate-500">Class *</Label>
+                <Input className="mt-1 rounded-xl" value={classNumber} onChange={(e) => setClassNumber(e.target.value)} placeholder="e.g. 6" />
+              </div>
+              <div>
+                <Label className="text-xs text-slate-500">Subject *</Label>
+                <Input className="mt-1 rounded-xl" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Maths" />
+              </div>
+              <div>
+                <Label className="text-xs text-slate-500">Topic *</Label>
+                <Input className="mt-1 rounded-xl" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. Large Numbers" />
+              </div>
+              <div>
+                <Label className="text-xs text-slate-500">Subtopic (optional)</Label>
+                <Input className="mt-1 rounded-xl" value={subtopic} onChange={(e) => setSubtopic(e.target.value)} placeholder="e.g. Ascending order" />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-violet-100 bg-violet-50/50 px-4 py-4">
+              <Label className="shrink-0 text-sm font-semibold">Batch size</Label>
+              <Slider className="max-w-[180px] flex-1" min={1} max={5} step={1} value={[variants]} onValueChange={([v]) => setVariants(v)} />
+              <span className="text-sm text-slate-600">{variants} record{variants === 1 ? "" : "s"}</span>
+              <div className="ml-auto flex flex-wrap gap-2">
+                <Button type="button" className="rounded-xl" disabled={!canGenerate || generating} onClick={() => generateMut.mutate()}>
+                  {generating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                  {generating ? "Generating…" : "Generate"}
+                </Button>
+                <Button type="button" variant="outline" className="rounded-xl" disabled={!canGenerate} onClick={() => releaseLockMut.mutate()}>
+                  Release lock
+                </Button>
+              </div>
+            </div>
+
+            {generating && batchJob && (
+              <p className="text-sm text-violet-700">{batchJob.progress || "Generating book-grounded content…"}</p>
+            )}
+
+            {batchJobId && batchJob?.done && batchJob.result != null && !(batchJob.result as { savedCount?: number }).savedCount && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                {(batchJob.error || (batchJob.result as { lastError?: string }).lastError || "Generation failed").slice(0, 300)}
+              </p>
+            )}
+          </div>
         )}
-      </div>
+      </SectionShell>
+
+      {/* 4 — Generated content */}
+      <SectionShell
+        step={4}
+        title="Generated content"
+        subtitle="All saved content — expand by tool, class, subject, topic, and subtopic"
+      >
+        {savedLoading ? (
+          <div className="flex justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-violet-600" />
+          </div>
+        ) : (
+          <SavedContentTree
+            records={savedItems}
+            highlightRecordId={highlightRecordId}
+            onDelete={(id) => deleteMut.mutate(id)}
+            isDeleting={deleteMut.isPending}
+          />
+        )}
+      </SectionShell>
     </div>
   );
 }

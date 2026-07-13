@@ -7,6 +7,8 @@ const aiGenerationRecordSchema = new mongoose.Schema(
     jobId: { type: mongoose.Schema.Types.ObjectId, ref: 'AiGenerationJob', index: true },
     tool: { type: String, required: true, index: true },
     toolName: { type: String, default: '' },
+    sourceType: { type: String, default: 'book_rag', index: true },
+    reviewStatus: { type: String, default: 'approved', index: true },
     title: { type: String, default: '', index: true },
     thumbnailUrl: { type: String, default: '' },
     board: { type: String, default: '', index: true },
@@ -33,6 +35,9 @@ const aiGenerationRecordSchema = new mongoose.Schema(
     costUsd: { type: Number, default: 0 },
     tokensInput: { type: Number, default: 0 },
     tokensOutput: { type: Number, default: 0 },
+    ragChunkCount: { type: Number, default: 0 },
+    bookTextUsed: { type: Boolean, default: false },
+    metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
     pdfMetadata: {
       generatedAt: Date,
       fileSizeBytes: Number,

@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from "react";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   Eye,
@@ -28,19 +28,9 @@ import {
 import { aiStudioApi, type AiGenerationRecord } from "@/lib/ai-content-studio-api";
 import { ToolPreview } from "./preview/ToolPreview";
 import { exportRecordToPdf } from "./export-pdf";
+import { GroundingBadge } from "./GroundingBadge";
+import { filterActiveTools } from "./activeTools";
 import { useToast } from "@/hooks/use-toast";
-
-const TOOLS = [
-  "concept_breakdown",
-  "smart_study_guide",
-  "practice_qa",
-  "chapter_summary",
-  "key_points",
-  "mind_map",
-  "flashcards",
-  "timeline",
-  "case_study",
-];
 
 export function AiStudioHistory({ onPreview }: { onPreview?: (r: AiGenerationRecord) => void }) {
   const { toast } = useToast();
@@ -48,8 +38,16 @@ export function AiStudioHistory({ onPreview }: { onPreview?: (r: AiGenerationRec
   const [search, setSearch] = useState("");
   const [tool, setTool] = useState("");
   const [status, setStatus] = useState("");
+  const [showAllTools, setShowAllTools] = useState(false);
   const [preview, setPreview] = useState<AiGenerationRecord | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+
+  const { data: meta } = useQuery({
+    queryKey: ["ai-studio-meta"],
+    queryFn: () => aiStudioApi.meta(),
+  });
+  const allToolOptions = meta?.tools || [];
+  const toolOptions = showAllTools ? allToolOptions : filterActiveTools(allToolOptions);
 
   const filters = {
     ...(search && { search }),
@@ -130,11 +128,20 @@ export function AiStudioHistory({ onPreview }: { onPreview?: (r: AiGenerationRec
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All tools</SelectItem>
-            {TOOLS.map((t) => (
-              <SelectItem key={t} value={t}>{t.replace(/_/g, " ")}</SelectItem>
+            {toolOptions.map((t) => (
+              <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
             ))}
           </SelectContent>
         </Select>
+        <Button
+          type="button"
+          variant={showAllTools ? "secondary" : "outline"}
+          size="sm"
+          className="rounded-2xl"
+          onClick={() => setShowAllTools((v) => !v)}
+        >
+          {showAllTools ? "Active tools only" : "Show all tools"}
+        </Button>
         <Select value={status || "all"} onValueChange={(v) => setStatus(v === "all" ? "" : v)}>
           <SelectTrigger className="w-[140px] rounded-2xl">
             <SelectValue placeholder="Status" />
@@ -165,10 +172,11 @@ export function AiStudioHistory({ onPreview }: { onPreview?: (r: AiGenerationRec
               </span>
               <h3 className="mt-2 line-clamp-2 text-lg font-bold text-slate-900">{r.title}</h3>
             </div>
-            <div className="space-y-1 p-4 text-xs text-slate-500">
+            <div className="space-y-2 p-4 text-xs text-slate-500">
               <p>Class {r.classNumber} · {r.subject}</p>
               <p>{r.topic} · Variant {r.variant}</p>
               <p>{new Date(r.createdAt).toLocaleString()}</p>
+              <GroundingBadge bookTextUsed={r.bookTextUsed} ragChunkCount={r.ragChunkCount} />
             </div>
             <div className="flex flex-wrap gap-1 border-t border-slate-100 p-3">
               <Button size="sm" variant="ghost" onClick={() => openPreview(r._id)}>

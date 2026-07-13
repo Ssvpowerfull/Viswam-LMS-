@@ -5,10 +5,15 @@ import {
   GENERATION_TOOLS,
   GENERATION_PIPELINE_STEPS,
   toolJsonSchemaHint,
+  CONCEPT_BREAKDOWN_SECTION_IDS,
+  CHAPTER_SUMMARY_SECTION_IDS,
+  QA_QUESTION_TYPES,
+  QA_DIFFICULTIES,
 } from '../../constants/aiContentStudio.js';
-import { searchBookChunks, buildRagContext } from './bookRagService.js';
+import { retrieveBookContextForGeneration, buildBookContextTextForVariant } from './bookRagService.js';
 import { geminiGenerateContent, resolveGeminiApiKey, resolveGeminiModel } from './geminiClient.js';
 import { getAiStudioSettings } from './settingsService.js';
+import { mongoActorFields } from './actorId.js';
 import { getPromptForTool, fillTemplate } from './promptService.js';
 
 function parseJsonSafe(text) {
@@ -32,29 +37,196 @@ function parseJsonSafe(text) {
   }
 }
 
-function validateStructuredContent(data, tool) {
-  const issues = [];
-  if (!data || typeof data !== 'object') issues.push('Root must be an object');
-  if (!data?.title) issues.push('Missing title');
-  if (!Array.isArray(data?.sections) || !data.sections.length) issues.push('Missing sections array');
-  const ids = new Set();
-  for (const s of data?.sections || []) {
-    if (!s?.id) issues.push('Section missing id');
-    else if (ids.has(s.id)) issues.push(`Duplicate section id: ${s.id}`);
-    else ids.add(s.id);
+const STRUCTURED_TOOLS = new Set([
+  'concept-breakdown-explainer',
+  'smart-qa-practice-generator',
+  'chapter-summary-creator',
+  'key-points-extractor',
+]);
+
+const MAX_VALIDATION_ATTEMPTS = 3;
+
+function assertExactKeys(obj, allowedKeys, label, issues) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    issues.push(`${label} must be an object`);
+    return;
   }
-  if (tool === 'practice_qa') {
-    for (const s of data?.sections || []) {
-      if (!s.question) issues.push('Practice section missing question');
+  const keys = Object.keys(obj);
+  for (const k of allowedKeys) {
+    if (!keys.includes(k)) issues.push(`${label} missing required key: ${k}`);
+  }
+  for (const k of keys) {
+    if (!allowedKeys.includes(k)) issues.push(`${label} has unexpected key: ${k}`);
+  }
+}
+
+function validateOrderedSectionTool(data, expectedIds, toolLabel) {
+  const issues = [];
+  const count = expectedIds.length;
+  assertExactKeys(data, ['title', 'sections'], 'Root', issues);
+  if (!data?.title || !String(data.title).trim()) issues.push('Missing or empty title');
+  if (!Array.isArray(data?.sections)) {
+    issues.push('Missing sections array');
+    return { valid: false, issues };
+  }
+  if (data.sections.length !== count) {
+    issues.push(`sections must contain exactly ${count} items (got ${data.sections.length})`);
+  }
+  for (let i = 0; i < Math.min(data.sections.length, count); i += 1) {
+    const s = data.sections[i];
+    const expectedId = expectedIds[i];
+    if (!s || typeof s !== 'object') {
+      issues.push(`Section ${i + 1} must be an object`);
+      continue;
     }
+    const sectionKeys = Object.keys(s);
+    for (const k of ['id', 'heading', 'body']) {
+      if (!sectionKeys.includes(k)) issues.push(`Section ${i + 1} missing ${k}`);
+    }
+    for (const k of sectionKeys) {
+      if (!['id', 'heading', 'body'].includes(k)) issues.push(`Section ${i + 1} has unexpected key: ${k}`);
+    }
+    if (s.id !== expectedId) {
+      issues.push(`Section ${i + 1} id must be "${expectedId}" (got "${s.id}")`);
+    }
+    if (!s.heading || !String(s.heading).trim()) issues.push(`Section "${expectedId}" missing heading`);
+    if (!s.body || !String(s.body).trim()) issues.push(`Section "${expectedId}" missing body`);
+  }
+  if (data.sections.length > count) {
+    issues.push(`sections must not contain more than ${count} items`);
   }
   return { valid: issues.length === 0, issues };
 }
 
+function validateStructuredContent(data, tool) {
+  if (!STRUCTURED_TOOLS.has(tool)) {
+    const issues = [];
+    if (!data || typeof data !== 'object') issues.push('Root must be an object');
+    if (!data?.title) issues.push('Missing title');
+    if (!Array.isArray(data?.sections) || !data.sections.length) issues.push('Missing sections array');
+    return { valid: issues.length === 0, issues };
+  }
+
+  if (!data || typeof data !== 'object') {
+    return { valid: false, issues: ['Root must be an object'] };
+  }
+
+  if (tool === 'concept-breakdown-explainer') {
+    return validateOrderedSectionTool(data, CONCEPT_BREAKDOWN_SECTION_IDS, 'concept-breakdown-explainer');
+  }
+  if (tool === 'chapter-summary-creator') {
+    return validateOrderedSectionTool(data, CHAPTER_SUMMARY_SECTION_IDS, 'chapter-summary-creator');
+  }
+
+  if (tool === 'smart-qa-practice-generator') {
+    const issues = [];
+    assertExactKeys(data, ['title', 'questions'], 'Root', issues);
+    if (!data?.title || !String(data.title).trim()) issues.push('Missing or empty title');
+    if (!Array.isArray(data?.questions)) {
+      issues.push('Missing questions array');
+      return { valid: false, issues };
+    }
+    if (!data.questions.length) issues.push('questions must contain at least 1 item');
+    const qIds = new Set();
+    for (const [i, q] of data.questions.entries()) {
+      const label = `Question ${i + 1}`;
+      if (!q || typeof q !== 'object') {
+        issues.push(`${label} must be an object`);
+        continue;
+      }
+      const baseKeys = ['id', 'type', 'question', 'correctAnswer', 'explanation', 'difficulty'];
+      for (const k of baseKeys) {
+        if (!(k in q)) issues.push(`${label} missing ${k}`);
+      }
+      if (q.id) {
+        if (qIds.has(q.id)) issues.push(`Duplicate question id: ${q.id}`);
+        else qIds.add(q.id);
+      } else {
+        issues.push(`${label} missing id`);
+      }
+      if (!QA_QUESTION_TYPES.includes(q.type)) {
+        issues.push(`${label} type must be one of: ${QA_QUESTION_TYPES.join(', ')}`);
+      }
+      if (!QA_DIFFICULTIES.includes(q.difficulty)) {
+        issues.push(`${label} difficulty must be one of: ${QA_DIFFICULTIES.join(', ')}`);
+      }
+      if (!q.question || !String(q.question).trim()) issues.push(`${label} missing question`);
+      if (!q.correctAnswer || !String(q.correctAnswer).trim()) issues.push(`${label} missing correctAnswer`);
+      if (!q.explanation || !String(q.explanation).trim()) issues.push(`${label} missing explanation`);
+      const qKeys = Object.keys(q);
+      const allowed = q.type === 'mcq' ? [...baseKeys, 'options'] : baseKeys;
+      for (const k of qKeys) {
+        if (!allowed.includes(k)) issues.push(`${label} has unexpected key: ${k}`);
+      }
+      if (q.type === 'mcq') {
+        if (!Array.isArray(q.options) || q.options.length < 2) {
+          issues.push(`${label} mcq must have options array with at least 2 items`);
+        } else if (!q.options.includes(q.correctAnswer)) {
+          issues.push(`${label} correctAnswer must match one of the mcq options`);
+        }
+      } else if ('options' in q) {
+        issues.push(`${label} options must be omitted when type is not mcq`);
+      }
+    }
+    return { valid: issues.length === 0, issues };
+  }
+
+  if (tool === 'key-points-extractor') {
+    const issues = [];
+    assertExactKeys(data, ['title', 'points'], 'Root', issues);
+    if (!data?.title || !String(data.title).trim()) issues.push('Missing or empty title');
+    if (!Array.isArray(data?.points)) {
+      issues.push('Missing points array');
+      return { valid: false, issues };
+    }
+    if (!data.points.length) issues.push('points must contain at least 1 item');
+    const pIds = new Set();
+    for (const [i, p] of data.points.entries()) {
+      const label = `Point ${i + 1}`;
+      if (!p || typeof p !== 'object') {
+        issues.push(`${label} must be an object`);
+        continue;
+      }
+      assertExactKeys(p, ['id', 'text', 'whyItMatters'], label, issues);
+      if (p.id) {
+        if (pIds.has(p.id)) issues.push(`Duplicate point id: ${p.id}`);
+        else pIds.add(p.id);
+      } else {
+        issues.push(`${label} missing id`);
+      }
+      if (!p.text || !String(p.text).trim()) issues.push(`${label} missing text`);
+      if (!p.whyItMatters || !String(p.whyItMatters).trim()) issues.push(`${label} missing whyItMatters`);
+    }
+    return { valid: issues.length === 0, issues };
+  }
+
+  return { valid: false, issues: ['Unknown structured tool'] };
+}
+
 function structuredToMarkdown(data) {
-  const lines = [`# ${data.title || 'Untitled'}`, data.subtitle ? `> ${data.subtitle}` : ''];
+  const lines = [`# ${data.title || 'Untitled'}`];
+  if (Array.isArray(data.points) && data.points.length) {
+    for (const p of data.points) {
+      lines.push('', `- ${p.text || ''}`);
+      if (p.whyItMatters) lines.push(`  *Why it matters:* ${p.whyItMatters}`);
+    }
+    return lines.filter(Boolean).join('\n');
+  }
+  if (Array.isArray(data.questions) && data.questions.length) {
+    for (const [i, q] of data.questions.entries()) {
+      lines.push('', `## Question ${i + 1} (${q.type || 'question'})`);
+      if (q.difficulty) lines.push(`*Difficulty:* ${q.difficulty}`);
+      if (q.question) lines.push(`**Q:** ${q.question}`);
+      if (Array.isArray(q.options) && q.options.length) {
+        for (const opt of q.options) lines.push(`- ${opt}`);
+      }
+      if (q.correctAnswer) lines.push(`**Answer:** ${q.correctAnswer}`);
+      if (q.explanation) lines.push(`*Explanation:* ${q.explanation}`);
+    }
+    return lines.filter(Boolean).join('\n');
+  }
   for (const s of data.sections || []) {
-    lines.push('', `## ${s.title || s.question || s.label || s.id || 'Section'}`);
+    lines.push('', `## ${s.heading || s.title || s.question || s.label || s.id || 'Section'}`);
     if (s.body) lines.push(s.body);
     if (s.question) lines.push(`**Q:** ${s.question}`);
     if (s.hint) lines.push(`*Hint:* ${s.hint}`);
@@ -118,6 +290,9 @@ export async function startGenerationJob(payload, userId) {
 
   const book = await BookKnowledgeBase.findById(bookId).lean();
   if (!book || book.status !== 'ready') throw new Error('Book is not indexed and ready');
+  if (!GENERATION_TOOLS.some((t) => t.id === tool)) {
+    throw new Error(`Unknown or unsupported tool: ${tool}`);
+  }
 
   const est = await estimateGeneration({ tool, variants, batchSize });
   const job = await AiGenerationJob.create({
@@ -138,8 +313,7 @@ export async function startGenerationJob(payload, userId) {
     steps: GENERATION_PIPELINE_STEPS.map((s) => ({ step: s.id, label: s.label, status: 'pending' })),
     estimatedCostUsd: est.estimatedCostUsd,
     estimatedTokens: est.estimatedTokens,
-    createdBy: userId,
-    superAdminUserId: userId,
+    ...mongoActorFields(userId),
   });
 
   void executeGenerationJob(job._id).catch((err) => {
@@ -166,13 +340,30 @@ export async function executeGenerationJob(jobId) {
   const toolMeta = GENERATION_TOOLS.find((t) => t.id === job.tool);
 
   try {
-    let chunks = [];
+    const book = await BookKnowledgeBase.findById(job.bookId).lean();
+    const ragScope = {
+      bookId: job.bookId,
+      bookTitle: book?.title || '',
+      board: job.board,
+      classNumber: job.classNumber,
+      className: job.classNumber,
+      subject: job.subject,
+      subjectName: job.subject,
+      topic: job.topic,
+      topicName: job.topic,
+      subtopic: job.subtopic,
+      subtopicName: job.subtopic,
+      toolSlug: job.tool,
+    };
+
+    let ragBase = null;
     await runJobStep(job, 'retrieve_context', async () => {
-      chunks = await searchBookChunks({ bookId: job.bookId, query: job.topic, topic: job.subtopic || job.topic });
+      ragBase = await retrieveBookContextForGeneration(ragScope);
     });
     await runJobStep(job, 'vector_search', async () => {});
     await runJobStep(job, 'match_chapters', async () => {});
-    const context = buildRagContext(chunks);
+    const ragChunkCount = ragBase?.chunkCount || 0;
+    const bookTextUsed = Boolean(ragBase?.hasBookPassages);
     await runJobStep(job, 'inject_rag', async () => {});
 
     const recordIds = [];
@@ -187,6 +378,7 @@ export async function executeGenerationJob(jobId) {
       let tokensOutput = 0;
 
       await runJobStep(job, 'generate', async () => {
+        const context = buildBookContextTextForVariant(ragBase, ragScope, v);
         const vars = {
           board: job.board,
           classNumber: job.classNumber,
@@ -198,19 +390,41 @@ export async function executeGenerationJob(jobId) {
           language: job.language,
           context,
         };
-        const systemPrompt = `${promptDoc?.systemPrompt || ''}\n\nJSON schema hint: ${JSON.stringify(toolJsonSchemaHint(job.tool))}`;
-        const userPrompt = fillTemplate(promptDoc?.templatePrompt || '', vars);
-        const result = await geminiGenerateContent({ apiKey, model, systemPrompt, userPrompt });
-        tokensInput = result.tokensInput;
-        tokensOutput = result.tokensOutput;
-        const parsed = parseJsonSafe(result.text);
-        validation.repaired = parsed.repaired;
-        structured = parsed.data || {
-          title: `${toolMeta?.name || job.tool} — ${job.topic}`,
-          subtitle: `Class ${job.classNumber} ${job.subject}`,
-          sections: [{ id: 'main', type: 'text', title: 'Content', body: result.text.slice(0, 4000) }],
-        };
-        validation = { ...validation, ...validateStructuredContent(structured, job.tool) };
+        const schemaHint = toolJsonSchemaHint(job.tool);
+        const schemaHintText = typeof schemaHint === 'string' ? schemaHint : JSON.stringify(schemaHint);
+        const systemPrompt = `${promptDoc?.systemPrompt || ''}\n\nJSON schema hint:\n${schemaHintText}`;
+        const baseUserPrompt = fillTemplate(promptDoc?.templatePrompt || '', vars);
+
+        validation = { valid: false, issues: [], repaired: false };
+        structured = null;
+
+        for (let attempt = 1; attempt <= MAX_VALIDATION_ATTEMPTS; attempt += 1) {
+          const retryNote =
+            attempt > 1
+              ? `\n\nYour last output was invalid because: ${validation.issues.join('; ')}. Fix this and return valid JSON only.`
+              : '';
+          const userPrompt = `${baseUserPrompt}${retryNote}`;
+          const result = await geminiGenerateContent({ apiKey, model, systemPrompt, userPrompt });
+          tokensInput += result.tokensInput;
+          tokensOutput += result.tokensOutput;
+          const parsed = parseJsonSafe(result.text);
+          validation.repaired = parsed.repaired;
+          if (!parsed.data) {
+            validation.issues = ['Response was not valid JSON'];
+            structured = null;
+          } else {
+            structured = parsed.data;
+            validation = { ...validation, ...validateStructuredContent(structured, job.tool) };
+          }
+          if (validation.valid) break;
+        }
+
+        if (!validation.valid) {
+          structured = structured || {
+            title: `${toolMeta?.name || job.tool} — ${job.topic}`,
+            _parseError: true,
+          };
+        }
       });
 
       await runJobStep(job, 'validate_json', async () => {});
@@ -226,6 +440,8 @@ export async function executeGenerationJob(jobId) {
         jobId: job._id,
         tool: job.tool,
         toolName: toolMeta?.name || job.tool,
+        sourceType: 'book_rag',
+        reviewStatus: 'approved',
         title: structured?.title || `${job.topic} — Variant ${v}`,
         board: job.board,
         classNumber: job.classNumber,
@@ -238,7 +454,7 @@ export async function executeGenerationJob(jobId) {
         creativity: job.creativity,
         structuredContent: structured,
         markdown: structuredToMarkdown(structured),
-        status: validation.valid ? 'ready' : 'ready',
+        status: validation.valid ? 'ready' : 'error',
         generationTimeMs,
         promptVersion: promptDoc?.activeVersion || '',
         model,
@@ -247,6 +463,20 @@ export async function executeGenerationJob(jobId) {
         tokensInput,
         tokensOutput,
         validation,
+        ragChunkCount,
+        bookTextUsed,
+        metadata: {
+          bookId: String(job.bookId),
+          bookTitle: book?.title || '',
+          bookGenerator: true,
+          ragChunkCount,
+          bookTextUsed,
+          structuredContent: structured,
+          formatSource: 'bookRag',
+          generationVariant: v,
+          qualityTier: job.qualityTier || 'balanced',
+          geminiModel: model,
+        },
         thumbnailUrl: '',
         createdBy: job.createdBy,
         superAdminUserId: job.superAdminUserId,
@@ -320,8 +550,7 @@ export async function duplicateRecord(id, userId) {
     _id: undefined,
     title: `${src.title} (copy)`,
     variant: (src.variant || 1) + 1,
-    createdBy: userId,
-    superAdminUserId: userId,
+    ...mongoActorFields(userId),
   });
   return copy.toObject();
 }
@@ -350,3 +579,5 @@ export async function regenerateRecord(id, userId) {
 export function listTools() {
   return GENERATION_TOOLS;
 }
+
+export { validateStructuredContent, structuredToMarkdown };

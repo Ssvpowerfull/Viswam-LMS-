@@ -43,10 +43,15 @@ import {
 import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 import {
   childFolders,
+  computeProductBrowseStats,
+  countItemsInFolderTree,
   folderById,
   folderParentId,
   folderSubtitle,
+  foldersForBrowseProduct,
   foldersForCatalogProduct,
+  itemsAssignedToProductFolders,
+  productBrowseStatsSubtitle,
 } from "@/lib/super-admin/paths-folder-tree";
 import {
   abacusPathBrowseRows,
@@ -142,9 +147,7 @@ function folderGroupsAtLevel(
   items: LearningPathContentRow[],
 ): LearningPathTopicGroup[] {
   return childFolders(folders, parentId).map((folder) => {
-    const videoCount = items.filter(
-      (row) => normalizePathTopicFolderId(row.pathTopicFolderId) === String(folder._id),
-    ).length;
+    const videoCount = countItemsInFolderTree(items, folders, folder._id);
     return {
       key: `folder::${folder._id}`,
       label: folder.name,
@@ -227,6 +230,7 @@ function ProductBrowseCard({
   onSelect,
   folderMode,
   abacusHub,
+  statsLoading,
 }: {
   code: string;
   label: string;
@@ -235,13 +239,16 @@ function ProductBrowseCard({
   onSelect: () => void;
   folderMode?: boolean;
   abacusHub?: boolean;
+  statsLoading?: boolean;
 }) {
   const catalog = matchPlatformProduct(code, label);
   const Icon: LucideIcon = catalog?.icon ?? Layers;
   const gradient = catalog?.gradient ?? "linear-gradient(135deg, #0B1F3A 0%, #153456 100%)";
 
   let subtitle: string;
-  if (abacusHub) {
+  if (statsLoading && folderMode) {
+    subtitle = "Loading folders…";
+  } else if (abacusHub) {
     if (classCount > 0) {
       subtitle = `Open Abacus hub · ${classCount} folder${classCount === 1 ? "" : "s"} · ${itemCount} item${itemCount === 1 ? "" : "s"}`;
     } else if (itemCount > 0) {
@@ -354,15 +361,25 @@ export function StreamingLearningPathsBrowse({
   const [selectedChapterKey, setSelectedChapterKey] = useState<string | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>([]);
+  const [pathFoldersLoading, setPathFoldersLoading] = useState(false);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!pathsAudience) {
       setAllPathFolders([]);
+      setPathFoldersLoading(false);
       return;
     }
+    let cancelled = false;
     const loadFolders = () => {
-      void fetchLicensedPathTopicFolders(pathsAudience).then(setAllPathFolders);
+      setPathFoldersLoading(true);
+      void fetchLicensedPathTopicFolders(pathsAudience)
+        .then((rows) => {
+          if (!cancelled) setAllPathFolders(rows);
+        })
+        .finally(() => {
+          if (!cancelled) setPathFoldersLoading(false);
+        });
     };
     loadFolders();
     const onVisible = () => {
@@ -371,12 +388,18 @@ export function StreamingLearningPathsBrowse({
     window.addEventListener("focus", loadFolders);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      cancelled = true;
       window.removeEventListener("focus", loadFolders);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [pathsAudience]);
 
   const abacusReferenceRows = folderReferenceItems ?? items;
+
+  const visibleProductCodes = useMemo(
+    () => products.map((product) => String(product.code || "").trim()).filter(Boolean),
+    [products],
+  );
 
   const productGroups = useMemo(
     () =>
@@ -385,29 +408,34 @@ export function StreamingLearningPathsBrowse({
         const abacusRows = isAbacusGroup
           ? abacusPathBrowseRows(abacusReferenceRows, pathsOnlyBrowse)
           : [];
-        const pathItems = group.items.filter((row) =>
-          normalizePathTopicFolderId(row.pathTopicFolderId),
-        );
-        const browseItems = isAbacusGroup
-          ? abacusRows
-          : pathsOnlyBrowse
-            ? pathItems
-            : group.items;
         const productFolders = pathsOnlyBrowse
-          ? isAbacusGroup
-            ? foldersForCatalogProduct(allPathFolders, group.code, group.label, abacusRows)
-            : foldersForCatalogProduct(allPathFolders, group.code, group.label, pathItems)
+          ? foldersForBrowseProduct(allPathFolders, group.code, group.label, visibleProductCodes)
           : pathsAudience
             ? foldersForCatalogProduct(allPathFolders, group.code, group.label, group.items)
             : foldersForCatalogProduct(allPathFolders, group.code, group.label);
+        const itemsInFolders = itemsAssignedToProductFolders(group.items, productFolders);
+        const browseItems = isAbacusGroup
+          ? abacusRows
+          : pathsOnlyBrowse
+            ? itemsInFolders
+            : group.items;
         const usesFolders = pathsOnlyBrowse ? true : productFolders.length > 0;
+        const browseStats = pathsOnlyBrowse
+          ? computeProductBrowseStats(
+              allPathFolders,
+              group.items,
+              group.code,
+              group.label,
+              visibleProductCodes,
+            )
+          : null;
         const subCount = usesFolders
-          ? childFolders(productFolders, null).length
+          ? browseStats?.rootFolderCount ?? childFolders(productFolders, null).length
           : secondLevelGroups(group.items, drillDown).length;
         const itemCount = isAbacusGroup
           ? abacusRows.length
           : pathsOnlyBrowse
-            ? pathItems.length
+            ? browseStats?.itemCount ?? 0
             : group.items.length;
         return {
           ...group,
@@ -427,6 +455,7 @@ export function StreamingLearningPathsBrowse({
       pathsAudience,
       abacusReferenceRows,
       pathsOnlyBrowse,
+      visibleProductCodes,
     ],
   );
 
@@ -476,9 +505,11 @@ export function StreamingLearningPathsBrowse({
 
   const folderItems = useMemo(() => {
     if (!currentFolderId || !selectedProduct) return [];
+    const folderId = normalizePathTopicFolderId(currentFolderId);
+    if (!folderId) return [];
     return sortLearningPathContentRows(
       selectedProduct.items.filter(
-        (row) => normalizePathTopicFolderId(row.pathTopicFolderId) === currentFolderId,
+        (row) => normalizePathTopicFolderId(row.pathTopicFolderId) === folderId,
       ),
     );
   }, [currentFolderId, selectedProduct]);
@@ -662,12 +693,18 @@ export function StreamingLearningPathsBrowse({
         <div className="mb-4 space-y-1">
           <h2 className="streaming-page-title">{currentPathFolder.name}</h2>
           <p className="streaming-page-sub">
-            {folderSubtitle(currentPathFolder._id, productPathFolders, folderItems.length)} ·{" "}
-            {selectedProduct.label}
+            {folderSubtitle(
+              currentPathFolder._id,
+              productPathFolders,
+              countItemsInFolderTree(selectedProduct.items, productPathFolders, currentPathFolder._id),
+            )}{" "}
+            · {selectedProduct.label}
           </p>
         </div>
         {showSearch ? renderSearch("Search folders…") : null}
-        {filteredFolderGroups.length > 0 ? (
+        {pathFoldersLoading && filteredFolderGroups.length === 0 && folderItems.length === 0 ? (
+          <ProgramsBrowseLoading label="Loading folders…" />
+        ) : filteredFolderGroups.length > 0 ? (
           <GroupList
             groups={filteredFolderGroups}
             emptyMessage="No subfolders here."
@@ -682,7 +719,7 @@ export function StreamingLearningPathsBrowse({
           <div className={filteredFolderGroups.length > 0 ? "mt-4" : undefined}>
             <ItemList rows={folderItems} onOpen={onOpen} />
           </div>
-        ) : filteredFolderGroups.length === 0 ? (
+        ) : !pathFoldersLoading && filteredFolderGroups.length === 0 ? (
           <p className="streaming-empty">No content in this folder yet.</p>
         ) : null}
       </div>
@@ -700,13 +737,16 @@ export function StreamingLearningPathsBrowse({
         <div className="mb-4 space-y-1">
           <h2 className="streaming-page-title">{selectedProduct.label}</h2>
           <p className="streaming-page-sub">
-            {folderChildGroups.length} folder{folderChildGroups.length === 1 ? "" : "s"} ·{" "}
-            {selectedProduct.itemCount ?? selectedProduct.items.length} item
-            {(selectedProduct.itemCount ?? selectedProduct.items.length) === 1 ? "" : "s"}
+            {productBrowseStatsSubtitle(
+              folderChildGroups.length,
+              selectedProduct.itemCount ?? selectedProduct.items.length,
+            )}
           </p>
         </div>
         {showSearch ? renderSearch("Search folders…") : null}
-        {filteredFolderGroups.length === 0 ? (
+        {pathFoldersLoading && filteredFolderGroups.length === 0 ? (
+          <ProgramsBrowseLoading label="Loading folders…" />
+        ) : filteredFolderGroups.length === 0 ? (
           <p className="streaming-empty">
             {q ? "No folders match your search." : "No folders for this program yet."}
           </p>
@@ -922,6 +962,7 @@ export function StreamingLearningPathsBrowse({
               itemCount={group.itemCount ?? group.items.length}
               folderMode={pathsOnlyBrowse || group.usesFolders}
               abacusHub={isAbacusProductRef(group.code, group.label) && !!onSelectProduct}
+              statsLoading={pathsOnlyBrowse && pathFoldersLoading}
               onSelect={() => selectProduct(group.code)}
             />
           ))
@@ -939,9 +980,14 @@ export function StreamingLearningPathsBrowse({
               <span className="min-w-0 flex-1">
                 <span className="streaming-card-title block">{group.label}</span>
                 <span className="streaming-card-sub block">
-                  {pathsOnlyBrowse || group.usesFolders
-                    ? `${group.subCount} folder${group.subCount === 1 ? "" : "s"} · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? "" : "s"}`
-                    : `${group.subCount} ${group.subCount === 1 ? subLabel : subLabelPlural} · ${group.items.length} item${group.items.length === 1 ? "" : "s"}`}
+                  {pathsOnlyBrowse && pathFoldersLoading
+                    ? "Loading folders…"
+                    : pathsOnlyBrowse || group.usesFolders
+                      ? productBrowseStatsSubtitle(
+                          group.subCount,
+                          group.itemCount ?? group.items.length,
+                        )
+                      : `${group.subCount} ${group.subCount === 1 ? subLabel : subLabelPlural} · ${group.items.length} item${group.items.length === 1 ? "" : "s"}`}
                 </span>
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-[var(--streaming-muted)]" />

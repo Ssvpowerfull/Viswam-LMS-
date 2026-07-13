@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,7 +22,9 @@ import { useOttCatalogPreview } from '@/src/hooks/useOttCatalogPreview';
 import {
   createPathTopicFolder,
   deletePathTopicFolder,
-  fetchPathTopicFolders,
+  hydrateAllPathTopicFoldersCache,
+  loadAllPathTopicFolders,
+  peekAllPathTopicFoldersCache,
   reactivatePathTopicFolder,
   updatePathTopicFolder,
   type PathTopicFolder,
@@ -34,24 +36,31 @@ import {
 } from '@/src/lib/super-admin/content';
 import {
   catalogRowsForProduct,
+  hydratePathsCatalogCache,
   isContentStudioPathRow,
   isOttCatalogRow,
   loadSuperAdminPathsCatalog,
-  rowAssignedToFolder,
+  peekPathsCatalogCache,
 } from '@/src/lib/super-admin/paths-catalog';
 import type { AdminLearningPathRow } from '@/src/lib/admin-api';
+import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 import {
   getYouTubeEmbedUrl,
   isOttVideoContent,
   isYoutubeContent,
   normalizeLearningPathItem,
 } from '@/src/lib/learning-path-content';
+import { sortByCatalogOrder } from '@/src/lib/catalog-order';
 import {
   childFolders,
-  countRootFoldersForProductExact,
+  computeExactProductBrowseStats,
+  countItemsInFolderTree,
   folderById,
   folderParentId,
-  folderStructureSubtitle,
+  folderSubtitle,
+  foldersForProductExact,
+  itemsAssignedToProductFolders,
+  productBrowseStatsSubtitle,
 } from '@/src/lib/super-admin/paths-folder-tree';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
@@ -61,6 +70,7 @@ type ProductGroup = {
   code: string;
   label: string;
   folderCount: number;
+  itemCount: number;
 };
 
 function NavBack({ label, onPress }: { label: string; onPress: () => void }) {
@@ -87,110 +97,185 @@ export function SuperAdminPathsManager() {
       });
     },
   });
-  const [bootLoading, setBootLoading] = useState(true);
+  const [bootLoading, setBootLoading] = useState(() => !peekAllPathTopicFoldersCache()?.length);
   const [products, setProducts] = useState<Product[]>([]);
   const [msg, setMsg] = useState('');
   const [query, setQuery] = useState('');
 
   const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
-  const [folders, setFolders] = useState<PathTopicFolder[]>([]);
-  const [allFolders, setAllFolders] = useState<PathTopicFolder[]>([]);
-  const [foldersLoading, setFoldersLoading] = useState(false);
+  const [allFolders, setAllFolders] = useState<PathTopicFolder[]>(
+    () => peekAllPathTopicFoldersCache() ?? [],
+  );
+  const foldersRequestRef = useRef(0);
+  const catalogLoadedRef = useRef(Boolean(peekPathsCatalogCache()?.length));
+  const initialLoadDoneRef = useRef(false);
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [editingFolderName, setEditingFolderName] = useState('');
   const [savingRename, setSavingRename] = useState(false);
-  const [catalog, setCatalog] = useState<AdminLearningPathRow[]>([]);
+  const [catalog, setCatalog] = useState<AdminLearningPathRow[]>(
+    () => peekPathsCatalogCache() ?? [],
+  );
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [importing, setImporting] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
   const [restoringFolderId, setRestoringFolderId] = useState<string | null>(null);
+  const [showRemovedFolders, setShowRemovedFolders] = useState(false);
 
   const activeAllFolders = useMemo(
     () => allFolders.filter((folder) => folder.isActive !== false),
     [allFolders],
   );
 
-  const folderCounts = useMemo(() => {
-    const map = new Map<string, number>();
+  const productStats = useMemo(() => {
+    const map = new Map<string, { folderCount: number; itemCount: number }>();
     for (const product of products) {
-      map.set(product.code, countRootFoldersForProductExact(activeAllFolders, product.code));
+      const stats = computeExactProductBrowseStats(activeAllFolders, catalog, product.code);
+      map.set(product.code, {
+        folderCount: stats.rootFolderCount,
+        itemCount: stats.itemCount,
+      });
     }
     return map;
-  }, [activeAllFolders, products]);
+  }, [activeAllFolders, catalog, products]);
 
-  const reloadFolders = useCallback(async (productCode?: string | null) => {
-    const rows = await fetchPathTopicFolders(productCode || undefined, { includeInactive: true });
-    if (productCode) setFolders(rows);
-    else setAllFolders(rows);
+  const reloadAllFolders = useCallback(async () => {
+    const requestId = ++foldersRequestRef.current;
+    const rows = await loadAllPathTopicFolders({ refresh: true });
+    if (requestId !== foldersRequestRef.current) return rows;
+    setAllFolders(rows);
     return rows;
   }, []);
 
+  const reloadCatalog = useCallback(async (opts?: { silent?: boolean; refresh?: boolean }) => {
+    if (!opts?.silent) setCatalogLoading(true);
+    try {
+      const { rows, errors } = await loadSuperAdminPathsCatalog({
+        refresh: opts?.refresh,
+      });
+      setCatalog(rows);
+      catalogLoadedRef.current = true;
+      if (errors.length) {
+        setMsg(
+          errors.some((e) => e.toLowerCase().includes('invalid channel'))
+            ? 'Could not load the content catalog. Restart the backend server.'
+            : `Could not load some content: ${errors[0]}`,
+        );
+      }
+    } finally {
+      if (!opts?.silent) setCatalogLoading(false);
+    }
+  }, []);
+
   const loadBase = useCallback(async () => {
-    setBootLoading(true);
+    const hasPeekFolders = Boolean(peekAllPathTopicFoldersCache()?.length);
+    if (!hasPeekFolders) setBootLoading(true);
+
+    void reloadCatalog({ silent: true });
+
+    void hydrateAllPathTopicFoldersCache().then((rows) => {
+      if (rows?.length) {
+        setAllFolders(rows);
+        setBootLoading(false);
+      }
+    });
+    void hydratePathsCatalogCache().then((rows) => {
+      if (rows?.length) {
+        setCatalog(rows);
+        catalogLoadedRef.current = true;
+      }
+    });
+
+    if (hasPeekFolders) {
+      setBootLoading(false);
+      initialLoadDoneRef.current = true;
+      void Promise.all([fetchProducts(), loadAllPathTopicFolders({ refresh: true })]).then(
+        ([prods, folders]) => {
+          setProducts(prods);
+          foldersRequestRef.current += 1;
+          setAllFolders(folders);
+        },
+      );
+      return;
+    }
+
+    const hydratedFolders = await hydrateAllPathTopicFoldersCache();
+    if (hydratedFolders?.length) {
+      setAllFolders(hydratedFolders);
+      setBootLoading(false);
+      initialLoadDoneRef.current = true;
+      void Promise.all([fetchProducts(), loadAllPathTopicFolders({ refresh: true })]).then(
+        ([prods, folders]) => {
+          setProducts(prods);
+          foldersRequestRef.current += 1;
+          setAllFolders(folders);
+        },
+      );
+      return;
+    }
+
     try {
       const [prods, loadedFolders] = await Promise.all([
         fetchProducts(),
-        fetchPathTopicFolders(undefined, { includeInactive: true }),
+        loadAllPathTopicFolders({ refresh: true }),
       ]);
       setProducts(prods);
+      foldersRequestRef.current += 1;
       setAllFolders(loadedFolders);
     } finally {
       setBootLoading(false);
     }
-  }, []);
+    initialLoadDoneRef.current = true;
+  }, [reloadCatalog]);
 
   const productGroups = useMemo((): ProductGroup[] => {
     return products
       .map((p) => ({
         code: p.code,
         label: p.name || p.code,
-        folderCount: folderCounts.get(p.code) ?? 0,
+        folderCount: productStats.get(p.code)?.folderCount ?? 0,
+        itemCount: productStats.get(p.code)?.itemCount ?? 0,
       }))
       .sort((a, b) => {
         if (a.folderCount !== b.folderCount) return b.folderCount - a.folderCount;
         return a.label.localeCompare(b.label);
       });
-  }, [products, folderCounts]);
+  }, [products, productStats]);
 
   const selectedProductGroup = useMemo(
     () => productGroups.find((g) => g.code === selectedProductCode) ?? null,
     [productGroups, selectedProductCode],
   );
 
+  const productFolders = useMemo(() => {
+    if (!selectedProductCode) return [];
+    return foldersForProductExact(allFolders, selectedProductCode);
+  }, [allFolders, selectedProductCode]);
+
   const currentFolder = useMemo(
-    () => folderById(folders, currentFolderId),
-    [folders, currentFolderId],
+    () => folderById(productFolders, currentFolderId),
+    [productFolders, currentFolderId],
   );
+
+  const currentFolderActive = currentFolder?.isActive !== false;
 
   const visibleChildFolders = useMemo(
-    () => childFolders(folders, currentFolderId),
-    [folders, currentFolderId],
+    () => childFolders(productFolders, currentFolderId),
+    [productFolders, currentFolderId],
   );
 
-  const reloadCatalog = useCallback(async () => {
-    setCatalogLoading(true);
-    try {
-      setCatalog(await loadSuperAdminPathsCatalog());
-    } finally {
-      setCatalogLoading(false);
-    }
-  }, []);
+  const activeChildFolders = useMemo(
+    () => visibleChildFolders.filter((folder) => folder.isActive !== false),
+    [visibleChildFolders],
+  );
 
-  useEffect(() => {
-    if (!selectedProductCode) {
-      setFolders([]);
-      setCatalog([]);
-      return;
-    }
-    setFoldersLoading(true);
-    void Promise.all([reloadFolders(selectedProductCode), reloadCatalog()]).finally(() =>
-      setFoldersLoading(false),
-    );
-  }, [selectedProductCode, reloadFolders, reloadCatalog]);
+  const removedChildFolders = useMemo(
+    () => visibleChildFolders.filter((folder) => folder.isActive === false),
+    [visibleChildFolders],
+  );
 
   const productCatalog = useMemo(
     () =>
@@ -202,12 +287,23 @@ export function SuperAdminPathsManager() {
 
   const folderItems = useMemo(() => {
     if (!currentFolderId) return [];
-    return productCatalog.filter((row) => rowAssignedToFolder(row, currentFolderId));
-  }, [productCatalog, currentFolderId]);
+    const folderId = normalizePathTopicFolderId(currentFolderId);
+    if (!folderId) return [];
+    return sortByCatalogOrder(
+      catalog.filter((row) => normalizePathTopicFolderId(row.pathTopicFolderId) === folderId),
+    );
+  }, [catalog, currentFolderId]);
+
+  const catalogItemsInProductFolders = useMemo(
+    () => itemsAssignedToProductFolders(catalog, productFolders),
+    [catalog, productFolders],
+  );
 
   const importCandidates = useMemo(() => {
     if (!currentFolderId) return [];
-    return productCatalog.filter((row) => !rowAssignedToFolder(row, currentFolderId));
+    return productCatalog.filter(
+      (row) => String(row.pathTopicFolderId || '') !== String(currentFolderId),
+    );
   }, [productCatalog, currentFolderId]);
 
   const ottImportCandidates = useMemo(
@@ -227,11 +323,14 @@ export function SuperAdminPathsManager() {
     setCreatingFolder(false);
     setSavingRename(false);
     setSavingOrder(false);
-    setFoldersLoading(false);
   }, [closePreview, ottPreview]);
 
   const handleImportContent = async (contentId: string) => {
     if (!selectedProductCode || !currentFolderId) return;
+    if (!currentFolderActive) {
+      setMsg('This folder was removed. Restore it or open an active folder to import content.');
+      return;
+    }
     setImporting(true);
     try {
       const res = await assignContentToTopic(contentId, {
@@ -244,7 +343,7 @@ export function SuperAdminPathsManager() {
         return;
       }
       setMsg('Video added to this folder');
-      await reloadCatalog();
+      await Promise.all([reloadCatalog({ refresh: true }), reloadAllFolders()]);
     } finally {
       setImporting(false);
     }
@@ -269,7 +368,7 @@ export function SuperAdminPathsManager() {
                   return;
                 }
                 setMsg('Video removed from folder');
-                await reloadCatalog();
+                await Promise.all([reloadCatalog({ refresh: true }), reloadAllFolders()]);
               } finally {
                 resetInteractionState();
               }
@@ -288,7 +387,7 @@ export function SuperAdminPathsManager() {
         setMsg(res.message || 'Could not save order');
         return false;
       }
-      await reloadCatalog();
+      await reloadCatalog({ refresh: true });
       return true;
     } finally {
       setSavingOrder(false);
@@ -301,9 +400,11 @@ export function SuperAdminPathsManager() {
 
   useFocusEffect(
     useCallback(() => {
+      if (!initialLoadDoneRef.current) return;
+      void reloadAllFolders();
       if (!selectedProductCode) return;
-      void Promise.all([reloadFolders(selectedProductCode), reloadCatalog()]);
-    }, [selectedProductCode, reloadCatalog, reloadFolders]),
+      void reloadCatalog({ silent: catalogLoadedRef.current, refresh: true });
+    }, [selectedProductCode, reloadCatalog, reloadAllFolders]),
   );
 
   const handlePreviewContent = (item: AdminLearningPathRow) => {
@@ -355,9 +456,9 @@ export function SuperAdminPathsManager() {
   };
 
   const openFolder = (folderId: string) => {
-    const folder = folderById(folders, folderId);
+    const folder = folderById(productFolders, folderId);
     if (folder?.isActive === false) {
-      setMsg('This folder was removed. Tap Restore to use it again.');
+      setMsg('This folder was removed. Restore it from the list below, then open it again.');
       return;
     }
     setCurrentFolderId(folderId);
@@ -378,12 +479,7 @@ export function SuperAdminPathsManager() {
         return;
       }
       setMsg('Folder restored — re-import videos if they were removed from this folder');
-      const [productFolders, all] = await Promise.all([
-        reloadFolders(selectedProductCode),
-        reloadFolders(),
-      ]);
-      setFolders(productFolders);
-      setAllFolders(all);
+      await reloadAllFolders();
     })();
   };
 
@@ -413,12 +509,7 @@ export function SuperAdminPathsManager() {
     }
     setMsg('Folder renamed');
     cancelRenameFolder();
-    const [productFolders, all] = await Promise.all([
-      reloadFolders(selectedProductCode),
-      reloadFolders(),
-    ]);
-    setFolders(productFolders);
-    setAllFolders(all);
+    await reloadAllFolders();
   };
 
   const createFolder = async () => {
@@ -442,12 +533,7 @@ export function SuperAdminPathsManager() {
       setMsg(currentFolderId ? 'Subfolder created' : 'Folder created');
       setNewFolderName('');
       setShowNewFolder(false);
-      const [productFolders, all] = await Promise.all([
-        reloadFolders(selectedProductCode),
-        reloadFolders(),
-      ]);
-      setFolders(productFolders);
-      setAllFolders(all);
+      await reloadAllFolders();
     } finally {
       setCreatingFolder(false);
     }
@@ -455,9 +541,12 @@ export function SuperAdminPathsManager() {
 
   const removeFolder = (folderId: string) => {
     resetInteractionState();
+    const deletedFolder = folderById(productFolders, folderId);
     const parentAfterDelete =
       currentFolderId === folderId
-        ? folderParentId(folderById(folders, folderId) || { parentFolderId: null })
+        ? deletedFolder
+          ? folderParentId(deletedFolder)
+          : null
         : currentFolderId;
     Alert.alert('Delete folder', 'Videos assigned to it will become unassigned.', [
       { text: 'Cancel', style: 'cancel' },
@@ -480,13 +569,7 @@ export function SuperAdminPathsManager() {
                 setEditingFolderId(null);
                 setEditingFolderName('');
               }
-              const [productFolders, all] = await Promise.all([
-                reloadFolders(selectedProductCode),
-                reloadFolders(),
-              ]);
-              setFolders(productFolders);
-              setAllFolders(all);
-              await reloadCatalog();
+              await Promise.all([reloadAllFolders(), reloadCatalog({ refresh: true })]);
             } finally {
               resetInteractionState();
             }
@@ -506,20 +589,29 @@ export function SuperAdminPathsManager() {
   }, [productGroups, q]);
 
   const filteredChildFolders = useMemo(() => {
-    if (!q) return visibleChildFolders;
-    return visibleChildFolders.filter((folder) => folder.name.toLowerCase().includes(q));
-  }, [visibleChildFolders, q]);
+    if (!q) return activeChildFolders;
+    return activeChildFolders.filter((folder) => folder.name.toLowerCase().includes(q));
+  }, [activeChildFolders, q]);
+
+  const filteredRemovedFolders = useMemo(() => {
+    if (!q) return removedChildFolders;
+    return removedChildFolders.filter((folder) => folder.name.toLowerCase().includes(q));
+  }, [removedChildFolders, q]);
 
   const backLabel = currentFolder
-    ? folderById(folders, folderParentId(currentFolder))?.name || selectedProductGroup?.label || 'Back'
+    ? folderById(productFolders, folderParentId(currentFolder))?.name || selectedProductGroup?.label || 'Back'
     : selectedProductGroup?.label || 'All products';
 
   const shellTitle = currentFolder?.name || selectedProductGroup?.label || 'Paths';
 
   const shellSubtitle = currentFolder
-    ? `${selectedProductGroup?.label || ''} · ${folderStructureSubtitle(currentFolder._id, folders)} · import Viswam OTT & Content Studio videos below`
+    ? `${selectedProductGroup?.label || ''} · ${folderSubtitle(
+        currentFolder._id,
+        productFolders,
+        countItemsInFolderTree(catalogItemsInProductFolders, productFolders, currentFolder._id),
+      )} · import Viswam OTT & Content Studio videos below`
     : selectedProductGroup
-      ? `${visibleChildFolders.length} folder${visibleChildFolders.length === 1 ? '' : 's'} at this level · open a folder to import videos`
+      ? `${activeChildFolders.length} folder${activeChildFolders.length === 1 ? '' : 's'} at this level · open a folder to import videos`
       : 'Choose a product, then create topic folders for its learning path';
 
   const msgIsError =
@@ -588,22 +680,28 @@ export function SuperAdminPathsManager() {
                   : 'Create folders with any names — teachers and students will see this structure'
               }
             >
-              {foldersLoading ? (
+              {selectedProductGroup && allFolders.length === 0 ? (
                 <ActivityIndicator color={colors.navy} style={styles.loader} />
               ) : !filteredChildFolders.length ? (
                 <SaEmptyState
-                  title={currentFolder ? 'No subfolders yet' : 'No folders yet'}
+                  title={currentFolder ? 'No subfolders yet' : removedChildFolders.length > 0 ? 'No active folders' : 'No folders yet'}
                   description={
                     currentFolder
                       ? 'Tap Add subfolder to create one.'
-                      : 'Tap "Add folder" and name your first topic.'
+                      : removedChildFolders.length > 0
+                        ? 'Tap "Add folder" to create one, or show removed folders below to restore.'
+                        : 'Tap "Add folder" and name your first topic.'
                   }
                 />
               ) : (
                 filteredChildFolders.map((folder) => {
-                  const subtitle = folderStructureSubtitle(folder._id, folders);
+                  const videoCount = countItemsInFolderTree(
+                    catalogItemsInProductFolders,
+                    productFolders,
+                    folder._id,
+                  );
+                  const subtitle = folderSubtitle(folder._id, productFolders, videoCount);
                   const isEditing = editingFolderId === folder._id;
-                  const isRemoved = folder.isActive === false;
                   return (
                     <View key={folder._id} style={styles.folderRow}>
                       {isEditing ? (
@@ -626,46 +724,23 @@ export function SuperAdminPathsManager() {
                         </View>
                       ) : (
                         <Pressable
-                          style={[styles.cardRow, styles.folderCard, isRemoved ? styles.folderRemoved : null]}
+                          style={[styles.cardRow, styles.folderCard]}
                           onPress={() => openFolder(folder._id)}
                         >
-                          <View style={[styles.cardIcon, isRemoved ? styles.cardIconRemoved : null]}>
-                            <Ionicons
-                              name="folder-open-outline"
-                              size={22}
-                              color={isRemoved ? colors.danger : colors.emerald}
-                            />
+                          <View style={styles.cardIcon}>
+                            <Ionicons name="folder-open-outline" size={22} color={colors.emerald} />
                           </View>
                           <View style={styles.cardBody}>
-                            <Text style={styles.cardTitle}>
-                              {folder.name}
-                              {isRemoved ? ' · Removed' : ''}
-                            </Text>
-                            <Text style={styles.cardSub}>
-                              {isRemoved
-                                ? 'Hidden from teachers and students — restore to use again'
-                                : subtitle}
-                            </Text>
+                            <Text style={styles.cardTitle}>{folder.name}</Text>
+                            <Text style={styles.cardSub}>{subtitle}</Text>
                           </View>
-                          {!isRemoved ? (
-                            <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
-                          ) : null}
+                          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
                         </Pressable>
                       )}
                       {!isEditing ? (
                         <View style={styles.rowBtns}>
-                          {isRemoved ? (
-                            <SaButton
-                              label={restoringFolderId === folder._id ? 'Restoring…' : 'Restore'}
-                              onPress={() => restoreFolder(folder._id)}
-                              loading={restoringFolderId === folder._id}
-                            />
-                          ) : (
-                            <>
-                              <SaButton label="Rename" variant="outline" onPress={() => startRenameFolder(folder)} />
-                              <SaButton label="Delete" variant="outline" onPress={() => removeFolder(folder._id)} />
-                            </>
-                          )}
+                          <SaButton label="Rename" variant="outline" onPress={() => startRenameFolder(folder)} />
+                          <SaButton label="Delete" variant="outline" onPress={() => removeFolder(folder._id)} />
                         </View>
                       ) : null}
                     </View>
@@ -674,24 +749,64 @@ export function SuperAdminPathsManager() {
               )}
             </SaPanel>
 
-            {currentFolder && selectedProductCode ? (
+            {removedChildFolders.length > 0 ? (
+              <>
+                <SaButton
+                  label={
+                    showRemovedFolders
+                      ? 'Hide removed folders'
+                      : `Show ${removedChildFolders.length} removed folder${removedChildFolders.length === 1 ? '' : 's'}`
+                  }
+                  variant="outline"
+                  onPress={() => setShowRemovedFolders((open) => !open)}
+                />
+                {showRemovedFolders ? (
+                  <SaPanel
+                    title={`Removed (${filteredRemovedFolders.length})`}
+                    subtitle="Hidden from teachers and students"
+                  >
+                    {filteredRemovedFolders.map((folder) => (
+                      <View key={folder._id} style={styles.folderRow}>
+                        <View style={[styles.cardRow, styles.folderCard]}>
+                          <View style={[styles.cardIcon, styles.cardIconRemoved]}>
+                            <Ionicons name="folder-open-outline" size={22} color={colors.textMuted} />
+                          </View>
+                          <View style={styles.cardBody}>
+                            <Text style={[styles.cardTitle, { color: colors.textMuted }]}>{folder.name}</Text>
+                          </View>
+                        </View>
+                        <View style={styles.rowBtns}>
+                          <SaButton
+                            label={restoringFolderId === folder._id ? 'Restoring…' : 'Restore'}
+                            onPress={() => restoreFolder(folder._id)}
+                            loading={restoringFolderId === folder._id}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                  </SaPanel>
+                ) : null}
+              </>
+            ) : null}
+
+            {currentFolder && !currentFolderActive ? (
+              <SaPanel
+                title="Folder removed"
+                subtitle="Restore this folder to import OTT and Content Studio items into it again."
+              >
+                <SaButton
+                  label={restoringFolderId === currentFolder._id ? 'Restoring…' : 'Restore folder'}
+                  onPress={() => restoreFolder(currentFolder._id)}
+                  loading={restoringFolderId === currentFolder._id}
+                />
+              </SaPanel>
+            ) : null}
+
+            {currentFolder && currentFolderActive && selectedProductCode ? (
               catalogLoading && !catalog.length ? (
                 <ActivityIndicator color={colors.navy} style={styles.loader} />
               ) : (
-                <>
-                  {!catalogLoading && productCatalog.length === 0 ? (
-                    <SaPanel
-                      title="No videos for this product yet"
-                      subtitle="Upload in OTT Studio or Content Studio first, then return here to import into this folder."
-                    >
-                      <SaButton
-                        label="Reload catalog"
-                        variant="outline"
-                        onPress={() => void reloadCatalog()}
-                      />
-                    </SaPanel>
-                  ) : null}
-                  <TopicPathContentEditor
+                <TopicPathContentEditor
                   topicSubtitle={currentFolder.name}
                   items={folderItems}
                   ottImportCandidates={ottImportCandidates}
@@ -701,9 +816,8 @@ export function SuperAdminPathsManager() {
                   onRemove={handleRemoveContent}
                   onPreview={handlePreviewContent}
                   importing={importing}
-                    savingOrder={savingOrder}
-                  />
-                </>
+                  savingOrder={savingOrder}
+                />
               )
             ) : null}
           </>
@@ -742,9 +856,7 @@ export function SuperAdminPathsManager() {
                     <View style={styles.cardBody}>
                       <Text style={styles.cardTitle}>{group.label}</Text>
                       <Text style={styles.cardSub}>
-                        {group.folderCount
-                          ? `${group.folderCount} folder${group.folderCount === 1 ? '' : 's'}`
-                          : 'No folders yet'}
+                        {productBrowseStatsSubtitle(group.folderCount, group.itemCount)}
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />

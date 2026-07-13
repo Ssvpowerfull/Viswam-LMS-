@@ -229,21 +229,26 @@ export async function fetchOttCatalogPreview(contentId: string): Promise<{
 }
 
 export async function fetchChannelContent(
-  channel: 'ott' | 'learning_path',
+  channel: 'ott' | 'learning_path' | 'curriculum',
   productCode?: string,
-): Promise<ChannelContent[]> {
+): Promise<{ rows: ChannelContent[]; error?: string }> {
   const q = new URLSearchParams({ channel });
   if (productCode) q.set('productCode', productCode);
   const res = await saFetch(`/api/super-admin/curriculum/channel-content?${q}`);
   if (!res.ok) {
-    console.warn('[fetchChannelContent]', res.status, res.message);
-    return [];
+    const message =
+      String(res.message || '').trim() ||
+      `Could not load ${channel} catalog (${res.status})`;
+    console.warn('[fetchChannelContent]', channel, message);
+    return { rows: [], error: message };
   }
-  return unwrapApiRows<ChannelContent>(res.data).map((row) => ({
-    ...row,
-    _id: String(row._id || ''),
-    pathTopicFolderId: row.pathTopicFolderId ? String(row.pathTopicFolderId) : undefined,
-  }));
+  return {
+    rows: unwrapApiRows<ChannelContent>(res.data).map((row) => ({
+      ...row,
+      _id: String(row._id || ''),
+      pathTopicFolderId: row.pathTopicFolderId ? String(row.pathTopicFolderId) : undefined,
+    })),
+  };
 }
 
 export async function fetchSubjectContent(

@@ -39,9 +39,21 @@ export const PLATFORM_PRODUCT_CATALOG = [
     name: 'Vedic Math',
   },
   {
+    key: 'brain_bytes',
+    canonicalCode: 'BRAIN_BYTES',
+    aliases: ['brain bytes', 'brain_bytes', 'brainbytes', 'ab'],
+    name: 'Brain Bytes',
+  },
+  {
     key: 'financial_literacy',
     canonicalCode: 'FINANCIAL_LITERACY',
-    aliases: ['fle', 'financial literacy', 'entrepreneurship', 'financial_literacy'],
+    aliases: [
+      'fle',
+      'financial literacy',
+      'entrepreneurship',
+      'financial_literacy',
+      'financial_literacy__entrepreneur',
+    ],
     name: 'Financial Literacy & Entrepreneurship',
   },
   {
@@ -205,12 +217,12 @@ export function resolveCatalogDisplayName(code, name) {
 }
 
 /** True when two product codes refer to the same catalog program (WINNERS ↔ IIT_WINNERS). */
-export function productCodesMatchCatalog(codeA, codeB, nameB = '') {
+export function productCodesMatchCatalog(codeA, codeB, nameB = '', nameA = '') {
   const a = normalizeProductCode(codeA);
   const b = normalizeProductCode(codeB);
   if (!a || !b) return false;
   if (a === b) return true;
-  const catalogA = matchPlatformProduct(a);
+  const catalogA = matchPlatformProduct(a, nameA);
   const catalogB = matchPlatformProduct(b, nameB);
   if (catalogA && catalogB) return catalogA.key === catalogB.key;
   return false;

@@ -2,6 +2,7 @@ import {
   normalizePathTopicFolders,
   type PathTopicFolder,
 } from '@/src/lib/super-admin/path-topic-folders';
+import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
 
 function normalizeProductCode(code?: string): string {
@@ -108,6 +109,42 @@ export function foldersForProductExact<T extends PathFolderRef>(
   ) as T[];
 }
 
+/**
+ * My Programs / Super Admin Paths — one product tile at a time.
+ * Exact code wins; catalog alias only when the folder code is not owned by another visible product.
+ */
+export function foldersForBrowseProduct<T extends PathFolderRef>(
+  allFolders: T[],
+  productCode: string,
+  productName: string | undefined,
+  visibleProductCodes: string[],
+): T[] {
+  const code = normalizeProductCode(productCode);
+  if (!code) return [];
+
+  const visible = new Set(
+    visibleProductCodes.map((row) => normalizeProductCode(row)).filter(Boolean),
+  );
+
+  const out: T[] = [];
+  for (const folder of normalizePathTopicFolders(allFolders)) {
+    const folderCode = normalizeProductCode(folder.productCode);
+    if (!folderCode) continue;
+
+    if (folderCode === code) {
+      out.push(folder as T);
+      continue;
+    }
+
+    if (visible.has(folderCode)) continue;
+
+    if (productCodesMatchCatalog(code, folderCode, folder.name, productName)) {
+      out.push(folder as T);
+    }
+  }
+  return out;
+}
+
 export function countRootFoldersForProductExact(
   folders: PathTopicFolder[],
   productCode: string,
@@ -115,6 +152,131 @@ export function countRootFoldersForProductExact(
   return foldersForProductExact(folders, productCode).filter(
     (folder) => !folderParentId(folder),
   ).length;
+}
+
+export function countRootFoldersForBrowseProduct(
+  folders: PathTopicFolder[],
+  productCode: string,
+  productName: string | undefined,
+  visibleProductCodes: string[],
+): number {
+  return foldersForBrowseProduct(folders, productCode, productName, visibleProductCodes).filter(
+    (folder) => !folderParentId(folder),
+  ).length;
+}
+
+export function countAllFoldersForBrowseProduct(
+  folders: PathTopicFolder[],
+  productCode: string,
+  productName: string | undefined,
+  visibleProductCodes: string[],
+): number {
+  return foldersForBrowseProduct(folders, productCode, productName, visibleProductCodes).length;
+}
+
+/** Items directly assigned to one folder (normalized id match). */
+export function countItemsInFolder(
+  items: Array<{ pathTopicFolderId?: unknown }>,
+  folderId: string | null | undefined,
+): number {
+  const id = normalizePathTopicFolderId(folderId);
+  if (!id) return 0;
+  return items.filter((row) => normalizePathTopicFolderId(row.pathTopicFolderId) === id).length;
+}
+
+/** Folder id plus all nested subfolder ids. */
+export function descendantFolderIds(
+  folders: PathFolderRef[],
+  folderId: string | null | undefined,
+): Set<string> {
+  const rootId = normalizePathTopicFolderId(folderId);
+  if (!rootId) return new Set();
+
+  const ids = new Set<string>([rootId]);
+  const queue = [rootId];
+  while (queue.length) {
+    const parentId = queue.shift();
+    if (!parentId) continue;
+    for (const child of childFolders(folders as PathTopicFolder[], parentId)) {
+      const childId = String(child._id);
+      if (ids.has(childId)) continue;
+      ids.add(childId);
+      queue.push(childId);
+    }
+  }
+  return ids;
+}
+
+/** Items in this folder and every nested subfolder — used for folder list subtitles. */
+export function countItemsInFolderTree(
+  items: Array<{ pathTopicFolderId?: unknown }>,
+  folders: PathFolderRef[],
+  folderId: string | null | undefined,
+): number {
+  const folderIds = descendantFolderIds(folders, folderId);
+  if (!folderIds.size) return 0;
+  return items.filter((row) => {
+    const id = normalizePathTopicFolderId(row.pathTopicFolderId);
+    return id ? folderIds.has(id) : false;
+  }).length;
+}
+
+export function itemsAssignedToProductFolders<T extends { pathTopicFolderId?: unknown }>(
+  items: T[],
+  productFolders: PathFolderRef[],
+): T[] {
+  if (!productFolders.length) return [];
+  const folderIds = new Set(productFolders.map((folder) => String(folder._id)));
+  return items.filter((row) => {
+    const folderId = normalizePathTopicFolderId(row.pathTopicFolderId);
+    return folderId ? folderIds.has(folderId) : false;
+  });
+}
+
+/** Items assigned to this product's path folders (folder id is source of truth). */
+export function countItemsInProductFolders(
+  items: Array<{ pathTopicFolderId?: unknown }>,
+  productFolders: PathFolderRef[],
+): number {
+  return itemsAssignedToProductFolders(items, productFolders).length;
+}
+
+export function computeProductBrowseStats(
+  allFolders: PathTopicFolder[],
+  items: Array<{ pathTopicFolderId?: unknown }>,
+  productCode: string,
+  productName: string | undefined,
+  visibleProductCodes: string[],
+): { rootFolderCount: number; totalFolderCount: number; itemCount: number } {
+  const productFolders = foldersForBrowseProduct(
+    allFolders,
+    productCode,
+    productName,
+    visibleProductCodes,
+  );
+  return {
+    rootFolderCount: productFolders.filter((folder) => !folderParentId(folder)).length,
+    totalFolderCount: productFolders.length,
+    itemCount: countItemsInProductFolders(items, productFolders),
+  };
+}
+
+/** Super Admin Paths — exact product code only (each Modules product is separate). */
+export function computeExactProductBrowseStats(
+  allFolders: PathTopicFolder[],
+  items: Array<{ pathTopicFolderId?: unknown }>,
+  productCode: string,
+): { rootFolderCount: number; totalFolderCount: number; itemCount: number } {
+  const productFolders = foldersForProductExact(allFolders, productCode);
+  return {
+    rootFolderCount: productFolders.filter((folder) => !folderParentId(folder)).length,
+    totalFolderCount: productFolders.length,
+    itemCount: countItemsInProductFolders(items, productFolders),
+  };
+}
+
+export function productBrowseStatsSubtitle(folderCount: number, itemCount: number): string {
+  return `${folderCount} folder${folderCount === 1 ? '' : 's'} · ${itemCount} item${itemCount === 1 ? '' : 's'}`;
 }
 
 export function countFoldersForProduct(

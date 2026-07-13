@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api-config";
 
-export type CatalogChannel = "ott" | "learning_path";
+export type CatalogChannel = "ott" | "learning_path" | "curriculum";
 
 export type CatalogRow = {
   _id: string;
@@ -90,15 +90,27 @@ export async function fetchOttCatalogPreview(contentId: string): Promise<{
   }
 }
 
-export async function fetchChannelContent(channel: CatalogChannel): Promise<CatalogRow[]> {
+export async function fetchChannelContent(
+  channel: CatalogChannel,
+): Promise<{ rows: CatalogRow[]; error?: string }> {
   try {
     const res = await apiFetch(`/api/super-admin/curriculum/channel-content?channel=${channel}`);
-    if (!res.ok) return [];
     const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message =
+        String(json?.message || "").trim() ||
+        `Could not load ${channel} catalog (${res.status})`;
+      console.warn("[fetchChannelContent]", channel, message);
+      return { rows: [], error: message };
+    }
     const rows = (json?.data as CatalogRow[]) || [];
-    return rows.map((r) => ({ ...r, _id: String(r._id || r.id || "") }));
-  } catch {
-    return [];
+    return {
+      rows: rows.map((r) => ({ ...r, _id: String(r._id || r.id || "") })),
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Network error";
+    console.warn("[fetchChannelContent]", channel, message);
+    return { rows: [], error: message };
   }
 }
 

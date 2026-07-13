@@ -223,6 +223,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
           void fetchTeacherDashboard().catch(() => {});
           void fetchTeacherLearningPaths().catch(() => {});
+          void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+            prefetchPathsBrowseData('teacher');
+          });
         }
         if (u.role === 'admin') {
           const { fetchAdminProductWorkspace, fetchAdminLearningPaths } = await import(
@@ -230,6 +233,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
           void fetchAdminProductWorkspace().catch(() => {});
           void fetchAdminLearningPaths().catch(() => {});
+          void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+            prefetchPathsBrowseData('admin');
+          });
+        }
+        if (u.role === 'student') {
+          void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+            prefetchPathsBrowseData('student');
+          });
         }
       }
       return { ok: true, user: u };

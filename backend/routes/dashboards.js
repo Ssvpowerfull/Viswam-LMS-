@@ -1,12 +1,15 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import { verifyToken } from '../middleware/auth.js';
+import { listActiveDashboardBannersHandler } from '../controllers/dashboardBannerController.js';
 import User from '../models/User.js';
 import ExamResult from '../models/ExamResult.js';
 import UserProgress from '../models/UserProgress.js';
 import LearningPath from '../models/LearningPath.js';
 
 const router = express.Router();
+
+router.get('/dashboard-banners', verifyToken, listActiveDashboardBannersHandler);
 
 const safeObjectId = (id) => {
   try {

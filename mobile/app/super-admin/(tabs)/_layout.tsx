@@ -1,11 +1,17 @@
 import { Tabs, useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ForceLightMode } from '@/src/components/super-admin/ForceLightMode';
 import { SuperAdminSwiggyTabBar } from '@/src/components/super-admin/SuperAdminSwiggyTabBar';
 import { openSuperAdminNativeModule } from '@/src/lib/super-admin-navigation';
+import { prefetchSuperAdminPathsData } from '@/src/lib/paths-prefetch';
 
 export default function SuperAdminTabsLayout() {
   const router = useRouter();
+
+  useEffect(() => {
+    prefetchSuperAdminPathsData();
+  }, []);
 
   return (
     <ForceLightMode>

@@ -30,6 +30,7 @@ export type DashSlide = {
   title: string;
   subtitle: string;
   gradient: string;
+  bannerImageUrl?: string;
   icon: LucideIcon;
   ctaLabel?: string;
   onCta?: () => void;
@@ -258,6 +259,15 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
               className="relative flex h-full flex-col justify-end overflow-hidden p-6 text-left"
               style={{ width: `${100 / slides.length}%`, background: slide.gradient }}
             >
+              {slide.bannerImageUrl ? (
+                <img
+                  src={slide.bannerImageUrl}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
+              ) : null}
               <div
                 className="absolute inset-0"
                 style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.55))" }}

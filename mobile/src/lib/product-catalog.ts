@@ -67,8 +67,22 @@ export const PLATFORM_PRODUCT_CATALOG: PlatformProductCatalogEntry[] = [
     icon: 'sparkles-outline',
   },
   {
+    key: 'brain_bytes',
+    aliases: ['brain bytes', 'brain_bytes', 'brainbytes', 'ab'],
+    name: 'Brain Bytes',
+    subtitle: 'Short learning bytes & activities',
+    gradient: ['#1e3a5f', '#7c3aed'],
+    icon: 'bulb-outline',
+  },
+  {
     key: 'financial_literacy',
-    aliases: ['fle', 'financial literacy', 'entrepreneurship', 'financial_literacy'],
+    aliases: [
+      'fle',
+      'financial literacy',
+      'entrepreneurship',
+      'financial_literacy',
+      'financial_literacy__entrepreneur',
+    ],
     name: 'Financial Literacy & Entrepreneurship',
     subtitle: 'Money skills & entrepreneurship',
     gradient: ['#1e3a5f', '#0369a1'],
@@ -155,6 +169,7 @@ const CATALOG_CANONICAL_CODES: Record<string, string> = {
   iit_risers: 'IIT_RISERS',
   iit_winners: 'IIT_WINNERS',
   abacus: 'ABACUS',
+  brain_bytes: 'BRAIN_BYTES',
   vedic_math: 'VEDIC_MATH',
   financial_literacy: 'FINANCIAL_LITERACY',
   reasoning_aptitude: 'REASONING_APTITUDE',
@@ -230,12 +245,13 @@ export function productCodesMatchCatalog(
   codeA?: string,
   codeB?: string,
   nameB?: string,
+  nameA?: string,
 ): boolean {
   const a = normalizeProductCode(codeA);
   const b = normalizeProductCode(codeB);
   if (!a || !b) return false;
   if (a === b) return true;
-  const catalogA = matchPlatformProduct(a);
+  const catalogA = matchPlatformProduct(a, nameA);
   const catalogB = matchPlatformProduct(b, nameB);
   if (catalogA && catalogB) return catalogA.key === catalogB.key;
   return false;

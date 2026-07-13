@@ -15,6 +15,7 @@ export default function SuperAdminRootLayout() {
       <Stack.Screen name="subscriptions" />
       <Stack.Screen name="calendar" />
       <Stack.Screen name="daily-dose" />
+      <Stack.Screen name="banners" />
       <Stack.Screen name="content" />
       <Stack.Screen name="ott-studio" />
       <Stack.Screen name="ott-access" />

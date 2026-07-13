@@ -47,7 +47,7 @@ import { resolveMediaUrl } from "@/lib/media-url";
 import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { useOttCatalogPreview } from "@/hooks/useOttCatalogPreview";
-import { fetchProducts, productLabel, type Product } from "@/lib/products";
+import { fetchProducts, productLabel, isLevelBasedProduct, productStructureSlotLabel, type Product } from "@/lib/products";
 import {
   catalogItemMatchesSubjectFilter,
   classFilterValuesMatch,
@@ -399,6 +399,22 @@ export default function SuperAdminOttStudio() {
     });
     return sortByCatalogOrder(filtered);
   }, [videos, catalogClassFilter, catalogProductFilter, catalogSubjectFilter, catalogSearch]);
+
+  const catalogFilterProduct = useMemo(() => {
+    if (catalogProductFilter === "all") return null;
+    return products.find((p) => p.code === catalogProductFilter) ?? null;
+  }, [catalogProductFilter, products]);
+
+  const catalogLevelBased = isLevelBasedProduct(catalogFilterProduct);
+  const catalogSlotWord = catalogLevelBased ? "Level" : "Class";
+  const catalogSlotPlural = catalogLevelBased ? "levels" : "classes";
+  const catalogTagPlural = catalogLevelBased ? "categories" : "subjects";
+
+  const slotLabelForProduct = (productCode: string | undefined, classNumber: string | number | undefined) =>
+    productStructureSlotLabel(
+      products.find((p) => p.code === productCode),
+      classNumber,
+    );
 
   const catalogSubjectNames = useMemo(() => {
     const rawNames: string[] = [];
@@ -1230,10 +1246,12 @@ export default function SuperAdminOttStudio() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All classes</SelectItem>
+                  <SelectItem value="all">All {catalogSlotPlural}</SelectItem>
                   {videoClassNumbers.map((c) => (
                     <SelectItem key={c} value={c}>
-                      Class {c}
+                      {catalogProductFilter !== "all"
+                        ? `${catalogSlotWord} ${c}`
+                        : `Class ${c}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1256,7 +1274,7 @@ export default function SuperAdminOttStudio() {
                   <SelectValue placeholder="Subject" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All subjects</SelectItem>
+                  <SelectItem value="all">All {catalogTagPlural}</SelectItem>
                   {catalogSubjectNames.map((n) => (
                     <SelectItem key={n} value={n}>
                       {n}
@@ -1280,6 +1298,7 @@ export default function SuperAdminOttStudio() {
                 <OttCatalogCard
                   key={v._id}
                   row={v}
+                  products={products}
                   order={
                     typeof v.catalogOrder === "number" && v.catalogOrder > 0
                       ? v.catalogOrder
@@ -1428,7 +1447,7 @@ export default function SuperAdminOttStudio() {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Badge className="bg-[var(--brand-navy)] text-white">
-                          Class {v.classNumber || "—"}
+                          {slotLabelForProduct(v.productCode, v.classNumber)}
                         </Badge>
                         {v.publishSchedule && v.publishSchedule.mode !== "immediate" ? (
                           <Badge variant="outline" className="text-xs max-w-full truncate">
@@ -1569,12 +1588,14 @@ export default function SuperAdminOttStudio() {
 function OttCatalogCard({
   row,
   order,
+  products,
   onWatch,
   onEdit,
   onDelete,
 }: {
   row: OttRow;
   order: number;
+  products: Product[];
   onWatch: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -1582,6 +1603,10 @@ function OttCatalogCard({
   const bytes = Number(row.size ?? row.fileSizeBytes) || 0;
   const sizeLabel = formatFileSize(bytes);
   const hasSize = bytes > 0;
+  const slotLabel = productStructureSlotLabel(
+    products.find((p) => p.code === row.productCode),
+    row.classNumber,
+  );
   return (
     <article className="group overflow-hidden rounded-2xl border border-[var(--ott-cinema-border)] bg-[var(--ott-cinema-surface)] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--brand-gold)]/40 hover:shadow-xl">
       <button
@@ -1597,7 +1622,7 @@ function OttCatalogCard({
         </span>
         <div className="absolute top-2 left-2 flex flex-wrap gap-1">
           <Badge className="bg-black/75 text-white border-0 shadow">#{order}</Badge>
-          <Badge className="bg-black/75 text-white border-0 shadow">Class {row.classNumber || "—"}</Badge>
+          <Badge className="bg-black/75 text-white border-0 shadow">{slotLabel}</Badge>
           <Badge className="bg-[var(--brand-gold)]/95 text-[var(--brand-navy)] border-0 shadow">
             {row.maxStreamQuality || "720p"}
           </Badge>

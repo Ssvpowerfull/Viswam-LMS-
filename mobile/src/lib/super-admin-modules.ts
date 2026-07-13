@@ -100,6 +100,14 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/daily-dose',
   },
   {
+    id: 'home-banners',
+    label: 'Home banners',
+    description: 'Carousel slides on admin and teacher home screens',
+    group: 'content',
+    icon: 'images-outline',
+    route: '/super-admin/banners',
+  },
+  {
     id: 'analytics',
     label: 'Analytics',
     description: 'Usage and performance insights',

@@ -1,0 +1,246 @@
+import { apiFetch, unwrapApiData, API_BASE_URL, getToken } from '@/src/lib/api';
+import { resolveMediaUrl } from '@/src/lib/media-url';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
+import type { WelcomeBannerSlide } from '@/src/components/dashboard/StreamingDashboardShell';
+import type { DashboardProgramTile } from '@/src/lib/product-catalog';
+import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
+
+export type DashboardBannerCtaAction = 'open_paths' | 'open_product' | 'none';
+export type DashboardBannerAudience = 'all' | 'admin' | 'teacher';
+
+export type DashboardBanner = {
+  id: string;
+  title: string;
+  subtitle: string;
+  eyebrow?: string;
+  ctaLabel?: string;
+  ctaAction: DashboardBannerCtaAction;
+  productCode?: string;
+  bannerImageUrl?: string;
+  gradientColors: string[];
+  icon: keyof typeof import('@expo/vector-icons').Ionicons.glyphMap;
+  sortOrder: number;
+  isActive: boolean;
+  audience: DashboardBannerAudience;
+  includeFeaturedPrograms?: boolean;
+};
+
+export type DashboardBannerFeed = {
+  banners: DashboardBanner[];
+  includeFeaturedPrograms: boolean;
+};
+
+export const BANNER_ICON_OPTIONS = [
+  'school-outline',
+  'play-circle-outline',
+  'sparkles-outline',
+  'trophy-outline',
+  'book-outline',
+  'rocket-outline',
+  'bulb-outline',
+  'language-outline',
+  'trending-up-outline',
+  'calculator-outline',
+  'cash-outline',
+  'extension-puzzle-outline',
+] as const;
+
+export const BANNER_GRADIENT_PRESETS: { label: string; colors: string[] }[] = [
+  { label: 'Navy', colors: ['#0B1F3A', '#153456', '#1e4a7a'] },
+  { label: 'Purple', colors: ['#1e3a5f', '#7c3aed'] },
+  { label: 'Teal', colors: ['#0f766e', '#14b8a6'] },
+  { label: 'Gold', colors: ['#78350f', '#d97706'] },
+];
+
+export function resolveBannerImageUrl(url?: string): string {
+  if (!url?.trim()) return '';
+  return resolveMediaUrl(url.trim());
+}
+
+export async function uploadDashboardBannerImage(
+  uri: string,
+  name: string,
+  mimeType: string,
+): Promise<{ ok: boolean; bannerImageUrl?: string; message?: string }> {
+  const token = await getToken();
+  const url = `${API_BASE_URL}/api/super-admin/dashboard-banners/upload-image`;
+
+  if (Platform.OS === 'web') {
+    const fd = new FormData();
+    fd.append('image', {
+      uri,
+      name: name || 'banner.jpg',
+      type: mimeType || 'image/jpeg',
+    } as unknown as Blob);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const json = (await res.json().catch(() => ({}))) as { bannerImageUrl?: string; message?: string };
+    if (!res.ok || !json.bannerImageUrl) {
+      return { ok: false, message: json.message || 'Banner image upload failed' };
+    }
+    return { ok: true, bannerImageUrl: json.bannerImageUrl };
+  }
+
+  const result = await FileSystem.uploadAsync(url, uri, {
+    httpMethod: 'POST',
+    uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+    fieldName: 'image',
+    mimeType: mimeType || 'image/jpeg',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  let json: { bannerImageUrl?: string; message?: string } = {};
+  try {
+    json = JSON.parse(result.body) as typeof json;
+  } catch {
+    return { ok: false, message: 'Invalid server response' };
+  }
+
+  if (result.status < 200 || result.status >= 300 || !json.bannerImageUrl) {
+    return { ok: false, message: json.message || 'Banner image upload failed' };
+  }
+  return { ok: true, bannerImageUrl: json.bannerImageUrl };
+}
+
+export async function fetchDashboardBanners(): Promise<DashboardBannerFeed | null> {
+  const res = await apiFetch('/api/dashboard-banners');
+  if (!res.ok) return null;
+  return unwrapApiData<DashboardBannerFeed>(res.data);
+}
+
+export async function listDashboardBannersAdmin(includeInactive = true): Promise<DashboardBanner[]> {
+  const qs = includeInactive ? '?includeInactive=1' : '';
+  const res = await apiFetch(`/api/super-admin/dashboard-banners${qs}`);
+  if (!res.ok) return [];
+  return unwrapApiData<DashboardBanner[]>(res.data) ?? [];
+}
+
+export async function createDashboardBanner(
+  payload: Partial<DashboardBanner> & Pick<DashboardBanner, 'title'>,
+): Promise<DashboardBanner | null> {
+  const res = await apiFetch('/api/super-admin/dashboard-banners', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) return null;
+  return unwrapApiData<DashboardBanner>(res.data);
+}
+
+export async function updateDashboardBanner(
+  id: string,
+  payload: Partial<DashboardBanner>,
+): Promise<DashboardBanner | null> {
+  const res = await apiFetch(`/api/super-admin/dashboard-banners/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) return null;
+  return unwrapApiData<DashboardBanner>(res.data);
+}
+
+export async function deleteDashboardBanner(id: string): Promise<boolean> {
+  const res = await apiFetch(`/api/super-admin/dashboard-banners/${id}`, { method: 'DELETE' });
+  return res.ok;
+}
+
+export async function reorderDashboardBanners(orderedIds: string[]): Promise<DashboardBanner[]> {
+  const res = await apiFetch('/api/super-admin/dashboard-banners/reorder', {
+    method: 'PUT',
+    body: JSON.stringify({ orderedIds }),
+  });
+  if (!res.ok) return [];
+  return unwrapApiData<DashboardBanner[]>(res.data) ?? [];
+}
+
+function resolveBannerCta(
+  banner: DashboardBanner,
+  actions: { onOpenPaths: () => void; onOpenProduct?: (productCode: string) => void },
+  myClassesLabel: string,
+) {
+  if (banner.ctaAction === 'none') {
+    return { ctaLabel: undefined, onCta: undefined };
+  }
+  if (banner.ctaAction === 'open_product' && banner.productCode && actions.onOpenProduct) {
+    return {
+      ctaLabel: banner.ctaLabel || `Open ${myClassesLabel}`,
+      onCta: () => actions.onOpenProduct!(banner.productCode!),
+    };
+  }
+  return {
+    ctaLabel: banner.ctaLabel || `Open ${myClassesLabel}`,
+    onCta: actions.onOpenPaths,
+  };
+}
+
+export function buildWelcomeBannerSlides(
+  myPrograms: DashboardProgramTile[],
+  actions: { onOpenPaths: () => void; onOpenProduct?: (productCode: string) => void },
+  options?: {
+    feed?: DashboardBannerFeed | null;
+    myClassesLabel?: string;
+  },
+): WelcomeBannerSlide[] {
+  const myClassesLabel = options?.myClassesLabel ?? MY_CLASSES_LABEL;
+  const feed = options?.feed;
+  const includeFeaturedPrograms = feed?.includeFeaturedPrograms !== false;
+
+  const customSlides: WelcomeBannerSlide[] = (feed?.banners ?? []).map((banner) => {
+    const cta = resolveBannerCta(banner, actions, myClassesLabel);
+    const colors = banner.gradientColors?.length >= 2
+      ? banner.gradientColors
+      : ['#0B1F3A', '#153456', '#1e4a7a'];
+    return {
+      id: banner.id,
+      eyebrow: banner.eyebrow || undefined,
+      title: banner.title,
+      subtitle: banner.subtitle,
+      gradient: colors as [string, string, ...string[]],
+      bannerImageUrl: banner.bannerImageUrl ? resolveBannerImageUrl(banner.bannerImageUrl) : undefined,
+      icon: banner.icon,
+      ctaLabel: cta.ctaLabel,
+      onCta: cta.onCta,
+    };
+  });
+
+  if (customSlides.length > 0) {
+    if (!includeFeaturedPrograms) return customSlides;
+    const featured = buildFeaturedProgramSlides(myPrograms, actions, myClassesLabel);
+    return [...customSlides, ...featured];
+  }
+
+  const welcome: WelcomeBannerSlide = {
+    id: 'welcome',
+    title: 'Discover ideas to success everyday',
+    subtitle: 'Stream lessons, download offline, and learn smarter — built for schools.',
+    gradient: ['#0B1F3A', '#153456', '#1e4a7a'],
+    icon: 'school-outline',
+    ctaLabel: `Open ${myClassesLabel}`,
+    onCta: actions.onOpenPaths,
+  };
+
+  return [welcome, ...buildFeaturedProgramSlides(myPrograms, actions, myClassesLabel)];
+}
+
+function buildFeaturedProgramSlides(
+  myPrograms: DashboardProgramTile[],
+  actions: { onOpenPaths: () => void; onOpenProduct?: (productCode: string) => void },
+  myClassesLabel: string,
+): WelcomeBannerSlide[] {
+  return myPrograms.slice(0, 5).map((program) => ({
+    id: program.productCode || program.key,
+    eyebrow: 'Featured program',
+    title: program.name,
+    subtitle: program.subtitle,
+    gradient: program.gradient,
+    icon: program.icon,
+    ctaLabel: `Open ${myClassesLabel}`,
+    onCta:
+      program.productCode && actions.onOpenProduct
+        ? () => actions.onOpenProduct!(program.productCode!)
+        : actions.onOpenPaths,
+  }));
+}

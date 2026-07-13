@@ -18,6 +18,7 @@ const AiContentStudio = lazy(() => import("@/components/ai-content-studio/AiCont
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
 const AppReleaseSettings = lazy(() => import("@/components/super-admin/AppReleaseSettings"));
 const DailyDoseManagement = lazy(() => import("@/components/super-admin/DailyDoseManagement"));
+const DashboardBannerManagement = lazy(() => import("@/components/super-admin/DashboardBannerManagement"));
 const SuperAdminOperatorsPanel = lazy(() => import("@/components/super-admin/SuperAdminOperatorsPanel"));
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { Button } from "@/components/ui/button";
@@ -1018,6 +1019,13 @@ export default function SuperAdminDashboard() {
         body = (
           <Suspense fallback={lazySectionFallback}>
             <DailyDoseManagement />
+          </Suspense>
+        );
+        break;
+      case "home-banners":
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <DashboardBannerManagement />
           </Suspense>
         );
         break;

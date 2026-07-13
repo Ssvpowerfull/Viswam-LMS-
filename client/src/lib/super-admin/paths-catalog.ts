@@ -1,6 +1,6 @@
 import { sortByCatalogOrder } from "@/lib/catalog-order";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
-import { fetchProducts } from "@/lib/products";
+import { productCodesMatchCatalog } from "@/lib/product-catalog-match";
 import { fetchChannelContent, type CatalogRow } from "@/lib/super-admin/content-catalog";
 
 function resolvePathRowProductCode(row: CatalogRow): string {
@@ -46,22 +46,57 @@ function mapChannelRow(row: CatalogRow): LearningPathContentRow {
   };
 }
 
-/** Super-admin paths catalog — learning_path + OTT channel content merged. */
-export async function loadSuperAdminPathsCatalog(): Promise<LearningPathContentRow[]> {
-  const [learningPathRows, ottRows] = await Promise.all([
+/** Super-admin paths catalog — Content Studio (YouTube + PDFs) and OTT channel content merged. */
+export async function loadSuperAdminPathsCatalog(): Promise<{
+  rows: LearningPathContentRow[];
+  errors: string[];
+  /** True when the server rejected the curriculum channel (older backend build). */
+  curriculumUnavailable: boolean;
+}> {
+  const [learningPath, ott, curriculum] = await Promise.all([
     fetchChannelContent("learning_path"),
     fetchChannelContent("ott"),
+    fetchChannelContent("curriculum"),
   ]);
-  return sortByCatalogOrder([...learningPathRows, ...ottRows].map(mapChannelRow));
+
+  const curriculumUnavailable = Boolean(
+    curriculum.error?.toLowerCase().includes("invalid channel"),
+  );
+
+  const errors = [learningPath.error, ott.error]
+    .filter((message): message is string => Boolean(message))
+    .concat(
+      curriculum.error && !curriculumUnavailable ? [curriculum.error] : [],
+    );
+
+  return {
+    rows: sortByCatalogOrder(
+      [...learningPath.rows, ...ott.rows, ...curriculum.rows].map(mapChannelRow),
+    ),
+    errors,
+    curriculumUnavailable,
+  };
 }
 
 export function catalogRowsForProduct(
   rows: LearningPathContentRow[],
   productCode: string,
+  productName?: string,
 ): LearningPathContentRow[] {
-  const code = String(productCode || "").trim().toUpperCase();
+  const code = String(productCode || "").trim();
   if (!code) return rows;
-  return rows.filter((row) => String(row.productCode || "").trim().toUpperCase() === code);
+  return rows.filter((row) => {
+    const rowCode = resolvePathRowProductCode(row);
+    if (!rowCode) return false;
+    const subjectName =
+      typeof row.subject === "object" ? row.subject?.name : undefined;
+    return productCodesMatchCatalog(
+      code,
+      rowCode,
+      subjectName || productName,
+      productName,
+    );
+  });
 }
 
 export function isOttCatalogRow(row: LearningPathContentRow): boolean {
@@ -69,5 +104,6 @@ export function isOttCatalogRow(row: LearningPathContentRow): boolean {
 }
 
 export function isContentStudioPathRow(row: LearningPathContentRow): boolean {
-  return String(row.contentChannel || "").toLowerCase() === "learning_path";
+  const ch = String(row.contentChannel || "").toLowerCase();
+  return ch === "learning_path" || ch === "curriculum" || !ch;
 }

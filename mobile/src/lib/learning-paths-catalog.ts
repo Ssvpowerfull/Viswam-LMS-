@@ -335,8 +335,8 @@ export async function loadStreamingLearningPathCatalog(
     fetchChannelContent('ott'),
   ]);
   const merged = sortLearningPathContentRows([
-    ...learningPathRows.map(mapChannelRow),
-    ...ottRows.map(mapChannelRow),
+    ...learningPathRows.rows.map(mapChannelRow),
+    ...ottRows.rows.map(mapChannelRow),
   ]);
   return { products: prods, items: merged };
 }
@@ -389,7 +389,7 @@ export function recentVideosFromLearningPathRows(items: AdminLearningPathRow[]):
 /** Recent dashboard videos — same licensed catalog as My Classes so deep links resolve. */
 export async function fetchRecentPathVideos(audience: OttAudience | 'super-admin'): Promise<OttCatalogItem[]> {
   if (audience === 'super-admin') {
-    const ottRows = await fetchChannelContent('ott');
+    const ottRows = (await fetchChannelContent('ott')).rows;
     return sortLearningPathContentRows(ottRows.map(mapChannelRow))
       .slice()
       .sort((a, b) => {

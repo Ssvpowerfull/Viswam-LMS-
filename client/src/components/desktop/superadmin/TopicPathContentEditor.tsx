@@ -28,7 +28,8 @@ type Props = {
 function channelLabel(row: LearningPathContentRow): string {
   const ch = String(row.contentChannel || "").toLowerCase();
   if (ch === "ott") return "Viswam OTT";
-  if (ch === "learning_path") return "Content Studio";
+  if (ch === "curriculum") return "Content Studio · PDF";
+  if (ch === "learning_path") return "Content Studio · Video";
   return "Content Studio";
 }
 
@@ -175,8 +176,8 @@ export function TopicPathContentEditor({
 
       <ImportCatalogPanel
         title="Import from Content Studio"
-        subtitle="YouTube learning-path videos from Content Studio"
-        emptyMessage="No Content Studio videos to import — add YouTube links in Content Studio first, or all are already in this folder."
+        subtitle="YouTube videos and uploaded PDFs from Content Studio"
+        emptyMessage="No Content Studio items to import — add YouTube links or PDFs in Content Studio first, or all are already in this folder. PDF import requires the latest backend (use npm run start:local)."
         candidates={contentStudioImportCandidates}
         importing={importing}
         onImport={onImport}

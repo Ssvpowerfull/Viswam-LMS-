@@ -31,6 +31,7 @@ import {
   fetchProducts,
   ensureAbacusOttSubjectId,
   getProductClassNumbers,
+  isLevelBasedProduct,
   provisionProductCurriculum,
   type Product,
 } from "@/lib/products";
@@ -144,8 +145,19 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     [productCode, selectedProduct?.name],
   );
 
+  const levelBased = useMemo(
+    () => isLevelBasedProduct(selectedProduct) && !isAbacusProduct,
+    [selectedProduct, isAbacusProduct],
+  );
+
+  const slotWord = levelBased ? "Level" : "Class";
+  const slotWordPlural = levelBased ? "levels" : "classes";
+  const tagWord = isAbacusProduct ? "Category" : levelBased ? "Category" : "Subject";
+  const formatSlotLabel = (classNumber: string) =>
+    levelBased ? `Level ${classNumber}` : `Class ${classNumber}`;
+
   const refreshVideos = useCallback(async () => {
-    setVideos(await fetchChannelContent("ott"));
+    setVideos((await fetchChannelContent("ott")).rows);
   }, []);
 
   const load = useCallback(async () => {
@@ -236,11 +248,11 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
       dedupeChipItems(
         classes.map((c) => ({
           id: c.classNumber,
-          label: `Class ${c.classNumber}`,
+          label: formatSlotLabel(c.classNumber),
           key: `cls-${c.classNumber}`,
         })),
       ).sort((a, b) => parseInt(a.id, 10) - parseInt(b.id, 10)),
-    [classes],
+    [classes, levelBased],
   );
 
   const chipSubjects = useMemo(
@@ -361,12 +373,12 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
       if (v.classNumber != null && v.classNumber !== "") nums.add(String(v.classNumber));
     });
     return [
-      { id: "all", label: "All classes" },
+      { id: "all", label: `All ${slotWordPlural}` },
       ...Array.from(nums)
         .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
-        .map((c) => ({ id: c, label: `Class ${c}` })),
+        .map((c) => ({ id: c, label: formatSlotLabel(c) })),
     ];
-  }, [videos, productCode]);
+  }, [videos, productCode, slotWordPlural, levelBased]);
 
   const catalogSubjectChips = useMemo(() => {
     const rawNames: string[] = [];
@@ -382,10 +394,10 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
       if (plain) rawNames.push(plain);
     });
     return [
-      { id: "all", label: "All subjects" },
+      { id: "all", label: levelBased ? "All categories" : "All subjects" },
       ...uniqueCatalogSubjectFilterLabels(rawNames).map((n) => ({ id: n, label: n })),
     ];
-  }, [videos, productCode, catalogClassFilter]);
+  }, [videos, productCode, catalogClassFilter, levelBased]);
 
   const uploadFile = async (file: File): Promise<string | null> => {
     const uploadBase = resolveLargeUploadApiBaseUrl();
@@ -709,7 +721,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
             <SaPanel title="Upload OTT video" subtitle="Uploaded files only (not YouTube)">
               {!isAbacusProduct && classChips.length ? (
                 <SaFilterDropdown
-                  label="Class"
+                  label={slotWord}
                   value={classNum}
                   options={classChips.map((c) => ({ value: c.id, label: c.label }))}
                   onChange={setClassNum}
@@ -733,7 +745,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
               ) : null}
               {!isAbacusProduct && chipSubjects.length ? (
                 <SaFilterDropdown
-                  label="Subject"
+                  label={tagWord}
                   value={subjectId}
                   options={chipSubjects.map((s) => ({ value: s.id, label: s.label }))}
                   onChange={setSubjectId}
@@ -865,7 +877,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
             <SaSectionTitle>Catalog ({filtered.length})</SaSectionTitle>
             {catalogClassChips.length > 1 ? (
               <SaFilterDropdown
-                label="Filter by class"
+                label={`Filter by ${slotWord.toLowerCase()}`}
                 value={catalogClassFilter}
                 options={catalogClassChips.map((c) => ({ value: c.id, label: c.label }))}
                 onChange={setCatalogClassFilter}
@@ -873,7 +885,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
             ) : null}
             {catalogSubjectChips.length > 1 ? (
               <SaFilterDropdown
-                label="Filter by subject"
+                label={levelBased ? "Filter by category" : "Filter by subject"}
                 value={catalogSubjectFilter}
                 options={catalogSubjectChips.map((c) => ({ value: c.id, label: c.label }))}
                 onChange={setCatalogSubjectFilter}
@@ -896,7 +908,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
                   key={v._id}
                   overline={v.chapter?.trim() || undefined}
                   title={v.title || "Untitled"}
-                  subtitle={`Class ${v.classNumber} · ${extractPlainSubjectName(resolveCatalogSubjectName(v)) || "—"} · ${v.productCode}${v.maxStreamQuality ? ` · ${v.maxStreamQuality}` : ""} · ${ottDeliverySubtitle(v)}`}
+                  subtitle={`${v.classNumber != null && v.classNumber !== "" ? `${formatSlotLabel(String(v.classNumber))} · ` : ""}${extractPlainSubjectName(resolveCatalogSubjectName(v)) || "—"} · ${v.productCode}${v.maxStreamQuality ? ` · ${v.maxStreamQuality}` : ""} · ${ottDeliverySubtitle(v)}`}
                   actions={[
                     {
                       icon: PlayCircle,

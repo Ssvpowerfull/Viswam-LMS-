@@ -11,13 +11,14 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter, useFocusEffect, type Href } from 'expo-router';
 import { LoadingView } from '@/src/components/LoadingView';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import {
   buildWelcomeBannerSlides,
   StreamingDashboardShell,
 } from '@/src/components/dashboard/StreamingDashboardShell';
+import { fetchDashboardBanners, type DashboardBannerFeed } from '@/src/lib/dashboard-banners';
 import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { TeacherPeriodsPanelNative } from '@/src/components/teacher/TeacherPeriodsPanelNative';
 import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
@@ -330,9 +331,15 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const [selectedProduct, setSelectedProduct] = useState('all');
   const [selectedClass, setSelectedClass] = useState('all');
   const [selectedSubject, setSelectedSubject] = useState('all');
+  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(null);
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: 'teacher',
   });
+
+  const refreshBanners = useCallback(async () => {
+    const feed = await fetchDashboardBanners();
+    setBannerFeed(feed);
+  }, []);
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     const refreshOpts = isRefresh ? ({ refresh: true } as const) : undefined;
@@ -353,6 +360,10 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     setLoading(false);
     setRefreshing(false);
 
+    if (isHome) {
+      void refreshBanners();
+    }
+
     if (tab === 'content') {
       if (isRefresh || !getCachedTeacherLearningPaths()?.length) setContentLoading(true);
       const contentRows = await fetchTeacherLearningPaths(undefined, refreshOpts);
@@ -364,13 +375,23 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       setContentLoading(false);
       return;
     }
-  }, [tab, isHome]);
+  }, [tab, isHome, refreshBanners]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isHome) return;
+      void refreshBanners();
+    }, [isHome, refreshBanners]),
+  );
 
   useEffect(() => {
     void loadDashboard();
     if (isHome) {
       void import('@/src/lib/teacher-api').then(({ fetchTeacherLearningPaths }) => {
         void fetchTeacherLearningPaths().catch(() => {});
+      });
+      void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+        prefetchPathsBrowseData('teacher');
       });
     }
   }, [loadDashboard, isHome]);
@@ -459,11 +480,15 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
 
   const bannerSlides = useMemo(
     () =>
-      buildWelcomeBannerSlides(myPrograms, {
-        onOpenPaths: goPaths,
-        onOpenProduct: openProduct,
-      }),
-    [myPrograms, goPaths, openProduct],
+      buildWelcomeBannerSlides(
+        myPrograms,
+        {
+          onOpenPaths: goPaths,
+          onOpenProduct: openProduct,
+        },
+        { feed: bannerFeed },
+      ),
+    [myPrograms, goPaths, openProduct, bannerFeed],
   );
 
   const scopeFilters = (

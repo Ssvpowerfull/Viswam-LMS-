@@ -13,10 +13,10 @@ import {
 import { isAbacusProductRef } from "@/lib/abacus-product";
 import {
   buildDashboardProgramTiles,
-  buildWelcomeBannerSlides,
   type AssignedProduct,
   CENTURY_SKILLS_SUBTITLE,
 } from "@/lib/desktop/dashboard-tiles";
+import { buildWelcomeBannerSlides, fetchDashboardBanners, type DashboardBannerFeed } from "@/lib/dashboard-banners";
 import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboardShell";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
@@ -65,6 +65,11 @@ export default function AdminHomeMobile({
     cached?.stats ?? { students: 0, teachers: 0, classes: 0 },
   );
   const [loading, setLoading] = useState(() => !workspace);
+  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(null);
+
+  useEffect(() => {
+    void fetchDashboardBanners().then(setBannerFeed);
+  }, []);
 
   const productScope = useMemo(
     () => buildSchoolAdminProductScope(workspace),
@@ -188,8 +193,8 @@ export default function AdminHomeMobile({
   }, [assignedProducts, openProduct]);
 
   const slides = useMemo(
-    () => buildWelcomeBannerSlides(myPrograms, openPaths),
-    [myPrograms, openPaths],
+    () => buildWelcomeBannerSlides(myPrograms, openPaths, "My Programs", { feed: bannerFeed, onOpenProduct: openProduct }),
+    [myPrograms, openPaths, openProduct, bannerFeed],
   );
 
   return (

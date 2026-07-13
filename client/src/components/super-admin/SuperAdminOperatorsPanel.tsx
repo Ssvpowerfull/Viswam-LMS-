@@ -29,6 +29,8 @@ const MODULE_LABELS: Record<string, string> = {
   periods: 'Learning periods',
   exams: 'Exam management',
   calendar: 'School calendar',
+  'daily-dose': 'Daily Dose',
+  'home-banners': 'Home banners',
   analytics: 'Analytics',
   subscriptions: 'Subscriptions',
   settings: 'App updates',

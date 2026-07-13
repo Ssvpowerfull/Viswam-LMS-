@@ -17,7 +17,13 @@ function isLevelBasedAbacusCatalog(product) {
 }
 
 function usesAbacusLevelSubjects(product) {
-  return isAbacusProduct(product) || isLevelBasedAbacusCatalog(product);
+  if (isAbacusProduct(product)) return true;
+  const explicitCategories = (product?.catalogCategories || [])
+    .map((c) => String(c).trim())
+    .filter(Boolean);
+  // Brain Bytes / FLE etc. — use product catalog categories, not Abacus API level names.
+  if (explicitCategories.length) return false;
+  return isLevelBasedAbacusCatalog(product);
 }
 
 async function abacusLevelNamesForProduct() {

@@ -230,6 +230,9 @@ export function StudentDashboardScreen() {
 
   useEffect(() => {
     void load();
+    void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+      prefetchPathsBrowseData('student');
+    });
   }, [load]);
 
   const displayName = getStudentFirstName(bootstrap?.user?.fullName || user?.fullName);

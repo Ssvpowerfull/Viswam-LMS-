@@ -46,9 +46,21 @@ export const PLATFORM_CATALOG_MATCH: CatalogEntry[] = [
     name: "Vedic Math",
   },
   {
+    key: "brain_bytes",
+    canonicalCode: "BRAIN_BYTES",
+    aliases: ["brain bytes", "brain_bytes", "brainbytes", "ab"],
+    name: "Brain Bytes",
+  },
+  {
     key: "financial_literacy",
     canonicalCode: "FINANCIAL_LITERACY",
-    aliases: ["fle", "financial literacy", "entrepreneurship", "financial_literacy"],
+    aliases: [
+      "fle",
+      "financial literacy",
+      "entrepreneurship",
+      "financial_literacy",
+      "financial_literacy__entrepreneur",
+    ],
     name: "Financial Literacy & Entrepreneurship",
   },
   {
@@ -207,12 +219,13 @@ export function productCodesMatchCatalog(
   codeA?: string,
   codeB?: string,
   nameB?: string,
+  nameA?: string,
 ): boolean {
   const a = normalizeProductCode(codeA);
   const b = normalizeProductCode(codeB);
   if (!a || !b) return false;
   if (a === b) return true;
-  const catalogA = matchPlatformProductCatalog(a);
+  const catalogA = matchPlatformProductCatalog(a, nameA);
   const catalogB = matchPlatformProductCatalog(b, nameB);
   if (catalogA && catalogB) return catalogA.key === catalogB.key;
   return false;

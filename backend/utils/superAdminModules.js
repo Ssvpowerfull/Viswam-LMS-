@@ -11,6 +11,7 @@ export const SUPER_ADMIN_MODULE_IDS = [
   'exams',
   'calendar',
   'daily-dose',
+  'home-banners',
   'analytics',
   'subscriptions',
   'settings',

@@ -31,10 +31,16 @@ function isUploadUrl(url) {
   return u.startsWith('/uploads/') || u.includes('/uploads/');
 }
 
+function isPathFolderAssignmentBody(body) {
+  const keys = Object.keys(body || {}).filter((key) => body[key] !== undefined);
+  const allowed = new Set(['pathTopicFolderId', 'catalogOrder', 'productCode', 'topic']);
+  return keys.length > 0 && keys.every((key) => allowed.has(key));
+}
+
 export async function listChannelContentHandler(req, res) {
   try {
     const channel = req.query.channel || 'learning_path';
-    if (!['learning_path', 'ott'].includes(channel)) {
+    if (!['learning_path', 'ott', 'curriculum'].includes(channel)) {
       return res.status(400).json({ success: false, message: 'Invalid channel' });
     }
     const q = { contentChannel: channel, isActive: { $ne: false } };
@@ -43,11 +49,26 @@ export async function listChannelContentHandler(req, res) {
       .select(
         '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter publishSchedule topic pathTopicFolderId',
       )
-      .populate('subject', 'name classNumber productCode')
+      .populate('subject', 'name classNumber productCode isActive')
       .sort({ catalogOrder: 1, createdAt: 1 })
       .lean();
     const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
-    rows = rows.map((row) => mapContentMediaUrls(row));
+    rows = rows.map((row) => {
+      const mapped = mapContentMediaUrls(row);
+      if (!mapped.productCode && mapped.subject && typeof mapped.subject === 'object') {
+        const fromSubject = String(mapped.subject.productCode || '').trim();
+        if (fromSubject) mapped.productCode = fromSubject;
+      }
+      return mapped;
+    });
+    // Content Studio only browses active subjects — hide orphaned curriculum from Paths import.
+    if (channel === 'curriculum') {
+      rows = rows.filter((row) => {
+        const sub = row.subject;
+        if (!sub || typeof sub !== 'object') return false;
+        return sub.isActive !== false;
+      });
+    }
     if (channel === 'ott') {
       const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
       rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
@@ -354,16 +375,23 @@ export async function updateChannelContentHandler(req, res) {
     }
 
     const channel = doc.contentChannel;
-    if (!['learning_path', 'ott'].includes(channel)) {
+    if (channel === 'curriculum') {
+      if (!isPathFolderAssignmentBody(req.body)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Edit curriculum PDFs in Content Studio. This endpoint only assigns them to path folders.',
+        });
+      }
+    } else if (!['learning_path', 'ott'].includes(channel)) {
       return res.status(400).json({ success: false, message: 'Cannot edit this content type' });
     }
 
-    if (req.body.title !== undefined) {
+    if (channel !== 'curriculum' && req.body.title !== undefined) {
       const title = String(req.body.title || '').trim();
       if (title) doc.title = title;
     }
 
-    if (req.body.fileUrl !== undefined) {
+    if (channel !== 'curriculum' && req.body.fileUrl !== undefined) {
       const fileUrl = String(req.body.fileUrl || '').trim();
       if (!fileUrl) {
         return res.status(400).json({ success: false, message: 'URL is required' });
@@ -383,7 +411,7 @@ export async function updateChannelContentHandler(req, res) {
       doc.fileUrl = fileUrl;
     }
 
-    if (req.body.subjectId && mongoose.Types.ObjectId.isValid(req.body.subjectId)) {
+    if (channel !== 'curriculum' && req.body.subjectId && mongoose.Types.ObjectId.isValid(req.body.subjectId)) {
       const subject = await Subject.findById(req.body.subjectId);
       if (!subject) {
         return res.status(404).json({ success: false, message: 'Subject not found' });
@@ -395,15 +423,15 @@ export async function updateChannelContentHandler(req, res) {
         doc.productCode;
       const classNumber = String(req.body.classNumber || subject.classNumber || '').trim();
       if (classNumber) doc.classNumber = classNumber;
-    } else if (req.body.classNumber !== undefined) {
+    } else if (channel !== 'curriculum' && req.body.classNumber !== undefined) {
       doc.classNumber = String(req.body.classNumber || '').trim();
     }
 
-    if (req.body.description !== undefined) {
+    if (channel !== 'curriculum' && req.body.description !== undefined) {
       doc.description = String(req.body.description || '').trim();
     }
 
-    if (req.body.chapter !== undefined || req.body.chapterName !== undefined) {
+    if (channel !== 'curriculum' && (req.body.chapter !== undefined || req.body.chapterName !== undefined)) {
       doc.chapter = String(req.body.chapter ?? req.body.chapterName ?? '').trim();
     }
 

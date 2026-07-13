@@ -21,4 +21,5 @@ export type SuperAdminView =
   | 'operators'
   | 'exams'
   | 'ai-content-studio'
-  | 'daily-dose';
+  | 'daily-dose'
+  | 'home-banners';

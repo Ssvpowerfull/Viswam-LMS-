@@ -95,6 +95,15 @@ export function isLevelBasedProduct(product?: Product | null) {
   return product?.structureType === "level_based";
 }
 
+export function productStructureSlotLabel(
+  product: Product | null | undefined,
+  classNumber: string | number | undefined,
+): string {
+  const n = String(classNumber ?? "").trim();
+  if (!n) return "—";
+  return isLevelBasedProduct(product) ? `Level ${n}` : `Class ${n}`;
+}
+
 export function getProductCatalogTags(product?: Product | null) {
   if (isLevelBasedProduct(product)) {
     return product?.catalogCategories || [];

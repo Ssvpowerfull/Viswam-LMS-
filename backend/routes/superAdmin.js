@@ -67,6 +67,15 @@ import {
   upsertDailyDoseHandler,
 } from '../controllers/dailyDoseController.js';
 import {
+  createDashboardBannerHandler,
+  deleteDashboardBannerHandler,
+  getDashboardBannerHandler,
+  listDashboardBannersHandler,
+  reorderDashboardBannersHandler,
+  updateDashboardBannerHandler,
+  uploadDashboardBannerImageHandler,
+} from '../controllers/dashboardBannerController.js';
+import {
   superAdminLogin,
   getDashboardStats,
   getAllAdmins,
@@ -445,6 +454,33 @@ const productPosterUpload = multer({
   },
 });
 
+const dashboardBannerImageStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const uploadDir = path.join(__dirname, '../uploads/dashboard-banners');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    cb(null, `dashboard-banner-${uniqueSuffix}${ext || '.jpg'}`);
+  },
+});
+
+const dashboardBannerImageUpload = multer({
+  storage: dashboardBannerImageStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (String(file.mimetype || '').startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed!'), false);
+    }
+  },
+});
+
 // Public routes
 router.post('/login', superAdminLogin);
 
@@ -709,6 +745,31 @@ router.get('/export', exportData);
 // App release / force-update policy (mobile APK, iOS, desktop)
 router.get('/app-release', getAppReleaseSettings);
 router.put('/app-release', putAppReleaseSettings);
+
+// Home dashboard carousel banners
+router.get('/dashboard-banners', noStoreJson, listDashboardBannersHandler);
+router.post('/dashboard-banners', noStoreJson, createDashboardBannerHandler);
+router.post('/dashboard-banners/upload-image', (req, res, next) => {
+  dashboardBannerImageUpload.single('image')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: 'File too large. Maximum size is 5MB.',
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Banner image upload error',
+      });
+    }
+    next();
+  });
+}, noStoreJson, uploadDashboardBannerImageHandler);
+router.put('/dashboard-banners/reorder', noStoreJson, reorderDashboardBannersHandler);
+router.get('/dashboard-banners/:id', noStoreJson, getDashboardBannerHandler);
+router.put('/dashboard-banners/:id', noStoreJson, updateDashboardBannerHandler);
+router.delete('/dashboard-banners/:id', noStoreJson, deleteDashboardBannerHandler);
 
 // Daily Dose — Word a Day & Question of the Day
 router.get('/daily-dose', listDailyDoseHandler);

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchTeacherDashboard, prefetchTeacherLearningPathRows, type TeacherProductScope } from "@/lib/teacher-api";
 import {
   buildDashboardProgramTiles,
-  buildWelcomeBannerSlides,
   type AssignedProduct,
 } from "@/lib/desktop/dashboard-tiles";
+import { buildWelcomeBannerSlides, fetchDashboardBanners, type DashboardBannerFeed } from "@/lib/dashboard-banners";
 import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboardShell";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { isDesktopApp } from "@/lib/is-desktop-app";
@@ -65,6 +65,11 @@ export default function TeacherHomeMobile({
   const [loading, setLoading] = useState(
     () => productScopeProp === undefined && (desktop ? true : !cached?.scope),
   );
+  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(null);
+
+  useEffect(() => {
+    void fetchDashboardBanners().then(setBannerFeed);
+  }, []);
 
   useEffect(() => {
     if (productScopeProp !== undefined) {
@@ -153,8 +158,12 @@ export default function TeacherHomeMobile({
   );
 
   const slides = useMemo(
-    () => buildWelcomeBannerSlides(myPrograms, openContent),
-    [myPrograms, openContent],
+    () =>
+      buildWelcomeBannerSlides(myPrograms, openContent, "My Programs", {
+        feed: bannerFeed,
+        onOpenProduct: openProduct,
+      }),
+    [myPrograms, openContent, openProduct, bannerFeed],
   );
 
   if (loading && !scope && productScopeProp === undefined) {

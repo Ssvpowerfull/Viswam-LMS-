@@ -32,21 +32,30 @@ import {
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
 import {
-  fetchStreamingLearningPathProducts,
   findTopicKeyForRow,
   hydrateStreamingLearningPathCatalog,
   loadStreamingLearningPathCatalog,
   peekStreamingLearningPathCatalog,
   resolvePathRowProductCode,
 } from '@/src/lib/learning-paths-catalog';
-import { fetchLicensedPathTopicFolders, type LicensedPathTopicFolder } from '@/src/lib/path-topic-folders';
+import {
+  hydrateLicensedPathTopicFolders,
+  loadLicensedPathTopicFolders,
+  peekLicensedPathTopicFolders,
+  type LicensedPathTopicFolder,
+} from '@/src/lib/path-topic-folders';
 import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 import {
   childFolders,
+  computeProductBrowseStats,
+  countItemsInFolderTree,
   folderById,
   folderParentId,
   folderSubtitle,
+  foldersForBrowseProduct,
   foldersForCatalogProduct,
+  itemsAssignedToProductFolders,
+  productBrowseStatsSubtitle,
 } from '@/src/lib/super-admin/paths-folder-tree';
 import {
   matchPlatformProduct,
@@ -197,11 +206,23 @@ export function StreamingLearningPathsScreen({
   const [selectedSubjectKey, setSelectedSubjectKey] = useState<string | null>(null);
   const [selectedChapterKey, setSelectedChapterKey] = useState<string | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
-  const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>([]);
+  const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>(() => {
+    const role = pathsFolderRole(audience);
+    return role ? peekLicensedPathTopicFolders(role) ?? [] : [];
+  });
+  const [pathFoldersLoading, setPathFoldersLoading] = useState(() => {
+    const role = pathsFolderRole(audience);
+    return role ? !peekLicensedPathTopicFolders(role)?.length : false;
+  });
   const [selectedOttRow, setSelectedOttRow] = useState<AdminLearningPathRow | null>(null);
   const deepLinkHandledRef = useRef(false);
   const productLinkHandledRef = useRef(false);
   const openOttDetailRef = useRef<(row: AdminLearningPathRow) => void>(() => {});
+  const initialLoadDoneRef = useRef(false);
+  const lastRefreshRef = useRef(0);
+  const allPathFoldersRef = useRef(allPathFolders);
+  allPathFoldersRef.current = allPathFolders;
+  const PATHS_REFRESH_MS = 60_000;
 
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: ottAudience(audience),
@@ -215,38 +236,94 @@ export function StreamingLearningPathsScreen({
   const includeAbacus = audience === 'admin' ? undefined : hasAbacusAccess(user);
   const pathsOnlyBrowse = pathsFolderRole(audience) !== null;
 
-  const load = useCallback(async () => {
-    let warm = peekStreamingLearningPathCatalog(audience);
-    if (!warm) {
-      await hydrateStreamingLearningPathCatalog(audience);
-      warm = peekStreamingLearningPathCatalog(audience);
-    }
+  const refreshPathsData = useCallback(
+    async (opts?: { background?: boolean }) => {
+      const role = pathsFolderRole(audience);
+      const showFolderSpinner = Boolean(
+        role && allPathFoldersRef.current.length === 0 && !opts?.background,
+      );
+      if (showFolderSpinner) setPathFoldersLoading(true);
 
-    const hasData = Boolean(warm?.products.length || warm?.items.length);
-    if (hasData) {
-      setProducts(warm!.products);
-      setItems(warm!.items);
+      try {
+        const [catalog, folders] = await Promise.all([
+          loadStreamingLearningPathCatalog(audience, { refresh: true, includeAbacus }),
+          role
+            ? loadLicensedPathTopicFolders(role, { refresh: true })
+            : Promise.resolve([] as LicensedPathTopicFolder[]),
+        ]);
+        setProducts(catalog.products);
+        setItems(catalog.items);
+        if (role && folders.length) setAllPathFolders(folders);
+        lastRefreshRef.current = Date.now();
+      } finally {
+        if (showFolderSpinner) setPathFoldersLoading(false);
+        setLoading(false);
+      }
+    },
+    [audience, includeAbacus],
+  );
+
+  const load = useCallback(async () => {
+    const role = pathsFolderRole(audience);
+    const warmPeek = peekStreamingLearningPathCatalog(audience);
+    const hasPeekCatalog = Boolean(warmPeek?.products.length || warmPeek?.items.length);
+    const hasPeekFolders = Boolean(role && peekLicensedPathTopicFolders(role)?.length);
+
+    if (hasPeekCatalog) {
+      setProducts(warmPeek!.products);
+      setItems(warmPeek!.items);
       setLoading(false);
     } else {
       setLoading(true);
     }
 
-    const role = pathsFolderRole(audience);
-    const [fastProducts, catalog, folders] = await Promise.all([
-      fetchStreamingLearningPathProducts(audience, includeAbacus).catch(
-        () => [] as AdminProductAssignment[],
-      ),
-      loadStreamingLearningPathCatalog(audience, { refresh: hasData, includeAbacus }),
-      role ? fetchLicensedPathTopicFolders(role) : Promise.resolve([]),
-    ]);
-
-    if (fastProducts.length) {
-      setProducts(fastProducts);
+    if (role && !hasPeekFolders && allPathFoldersRef.current.length === 0) {
+      setPathFoldersLoading(true);
     }
-    setProducts(catalog.products);
-    setItems(catalog.items);
-    setAllPathFolders(folders);
-    setLoading(false);
+
+    void hydrateStreamingLearningPathCatalog(audience).then(() => {
+      const warm = peekStreamingLearningPathCatalog(audience);
+      if (warm?.products.length || warm?.items.length) {
+        setProducts(warm.products);
+        setItems(warm.items);
+        setLoading(false);
+      }
+    });
+
+    if (role) {
+      void hydrateLicensedPathTopicFolders(role).then((rows) => {
+        if (rows?.length) {
+          setAllPathFolders(rows);
+          setPathFoldersLoading(false);
+        }
+      });
+    }
+
+    const refreshNetwork = () =>
+      Promise.all([
+        loadStreamingLearningPathCatalog(audience, { refresh: true, includeAbacus }),
+        role
+          ? loadLicensedPathTopicFolders(role, { refresh: true })
+          : Promise.resolve([] as LicensedPathTopicFolder[]),
+      ])
+        .then(([catalog, folders]) => {
+          setProducts(catalog.products);
+          setItems(catalog.items);
+          if (role && folders.length) setAllPathFolders(folders);
+          lastRefreshRef.current = Date.now();
+        })
+        .finally(() => {
+          setPathFoldersLoading(false);
+          setLoading(false);
+          initialLoadDoneRef.current = true;
+        });
+
+    if (hasPeekCatalog || hasPeekFolders) {
+      void refreshNetwork();
+      return;
+    }
+
+    await refreshNetwork();
   }, [audience, includeAbacus]);
 
   useEffect(() => {
@@ -255,18 +332,12 @@ export function StreamingLearningPathsScreen({
 
   useFocusEffect(
     useCallback(() => {
-      const role = pathsFolderRole(audience);
-      if (!role) return;
-      void (async () => {
-        const [folders, catalog] = await Promise.all([
-          fetchLicensedPathTopicFolders(role),
-          loadStreamingLearningPathCatalog(audience, { refresh: true, includeAbacus }),
-        ]);
-        setAllPathFolders(folders);
-        setProducts(catalog.products);
-        setItems(catalog.items);
-      })();
-    }, [audience, includeAbacus]),
+      if (!initialLoadDoneRef.current) return;
+      if (Date.now() - lastRefreshRef.current < PATHS_REFRESH_MS) return;
+
+      if (audience === 'teacher') void refreshUser();
+      void refreshPathsData({ background: true });
+    }, [audience, refreshUser, refreshPathsData]),
   );
 
   const resetBrowseState = useCallback(() => {
@@ -281,26 +352,6 @@ export function StreamingLearningPathsScreen({
     closePreview();
     clearPathParams();
   }, [clearPathParams, closePreview]);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (audience !== 'teacher' && audience !== 'admin' && audience !== 'student') return;
-      void (async () => {
-        const freshProducts = await fetchStreamingLearningPathProducts(audience, includeAbacus).catch(
-          () => [] as AdminProductAssignment[],
-        );
-        if (freshProducts.length) {
-          setProducts(freshProducts);
-        }
-      })();
-    }, [audience, includeAbacus]),
-  );
-
-  useFocusEffect(
-    useCallback(() => {
-      if (audience === 'teacher') void refreshUser();
-    }, [audience, refreshUser]),
-  );
 
   useFocusEffect(
     useCallback(() => {
@@ -328,46 +379,59 @@ export function StreamingLearningPathsScreen({
 
   const viswamItems = useMemo(() => filterOutAbacusLearningPathRows(items), [items]);
 
+  const visibleProductCodes = useMemo(
+    () => products.map((product) => String(product.productCode || '').trim()).filter(Boolean),
+    [products],
+  );
+
   const productGroups = useMemo(() => {
     return groupLearningPathsByProduct(viswamItems, licensedProducts, {
       keepEmpty: licensedProducts.length > 0,
     }).map((group) => {
       const isAbacusGroup = isAbacusProductRef(group.code, group.label);
       const abacusRows = isAbacusGroup ? abacusPathBrowseRows(items, pathsOnlyBrowse) : [];
-      const pathItems = group.items.filter((row) =>
-        normalizePathTopicFolderId(row.pathTopicFolderId),
-      );
-      const browseItems = isAbacusGroup
-        ? abacusRows
-        : pathsOnlyBrowse
-          ? pathItems
-          : group.items;
       const productFolders = pathsOnlyBrowse
         ? isAbacusGroup
           ? foldersForCatalogProduct(allPathFolders, group.code, group.label, abacusRows)
-          : foldersForCatalogProduct(allPathFolders, group.code, group.label, pathItems)
+          : foldersForBrowseProduct(allPathFolders, group.code, group.label, visibleProductCodes)
         : pathsFolderRole(audience)
           ? foldersForCatalogProduct(allPathFolders, group.code, group.label, group.items)
           : foldersForCatalogProduct(allPathFolders, group.code, group.label);
+      const itemsInFolders = itemsAssignedToProductFolders(group.items, productFolders);
+      const browseItems = isAbacusGroup
+        ? abacusRows
+        : pathsOnlyBrowse
+          ? itemsInFolders
+          : group.items;
       const usesFolders = pathsOnlyBrowse ? true : productFolders.length > 0;
+      const browseStats = pathsOnlyBrowse
+        ? computeProductBrowseStats(
+            allPathFolders,
+            group.items,
+            group.code,
+            group.label,
+            visibleProductCodes,
+          )
+        : null;
+      const classCount = usesFolders
+        ? browseStats?.rootFolderCount ?? childFolders(productFolders, null).length
+        : groupLearningPathsByClass(group.items).length;
       const itemCount = isAbacusGroup
         ? abacusRows.length
         : pathsOnlyBrowse
-          ? pathItems.length
+          ? browseStats?.itemCount ?? 0
           : group.items.length;
       return {
         ...group,
         items: browseItems,
-        classCount: usesFolders
-          ? childFolders(productFolders, null).length
-          : groupLearningPathsByClass(group.items).length,
+        classCount,
         usesFolders,
         productFolders,
         folderCount: productFolders.length,
         itemCount,
       };
     });
-  }, [viswamItems, items, licensedProducts, allPathFolders, audience, pathsOnlyBrowse]);
+  }, [viswamItems, items, licensedProducts, allPathFolders, audience, pathsOnlyBrowse, visibleProductCodes]);
 
   const selectedProduct = useMemo(
     () =>
@@ -385,6 +449,8 @@ export function StreamingLearningPathsScreen({
     [selectedProduct, pathsOnlyBrowse],
   );
 
+  const foldersPending = pathFoldersLoading && allPathFolders.length === 0;
+
   const currentPathFolder = useMemo(
     () => folderById(productPathFolders, currentFolderId),
     [productPathFolders, currentFolderId],
@@ -393,9 +459,11 @@ export function StreamingLearningPathsScreen({
   const folderChildGroups = useMemo((): LearningPathTopicGroup[] => {
     if (!selectedProduct || (!pathsOnlyBrowse && !selectedProduct.usesFolders)) return [];
     return childFolders(productPathFolders, currentFolderId).map((folder) => {
-      const videoCount = selectedProduct.items.filter(
-        (row) => normalizePathTopicFolderId(row.pathTopicFolderId) === String(folder._id),
-      ).length;
+      const videoCount = countItemsInFolderTree(
+        selectedProduct.items,
+        productPathFolders,
+        folder._id,
+      );
       return {
         key: `folder::${folder._id}`,
         label: folder.name,
@@ -916,6 +984,24 @@ export function StreamingLearningPathsScreen({
     );
   }
 
+  if (selectedProduct && (pathsOnlyBrowse || selectedProduct.usesFolders) && currentFolderId && !currentPathFolder) {
+    const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        {renderBack(selectedProduct.label, goFolderParent)}
+        {foldersPending ? (
+          <LoadingView label="Loading folders…" variant="auto" />
+        ) : (
+          <View style={styles.header}>
+            <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
+            <Text style={[styles.pageSub, themeStyles.pageSub]}>Folder not found</Text>
+          </View>
+        )}
+        {previewModal}
+      </SafeAreaView>
+    );
+  }
+
   if (selectedProduct && (pathsOnlyBrowse || selectedProduct.usesFolders) && currentFolderId && currentPathFolder) {
     const backLabel =
       folderById(productPathFolders, folderParentId(currentPathFolder))?.name ||
@@ -927,8 +1013,12 @@ export function StreamingLearningPathsScreen({
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{currentPathFolder.name}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {folderSubtitle(currentPathFolder._id, productPathFolders, folderItems.length)} ·{' '}
-            {selectedProduct.label}
+            {folderSubtitle(
+              currentPathFolder._id,
+              productPathFolders,
+              countItemsInFolderTree(selectedProduct.items, productPathFolders, currentPathFolder._id),
+            )}{' '}
+            · {selectedProduct.label}
           </Text>
         </View>
         <FlatList
@@ -960,15 +1050,25 @@ export function StreamingLearningPathsScreen({
 
   if (selectedProduct && (pathsOnlyBrowse || selectedProduct.usesFolders) && !currentFolderId) {
     const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
+    if (foldersPending) {
+      return (
+        <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+          {renderBack('Programs', goProducts)}
+          <LoadingView label="Loading folders…" variant="auto" />
+          {previewModal}
+        </SafeAreaView>
+      );
+    }
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
         {renderBack('Programs', goProducts)}
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {folderChildGroups.length} folder{folderChildGroups.length === 1 ? '' : 's'} ·{' '}
-            {selectedProduct.itemCount ?? selectedProduct.items.length} item
-            {(selectedProduct.itemCount ?? selectedProduct.items.length) === 1 ? '' : 's'}
+            {productBrowseStatsSubtitle(
+              folderChildGroups.length,
+              selectedProduct.itemCount ?? selectedProduct.items.length,
+            )}
           </Text>
         </View>
         <FlatList
@@ -1123,13 +1223,18 @@ export function StreamingLearningPathsScreen({
               <View style={styles.cardBody}>
                 <Text style={styles.productTitle}>{group.label}</Text>
                 <Text style={styles.productSub}>
-                  {pathsOnlyBrowse && isAbacusProductRef(group.code, group.label)
-                    ? group.classCount > 0
-                      ? `Open Abacus hub · ${group.classCount} folder${group.classCount === 1 ? '' : 's'} · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`
-                      : `Open Abacus hub · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`
-                    : pathsOnlyBrowse || group.usesFolders
-                      ? `${group.classCount} folder${group.classCount === 1 ? '' : 's'} · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`
-                      : `${group.classCount} class${group.classCount === 1 ? '' : 'es'} · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`}
+                  {pathFoldersLoading && allPathFolders.length === 0
+                    ? 'Loading folders…'
+                    : pathsOnlyBrowse && isAbacusProductRef(group.code, group.label)
+                      ? group.classCount > 0
+                        ? `Open Abacus hub · ${productBrowseStatsSubtitle(group.classCount, group.itemCount ?? group.items.length)}`
+                        : `Open Abacus hub · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`
+                      : pathsOnlyBrowse || group.usesFolders
+                        ? productBrowseStatsSubtitle(
+                            group.classCount,
+                            group.itemCount ?? group.items.length,
+                          )
+                        : `${group.classCount} class${group.classCount === 1 ? '' : 'es'} · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color={STREAMING_TEXT_MUTED} />

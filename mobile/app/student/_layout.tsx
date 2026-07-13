@@ -1,5 +1,6 @@
 import { Redirect, Tabs, usePathname } from 'expo-router';
 import type { ComponentProps } from 'react';
+import { useEffect } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { videoPlayerScreenOptions } from '../../App';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -8,11 +9,16 @@ import { useAuth } from '@/src/lib/auth';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import { needsProfileCompletion } from '@/src/lib/product-access';
+import { prefetchPathsBrowseData } from '@/src/lib/paths-prefetch';
 
 export default function StudentLayout() {
   const { user, loading } = useAuth();
   const pathname = usePathname();
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
+
+  useEffect(() => {
+    prefetchPathsBrowseData('student');
+  }, []);
 
   if (loading) {
     return <LoadingView label="Checking session…" />;

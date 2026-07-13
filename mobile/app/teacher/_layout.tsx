@@ -1,4 +1,5 @@
 import { Redirect, Tabs } from 'expo-router';
+import { useEffect } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { AppStatusBar } from '@/src/components/AppStatusBar';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -6,10 +7,15 @@ import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
 import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
+import { prefetchPathsBrowseData } from '@/src/lib/paths-prefetch';
 
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
+
+  useEffect(() => {
+    prefetchPathsBrowseData('teacher');
+  }, []);
 
   if (loading) {
     return <LoadingView label="Checking session…" />;

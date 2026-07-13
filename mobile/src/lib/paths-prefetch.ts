@@ -1,0 +1,54 @@
+import type { PathsAudience } from '@/src/lib/paths-navigation';
+import {
+  hydrateStreamingLearningPathCatalog,
+  loadStreamingLearningPathCatalog,
+  peekStreamingLearningPathCatalog,
+} from '@/src/lib/learning-paths-catalog';
+import {
+  hydrateLicensedPathTopicFolders,
+  loadLicensedPathTopicFolders,
+} from '@/src/lib/path-topic-folders';
+
+function pathsFolderRole(audience: PathsAudience): 'admin' | 'teacher' | 'student' | null {
+  if (audience === 'admin') return 'admin';
+  if (audience === 'teacher') return 'teacher';
+  if (audience === 'student') return 'student';
+  return null;
+}
+
+/** Warm My Programs catalog + folders before the paths screen opens. */
+export function prefetchPathsBrowseData(
+  audience: PathsAudience,
+  opts?: { includeAbacus?: boolean },
+): void {
+  void hydrateStreamingLearningPathCatalog(audience);
+  void loadStreamingLearningPathCatalog(audience, {
+    refresh: !peekStreamingLearningPathCatalog(audience),
+    includeAbacus: opts?.includeAbacus,
+  }).catch(() => {});
+
+  const role = pathsFolderRole(audience);
+  if (!role) return;
+
+  void hydrateLicensedPathTopicFolders(role);
+  void loadLicensedPathTopicFolders(role).catch(() => {});
+}
+
+/** Warm Super Admin Paths products, folders, and catalog in the background. */
+export function prefetchSuperAdminPathsData(): void {
+  void import('@/src/lib/super-admin/products').then(({ fetchProducts }) => {
+    void fetchProducts().catch(() => {});
+  });
+  void import('@/src/lib/super-admin/path-topic-folders').then(
+    ({ hydrateAllPathTopicFoldersCache, loadAllPathTopicFolders }) => {
+      void hydrateAllPathTopicFoldersCache();
+      void loadAllPathTopicFolders().catch(() => {});
+    },
+  );
+  void import('@/src/lib/super-admin/paths-catalog').then(
+    ({ hydratePathsCatalogCache, loadSuperAdminPathsCatalog }) => {
+      void hydratePathsCatalogCache();
+      void loadSuperAdminPathsCatalog().catch(() => {});
+    },
+  );
+}

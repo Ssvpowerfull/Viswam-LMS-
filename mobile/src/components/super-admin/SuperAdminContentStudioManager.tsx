@@ -275,7 +275,7 @@ export function SuperAdminContentStudioManager() {
 
   useEffect(() => {
     if (hubTab !== 'learning' || !productCode) return;
-    void fetchChannelContent('learning_path', productCode).then(setLearningItems);
+    void fetchChannelContent('learning_path', productCode).then(({ rows }) => setLearningItems(rows));
   }, [hubTab, productCode]);
 
   useEffect(() => {
@@ -612,7 +612,7 @@ export function SuperAdminContentStudioManager() {
     if (res.ok) {
       setTitle('');
       setYoutubeUrl('');
-      setLearningItems(await fetchChannelContent('learning_path', productCode));
+      setLearningItems((await fetchChannelContent('learning_path', productCode)).rows);
       setMsg('Learning path item added');
     } else {
       setMsg(res.message || 'Failed');
@@ -636,7 +636,7 @@ export function SuperAdminContentStudioManager() {
               }
               if (editingId === id) resetForm();
               if (channel === 'learning') {
-                setLearningItems(await fetchChannelContent('learning_path', productCode));
+                setLearningItems((await fetchChannelContent('learning_path', productCode)).rows);
               } else {
                 await loadSubjectContent();
               }

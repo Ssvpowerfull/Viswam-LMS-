@@ -7,8 +7,8 @@
   "main": "electron/main.cjs",
   "scripts": {
     "postinstall": "node scripts/ensure-electron.cjs",
-    "start": "electron .",
-    "start:local": "node scripts/start-local.mjs",
+    "start": "node scripts/start-local.mjs",
+    "start:remote": "electron .",
     "dev": "electron . --dev",
     "dev:local": "node scripts/start-local.mjs",
     "generate-icon": "node scripts/generate-icon.mjs",

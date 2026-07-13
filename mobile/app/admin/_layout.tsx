@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useEffect } from 'react';
 import { Tabs, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppStatusBar } from '@/src/components/AppStatusBar';
@@ -7,10 +7,15 @@ import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
 import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
+import { prefetchPathsBrowseData } from '@/src/lib/paths-prefetch';
 
 export default function AdminLayout() {
   const { user, loading } = useAuth();
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
+
+  useEffect(() => {
+    prefetchPathsBrowseData('admin');
+  }, []);
 
   const adminTabOptions = useMemo(
     () => {

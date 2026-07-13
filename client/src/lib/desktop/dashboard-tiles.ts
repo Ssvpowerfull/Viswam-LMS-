@@ -9,7 +9,7 @@ import {
   GraduationCap,
   type LucideIcon,
 } from "lucide-react";
-import type { DashSlide, DashTile } from "@/components/desktop/StreamingDashboardShell";
+import type { DashTile } from "@/components/desktop/StreamingDashboardShell";
 import { resolveProductPosterUrl } from "@/lib/media-url";
 import {
   isAbacusProductRef,
@@ -225,33 +225,4 @@ export function buildDashboardProgramTiles(
   );
 
   return { myPrograms, allPrograms, unsubscribedPrograms };
-}
-
-export function buildWelcomeBannerSlides(
-  myPrograms: DashTile[],
-  onOpenBrowse: () => void,
-  myClassesLabel = "My Programs",
-): DashSlide[] {
-  const welcome: DashSlide = {
-    id: "welcome",
-    title: "Discover ideas to success everyday",
-    subtitle: "Stream lessons, download offline, and learn smarter — built for schools.",
-    gradient: "linear-gradient(135deg, #0B1F3A 0%, #153456 50%, #1e4a7a 100%)",
-    icon: GraduationCap,
-    ctaLabel: `Open ${myClassesLabel}`,
-    onCta: onOpenBrowse,
-  };
-
-  const featured: DashSlide[] = myPrograms.slice(0, 5).map((program) => ({
-    id: program.key,
-    eyebrow: "Featured program",
-    title: program.name,
-    subtitle: program.subtitle,
-    gradient: program.gradient,
-    icon: program.icon,
-    ctaLabel: `Open ${myClassesLabel}`,
-    onCta: program.onPress || onOpenBrowse,
-  }));
-
-  return [welcome, ...featured];
 }

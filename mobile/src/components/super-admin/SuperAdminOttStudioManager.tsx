@@ -43,6 +43,7 @@ import {
   fetchProducts,
   ensureAbacusOttSubjectId,
   getProductClassNumbers,
+  isLevelBasedProduct,
   provisionProductCurriculum,
   type Product,
 } from '@/src/lib/super-admin/products';
@@ -117,6 +118,17 @@ export function SuperAdminOttStudioManager() {
     [productCode, selectedProduct?.name],
   );
 
+  const levelBased = useMemo(
+    () => isLevelBasedProduct(selectedProduct) && !isAbacusProduct,
+    [selectedProduct, isAbacusProduct],
+  );
+
+  const slotWord = levelBased ? 'Level' : 'Class';
+  const slotWordPlural = levelBased ? 'levels' : 'classes';
+  const tagWord = isAbacusProduct ? 'Category' : levelBased ? 'Category' : 'Subject';
+  const formatSlotLabel = (classNumber: string) =>
+    levelBased ? `Level ${classNumber}` : `Class ${classNumber}`;
+
   const handleProductChange = (code: string) => {
     setProductCode(code);
     setClassNum('');
@@ -167,7 +179,7 @@ export function SuperAdminOttStudioManager() {
     const silent = opts?.silent === true;
     if (!silent) setRefreshingCatalog(true);
     try {
-      const rows = await fetchChannelContent('ott');
+      const rows = (await fetchChannelContent('ott')).rows;
       setVideos((prev) => mergeListOnRefresh(prev, rows, silent));
     } catch {
       setMsg('Could not refresh catalog — check connection and try again');
@@ -357,10 +369,14 @@ export function SuperAdminOttStudioManager() {
         ? formatAbacusOttCatalogLabel(resolveCatalogSubjectName(v), abacusCatalog)
         : extractPlainSubjectName(resolveCatalogSubjectName(v)) || '—';
       const quality = (v as { maxStreamQuality?: string }).maxStreamQuality;
-      const parts = [subjectLabel, v.productCode, quality].filter(Boolean);
+      const slot =
+        v.classNumber != null && v.classNumber !== ''
+          ? formatSlotLabel(String(v.classNumber))
+          : '';
+      const parts = [slot, subjectLabel, v.productCode, quality].filter(Boolean);
       return parts.join(' · ');
     },
-    [isAbacusProduct, abacusCatalog],
+    [isAbacusProduct, abacusCatalog, levelBased],
   );
 
   const filtered = useMemo(() => {
@@ -744,11 +760,11 @@ export function SuperAdminOttStudioManager() {
       <SaPanel title="Upload OTT video" subtitle="Uploaded files only (not YouTube)">
         {!isAbacusProduct && classes.length ? (
           <OttFilterDropdown
-            label="Class"
+            label={slotWord}
             value={classNum}
             options={classes.map((c) => ({
               value: c.classNumber,
-              label: `Class ${c.classNumber}`,
+              label: formatSlotLabel(c.classNumber),
             }))}
             onChange={setClassNum}
           />
@@ -771,7 +787,7 @@ export function SuperAdminOttStudioManager() {
         ) : null}
         {!isAbacusProduct && chipSubjects.length ? (
           <OttFilterDropdown
-            label="Subject"
+            label={tagWord}
             value={subjectId}
             options={chipSubjects.map((s) => ({ value: s.id, label: s.label }))}
             onChange={setSubjectId}
@@ -825,21 +841,21 @@ export function SuperAdminOttStudioManager() {
       />
       {!isAbacusProduct && catalogClassChips.length > 1 ? (
         <OttFilterDropdown
-          label="Filter by class"
+          label={`Filter by ${slotWord.toLowerCase()}`}
           value={catalogClassFilter}
           options={catalogClassChips.map((c) => ({
             value: c,
-            label: c === 'all' ? 'All classes' : `Class ${c}`,
+            label: c === 'all' ? `All ${slotWordPlural}` : formatSlotLabel(c),
           }))}
           onChange={setCatalogClassFilter}
         />
       ) : null}
       {catalogSubjectNames.length > 0 ? (
         <OttFilterDropdown
-          label={isAbacusProduct ? 'Filter by level' : 'Filter by subject'}
+          label={isAbacusProduct ? 'Filter by level' : levelBased ? 'Filter by category' : 'Filter by subject'}
           value={catalogSubjectFilter}
           options={[
-            { value: 'all', label: 'All subjects' },
+            { value: 'all', label: levelBased ? 'All categories' : 'All subjects' },
             ...catalogSubjectNames.map((n) => ({ value: n, label: n })),
           ]}
           onChange={setCatalogSubjectFilter}

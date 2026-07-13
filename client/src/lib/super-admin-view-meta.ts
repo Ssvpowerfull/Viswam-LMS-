@@ -15,6 +15,7 @@ import {
   ClipboardCheck,
   Sparkles,
   Sun,
+  Image,
 } from "lucide-react";
 import type { SuperAdminView } from "@/lib/super-admin-views";
 
@@ -120,6 +121,11 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     description: "Word a Day and Question of the Day for all schools.",
     icon: Sun,
   },
+  "home-banners": {
+    title: "Home banners",
+    description: "Carousel slides on school admin and teacher home screens.",
+    icon: Image,
+  },
 };
 
 export const SUPER_ADMIN_NAV_ITEMS: {
@@ -139,6 +145,7 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "exams", label: "Exams", icon: ClipboardCheck, group: "content" },
   { id: "calendar", label: "School Calendar", icon: CalendarDays, group: "content" },
   { id: "daily-dose", label: "Daily Dose", icon: Sun, group: "content" },
+  { id: "home-banners", label: "Home banners", icon: Image, group: "content" },
   { id: "analytics", label: "Analytics", icon: LineChart, group: "insights" },
   { id: "subscriptions", label: "Subscriptions", icon: CreditCard, group: "insights" },
   { id: "operators", label: "Super admin team", icon: Users, group: "system" },

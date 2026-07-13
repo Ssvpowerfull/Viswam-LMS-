@@ -46,6 +46,7 @@ export const SUPER_ADMIN_WEB_MODULES: Record<string, SuperAdminWebModule> = {
     restoreView: 'subscriptions',
   },
   settings: { id: 'settings', webPath: '/super-admin/dashboard', restoreView: 'settings' },
+  'home-banners': { id: 'home-banners', webPath: '/super-admin/dashboard', restoreView: 'home-banners' },
 };
 
 export function resolveSuperAdminWebModule(viewKey: string): SuperAdminWebModule {

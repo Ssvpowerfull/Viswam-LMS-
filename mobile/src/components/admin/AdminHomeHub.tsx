@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { LoadingView } from '@/src/components/LoadingView';
 import {
   buildWelcomeBannerSlides,
   StreamingDashboardShell,
 } from '@/src/components/dashboard/StreamingDashboardShell';
+import { fetchDashboardBanners, type DashboardBannerFeed } from '@/src/lib/dashboard-banners';
 import { apiFetch } from '@/src/lib/api';
 import { useAuth } from '@/src/lib/auth';
 import {
@@ -23,6 +24,7 @@ import {
   navigateToPathsContent,
   openPathsBrowse,
 } from '@/src/lib/paths-navigation';
+import { prefetchPathsBrowseData } from '@/src/lib/paths-prefetch';
 import { type TeacherProductScope } from '@/src/lib/teacher-api';
 import { STREAMING_BG } from '@/src/theme/streaming';
 import { spacing as dsSpacing } from '@/src/design-system/tokens/spacing';
@@ -57,6 +59,18 @@ export function AdminHomeHub() {
     () => (cachedWorkspace ? buildSchoolAdminProductScope(cachedWorkspace) : null),
   );
   const [classCount, setClassCount] = useState(() => cachedWorkspace?.classes?.length ?? 0);
+  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(null);
+
+  const refreshBanners = useCallback(async () => {
+    const feed = await fetchDashboardBanners();
+    setBannerFeed(feed);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshBanners();
+    }, [refreshBanners]),
+  );
 
   useEffect(() => {
     if (getCachedAdminProductWorkspace()) return;
@@ -104,9 +118,12 @@ export function AdminHomeHub() {
       stats: nextStats,
     });
 
+    void refreshBanners();
+
     const { fetchAdminLearningPaths } = await import('@/src/lib/admin-api');
     void fetchAdminLearningPaths().catch(() => {});
-  }, []);
+    prefetchPathsBrowseData('admin');
+  }, [refreshBanners]);
 
   useEffect(() => {
     void load();
@@ -140,8 +157,16 @@ export function AdminHomeHub() {
   }, [assignedProducts]);
 
   const bannerSlides = useMemo(
-    () => buildWelcomeBannerSlides(myPrograms, { onOpenPaths: () => openPathsBrowse(router, 'admin') }),
-    [myPrograms, router],
+    () =>
+      buildWelcomeBannerSlides(
+        myPrograms,
+        {
+          onOpenPaths: () => openPathsBrowse(router, 'admin'),
+          onOpenProduct: (productCode) => navigateToLicensedProgram(router, 'admin', productCode),
+        },
+        { feed: bannerFeed },
+      ),
+    [myPrograms, router, bannerFeed],
   );
 
   const handleLogout = async () => {

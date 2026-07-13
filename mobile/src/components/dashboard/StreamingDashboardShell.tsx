@@ -17,7 +17,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { PortalNavButton } from '@/src/components/portal/PortalNavButton';
 import { PathsVideoRow } from '@/src/components/learning-paths/PathsVideoRow';
-import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import type { OttCatalogItem } from '@/src/lib/ott-api';
 import type { DashboardProgramTile } from '@/src/lib/product-catalog';
 import { CENTURY_SKILLS_LABEL, CENTURY_SKILLS_SUBTITLE } from '@/src/lib/product-catalog';
@@ -45,6 +44,7 @@ export type WelcomeBannerSlide = {
   title: string;
   subtitle: string;
   gradient: [string, string, ...string[]];
+  bannerImageUrl?: string;
   icon: keyof typeof Ionicons.glyphMap;
   ctaLabel?: string;
   onCta?: () => void;
@@ -199,6 +199,9 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
+      {item.bannerImageUrl ? (
+        <Image source={{ uri: item.bannerImageUrl }} style={styles.bannerImageBg} resizeMode="cover" />
+      ) : null}
       <LinearGradient
         colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0.55)']}
         style={StyleSheet.absoluteFill}
@@ -361,36 +364,7 @@ function ProgramRowRail({
   );
 }
 
-export function buildWelcomeBannerSlides(
-  myPrograms: DashboardProgramTile[],
-  actions: { onOpenPaths: () => void; onOpenProduct?: (productCode: string) => void },
-): WelcomeBannerSlide[] {
-  const welcome: WelcomeBannerSlide = {
-    id: 'welcome',
-    title: 'Discover ideas to success everyday',
-    subtitle: 'Stream lessons, download offline, and learn smarter — built for schools.',
-    gradient: ['#0B1F3A', '#153456', '#1e4a7a'],
-    icon: 'school-outline',
-    ctaLabel: `Open ${MY_CLASSES_LABEL}`,
-    onCta: actions.onOpenPaths,
-  };
-
-  const featured = myPrograms.slice(0, 5).map((program) => ({
-    id: program.productCode || program.key,
-    eyebrow: 'Featured program',
-    title: program.name,
-    subtitle: program.subtitle,
-    gradient: program.gradient,
-    icon: program.icon,
-    ctaLabel: `Open ${MY_CLASSES_LABEL}`,
-    onCta:
-      program.productCode && actions.onOpenProduct
-        ? () => actions.onOpenProduct!(program.productCode!)
-        : actions.onOpenPaths,
-  }));
-
-  return [welcome, ...featured];
-}
+export { buildWelcomeBannerSlides } from '@/src/lib/dashboard-banners';
 
 export function StreamingDashboardShell({
   welcomeName,
@@ -533,6 +507,11 @@ const styles = StyleSheet.create({
     width: SCREEN_WIDTH,
     height: BANNER_HEIGHT,
     justifyContent: 'flex-end',
+  },
+  bannerImageBg: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
   },
   bannerContent: {
     paddingHorizontal: 18,

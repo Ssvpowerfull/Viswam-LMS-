@@ -1,4 +1,9 @@
 import { saFetch } from '@/src/lib/super-admin/fetch';
+import {
+  hydrateAllPathTopicFoldersCache,
+  peekAllPathTopicFoldersCache,
+  persistAllPathTopicFoldersCache,
+} from '@/src/lib/super-admin/path-topic-folders-cache';
 
 export type PathTopicFolder = {
   _id: string;
@@ -60,11 +65,40 @@ export async function fetchPathTopicFolders(
     const q = params.toString() ? `?${params.toString()}` : '';
     const res = await saFetch(`/api/super-admin/path-topic-folders${q}`);
     if (!res.ok) return [];
-    return normalizePathTopicFolders(res.data);
+    const rows = normalizePathTopicFolders(res.data);
+    if (rows.length && !productCode) persistAllPathTopicFoldersCache(rows);
+    return rows;
   } catch {
     return [];
   }
 }
+
+/** Cached load for Super Admin Paths — all products, including inactive folders. */
+export async function loadAllPathTopicFolders(opts?: {
+  refresh?: boolean;
+  includeInactive?: boolean;
+}): Promise<PathTopicFolder[]> {
+  const includeInactive = opts?.includeInactive !== false;
+  if (!opts?.refresh) {
+    const warm =
+      peekAllPathTopicFoldersCache() ?? (await hydrateAllPathTopicFoldersCache());
+    if (warm?.length) {
+      void fetchPathTopicFolders(undefined, { includeInactive }).then((rows) => {
+        if (rows.length) persistAllPathTopicFoldersCache(rows);
+      });
+      return warm;
+    }
+  }
+
+  const rows = await fetchPathTopicFolders(undefined, { includeInactive });
+  if (rows.length) persistAllPathTopicFoldersCache(rows);
+  return rows;
+}
+
+export {
+  peekAllPathTopicFoldersCache,
+  hydrateAllPathTopicFoldersCache,
+} from '@/src/lib/super-admin/path-topic-folders-cache';
 
 export async function createPathTopicFolder(payload: {
   productCode: string;

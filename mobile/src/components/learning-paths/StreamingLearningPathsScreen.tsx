@@ -253,7 +253,7 @@ export function StreamingLearningPathsScreen({
         ]);
         setProducts(catalog.products);
         setItems(catalog.items);
-        if (role && folders.length) setAllPathFolders(folders);
+        if (role) setAllPathFolders(folders);
         lastRefreshRef.current = Date.now();
       } finally {
         if (showFolderSpinner) setPathFoldersLoading(false);
@@ -309,7 +309,7 @@ export function StreamingLearningPathsScreen({
         .then(([catalog, folders]) => {
           setProducts(catalog.products);
           setItems(catalog.items);
-          if (role && folders.length) setAllPathFolders(folders);
+          if (role) setAllPathFolders(folders);
           lastRefreshRef.current = Date.now();
         })
         .finally(() => {
@@ -475,9 +475,11 @@ export function StreamingLearningPathsScreen({
 
   const folderItems = useMemo(() => {
     if (!currentFolderId || !selectedProduct) return [];
+    const folderId = normalizePathTopicFolderId(currentFolderId);
+    if (!folderId) return [];
     return sortLearningPathContentRows(
       selectedProduct.items.filter(
-        (row) => normalizePathTopicFolderId(row.pathTopicFolderId) === currentFolderId,
+        (row) => normalizePathTopicFolderId(row.pathTopicFolderId) === folderId,
       ),
     );
   }, [currentFolderId, selectedProduct]);
@@ -691,8 +693,8 @@ export function StreamingLearningPathsScreen({
   }, [clearPathParams, currentPathFolder, goProducts]);
 
   const openPathFolder = useCallback((folderKey: string) => {
-    const id = folderKey.replace(/^folder::/, '');
-    setCurrentFolderId(id || null);
+    const id = normalizePathTopicFolderId(folderKey.replace(/^folder::/, '')) || null;
+    setCurrentFolderId(id);
     setSelectedOttRow(null);
     clearPathParams();
   }, [clearPathParams]);
@@ -828,8 +830,14 @@ export function StreamingLearningPathsScreen({
     <LearningPathPreviewModal preview={preview} loading={previewLoading} onClose={closePreview} />
   );
 
-  if (loading && !licensedProducts.length && !items.length) {
-    return <LoadingView label={`Loading ${MY_CLASSES_LABEL.toLowerCase()}…`} variant="auto" />;
+  // Desktop parity: keep a full-screen loader until catalog finishes (don't paint empty states early).
+  if (loading) {
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        <LoadingView label={`Loading ${MY_CLASSES_LABEL.toLowerCase()}…`} variant="auto" />
+        {previewModal}
+      </SafeAreaView>
+    );
   }
 
   if (selectedOttRow && audience !== 'super-admin') {
@@ -1007,6 +1015,7 @@ export function StreamingLearningPathsScreen({
       folderById(productPathFolders, folderParentId(currentPathFolder))?.name ||
       selectedProduct.label;
     const catalog = matchPlatformProduct(selectedProduct.code, selectedProduct.label);
+    const folderContentPending = pathFoldersLoading && folderChildGroups.length === 0 && folderItems.length === 0;
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
         {renderBack(backLabel, goFolderParent)}
@@ -1021,28 +1030,32 @@ export function StreamingLearningPathsScreen({
             · {selectedProduct.label}
           </Text>
         </View>
-        <FlatList
-          data={folderChildGroups}
-          keyExtractor={(item) => item.key}
-          contentContainerStyle={styles.list}
-          ListFooterComponent={
-            folderItems.length > 0 ? (
-              <View style={styles.directItemsBlock}>
-                {folderItems.map((item) => renderContentCard(item))}
-              </View>
-            ) : folderChildGroups.length === 0 ? (
-              <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
-            ) : null
-          }
-          ListEmptyComponent={
-            folderItems.length === 0 ? (
-              <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
-            ) : null
-          }
-          renderItem={({ item: grp }) =>
-            renderGroupCard(grp, () => openPathFolder(grp.key), catalog?.gradient)
-          }
-        />
+        {folderContentPending ? (
+          <LoadingView label="Loading videos…" variant="auto" />
+        ) : (
+          <FlatList
+            data={folderChildGroups}
+            keyExtractor={(item) => item.key}
+            contentContainerStyle={styles.list}
+            ListFooterComponent={
+              folderItems.length > 0 ? (
+                <View style={styles.directItemsBlock}>
+                  {folderItems.map((item) => renderContentCard(item))}
+                </View>
+              ) : folderChildGroups.length === 0 ? (
+                <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
+              ) : null
+            }
+            ListEmptyComponent={
+              folderItems.length === 0 ? (
+                <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
+              ) : null
+            }
+            renderItem={({ item: grp }) =>
+              renderGroupCard(grp, () => openPathFolder(grp.key), catalog?.gradient)
+            }
+          />
+        )}
         {previewModal}
       </SafeAreaView>
     );

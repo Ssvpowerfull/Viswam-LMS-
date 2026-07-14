@@ -13,10 +13,12 @@ import { getOttContentDownloadProxyUrl } from '@/src/lib/media-url';
 import {
   confirmAdminOttDownload,
   confirmTeacherOttDownload,
+  confirmOttDownload,
   confirmOttStreamStart,
   fetchOttQuota,
   requestAdminOttDownload,
   requestTeacherOttDownload,
+  requestOttDownload,
   resolveOttMode,
   startOttStreamSession,
   type OttAudience,
@@ -44,7 +46,7 @@ import {
 
 type Props = {
   row: AdminLearningPathRow;
-  audience: Extract<OttAudience, 'admin' | 'teacher'>;
+  audience: OttAudience;
   topicLabel?: string;
   productLabel?: string;
   onBack: () => void;
@@ -141,7 +143,9 @@ export function PathsOttVideoDetail({
       const res =
         audience === 'admin'
           ? await requestAdminOttDownload(contentId)
-          : await requestTeacherOttDownload(contentId);
+          : audience === 'teacher'
+            ? await requestTeacherOttDownload(contentId)
+            : await requestOttDownload(contentId);
 
       const body = res.data as {
         success?: boolean;
@@ -189,9 +193,13 @@ export function PathsOttVideoDetail({
           const confirm = await confirmAdminOttDownload(contentId, bytes);
           const q = (confirm.data as { data?: { quota?: OttQuotaStatus } })?.data?.quota;
           if (q) setQuota(q);
-        } else {
+        } else if (audience === 'teacher') {
           const confirm = await confirmTeacherOttDownload(contentId, bytes);
           const q = (confirm.data as { data?: { quota?: OttQuotaStatus } })?.data?.quota;
+          if (q) setQuota(q);
+        } else {
+          await confirmOttDownload(contentId, bytes);
+          const q = await fetchOttQuota(audience);
           if (q) setQuota(q);
         }
       }
@@ -325,61 +333,66 @@ export function PathsOttVideoDetail({
           </Text>
         </View>
 
-        <>
-          {showStream ? (
-            <Pressable
-              style={[styles.streamBtn, streamingLoading && styles.btnDisabled]}
-              onPress={() => void watchOnline()}
-              disabled={streamingLoading}
-            >
-              {streamingLoading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Ionicons name="play-circle-outline" size={22} color="#fff" />
-              )}
-              <Text style={styles.streamBtnText}>
-                {streamingLoading ? 'Starting stream…' : 'Watch online'}
-              </Text>
-            </Pressable>
-          ) : null}
-
-          {checkingOffline ? (
-            <ActivityIndicator color={STREAMING_GOLD} style={{ marginTop: 8 }} />
-          ) : offlineFile ? (
-            <>
-              <Pressable style={styles.primaryBtn} onPress={() => void playOffline()}>
-                <Ionicons name="play-circle" size={22} color="#0B1F3A" />
-                <Text style={styles.primaryBtnText}>Play offline</Text>
-              </Pressable>
-              <Pressable style={styles.deleteBtn} onPress={removeOfflineDownload}>
-                <Ionicons name="trash-outline" size={20} color="#fff" />
-                <Text style={styles.deleteBtnText}>Delete from device</Text>
-              </Pressable>
-            </>
-          ) : showDownload ? (
-            <Pressable
-              style={[styles.secondaryBtn, downloading && styles.btnDisabled]}
-              onPress={() => void startDownload()}
-              disabled={downloading || quotaLoading}
-            >
-              {downloading ? (
-                <>
+        {quotaLoading || checkingOffline ? (
+          <View style={styles.loadingBlock}>
+            <ActivityIndicator color={STREAMING_GOLD} size="large" />
+            <Text style={styles.loadingLabel}>Loading video options…</Text>
+          </View>
+        ) : (
+          <>
+            {showStream ? (
+              <Pressable
+                style={[styles.streamBtn, streamingLoading && styles.btnDisabled]}
+                onPress={() => void watchOnline()}
+                disabled={streamingLoading}
+              >
+                {streamingLoading ? (
                   <ActivityIndicator color="#fff" />
-                  <Text style={styles.secondaryBtnText}>
-                    Downloading{downloadPercent > 0 ? ` · ${Math.round(downloadPercent)}%` : '…'}
-                  </Text>
-                </>
-              ) : (
-                <>
-                  <Ionicons name="download-outline" size={22} color="#fff" />
-                  <Text style={styles.secondaryBtnText}>Download for offline</Text>
-                </>
-              )}
-            </Pressable>
-          ) : null}
+                ) : (
+                  <Ionicons name="play-circle-outline" size={22} color="#fff" />
+                )}
+                <Text style={styles.streamBtnText}>
+                  {streamingLoading ? 'Starting stream…' : 'Watch online'}
+                </Text>
+              </Pressable>
+            ) : null}
 
-          {quotaLine ? <Text style={styles.quotaLine}>{quotaLine}</Text> : null}
-        </>
+            {offlineFile ? (
+              <>
+                <Pressable style={styles.primaryBtn} onPress={() => void playOffline()}>
+                  <Ionicons name="play-circle" size={22} color="#0B1F3A" />
+                  <Text style={styles.primaryBtnText}>Play offline</Text>
+                </Pressable>
+                <Pressable style={styles.deleteBtn} onPress={removeOfflineDownload}>
+                  <Ionicons name="trash-outline" size={20} color="#fff" />
+                  <Text style={styles.deleteBtnText}>Delete from device</Text>
+                </Pressable>
+              </>
+            ) : showDownload ? (
+              <Pressable
+                style={[styles.secondaryBtn, downloading && styles.btnDisabled]}
+                onPress={() => void startDownload()}
+                disabled={downloading}
+              >
+                {downloading ? (
+                  <>
+                    <ActivityIndicator color="#fff" />
+                    <Text style={styles.secondaryBtnText}>
+                      Downloading{downloadPercent > 0 ? ` · ${Math.round(downloadPercent)}%` : '…'}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Ionicons name="download-outline" size={22} color="#fff" />
+                    <Text style={styles.secondaryBtnText}>Download for offline</Text>
+                  </>
+                )}
+              </Pressable>
+            ) : null}
+
+            {quotaLine ? <Text style={styles.quotaLine}>{quotaLine}</Text> : null}
+          </>
+        )}
       </View>
 
       <OttPlaybackModal visible={!!streaming} onClose={() => setStreaming(null)}>
@@ -464,6 +477,17 @@ const styles = StyleSheet.create({
     color: STREAMING_TEXT_MUTED,
     fontSize: 13,
     lineHeight: 19,
+  },
+  loadingBlock: {
+    marginTop: spacing['6'],
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingVertical: 24,
+  },
+  loadingLabel: {
+    color: STREAMING_TEXT_MUTED,
+    fontSize: 14,
   },
   primaryBtn: {
     marginTop: spacing['6'],

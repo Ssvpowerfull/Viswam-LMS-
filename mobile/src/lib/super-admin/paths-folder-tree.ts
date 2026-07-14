@@ -226,7 +226,11 @@ export function itemsAssignedToProductFolders<T extends { pathTopicFolderId?: un
   productFolders: PathFolderRef[],
 ): T[] {
   if (!productFolders.length) return [];
-  const folderIds = new Set(productFolders.map((folder) => String(folder._id)));
+  const folderIds = new Set(
+    productFolders
+      .map((folder) => normalizePathTopicFolderId(folder._id))
+      .filter((id): id is string => Boolean(id)),
+  );
   return items.filter((row) => {
     const folderId = normalizePathTopicFolderId(row.pathTopicFolderId);
     return folderId ? folderIds.has(folderId) : false;

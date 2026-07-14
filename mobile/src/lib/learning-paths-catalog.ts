@@ -35,7 +35,7 @@ import {
 } from '@/src/lib/school-abacus';
 import { dedupeLicensedProductsByCatalog } from '@/src/lib/product-catalog';
 import type { PathsAudience } from '@/src/lib/paths-navigation';
-import { fetchStudentLearningPathRows, fetchDashboardBootstrap } from '@/src/lib/student';
+import { fetchStudentLearningPaths, fetchDashboardBootstrap } from '@/src/lib/student';
 import { filterLearningPathsToLicensedScope } from '@/src/lib/licensed-class-scope';
 import { buildSchoolAdminProductScope } from '@/src/lib/admin-api';
 
@@ -322,13 +322,16 @@ export async function loadStreamingLearningPathCatalog(
   if (audience === 'student') {
     const [bootstrap, contentRows] = await Promise.all([
       fetchDashboardBootstrap(),
-      fetchStudentLearningPathRows(),
+      // Primary learning-paths API + channel fallback (desktop can rely on warm web cache;
+      // mobile needs the fallback when the flat content endpoint is empty).
+      fetchStudentLearningPaths(),
     ]);
     const products = studentProductsFromBootstrap(bootstrap, opts?.includeAbacus);
-    return {
-      products,
-      items: filterLearningPathsToLicensedProducts(contentRows, products),
-    };
+    // If product scope failed to load, still show content so My Programs is not empty.
+    const items = products.length
+      ? filterLearningPathsToLicensedProducts(contentRows, products)
+      : contentRows;
+    return { products, items };
   }
 
   const products: Product[] = await fetchProducts();

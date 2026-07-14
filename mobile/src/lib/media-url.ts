@@ -229,6 +229,13 @@ function isBunnyCdnDownloadUrl(url: string): boolean {
   }
 }
 
+/** Backend authenticated OTT file stream — use with Bearer token, not content-download proxy. */
+function isAuthenticatedOttServePath(url: string): boolean {
+  const raw = String(url || '').trim();
+  if (!raw) return false;
+  return /\/api\/(student|teacher|admin)\/ott\/downloads\/serve\//i.test(raw);
+}
+
 /** Authenticated LMS proxy for OTT video downloads (admin + student mobile). */
 export async function getOttContentDownloadProxyUrl(
   fileUrl: string,
@@ -236,8 +243,19 @@ export async function getOttContentDownloadProxyUrl(
 ): Promise<string> {
   const raw = fileUrl?.trim() || '';
   if (!raw) return '';
+
+  // Serve endpoint from /ott/downloads/request — same as desktop normalizeOttDownloadUrl.
+  if (isAuthenticatedOttServePath(raw)) {
+    return resolveMediaUrl(raw);
+  }
+
   const absolute =
     raw.startsWith('http://') || raw.startsWith('https://') ? raw : resolveMediaUrl(raw);
+
+  if (isAuthenticatedOttServePath(absolute)) {
+    return absolute;
+  }
+
   if (isBunnyCdnDownloadUrl(absolute)) {
     return absolute;
   }

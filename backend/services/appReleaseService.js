@@ -2,12 +2,27 @@ import AppReleaseConfig from '../models/AppReleaseConfig.js';
 
 const PLATFORMS = ['android', 'ios', 'desktop'];
 
+const ANDROID_PLAY_STORE_URL =
+  'https://play.google.com/store/apps/details?id=com.akhilesh26.viswamlms';
+
 const DEFAULT_PLATFORM = {
   latestVersion: '1.0.0',
   minimumVersion: '1.0.0',
   forceUpdate: false,
   updateUrl: '',
   message: 'A new version is available. Please update to continue using the app.',
+};
+
+const DEFAULT_PLATFORM_BY_KEY = {
+  android: {
+    ...DEFAULT_PLATFORM,
+    latestVersion: '1.1.3',
+    updateUrl: ANDROID_PLAY_STORE_URL,
+    message:
+      'A new version of SkillHour is available on the Play Store. Please update for the latest features and fixes.',
+  },
+  ios: { ...DEFAULT_PLATFORM },
+  desktop: { ...DEFAULT_PLATFORM },
 };
 
 function parseParts(version) {
@@ -34,23 +49,29 @@ export function compareSemver(a, b) {
   return 0;
 }
 
-function normalizePlatform(raw) {
+function normalizePlatform(raw, platformKey = 'android') {
+  const defaults =
+    DEFAULT_PLATFORM_BY_KEY[platformKey] || DEFAULT_PLATFORM_BY_KEY.android;
   const src = raw && typeof raw === 'object' ? raw : {};
+  let updateUrl = String(src.updateUrl || defaults.updateUrl || '').trim();
+  if (!updateUrl && platformKey === 'android') {
+    updateUrl = ANDROID_PLAY_STORE_URL;
+  }
   return {
-    latestVersion: String(src.latestVersion || DEFAULT_PLATFORM.latestVersion).trim(),
-    minimumVersion: String(src.minimumVersion || DEFAULT_PLATFORM.minimumVersion).trim(),
+    latestVersion: String(src.latestVersion || defaults.latestVersion).trim(),
+    minimumVersion: String(src.minimumVersion || defaults.minimumVersion).trim(),
     forceUpdate: Boolean(src.forceUpdate),
-    updateUrl: String(src.updateUrl || '').trim(),
-    message: String(src.message || DEFAULT_PLATFORM.message).trim(),
+    updateUrl,
+    message: String(src.message || defaults.message).trim(),
   };
 }
 
 function sanitizeConfig(doc) {
   const plain = doc?.toObject ? doc.toObject() : doc || {};
   return {
-    android: normalizePlatform(plain.android),
-    ios: normalizePlatform(plain.ios),
-    desktop: normalizePlatform(plain.desktop),
+    android: normalizePlatform(plain.android, 'android'),
+    ios: normalizePlatform(plain.ios, 'ios'),
+    desktop: normalizePlatform(plain.desktop, 'desktop'),
     updatedAt: plain.updatedAt || null,
   };
 }
@@ -65,7 +86,7 @@ export async function getAppReleaseConfig() {
 
 export function evaluateReleaseCheck(platform, currentVersion, config) {
   const key = PLATFORMS.includes(platform) ? platform : 'android';
-  const policy = normalizePlatform(config?.[key]);
+  const policy = normalizePlatform(config?.[key], key);
   const current = String(currentVersion || '0').trim() || '0';
 
   const belowMinimum = compareSemver(current, policy.minimumVersion) < 0;
@@ -96,7 +117,7 @@ export async function updateAppReleaseConfig(payload, userId) {
   const updates = {};
   for (const key of PLATFORMS) {
     if (payload?.[key] && typeof payload[key] === 'object') {
-      updates[key] = normalizePlatform(payload[key]);
+      updates[key] = normalizePlatform(payload[key], key);
     }
   }
 

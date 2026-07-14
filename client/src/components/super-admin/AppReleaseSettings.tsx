@@ -16,7 +16,7 @@ import { Loader2 } from "lucide-react";
 type PlatformKey = keyof Pick<AppReleaseConfig, "android" | "ios" | "desktop">;
 
 const PLATFORM_LABELS: Record<PlatformKey, string> = {
-  android: "Android (APK)",
+  android: "Android (Play Store)",
   ios: "iOS",
   desktop: "Windows desktop",
 };

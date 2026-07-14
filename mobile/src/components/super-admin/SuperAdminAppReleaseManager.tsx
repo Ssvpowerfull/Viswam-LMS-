@@ -15,7 +15,7 @@ import { colors, spacing } from '@/src/theme';
 type PlatformKey = 'android' | 'ios' | 'desktop';
 
 const PLATFORM_LABELS: Record<PlatformKey, string> = {
-  android: 'Android (APK)',
+  android: 'Android (Play Store)',
   ios: 'iOS',
   desktop: 'Windows desktop',
 };
@@ -60,7 +60,7 @@ function PlatformEditor({
         label="Download / store URL"
         value={value.updateUrl}
         onChangeText={(updateUrl) => onChange({ ...value, updateUrl })}
-        placeholder="APK link, Play Store, or desktop installer URL"
+        placeholder="Play Store link, APK, or desktop installer URL"
       />
       <SaField
         label="Message shown to users"
@@ -109,7 +109,9 @@ export function SuperAdminAppReleaseManager() {
       return;
     }
     if (res.data) setConfig(res.data);
-    setMsg('App update policy saved. Users on older versions will be prompted on next app open.');
+    setMsg(
+      'App update policy saved. Users on older versions will be prompted on next open or when they return to the app.',
+    );
   };
 
   if (loading || !config) {
@@ -119,8 +121,9 @@ export function SuperAdminAppReleaseManager() {
   return (
     <ScrollView contentContainerStyle={styles.wrap}>
       <Text style={styles.hint}>
-        This device is running v{getInstalledAppVersion()}. After you ship a new APK or desktop build,
-        bump versions here and turn on force update for critical fixes.
+        This device is running v{getInstalledAppVersion()}. After you publish a new build on the Play
+        Store (or ship desktop), set Latest version here. Users are checked on app open and when they
+        return to the app. Turn on Force update for critical releases.
       </Text>
 
       {error ? <SaMessage text={error} type="error" /> : null}

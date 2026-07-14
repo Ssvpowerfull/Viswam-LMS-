@@ -149,10 +149,10 @@ export async function refreshAuthToken(): Promise<boolean> {
   refreshInFlight = (async () => {
     const tokenAtStart = token;
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+      const res = await fetchWithTimeout(`${API_BASE_URL}/api/auth/refresh`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${tokenAtStart}` },
-      });
+      }, 10_000);
       const json = (await res.json().catch(() => ({}))) as {
         success?: boolean;
         token?: string;
@@ -198,6 +198,28 @@ function withAuthRetry(options: RequestInit): RequestInit {
       'X-Auth-Retry': '1',
     },
   };
+}
+
+const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
+
+/** Prevent indefinite hangs when the API is slow or unreachable (common on mobile data). */
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const externalSignal = options.signal;
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function shouldRefreshAfter401(endpoint: string, status: number, json: unknown, retried: boolean): boolean {
@@ -308,7 +330,7 @@ export async function apiFetch<T = unknown>(
   const retried = isAuthRetry(options);
 
   try {
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       ...options,
       headers: {
         'Content-Type': 'application/json',

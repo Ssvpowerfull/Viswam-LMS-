@@ -129,6 +129,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const cached = await readCachedSession();
         if (cached) {
           setUser(cached.user);
+          // Show the app immediately; validate session in the background.
+          setLoading(false);
+          void refreshUser();
+          return;
         }
         await refreshUser();
       } finally {

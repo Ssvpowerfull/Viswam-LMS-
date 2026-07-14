@@ -4,14 +4,14 @@ import { API_BASE_URL } from '@/src/lib/api';
 export async function isDeviceOnline(): Promise<boolean> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
-    await fetch(`${API_BASE_URL}/api/auth/me`, {
-      method: 'GET',
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+      method: 'HEAD',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
-    clearTimeout(timeout);
-    return true;
+    clearTimeout(timer);
+    return res.status > 0;
   } catch {
     return false;
   }

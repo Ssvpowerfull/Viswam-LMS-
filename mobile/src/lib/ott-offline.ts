@@ -281,6 +281,9 @@ export async function downloadOttToDevice(
   }
 
   if (result.status < 200 || result.status >= 300) {
+    if (result.status === 401) {
+      throw new Error('Session expired — please log in again and retry the download.');
+    }
     if (result.status === 404) {
       throw new Error(
         'Video file is missing on the server. Ask your admin to re-upload it in OTT Studio.',

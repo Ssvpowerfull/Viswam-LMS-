@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   BackHandler,
   Linking,
   Modal,
@@ -9,10 +10,13 @@ import {
   StyleSheet,
   Text,
   View,
+  type AppStateStatus,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   checkInstalledAppRelease,
+  RELEASE_CHECK_RESUME_INTERVAL_MS,
+  resolveUpdateUrl,
   type ReleaseCheck,
 } from '@/src/lib/app-update';
 import { colors, spacing } from '@/src/theme';
@@ -26,6 +30,24 @@ async function wasDismissed(latestVersion: string): Promise<boolean> {
 
 async function dismissForVersion(latestVersion: string): Promise<void> {
   await AsyncStorage.setItem(DISMISS_KEY, latestVersion);
+}
+
+async function applyReleaseCheckResult(
+  data: ReleaseCheck,
+  setCheck: (check: ReleaseCheck) => void,
+  setShowSoft: (show: boolean) => void,
+): Promise<void> {
+  setCheck(data);
+  if (data.updateRequired) {
+    setShowSoft(false);
+    return;
+  }
+  if (data.updateRecommended) {
+    const dismissed = await wasDismissed(data.latestVersion);
+    setShowSoft(!dismissed);
+    return;
+  }
+  setShowSoft(false);
 }
 
 function ForceUpdateModal({
@@ -56,7 +78,7 @@ function ForceUpdateModal({
             Your version: {check.currentVersion} · Required: {check.latestVersion}
           </Text>
           <Pressable style={styles.primaryBtn} onPress={onOpenStore}>
-            <Text style={styles.primaryBtnText}>Update now</Text>
+            <Text style={styles.primaryBtnText}>Update on Play Store</Text>
           </Pressable>
         </View>
       </View>
@@ -78,7 +100,7 @@ function SoftUpdateBanner({
       <View style={styles.bannerText}>
         <Text style={styles.bannerTitle}>Update available</Text>
         <Text style={styles.bannerSub} numberOfLines={2}>
-          Version {check.latestVersion} is ready
+          Version {check.latestVersion} is on the Play Store
         </Text>
       </View>
       <Pressable style={styles.bannerUpdate} onPress={onUpdate}>
@@ -95,10 +117,13 @@ function SoftUpdateBanner({
 export function AppUpdateGate({ children }: { children: React.ReactNode }) {
   const [check, setCheck] = useState<ReleaseCheck | null>(null);
   const [showSoft, setShowSoft] = useState(false);
+  const checkingRef = useRef(false);
+  const lastCheckedAtRef = useRef(0);
 
-  const openStore = useCallback(async (updateUrl: string) => {
-    if (updateUrl) {
-      await Linking.openURL(updateUrl);
+  const openStore = useCallback(async (updateUrl: string, platform: ReleaseCheck['platform']) => {
+    const url = resolveUpdateUrl(platform, updateUrl);
+    if (url) {
+      await Linking.openURL(url);
       return;
     }
     if (Platform.OS === 'android') {
@@ -108,23 +133,46 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const runReleaseCheck = useCallback(async (force = false) => {
+    if (__DEV__) return;
+    if (checkingRef.current) return;
+
+    const now = Date.now();
+    if (!force && now - lastCheckedAtRef.current < RELEASE_CHECK_RESUME_INTERVAL_MS) {
+      return;
+    }
+
+    checkingRef.current = true;
+    try {
+      const res = await checkInstalledAppRelease();
+      lastCheckedAtRef.current = Date.now();
+      if (!res.ok || !res.data) return;
+      await applyReleaseCheckResult(res.data, setCheck, setShowSoft);
+    } finally {
+      checkingRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    void runReleaseCheck(true);
+  }, [runReleaseCheck]);
+
   useEffect(() => {
     if (__DEV__) return;
 
-    void (async () => {
-      const res = await checkInstalledAppRelease();
-      if (!res.ok || !res.data) return;
-      setCheck(res.data);
-      if (res.data.updateRecommended) {
-        const dismissed = await wasDismissed(res.data.latestVersion);
-        setShowSoft(!dismissed);
+    const onAppStateChange = (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        void runReleaseCheck(false);
       }
-    })();
-  }, []);
+    };
+
+    const sub = AppState.addEventListener('change', onAppStateChange);
+    return () => sub.remove();
+  }, [runReleaseCheck]);
 
   const handleOpenStore = useCallback(() => {
     if (!check) return;
-    void openStore(check.updateUrl);
+    void openStore(check.updateUrl, check.platform);
   }, [check, openStore]);
 
   const handleDismissSoft = useCallback(async () => {

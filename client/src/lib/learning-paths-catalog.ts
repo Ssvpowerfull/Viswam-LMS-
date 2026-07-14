@@ -22,6 +22,7 @@ import {
   type TeacherProductScope,
 } from "@/lib/teacher-api";
 import { dedupeLicensedProductsByCatalog, matchPlatformProductCatalog, productCodesMatchCatalog } from "@/lib/product-catalog-match";
+import { filterLearningPathsToLicensedScope } from "@/lib/licensed-class-scope";
 
 export type PathsAudience = "admin" | "teacher";
 
@@ -187,11 +188,18 @@ export async function loadStreamingLearningPathCatalog(
       fetchAdminLearningPathRows(),
     ]);
     const products = adminProductsFromWorkspace(workspace, opts?.includeAbacus);
+    const adminScope = buildSchoolAdminProductScope(workspace ?? null);
+    const licensedItems = adminScope
+      ? filterLearningPathsToLicensedScope(
+          filterLearningPathsToLicensedProducts(pathRows, products),
+          adminScope,
+        )
+      : filterLearningPathsToLicensedProducts(pathRows, products);
     return {
       products,
-      items: filterLearningPathsToLicensedProducts(pathRows, products),
+      items: licensedItems,
       workspace,
-      teacherScope: null,
+      teacherScope: adminScope,
     };
   }
 
@@ -203,9 +211,15 @@ export async function loadStreamingLearningPathCatalog(
   ]);
   const teacherScope = (dashboard?.productScope as TeacherProductScope | null) ?? opts?.teacherScope ?? null;
   const products = teacherProductsFromScope(teacherScope, opts?.includeAbacus);
+  const licensedItems = teacherScope
+    ? filterLearningPathsToLicensedScope(
+        filterLearningPathsToLicensedProducts(pathRows, products),
+        teacherScope,
+      )
+    : filterLearningPathsToLicensedProducts(pathRows, products);
   return {
     products,
-    items: filterLearningPathsToLicensedProducts(pathRows, products),
+    items: licensedItems,
     workspace: null,
     teacherScope,
   };

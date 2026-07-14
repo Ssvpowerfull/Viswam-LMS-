@@ -15,7 +15,7 @@ import TeacherWorkDiary from '../models/TeacherWorkDiary.js';
 import RiskAnalysisReport from '../models/RiskAnalysisReport.js';
 import { verifyToken } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
-import { listPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
+import { listLicensedPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
 import {
   getStudentExamRanking,
   getAllStudentRankings
@@ -214,7 +214,7 @@ router.put('/complete-profile', async (req, res) => {
 
 router.use(requireProfileCompleted);
 
-router.get('/path-topic-folders', noStoreJson, listPathTopicFoldersHandler);
+router.get('/path-topic-folders', noStoreJson, listLicensedPathTopicFoldersHandler);
 router.get('/periods', listStudentPeriods);
 router.use('/ott', ottRoutes);
 

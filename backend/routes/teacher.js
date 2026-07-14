@@ -10,7 +10,7 @@ import {
   extractTeacherId
 } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
-import { listPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
+import { listLicensedPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -144,7 +144,7 @@ router.use(extractTeacherId);
 router.get('/dashboard', getTeacherDashboardStats);
 router.get('/product-scope', getTeacherProductScope);
 router.get('/learning-paths/content', getTeacherLearningPathsContent);
-router.get('/path-topic-folders', noStoreJson, listPathTopicFoldersHandler);
+router.get('/path-topic-folders', noStoreJson, listLicensedPathTopicFoldersHandler);
 router.get('/periods', getTeacherPeriods);
 router.put('/periods/:id/progress', teacherTogglePeriodContentProgress);
 router.post('/periods/:id/mark-complete', teacherMarkPeriodComplete);

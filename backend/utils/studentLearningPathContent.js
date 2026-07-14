@@ -1,9 +1,12 @@
 import User from '../models/User.js';
 import Class from '../models/Class.js';
+import { getProductAssignmentsForAdmin } from '../services/productLicenseService.js';
 import {
   normalizeClassNumberLabel,
   resolveStudentClassNumber,
+  classLabelFromContent,
 } from './studentClassContent.js';
+import { rowMatchesLicensedAssignments } from './licensedPathScope.js';
 
 async function resolveStudentClassDoc(student) {
   if (student.assignedClass) {
@@ -43,15 +46,23 @@ export async function loadStudentLearningPathContents(userId) {
   const wantClass = classNum ? normalizeClassNumberLabel(classNum) : '';
 
   const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
+  const assignments = await getProductAssignmentsForAdmin(adminId);
   const rows = await loadAdminAssignedLearningPathContents(adminId, { skipClassSync: true });
 
-  if (!wantClass) return rows;
+  if (!assignments.length) return [];
+
+  if (!wantClass) {
+    return rows.filter((row) => rowMatchesLicensedAssignments(row, assignments));
+  }
 
   return rows.filter((row) => {
-    if (row.pathTopicFolderId) return true;
     const rowClass = normalizeClassNumberLabel(
-      row.classNumber || row.subject?.classNumber,
+      row.classNumber || row.subject?.classNumber || classLabelFromContent(row),
     );
-    return !rowClass || rowClass === wantClass;
+    if (rowClass) return rowClass === wantClass;
+    if (row.pathTopicFolderId) {
+      return rowMatchesLicensedAssignments(row, assignments, { classNumber: wantClass });
+    }
+    return !rowClass;
   });
 }

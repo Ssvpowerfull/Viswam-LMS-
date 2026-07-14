@@ -20,6 +20,19 @@ export async function listPathTopicFoldersHandler(req, res) {
   }
 }
 
+/** School admin / teacher / student — folders scoped to licensed products and classes. */
+export async function listLicensedPathTopicFoldersHandler(req, res) {
+  try {
+    const { listLicensedPathTopicFoldersForRequest } = await import(
+      '../services/licensedPathTopicFolderService.js'
+    );
+    const rows = await listLicensedPathTopicFoldersForRequest(req, req.query.productCode);
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to list folders' });
+  }
+}
+
 export async function reactivatePathTopicFolderHandler(req, res) {
   try {
     const doc = await reactivatePathTopicFolder(req.params.id);

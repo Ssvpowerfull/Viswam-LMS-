@@ -32,6 +32,7 @@ import {
 } from '@/src/lib/student';
 import { fetchOttCatalog, type OttVideo } from '@/src/lib/ott';
 import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
+import { sortLicensedProductsByCatalogOrder } from '@/src/lib/catalog-order';
 import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
 import { hasAbacusAccess } from '@/src/lib/product-access';
 import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
@@ -259,13 +260,24 @@ export function StudentDashboardScreen() {
   const includeAbacus = hasAbacusAccess(user);
 
   const myPrograms = useMemo(() => {
-    if (!includeAbacus) return [];
-    const { myPrograms: tiles } = buildDashboardProgramTiles(
-      withLmsAbacusProductAssignments([], true),
-      { includeAbacus: true },
+    const fromBootstrap = (bootstrap?.productScope?.products || []).map((p) => ({
+      productCode: p.productCode,
+      productName: p.productName,
+      structureType: p.structureType,
+      posterUrl: p.posterUrl,
+      posterCacheKey: p.posterUrl || p.updatedAt,
+      sortOrder: p.sortOrder,
+    }));
+
+    const assigned = sortLicensedProductsByCatalogOrder(
+      withLmsAbacusProductAssignments(fromBootstrap, includeAbacus),
     );
+
+    if (!assigned.length) return [];
+
+    const { myPrograms: tiles } = buildDashboardProgramTiles(assigned, { includeAbacus });
     return tiles;
-  }, [includeAbacus]);
+  }, [bootstrap?.productScope?.products, includeAbacus]);
 
   if (loading && !bootstrap) {
     return <LoadingView label="Loading dashboard…" icon="school-outline" />;

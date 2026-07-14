@@ -36,6 +36,8 @@ import {
 import { dedupeLicensedProductsByCatalog } from '@/src/lib/product-catalog';
 import type { PathsAudience } from '@/src/lib/paths-navigation';
 import { fetchStudentLearningPathRows, fetchDashboardBootstrap } from '@/src/lib/student';
+import { filterLearningPathsToLicensedScope } from '@/src/lib/licensed-class-scope';
+import { buildSchoolAdminProductScope } from '@/src/lib/admin-api';
 
 /** Resolve product line from row or populated subject (legacy rows often omit productCode). */
 export function resolvePathRowProductCode(row: {
@@ -206,9 +208,11 @@ function buildTeacherCatalogFromSubjects(
     ),
   );
   const items = flattenTeacherLearningPathRows(subjects);
+  const scope = dashboard?.productScope ?? null;
+  const filtered = filterLearningPathsToLicensedProducts(items, prods);
   return {
     products: prods,
-    items: filterLearningPathsToLicensedProducts(items, prods),
+    items: scope ? filterLearningPathsToLicensedScope(filtered, scope) : filtered,
   };
 }
 
@@ -299,9 +303,11 @@ export async function loadStreamingLearningPathCatalog(
     const prods = adminProductsFromWorkspace(workspace, opts?.includeAbacus);
     const paths = await fetchAdminLearningPaths(opts);
     const products = toBrowseProductAssignments(prods, workspace);
+    const adminScope = buildSchoolAdminProductScope(workspace ?? null);
+    const filtered = filterLearningPathsToLicensedProducts(paths, products);
     return {
       products,
-      items: filterLearningPathsToLicensedProducts(paths, products),
+      items: adminScope ? filterLearningPathsToLicensedScope(filtered, adminScope) : filtered,
     };
   }
 

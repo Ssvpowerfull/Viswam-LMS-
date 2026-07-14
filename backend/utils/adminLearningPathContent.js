@@ -28,6 +28,7 @@ import {
   classLabelFromContent,
 } from './studentClassContent.js';
 import { filterLearningContentsStrict } from './studentOttAccess.js';
+import { rowMatchesLicensedAssignments } from './licensedPathScope.js';
 
 function hasPathTopicFolder(row) {
   const id = row?.pathTopicFolderId;
@@ -546,7 +547,7 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
     }
   }
 
-  // Path-folder rows can be product-wide (no class contexts) — still return them once.
+  // Path-folder rows can be product-wide — include only when class (if any) is licensed.
   if (pathFolderRows.length) {
     for (const row of pathFolderRows) {
       const key = String(row._id);
@@ -557,6 +558,7 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
         productCodesMatchCatalog(assignment.productCode, productKey),
       );
       if (!licensed) continue;
+      if (!rowMatchesLicensedAssignments(row, assignments)) continue;
       if (!rowMatchesSubjectFilter(row, subjectIdFilter)) continue;
       seen.add(key);
       const contentClass = normalizeClassNumberLabel(classLabelFromContent(row));

@@ -7,9 +7,9 @@ import {
   toolJsonSchemaHint,
   CONCEPT_BREAKDOWN_SECTION_IDS,
   CHAPTER_SUMMARY_SECTION_IDS,
-  QA_QUESTION_TYPES,
-  QA_DIFFICULTIES,
 } from '../../constants/aiContentStudio.js';
+import { validateSmartQaPayload } from '../../utils/smartQaQuestionSchema.js';
+import { validateKeyPointsPayload } from '../../utils/keyPointsSchema.js';
 import { retrieveBookContextForGeneration, buildBookContextTextForVariant } from './bookRagService.js';
 import { geminiGenerateContent, resolveGeminiApiKey, resolveGeminiModel } from './geminiClient.js';
 import { getAiStudioSettings } from './settingsService.js';
@@ -119,85 +119,11 @@ function validateStructuredContent(data, tool) {
   }
 
   if (tool === 'smart-qa-practice-generator') {
-    const issues = [];
-    assertExactKeys(data, ['title', 'questions'], 'Root', issues);
-    if (!data?.title || !String(data.title).trim()) issues.push('Missing or empty title');
-    if (!Array.isArray(data?.questions)) {
-      issues.push('Missing questions array');
-      return { valid: false, issues };
-    }
-    if (!data.questions.length) issues.push('questions must contain at least 1 item');
-    const qIds = new Set();
-    for (const [i, q] of data.questions.entries()) {
-      const label = `Question ${i + 1}`;
-      if (!q || typeof q !== 'object') {
-        issues.push(`${label} must be an object`);
-        continue;
-      }
-      const baseKeys = ['id', 'type', 'question', 'correctAnswer', 'explanation', 'difficulty'];
-      for (const k of baseKeys) {
-        if (!(k in q)) issues.push(`${label} missing ${k}`);
-      }
-      if (q.id) {
-        if (qIds.has(q.id)) issues.push(`Duplicate question id: ${q.id}`);
-        else qIds.add(q.id);
-      } else {
-        issues.push(`${label} missing id`);
-      }
-      if (!QA_QUESTION_TYPES.includes(q.type)) {
-        issues.push(`${label} type must be one of: ${QA_QUESTION_TYPES.join(', ')}`);
-      }
-      if (!QA_DIFFICULTIES.includes(q.difficulty)) {
-        issues.push(`${label} difficulty must be one of: ${QA_DIFFICULTIES.join(', ')}`);
-      }
-      if (!q.question || !String(q.question).trim()) issues.push(`${label} missing question`);
-      if (!q.correctAnswer || !String(q.correctAnswer).trim()) issues.push(`${label} missing correctAnswer`);
-      if (!q.explanation || !String(q.explanation).trim()) issues.push(`${label} missing explanation`);
-      const qKeys = Object.keys(q);
-      const allowed = q.type === 'mcq' ? [...baseKeys, 'options'] : baseKeys;
-      for (const k of qKeys) {
-        if (!allowed.includes(k)) issues.push(`${label} has unexpected key: ${k}`);
-      }
-      if (q.type === 'mcq') {
-        if (!Array.isArray(q.options) || q.options.length < 2) {
-          issues.push(`${label} mcq must have options array with at least 2 items`);
-        } else if (!q.options.includes(q.correctAnswer)) {
-          issues.push(`${label} correctAnswer must match one of the mcq options`);
-        }
-      } else if ('options' in q) {
-        issues.push(`${label} options must be omitted when type is not mcq`);
-      }
-    }
-    return { valid: issues.length === 0, issues };
+    return validateSmartQaPayload(data);
   }
 
   if (tool === 'key-points-extractor') {
-    const issues = [];
-    assertExactKeys(data, ['title', 'points'], 'Root', issues);
-    if (!data?.title || !String(data.title).trim()) issues.push('Missing or empty title');
-    if (!Array.isArray(data?.points)) {
-      issues.push('Missing points array');
-      return { valid: false, issues };
-    }
-    if (!data.points.length) issues.push('points must contain at least 1 item');
-    const pIds = new Set();
-    for (const [i, p] of data.points.entries()) {
-      const label = `Point ${i + 1}`;
-      if (!p || typeof p !== 'object') {
-        issues.push(`${label} must be an object`);
-        continue;
-      }
-      assertExactKeys(p, ['id', 'text', 'whyItMatters'], label, issues);
-      if (p.id) {
-        if (pIds.has(p.id)) issues.push(`Duplicate point id: ${p.id}`);
-        else pIds.add(p.id);
-      } else {
-        issues.push(`${label} missing id`);
-      }
-      if (!p.text || !String(p.text).trim()) issues.push(`${label} missing text`);
-      if (!p.whyItMatters || !String(p.whyItMatters).trim()) issues.push(`${label} missing whyItMatters`);
-    }
-    return { valid: issues.length === 0, issues };
+    return validateKeyPointsPayload(data);
   }
 
   return { valid: false, issues: ['Unknown structured tool'] };
@@ -206,21 +132,54 @@ function validateStructuredContent(data, tool) {
 function structuredToMarkdown(data) {
   const lines = [`# ${data.title || 'Untitled'}`];
   if (Array.isArray(data.points) && data.points.length) {
-    for (const p of data.points) {
-      lines.push('', `- ${p.text || ''}`);
-      if (p.whyItMatters) lines.push(`  *Why it matters:* ${p.whyItMatters}`);
+    const sorted = [...data.points].sort(
+      (a, b) => (a.pointNumber ?? 0) - (b.pointNumber ?? 0),
+    );
+    for (const p of sorted) {
+      if (p.title || p.text) {
+        lines.push('', `## ${p.pointNumber != null ? `${p.pointNumber}. ` : ''}${p.title || 'Key point'}`);
+      }
+      if (p.description) lines.push(p.description);
+      else if (p.text) lines.push(p.text);
+      if (p.importance) lines.push(`*Importance:* ${p.importance}`);
+      if (p.examFrequency) lines.push(`*Exam frequency:* ${p.examFrequency}`);
+      if (p.difficulty) lines.push(`*Difficulty:* ${p.difficulty}`);
+      if (p.rememberTip) lines.push(`*Remember:* ${p.rememberTip}`);
+      if (p.example) lines.push(`*Example:* ${p.example}`);
+      if (p.relatedConcept) lines.push(`*Related:* ${p.relatedConcept}`);
+      else if (p.whyItMatters) lines.push(`*Why it matters:* ${p.whyItMatters}`);
     }
     return lines.filter(Boolean).join('\n');
   }
   if (Array.isArray(data.questions) && data.questions.length) {
     for (const [i, q] of data.questions.entries()) {
-      lines.push('', `## Question ${i + 1} (${q.type || 'question'})`);
+      const typeLabel = q.type ? ` (${q.type})` : '';
+      lines.push('', `## Question ${i + 1}${typeLabel}`);
       if (q.difficulty) lines.push(`*Difficulty:* ${q.difficulty}`);
+      if (q.caseText) lines.push(`**Case:** ${q.caseText}`);
+      if (q.assertion) lines.push(`**Assertion (A):** ${q.assertion}`);
+      if (q.reason) lines.push(`**Reason (R):** ${q.reason}`);
       if (q.question) lines.push(`**Q:** ${q.question}`);
       if (Array.isArray(q.options) && q.options.length) {
         for (const opt of q.options) lines.push(`- ${opt}`);
       }
-      if (q.correctAnswer) lines.push(`**Answer:** ${q.correctAnswer}`);
+      if (Array.isArray(q.pairs) && q.pairs.length) {
+        for (const pair of q.pairs) lines.push(`- ${pair.left} → ${pair.right}`);
+      }
+      if (Array.isArray(q.items) && q.items.length) {
+        const order = Array.isArray(q.correctOrder) ? q.correctOrder : [];
+        const byId = Object.fromEntries(q.items.map((it) => [it.id, it.text]));
+        for (const id of order) lines.push(`${order.indexOf(id) + 1}. ${byId[id] || id}`);
+      }
+      if (Array.isArray(q.correctAnswer)) {
+        lines.push(`**Answer:** ${q.correctAnswer.join(', ')}`);
+      } else if (q.correctAnswer) {
+        lines.push(`**Answer:** ${q.correctAnswer}`);
+      }
+      if (Array.isArray(q.rubricPoints) && q.rubricPoints.length) {
+        lines.push('*Rubric:*');
+        for (const p of q.rubricPoints) lines.push(`- ${p}`);
+      }
       if (q.explanation) lines.push(`*Explanation:* ${q.explanation}`);
     }
     return lines.filter(Boolean).join('\n');

@@ -365,8 +365,8 @@ export function SavedContentTree({
       </div>
 
       <Dialog open={Boolean(preview)} onOpenChange={(open) => !open && setPreview(null)}>
-        <DialogContent className="max-h-[92vh] max-w-4xl gap-0 overflow-hidden rounded-[24px] p-0">
-          <DialogHeader className="border-b border-slate-100 px-6 py-4">
+        <DialogContent className="grid max-h-[min(92dvh,920px)] max-w-4xl grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-[24px] p-0 sm:max-w-4xl">
+          <DialogHeader className="shrink-0 border-b border-slate-100 px-6 py-4">
             <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
               <div className="min-w-0">
                 <DialogTitle className="text-left text-lg font-bold text-slate-900">
@@ -399,12 +399,8 @@ export function SavedContentTree({
               )}
             </div>
           </DialogHeader>
-          <div className="overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-            {preview && (
-              <div className="rounded-[20px] border border-slate-200 bg-slate-50/50 p-4 sm:p-6">
-                <ToolPreview record={preview} />
-              </div>
-            )}
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 sm:py-4">
+            {preview && <ToolPreview record={preview} />}
           </div>
         </DialogContent>
       </Dialog>

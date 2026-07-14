@@ -9,6 +9,7 @@ import {
   Star,
   Loader2,
   FileText as PdfIcon,
+  CheckCircle2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ import {
 } from "@/lib/ai-content-studio-api";
 import { ToolIllustration } from "./illustrations";
 import { SavedContentTree } from "./SavedContentTree";
-import { ACTIVE_TOOL_IDS, TOOL_OUTPUT_LINES, filterActiveTools } from "./activeTools";
+import { ACTIVE_TOOL_IDS, TOOL_OUTPUT_LINES, filterActiveTools, toolSelectTheme } from "./activeTools";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
@@ -337,37 +338,59 @@ export function AiStudioWizard({ onComplete, initialTool = "", initialBookId = "
         {!canPickTool ? (
           <p className="text-sm text-slate-500">Select a ready textbook above first.</p>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {activeTools.map((t) => {
-              const selected = tool === t.id;
-              const Icon = TOOL_ICONS[t.icon] || Lightbulb;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  disabled={!canPickTool}
-                  onClick={() => setTool(t.id)}
-                  className={cn(
-                    "rounded-2xl border p-4 text-left transition",
-                    selected ? "border-violet-500 bg-violet-50 ring-2 ring-violet-200" : "border-slate-200 hover:border-violet-200",
-                  )}
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
-                      <Icon className="h-5 w-5" />
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {activeTools.map((t) => {
+                const selected = tool === t.id;
+                const Icon = TOOL_ICONS[t.icon] || Lightbulb;
+                const theme = toolSelectTheme(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    disabled={!canPickTool}
+                    onClick={() => setTool(t.id)}
+                    className={cn(
+                      "relative rounded-2xl border p-4 text-left transition",
+                      selected ? theme.selectedCard : theme.idleCard,
+                    )}
+                  >
+                    {selected ? (
+                      <span className={cn("absolute right-3 top-3 flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white", theme.badge)}>
+                        <CheckCircle2 className="h-3 w-3" />
+                        Selected
+                      </span>
+                    ) : null}
+                    <div className="flex items-start gap-3 pr-16">
+                      <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", theme.iconWrap)}>
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-slate-900">{t.name}</p>
+                          {selected ? (
+                            <span className={cn("h-2 w-2 shrink-0 rounded-full", theme.dot)} aria-hidden />
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                          {TOOL_OUTPUT_LINES[t.id as keyof typeof TOOL_OUTPUT_LINES] || t.description}
+                        </p>
+                      </div>
+                      <ToolIllustration name={t.illustration} className="ml-auto h-8 w-8 opacity-30" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-900">{t.name}</p>
-                      <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
-                        {TOOL_OUTPUT_LINES[t.id as keyof typeof TOOL_OUTPUT_LINES] || t.description}
-                      </p>
-                    </div>
-                    <ToolIllustration name={t.illustration} className="ml-auto h-8 w-8 opacity-30" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
+            {tool ? (
+              <div className={cn("mt-4 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm", toolSelectTheme(tool).banner)}>
+                <CheckCircle2 className="h-4 w-4 shrink-0 opacity-80" />
+                <span>
+                  Active tool: <strong>{activeTools.find((t) => t.id === tool)?.name || tool}</strong>
+                </span>
+              </div>
+            ) : null}
+          </>
         )}
       </SectionShell>
 

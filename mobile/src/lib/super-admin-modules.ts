@@ -52,6 +52,14 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/content',
   },
   {
+    id: 'ai-content-studio',
+    label: 'AI Content Studio',
+    description: 'Upload textbooks and generate book-grounded AI content',
+    group: 'content',
+    icon: 'sparkles-outline',
+    route: '/super-admin/ai-content-studio',
+  },
+  {
     id: 'viswam-ott-studio',
     label: 'Viswam OTT studio',
     description: 'Upload and manage streaming catalog',

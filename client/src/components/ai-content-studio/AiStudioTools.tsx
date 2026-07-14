@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Sparkles } from "lucide-react";
+import { Sparkles, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { aiStudioApi, type AiStudioTool } from "@/lib/ai-content-studio-api";
 import { ToolIllustration } from "./illustrations";
-import { filterActiveTools } from "./activeTools";
+import { filterActiveTools, toolSelectTheme } from "./activeTools";
 import { cn } from "@/lib/utils";
 
 type AiStudioToolsProps = {
@@ -37,6 +37,7 @@ export function AiStudioTools({ onSelectTool, selectedToolId, compact }: AiStudi
     <div className={cn("grid gap-4", compact ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-4")}>
       {tools.map((t, i) => {
         const selected = selectedToolId === t.id;
+        const theme = toolSelectTheme(t.id);
         return (
           <motion.article
             key={t.id}
@@ -45,10 +46,16 @@ export function AiStudioTools({ onSelectTool, selectedToolId, compact }: AiStudi
             transition={{ delay: i * 0.05 }}
             whileHover={{ y: -4 }}
             className={cn(
-              "flex flex-col rounded-[24px] border bg-white p-5 shadow-sm transition",
-              selected ? "border-violet-400 ring-2 ring-violet-200" : "border-slate-200",
+              "relative flex flex-col rounded-[24px] border bg-white p-5 shadow-sm transition",
+              selected ? theme.selectedCard : "border-slate-200",
             )}
           >
+            {selected ? (
+              <span className={cn("absolute right-4 top-4 flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white", theme.badge)}>
+                <CheckCircle2 className="h-3 w-3" />
+                Selected
+              </span>
+            ) : null}
             <ToolIllustration name={t.illustration} className="h-14 w-14" />
             <h3 className="mt-3 text-base font-bold text-slate-900">{t.name}</h3>
             <p className="mt-1 flex-1 text-xs leading-relaxed text-slate-500">{t.description}</p>

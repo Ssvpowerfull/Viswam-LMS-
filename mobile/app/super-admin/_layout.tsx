@@ -17,6 +17,7 @@ export default function SuperAdminRootLayout() {
       <Stack.Screen name="daily-dose" />
       <Stack.Screen name="banners" />
       <Stack.Screen name="content" />
+      <Stack.Screen name="ai-content-studio" />
       <Stack.Screen name="ott-studio" />
       <Stack.Screen name="ott-access" />
       <Stack.Screen name="quota-requests" />

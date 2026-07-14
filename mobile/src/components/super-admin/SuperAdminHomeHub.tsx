@@ -14,7 +14,7 @@ import { SuperAdminPageShell } from './SuperAdminPageShell';
 import { openSuperAdminNativeModule } from '@/src/lib/super-admin-navigation';
 
 const QUICK_MODULES = SUPER_ADMIN_MODULES.filter((m) =>
-  ['admins', 'subjects-and-content', 'home-banners', 'viswam-ott-studio', 'analytics'].includes(m.id),
+  ['ai-content-studio', 'admins', 'subjects-and-content', 'home-banners', 'viswam-ott-studio', 'analytics'].includes(m.id),
 );
 
 export function SuperAdminHomeHub() {
@@ -49,11 +49,36 @@ export function SuperAdminHomeHub() {
               Command center
             </DsText>
             <DsText variant="caption" style={styles.heroSub}>
-              Schools · Content · OTT · Analytics
+              AI Studio · Schools · Content · OTT · Analytics
             </DsText>
           </View>
         </View>
       </LinearGradient>
+
+      <Pressable
+        style={styles.aiFeatured}
+        onPress={() => openSuperAdminNativeModule(router, 'ai-content-studio')}
+      >
+        <LinearGradient
+          colors={['#5b21b6', '#7c3aed', '#4f46e5']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.aiFeaturedGradient}
+        >
+          <View style={styles.aiFeaturedIcon}>
+            <Ionicons name="sparkles" size={26} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <DsText variant="label" style={styles.aiFeaturedTitle}>
+              AI Content Studio
+            </DsText>
+            <DsText variant="caption" style={styles.aiFeaturedSub}>
+              Generate premium learning content from textbooks
+            </DsText>
+          </View>
+          <Ionicons name="chevron-forward" size={22} color="rgba(255,255,255,0.9)" />
+        </LinearGradient>
+      </Pressable>
 
       <View style={styles.sectionHeader}>
         <DsText variant="h3">Quick actions</DsText>
@@ -67,6 +92,7 @@ export function SuperAdminHomeHub() {
       <View style={styles.quickGrid}>
         {QUICK_MODULES.map((mod) => {
           const ott = mod.id.includes('ott');
+          const ai = mod.id === 'ai-content-studio';
           return (
             <Pressable
               key={mod.id}
@@ -74,7 +100,11 @@ export function SuperAdminHomeHub() {
                 styles.quickTile,
                 {
                   backgroundColor: theme.colors.surface,
-                  borderColor: ott ? 'rgba(245,158,11,0.35)' : theme.colors.border,
+                  borderColor: ai
+                    ? 'rgba(124,58,237,0.35)'
+                    : ott
+                      ? 'rgba(245,158,11,0.35)'
+                      : theme.colors.border,
                 },
               ]}
               onPress={() => openModule(mod)}
@@ -83,14 +113,18 @@ export function SuperAdminHomeHub() {
                 style={[
                   styles.quickIcon,
                   {
-                    backgroundColor: ott ? 'rgba(245,158,11,0.14)' : theme.colors.successMuted,
+                    backgroundColor: ai
+                      ? 'rgba(124,58,237,0.14)'
+                      : ott
+                        ? 'rgba(245,158,11,0.14)'
+                        : theme.colors.successMuted,
                   },
                 ]}
               >
                 <Ionicons
                   name={mod.icon as keyof typeof Ionicons.glyphMap}
                   size={22}
-                  color={ott ? Colors.accent : Colors.success}
+                  color={ai ? '#7c3aed' : ott ? Colors.accent : Colors.success}
                 />
               </View>
               <DsText variant="label" numberOfLines={2} style={styles.quickLabel}>
@@ -110,7 +144,7 @@ export function SuperAdminHomeHub() {
             All modules
           </DsText>
           <DsText variant="caption" style={styles.allModulesSub}>
-            12 tools · organized by category
+            {SUPER_ADMIN_MODULES.length} tools · organized by category
           </DsText>
         </View>
         <View style={styles.allModulesArrow}>
@@ -144,6 +178,28 @@ const styles = StyleSheet.create({
   heroText: { flex: 1 },
   heroTitle: { color: '#FFFFFF', fontWeight: '800' },
   heroSub: { color: 'rgba(255,255,255,0.75)', marginTop: 4 },
+  aiFeatured: {
+    marginHorizontal: layout.screenPadding,
+    marginBottom: spacing['2'],
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  aiFeaturedGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 16,
+  },
+  aiFeaturedIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aiFeaturedTitle: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  aiFeaturedSub: { color: 'rgba(255,255,255,0.85)', marginTop: 4 },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',

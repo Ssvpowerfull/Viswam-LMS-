@@ -11,44 +11,54 @@ function subjectNameFromRow(row: LearningPathContentRow, fallback = ""): string 
   return fallback;
 }
 
+let inflightStudentRows: Promise<LearningPathContentRow[]> | null = null;
+
 export async function fetchStudentLearningPathRows(): Promise<LearningPathContentRow[]> {
-  const token = getAuthToken();
-  if (!token) return [];
+  if (inflightStudentRows) return inflightStudentRows;
 
-  const res = await fetch(`${API_BASE_URL}/api/student/learning-paths/content`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    cache: "no-store",
+  inflightStudentRows = (async () => {
+    const token = getAuthToken();
+    if (!token) return [];
+
+    const res = await fetch(`${API_BASE_URL}/api/student/learning-paths/content`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+
+    const json = await res.json().catch(() => ({}));
+    const rows = json.data || json || [];
+    if (!Array.isArray(rows)) return [];
+
+    return sortLearningPathContentRows(
+      rows.map((row: LearningPathContentRow & { contentType?: string; id?: string }) => ({
+        _id: String(row._id || row.id),
+        title: row.title,
+        type: row.type || row.contentType,
+        fileUrl: row.fileUrl,
+        fileUrls: row.fileUrls,
+        classNumber:
+          row.classNumber ||
+          (typeof row.subject === "object" ? row.subject?.classNumber : undefined),
+        productCode:
+          row.productCode ||
+          (typeof row.subject === "object" ? row.subject?.productCode : undefined),
+        contentChannel: row.contentChannel,
+        chapter: row.chapter,
+        module: row.module,
+        topic: row.topic,
+        pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
+        catalogOrder: row.catalogOrder,
+        createdAt: row.createdAt,
+        subject: { name: subjectNameFromRow(row) },
+      })),
+    );
+  })().finally(() => {
+    inflightStudentRows = null;
   });
-  if (!res.ok) return [];
 
-  const json = await res.json().catch(() => ({}));
-  const rows = json.data || json || [];
-  if (!Array.isArray(rows)) return [];
-
-  return sortLearningPathContentRows(
-    rows.map((row: LearningPathContentRow & { contentType?: string; id?: string }) => ({
-      _id: String(row._id || row.id),
-      title: row.title,
-      type: row.type || row.contentType,
-      fileUrl: row.fileUrl,
-      fileUrls: row.fileUrls,
-      classNumber:
-        row.classNumber ||
-        (typeof row.subject === "object" ? row.subject?.classNumber : undefined),
-      productCode:
-        row.productCode ||
-        (typeof row.subject === "object" ? row.subject?.productCode : undefined),
-      contentChannel: row.contentChannel,
-      chapter: row.chapter,
-      module: row.module,
-      topic: row.topic,
-      pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
-      catalogOrder: row.catalogOrder,
-      createdAt: row.createdAt,
-      subject: { name: subjectNameFromRow(row) },
-    })),
-  );
+  return inflightStudentRows;
 }

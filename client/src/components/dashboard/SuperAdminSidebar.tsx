@@ -9,13 +9,17 @@ import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { SUPER_ADMIN_NAV_ITEMS } from "@/lib/super-admin-view-meta";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { useViswamNativeShell } from "@/hooks/use-viswam-native-shell";
+import {
+  superAdminCanAccessModule,
+  type SuperAdminAccessUser,
+} from "@/lib/super-admin-access";
 
 export type { SuperAdminView };
 
 interface SuperAdminSidebarProps {
   currentView: SuperAdminView;
   onViewChange: (view: SuperAdminView) => void;
-  user: { fullName?: string; email?: string };
+  user: { fullName?: string; email?: string } & SuperAdminAccessUser;
   onLogout: () => void;
 }
 
@@ -30,7 +34,10 @@ export function SuperAdminSidebar({ currentView, onViewChange, user, onLogout }:
   const useDrawerNav = useSuperAdminDrawerNav();
   const nativeShell = useViswamNativeShell();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const mobileNavItems = SUPER_ADMIN_NAV_ITEMS.slice(0, 5);
+  const allowedNavItems = SUPER_ADMIN_NAV_ITEMS.filter((item) =>
+    superAdminCanAccessModule(user, item.id),
+  );
+  const mobileNavItems = allowedNavItems.slice(0, 5);
 
   const renderNavButton = (item: (typeof SUPER_ADMIN_NAV_ITEMS)[0], compact = false) => {
     const Icon = item.icon;
@@ -67,7 +74,7 @@ export function SuperAdminSidebar({ currentView, onViewChange, user, onLogout }:
 
       <nav className="hide-scrollbar flex-1 space-y-1 overflow-y-auto px-3 py-4 lg:px-4">
         {NAV_GROUPS.map((group) => {
-          const items = SUPER_ADMIN_NAV_ITEMS.filter((i) => i.group === group.key);
+          const items = allowedNavItems.filter((i) => i.group === group.key);
           if (!items.length) return null;
           return (
             <div key={group.key} className="mb-2">

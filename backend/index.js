@@ -769,6 +769,8 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
           email: req.user.email,
           fullName: req.user.fullName || 'Super Admin',
           role: 'super-admin',
+          isSuperAdminOwner: true,
+          superAdminModules: null,
           classNumber: null,
           assignedSubjects: [],
           assignedClass: null

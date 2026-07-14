@@ -20,6 +20,9 @@ import { getUser } from "@/lib/auth-utils";
 import { hasAbacusAccess } from "@/lib/product-access";
 import { fetchDashboardBootstrap } from "@/lib/dashboard-bootstrap";
 import { fetchStudentLearningPathRows } from "@/lib/student-learning-paths";
+import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
+
+const CACHE_KEY = "student-my-programs";
 
 function productsFromBootstrap(
   products: LicensedProductAssignment[] | undefined,
@@ -35,39 +38,44 @@ export default function StudentLearningPathsStreaming() {
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
 
   const includeAbacus = hasAbacusAccess(getUser());
-  const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState<LearningPathContentRow[]>([]);
+  const cachedRows = readUiCache<LearningPathContentRow[]>(CACHE_KEY);
+
+  const [loading, setLoading] = useState(!cachedRows?.length);
+  const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [products, setProducts] = useState<Product[]>([]);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [bootstrap, contentRows] = await Promise.all([
-        fetchDashboardBootstrap({ force: true }),
-        fetchStudentLearningPathRows(),
-      ]);
+    if (cachedRows?.length) setLoading(false);
+    else setLoading(true);
 
-      const licensed = productsFromBootstrap(
-        bootstrap?.productScope?.products?.map((p) => ({
-          productCode: p.productCode,
-          productName: p.productName,
-          sortOrder: p.sortOrder,
-          posterUrl: p.posterUrl,
-          updatedAt: p.updatedAt,
-        })),
-        includeAbacus,
-      );
+    const bootstrapPromise = fetchDashboardBootstrap();
+    const contentPromise = fetchStudentLearningPathRows();
 
-      const browseProducts = toBrowseProducts(licensed);
-      const filteredRows = filterLearningPathsToLicensedProducts(contentRows, licensed);
-
+    const bootstrap = await bootstrapPromise;
+    const licensed = productsFromBootstrap(
+      bootstrap?.productScope?.products?.map((p) => ({
+        productCode: p.productCode,
+        productName: p.productName,
+        sortOrder: p.sortOrder,
+        posterUrl: p.posterUrl,
+        updatedAt: p.updatedAt,
+      })),
+      includeAbacus,
+    );
+    const browseProducts = toBrowseProducts(licensed);
+    if (browseProducts.length) {
       setProducts(browseProducts);
-      setRows(filteredRows);
-    } finally {
       setLoading(false);
     }
-  }, [includeAbacus]);
+
+    const contentRows = await contentPromise;
+    const filteredRows = filterLearningPathsToLicensedProducts(contentRows, licensed);
+    setRows(filteredRows);
+    if (filteredRows.length) writeUiCache(CACHE_KEY, filteredRows);
+    if (!browseProducts.length) setProducts(browseProducts);
+    setLoading(false);
+  }, [cachedRows?.length, includeAbacus]);
 
   useEffect(() => {
     void load();

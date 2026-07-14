@@ -35,7 +35,7 @@ import {
 } from '@/src/lib/school-abacus';
 import { dedupeLicensedProductsByCatalog } from '@/src/lib/product-catalog';
 import type { PathsAudience } from '@/src/lib/paths-navigation';
-import { fetchStudentLearningPaths, fetchDashboardBootstrap } from '@/src/lib/student';
+import { fetchStudentLearningPaths, fetchDashboardBootstrap, getCachedDashboardBootstrap, getCachedStudentLearningPaths } from '@/src/lib/student';
 import { filterLearningPathsToLicensedScope } from '@/src/lib/licensed-class-scope';
 import { buildSchoolAdminProductScope } from '@/src/lib/admin-api';
 
@@ -252,7 +252,16 @@ export function peekStreamingLearningPathCatalog(audience: PathsAudience): {
   }
 
   if (audience === 'student') {
-    return null;
+    const bootstrap = getCachedDashboardBootstrap();
+    const paths = getCachedStudentLearningPaths();
+    if (bootstrap === undefined && paths === undefined) return null;
+    const products = studentProductsFromBootstrap(bootstrap ?? null);
+    const items = paths
+      ? products.length
+        ? filterLearningPathsToLicensedProducts(paths, products)
+        : paths
+      : [];
+    return { products, items };
   }
 
   return null;
@@ -321,10 +330,10 @@ export async function loadStreamingLearningPathCatalog(
 
   if (audience === 'student') {
     const [bootstrap, contentRows] = await Promise.all([
-      fetchDashboardBootstrap(),
+      fetchDashboardBootstrap(opts),
       // Primary learning-paths API + channel fallback (desktop can rely on warm web cache;
       // mobile needs the fallback when the flat content endpoint is empty).
-      fetchStudentLearningPaths(),
+      fetchStudentLearningPaths(opts),
     ]);
     const products = studentProductsFromBootstrap(bootstrap, opts?.includeAbacus);
     // If product scope failed to load, still show content so My Programs is not empty.

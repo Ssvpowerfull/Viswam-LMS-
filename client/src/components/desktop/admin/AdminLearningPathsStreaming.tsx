@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import {
   filterOutAbacusLearningPathRows,
@@ -6,7 +6,6 @@ import {
 } from "@/lib/abacus-product";
 import type { Product } from "@/lib/products";
 import {
-  fetchStreamingLearningPathProducts,
   loadStreamingLearningPathCatalog,
   peekStreamingLearningPathProducts,
   toBrowseProducts,
@@ -18,6 +17,7 @@ import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 
 const CACHE_KEY = "admin-my-programs";
+const STALE_MS = 90_000;
 
 function readCache(): LearningPathContentRow[] | null {
   try {
@@ -53,56 +53,63 @@ export default function AdminLearningPathsStreaming() {
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
+  const lastLoadedAtRef = useRef(0);
+  const refreshInFlightRef = useRef(false);
 
-  const load = useCallback(async () => {
-    if (warmProducts.length) {
-      setProducts(toBrowseProducts(warmProducts));
-      setLoading(false);
-    } else if (!cachedRows?.length) {
-      setLoading(true);
-    }
-
-    const [fastProducts, catalog] = await Promise.all([
-      fetchStreamingLearningPathProducts("admin").catch(() => []),
-      loadStreamingLearningPathCatalog("admin").catch(() => null),
-    ]);
-
-    if (fastProducts.length) {
-      setProducts(toBrowseProducts(fastProducts, catalog?.workspace));
-    }
-
-    if (catalog) {
+  const applyCatalog = useCallback(
+    (catalog: Awaited<ReturnType<typeof loadStreamingLearningPathCatalog>>) => {
+      if (!catalog) return;
       setProducts(toBrowseProducts(catalog.products, catalog.workspace));
       setRows(catalog.items);
       if (catalog.items.length) writeCache(catalog.items);
+      lastLoadedAtRef.current = Date.now();
+    },
+    [],
+  );
+
+  const warmProductCount = warmProducts.length;
+  const cachedRowCount = cachedRows?.length ?? 0;
+
+  const load = useCallback(async () => {
+    if (warmProductCount || cachedRowCount) {
+      if (warmProductCount) {
+        setProducts(toBrowseProducts(peekStreamingLearningPathProducts("admin")));
+      }
+      setLoading(false);
+    } else {
+      setLoading(true);
     }
 
+    const catalog = await loadStreamingLearningPathCatalog("admin").catch(() => null);
+    applyCatalog(catalog);
     setLoading(false);
-  }, [cachedRows?.length, warmProducts.length]);
+  }, [applyCatalog, cachedRowCount, warmProductCount]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   useEffect(() => {
-    const refreshCatalog = () => {
-      void loadStreamingLearningPathCatalog("admin").then((catalog) => {
-        if (!catalog) return;
-        setProducts(toBrowseProducts(catalog.products, catalog.workspace));
-        setRows(catalog.items);
-        if (catalog.items.length) writeCache(catalog.items);
-      });
+    const refreshIfStale = () => {
+      if (refreshInFlightRef.current) return;
+      if (Date.now() - lastLoadedAtRef.current < STALE_MS) return;
+      refreshInFlightRef.current = true;
+      void loadStreamingLearningPathCatalog("admin")
+        .then((catalog) => applyCatalog(catalog))
+        .finally(() => {
+          refreshInFlightRef.current = false;
+        });
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") refreshCatalog();
+      if (document.visibilityState === "visible") refreshIfStale();
     };
-    window.addEventListener("focus", refreshCatalog);
+    window.addEventListener("focus", refreshIfStale);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      window.removeEventListener("focus", refreshCatalog);
+      window.removeEventListener("focus", refreshIfStale);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, []);
+  }, [applyCatalog]);
 
   const browseProducts = useMemo(() => products, [products]);
   const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);

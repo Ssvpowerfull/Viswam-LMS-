@@ -1,22 +1,44 @@
+import { useMemo } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { SuperAdminPageShell } from "./SuperAdminPageShell";
 import { SUPER_ADMIN_NAV_ITEMS, SUPER_ADMIN_VIEW_META } from "@/lib/super-admin-view-meta";
 import type { SuperAdminView } from "@/lib/super-admin-views";
+import {
+  superAdminCanAccessModule,
+  type SuperAdminAccessUser,
+} from "@/lib/super-admin-access";
+import { getUser } from "@/lib/auth-utils";
 
 /** Desktop (.exe) Super Admin Modules tab — matches mobile module grid. */
 export default function SuperAdminModulesMobile({
   onOpenView,
+  accessUser,
 }: {
   onOpenView: (view: SuperAdminView) => void;
+  accessUser?: SuperAdminAccessUser;
 }) {
+  const user = accessUser ?? (getUser() as SuperAdminAccessUser);
+  const items = useMemo(
+    () =>
+      SUPER_ADMIN_NAV_ITEMS.filter(
+        (item) => item.id !== "dashboard" && superAdminCanAccessModule(user, item.id),
+      ),
+    [user],
+  );
+
   return (
     <SuperAdminPageShell
       title="Modules"
-      subtitle="Open any workspace — same as the mobile super-admin app"
+      subtitle="Open workspaces you have been granted"
       showBack={false}
     >
       <div className="grid gap-2 sm:grid-cols-2">
-        {SUPER_ADMIN_NAV_ITEMS.filter((item) => item.id !== "dashboard").map((item) => {
+        {items.length === 0 ? (
+          <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
+            No modules assigned. Ask the platform owner to grant tool access.
+          </p>
+        ) : null}
+        {items.map((item) => {
           const Icon = item.icon as LucideIcon;
           const meta = SUPER_ADMIN_VIEW_META[item.id];
           return (

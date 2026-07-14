@@ -18,24 +18,91 @@ export const SUPER_ADMIN_MODULE_IDS = [
   'operators',
 ];
 
+/** Map API path prefixes / client view ids → stored module id. */
+const MODULE_ALIASES = {
+  'viswam-ott': 'viswam-ott-studio',
+  'viswam-ott-studio': 'viswam-ott-studio',
+  'learning-paths': 'subjects-and-content',
+  subjects: 'subjects-and-content',
+  content: 'subjects-and-content',
+  'student-analytics': 'analytics',
+  'ai-studio': 'ai-content-studio',
+  'path-folders': 'subjects-and-content',
+  banners: 'home-banners',
+  'dashboard-banners': 'home-banners',
+  'daily-doses': 'daily-dose',
+};
+
+export function resolveSuperAdminModuleId(moduleId) {
+  const id = String(moduleId || '').trim();
+  return MODULE_ALIASES[id] || id;
+}
+
 export function normalizeSuperAdminModules(modules) {
   if (!Array.isArray(modules)) return null;
   const allowed = new Set(SUPER_ADMIN_MODULE_IDS);
-  const out = [...new Set(modules.map((m) => String(m || '').trim()).filter((m) => allowed.has(m)))];
+  const out = [
+    ...new Set(
+      modules
+        .map((m) => resolveSuperAdminModuleId(m))
+        .filter((m) => allowed.has(m)),
+    ),
+  ];
   return out.length ? out : null;
 }
 
-export function superAdminHasModule(user, moduleId) {
+function isLegacyUnrestrictedSuperAdmin(user) {
+  if (!user || user.role !== 'super-admin') return false;
+  const id = String(user.id || user.userId || '');
+  return id === 'super-admin-001';
+}
+
+export function superAdminIsOwner(user) {
   if (!user || user.role !== 'super-admin') return false;
   if (user.isSuperAdminOwner) return true;
+  return isLegacyUnrestrictedSuperAdmin(user);
+}
+
+/**
+ * Fail-closed for delegated operators (non-owners with module lists).
+ * Owners and legacy env tokens retain full access.
+ */
+export function superAdminHasModule(user, moduleId) {
+  if (!user || user.role !== 'super-admin') return false;
+  const resolved = resolveSuperAdminModuleId(moduleId);
+  if (resolved === 'operators') return superAdminIsOwner(user);
+  if (superAdminIsOwner(user)) return true;
   const mods = user.superAdminModules;
-  if (!mods || !mods.length) return true;
-  return mods.includes(moduleId);
+  if (!Array.isArray(mods) || !mods.length) return false;
+  if (mods.includes(resolved)) return true;
+  if (resolved === 'viswam-ott-studio' && mods.includes('viswam-ott')) return true;
+  return false;
 }
 
 export function superAdminHasFullAccess(user) {
-  if (!user || user.role !== 'super-admin') return false;
-  if (user.isSuperAdminOwner) return true;
-  const mods = user.superAdminModules;
-  return !mods || !mods.length;
+  return superAdminIsOwner(user);
+}
+
+/**
+ * Express middleware factory — call after verifyToken + verifySuperAdmin.
+ * Use for module-gated route groups.
+ */
+export function requireSuperAdminModule(...moduleIds) {
+  const required = moduleIds.map(resolveSuperAdminModuleId);
+  return (req, res, next) => {
+    const user = req.user;
+    if (!user || user.role !== 'super-admin') {
+      return res.status(403).json({ success: false, message: 'Access denied. Super admin required.' });
+    }
+    if (superAdminIsOwner(user)) return next();
+    const ok = required.some((id) => superAdminHasModule(user, id));
+    if (!ok) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have access to this super admin tool.',
+        code: 'SUPER_ADMIN_MODULE_DENIED',
+      });
+    }
+    return next();
+  };
 }

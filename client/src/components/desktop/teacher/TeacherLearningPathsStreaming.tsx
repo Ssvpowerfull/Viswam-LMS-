@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import {
   filterOutAbacusLearningPathRows,
@@ -7,7 +7,6 @@ import {
 } from "@/lib/abacus-product";
 import type { Product } from "@/lib/products";
 import {
-  fetchStreamingLearningPathProducts,
   loadStreamingLearningPathCatalog,
   peekStreamingLearningPathProducts,
   toBrowseProducts,
@@ -23,6 +22,7 @@ import { getUser } from "@/lib/auth-utils";
 import { hasAbacusAccess } from "@/lib/product-access";
 
 const CACHE_KEY = "teacher-my-classes";
+const STALE_MS = 90_000;
 
 function scopeToLicensedProducts(scope: TeacherProductScope | null, includeAbacus: boolean) {
   return withLmsAbacusAssignedProducts(
@@ -63,6 +63,8 @@ export default function TeacherLearningPathsStreaming({
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
+  const lastLoadedAtRef = useRef(0);
+  const refreshInFlightRef = useRef(false);
 
   const applyProducts = useCallback(
     (scope: TeacherProductScope | null) => {
@@ -70,6 +72,18 @@ export default function TeacherLearningPathsStreaming({
       if (next.length) setProducts(next);
     },
     [includeAbacus],
+  );
+
+  const applyCatalog = useCallback(
+    (catalog: Awaited<ReturnType<typeof loadStreamingLearningPathCatalog>>) => {
+      if (!catalog) return;
+      setProducts(toBrowseProducts(catalog.products));
+      setRows(catalog.items);
+      if (catalog.items.length) writeUiCache(CACHE_KEY, catalog.items);
+      if (catalog.teacherScope) applyProducts(catalog.teacherScope);
+      lastLoadedAtRef.current = Date.now();
+    },
+    [applyProducts],
   );
 
   const load = useCallback(async () => {
@@ -83,30 +97,19 @@ export default function TeacherLearningPathsStreaming({
         setLoading(false);
       } else if (!cachedRows?.length) {
         setLoading(true);
+      } else {
+        setLoading(false);
       }
     }
 
-    const [fastProducts, catalog] = await Promise.all([
-      fetchStreamingLearningPathProducts("teacher", productScopeProp, includeAbacus).catch(() => []),
-      loadStreamingLearningPathCatalog("teacher", {
-        teacherScope: productScopeProp,
-        includeAbacus,
-      }).catch(() => null),
-    ]);
+    const catalog = await loadStreamingLearningPathCatalog("teacher", {
+      teacherScope: productScopeProp,
+      includeAbacus,
+    }).catch(() => null);
 
-    if (fastProducts.length) {
-      setProducts(toBrowseProducts(fastProducts));
-    }
-
-    if (catalog) {
-      setProducts(toBrowseProducts(catalog.products));
-      setRows(catalog.items);
-      if (catalog.items.length) writeUiCache(CACHE_KEY, catalog.items);
-      if (catalog.teacherScope) applyProducts(catalog.teacherScope);
-    }
-
+    applyCatalog(catalog);
     setLoading(false);
-  }, [applyProducts, cachedRows?.length, includeAbacus, productScopeProp]);
+  }, [applyCatalog, applyProducts, cachedRows?.length, includeAbacus, productScopeProp]);
 
   useEffect(() => {
     void load();
@@ -115,31 +118,34 @@ export default function TeacherLearningPathsStreaming({
   useEffect(() => {
     if (productScopeProp?.products?.length) {
       applyProducts(productScopeProp);
+      setLoading(false);
     }
   }, [applyProducts, productScopeProp]);
 
   useEffect(() => {
-    const refreshCatalog = () => {
+    const refreshIfStale = () => {
+      if (refreshInFlightRef.current) return;
+      if (Date.now() - lastLoadedAtRef.current < STALE_MS) return;
+      refreshInFlightRef.current = true;
       void loadStreamingLearningPathCatalog("teacher", {
         teacherScope: productScopeProp,
         includeAbacus,
-      }).then((catalog) => {
-        if (!catalog) return;
-        setProducts(toBrowseProducts(catalog.products));
-        setRows(catalog.items);
-        if (catalog.items.length) writeUiCache(CACHE_KEY, catalog.items);
-      });
+      })
+        .then((catalog) => applyCatalog(catalog))
+        .finally(() => {
+          refreshInFlightRef.current = false;
+        });
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") refreshCatalog();
+      if (document.visibilityState === "visible") refreshIfStale();
     };
-    window.addEventListener("focus", refreshCatalog);
+    window.addEventListener("focus", refreshIfStale);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      window.removeEventListener("focus", refreshCatalog);
+      window.removeEventListener("focus", refreshIfStale);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [includeAbacus, productScopeProp]);
+  }, [applyCatalog, includeAbacus, productScopeProp]);
 
   const browseProducts = useMemo(() => products, [products]);
   const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);

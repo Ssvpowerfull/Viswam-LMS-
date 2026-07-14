@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ShieldCheck,
   Building2,
@@ -13,6 +13,11 @@ import {
 } from "lucide-react";
 import type { SuperAdminView } from "@/lib/super-admin-views";
 import { SUPER_ADMIN_NAV_ITEMS, SUPER_ADMIN_VIEW_META } from "@/lib/super-admin-view-meta";
+import {
+  superAdminCanAccessModule,
+  type SuperAdminAccessUser,
+} from "@/lib/super-admin-access";
+import { getUser } from "@/lib/auth-utils";
 
 type QuickTile = {
   id: SuperAdminView;
@@ -33,20 +38,32 @@ const QUICK_TILES: QuickTile[] = [
 ];
 
 /**
- * Desktop (.exe) Super Admin home — faithfully mirrors the mobile
- * SuperAdminHomeHub (gradient command center + quick-action tiles + all modules).
- * Reuses the existing dashboard's view navigation.
+ * Desktop (.exe) Super Admin home — mirrors mobile SuperAdminHomeHub.
  */
 export function SuperAdminMobileHome({
   onOpenView,
+  accessUser,
 }: {
   onOpenView: (view: SuperAdminView) => void;
+  accessUser?: SuperAdminAccessUser;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const user = accessUser ?? (getUser() as SuperAdminAccessUser);
+  const quickTiles = useMemo(
+    () => QUICK_TILES.filter((t) => superAdminCanAccessModule(user, t.id)),
+    [user],
+  );
+  const allModules = useMemo(
+    () =>
+      SUPER_ADMIN_NAV_ITEMS.filter(
+        (n) => n.id !== "dashboard" && superAdminCanAccessModule(user, n.id),
+      ),
+    [user],
+  );
+  const showAiFeatured = superAdminCanAccessModule(user, "ai-content-studio");
 
   return (
     <div className="vd-content px-4 pb-24 pt-3 sm:px-6">
-      {/* Header */}
       <div className="mb-4">
         <span
           className="inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide"
@@ -65,7 +82,6 @@ export function SuperAdminMobileHome({
         </p>
       </div>
 
-      {/* Hero — command center */}
       <div
         className="mb-4 rounded-3xl p-5"
         style={{
@@ -82,96 +98,99 @@ export function SuperAdminMobileHome({
           <div className="min-w-0">
             <h2 className="text-xl font-extrabold text-white">Command center</h2>
             <p className="mt-0.5 text-sm" style={{ color: "rgba(255,255,255,0.78)" }}>
-              AI Studio · Schools · Exams · Content · OTT
+              Your assigned tools and shortcuts
             </p>
           </div>
         </div>
       </div>
 
-      {/* AI Content Studio — featured shortcut */}
-      <button
-        type="button"
-        onClick={() => onOpenView("ai-content-studio")}
-        className="mb-4 flex w-full items-center gap-4 rounded-3xl p-5 text-left transition-transform hover:-translate-y-0.5"
-        style={{
-          background: "linear-gradient(135deg, #5b21b6 0%, #7c3aed 50%, #4f46e5 100%)",
-          boxShadow: "0 12px 32px rgba(91,33,182,0.25)",
-        }}
-      >
-        <div
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl"
-          style={{ background: "rgba(255,255,255,0.18)" }}
-        >
-          <Sparkles className="h-7 w-7 text-white" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold text-white">AI Content Studio</h2>
-          <p className="mt-0.5 text-sm text-white/85">
-            Generate premium learning content from textbooks
-          </p>
-        </div>
-        <ChevronRight className="h-6 w-6 shrink-0 text-white/90" />
-      </button>
-
-      {/* Quick actions */}
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-base font-bold" style={{ color: "var(--m-text)" }}>
-          Quick actions
-        </h3>
+      {showAiFeatured ? (
         <button
           type="button"
-          onClick={() => setShowAll((v) => !v)}
-          className="text-sm font-bold"
-          style={{ color: "var(--m-primary)" }}
+          onClick={() => onOpenView("ai-content-studio")}
+          className="mb-4 flex w-full items-center gap-4 rounded-3xl p-5 text-left transition-transform hover:-translate-y-0.5"
+          style={{
+            background: "linear-gradient(135deg, #5b21b6 0%, #7c3aed 50%, #4f46e5 100%)",
+            boxShadow: "0 12px 32px rgba(91,33,182,0.25)",
+          }}
         >
-          {showAll ? "Hide" : "See all"}
+          <div
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl"
+            style={{ background: "rgba(255,255,255,0.18)" }}
+          >
+            <Sparkles className="h-7 w-7 text-white" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-extrabold text-white">AI Content Studio</h2>
+            <p className="mt-0.5 text-sm text-white/85">
+              Generate premium learning content from textbooks
+            </p>
+          </div>
+          <ChevronRight className="h-6 w-6 shrink-0 text-white/90" />
         </button>
-      </div>
+      ) : null}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {QUICK_TILES.map((tile) => {
-          const Icon = tile.icon;
-          return (
+      {quickTiles.length > 0 ? (
+        <>
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-base font-bold" style={{ color: "var(--m-text)" }}>
+              Quick actions
+            </h3>
             <button
-              key={tile.id}
               type="button"
-              onClick={() => onOpenView(tile.id)}
-              className="flex min-h-[112px] flex-col items-start rounded-2xl border p-4 text-left transition-transform hover:-translate-y-0.5"
-              style={{
-                background: "var(--m-surface)",
-                borderColor: tile.ai
-                  ? "rgba(124,58,237,0.35)"
-                  : tile.ott
-                    ? "rgba(245,158,11,0.35)"
-                    : "var(--m-border)",
-              }}
+              onClick={() => setShowAll((v) => !v)}
+              className="text-sm font-bold"
+              style={{ color: "var(--m-primary)" }}
             >
-              <div
-                className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-xl"
-                style={{
-                  background: tile.ai
-                    ? "rgba(124,58,237,0.14)"
-                    : tile.ott
-                      ? "rgba(245,158,11,0.14)"
-                      : "rgba(30,123,82,0.12)",
-                }}
-              >
-                <Icon
-                  className="h-5 w-5"
-                  style={{
-                    color: tile.ai ? "#7c3aed" : tile.ott ? "#B8973A" : "#1E7B52",
-                  }}
-                />
-              </div>
-              <span className="font-bold leading-snug" style={{ color: "var(--m-text)" }}>
-                {tile.label}
-              </span>
+              {showAll ? "Hide" : "See all"}
             </button>
-          );
-        })}
-      </div>
+          </div>
 
-      {/* All modules toggle */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {quickTiles.map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => onOpenView(tile.id)}
+                  className="flex min-h-[112px] flex-col items-start rounded-2xl border p-4 text-left transition-transform hover:-translate-y-0.5"
+                  style={{
+                    background: "var(--m-surface)",
+                    borderColor: tile.ai
+                      ? "rgba(124,58,237,0.35)"
+                      : tile.ott
+                        ? "rgba(245,158,11,0.35)"
+                        : "var(--m-border)",
+                  }}
+                >
+                  <div
+                    className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-xl"
+                    style={{
+                      background: tile.ai
+                        ? "rgba(124,58,237,0.14)"
+                        : tile.ott
+                          ? "rgba(245,158,11,0.14)"
+                          : "rgba(30,123,82,0.12)",
+                    }}
+                  >
+                    <Icon
+                      className="h-5 w-5"
+                      style={{
+                        color: tile.ai ? "#7c3aed" : tile.ott ? "#B8973A" : "#1E7B52",
+                      }}
+                    />
+                  </div>
+                  <span className="font-bold leading-snug" style={{ color: "var(--m-text)" }}>
+                    {tile.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
+
       <button
         type="button"
         onClick={() => setShowAll((v) => !v)}
@@ -181,7 +200,7 @@ export function SuperAdminMobileHome({
         <div className="text-left">
           <div className="text-base font-extrabold text-white">All modules</div>
           <div className="mt-0.5 text-sm" style={{ color: "rgba(255,255,255,0.85)" }}>
-            {SUPER_ADMIN_NAV_ITEMS.length} tools · organized by category
+            {allModules.length} tools · organized by category
           </div>
         </div>
         <div
@@ -192,10 +211,9 @@ export function SuperAdminMobileHome({
         </div>
       </button>
 
-      {/* Full module list */}
       {showAll && (
         <div className="mt-4 space-y-2">
-          {SUPER_ADMIN_NAV_ITEMS.filter((n) => n.id !== "dashboard").map((item) => {
+          {allModules.map((item) => {
             const Icon = item.icon;
             const meta = SUPER_ADMIN_VIEW_META[item.id];
             return (
@@ -217,10 +235,7 @@ export function SuperAdminMobileHome({
                     {item.label}
                   </div>
                   {meta?.description ? (
-                    <div
-                      className="truncate text-xs"
-                      style={{ color: "var(--m-text-muted)" }}
-                    >
+                    <div className="truncate text-xs" style={{ color: "var(--m-text-muted)" }}>
                       {meta.description}
                     </div>
                   ) : null}

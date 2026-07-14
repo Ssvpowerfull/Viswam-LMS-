@@ -1,4 +1,7 @@
 import { SUPER_ADMIN_MODULES } from '@/src/lib/super-admin-modules';
+import { getStoredUser } from '@/src/lib/api';
+import { superAdminCanAccessModule } from '@/src/lib/super-admin-access';
+import { Alert } from 'react-native';
 
 type NavRouter = {
   push: (href: { pathname: string; params?: Record<string, string> }) => void;
@@ -33,12 +36,19 @@ export function resolveSuperAdminModuleTarget(viewKey: string): SuperAdminModule
 
 /** Open native super-admin screen (correct module, classical UI). */
 export function openSuperAdminNativeModule(router: NavRouter, viewKey: string) {
-  const target = resolveSuperAdminModuleTarget(viewKey);
-  if (target.nativePath.includes('(tabs)')) {
-    router.push({ pathname: target.nativePath as '/super-admin/(tabs)' });
-    return;
-  }
-  router.push({ pathname: target.nativePath as never });
+  void (async () => {
+    const user = await getStoredUser();
+    if (user?.role === 'super-admin' && !superAdminCanAccessModule(user, viewKey)) {
+      Alert.alert('Access denied', 'You do not have access to this tool.');
+      return;
+    }
+    const target = resolveSuperAdminModuleTarget(viewKey);
+    if (target.nativePath.includes('(tabs)')) {
+      router.push({ pathname: target.nativePath as '/super-admin/(tabs)' });
+      return;
+    }
+    router.push({ pathname: target.nativePath as never });
+  })();
 }
 
 /** @deprecated Use openSuperAdminNativeModule */

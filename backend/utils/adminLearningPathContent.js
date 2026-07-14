@@ -220,16 +220,33 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
   if (!adminClasses.length && assignments.length > 0) {
     if (skipClassSync) {
       const boardUpperFast = resolveStudentContentBoard(admin, admin.board);
+      const fastJobs = [];
       for (const assignment of assignments) {
         const productCode = normalizeProductCode(assignment.productCode);
         const slots = assignment.classLicenses?.length ? assignment.classLicenses : [];
+        if (!slots.length) {
+          pushPathBrowseContext(contexts, seenContextKeys, {
+            productCode,
+            classNum: '',
+            librarySubjectIds: [],
+            queryIds: [],
+            activeIdSet: new Set(),
+          });
+          continue;
+        }
         for (const slot of slots) {
           const classNum = normalizeClassNumberLabel(slot.classNumber);
           if (!classNum) continue;
           const key = `${productCode || 'none'}::${classNum}`;
           if (seenContextKeys.has(key)) continue;
           if (!isClassLicensedByAssignments(classNum, assignments)) continue;
+          seenContextKeys.add(key);
+          fastJobs.push({ productCode, classNum, key });
+        }
+      }
 
+      const fastResults = await Promise.all(
+        fastJobs.map(async ({ productCode, classNum }) => {
           let librarySubjectIds = await findCatalogSubjectIdsForClass(productCode, classNum);
           librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
           const licensedSubjectNames = licensedSubjectsForClass(assignments, productCode, classNum);
@@ -241,14 +258,13 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
           }
 
           if (!librarySubjectIds.length) {
-            pushPathBrowseContext(contexts, seenContextKeys, {
-              productCode,
+            return {
               classNum,
+              productCode,
               librarySubjectIds: [],
               queryIds: [],
               activeIdSet: new Set(),
-            });
-            continue;
+            };
           }
 
           const contentSubjectIds = await resolveSubjectContentIdsMany(librarySubjectIds, {
@@ -260,27 +276,19 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
             const inScope =
               queryIds.some((id) => String(id) === filterOid) ||
               librarySubjectIds.some((id) => String(id) === filterOid);
-            if (!inScope) continue;
+            if (!inScope) return null;
           }
-          seenContextKeys.add(key);
-          contexts.push({
+          return {
             classNum,
             productCode,
             librarySubjectIds,
             queryIds,
             activeIdSet: buildActiveSubjectIdSet(queryIds),
-          });
-        }
-
-        if (!slots.length) {
-          pushPathBrowseContext(contexts, seenContextKeys, {
-            productCode,
-            classNum: '',
-            librarySubjectIds: [],
-            queryIds: [],
-            activeIdSet: new Set(),
-          });
-        }
+          };
+        }),
+      );
+      for (const ctx of fastResults) {
+        if (ctx) contexts.push(ctx);
       }
     } else {
       const { syncLicensedCatalogSubjectsToAdminClasses } = await import(
@@ -297,14 +305,10 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
     }
   }
 
-  const pushContext = async (classDoc, classNum, productCode) => {
+  const buildClassContext = async (classDoc, classNum, productCode) => {
     const code = normalizeProductCode(productCode);
-    const key = `${code || 'none'}::${classNum}`;
-    if (seenContextKeys.has(key)) return;
-    seenContextKeys.add(key);
-
-    if (assignments.length > 0 && !code) return;
-    if (!isClassLicensedByAssignments(classNum, assignments)) return;
+    if (assignments.length > 0 && !code) return null;
+    if (!isClassLicensedByAssignments(classNum, assignments)) return null;
 
     let librarySubjectIds = await resolveLicensedClassSubjectIds(classDoc, assignments);
     librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
@@ -318,14 +322,13 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
     }
 
     if (!librarySubjectIds.length) {
-      pushPathBrowseContext(contexts, seenContextKeys, {
-        productCode: code,
+      return {
         classNum,
+        productCode: code,
         librarySubjectIds: [],
         queryIds: [],
         activeIdSet: new Set(),
-      });
-      return;
+      };
     }
 
     const contentSubjectIds = await resolveSubjectContentIdsMany(librarySubjectIds, {
@@ -339,19 +342,28 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
       const inScope =
         queryIds.some((id) => String(id) === filterOid) ||
         librarySubjectIds.some((id) => String(id) === filterOid);
-      if (!inScope) return;
+      if (!inScope) return null;
     }
 
-    contexts.push({
+    return {
       classNum,
       productCode: code,
       librarySubjectIds,
       queryIds,
       activeIdSet,
-    });
+    };
   };
 
   if (!contexts.length) {
+    const contextJobs = [];
+    const queueJob = (classDoc, classNum, productCode) => {
+      const code = normalizeProductCode(productCode);
+      const key = `${code || 'none'}::${classNum}`;
+      if (seenContextKeys.has(key)) return;
+      seenContextKeys.add(key);
+      contextJobs.push({ classDoc, classNum, productCode: code });
+    };
+
     if (assignments.length) {
       for (const assignment of assignments) {
         const productCode = normalizeProductCode(assignment.productCode);
@@ -364,14 +376,14 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
               (c) => normalizeClassNumberLabel(c.classNumber) === classNum,
             );
             if (!classDoc) continue;
-            await pushContext(classDoc, classNum, productCode);
+            queueJob(classDoc, classNum, productCode);
           }
         } else {
           for (const classDoc of adminClasses) {
             const classNum = normalizeClassNumberLabel(classDoc.classNumber);
             if (!classNum) continue;
             if (!isClassLicensedByAssignments(classNum, [assignment])) continue;
-            await pushContext(classDoc, classNum, productCode);
+            queueJob(classDoc, classNum, productCode);
           }
         }
       }
@@ -382,8 +394,17 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
         if (!isClassLicensedByAssignments(classNum, assignments)) continue;
         const productCode =
           classDoc.productCode || resolveProductCodeForClassNumber(classNum, assignments);
-        await pushContext(classDoc, classNum, productCode);
+        queueJob(classDoc, classNum, productCode);
       }
+    }
+
+    const built = await Promise.all(
+      contextJobs.map(({ classDoc, classNum, productCode }) =>
+        buildClassContext(classDoc, classNum, productCode),
+      ),
+    );
+    for (const ctx of built) {
+      if (ctx) contexts.push(ctx);
     }
   }
 

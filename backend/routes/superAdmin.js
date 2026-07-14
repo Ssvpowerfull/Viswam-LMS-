@@ -9,6 +9,11 @@ import {
   authorizeRoles
 } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
+import {
+  superAdminIsOwner,
+  superAdminHasModule,
+  resolveSuperAdminModuleId,
+} from '../utils/superAdminModules.js';
 import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler, superAdminSchoolUsersOttUsageHandler } from './ott.js';
 import productRoutes, { superAdminProductRouter } from './products.js';
 import {
@@ -487,6 +492,78 @@ router.post('/login', superAdminLogin);
 // Protected routes - require super admin authentication
 router.use(verifyToken);
 router.use(verifySuperAdmin);
+
+/** Deny module APIs for team operators who were not granted that tool. */
+function gateSuperAdminModule(req, res, next) {
+  try {
+    const user = req.user;
+    if (!user || user.role !== 'super-admin') {
+      return res.status(403).json({ success: false, message: 'Access denied. Super admin required.' });
+    }
+    if (superAdminIsOwner(user)) return next();
+
+    const path = String(req.path || '');
+    let moduleId = null;
+
+    if (path.startsWith('/operators')) moduleId = 'operators';
+    else if (path.startsWith('/dashboard')) return next(); // shell overview
+    else if (path.startsWith('/ai-studio')) moduleId = 'ai-content-studio';
+    else if (path.startsWith('/products')) moduleId = 'products';
+    else if (path.startsWith('/periods')) moduleId = 'periods';
+    else if (path.startsWith('/calendar')) moduleId = 'calendar';
+    else if (path.startsWith('/analytics')) moduleId = 'analytics';
+    else if (path.startsWith('/subscriptions') || path.startsWith('/export')) moduleId = 'subscriptions';
+    else if (path.startsWith('/app-release')) moduleId = 'settings';
+    else if (path.startsWith('/daily-dose') || path.startsWith('/daily-doses')) moduleId = 'daily-dose';
+    else if (path.includes('banner')) moduleId = 'home-banners';
+    else if (path.startsWith('/admins') || path.startsWith('/schools')) moduleId = 'admins';
+    else if (
+      path.startsWith('/curriculum') ||
+      path.startsWith('/path-topic') ||
+      path.startsWith('/courses') ||
+      path.startsWith('/subjects') ||
+      path.startsWith('/boards') ||
+      path.startsWith('/content') ||
+      path.startsWith('/learning')
+    ) {
+      moduleId = 'subjects-and-content';
+    } else if (path.startsWith('/exams') || path.includes('/exam')) moduleId = 'exams';
+    else if (path.startsWith('/ott')) {
+      const accessPath =
+        path.includes('/restrictions') ||
+        path.includes('/quota') ||
+        path.includes('/access-videos');
+      if (accessPath) {
+        moduleId = 'viswam-ott-access';
+      } else if (
+        superAdminHasModule(user, 'viswam-ott-studio') ||
+        superAdminHasModule(user, 'viswam-ott-access')
+      ) {
+        return next();
+      } else {
+        moduleId = 'viswam-ott-studio';
+      }
+    } else if (path.startsWith('/users') || path.startsWith('/teachers')) {
+      // School roster tools — treat as school management
+      moduleId = 'admins';
+    }
+
+    if (!moduleId) return next();
+    moduleId = resolveSuperAdminModuleId(moduleId);
+    if (!superAdminHasModule(user, moduleId)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have access to this super admin tool.',
+        code: 'SUPER_ADMIN_MODULE_DENIED',
+      });
+    }
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+router.use(gateSuperAdminModule);
 
 router.get('/operators', listSuperAdminOperatorsHandler);
 router.post('/operators', createSuperAdminOperatorHandler);

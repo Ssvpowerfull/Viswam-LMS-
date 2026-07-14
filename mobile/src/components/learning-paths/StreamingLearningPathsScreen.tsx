@@ -91,6 +91,9 @@ type Props = {
   fromHomeStack?: boolean;
 };
 
+/** Survives remount so focus/open does not force-refresh every visit. */
+const lastCatalogNetworkAt: Partial<Record<PathsAudience, number>> = {};
+
 function toLearningItem(row: AdminLearningPathRow): LearningPathItem {
   return normalizeLearningPathItem({
     _id: row._id,
@@ -219,10 +222,18 @@ export function StreamingLearningPathsScreen({
   const productLinkHandledRef = useRef(false);
   const openOttDetailRef = useRef<(row: AdminLearningPathRow) => void>(() => {});
   const initialLoadDoneRef = useRef(false);
-  const lastRefreshRef = useRef(0);
   const allPathFoldersRef = useRef(allPathFolders);
   allPathFoldersRef.current = allPathFolders;
-  const PATHS_REFRESH_MS = 60_000;
+  const PATHS_REFRESH_MS = 90_000;
+
+  const markCatalogFresh = useCallback(() => {
+    lastCatalogNetworkAt[audience] = Date.now();
+  }, [audience]);
+
+  const catalogIsFresh = useCallback(() => {
+    const at = lastCatalogNetworkAt[audience] || 0;
+    return at > 0 && Date.now() - at < PATHS_REFRESH_MS;
+  }, [audience]);
 
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: ottAudience(audience),
@@ -237,30 +248,34 @@ export function StreamingLearningPathsScreen({
   const pathsOnlyBrowse = pathsFolderRole(audience) !== null;
 
   const refreshPathsData = useCallback(
-    async (opts?: { background?: boolean }) => {
+    async (opts?: { background?: boolean; force?: boolean }) => {
       const role = pathsFolderRole(audience);
       const showFolderSpinner = Boolean(
         role && allPathFoldersRef.current.length === 0 && !opts?.background,
       );
       if (showFolderSpinner) setPathFoldersLoading(true);
 
+      const forceNetwork = opts?.force === true;
       try {
         const [catalog, folders] = await Promise.all([
-          loadStreamingLearningPathCatalog(audience, { refresh: true, includeAbacus }),
+          loadStreamingLearningPathCatalog(audience, {
+            refresh: forceNetwork,
+            includeAbacus,
+          }),
           role
-            ? loadLicensedPathTopicFolders(role, { refresh: true })
+            ? loadLicensedPathTopicFolders(role, { refresh: forceNetwork })
             : Promise.resolve([] as LicensedPathTopicFolder[]),
         ]);
         setProducts(catalog.products);
         setItems(catalog.items);
         if (role) setAllPathFolders(folders);
-        lastRefreshRef.current = Date.now();
+        markCatalogFresh();
       } finally {
         if (showFolderSpinner) setPathFoldersLoading(false);
         setLoading(false);
       }
     },
-    [audience, includeAbacus],
+    [audience, includeAbacus, markCatalogFresh],
   );
 
   const load = useCallback(async () => {
@@ -273,6 +288,7 @@ export function StreamingLearningPathsScreen({
       setProducts(warmPeek!.products);
       setItems(warmPeek!.items);
       setLoading(false);
+      if (!lastCatalogNetworkAt[audience]) markCatalogFresh();
     } else {
       setLoading(true);
     }
@@ -287,6 +303,7 @@ export function StreamingLearningPathsScreen({
         setProducts(warm.products);
         setItems(warm.items);
         setLoading(false);
+        if (!lastCatalogNetworkAt[audience]) markCatalogFresh();
       }
     });
 
@@ -299,18 +316,26 @@ export function StreamingLearningPathsScreen({
       });
     }
 
+    // Warm + fresh: skip network entirely (home prefetch / prior visit).
+    if (hasPeekCatalog && catalogIsFresh()) {
+      initialLoadDoneRef.current = true;
+      setPathFoldersLoading(false);
+      return;
+    }
+
+    // Soft fetch — uses in-flight coalesce + memory cache (no refresh bypass).
     const refreshNetwork = () =>
       Promise.all([
-        loadStreamingLearningPathCatalog(audience, { refresh: true, includeAbacus }),
+        loadStreamingLearningPathCatalog(audience, { includeAbacus }),
         role
-          ? loadLicensedPathTopicFolders(role, { refresh: true })
+          ? loadLicensedPathTopicFolders(role)
           : Promise.resolve([] as LicensedPathTopicFolder[]),
       ])
         .then(([catalog, folders]) => {
           setProducts(catalog.products);
           setItems(catalog.items);
           if (role) setAllPathFolders(folders);
-          lastRefreshRef.current = Date.now();
+          markCatalogFresh();
         })
         .finally(() => {
           setPathFoldersLoading(false);
@@ -324,7 +349,7 @@ export function StreamingLearningPathsScreen({
     }
 
     await refreshNetwork();
-  }, [audience, includeAbacus]);
+  }, [audience, catalogIsFresh, includeAbacus, markCatalogFresh]);
 
   useEffect(() => {
     void load();
@@ -333,11 +358,11 @@ export function StreamingLearningPathsScreen({
   useFocusEffect(
     useCallback(() => {
       if (!initialLoadDoneRef.current) return;
-      if (Date.now() - lastRefreshRef.current < PATHS_REFRESH_MS) return;
+      if (catalogIsFresh()) return;
 
       if (audience === 'teacher') void refreshUser();
-      void refreshPathsData({ background: true });
-    }, [audience, refreshUser, refreshPathsData]),
+      void refreshPathsData({ background: true, force: true });
+    }, [audience, catalogIsFresh, refreshUser, refreshPathsData]),
   );
 
   const resetBrowseState = useCallback(() => {

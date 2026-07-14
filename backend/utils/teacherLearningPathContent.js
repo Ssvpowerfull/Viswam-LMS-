@@ -130,11 +130,8 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
     const contexts = [];
     const seenKeys = new Set();
 
-    const pushContext = async (classDoc, classNum, productCode, teacherSlot) => {
+    const buildOneContext = async (classDoc, classNum, productCode, teacherSlot) => {
       const code = normalizeProductCode(productCode) || '';
-      const key = `${code}::${classNum}`;
-      if (seenKeys.has(key)) return;
-      seenKeys.add(key);
 
       let librarySubjectIds = await resolveLicensedClassSubjectIds(
         classDoc,
@@ -171,19 +168,28 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
           .map((row) => row._id);
       }
 
-      if (!librarySubjectIds.length) return;
+      if (!librarySubjectIds.length) return null;
 
       if (subjectIdFilter) {
         const want = String(subjectIdFilter);
-        if (!librarySubjectIds.some((id) => String(id) === want)) return;
+        if (!librarySubjectIds.some((id) => String(id) === want)) return null;
       }
 
-      contexts.push({
+      return {
         classNum,
         productCode: code,
         teacherSlot,
         librarySubjectIds,
-      });
+      };
+    };
+
+    const jobs = [];
+    const queueJob = (classDoc, classNum, productCode, teacherSlot) => {
+      const code = normalizeProductCode(productCode) || '';
+      const key = `${code}::${classNum}`;
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      jobs.push({ classDoc, classNum, productCode: code, teacherSlot });
     };
 
     // One context per (product, class) so dual-product schools see both catalogs.
@@ -196,12 +202,12 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
           (c) => normalizeClassNumberLabel(c.classNumber) === classNum,
         );
         if (!classDoc) continue;
-        await pushContext(classDoc, classNum, productCode, slot);
+        queueJob(classDoc, classNum, productCode, slot);
       }
     }
 
     // Legacy: class rows without explicit assignment slots
-    if (!contexts.length) {
+    if (!jobs.length) {
       for (const classDoc of classes) {
         const classNum = normalizeClassNumberLabel(classDoc.classNumber);
         if (!classNum) continue;
@@ -221,8 +227,17 @@ async function buildTeacherContentContexts(adminId, teacherAssignments, schoolAs
           ) ||
           resolveProductCodeForClassNumber(classNum, schoolAssignments);
 
-        await pushContext(classDoc, classNum, productCode, teacherSlot);
+        queueJob(classDoc, classNum, productCode, teacherSlot);
       }
+    }
+
+    const built = await Promise.all(
+      jobs.map(({ classDoc, classNum, productCode, teacherSlot }) =>
+        buildOneContext(classDoc, classNum, productCode, teacherSlot),
+      ),
+    );
+    for (const ctx of built) {
+      if (ctx) contexts.push(ctx);
     }
 
     return contexts;
@@ -259,6 +274,7 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
   const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
   const adminRows = await loadAdminAssignedLearningPathContents(teacher.adminId, {
     subjectIdFilter,
+    skipClassSync: true,
   });
 
   if (!adminRows.length) return [];

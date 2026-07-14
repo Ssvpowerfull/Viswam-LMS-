@@ -86,6 +86,10 @@ import {
 import { SuperAdminPageShell } from "@/components/desktop/superadmin/SuperAdminPageShell";
 import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
 import { SUPER_ADMIN_VIEW_META } from "@/lib/super-admin-view-meta";
+import {
+  superAdminCanAccessModule,
+  type SuperAdminAccessUser,
+} from "@/lib/super-admin-access";
 
 const DESKTOP_APP = isDesktopApp();
 
@@ -103,11 +107,20 @@ export default function SuperAdminDashboard() {
   const superAdminDrawerNav = useSuperAdminDrawerNav();
   const [currentView, setCurrentView] = useState<SuperAdminView>("dashboard");
   const [user] = useState(() => {
-    const stored = getUser();
+    const stored = getUser() as SuperAdminAccessUser & {
+      fullName?: string;
+      email?: string;
+    };
     return {
       fullName: stored?.fullName || "Super Admin",
       role: "super-admin" as const,
       email: stored?.email || "super.admin@viswamedutech.com",
+      id: stored?.id || stored?.userId,
+      userId: stored?.userId || stored?.id,
+      isSuperAdminOwner: !!stored?.isSuperAdminOwner,
+      superAdminModules: Array.isArray(stored?.superAdminModules)
+        ? stored.superAdminModules
+        : stored?.superAdminModules ?? null,
     };
   });
   const [stats, setStats] = useState({
@@ -136,15 +149,15 @@ export default function SuperAdminDashboard() {
       parseSuperAdminViewFromQuery() ??
       parseSuperAdminViewFromHash() ??
       consumeSuperAdminViewRestore();
-    if (restore) {
+    if (restore && superAdminCanAccessModule(user, restore)) {
       setCurrentView(restore);
     }
     clearSuperAdminDashboardQueryFromUrl();
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     const applyRestore = (view: SuperAdminView | null | undefined) => {
-      if (view) setCurrentView(view);
+      if (view && superAdminCanAccessModule(user, view)) setCurrentView(view);
     };
     const onHash = () => applyRestore(parseSuperAdminViewFromHash());
     const onSaRestore = (e: Event) => {
@@ -159,9 +172,16 @@ export default function SuperAdminDashboard() {
       window.removeEventListener("hashchange", onHash);
       window.removeEventListener("viswam-sa-restore", onSaRestore);
     };
-  }, []);
+  }, [user]);
 
   const handleViewChange = (view: SuperAdminView) => {
+    if (!superAdminCanAccessModule(user, view)) {
+      toast({
+        title: "Access denied",
+        description: "You do not have access to this tool.",
+      });
+      return;
+    }
     setCurrentView(view);
     clearSuperAdminDashboardQueryFromUrl();
   };
@@ -251,24 +271,14 @@ export default function SuperAdminDashboard() {
   };
 
   /** Same page as sidebar “Subject & Content” (current design). */
-  const openSubjectAndContent = () => {
-    setCurrentView("subjects-and-content");
-    clearSuperAdminDashboardQueryFromUrl();
-  };
+  const openSubjectAndContent = () => handleViewChange("subjects-and-content");
 
-  const openAiContentStudio = () => {
-    setCurrentView("ai-content-studio");
-    clearSuperAdminDashboardQueryFromUrl();
-  };
+  const openAiContentStudio = () => handleViewChange("ai-content-studio");
 
-  const openAnalytics = () => {
-    setCurrentView("analytics");
-    clearSuperAdminDashboardQueryFromUrl();
-  };
+  const openAnalytics = () => handleViewChange("analytics");
 
   const openStudentAnalytics = () => {
-    setCurrentView("student-analytics");
-    clearSuperAdminDashboardQueryFromUrl();
+    handleViewChange("student-analytics");
     void fetchRealtimeAnalytics();
   };
 
@@ -337,6 +347,7 @@ export default function SuperAdminDashboard() {
 
         <div className="space-y-4">
           <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Quick actions</h2>
+          {superAdminCanAccessModule(user, "ai-content-studio") ? (
           <SuperAdminActionTile
             title="AI Content Studio"
             subtitle="Generate premium curriculum content from indexed textbooks"
@@ -345,17 +356,18 @@ export default function SuperAdminDashboard() {
             onClick={openAiContentStudio}
             className="!bg-gradient-to-br !from-violet-600 !to-indigo-700 sa-premium-tile-navy"
           />
+          ) : null}
+          {superAdminCanAccessModule(user, "products") ? (
           <SuperAdminActionTile
             title="Product catalog"
             subtitle="Define products schools subscribe to"
             icon={Users2}
             variant="navy"
-            onClick={() => {
-              setCurrentView("products");
-              clearSuperAdminDashboardQueryFromUrl();
-            }}
+            onClick={() => handleViewChange("products")}
           />
+          ) : null}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {superAdminCanAccessModule(user, "subjects-and-content") ? (
             <SuperAdminActionTile
               title="Subject & Content"
               subtitle="Videos, notes, and structured learning materials"
@@ -363,16 +375,17 @@ export default function SuperAdminDashboard() {
               variant="sky"
               onClick={openSubjectAndContent}
             />
+            ) : null}
+            {superAdminCanAccessModule(user, "exams") ? (
             <SuperAdminActionTile
               title="Exam management"
               subtitle="Create timed exams, upload questions, assign by school and class"
               icon={ClipboardCheck}
               variant="gold"
-              onClick={() => {
-                setCurrentView("exams");
-                clearSuperAdminDashboardQueryFromUrl();
-              }}
+              onClick={() => handleViewChange("exams")}
             />
+            ) : null}
+            {superAdminCanAccessModule(user, "analytics") ? (
             <SuperAdminActionTile
               title="Analytics"
               subtitle="School performance, content usage, and platform insights"
@@ -380,9 +393,11 @@ export default function SuperAdminDashboard() {
               variant="emerald"
               onClick={openAnalytics}
             />
+            ) : null}
           </div>
         </div>
 
+        {superAdminCanAccessModule(user, "analytics") ? (
         <button
           type="button"
           onClick={openStudentAnalytics}
@@ -434,6 +449,7 @@ export default function SuperAdminDashboard() {
             </div>
           </div>
         </button>
+        ) : null}
 
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-3">
@@ -857,12 +873,12 @@ export default function SuperAdminDashboard() {
   };
 
   const renderContent = () => {
-    const view = currentView;
+    const view = superAdminCanAccessModule(user, currentView) ? currentView : "dashboard";
     let body: React.ReactNode;
     switch (view) {
       case "dashboard":
         if (DESKTOP_APP) {
-          return <SuperAdminMobileHome onOpenView={handleViewChange} />;
+          return <SuperAdminMobileHome onOpenView={handleViewChange} accessUser={user} />;
         }
         body = renderDashboardContent();
         break;
@@ -870,7 +886,7 @@ export default function SuperAdminDashboard() {
         if (DESKTOP_APP) {
           return (
             <Suspense fallback={lazySectionFallback}>
-              <SuperAdminModulesMobile onOpenView={handleViewChange} />
+              <SuperAdminModulesMobile onOpenView={handleViewChange} accessUser={user} />
             </Suspense>
           );
         }
@@ -1200,7 +1216,7 @@ export default function SuperAdminDashboard() {
         <div className="flex min-h-screen flex-col overflow-x-hidden pb-20">
           {renderContent()}
         </div>
-        <SuperAdminMobileTabBar currentView={currentView} onOpenView={handleViewChange} />
+        <SuperAdminMobileTabBar currentView={currentView} onOpenView={handleViewChange} accessUser={user} />
         {systemSettingsDialog}
       </div>
     );

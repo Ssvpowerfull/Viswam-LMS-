@@ -52,6 +52,8 @@ async function superAdminToken(cred) {
     email: cred.email || '',
     fullName: cred.fullName,
     role: 'super-admin',
+    isSuperAdminOwner: true,
+    superAdminModules: null,
   });
 }
 
@@ -64,6 +66,8 @@ function superAdminUser(cred) {
     email: cred.email || '',
     fullName: cred.fullName,
     role: 'super-admin',
+    isSuperAdminOwner: true,
+    superAdminModules: null,
   };
 }
 

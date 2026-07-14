@@ -42,14 +42,79 @@ export type DashboardBootstrap = {
 };
 
 const CACHE_KEY = 'viswam_student_dashboard_bootstrap';
+const BOOTSTRAP_TTL_MS = 60_000;
+const PATHS_TTL_MS = 60_000;
+
+/** Mapped row used by My Programs browse (after normalize). */
+export type StudentPathBrowseRow = {
+  _id: string;
+  title?: string;
+  type?: string;
+  fileUrl?: string;
+  fileUrls?: string[];
+  classNumber?: string;
+  productCode?: string;
+  contentChannel?: string;
+  catalogOrder?: number;
+  createdAt?: string;
+  chapter?: string;
+  module?: string;
+  topic?: string;
+  pathTopicFolderId?: string;
+  subject?: { name?: string; productCode?: string; classNumber?: string } | string;
+};
+
+let bootstrapMem: { at: number; data: DashboardBootstrap | null } | null = null;
+let bootstrapInflight: Promise<DashboardBootstrap | null> | null = null;
+let pathsMem: { at: number; data: StudentPathBrowseRow[] } | null = null;
+let pathsInflight: Promise<StudentPathBrowseRow[]> | null = null;
 
 export async function clearDashboardBootstrapCache(): Promise<void> {
+  bootstrapMem = null;
+  pathsMem = null;
+  bootstrapInflight = null;
+  pathsInflight = null;
   await AsyncStorage.removeItem(CACHE_KEY);
 }
 
-export async function fetchDashboardBootstrap(): Promise<DashboardBootstrap | null> {
-  const res = await apiFetch<DashboardBootstrap>('/api/student/dashboard-bootstrap');
-  return res.ok && res.data?.success !== false ? res.data : null;
+export function getCachedDashboardBootstrap(): DashboardBootstrap | null | undefined {
+  if (!bootstrapMem) return undefined;
+  if (Date.now() - bootstrapMem.at > BOOTSTRAP_TTL_MS) return undefined;
+  return bootstrapMem.data;
+}
+
+export function getCachedStudentLearningPaths(): StudentPathBrowseRow[] | undefined {
+  if (!pathsMem) return undefined;
+  if (Date.now() - pathsMem.at > PATHS_TTL_MS) return undefined;
+  return pathsMem.data;
+}
+
+export async function fetchDashboardBootstrap(opts?: {
+  refresh?: boolean;
+}): Promise<DashboardBootstrap | null> {
+  if (!opts?.refresh) {
+    const mem = getCachedDashboardBootstrap();
+    if (mem !== undefined) return mem;
+    if (bootstrapInflight) return bootstrapInflight;
+  }
+
+  const run = async () => {
+    const res = await apiFetch<DashboardBootstrap>('/api/student/dashboard-bootstrap');
+    const data = res.ok && res.data?.success !== false ? res.data : null;
+    bootstrapMem = { at: Date.now(), data };
+    if (data) {
+      void AsyncStorage.setItem(CACHE_KEY, JSON.stringify(data)).catch(() => {});
+    }
+    return data;
+  };
+
+  if (opts?.refresh) return run();
+
+  const promise = run().finally(() => {
+    bootstrapInflight = null;
+  });
+  bootstrapInflight = promise;
+  return promise;
 }
 
 export async function fetchGamificationProfile(): Promise<ServerGamificationProfile | null> {
@@ -147,35 +212,65 @@ function mapStudentLearningRow(row: StudentLearningPathRow) {
 }
 
 /** Flat rows from student learning-paths API (web parity — includes path folders + catalog order). */
-export async function fetchStudentLearningPathRows(): Promise<
-  ReturnType<typeof mapStudentLearningRow>[]
-> {
-  const res = await apiFetch('/api/student/learning-paths/content');
-  if (!res.ok) return [];
-  const rows = unwrapApiRows<StudentLearningPathRow>(res.data);
-  return sortLearningPathContentRows(rows.map(mapStudentLearningRow));
+export async function fetchStudentLearningPathRows(opts?: {
+  refresh?: boolean;
+}): Promise<StudentPathBrowseRow[]> {
+  if (!opts?.refresh) {
+    const cached = getCachedStudentLearningPaths();
+    if (cached !== undefined) return cached;
+    if (pathsInflight) return pathsInflight;
+  }
+
+  const run = async () => {
+    const res = await apiFetch('/api/student/learning-paths/content');
+    if (!res.ok) {
+      const empty: StudentPathBrowseRow[] = [];
+      pathsMem = { at: Date.now(), data: empty };
+      return empty;
+    }
+    const rows = unwrapApiRows<StudentLearningPathRow>(res.data);
+    const data = sortLearningPathContentRows(rows.map(mapStudentLearningRow));
+    pathsMem = { at: Date.now(), data };
+    return data;
+  };
+
+  if (opts?.refresh) return run();
+
+  const promise = run().finally(() => {
+    pathsInflight = null;
+  });
+  pathsInflight = promise;
+  return promise;
 }
 
 /** Licensed learning-path + OTT rows for student My Programs browse. */
-export async function fetchStudentLearningPaths(): Promise<ReturnType<typeof mapStudentLearningRow>[]> {
-  const primary = await fetchStudentLearningPathRows();
+export async function fetchStudentLearningPaths(opts?: {
+  refresh?: boolean;
+}): Promise<StudentPathBrowseRow[]> {
+  const primary = await fetchStudentLearningPathRows(opts);
   if (primary.length) return primary;
 
   const [lpRes, ottRes] = await Promise.all([
     apiFetch('/api/student/vishwam-edu-content?channel=learning_path'),
     apiFetch('/api/student/vishwam-edu-content?channel=ott'),
   ]);
-  const lp = lpRes.ok ? unwrapApiRows<StudentLearningPathRow>(lpRes.data).map(mapStudentLearningRow) : [];
-  const ott = ottRes.ok ? unwrapApiRows<StudentLearningPathRow>(ottRes.data).map(mapStudentLearningRow) : [];
+  const lp = lpRes.ok
+    ? unwrapApiRows<StudentLearningPathRow>(lpRes.data).map(mapStudentLearningRow)
+    : [];
+  const ott = ottRes.ok
+    ? unwrapApiRows<StudentLearningPathRow>(ottRes.data).map(mapStudentLearningRow)
+    : [];
   const seen = new Set<string>();
-  const merged: ReturnType<typeof mapStudentLearningRow>[] = [];
+  const merged: StudentPathBrowseRow[] = [];
   for (const row of [...lp, ...ott]) {
     const id = String(row._id);
     if (seen.has(id)) continue;
     seen.add(id);
     merged.push(row);
   }
-  return sortLearningPathContentRows(merged);
+  const data = sortLearningPathContentRows(merged);
+  pathsMem = { at: Date.now(), data };
+  return data;
 }
 
 export function getStudentFirstName(fullName?: string): string {

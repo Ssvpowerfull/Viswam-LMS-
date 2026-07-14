@@ -404,7 +404,8 @@ export async function fetchAdminLearningPaths(opts?: { refresh?: boolean }): Pro
   }
 
   const run = async () => {
-    const res = await apiFetch('/api/admin/learning-paths/content?sync=1');
+    // Read path — provisioning belongs in license/setup flows, not every My Programs open.
+    const res = await apiFetch('/api/admin/learning-paths/content');
     const rows = res.ok ? unwrapApiRows<AdminLearningPathRow>(res.data) : [];
     const data = sortLearningPathContentRows(
       rows.map((row) => ({

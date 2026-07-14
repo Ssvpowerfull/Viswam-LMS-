@@ -157,7 +157,10 @@ router.get('/learning-paths/content', async (req, res) => {
         ? String(subjectQ)
         : null;
 
-    const data = await loadAdminAssignedLearningPathContents(adminId, { subjectIdFilter });
+    const data = await loadAdminAssignedLearningPathContents(adminId, {
+      subjectIdFilter,
+      skipClassSync: !syncRequested,
+    });
     res.json({ success: true, data });
   } catch (error) {
     console.error('admin learning-paths/content:', error);

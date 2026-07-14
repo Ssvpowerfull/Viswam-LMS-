@@ -8,6 +8,7 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { getAuthToken, getUser } from '@/lib/auth-utils';
 import { cn } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
+import { superAdminIsOwner } from '@/lib/super-admin-access';
 
 type Operator = {
   id: string;
@@ -24,6 +25,7 @@ const MODULE_LABELS: Record<string, string> = {
   products: 'Products',
   admins: 'School management',
   'subjects-and-content': 'Content studio',
+  'ai-content-studio': 'AI Content Studio',
   'viswam-ott-studio': 'OTT studio',
   'viswam-ott-access': 'OTT school access',
   periods: 'Learning periods',
@@ -37,11 +39,7 @@ const MODULE_LABELS: Record<string, string> = {
 };
 
 function isOwnerUser(): boolean {
-  const u = getUser();
-  if (!u || u.role !== 'super-admin') return false;
-  if (u.isSuperAdminOwner) return true;
-  const mods = u.superAdminModules;
-  return !mods || !mods.length;
+  return superAdminIsOwner(getUser());
 }
 
 export default function SuperAdminOperatorsPanel() {

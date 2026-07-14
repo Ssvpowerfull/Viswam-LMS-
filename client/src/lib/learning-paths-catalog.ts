@@ -182,6 +182,42 @@ export async function loadStreamingLearningPathCatalog(
   workspace: ProductWorkspace | null;
   teacherScope: TeacherProductScope | null;
 }> {
+  const scopeKey = opts?.teacherScope?.products?.map((p) => p.productCode).join(",") || "";
+  const cacheKey = `${audience}:${opts?.includeAbacus ? "1" : "0"}:${scopeKey}`;
+  return coalesceCatalogLoad(cacheKey, () => loadStreamingLearningPathCatalogUncached(audience, opts));
+}
+
+const catalogInflight = new Map<string, Promise<{
+  products: LicensedProductAssignment[];
+  items: LearningPathContentRow[];
+  workspace: ProductWorkspace | null;
+  teacherScope: TeacherProductScope | null;
+}>>();
+
+function coalesceCatalogLoad<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const existing = catalogInflight.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const promise = run().finally(() => {
+    if (catalogInflight.get(key) === promise) catalogInflight.delete(key);
+  });
+  catalogInflight.set(key, promise as Promise<{
+    products: LicensedProductAssignment[];
+    items: LearningPathContentRow[];
+    workspace: ProductWorkspace | null;
+    teacherScope: TeacherProductScope | null;
+  }>);
+  return promise;
+}
+
+async function loadStreamingLearningPathCatalogUncached(
+  audience: PathsAudience,
+  opts?: { teacherScope?: TeacherProductScope | null; includeAbacus?: boolean },
+): Promise<{
+  products: LicensedProductAssignment[];
+  items: LearningPathContentRow[];
+  workspace: ProductWorkspace | null;
+  teacherScope: TeacherProductScope | null;
+}> {
   if (audience === "admin") {
     const [workspace, pathRows] = await Promise.all([
       fetchAdminProductWorkspace(),
@@ -203,13 +239,18 @@ export async function loadStreamingLearningPathCatalog(
     };
   }
 
+  const hasWarmTeacherScope = Boolean(opts?.teacherScope?.products?.length);
+
   const [dashboard, pathRows] = await Promise.all([
-    opts?.teacherScope?.products?.length
-      ? Promise.resolve({ productScope: opts.teacherScope })
+    hasWarmTeacherScope
+      ? Promise.resolve({ productScope: opts!.teacherScope })
       : fetchTeacherDashboard(),
     fetchTeacherLearningPathRows(),
   ]);
-  const teacherScope = (dashboard?.productScope as TeacherProductScope | null) ?? opts?.teacherScope ?? null;
+  const teacherScope =
+    (dashboard?.productScope as TeacherProductScope | null) ??
+    opts?.teacherScope ??
+    null;
   const products = teacherProductsFromScope(teacherScope, opts?.includeAbacus);
   const licensedItems = teacherScope
     ? filterLearningPathsToLicensedScope(

@@ -31,6 +31,19 @@ function authHeaders(): HeadersInit {
   };
 }
 
+/** Share one in-flight network request across concurrent callers (home prefetch + My Programs). */
+const inflightRequests = new Map<string, Promise<unknown>>();
+
+function coalesceRequest<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const existing = inflightRequests.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const promise = run().finally(() => {
+    if (inflightRequests.get(key) === promise) inflightRequests.delete(key);
+  });
+  inflightRequests.set(key, promise);
+  return promise;
+}
+
 export type TeacherProductSlot = {
   classNumber: string;
   label: string;
@@ -159,8 +172,11 @@ export function flattenTeacherLearningPathPayload(data: unknown[]): LearningPath
 export async function fetchTeacherLearningPathRows(
   subjectId?: string,
 ): Promise<LearningPathContentRow[]> {
-  const payload = await fetchTeacherLearningPaths(subjectId);
-  return flattenTeacherLearningPathPayload(payload);
+  const key = `teacher-rows:${subjectId || "all"}`;
+  return coalesceRequest(key, async () => {
+    const payload = await fetchTeacherLearningPaths(subjectId);
+    return flattenTeacherLearningPathPayload(payload);
+  });
 }
 
 /** Warm My Programs content while the user is still on Home. */
@@ -169,20 +185,23 @@ export function prefetchTeacherLearningPathRows(): void {
 }
 
 export async function fetchAdminLearningPathRows(): Promise<LearningPathContentRow[]> {
-  const res = await fetch(`${API_BASE_URL}/api/admin/learning-paths/content?sync=1`, {
-    headers: authHeaders(),
-    cache: "no-store",
+  return coalesceRequest("admin-rows", async () => {
+    // Read path — no ?sync=1 (provisioning belongs in license/setup flows, not every browse).
+    const res = await fetch(`${API_BASE_URL}/api/admin/learning-paths/content`, {
+      headers: authHeaders(),
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => ({}));
+    const rows = json.data || json || [];
+    if (!Array.isArray(rows)) return [];
+    return sortLearningPathContentRows(
+      (rows as LearningPathContentRow[]).map((row) => ({
+        ...row,
+        pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
+      })),
+    );
   });
-  if (!res.ok) return [];
-  const json = await res.json().catch(() => ({}));
-  const rows = json.data || json || [];
-  if (!Array.isArray(rows)) return [];
-  return sortLearningPathContentRows(
-    (rows as LearningPathContentRow[]).map((row) => ({
-      ...row,
-      pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
-    })),
-  );
 }
 
 /** Warm school-admin My Programs while the user is still on Home. */
@@ -196,12 +215,14 @@ export async function fetchTeacherDashboard(): Promise<{
   assignedClasses?: unknown[];
   teacherSubjects?: unknown[];
 } | null> {
-  const res = await fetch(`${API_BASE_URL}/api/teacher/dashboard`, {
-    headers: authHeaders(),
+  return coalesceRequest("teacher-dashboard", async () => {
+    const res = await fetch(`${API_BASE_URL}/api/teacher/dashboard`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.data || null;
   });
-  if (!res.ok) return null;
-  const json = await res.json();
-  return json.data || null;
 }
 
 export async function fetchTeacherProductScope(): Promise<TeacherProductScope | null> {
@@ -216,14 +237,17 @@ export async function fetchTeacherProductScope(): Promise<TeacherProductScope | 
 export async function fetchTeacherLearningPaths(
   subjectId?: string,
 ): Promise<TeacherLearningSubject[]> {
-  const q = subjectId && subjectId !== "all" ? `?subject=${encodeURIComponent(subjectId)}` : "";
-  const res = await fetch(`${API_BASE_URL}/api/teacher/learning-paths/content${q}`, {
-    headers: authHeaders(),
-    cache: "no-store",
+  const key = `teacher-paths:${subjectId || "all"}`;
+  return coalesceRequest(key, async () => {
+    const q = subjectId && subjectId !== "all" ? `?subject=${encodeURIComponent(subjectId)}` : "";
+    const res = await fetch(`${API_BASE_URL}/api/teacher/learning-paths/content${q}`, {
+      headers: authHeaders(),
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return Array.isArray(json.data) ? json.data : [];
   });
-  if (!res.ok) return [];
-  const json = await res.json();
-  return Array.isArray(json.data) ? json.data : [];
 }
 
 export type TeacherSchoolPeriod = {

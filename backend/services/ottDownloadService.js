@@ -19,6 +19,7 @@ import {
   assertOttDownloadUrlReady,
   resolveOttContentBytes,
   toClientOttDownloadUrl,
+  buildAuthenticatedOttDownloadServePath,
 } from './ottDeliveryUrls.js';
 
 export { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB };
@@ -324,7 +325,7 @@ export async function requestAdminDownload(adminId, contentId) {
     return {
       alreadyDownloaded: true,
       download: existing,
-      downloadUrl: toClientOttDownloadUrl(existing.fileUrl),
+      downloadUrl: buildAuthenticatedOttDownloadServePath('admin', contentId),
       bytes: existing.bytes,
       title: existing.title || 'Video',
     };
@@ -374,7 +375,8 @@ export async function requestAdminDownload(adminId, contentId) {
 
   await assertCanDownloadContentForAdmin(adminId, { ...content, size: bytes });
 
-  const downloadUrl = assertOttDownloadUrlReady(mapped);
+  assertOttDownloadUrlReady(mapped);
+  const downloadUrl = buildAuthenticatedOttDownloadServePath('admin', contentId);
 
   return {
     alreadyDownloaded: false,
@@ -443,7 +445,7 @@ export async function requestDownload(userId, contentId) {
     return {
       alreadyDownloaded: true,
       download: existing,
-      downloadUrl: toClientOttDownloadUrl(existing.fileUrl),
+      downloadUrl: buildAuthenticatedOttDownloadServePath('student', contentId),
       bytes: existing.bytes,
     };
   }
@@ -508,7 +510,8 @@ export async function requestDownload(userId, contentId) {
     throw Object.assign(new Error('School not linked to your account'), { status: 403 });
   }
 
-  const downloadUrl = assertOttDownloadUrlReady(mapped);
+  assertOttDownloadUrlReady(mapped);
+  const downloadUrl = buildAuthenticatedOttDownloadServePath('student', contentId);
 
   return {
     alreadyDownloaded: false,
@@ -675,7 +678,7 @@ async function teacherOttRowAllowedInCatalog(row, teacherAssignments, restrictio
   return matchesSchoolContentAccess(mapped, restrictions);
 }
 
-async function teacherCanAccessOttContent(teacherId, contentId) {
+export async function teacherCanAccessOttContent(teacherId, contentId) {
   const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
   if (!teacher?.adminId) return false;
 
@@ -803,7 +806,7 @@ export async function requestTeacherDownload(teacherId, contentId) {
     return {
       alreadyDownloaded: true,
       download: existing,
-      downloadUrl: toClientOttDownloadUrl(existing.fileUrl),
+      downloadUrl: buildAuthenticatedOttDownloadServePath('teacher', contentId),
       bytes: existing.bytes,
     };
   }
@@ -834,7 +837,8 @@ export async function requestTeacherDownload(teacherId, contentId) {
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
   const mapped = mapContentMediaUrls(content);
   const actualBytes = await resolveOttContentBytes(mapped);
-  if (!actualBytes) {
+  const hasStream = Boolean(String(mapped.streamVideoId || content.streamVideoId || '').trim());
+  if (!actualBytes && !hasStream) {
     throw Object.assign(
       new Error(
         'Video file is missing on the server. Re-upload it in Super Admin → Viswam OTT Studio.',
@@ -843,14 +847,18 @@ export async function requestTeacherDownload(teacherId, contentId) {
     );
   }
 
-  await assertCanDownloadContentForTeacher(teacherId, { ...content, size: actualBytes });
+  await assertCanDownloadContentForTeacher(teacherId, {
+    ...content,
+    size: actualBytes || content.size || content.fileSizeBytes || 0,
+  });
 
-  const downloadUrl = assertOttDownloadUrlReady(mapped);
+  assertOttDownloadUrlReady(mapped);
+  const downloadUrl = buildAuthenticatedOttDownloadServePath('teacher', contentId);
 
   return {
     alreadyDownloaded: false,
     downloadUrl,
-    bytes: actualBytes,
+    bytes: actualBytes || Number(content.size) || Number(content.fileSizeBytes) || 0,
     content: {
       _id: mapped._id,
       title: mapped.title,

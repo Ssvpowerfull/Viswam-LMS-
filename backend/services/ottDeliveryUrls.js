@@ -52,6 +52,16 @@ export function resolveOttDownloadUrl(content) {
   return resolveContentDownloadUrl(content);
 }
 
+/** Relative API path for authenticated OTT file delivery (avoids broken CDN 404s). */
+export function buildAuthenticatedOttDownloadServePath(role, contentId) {
+  const id = String(contentId || '').trim();
+  if (!id) return '';
+  if (role === 'student') return `/api/student/ott/downloads/serve/${id}`;
+  if (role === 'teacher') return `/api/teacher/ott/downloads/serve/${id}`;
+  if (role === 'admin') return `/api/admin/ott/downloads/serve/${id}`;
+  return '';
+}
+
 /** Map any stored/origin URL to the client-facing Bunny CDN download URL. */
 export function toClientOttDownloadUrl(urlOrContent) {
   if (typeof urlOrContent === 'string') {
@@ -110,6 +120,10 @@ export async function resolveOttContentBytes(content) {
 export function assertOttDownloadUrlReady(content) {
   const url = resolveOttDownloadUrl(content);
   if (url) return url;
+
+  if (String(content?.streamVideoId || '').trim()) {
+    return '';
+  }
 
   const { cdnHostname } = getBunnyConfig();
   let message;

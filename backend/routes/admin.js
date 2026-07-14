@@ -282,6 +282,21 @@ router.post('/ott/downloads/confirm', async (req, res) => {
     });
   }
 });
+router.get('/ott/downloads/serve/:contentId', async (req, res) => {
+  try {
+    const { serveAdminOttDownload } = await import('../services/ottDownloadServeService.js');
+    const adminId = req.adminId || req.userId;
+    await serveAdminOttDownload(adminId, req.params.contentId, res);
+  } catch (err) {
+    if (res.headersSent) return;
+    const status = err.status || 500;
+    res.status(status).json({
+      success: false,
+      message: err.message || 'Failed to download video',
+      code: err.code,
+    });
+  }
+});
 router.get('/ott/desktop-app', async (req, res) => {
   const { getDesktopAppDownloadHandler } = await import('../controllers/teacherOttController.js');
   return getDesktopAppDownloadHandler(req, res);

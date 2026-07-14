@@ -109,30 +109,70 @@ function signBunnyStreamToken(videoId, expiresUnix, secret) {
 
 let cachedStreamCdnHostname = '';
 
-/** Stream pull zone — not the download pull zone unless they share the same hostname. */
-export async function resolveStreamCdnHostname() {
+function hostnameFromPossibleUrl(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return '';
+  try {
+    if (value.startsWith('http://') || value.startsWith('https://')) {
+      return normalizeCdnHostname(new URL(value).hostname);
+    }
+  } catch {
+    /* ignore */
+  }
+  return normalizeCdnHostname(value);
+}
+
+/**
+ * Resolve Bunny Stream pull-zone hostname (vz-*.b-cdn.net).
+ * Never fall back to BUNNY_CDN_HOSTNAME — that is the downloads pull zone and will 404 for Stream MP4s.
+ */
+export async function resolveStreamCdnHostname(streamVideoId = '') {
   const explicit = normalizeCdnHostname(process.env.BUNNY_STREAM_CDN_HOSTNAME || '');
   if (explicit) return explicit;
   if (cachedStreamCdnHostname) return cachedStreamCdnHostname;
 
   const { streamLibraryId, streamApiKey } = getBunnyConfig();
-  if (streamLibraryId && streamApiKey) {
-    try {
-      const res = await fetch(`https://video.bunnycdn.com/library/${streamLibraryId}`, {
-        headers: { AccessKey: streamApiKey, Accept: 'application/json' },
-      });
-      const json = await res.json().catch(() => ({}));
-      const host = normalizeCdnHostname(json.CdnHostname || json.cdnHostname || '');
-      if (host) {
-        cachedStreamCdnHostname = host;
-        return host;
-      }
-    } catch {
-      /* fall through */
+  if (!streamLibraryId || !streamApiKey) return '';
+
+  try {
+    const libRes = await fetch(`https://video.bunnycdn.com/library/${streamLibraryId}`, {
+      headers: { AccessKey: streamApiKey, Accept: 'application/json' },
+    });
+    const libJson = await libRes.json().catch(() => ({}));
+    const fromLib = hostnameFromPossibleUrl(
+      libJson.CdnHostname || libJson.cdnHostname || libJson.Hostname || libJson.hostname,
+    );
+    if (fromLib) {
+      cachedStreamCdnHostname = fromLib;
+      return fromLib;
     }
+  } catch {
+    /* fall through */
   }
 
-  return normalizeCdnHostname(process.env.BUNNY_CDN_HOSTNAME || '');
+  // Library GET often omits CdnHostname — infer from a video thumbnail URL.
+  try {
+    const videoId = String(streamVideoId || '').trim();
+    const videoUrl = videoId
+      ? `https://video.bunnycdn.com/library/${streamLibraryId}/videos/${videoId}`
+      : `https://video.bunnycdn.com/library/${streamLibraryId}/videos?page=1&itemsPerPage=1&orderBy=date`;
+    const vidRes = await fetch(videoUrl, {
+      headers: { AccessKey: streamApiKey, Accept: 'application/json' },
+    });
+    const vidJson = await vidRes.json().catch(() => ({}));
+    const video = vidJson?.guid ? vidJson : (vidJson.items || vidJson.Items || [])[0] || {};
+    const fromThumb = hostnameFromPossibleUrl(
+      video.thumbnailUrl || video.ThumbnailUrl || video.thumbnailFileName,
+    );
+    if (fromThumb && fromThumb.includes('b-cdn.net')) {
+      cachedStreamCdnHostname = fromThumb;
+      return fromThumb;
+    }
+  } catch {
+    /* fall through */
+  }
+
+  return '';
 }
 
 function buildBunnyStreamMediaUrls(videoId, streamCdn, tokenQuery = '') {
@@ -178,7 +218,7 @@ export async function generateStreamPlaybackUrl(streamVideoId) {
     url += tokenQuery;
   }
 
-  const streamCdn = await resolveStreamCdnHostname();
+  const streamCdn = await resolveStreamCdnHostname(id);
   const { hlsUrl, mp4Urls } = buildBunnyStreamMediaUrls(id, streamCdn, tokenQuery);
   const mp4Url = mp4Urls[0] || '';
 
@@ -189,6 +229,7 @@ export async function generateStreamPlaybackUrl(streamVideoId) {
     mp4Urls: mp4Urls.length ? mp4Urls : undefined,
     nativePlaybackUrl: mp4Url || hlsUrl || url,
     streamVideoId: id,
+    streamCdnHostname: streamCdn || undefined,
     libraryId: streamLibraryId,
     expiresAt: new Date(expires * 1000).toISOString(),
     provider: 'bunny_stream',

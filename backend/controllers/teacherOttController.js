@@ -75,6 +75,22 @@ export async function confirmTeacherOttDownloadHandler(req, res) {
   }
 }
 
+export async function serveTeacherOttDownloadHandler(req, res) {
+  try {
+    const { serveTeacherOttDownload } = await import('../services/ottDownloadServeService.js');
+    await serveTeacherOttDownload(req.teacherId, req.params.contentId, res);
+  } catch (err) {
+    if (res.headersSent) return;
+    console.error('serveTeacherOttDownload:', err);
+    const status = err.status || 500;
+    res.status(status).json({
+      success: false,
+      message: err.message || 'Failed to download video',
+      code: err.code,
+    });
+  }
+}
+
 /** Desktop app (.exe) download info for teacher/admin portals. */
 export async function getDesktopAppDownloadHandler(_req, res) {
   const envUrl = process.env.DESKTOP_APP_DOWNLOAD_URL?.trim();

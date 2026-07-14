@@ -638,6 +638,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     const cfg = loadConfig();
+    ottOffline.setApiBaseUrl(cfg.apiProxyTarget);
 
     await ensureOttPlaybackServer();
     registerOttOfflineIpc();

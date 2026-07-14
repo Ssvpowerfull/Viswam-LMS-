@@ -125,6 +125,22 @@ router.post('/downloads/request', async (req, res) => {
   }
 });
 
+/** GET /api/student/ott/downloads/serve/:contentId — authenticated file stream for offline save */
+router.get('/downloads/serve/:contentId', async (req, res) => {
+  try {
+    const { serveStudentOttDownload } = await import('../services/ottDownloadServeService.js');
+    await serveStudentOttDownload(req.userId, req.params.contentId, res);
+  } catch (err) {
+    if (res.headersSent) return;
+    const status = err.status || 500;
+    res.status(status).json({
+      success: false,
+      message: err.message || 'Failed to download video',
+      code: err.code,
+    });
+  }
+});
+
 /** POST /api/student/ott/stream/request — Bunny Stream playback URL (no view increment) */
 router.post('/stream/request', requestStudentOttStreamHandler);
 

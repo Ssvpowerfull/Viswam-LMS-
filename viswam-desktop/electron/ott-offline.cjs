@@ -270,7 +270,7 @@ function normalizeDownloadUrl(url) {
   if (raw.startsWith('//')) raw = `https:${raw}`;
   if (!/^https?:\/\//i.test(raw)) {
     try {
-      return new URL(raw, 'http://68.183.90.4:5000').href;
+      return new URL(raw, apiBaseUrl).href;
     } catch {
       return '';
     }
@@ -285,6 +285,13 @@ function normalizeDownloadUrl(url) {
 }
 
 const activeDownloads = new Map();
+
+let apiBaseUrl = 'http://68.183.90.4:5000';
+
+function setApiBaseUrl(url) {
+  const raw = String(url || '').trim().replace(/\/$/, '');
+  if (raw) apiBaseUrl = raw;
+}
 
 function activeKey(scope, contentId) {
   return `${safeScopeSegment(scope)}::${String(contentId)}`;
@@ -344,7 +351,20 @@ function downloadRemote(url, destPath, headers, onProgress, trackKey) {
           return;
         }
         if (res.statusCode < 200 || res.statusCode >= 300) {
-          reject(new Error(`Download failed (HTTP ${res.statusCode})`));
+          const chunks = [];
+          res.on('data', (chunk) => chunks.push(chunk));
+          res.on('end', () => {
+            let detail = `Download failed (HTTP ${res.statusCode})`;
+            try {
+              const body = Buffer.concat(chunks).toString('utf8');
+              const json = JSON.parse(body);
+              if (json?.message) detail = String(json.message);
+            } catch {
+              /* ignore parse errors */
+            }
+            reject(new Error(detail));
+          });
+          res.on('error', reject);
           return;
         }
 
@@ -454,6 +474,7 @@ function deleteOffline(userDataPath, scope, contentId) {
 }
 
 module.exports = {
+  setApiBaseUrl,
   listOffline,
   getOffline,
   getOfflineWithScope,

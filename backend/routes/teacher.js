@@ -33,6 +33,7 @@ import {
   getTeacherOttDownloadsHandler,
   getTeacherOttQuotaHandler,
   requestTeacherOttDownloadHandler,
+  serveTeacherOttDownloadHandler,
 } from '../controllers/teacherOttController.js';
 import {
   requestTeacherOttStreamHandler,
@@ -158,6 +159,7 @@ router.get('/ott/catalog', getTeacherOttCatalogHandler);
 router.get('/ott/downloads', getTeacherOttDownloadsHandler);
 router.get('/ott/desktop-app', getDesktopAppDownloadHandler);
 router.post('/ott/downloads/request', requestTeacherOttDownloadHandler);
+router.get('/ott/downloads/serve/:contentId', serveTeacherOttDownloadHandler);
 router.post('/ott/downloads/confirm', confirmTeacherOttDownloadHandler);
 router.post('/ott/stream/request', requestTeacherOttStreamHandler);
 router.post('/ott/stream/start', confirmTeacherOttStreamStartHandler);

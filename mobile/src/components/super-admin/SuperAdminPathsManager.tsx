@@ -26,6 +26,7 @@ import {
   loadAllPathTopicFolders,
   peekAllPathTopicFoldersCache,
   reactivatePathTopicFolder,
+  reorderPathTopicFolders,
   updatePathTopicFolder,
   type PathTopicFolder,
 } from '@/src/lib/super-admin/path-topic-folders';
@@ -116,6 +117,7 @@ export function SuperAdminPathsManager() {
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [editingFolderName, setEditingFolderName] = useState('');
   const [savingRename, setSavingRename] = useState(false);
+  const [savingFolderOrder, setSavingFolderOrder] = useState(false);
   const [catalog, setCatalog] = useState<AdminLearningPathRow[]>(
     () => peekPathsCatalogCache() ?? [],
   );
@@ -512,6 +514,32 @@ export function SuperAdminPathsManager() {
     await reloadAllFolders();
   };
 
+  const moveFolder = async (folderId: string, direction: -1 | 1) => {
+    if (!selectedProductCode || savingFolderOrder) return;
+    const orderedIds = activeChildFolders.map((folder) => folder._id);
+    const fromIndex = orderedIds.indexOf(folderId);
+    const toIndex = fromIndex + direction;
+    if (fromIndex < 0 || toIndex < 0 || toIndex >= orderedIds.length) return;
+
+    [orderedIds[fromIndex], orderedIds[toIndex]] = [orderedIds[toIndex], orderedIds[fromIndex]];
+    const orderById = new Map(orderedIds.map((id, index) => [id, index + 1]));
+    setAllFolders((folders) =>
+      folders.map((folder) => {
+        const sortOrder = orderById.get(folder._id);
+        return sortOrder === undefined ? folder : { ...folder, sortOrder };
+      }),
+    );
+    setSavingFolderOrder(true);
+    const res = await reorderPathTopicFolders(selectedProductCode, currentFolderId, orderedIds);
+    setSavingFolderOrder(false);
+    if (!res.ok) {
+      setMsg(res.message || 'Could not save folder order');
+      await reloadAllFolders();
+      return;
+    }
+    setMsg('Folder order saved');
+  };
+
   const createFolder = async () => {
     if (!selectedProductCode) return;
     const name = newFolderName.trim();
@@ -702,6 +730,7 @@ export function SuperAdminPathsManager() {
                   );
                   const subtitle = folderSubtitle(folder._id, productFolders, videoCount);
                   const isEditing = editingFolderId === folder._id;
+                  const folderIndex = activeChildFolders.findIndex((row) => row._id === folder._id);
                   return (
                     <View key={folder._id} style={styles.folderRow}>
                       {isEditing ? (
@@ -739,6 +768,18 @@ export function SuperAdminPathsManager() {
                       )}
                       {!isEditing ? (
                         <View style={styles.rowBtns}>
+                          <SaButton
+                            label="Move up"
+                            variant="outline"
+                            onPress={() => void moveFolder(folder._id, -1)}
+                            disabled={savingFolderOrder || folderIndex <= 0}
+                          />
+                          <SaButton
+                            label="Move down"
+                            variant="outline"
+                            onPress={() => void moveFolder(folder._id, 1)}
+                            disabled={savingFolderOrder || folderIndex === activeChildFolders.length - 1}
+                          />
                           <SaButton label="Rename" variant="outline" onPress={() => startRenameFolder(folder)} />
                           <SaButton label="Delete" variant="outline" onPress={() => removeFolder(folder._id)} />
                         </View>

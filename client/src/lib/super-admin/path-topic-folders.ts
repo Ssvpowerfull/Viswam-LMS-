@@ -104,12 +104,14 @@ export async function deletePathTopicFolder(id: string): Promise<{ ok: boolean; 
 }
 
 export async function reorderPathTopicFolders(
+  productCode: string,
+  parentFolderId: string | null,
   orderedIds: string[],
 ): Promise<{ ok: boolean; message?: string }> {
   try {
     const res = await apiFetch("/api/super-admin/path-topic-folders/reorder", {
       method: "PUT",
-      body: JSON.stringify({ orderedIds }),
+      body: JSON.stringify({ productCode, parentFolderId, orderedIds }),
     });
     const json = await res.json().catch(() => ({}));
     return { ok: res.ok, message: json?.message };

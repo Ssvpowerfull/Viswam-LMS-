@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronLeft,
   ChevronRight,
   FolderOpen,
@@ -19,6 +21,7 @@ import {
   deletePathTopicFolder,
   fetchPathTopicFolders,
   reactivatePathTopicFolder,
+  reorderPathTopicFolders,
   updatePathTopicFolder,
   type PathTopicFolder,
 } from "@/lib/super-admin/path-topic-folders";
@@ -108,6 +111,7 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
   const [editingFolderName, setEditingFolderName] = useState("");
   const [savingRename, setSavingRename] = useState(false);
+  const [savingFolderOrder, setSavingFolderOrder] = useState(false);
   const [catalog, setCatalog] = useState<LearningPathContentRow[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -451,6 +455,32 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
     await reloadAllFolders();
   };
 
+  const moveFolder = async (folderId: string, direction: -1 | 1) => {
+    if (!selectedProductCode || savingFolderOrder) return;
+    const orderedIds = activeChildFolders.map((folder) => folder._id);
+    const fromIndex = orderedIds.indexOf(folderId);
+    const toIndex = fromIndex + direction;
+    if (fromIndex < 0 || toIndex < 0 || toIndex >= orderedIds.length) return;
+
+    [orderedIds[fromIndex], orderedIds[toIndex]] = [orderedIds[toIndex], orderedIds[fromIndex]];
+    const orderById = new Map(orderedIds.map((id, index) => [id, index + 1]));
+    setAllFolders((folders) =>
+      folders.map((folder) => {
+        const sortOrder = orderById.get(folder._id);
+        return sortOrder === undefined ? folder : { ...folder, sortOrder };
+      }),
+    );
+    setSavingFolderOrder(true);
+    const res = await reorderPathTopicFolders(selectedProductCode, currentFolderId, orderedIds);
+    setSavingFolderOrder(false);
+    if (!res.ok) {
+      setMsg(res.message || "Could not save folder order");
+      await reloadAllFolders();
+      return;
+    }
+    setMsg("Folder order saved");
+  };
+
   const createFolder = async () => {
     if (!selectedProductCode) return;
     const name = newFolderName.trim();
@@ -674,6 +704,7 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
                     );
                     const subtitle = folderSubtitle(folder._id, productFolders, videoCount);
                     const isEditing = editingFolderId === folder._id;
+                    const folderIndex = activeChildFolders.findIndex((row) => row._id === folder._id);
                     return (
                       <div
                         key={folder._id}
@@ -730,6 +761,26 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
                         </div>
                         {!isEditing ? (
                           <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              className="rounded-lg p-2 disabled:opacity-30"
+                              aria-label={`Move ${folder.name} up`}
+                              title="Move up"
+                              disabled={savingFolderOrder || folderIndex <= 0}
+                              onClick={() => void moveFolder(folder._id, -1)}
+                            >
+                              <ArrowUp className="h-4 w-4" style={{ color: "var(--m-accent)" }} />
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded-lg p-2 disabled:opacity-30"
+                              aria-label={`Move ${folder.name} down`}
+                              title="Move down"
+                              disabled={savingFolderOrder || folderIndex === activeChildFolders.length - 1}
+                              onClick={() => void moveFolder(folder._id, 1)}
+                            >
+                              <ArrowDown className="h-4 w-4" style={{ color: "var(--m-accent)" }} />
+                            </button>
                             <button
                               type="button"
                               className="rounded-lg p-2"

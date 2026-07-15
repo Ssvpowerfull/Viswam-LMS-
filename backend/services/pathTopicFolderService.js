@@ -209,20 +209,44 @@ export async function deletePathTopicFolder(id) {
   return folder;
 }
 
-export async function reorderPathTopicFolders(orderedIds) {
+export async function reorderPathTopicFolders({ productCode, parentFolderId, orderedIds }) {
+  const code = normalizeProductCode(productCode);
+  if (!code) throw new Error('Product code is required');
+
   if (!Array.isArray(orderedIds) || !orderedIds.length) {
     throw new Error('orderedIds array is required');
   }
 
-  const updates = [];
-  for (let i = 0; i < orderedIds.length; i += 1) {
-    const id = String(orderedIds[i] || '').trim();
+  const parentId = normalizeParentFolderId(parentFolderId);
+  const normalizedIds = orderedIds.map((value, index) => {
+    const id = String(value || '').trim();
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      throw new Error(`Invalid id at position ${i + 1}`);
+      throw new Error(`Invalid id at position ${index + 1}`);
     }
-    updates.push(PathTopicFolder.updateOne({ _id: id }, { $set: { sortOrder: i + 1 } }));
+    return id;
+  });
+
+  if (new Set(normalizedIds).size !== normalizedIds.length) {
+    throw new Error('Folder order contains duplicate ids');
   }
-  await Promise.all(updates);
+
+  const siblings = await PathTopicFolder.find(siblingQuery(code, parentId)).select('_id').lean();
+  const siblingIds = siblings.map((folder) => String(folder._id));
+  if (
+    siblingIds.length !== normalizedIds.length ||
+    siblingIds.some((id) => !normalizedIds.includes(id))
+  ) {
+    throw new Error('Folder order must include every active folder at this level');
+  }
+
+  await PathTopicFolder.bulkWrite(
+    normalizedIds.map((id, index) => ({
+      updateOne: {
+        filter: { _id: id },
+        update: { $set: { sortOrder: index + 1 } },
+      },
+    })),
+  );
 }
 
 export async function getPathTopicFolderById(id) {

@@ -87,7 +87,11 @@ export async function deletePathTopicFolderHandler(req, res) {
 
 export async function reorderPathTopicFoldersHandler(req, res) {
   try {
-    await reorderPathTopicFolders(req.body?.orderedIds);
+    await reorderPathTopicFolders({
+      productCode: req.body?.productCode,
+      parentFolderId: req.body?.parentFolderId,
+      orderedIds: req.body?.orderedIds,
+    });
     res.json({ success: true, message: 'Folder order saved' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message || 'Failed to reorder folders' });

@@ -154,35 +154,35 @@ export type TeacherQuestionLevelResult =
   | { ok: true; stepsAllowed: false; warning: string }
   | { ok: false; message: string };
 
-/** Matches backend `buildLevelRankIndex` order (Star Juniors → Juniors → Seniors). */
-const ABACUS_LEVEL_ORDER: Array<{ category: string; level: string }> = [
-  { category: 'Star Juniors', level: 'SJ1' },
-  { category: 'Star Juniors', level: 'SJ2' },
-  { category: 'Star Juniors', level: 'SJ3' },
-  { category: 'Star Juniors', level: 'SJ4' },
-  { category: 'Juniors', level: 'J1' },
-  { category: 'Juniors', level: 'J2' },
-  { category: 'Juniors', level: 'J3' },
-  { category: 'Juniors', level: 'J4' },
-  { category: 'Seniors', level: 'S1' },
-  { category: 'Seniors', level: 'S2' },
-  { category: 'Seniors', level: 'S3' },
-  { category: 'Seniors', level: 'S4' },
-  { category: 'Seniors', level: 'S5' },
-  { category: 'Seniors', level: 'S6' },
-  { category: 'Seniors', level: 'S7' },
-  { category: 'Seniors', level: 'S8' },
-  { category: 'Seniors', level: 'S9' },
-  { category: 'Seniors', level: 'S10' },
+/** Matches backend `DEFAULT_ABACUS_LEVEL_FLOW` (interleaved Star Juniors / Juniors / Seniors). */
+const ABACUS_LEVEL_ORDER: Array<{ category: string; level: string; rank: number }> = [
+  { category: 'Star Juniors', level: 'SJ1', rank: 1 },
+  { category: 'Star Juniors', level: 'SJ2', rank: 2 },
+  { category: 'Star Juniors', level: 'SJ3', rank: 3 },
+  { category: 'Juniors', level: 'J1', rank: 4 },
+  { category: 'Star Juniors', level: 'SJ4', rank: 4 },
+  { category: 'Seniors', level: 'S1', rank: 5 },
+  { category: 'Juniors', level: 'J2', rank: 5 },
+  { category: 'Juniors', level: 'J3', rank: 6 },
+  { category: 'Seniors', level: 'S2', rank: 6 },
+  { category: 'Juniors', level: 'J4', rank: 7 },
+  { category: 'Seniors', level: 'S3', rank: 7 },
+  { category: 'Seniors', level: 'S4', rank: 8 },
+  { category: 'Seniors', level: 'S5', rank: 9 },
+  { category: 'Seniors', level: 'S6', rank: 10 },
+  { category: 'Seniors', level: 'S7', rank: 11 },
+  { category: 'Seniors', level: 'S8', rank: 12 },
+  { category: 'Seniors', level: 'S9', rank: 13 },
+  { category: 'Seniors', level: 'S10', rank: 14 },
 ];
 
 function levelRank(category: string, levelName: string): number {
   const cat = category.trim().toLowerCase();
   const lvl = levelName.trim().toLowerCase();
-  const idx = ABACUS_LEVEL_ORDER.findIndex(
-    (row) => row.category.toLowerCase() === cat && row.level.toLowerCase() === lvl,
+  const row = ABACUS_LEVEL_ORDER.find(
+    (entry) => entry.category.toLowerCase() === cat && entry.level.toLowerCase() === lvl,
   );
-  return idx >= 0 ? idx + 1 : 0;
+  return row?.rank || 0;
 }
 
 function levelTopics(category: string, levelName: string): OpTopic[] {
@@ -266,8 +266,8 @@ function cumulativeLevelTopics(category: string, levelName: string): OpTopic[] {
 
   const seen = new Set<OpTopic>();
   const topics: OpTopic[] = [];
-  for (let i = 0; i < targetRank; i++) {
-    const row = ABACUS_LEVEL_ORDER[i];
+  for (const row of ABACUS_LEVEL_ORDER) {
+    if (row.rank > targetRank) continue;
     for (const topic of levelTopics(row.category, row.level)) {
       if (seen.has(topic)) continue;
       seen.add(topic);

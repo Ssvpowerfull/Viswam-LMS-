@@ -118,21 +118,87 @@ export function validateCategoryLevel(categories, category, level) {
   return { ok: true, category: categories.find((c) => c.name.toLowerCase() === category.toLowerCase())?.name || category, level: match };
 }
 
-/** Flat ordered list for rank-based access (legacy practice UI). */
+/**
+ * Canonical Abacus progression: interleaved Star Juniors / Juniors / Seniors ranks.
+ * Multiple levels may share the same rank (unlocked together).
+ */
+export const DEFAULT_ABACUS_LEVEL_FLOW = [
+  { category: 'Star Juniors', level: 'SJ1', rank: 1, label: 'Level 1 (Direct Addition)' },
+  { category: 'Star Juniors', level: 'SJ2', rank: 2, label: 'Level 2 (Direct Add & Sub)' },
+  { category: 'Star Juniors', level: 'SJ3', rank: 3, label: "Level 3 (5's Complement Addition)" },
+  { category: 'Juniors', level: 'J1', rank: 4, label: "Level 1 (Direct, 5's Complement Add & Sub)" },
+  { category: 'Star Juniors', level: 'SJ4', rank: 4, label: "Level 4 (5's Complement Add & Sub)" },
+  { category: 'Seniors', level: 'S1', rank: 5, label: "Level 1 (Direct, 5's & 10's Complement)" },
+  { category: 'Juniors', level: 'J2', rank: 5, label: "Level 2 (10's Complement Add & Sub)" },
+  { category: 'Juniors', level: 'J3', rank: 6, label: 'Level 3 (Mixed Complement Add & Sub)' },
+  { category: 'Seniors', level: 'S2', rank: 6, label: 'Level 2 (Mixed Complement)' },
+  { category: 'Juniors', level: 'J4', rank: 7, label: 'Level 4 (Mastering up to 4 Rows)' },
+  { category: 'Seniors', level: 'S3', rank: 7, label: 'Level 3 (Mastering)' },
+  { category: 'Seniors', level: 'S4', rank: 8, label: 'Level 4 (Mastering + Multiplication)' },
+  { category: 'Seniors', level: 'S5', rank: 9, label: 'Level 5 (Division)' },
+  { category: 'Seniors', level: 'S6', rank: 10, label: 'Level 6 (Decimal)' },
+  { category: 'Seniors', level: 'S7', rank: 11, label: 'Level 7 (Decimal Multiplication)' },
+  { category: 'Seniors', level: 'S8', rank: 12, label: 'Level 8 (BODMAS)' },
+  { category: 'Seniors', level: 'S9', rank: 13, label: 'Level 9 (Square Roots & Percent)' },
+  { category: 'Seniors', level: 'S10', rank: 14, label: 'Level 10 (Final Level)' },
+];
+
+const CORE_ABACUS_CATEGORY_KEYS = new Set(['star juniors', 'juniors', 'seniors']);
+
+function categoryHasLevel(categories, categoryName, levelName) {
+  const cat = categories.find(
+    (c) => String(c.name || '').trim().toLowerCase() === String(categoryName || '').trim().toLowerCase(),
+  );
+  if (!cat) return false;
+  const lvl = String(levelName || '').trim().toLowerCase();
+  return (cat.levels || []).some((l) => String(l || '').trim().toLowerCase() === lvl);
+}
+
+function resolveCatalogCategoryName(categories, categoryName) {
+  return (
+    categories.find(
+      (c) => String(c.name || '').trim().toLowerCase() === String(categoryName || '').trim().toLowerCase(),
+    )?.name || categoryName
+  );
+}
+
+/** Flat ordered list for rank-based access (practice UI dropdowns & ceiling checks). */
 export function buildLevelRankIndex(categories = DEFAULT_ABACUS_CATEGORIES) {
+  const cats = categories?.length ? categories : DEFAULT_ABACUS_CATEGORIES;
   const index = [];
-  let rank = 0;
-  for (const cat of categories) {
+
+  for (const row of DEFAULT_ABACUS_LEVEL_FLOW) {
+    if (!categoryHasLevel(cats, row.category, row.level)) continue;
+    index.push({
+      category: resolveCatalogCategoryName(cats, row.category),
+      level: row.level,
+      rank: row.rank,
+      label: row.label,
+    });
+  }
+
+  let maxRank = index.reduce((max, row) => Math.max(max, row.rank), 0);
+  for (const cat of cats) {
+    if (CORE_ABACUS_CATEGORY_KEYS.has(String(cat.name || '').trim().toLowerCase())) continue;
     for (const level of cat.levels || []) {
-      rank += 1;
+      const normLevel = String(level || '').trim();
+      if (!normLevel) continue;
+      const alreadyListed = index.some(
+        (row) =>
+          row.category.toLowerCase() === String(cat.name || '').trim().toLowerCase() &&
+          row.level.toLowerCase() === normLevel.toLowerCase(),
+      );
+      if (alreadyListed) continue;
+      maxRank += 1;
       index.push({
         category: cat.name,
-        level,
-        rank,
-        label: level,
+        level: normLevel,
+        rank: maxRank,
+        label: normLevel,
       });
     }
   }
+
   return index;
 }
 
@@ -161,7 +227,7 @@ export function catalogForUserRank(userRank, categories) {
   }
   return [...byCat.entries()].map(([category, levelMap]) => ({
     category,
-    levels: [...levelMap.values()],
+    levels: [...levelMap.values()].sort((a, b) => a.rank - b.rank),
   }));
 }
 

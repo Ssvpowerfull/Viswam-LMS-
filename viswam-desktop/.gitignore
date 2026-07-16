@@ -3,4 +3,6 @@ release/
 dist/
 web-dist/
 .env
+build/store.env
 *.log
+release-store/

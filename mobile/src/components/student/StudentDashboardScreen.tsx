@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadingView } from '@/src/components/LoadingView';
+import { StudentTvHomeScreen } from '@/src/components/student/StudentTvHomeScreen';
 import { LmsHomeHeader } from '@/src/components/dashboard/StreamingDashboardShell';
 import { StudentDashboardOttSection } from '@/src/components/student/StudentDashboardOttSection';
 import { useAuth } from '@/src/lib/auth';
@@ -38,6 +39,7 @@ import { hasAbacusAccess } from '@/src/lib/product-access';
 import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import { colors, radius, spacing } from '@/src/theme';
+import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
 function StatChip({
   label,
@@ -169,6 +171,7 @@ function HeroSection({
 export function StudentDashboardScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
+  const { isTv } = useDeviceFormFactor();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [bootstrap, setBootstrap] = useState<DashboardBootstrap | null>(null);
@@ -297,6 +300,19 @@ export function StudentDashboardScreen() {
 
   if (!profile) {
     return <LoadingView label="Loading dashboard…" />;
+  }
+
+  if (isTv && bootstrap) {
+    return (
+      <StudentTvHomeScreen
+        welcomeName={displayName}
+        roleCaption={studentCaption}
+        bootstrap={bootstrap}
+        subjects={subjects}
+        ottVideos={ottVideos}
+        onLogout={() => void handleLogout()}
+      />
+    );
   }
 
   return (

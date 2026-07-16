@@ -65,6 +65,7 @@ import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScope
 import { ResponsiveShell } from '@/src/components/ResponsiveShell';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { markPlaybackOrientationDesired, restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
+import { useAndroidTvRemote } from '@/tv/useAndroidTvRemote';
 import { useAuth } from '@/src/lib/auth';
 import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
 import {
@@ -183,6 +184,21 @@ export function OttNativeApp({
     setStreaming(null);
     void fetchOttUsage(audience).then(setUsage);
   }, [audience]);
+
+  useAndroidTvRemote({
+    enabled: isTv && (!!playing || !!streaming),
+    onBack: () => {
+      if (streaming) {
+        closeStreamPlayback();
+        return true;
+      }
+      if (playing) {
+        closeOfflinePlayback();
+        return true;
+      }
+      return false;
+    },
+  });
 
   useLayoutEffect(() => {
     if (playing || streaming) {

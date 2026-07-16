@@ -1,4 +1,5 @@
 import { Platform, useWindowDimensions } from 'react-native';
+import { TV } from '@/src/theme/tv';
 
 export type DeviceFormFactor = 'phone' | 'tablet' | 'tv';
 
@@ -32,7 +33,9 @@ export function useDeviceFormFactor() {
       : 1;
 
   const contentMaxWidth = isPhone ? undefined : isTv ? 1440 : isLandscape ? 1280 : 960;
-  const screenPadding = isPhone ? 20 : isTv ? 36 : 28;
+  const screenPadding = isPhone ? 20 : isTv ? TV.spacing : 28;
+  const fontScale = isTv ? TV.fontScale : 1;
+  const touchTarget = isTv ? TV.buttonMinHeight : 44;
 
   return {
     width,
@@ -46,5 +49,7 @@ export function useDeviceFormFactor() {
     listColumns,
     contentMaxWidth,
     screenPadding,
+    fontScale,
+    touchTarget,
   };
 }

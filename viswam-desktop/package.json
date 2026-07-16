@@ -19,7 +19,10 @@
     "build:win:all": "electron-builder --win nsis portable",
     "dist": "npm run build:client && npm run build:win:all",
     "dist:client": "npm run build:client && npm run build:win",
-    "pack": "electron-builder --win --dir"
+    "pack": "electron-builder --win --dir",
+    "build:store": "node scripts/build-store.mjs",
+    "build:store:appx": "electron-builder --config electron-builder.store.cjs --win appx",
+    "dist:store": "node scripts/build-store.mjs"
   },
   "build": {
     "appId": "com.viswam.lms.desktop",

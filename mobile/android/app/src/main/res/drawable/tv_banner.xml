@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV banner placeholder — 320×180 dp. Replace with branded PNG for production. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#0B1F3A"
+        android:pathData="M0,0h320v180H0z" />
+    <path
+        android:fillColor="#153456"
+        android:pathData="M0,0h320v120H0z" />
+    <path
+        android:fillColor="#34d399"
+        android:pathData="M0,168h320v12H0z" />
+    <path
+        android:fillColor="#D4AF5A"
+        android:pathData="M48,72h224v4H48z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M80,88h160v8H80z" />
+    <path
+        android:fillColor="#34d399"
+        android:pathData="M120,108h80v6H120z" />
+    <path
+        android:fillColor="#1e4a7a"
+        android:pathData="M260,24m-28,0a28,28 0,1 1,56 0a28,28 0,1 1,-56 0" />
+    <path
+        android:fillColor="#34d399"
+        android:pathData="M248,24 L268,34 L268,14 Z" />
+</vector>

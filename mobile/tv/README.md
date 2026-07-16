@@ -19,9 +19,9 @@ mobile/tv/              Android TV config + docs
 
 The config plugin `mobile/tv/withAndroidTv.js` is registered in `app.config.ts`. It adds:
 
-- `LEANBACK_LAUNCHER` intent (TV home screen icon)
-- `touchscreen` not required
-- TV banner metadata
+- `LEANBACK_LAUNCHER` intent (TV home screen icon) merged with phone `LAUNCHER`
+- `android.software.leanback`, touchscreen, faketouch, microphone → not required
+- `android:banner="@drawable/tv_banner"` (320×180 placeholder in `res/drawable/`)
 
 ## Build Android TV APK
 

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, type ComponentRef } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useEventListener } from 'expo';
 import {
@@ -7,6 +7,8 @@ import {
   type VideoContentFit,
   type VideoSource,
 } from 'expo-video';
+import { useAndroidTvRemote } from '@/tv/useAndroidTvRemote';
+import { TV } from '@/src/theme/tv';
 
 export type ViswamNativeVideoProps = {
   uri: string;
@@ -26,6 +28,10 @@ export type ViswamNativeVideoProps = {
 
 export type ViswamNativeVideoHandle = {
   enterFullscreen: () => Promise<void>;
+  play: () => void;
+  pause: () => void;
+  togglePlayPause: () => void;
+  seekBy: (seconds: number) => void;
 };
 
 /** Native video playback via expo-video (replaces deprecated expo-av Video on SDK 54+). */
@@ -47,7 +53,7 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     },
     ref,
   ) {
-  const videoViewRef = useRef<VideoView>(null);
+  const videoViewRef = useRef<ComponentRef<typeof VideoView> | null>(null);
   const shouldPlayRef = useRef(shouldPlay);
   const source = useMemo<VideoSource>(
     () => (headers ? { uri, headers } : uri),
@@ -72,10 +78,60 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     shouldPlayRef.current = shouldPlay;
   }, [shouldPlay]);
 
+  const togglePlayPause = useCallback(() => {
+    if (player.playing) {
+      player.pause();
+    } else {
+      player.play();
+    }
+  }, [player]);
+
+  const seekBy = useCallback(
+    (seconds: number) => {
+      const duration = player.duration || 0;
+      const next = Math.max(0, Math.min(duration || Number.MAX_SAFE_INTEGER, player.currentTime + seconds));
+      player.currentTime = next;
+    },
+    [player],
+  );
+
+  useAndroidTvRemote({
+    enabled: Platform.isTV,
+    onPlayPause: () => {
+      togglePlayPause();
+      return true;
+    },
+    onRewind: () => {
+      seekBy(-TV.seekStepSeconds);
+      return true;
+    },
+    onFastForward: () => {
+      seekBy(TV.seekStepSeconds);
+      return true;
+    },
+    onLeft: () => {
+      seekBy(-TV.seekStepSeconds);
+      return true;
+    },
+    onRight: () => {
+      seekBy(TV.seekStepSeconds);
+      return true;
+    },
+    onSelect: () => {
+      togglePlayPause();
+      return true;
+    },
+  });
+
   useImperativeHandle(ref, () => ({
     enterFullscreen: async () => {
-      await videoViewRef.current?.enterFullscreen();
+      const view = videoViewRef.current as { enterFullscreen?: () => Promise<void> } | null;
+      await view?.enterFullscreen?.();
     },
+    play: () => player.play(),
+    pause: () => player.pause(),
+    togglePlayPause,
+    seekBy,
   }));
 
   useEffect(() => {
@@ -121,7 +177,8 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     <View style={[styles.fill, style]}>
       <VideoView
         ref={videoViewRef}
-        player={player}
+        // expo-video types differ between native/web player shapes
+        player={player as never}
         style={styles.fill}
         contentFit={contentFit}
         nativeControls={nativeControls}

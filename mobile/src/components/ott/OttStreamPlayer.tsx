@@ -5,8 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
+import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
+import { useAndroidTvRemote } from '@/tv/useAndroidTvRemote';
 import { getToken } from '@/src/lib/api';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { pickCastMediaUrl } from '@/src/lib/ott-cast-media';
@@ -172,7 +174,16 @@ export function OttStreamPlayer({
     };
   }, []);
 
+  useAndroidTvRemote({
+    enabled: Platform.isTV,
+    onBack: () => {
+      onClose();
+      return true;
+    },
+  });
+
   useEffect(() => {
+    if (Platform.isTV) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
       return true;
@@ -353,7 +364,8 @@ export function OttStreamPlayer({
     <View style={styles.root}>
       <View style={styles.stage}>{media}</View>
 
-      <Pressable
+      <TvFocusablePressable
+        focusable={Platform.isTV}
         style={[styles.backBtn, { top: Math.max(insets.top, 10) + 6, left: Math.max(insets.left, 8) }]}
         onPress={onClose}
         hitSlop={6}
@@ -361,7 +373,7 @@ export function OttStreamPlayer({
         accessibilityLabel="Go back"
       >
         <Ionicons name="chevron-back" size={26} color="#fff" />
-      </Pressable>
+      </TvFocusablePressable>
 
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
 

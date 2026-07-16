@@ -19,10 +19,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { PremiumAuthBackground } from '@/src/components/auth/PremiumAuthBackground';
+import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
+import { TvFocusTextInput, type TvFocusTextInputHandle } from '@/src/components/tv/TvFocusTextInput';
 import { Colors } from '@/constants/Colors';
 import { Layout } from '@/constants/Styles';
 import { COMPANY_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
+import { TV, tvScale } from '@/src/theme/tv';
 
 const INTRO_MS = 2600;
 
@@ -42,7 +45,7 @@ export function PremiumAuthExperience({
   onIntroFinished,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const { isPhone, isLandscape, isWideLayout, contentMaxWidth, screenPadding } =
+  const { isPhone, isLandscape, isWideLayout, isTv, contentMaxWidth, screenPadding } =
     useDeviceFormFactor();
   const wideLandscape = isWideLayout && isLandscape;
 
@@ -58,6 +61,8 @@ export function PremiumAuthExperience({
 
   const scrollRef = useRef<ScrollView>(null);
   const passwordRef = useRef<TextInput>(null);
+  const tvUsernameRef = useRef<TvFocusTextInputHandle>(null);
+  const tvPasswordRef = useRef<TvFocusTextInputHandle>(null);
   const formOffsetY = useRef(0);
   const usernameOffsetY = useRef(0);
   const passwordOffsetY = useRef(0);
@@ -181,6 +186,8 @@ export function PremiumAuthExperience({
     }, delay);
   }, []);
 
+  const keyboardOpen = keyboardHeight > 0;
+
   useEffect(() => {
     if (!keyboardOpen) return;
     if (passwordFocused) {
@@ -201,7 +208,6 @@ export function PremiumAuthExperience({
   };
 
   const horizontalPad = isPhone ? Layout.screenPadding : screenPadding;
-  const keyboardOpen = keyboardHeight > 0;
   const loginPhoneLayout = phase === 'login' && isPhone && !wideLandscape;
 
   return (
@@ -221,28 +227,30 @@ export function PremiumAuthExperience({
       />
 
       {phase === 'intro' ? (
-        <Pressable
+        <TvFocusablePressable
           testID="home_login_button"
           accessibilityLabel="home_login_button"
           accessibilityRole="button"
+          focusable={isTv}
           style={[styles.skipBtn, { top: insets.top + 10, right: horizontalPad + insets.right }]}
           onPress={skipToLogin}
         >
-          <Text style={styles.skipBtnText}>Log In</Text>
-        </Pressable>
+          <Text style={[styles.skipBtnText, isTv && styles.skipBtnTextTv]}>Log In</Text>
+        </TvFocusablePressable>
       ) : null}
 
       {showBackHome && phase === 'login' ? (
-        <Pressable
+        <TvFocusablePressable
           testID="login_back_home"
           accessibilityLabel="login_back_home"
           accessibilityRole="button"
+          focusable={isTv}
           style={[styles.backBtn, { top: insets.top + 8, left: horizontalPad + insets.left }]}
           onPress={onBackHome}
         >
-          <Ionicons name="chevron-back" size={20} color="rgba(255,255,255,0.85)" />
-          <Text style={styles.backBtnText}>Home</Text>
-        </Pressable>
+          <Ionicons name="chevron-back" size={isTv ? 24 : 20} color="rgba(255,255,255,0.85)" />
+          <Text style={[styles.backBtnText, isTv && styles.backBtnTextTv]}>Home</Text>
+        </TvFocusablePressable>
       ) : null}
 
       <KeyboardAvoidingView
@@ -341,86 +349,136 @@ export function PremiumAuthExperience({
                     </View>
                   ) : null}
 
-                  <View
-                    onLayout={(event) => {
-                      usernameOffsetY.current = event.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text style={styles.fieldLabel}>Username</Text>
-                    <TextInput
-                      testID="username_input"
-                      accessibilityLabel="username_input"
-                      style={[styles.input, usernameFocused && styles.inputFocused]}
-                      value={username}
-                      onChangeText={setUsername}
-                      autoCapitalize="none"
-                      keyboardType="default"
-                      returnKeyType="next"
-                      blurOnSubmit={false}
-                      placeholder="Enter username"
-                      placeholderTextColor="rgba(255,255,255,0.35)"
-                      onFocus={() => {
-                        setUsernameFocused(true);
-                        scrollToField('username');
-                      }}
-                      onBlur={() => setUsernameFocused(false)}
-                      onSubmitEditing={() => {
-                        passwordRef.current?.focus();
-                        scrollToField('password');
-                      }}
-                    />
-                  </View>
-
-                  <View
-                    onLayout={(event) => {
-                      passwordOffsetY.current = event.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text style={styles.fieldLabel}>Password</Text>
-                    <View style={styles.passwordWrap}>
-                      <TextInput
-                        ref={passwordRef}
+                  {isTv ? (
+                    <>
+                      <TvFocusTextInput
+                        ref={tvUsernameRef}
+                        label="Username"
+                        testID="username_input"
+                        accessibilityLabel="username_input"
+                        value={username}
+                        onChangeText={setUsername}
+                        autoCapitalize="none"
+                        returnKeyType="next"
+                        placeholder="Enter username"
+                        hasTVPreferredFocus
+                        onSubmitEditing={() => tvPasswordRef.current?.focus()}
+                      />
+                      <TvFocusTextInput
+                        ref={tvPasswordRef}
+                        label="Password"
                         testID="password_input"
                         accessibilityLabel="password_input"
-                        style={[
-                          styles.input,
-                          passwordFocused && styles.inputFocused,
-                          styles.passwordInput,
-                        ]}
                         value={password}
                         onChangeText={setPassword}
                         secureTextEntry={!showPassword}
                         returnKeyType="done"
                         placeholder="••••••••"
-                        placeholderTextColor="rgba(255,255,255,0.35)"
-                        onFocus={() => {
-                          setPasswordFocused(true);
-                          scrollToField('password');
-                        }}
-                        onBlur={() => setPasswordFocused(false)}
                         onSubmitEditing={() => void handleSubmit()}
                       />
-                      <Pressable
+                      <TvFocusablePressable
                         testID="login_toggle_password"
                         accessibilityLabel={showPassword ? 'hide_password' : 'show_password'}
                         accessibilityRole="button"
-                        style={styles.passwordToggle}
+                        focusable
+                        style={styles.tvPasswordToggle}
                         onPress={() => setShowPassword((v) => !v)}
                       >
                         <Ionicons
                           name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                          size={22}
-                          color="rgba(255,255,255,0.55)"
+                          size={tvScale(24)}
+                          color="rgba(255,255,255,0.75)"
                         />
-                      </Pressable>
-                    </View>
-                  </View>
+                        <Text style={styles.tvPasswordToggleText}>
+                          {showPassword ? 'Hide password' : 'Show password'}
+                        </Text>
+                      </TvFocusablePressable>
+                    </>
+                  ) : (
+                    <>
+                      <View
+                        onLayout={(event) => {
+                          usernameOffsetY.current = event.nativeEvent.layout.y;
+                        }}
+                      >
+                        <Text style={styles.fieldLabel}>Username</Text>
+                        <TextInput
+                          testID="username_input"
+                          accessibilityLabel="username_input"
+                          style={[styles.input, usernameFocused && styles.inputFocused]}
+                          value={username}
+                          onChangeText={setUsername}
+                          autoCapitalize="none"
+                          keyboardType="default"
+                          returnKeyType="next"
+                          blurOnSubmit={false}
+                          placeholder="Enter username"
+                          placeholderTextColor="rgba(255,255,255,0.35)"
+                          onFocus={() => {
+                            setUsernameFocused(true);
+                            scrollToField('username');
+                          }}
+                          onBlur={() => setUsernameFocused(false)}
+                          onSubmitEditing={() => {
+                            passwordRef.current?.focus();
+                            scrollToField('password');
+                          }}
+                        />
+                      </View>
 
-                  <Pressable
+                      <View
+                        onLayout={(event) => {
+                          passwordOffsetY.current = event.nativeEvent.layout.y;
+                        }}
+                      >
+                        <Text style={styles.fieldLabel}>Password</Text>
+                        <View style={styles.passwordWrap}>
+                          <TextInput
+                            ref={passwordRef}
+                            testID="password_input"
+                            accessibilityLabel="password_input"
+                            style={[
+                              styles.input,
+                              passwordFocused && styles.inputFocused,
+                              styles.passwordInput,
+                            ]}
+                            value={password}
+                            onChangeText={setPassword}
+                            secureTextEntry={!showPassword}
+                            returnKeyType="done"
+                            placeholder="••••••••"
+                            placeholderTextColor="rgba(255,255,255,0.35)"
+                            onFocus={() => {
+                              setPasswordFocused(true);
+                              scrollToField('password');
+                            }}
+                            onBlur={() => setPasswordFocused(false)}
+                            onSubmitEditing={() => void handleSubmit()}
+                          />
+                          <Pressable
+                            testID="login_toggle_password"
+                            accessibilityLabel={showPassword ? 'hide_password' : 'show_password'}
+                            accessibilityRole="button"
+                            style={styles.passwordToggle}
+                            onPress={() => setShowPassword((v) => !v)}
+                          >
+                            <Ionicons
+                              name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                              size={22}
+                              color="rgba(255,255,255,0.55)"
+                            />
+                          </Pressable>
+                        </View>
+                      </View>
+                    </>
+                  )}
+
+                  <TvFocusablePressable
                     testID="login_button"
                     accessibilityLabel="login_button"
                     accessibilityRole="button"
-                    style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
+                    focusable={isTv}
+                    style={[styles.submitBtn, isTv && styles.submitBtnTv, loading && styles.submitBtnDisabled]}
                     onPress={() => void handleSubmit()}
                     disabled={loading}
                   >
@@ -428,11 +486,11 @@ export function PremiumAuthExperience({
                       <ActivityIndicator color={Colors.primaryForeground} />
                     ) : (
                       <>
-                        <Text style={styles.submitBtnText}>Sign In</Text>
-                        <Ionicons name="arrow-forward" size={18} color="#fff" />
+                        <Text style={[styles.submitBtnText, isTv && styles.submitBtnTextTv]}>Sign In</Text>
+                        <Ionicons name="arrow-forward" size={isTv ? 22 : 18} color="#fff" />
                       </>
                     )}
-                  </Pressable>
+                  </TvFocusablePressable>
 
                   {!keyboardOpen || !loginPhoneLayout ? (
                     <View style={styles.trustRow}>
@@ -653,6 +711,38 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: 0.4,
+  },
+  submitBtnTv: {
+    marginTop: tvScale(22),
+    paddingVertical: tvScale(18),
+    minHeight: TV.buttonMinHeight,
+  },
+  submitBtnTextTv: {
+    fontSize: tvScale(18),
+  },
+  tvPasswordToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 3,
+    borderColor: 'transparent',
+    alignSelf: 'flex-start',
+  },
+  tvPasswordToggleText: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: tvScale(14),
+    fontWeight: '600',
+  },
+  skipBtnTextTv: {
+    fontSize: tvScale(16),
+    paddingVertical: 4,
+  },
+  backBtnTextTv: {
+    fontSize: tvScale(17),
   },
   trustRow: {
     flexDirection: 'row',

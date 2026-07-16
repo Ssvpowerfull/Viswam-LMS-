@@ -18,7 +18,7 @@ import { tvTabBarBottomInset } from '@/src/navigation/TvRoleTabBar';
 import { TV, tvScale } from '@/src/theme/tv';
 import type { DashboardBootstrap, DashboardSubject } from '@/src/lib/student';
 import type { OttVideo } from '@/src/lib/ott';
-import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
+import { MY_CLASSES_LABEL, openPathsBrowse } from '@/src/lib/paths-navigation';
 
 type Props = {
   welcomeName: string;
@@ -51,7 +51,7 @@ export function StudentTvHomeScreen({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const openOtt = () => router.push('/student/ott');
-  const openLearn = () => router.push('/student/learn');
+  const openLearn = () => openPathsBrowse(router, 'student');
 
   const featured = ottVideos[0] ?? null;
 

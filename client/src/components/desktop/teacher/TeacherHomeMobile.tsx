@@ -12,6 +12,7 @@ import { getUser } from "@/lib/auth-utils";
 import { fetchAuthUser } from "@/lib/auth-session";
 import { hasAbacusAccess } from "@/lib/product-access";
 import { useLocation } from "wouter";
+import { assignedProductsFromScope } from "@/lib/paths-browse-scope";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 import { withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
 import { sortLicensedProductsByCatalogOrder } from "@/lib/products";
@@ -125,7 +126,7 @@ export default function TeacherHomeMobile({
   const assignedProducts = useMemo<AssignedProduct[]>(() => {
     return sortLicensedProductsByCatalogOrder(
       withLmsAbacusAssignedProducts(
-        (scope?.products || []).map((p) => ({
+        assignedProductsFromScope(scope).map((p) => ({
           productCode: p.productCode,
           productName: p.productName,
           structureType: p.structureType,

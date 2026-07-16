@@ -181,6 +181,11 @@ export function teacherAssignmentToApi(row: TeacherProductRow): TeacherProductAp
   };
 }
 
+/** Same payload rules as mobile — skip enabled slots that still have no subjects when school requires them. */
+export function teacherAssignmentsToApi(rows: TeacherProductRow[]): TeacherProductApi[] {
+  return rows.map(teacherAssignmentToApi).filter(Boolean) as TeacherProductApi[];
+}
+
 export function isTeacherRowValid(row: TeacherProductRow) {
   return !!teacherAssignmentToApi(row);
 }

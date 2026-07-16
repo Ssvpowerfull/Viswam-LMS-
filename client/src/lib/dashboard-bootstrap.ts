@@ -30,6 +30,7 @@ export type DashboardBootstrapPayload = {
     quizCount: number;
   };
   studyStreak: { count: number; message?: string } | null;
+  studentClassNumber?: string;
   productScope?: {
     products: Array<{
       productCode: string;

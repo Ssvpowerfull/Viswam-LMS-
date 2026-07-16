@@ -8,6 +8,7 @@ import { normalizeProductCode } from '../constants/products.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 import {
   getProductAssignmentsForAdmin,
+  classLicensedInAssignment,
   classNumberInAssignmentRange,
 } from './productLicenseService.js';
 import { licensedSubjectsForClass } from '../utils/licensedCatalogSubjects.js';
@@ -107,6 +108,32 @@ function teacherSlotAllowedBySchool(schoolAssignment, classNumber, subjects) {
 }
 
 /**
+ * Fill empty teacher slot subjects from the school license when possible.
+ * Level-based products (e.g. EEL) may have no catalog categories — those slots stay empty (= full level access).
+ */
+export function enrichTeacherProductAssignmentSubjects(rows, schoolAssignments) {
+  const schoolByCode = new Map(
+    (schoolAssignments || []).map((a) => [normalizeProductCode(a.productCode), a]),
+  );
+
+  for (const row of rows || []) {
+    const schoolRow = schoolByCode.get(normalizeProductCode(row.productCode));
+    if (!schoolRow) continue;
+
+    for (const slot of row.classLicenses || []) {
+      if (normalizeSubjectNames(slot.subjects).length) {
+        slot.subjects = normalizeSubjectNames(slot.subjects);
+        continue;
+      }
+      const fromSchool = schoolSlotSubjects(schoolRow, slot.classNumber);
+      slot.subjects = fromSchool.length ? [...fromSchool] : [];
+    }
+  }
+
+  return rows;
+}
+
+/**
  * Ensure teacher assignments are a subset of the school's licensed products.
  */
 export async function validateTeacherProductAssignments(adminId, rows) {
@@ -116,6 +143,8 @@ export async function validateTeacherProductAssignments(adminId, rows) {
       'School has no licensed book products. Assign products to the school in School Management first.',
     );
   }
+
+  enrichTeacherProductAssignmentSubjects(rows, schoolAssignments);
 
   const schoolByCode = new Map(
     schoolAssignments.map((a) => [normalizeProductCode(a.productCode), a]),
@@ -134,7 +163,8 @@ export async function validateTeacherProductAssignments(adminId, rows) {
           `Class/level ${slot.classNumber} or selected subjects are outside the school license for ${row.productCode}.`,
         );
       }
-      if (!slot.subjects.length) {
+      const schoolSubjects = schoolSlotSubjects(schoolRow, slot.classNumber);
+      if (!slot.subjects.length && schoolSubjects.length) {
         throw new Error(
           `Pick at least one subject or category for ${row.productCode} — class/level ${slot.classNumber}.`,
         );
@@ -395,6 +425,48 @@ function expandAssignmentClassLicenses(assignment) {
   return out;
 }
 
+/** Legacy teachers — scope My Programs to assignedClassIds, not the full school license. */
+async function deriveTeacherAssignmentsFromAssignedClasses(teacher) {
+  const adminId = teacher?.adminId;
+  const classIds = Array.isArray(teacher?.assignedClassIds) ? teacher.assignedClassIds : [];
+  if (!adminId || !classIds.length) return [];
+
+  const validObjectIds = classIds.filter((id) => mongoose.Types.ObjectId.isValid(String(id)));
+  const classDocs = await Class.find({
+    assignedAdmin: adminId,
+    isActive: { $ne: false },
+    $or: [
+      ...(validObjectIds.length ? [{ _id: { $in: validObjectIds } }] : []),
+      { classNumber: { $in: classIds.map((id) => String(id)) } },
+    ],
+  })
+    .select('classNumber')
+    .lean();
+
+  const classNumbers = [
+    ...new Set(
+      classDocs
+        .map((doc) => normalizeClassNumber(doc.classNumber))
+        .filter(Boolean),
+    ),
+  ];
+  if (!classNumbers.length) return [];
+
+  const schoolAssignments = await getProductAssignmentsForAdmin(adminId);
+  const out = [];
+  for (const assignment of schoolAssignments) {
+    const productCode = normalizeProductCode(assignment.productCode);
+    if (!productCode) continue;
+    const classLicenses = classNumbers
+      .filter((cn) => classLicensedInAssignment(assignment, cn))
+      .map((classNumber) => ({ classNumber, subjects: [] }));
+    if (classLicenses.length) {
+      out.push({ productCode, classLicenses });
+    }
+  }
+  return out;
+}
+
 /**
  * Teacher's effective product rows.
  * @param {{ strict?: boolean }} options — strict: only explicit teacher assignments (no school-wide fallback)
@@ -404,6 +476,10 @@ export async function getTeacherProductAssignments(teacher, options = {}) {
   if (!teacher) return [];
   const explicit = normalizeTeacherProductAssignments(teacher.productAssignments);
   if (explicit.length) return explicit;
+
+  const derived = await deriveTeacherAssignmentsFromAssignedClasses(teacher);
+  if (derived.length) return derived;
+
   if (strict) return [];
   if (teacher.adminId) {
     return (await getProductAssignmentsForAdmin(teacher.adminId))
@@ -435,7 +511,9 @@ export function isClassLicensedForTeacher(classNumber, productCode, teacherAssig
 }
 
 export async function formatTeacherProductScopeForApi(teacherId) {
-  const teacher = await Teacher.findById(teacherId).select('productAssignments adminId fullName').lean();
+  const teacher = await Teacher.findById(teacherId)
+    .select('productAssignments assignedClassIds adminId fullName')
+    .lean();
   if (!teacher) return null;
 
   const rows = await getTeacherProductAssignments(teacher, { strict: false });

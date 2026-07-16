@@ -64,9 +64,6 @@ export async function loadStudentLearningPathContents(userId) {
       row.classNumber || row.subject?.classNumber || classLabelFromContent(row),
     );
     if (rowClass) return rowClass === wantClass;
-    if (row.pathTopicFolderId) {
-      return rowMatchesLicensedAssignments(row, assignments, { classNumber: wantClass });
-    }
-    return !rowClass;
+    return false;
   });
 }

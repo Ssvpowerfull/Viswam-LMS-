@@ -23,6 +23,7 @@ import {
 } from "@/lib/teacher-api";
 import { dedupeLicensedProductsByCatalog, matchPlatformProductCatalog, productCodesMatchCatalog } from "@/lib/product-catalog-match";
 import { filterLearningPathsToLicensedScope } from "@/lib/licensed-class-scope";
+import { assignedProductsFromScope, buildStudentProductScope } from "@/lib/paths-browse-scope";
 
 export type PathsAudience = "admin" | "teacher";
 
@@ -59,30 +60,14 @@ export function adminProductsFromWorkspace(
   includeAbacus?: boolean,
 ): LicensedProductAssignment[] {
   const scope = buildSchoolAdminProductScope(workspace ?? null);
-  const raw =
-    scope?.products?.map((p) => ({
-      productCode: p.productCode,
-      productName: p.productName,
-      sortOrder: p.sortOrder,
-      posterUrl: p.posterUrl,
-      updatedAt: p.updatedAt,
-    })) ?? [];
-  return licensedForMyPrograms(raw, includeAbacus);
+  return licensedForMyPrograms(assignedProductsFromScope(scope), includeAbacus);
 }
 
 function teacherProductsFromScope(
   scope: TeacherProductScope | null | undefined,
   includeAbacus?: boolean,
 ): LicensedProductAssignment[] {
-  const raw =
-    scope?.products?.map((p) => ({
-      productCode: p.productCode,
-      productName: p.productName,
-      sortOrder: p.sortOrder,
-      posterUrl: p.posterUrl,
-      updatedAt: p.updatedAt,
-    })) ?? [];
-  return licensedForMyPrograms(raw, includeAbacus);
+  return licensedForMyPrograms(assignedProductsFromScope(scope), includeAbacus);
 }
 
 function readWarmTeacherScope(): TeacherProductScope | null {

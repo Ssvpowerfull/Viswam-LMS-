@@ -164,6 +164,32 @@ export async function reorderDashboardBanners(orderedIds: string[]): Promise<Das
   return data ?? [];
 }
 
+function isAssignedProgramTile(productCode: string, myPrograms: DashTile[]): boolean {
+  const code = String(productCode || "").trim();
+  if (!code) return false;
+  return myPrograms.some(
+    (program) =>
+      program.assigned !== false &&
+      productCodesMatchCatalog(code, program.productCode || program.key, program.name),
+  );
+}
+
+function filterAssignedProductBanners(banners: DashboardBanner[], myPrograms: DashTile[]): DashboardBanner[] {
+  return banners.filter((banner) => {
+    const code = String(banner.productCode || "").trim();
+    if (!code) return true;
+    return isAssignedProgramTile(code, myPrograms);
+  });
+}
+
+function programAlreadyBannered(program: DashTile, banners: DashboardBanner[]): boolean {
+  return banners.some((banner) => {
+    const code = String(banner.productCode || "").trim();
+    if (!code) return false;
+    return productCodesMatchCatalog(code, program.productCode || program.key, program.name);
+  });
+}
+
 function resolveBannerCta(
   banner: DashboardBanner,
   onOpenBrowse: () => void,
@@ -176,11 +202,7 @@ function resolveBannerCta(
   }
   if (banner.ctaAction === "open_product" && banner.productCode) {
     const code = banner.productCode;
-    const assigned = myPrograms.some((program) =>
-      productCodesMatchCatalog(code, program.key, program.name),
-    );
-    // Not-assigned product banners must not open My Programs / assigned videos.
-    if (!assigned || !onOpenProduct) {
+    if (!isAssignedProgramTile(code, myPrograms) || !onOpenProduct) {
       return { ctaLabel: undefined, onCta: undefined };
     }
     return {
@@ -205,8 +227,9 @@ export function buildWelcomeBannerSlides(
 ): DashSlide[] {
   const feed = options?.feed;
   const includeFeaturedPrograms = feed?.includeFeaturedPrograms !== false;
+  const assignedBanners = filterAssignedProductBanners(feed?.banners ?? [], myPrograms);
 
-  const customSlides: DashSlide[] = (feed?.banners ?? []).map((banner) => {
+  const customSlides: DashSlide[] = assignedBanners.map((banner) => {
     const cta = resolveBannerCta(
       banner,
       onOpenBrowse,
@@ -229,7 +252,14 @@ export function buildWelcomeBannerSlides(
 
   if (customSlides.length > 0) {
     if (!includeFeaturedPrograms) return customSlides;
-    return [...customSlides, ...buildFeaturedProgramSlides(myPrograms, onOpenBrowse, myClassesLabel)];
+    return [
+      ...customSlides,
+      ...buildFeaturedProgramSlides(
+        myPrograms.filter((program) => !programAlreadyBannered(program, assignedBanners)),
+        onOpenBrowse,
+        myClassesLabel,
+      ),
+    ];
   }
 
   const welcome: DashSlide = {
@@ -250,7 +280,10 @@ function buildFeaturedProgramSlides(
   onOpenBrowse: () => void,
   myClassesLabel: string,
 ): DashSlide[] {
-  return myPrograms.slice(0, 5).map((program) => ({
+  return myPrograms
+    .filter((program) => program.assigned !== false)
+    .slice(0, 5)
+    .map((program) => ({
     id: program.key,
     eyebrow: "Featured program",
     title: program.name,

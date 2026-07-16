@@ -11,6 +11,7 @@ import {
   toBrowseProducts,
 } from "@/lib/learning-paths-catalog";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
+import type { TeacherProductScope } from "@/lib/teacher-api";
 import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
@@ -52,6 +53,7 @@ export default function AdminLearningPathsStreaming() {
   const [loading, setLoading] = useState(!hasWarmData);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [licensedScope, setLicensedScope] = useState<TeacherProductScope | null>(null);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
   const lastLoadedAtRef = useRef(0);
   const refreshInFlightRef = useRef(false);
@@ -61,6 +63,7 @@ export default function AdminLearningPathsStreaming() {
       if (!catalog) return;
       setProducts(toBrowseProducts(catalog.products, catalog.workspace));
       setRows(catalog.items);
+      setLicensedScope(catalog.teacherScope);
       if (catalog.items.length) writeCache(catalog.items);
       lastLoadedAtRef.current = Date.now();
     },
@@ -131,7 +134,7 @@ export default function AdminLearningPathsStreaming() {
         products={browseProducts}
         drillDown="topic"
         mobileLayout
-        keepEmptyProducts={browseProducts.length > 0}
+        keepEmptyProducts={false}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
         productsPanelSubtitle="Choose a program, then pick a folder"
@@ -140,6 +143,7 @@ export default function AdminLearningPathsStreaming() {
         onOpen={(row) => setPreview(row)}
         onSelectProduct={onSelectProduct}
         pathsAudience="admin"
+        licensedScope={licensedScope}
         folderReferenceItems={rows}
       />
 

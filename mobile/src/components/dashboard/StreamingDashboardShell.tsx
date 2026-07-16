@@ -12,6 +12,7 @@ import {
   View,
   type ListRenderItem,
 } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
@@ -114,8 +115,13 @@ function DashboardHeader({
         ) : null}
         <View style={styles.headerActions}>
           <Pressable
-            style={[styles.logoutBtn, { backgroundColor: c.logoutBtnBg, borderColor: c.logoutBtnBorder }]}
+            style={({ pressed }) => [
+              styles.logoutBtn,
+              { backgroundColor: c.logoutBtnBg, borderColor: c.logoutBtnBorder },
+              pressed && styles.pressedControl,
+            ]}
             onPress={onLogout}
+            delayPressIn={0}
             accessibilityLabel="Sign out"
             hitSlop={8}
           >
@@ -165,10 +171,11 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
   const listRef = useRef<FlatList<WelcomeBannerSlide>>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isFocused = useIsFocused();
 
   const restartAutoScroll = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
-    if (slides.length <= 1) return;
+    if (!isFocused || slides.length <= 1) return;
     timerRef.current = setInterval(() => {
       setActiveIndex((prev) => {
         const next = (prev + 1) % slides.length;
@@ -176,7 +183,7 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
         return next;
       });
     }, AUTO_SCROLL_MS);
-  }, [slides.length]);
+  }, [isFocused, slides.length]);
 
   useEffect(() => {
     restartAutoScroll();
@@ -192,7 +199,12 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
   };
 
   const renderSlide: ListRenderItem<WelcomeBannerSlide> = ({ item }) => (
-    <Pressable style={styles.bannerSlide} onPress={item.onCta} disabled={!item.onCta}>
+    <Pressable
+      style={({ pressed }) => [styles.bannerSlide, pressed && item.onCta && styles.pressedControl]}
+      onPress={item.onCta}
+      disabled={!item.onCta}
+      delayPressIn={0}
+    >
       <LinearGradient
         colors={item.gradient}
         start={{ x: 0, y: 0 }}
@@ -272,7 +284,16 @@ function ProgramPoster({
   const showPoster = Boolean(tile.image) && !posterFailed;
 
   return (
-    <Pressable style={[styles.posterCard, locked && styles.posterLocked]} onPress={onPress} disabled={locked || !onPress}>
+    <Pressable
+      style={({ pressed }) => [
+        styles.posterCard,
+        locked && styles.posterLocked,
+        pressed && !locked && onPress && styles.pressedControl,
+      ]}
+      onPress={onPress}
+      disabled={locked || !onPress}
+      delayPressIn={0}
+    >
       <View style={[styles.posterGradient, showPoster && styles.posterArtboard]}>
         {!showPoster ? (
           <LinearGradient
@@ -447,6 +468,9 @@ export function StreamingDashboardShell({
 const styles = StyleSheet.create({
   shell: {
     paddingBottom: 24,
+  },
+  pressedControl: {
+    opacity: 0.75,
   },
   header: {
     paddingHorizontal: 16,

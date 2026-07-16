@@ -62,6 +62,7 @@ export default function TeacherLearningPathsStreaming({
   const [loading, setLoading] = useState(!hasWarmData);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [licensedScope, setLicensedScope] = useState<TeacherProductScope | null>(productScopeProp);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
   const lastLoadedAtRef = useRef(0);
   const refreshInFlightRef = useRef(false);
@@ -80,7 +81,10 @@ export default function TeacherLearningPathsStreaming({
       setProducts(toBrowseProducts(catalog.products));
       setRows(catalog.items);
       if (catalog.items.length) writeUiCache(CACHE_KEY, catalog.items);
-      if (catalog.teacherScope) applyProducts(catalog.teacherScope);
+      if (catalog.teacherScope) {
+        applyProducts(catalog.teacherScope);
+        setLicensedScope(catalog.teacherScope);
+      }
       lastLoadedAtRef.current = Date.now();
     },
     [applyProducts],
@@ -118,6 +122,7 @@ export default function TeacherLearningPathsStreaming({
   useEffect(() => {
     if (productScopeProp?.products?.length) {
       applyProducts(productScopeProp);
+      setLicensedScope(productScopeProp);
       setLoading(false);
     }
   }, [applyProducts, productScopeProp]);
@@ -168,7 +173,7 @@ export default function TeacherLearningPathsStreaming({
         products={browseProducts}
         drillDown="topic"
         mobileLayout
-        keepEmptyProducts={browseProducts.length > 0}
+        keepEmptyProducts={false}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
         productsPanelSubtitle="Choose a program, then pick a folder"
@@ -177,6 +182,7 @@ export default function TeacherLearningPathsStreaming({
         onOpen={(row) => setPreview(row)}
         onSelectProduct={onSelectProduct}
         pathsAudience="teacher"
+        licensedScope={licensedScope}
         folderReferenceItems={rows}
       />
 

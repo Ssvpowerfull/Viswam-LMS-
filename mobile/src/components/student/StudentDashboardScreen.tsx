@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Pressable,
+  InteractionManager,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -13,6 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadingView } from '@/src/components/LoadingView';
+import { QuickPressable } from '@/src/components/ui/QuickPressable';
+import { useMobilePending } from '@/src/components/ui/MobilePendingOverlay';
 import { StudentTvHomeScreen } from '@/src/components/student/StudentTvHomeScreen';
 import { LmsHomeHeader } from '@/src/components/dashboard/StreamingDashboardShell';
 import { StudentDashboardOttSection } from '@/src/components/student/StudentDashboardOttSection';
@@ -26,6 +28,7 @@ import {
 import {
   fetchDashboardBootstrap,
   fetchGamificationProfile,
+  getCachedDashboardBootstrap,
   getStudentFirstName,
   pingStudyStreak,
   type DashboardBootstrap,
@@ -37,7 +40,8 @@ import { sortLicensedProductsByCatalogOrder } from '@/src/lib/catalog-order';
 import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
 import { hasAbacusAccess } from '@/src/lib/product-access';
 import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
-import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
+import { assignedProductsFromScope, buildStudentProductScope } from '@/src/lib/paths-browse-scope';
+import { MY_CLASSES_LABEL, openPathsBrowse } from '@/src/lib/paths-navigation';
 import { colors, radius, spacing } from '@/src/theme';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
@@ -86,7 +90,7 @@ function SubjectCard({
   const contentCount = subject.contentCount ?? 0;
 
   return (
-    <Pressable style={styles.subjectCard} onPress={onPress}>
+    <QuickPressable style={styles.subjectCard} onPress={onPress}>
       <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.subjectGradient}>
         <View style={styles.subjectTop}>
           <View style={styles.subjectIconWrap}>
@@ -107,7 +111,7 @@ function SubjectCard({
           <Ionicons name="arrow-forward" size={14} color="rgba(255,255,255,0.9)" />
         </View>
       </LinearGradient>
-    </Pressable>
+    </QuickPressable>
   );
 }
 
@@ -137,18 +141,18 @@ function HeroSection({
       </Text>
 
       <View style={styles.heroActions}>
-        <Pressable style={styles.heroPrimaryBtn} onPress={onContinue}>
+        <QuickPressable style={styles.heroPrimaryBtn} onPress={onContinue}>
           <Ionicons name="play" size={16} color={colors.navy} />
           <Text style={styles.heroPrimaryText}>Continue learning</Text>
-        </Pressable>
-        <Pressable style={styles.heroSecondaryBtn} onPress={onExams}>
+        </QuickPressable>
+        <QuickPressable style={styles.heroSecondaryBtn} onPress={onExams}>
           <Ionicons name="document-text-outline" size={16} color="#fff" />
           <Text style={styles.heroSecondaryText}>Online exams</Text>
-        </Pressable>
-        <Pressable style={styles.heroSecondaryBtn} onPress={onQuizzes}>
+        </QuickPressable>
+        <QuickPressable style={styles.heroSecondaryBtn} onPress={onQuizzes}>
           <Ionicons name="trophy-outline" size={16} color="#fff" />
           <Text style={styles.heroSecondaryText}>My quizzes</Text>
-        </Pressable>
+        </QuickPressable>
       </View>
 
       <View style={styles.goalCard}>
@@ -168,38 +172,47 @@ function HeroSection({
   );
 }
 
+function profileFromBootstrap(data: DashboardBootstrap): StudentGamificationProfile {
+  const streak = data.studyStreak?.count ?? data.user?.studyStreak?.current ?? 0;
+  const longest = data.user?.studyStreak?.longest ?? streak;
+  return computeGamificationProfile({
+    overallProgress: data.user?.overallProgress ?? 0,
+    streak,
+    longestStreak: longest,
+    examResultCount: data.stats?.examResultCount ?? 0,
+    quizCount: data.stats?.quizCount ?? 0,
+    completedTodos: Math.min(data.stats?.quizCount ?? 0, 5),
+    totalTodos: 5,
+  });
+}
+
 export function StudentDashboardScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
+  const { runPending } = useMobilePending();
   const { isTv } = useDeviceFormFactor();
-  const [loading, setLoading] = useState(true);
+  const cachedBootstrap = getCachedDashboardBootstrap();
+  const [loading, setLoading] = useState(!cachedBootstrap);
   const [refreshing, setRefreshing] = useState(false);
-  const [bootstrap, setBootstrap] = useState<DashboardBootstrap | null>(null);
-  const [profile, setProfile] = useState<StudentGamificationProfile | null>(null);
+  const [bootstrap, setBootstrap] = useState<DashboardBootstrap | null>(() => cachedBootstrap ?? null);
+  const [profile, setProfile] = useState<StudentGamificationProfile | null>(() =>
+    cachedBootstrap ? profileFromBootstrap(cachedBootstrap) : null,
+  );
   const [ottVideos, setOttVideos] = useState<OttVideo[]>([]);
   const [ottLoading, setOttLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!getCachedDashboardBootstrap()) setLoading(true);
     setError(null);
 
-    try {
-      const [data, serverProfile, streakPing, ottCatalog] = await Promise.all([
-        fetchDashboardBootstrap(),
-        fetchGamificationProfile(),
-        pingStudyStreak(),
-        fetchOttCatalog(),
-      ]);
-
-      if (!data) {
-        setError('Could not load your dashboard. Pull to refresh.');
-        setBootstrap(null);
-        setProfile(null);
-        return;
-      }
-
+    const applyDashboardData = (
+      data: DashboardBootstrap,
+      serverProfile: Awaited<ReturnType<typeof fetchGamificationProfile>> | null,
+      streakPing: Awaited<ReturnType<typeof pingStudyStreak>> | null,
+      ottCatalog: Awaited<ReturnType<typeof fetchOttCatalog>> | null,
+    ) => {
       const streak =
         streakPing?.current ??
         data.studyStreak?.count ??
@@ -222,21 +235,78 @@ export function StudentDashboardScreen() {
 
       setBootstrap(data);
       setProfile(mergeGamificationProfile(computed, serverProfile));
-      setOttVideos(ottCatalog.videos);
+      if (ottCatalog) setOttVideos(ottCatalog.videos);
+    };
+
+    try {
+      if (isRefresh) {
+        const [data, serverProfile, streakPing, ottCatalog] = await Promise.all([
+          fetchDashboardBootstrap({ refresh: true }),
+          fetchGamificationProfile(),
+          pingStudyStreak(),
+          fetchOttCatalog(),
+        ]);
+        if (!data) {
+          setError('Could not load your dashboard. Pull to refresh.');
+          if (!getCachedDashboardBootstrap()) {
+            setBootstrap(null);
+            setProfile(null);
+          }
+          return;
+        }
+        applyDashboardData(data, serverProfile, streakPing, ottCatalog);
+        return;
+      }
+
+      const data = await fetchDashboardBootstrap();
+      if (!data) {
+        setError('Could not load your dashboard. Pull to refresh.');
+        if (!getCachedDashboardBootstrap()) {
+          setBootstrap(null);
+          setProfile(null);
+        }
+        return;
+      }
+
+      applyDashboardData(data, null, null, null);
+      setLoading(false);
+
+      InteractionManager.runAfterInteractions(() => {
+        void (async () => {
+          try {
+            const [serverProfile, streakPing, ottCatalog] = await Promise.all([
+              fetchGamificationProfile(),
+              pingStudyStreak(),
+              fetchOttCatalog(),
+            ]);
+            applyDashboardData(data, serverProfile, streakPing, ottCatalog);
+          } catch {
+            /* best-effort secondary data */
+          } finally {
+            setOttLoading(false);
+          }
+        })();
+      });
     } catch {
       setError('Something went wrong. Pull to refresh.');
     } finally {
       setLoading(false);
-      setOttLoading(false);
       setRefreshing(false);
+      if (isRefresh) setOttLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    void (async () => {
+      const { hydrateStudentDashboardFromDisk } = await import('@/src/lib/student');
+      const disk = await hydrateStudentDashboardFromDisk();
+      if (disk) {
+        setBootstrap((prev) => prev ?? disk);
+        setProfile((prev) => prev ?? profileFromBootstrap(disk));
+        setLoading(false);
+      }
+    })();
     void load();
-    void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-      prefetchPathsBrowseData('student');
-    });
   }, [load]);
 
   const displayName = getStudentFirstName(bootstrap?.user?.fullName || user?.fullName);
@@ -246,10 +316,40 @@ export function StudentDashboardScreen() {
   const subjects = bootstrap?.subjects ?? [];
   const overallProgress = bootstrap?.user?.overallProgress ?? 0;
 
-  const handleLogout = async () => {
-    await signOut();
-    router.replace('/login');
-  };
+  const handleLogout = useCallback(() => {
+    runPending(async () => {
+      router.replace('/login');
+      await signOut();
+    });
+  }, [router, runPending, signOut]);
+
+  const openPrograms = useCallback(
+    () => runPending(async () => openPathsBrowse(router, 'student')),
+    [router, runPending],
+  );
+
+  const openExams = useCallback(
+    () => runPending(async () => router.push('/student/exams' as '/student/exams')),
+    [router, runPending],
+  );
+
+  const openSubject = useCallback(
+    (subjectId: string) =>
+      runPending(async () => {
+        if (subjectId) {
+          router.push(`/student/subject/${subjectId}` as '/student/subject/1');
+          return;
+        }
+        openPathsBrowse(router, 'student');
+      }),
+    [router, runPending],
+  );
+
+  const openProgram = useCallback(
+    (productCode: string) =>
+      runPending(async () => navigateToLicensedProgram(router, 'student', productCode || 'ABACUS')),
+    [router, runPending],
+  );
 
   const subjectCards = useMemo(
     () =>
@@ -263,24 +363,17 @@ export function StudentDashboardScreen() {
   const includeAbacus = hasAbacusAccess(user);
 
   const myPrograms = useMemo(() => {
-    const fromBootstrap = (bootstrap?.productScope?.products || []).map((p) => ({
-      productCode: p.productCode,
-      productName: p.productName,
-      structureType: p.structureType,
-      posterUrl: p.posterUrl,
-      posterCacheKey: p.posterUrl || p.updatedAt,
-      sortOrder: p.sortOrder,
-    }));
-
+    const studentScope = buildStudentProductScope(bootstrap);
+    const fromScope = assignedProductsFromScope(studentScope);
     const assigned = sortLicensedProductsByCatalogOrder(
-      withLmsAbacusProductAssignments(fromBootstrap, includeAbacus),
+      withLmsAbacusProductAssignments(fromScope, includeAbacus),
     );
 
     if (!assigned.length) return [];
 
     const { myPrograms: tiles } = buildDashboardProgramTiles(assigned, { includeAbacus });
     return tiles;
-  }, [bootstrap?.productScope?.products, includeAbacus]);
+  }, [bootstrap, includeAbacus]);
 
   if (loading && !bootstrap) {
     return <LoadingView label="Loading dashboard…" icon="school-outline" />;
@@ -291,9 +384,9 @@ export function StudentDashboardScreen() {
       <SafeAreaView style={styles.errorRoot} edges={['top']}>
         <Ionicons name="cloud-offline-outline" size={40} color={colors.textMuted} />
         <Text style={styles.errorText}>{error}</Text>
-        <Pressable style={styles.retryBtn} onPress={() => void load()}>
+        <QuickPressable style={styles.retryBtn} onPress={() => void load()}>
           <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
+        </QuickPressable>
       </SafeAreaView>
     );
   }
@@ -320,6 +413,8 @@ export function StudentDashboardScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.navy} />
         }
@@ -327,15 +422,15 @@ export function StudentDashboardScreen() {
         <LmsHomeHeader
           welcomeName={displayName}
           roleCaption={studentCaption}
-          onLogout={() => void handleLogout()}
+          onLogout={handleLogout}
         />
 
         <HeroSection
           stream={bootstrap?.user?.educationStream}
           profile={profile}
-          onContinue={() => router.push('/student/learn')}
-          onQuizzes={() => router.push('/student/learn')}
-          onExams={() => router.push('/student/exams' as '/student/exams')}
+          onContinue={openPrograms}
+          onQuizzes={openPrograms}
+          onExams={openExams}
         />
 
         <View style={styles.statsGrid}>
@@ -382,10 +477,10 @@ export function StudentDashboardScreen() {
               contentContainerStyle={styles.programsRow}
             >
               {myPrograms.map((tile) => (
-                <Pressable
+                <QuickPressable
                   key={tile.productCode || tile.key}
                   style={styles.programCard}
-                  onPress={() => navigateToLicensedProgram(router, 'student', tile.productCode || 'ABACUS')}
+                  onPress={() => openProgram(tile.productCode || 'ABACUS')}
                 >
                   <LinearGradient
                     colors={tile.gradient}
@@ -405,7 +500,7 @@ export function StudentDashboardScreen() {
                   <Text style={styles.programSub} numberOfLines={2}>
                     {tile.subtitle}
                   </Text>
-                </Pressable>
+                </QuickPressable>
               ))}
             </ScrollView>
           </View>
@@ -423,14 +518,7 @@ export function StudentDashboardScreen() {
                 key={subject.id || subject._id || subject.name}
                 subject={subject}
                 progress={progress}
-                onPress={() => {
-                  const subjectId = String(subject.id || subject._id || '').trim();
-                  if (subjectId) {
-                    router.push(`/student/subject/${subjectId}` as '/student/subject/1');
-                    return;
-                  }
-                  router.push('/student/learn');
-                }}
+                onPress={() => openSubject(String(subject.id || subject._id || '').trim())}
               />
             ))}
           </View>

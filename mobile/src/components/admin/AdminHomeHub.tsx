@@ -24,6 +24,7 @@ import {
   navigateToPathsContent,
   openPathsBrowse,
 } from '@/src/lib/paths-navigation';
+import { assignedProductsFromScope } from '@/src/lib/paths-browse-scope';
 import { prefetchPathsBrowseData } from '@/src/lib/paths-prefetch';
 import { type TeacherProductScope } from '@/src/lib/teacher-api';
 import { STREAMING_BG } from '@/src/theme/streaming';
@@ -135,7 +136,7 @@ export function AdminHomeHub() {
   const assignedProducts = useMemo(
     () =>
       sortLicensedProductsByCatalogOrder(
-        (productScope?.products || [])
+        assignedProductsFromScope(productScope)
           .filter((product) => !isAbacusProductRef(product.productCode, product.productName))
           .map((product) => ({
             productCode: product.productCode,

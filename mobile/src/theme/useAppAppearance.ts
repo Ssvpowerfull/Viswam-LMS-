@@ -14,5 +14,8 @@ export type AppAppearance = {
 export function useAppAppearance(): AppAppearance {
   const { theme, preference, setPreference, ready } = useTheme();
   const colors = useMemo(() => getAppAppearanceColors(theme.isDark), [theme.isDark]);
-  return { isDark: theme.isDark, colors, preference, setPreference, ready };
+  return useMemo(
+    () => ({ isDark: theme.isDark, colors, preference, setPreference, ready }),
+    [theme.isDark, colors, preference, setPreference, ready],
+  );
 }

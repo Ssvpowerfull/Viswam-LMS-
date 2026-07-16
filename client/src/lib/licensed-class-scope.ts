@@ -1,7 +1,20 @@
 import { productCodesMatchCatalog } from "@/lib/product-catalog-match";
 import { normalizeProductCode } from "@/lib/products";
 import type { TeacherProductScope } from "@/lib/teacher-api";
-import { resolvePathRowProductCode } from "@/lib/learning-path-groups";
+
+function resolvePathRowProductCode(row: {
+  productCode?: string;
+  subject?: { productCode?: string; name?: string } | string;
+}): string {
+  const direct = String(row.productCode || "").trim();
+  if (direct) return direct;
+  const sub = row.subject;
+  if (sub && typeof sub === "object") {
+    const fromSubject = String(sub.productCode || "").trim();
+    if (fromSubject) return fromSubject;
+  }
+  return "";
+}
 
 function normClass(value?: string | number | null): string {
   if (value == null) return "";
@@ -83,7 +96,7 @@ export function rowMatchesLicensedProductScope(
     );
   }
 
-  return true;
+  return false;
 }
 
 export function filterLearningPathsToLicensedScope<
@@ -105,7 +118,7 @@ export function filterPathFoldersToLicensedScope<
   if (!scope?.products?.length) return [];
 
   const licensed = licensedClassNumbersForProductScope(scope, productCode, productName);
-  if (!licensed.size) return folders;
+  if (!licensed.size) return [];
 
   const folderById = new Map(folders.map((folder) => [String(folder._id), folder]));
 
@@ -124,8 +137,10 @@ export function filterPathFoldersToLicensedScope<
 
     for (const node of chain) {
       const cn = parseClassNumberFromLabel(node.name);
-      if (cn && !licensed.has(cn)) return false;
+      if (cn) {
+        if (!licensed.has(cn)) return false;
+      }
     }
-    return true;
+    return chain.some((node) => Boolean(parseClassNumberFromLabel(node.name)));
   });
 }

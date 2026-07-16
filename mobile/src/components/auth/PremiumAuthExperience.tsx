@@ -27,7 +27,7 @@ import { COMPANY_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { TV, tvScale } from '@/src/theme/tv';
 
-const INTRO_MS = 2600;
+const INTRO_MS = 1100;
 
 type Props = {
   skipIntro?: boolean;

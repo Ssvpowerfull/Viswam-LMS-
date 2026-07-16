@@ -19,6 +19,7 @@ import {
 import { buildWelcomeBannerSlides, fetchDashboardBanners, type DashboardBannerFeed } from "@/lib/dashboard-banners";
 import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboardShell";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
+import { assignedProductsFromScope } from "@/lib/paths-browse-scope";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 
 type Stats = { students: number; teachers: number; classes: number };
@@ -157,7 +158,7 @@ export default function AdminHomeMobile({
   const assignedProducts = useMemo<AssignedProduct[]>(
     () =>
       sortLicensedProductsByCatalogOrder(
-        (productScope?.products || [])
+        assignedProductsFromScope(productScope)
           .filter((product) => !isAbacusProductRef(product.productCode, product.productName))
           .map((product) => ({
             productCode: product.productCode,

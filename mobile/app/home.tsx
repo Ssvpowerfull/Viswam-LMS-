@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { LoadingView } from '@/src/components/LoadingView';
 import { PremiumAuthExperience } from '@/src/components/auth/PremiumAuthExperience';
-import { resolvePostLoginPath, useAuth } from '@/src/lib/auth';
+import { resolvePostLoginPathSync, useAuth } from '@/src/lib/auth';
 import { PRODUCT_NAME } from '@/src/lib/brand';
 
 let introPlayedThisSession = false;
@@ -19,7 +19,7 @@ export default function HomeScreen() {
       setDest(null);
       return;
     }
-    void resolvePostLoginPath(user).then(setDest);
+    setDest(resolvePostLoginPathSync(user));
   }, [user]);
 
   if (loading) {
@@ -43,8 +43,7 @@ export default function HomeScreen() {
       onSubmit={async (username, password) => {
         const result = await signIn(username, password);
         if (result.ok && result.user) {
-          const path = await resolvePostLoginPath(result.user);
-          router.replace(path as Href);
+          router.replace(resolvePostLoginPathSync(result.user) as Href);
         }
         return result;
       }}

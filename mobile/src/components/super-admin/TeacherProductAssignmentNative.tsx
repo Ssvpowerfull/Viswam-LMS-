@@ -174,7 +174,7 @@ export function rowsFromTeacherApi(
 export function rowsToApiPayload(rows: TeacherProductRow[]) {
   return rows
     .map((row) => {
-      const enabled = row.classSlots.filter((s) => s.enabled && s.subjects.length);
+      const enabled = row.classSlots.filter((s) => s.enabled);
       if (!row.productCode || !enabled.length) return null;
       return {
         productCode: row.productCode,

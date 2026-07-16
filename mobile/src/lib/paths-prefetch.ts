@@ -15,16 +15,30 @@ function pathsFolderRole(audience: PathsAudience): 'admin' | 'teacher' | 'studen
   return null;
 }
 
+const prefetchedAudiences = new Set<string>();
+
+function prefetchKey(audience: PathsAudience, includeAbacus?: boolean): string {
+  return `${audience}:${includeAbacus ? '1' : '0'}`;
+}
+
 /** Warm My Programs catalog + folders before the paths screen opens. */
 export function prefetchPathsBrowseData(
   audience: PathsAudience,
-  opts?: { includeAbacus?: boolean },
+  opts?: { includeAbacus?: boolean; force?: boolean },
 ): void {
+  const key = prefetchKey(audience, opts?.includeAbacus);
+  if (!opts?.force && prefetchedAudiences.has(key)) return;
+  prefetchedAudiences.add(key);
   void hydrateStreamingLearningPathCatalog(audience).then(() => {
     // Soft load only — never refresh:true (that bypasses coalesce and duplicates layout+home prefetch).
     void loadStreamingLearningPathCatalog(audience, {
       includeAbacus: opts?.includeAbacus,
     }).catch(() => {});
+  });
+
+  // Kick products early so tiles can paint before full content rows finish.
+  void import('@/src/lib/learning-paths-catalog').then(({ fetchStreamingLearningPathProducts }) => {
+    void fetchStreamingLearningPathProducts(audience, opts?.includeAbacus).catch(() => {});
   });
 
   const role = pathsFolderRole(audience);

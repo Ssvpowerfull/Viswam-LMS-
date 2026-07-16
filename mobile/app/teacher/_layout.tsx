@@ -1,23 +1,45 @@
 import { Redirect, Tabs } from 'expo-router';
-import { useEffect } from 'react';
+import type { ComponentProps } from 'react';
+import { useCallback } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { AppStatusBar } from '@/src/components/AppStatusBar';
 import { LoadingView } from '@/src/components/LoadingView';
 import { CustomTabBar } from '@/src/components/CustomTabBar';
+import { useMobilePending } from '@/src/components/ui/MobilePendingOverlay';
 import { useAuth } from '@/src/lib/auth';
 import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
-import { prefetchPathsBrowseData } from '@/src/lib/paths-prefetch';
 
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
+  const { runPending } = useMobilePending();
 
-  useEffect(() => {
-    prefetchPathsBrowseData('teacher');
-  }, []);
+  const renderTabBar = useCallback(
+    (props: ComponentProps<typeof CustomTabBar>) => {
+      if (tvTabBar) {
+        const TvBar = tvTabBar;
+        return <TvBar {...props} />;
+      }
+      if (useCurvedBar) return <CustomTabBar {...props} center={center} />;
+      return null;
+    },
+    [center, tvTabBar, useCurvedBar],
+  );
 
-  if (loading) {
+  const tabScreenListeners = useCallback(
+    ({ navigation }: { navigation: { isFocused: () => boolean } }) => ({
+      tabPress: () => {
+        if (navigation.isFocused()) return;
+        void runPending(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        });
+      },
+    }),
+    [runPending],
+  );
+
+  if (loading && !user) {
     return <LoadingView label="Checking session…" />;
   }
 
@@ -29,18 +51,14 @@ export default function TeacherLayout() {
     <>
       <AppStatusBar />
       <Tabs
-        screenOptions={screenOptions}
+        screenListeners={tabScreenListeners}
+        screenOptions={{
+          ...screenOptions,
+          lazy: true,
+          freezeOnBlur: true,
+        }}
         safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
-        tabBar={
-          tvTabBar
-            ? (props) => {
-                const TvBar = tvTabBar;
-                return <TvBar {...props} />;
-              }
-            : useCurvedBar
-              ? (props) => <CustomTabBar {...props} center={center} />
-              : undefined
-        }
+        tabBar={tvTabBar || useCurvedBar ? renderTabBar : undefined}
       >
         <Tabs.Screen
           name="(home)"

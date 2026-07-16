@@ -151,7 +151,8 @@ export function needsProfileCompletion(user?: AuthUser | null): boolean {
   return user.firstLogin === true && user.profileCompleted !== true;
 }
 
-export async function resolvePostLoginPath(user: AuthUser): Promise<string> {
+/** Sync post-login route — prefer this so login does not await a no-op Promise. */
+export function resolvePostLoginPathSync(user: AuthUser): string {
   const role = user.role;
   if (role === 'super-admin') return '/super-admin/(tabs)';
   if (role === 'admin') return '/admin';
@@ -162,4 +163,8 @@ export async function resolvePostLoginPath(user: AuthUser): Promise<string> {
     return viswamHomePath(role);
   }
   return viswamHomePath(role);
+}
+
+export async function resolvePostLoginPath(user: AuthUser): Promise<string> {
+  return resolvePostLoginPathSync(user);
 }

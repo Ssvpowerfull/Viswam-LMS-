@@ -20,9 +20,9 @@ export async function formatStudentProductScopeForApi(student, studentClassDoc) 
 
   const assignments = await getProductAssignmentsForAdmin(adminId);
   const classNum = resolveStudentClassNumber(student, studentClassDoc);
-  const relevant = classNum
-    ? assignments.filter((a) => classLicensedInAssignment(a, classNum))
-    : assignments;
+  if (!classNum) return { products: [] };
+
+  const relevant = assignments.filter((a) => classLicensedInAssignment(a, classNum));
 
   const deduped = dedupeAssignmentsByCatalog(relevant);
   const lookupCodes = expandProductCodesForCatalogLookup(deduped.map((r) => r.productCode));

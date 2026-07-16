@@ -14,6 +14,10 @@ import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { GamificationStrip } from "@/components/learning-ecosystem/GamificationStrip";
 import { StudentDashboardOttSection } from "@/components/desktop/student/StudentDashboardOttSection";
 import type { DashTile } from "@/components/desktop/StreamingDashboardShell";
+import {
+  assignedProductsFromScope,
+  buildStudentProductScope,
+} from "@/lib/paths-browse-scope";
 import { fetchDashboardBootstrap } from "@/lib/dashboard-bootstrap";
 import {
   computeGamificationProfile,
@@ -181,17 +185,11 @@ export default function StudentHomeMobile() {
   );
 
   const myPrograms = useMemo<DashTile[]>(() => {
-    const fromBootstrap = (bootstrap?.productScope?.products || []).map((p) => ({
-      productCode: p.productCode,
-      productName: p.productName,
-      structureType: p.structureType,
-      posterUrl: p.posterUrl,
-      posterCacheKey: p.posterUrl || p.updatedAt,
-      sortOrder: p.sortOrder,
-    })) as AssignedProduct[];
+    const studentScope = buildStudentProductScope(bootstrap);
+    const fromScope = assignedProductsFromScope(studentScope);
 
     const assigned = sortLicensedProductsByCatalogOrder(
-      withLmsAbacusAssignedProducts(fromBootstrap, includeAbacus),
+      withLmsAbacusAssignedProducts(fromScope, includeAbacus),
     );
 
     if (!assigned.length) return [];
@@ -202,7 +200,7 @@ export default function StudentHomeMobile() {
       { includeAbacus },
     );
     return tiles;
-  }, [bootstrap?.productScope?.products, includeAbacus, setLocation]);
+  }, [bootstrap, includeAbacus, setLocation]);
 
   const handleLogout = () => {
     localStorage.removeItem("authToken");

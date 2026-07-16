@@ -35,8 +35,15 @@ import {
 } from '@/src/lib/school-abacus';
 import { dedupeLicensedProductsByCatalog } from '@/src/lib/product-catalog';
 import type { PathsAudience } from '@/src/lib/paths-navigation';
-import { fetchStudentLearningPaths, fetchDashboardBootstrap, getCachedDashboardBootstrap, getCachedStudentLearningPaths } from '@/src/lib/student';
+import {
+  fetchStudentLearningPathRows,
+  fetchStudentLearningPathsChannelFallback,
+  fetchDashboardBootstrap,
+  getCachedDashboardBootstrap,
+  getCachedStudentLearningPaths,
+} from '@/src/lib/student';
 import { filterLearningPathsToLicensedScope } from '@/src/lib/licensed-class-scope';
+import { buildStudentProductScope, assignedProductsFromScope } from '@/src/lib/paths-browse-scope';
 import { buildSchoolAdminProductScope } from '@/src/lib/admin-api';
 
 /** Resolve product line from row or populated subject (legacy rows often omit productCode). */
@@ -162,12 +169,8 @@ function studentProductsFromBootstrap(
   bootstrap: Awaited<ReturnType<typeof fetchDashboardBootstrap>>,
   includeAbacus?: boolean,
 ): AdminProductAssignment[] {
-  const raw =
-    bootstrap?.productScope?.products?.map((p) => ({
-      productCode: p.productCode,
-      productName: p.productName,
-      sortOrder: p.sortOrder,
-    })) ?? [];
+  const scope = buildStudentProductScope(bootstrap ?? null);
+  const raw = assignedProductsFromScope(scope);
   return dedupeLicensedProductsByCatalog(licensedForMyPrograms(raw, includeAbacus));
 }
 
@@ -198,17 +201,17 @@ function buildTeacherCatalogFromSubjects(
   subjects: TeacherLearningSubject[],
   includeAbacus?: boolean,
 ): { products: AdminProductAssignment[]; items: AdminLearningPathRow[] } {
+  const scope = dashboard?.productScope ?? null;
   const prods = dedupeLicensedProductsByCatalog(
     licensedForMyPrograms(
-      dashboard?.productScope?.products?.map((p) => ({
+      assignedProductsFromScope(scope).map((p) => ({
         productCode: p.productCode,
         productName: p.productName,
-      })) ?? [],
+      })),
       includeAbacus,
     ),
   );
   const items = flattenTeacherLearningPathRows(subjects);
-  const scope = dashboard?.productScope ?? null;
   const filtered = filterLearningPathsToLicensedProducts(items, prods);
   return {
     products: prods,
@@ -241,12 +244,14 @@ export async function hydrateStreamingLearningPathCatalog(audience: PathsAudienc
 export function peekStreamingLearningPathCatalog(audience: PathsAudience): {
   products: AdminProductAssignment[];
   items: AdminLearningPathRow[];
+  licensedScope: import('@/src/lib/teacher-api').TeacherProductScope | null;
 } | null {
   if (audience === 'teacher') {
     const dashboard = getCachedTeacherDashboard();
     const subjects = getCachedTeacherLearningPaths();
     if (dashboard === undefined && subjects === undefined) return null;
-    return buildTeacherCatalogFromSubjects(dashboard ?? null, subjects ?? []);
+    const built = buildTeacherCatalogFromSubjects(dashboard ?? null, subjects ?? []);
+    return { ...built, licensedScope: dashboard?.productScope ?? null };
   }
 
   if (audience === 'admin') {
@@ -255,9 +260,12 @@ export function peekStreamingLearningPathCatalog(audience: PathsAudience): {
     if (workspace === undefined && paths === undefined) return null;
     const prods = adminProductsFromWorkspace(workspace ?? null);
     const products = toBrowseProductAssignments(prods, workspace ?? null);
+    const adminScope = buildSchoolAdminProductScope(workspace ?? null);
+    const filtered = paths ? filterLearningPathsToLicensedProducts(paths, products) : [];
     return {
       products,
-      items: paths ? filterLearningPathsToLicensedProducts(paths, products) : [],
+      items: adminScope ? filterLearningPathsToLicensedScope(filtered, adminScope) : filtered,
+      licensedScope: adminScope,
     };
   }
 
@@ -266,12 +274,16 @@ export function peekStreamingLearningPathCatalog(audience: PathsAudience): {
     const paths = getCachedStudentLearningPaths();
     if (bootstrap === undefined && paths === undefined) return null;
     const products = studentProductsFromBootstrap(bootstrap ?? null);
-    const items = paths
+    const studentScope = buildStudentProductScope(bootstrap ?? null);
+    const rawItems = paths
       ? products.length
         ? filterLearningPathsToLicensedProducts(paths, products)
         : paths
       : [];
-    return { products, items };
+    const items = studentScope
+      ? filterLearningPathsToLicensedScope(rawItems, studentScope)
+      : rawItems;
+    return { products, items, licensedScope: studentScope };
   }
 
   return null;
@@ -284,8 +296,17 @@ export async function fetchStreamingLearningPathProducts(
 ): Promise<AdminProductAssignment[]> {
   if (audience === 'admin') {
     const workspace = await fetchAdminProductWorkspace();
+    const adminScope = buildSchoolAdminProductScope(workspace ?? null);
     return toBrowseProductAssignments(
-      adminProductsFromWorkspace(workspace, includeAbacus),
+      dedupeLicensedProductsByCatalog(
+        licensedForMyPrograms(
+          assignedProductsFromScope(adminScope).map((p) => ({
+            productCode: p.productCode,
+            productName: p.productName,
+          })),
+          includeAbacus,
+        ),
+      ),
       workspace,
     );
   }
@@ -293,10 +314,10 @@ export async function fetchStreamingLearningPathProducts(
     const dashboard = await fetchTeacherDashboard();
     return dedupeLicensedProductsByCatalog(
       licensedForMyPrograms(
-        dashboard?.productScope?.products?.map((p) => ({
+        assignedProductsFromScope(dashboard?.productScope ?? null).map((p) => ({
           productCode: p.productCode,
           productName: p.productName,
-        })) ?? [],
+        })),
         includeAbacus,
       ),
     );
@@ -316,19 +337,29 @@ export async function loadStreamingLearningPathCatalog(
 ): Promise<{
   products: AdminProductAssignment[];
   items: AdminLearningPathRow[];
+  licensedScope: import('@/src/lib/teacher-api').TeacherProductScope | null;
 }> {
   if (audience === 'admin') {
     const [workspace, paths] = await Promise.all([
       fetchAdminProductWorkspace(opts),
       fetchAdminLearningPaths(opts),
     ]);
-    const prods = adminProductsFromWorkspace(workspace, opts?.includeAbacus);
-    const products = toBrowseProductAssignments(prods, workspace);
     const adminScope = buildSchoolAdminProductScope(workspace ?? null);
+    const prods = dedupeLicensedProductsByCatalog(
+      licensedForMyPrograms(
+        assignedProductsFromScope(adminScope).map((p) => ({
+          productCode: p.productCode,
+          productName: p.productName,
+        })),
+        opts?.includeAbacus,
+      ),
+    );
+    const products = toBrowseProductAssignments(prods, workspace);
     const filtered = filterLearningPathsToLicensedProducts(paths, products);
     return {
       products,
       items: adminScope ? filterLearningPathsToLicensedScope(filtered, adminScope) : filtered,
+      licensedScope: adminScope,
     };
   }
 
@@ -337,22 +368,28 @@ export async function loadStreamingLearningPathCatalog(
       fetchTeacherDashboard(opts),
       fetchTeacherLearningPaths(undefined, opts),
     ]);
-    return buildTeacherCatalogFromSubjects(dashboard, subjects, opts?.includeAbacus);
+    const built = buildTeacherCatalogFromSubjects(dashboard, subjects, opts?.includeAbacus);
+    return { ...built, licensedScope: dashboard?.productScope ?? null };
   }
 
   if (audience === 'student') {
-    const [bootstrap, contentRows] = await Promise.all([
+    const [bootstrap, primary] = await Promise.all([
       fetchDashboardBootstrap(opts),
-      // Primary learning-paths API + channel fallback (desktop can rely on warm web cache;
-      // mobile needs the fallback when the flat content endpoint is empty).
-      fetchStudentLearningPaths(opts),
+      fetchStudentLearningPathRows(opts),
     ]);
     const products = studentProductsFromBootstrap(bootstrap, opts?.includeAbacus);
-    // If product scope failed to load, still show content so My Programs is not empty.
-    const items = products.length
+    const studentScope = buildStudentProductScope(bootstrap);
+    let contentRows = primary.rows;
+    if (!primary.ok) {
+      contentRows = await fetchStudentLearningPathsChannelFallback();
+    }
+    const licensed = products.length
       ? filterLearningPathsToLicensedProducts(contentRows, products)
       : contentRows;
-    return { products, items };
+    const items = studentScope
+      ? filterLearningPathsToLicensedScope(licensed, studentScope)
+      : licensed;
+    return { products, items, licensedScope: studentScope };
   }
 
   const products: Product[] = await fetchProducts();
@@ -368,7 +405,7 @@ export async function loadStreamingLearningPathCatalog(
     ...learningPathRows.rows.map(mapChannelRow),
     ...ottRows.rows.map(mapChannelRow),
   ]);
-  return { products: prods, items: merged };
+  return { products: prods, items: merged, licensedScope: null };
 }
 
 function rowIsPlayableVideo(row: AdminLearningPathRow): boolean {

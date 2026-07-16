@@ -70,7 +70,9 @@ export async function listLicensedPathTopicFoldersForAdmin(adminId, productCode)
 
 export async function listLicensedPathTopicFoldersForTeacher(teacherId, productCode) {
   if (!teacherId) return [];
-  const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
+  const teacher = await Teacher.findById(teacherId)
+    .select('adminId productAssignments assignedClassIds')
+    .lean();
   if (!teacher?.adminId) return [];
 
   const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });

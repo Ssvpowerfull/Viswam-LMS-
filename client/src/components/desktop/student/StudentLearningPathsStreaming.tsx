@@ -12,6 +12,13 @@ import {
   type LicensedProductAssignment,
 } from "@/lib/learning-paths-catalog";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
+import {
+  assignedProductsFromScope,
+  buildStudentProductScope,
+} from "@/lib/paths-browse-scope";
+import {
+  filterLearningPathsToLicensedScope,
+} from "@/lib/licensed-class-scope";
 import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
@@ -21,8 +28,9 @@ import { hasAbacusAccess } from "@/lib/product-access";
 import { fetchDashboardBootstrap } from "@/lib/dashboard-bootstrap";
 import { fetchStudentLearningPathRows } from "@/lib/student-learning-paths";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
+import type { TeacherProductScope } from "@/lib/teacher-api";
 
-const CACHE_KEY = "student-my-programs";
+const CACHE_KEY = "student-my-programs-v2";
 
 function productsFromBootstrap(
   products: LicensedProductAssignment[] | undefined,
@@ -43,6 +51,7 @@ export default function StudentLearningPathsStreaming() {
   const [loading, setLoading] = useState(!cachedRows?.length);
   const [rows, setRows] = useState<LearningPathContentRow[]>(cachedRows ?? []);
   const [products, setProducts] = useState<Product[]>([]);
+  const [licensedScope, setLicensedScope] = useState<TeacherProductScope | null>(null);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
 
   const load = useCallback(async () => {
@@ -53,8 +62,10 @@ export default function StudentLearningPathsStreaming() {
     const contentPromise = fetchStudentLearningPathRows();
 
     const bootstrap = await bootstrapPromise;
+    const studentScope = buildStudentProductScope(bootstrap);
+    setLicensedScope(studentScope);
     const licensed = productsFromBootstrap(
-      bootstrap?.productScope?.products?.map((p) => ({
+      assignedProductsFromScope(studentScope).map((p) => ({
         productCode: p.productCode,
         productName: p.productName,
         sortOrder: p.sortOrder,
@@ -70,7 +81,10 @@ export default function StudentLearningPathsStreaming() {
     }
 
     const contentRows = await contentPromise;
-    const filteredRows = filterLearningPathsToLicensedProducts(contentRows, licensed);
+    const productFiltered = filterLearningPathsToLicensedProducts(contentRows, licensed);
+    const filteredRows = studentScope
+      ? filterLearningPathsToLicensedScope(productFiltered, studentScope)
+      : productFiltered;
     setRows(filteredRows);
     if (filteredRows.length) writeUiCache(CACHE_KEY, filteredRows);
     if (!browseProducts.length) setProducts(browseProducts);
@@ -101,7 +115,7 @@ export default function StudentLearningPathsStreaming() {
         products={browseProducts}
         drillDown="topic"
         mobileLayout
-        keepEmptyProducts={browseProducts.length > 0}
+        keepEmptyProducts={false}
         initialProductCode={initialProductCode}
         productsPanelTitle={MY_PROGRAMS_LABEL}
         productsPanelSubtitle="Choose a program, then pick a folder"
@@ -110,6 +124,7 @@ export default function StudentLearningPathsStreaming() {
         onOpen={(row) => setPreview(row)}
         onSelectProduct={onSelectProduct}
         pathsAudience="student"
+        licensedScope={licensedScope}
         folderReferenceItems={rows}
       />
 

@@ -43,8 +43,8 @@ import {
 import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 import {
   childFolders,
-  computeProductBrowseStats,
   countItemsInFolderTree,
+  countItemsInProductFolders,
   folderById,
   folderParentId,
   folderSubtitle,
@@ -53,6 +53,8 @@ import {
   itemsAssignedToProductFolders,
   productBrowseStatsSubtitle,
 } from "@/lib/super-admin/paths-folder-tree";
+import { scopeFilterProductBrowse, filterBrowseProductGroups } from "@/lib/paths-browse-scope";
+import type { TeacherProductScope } from "@/lib/teacher-api";
 import {
   abacusPathBrowseRows,
   isAbacusProductRef,
@@ -97,6 +99,8 @@ type Props = {
   loadingLabel?: string;
   /** Load super-admin path folders for My Programs browse (admin / teacher / student). */
   pathsAudience?: "admin" | "teacher" | "student";
+  /** Licensed class slots — limits visible folders to assigned classes. */
+  licensedScope?: TeacherProductScope | null;
   /** Include rows stripped from `items` (e.g. Abacus) when matching path folders to products. */
   folderReferenceItems?: LearningPathContentRow[];
 };
@@ -351,6 +355,7 @@ export function StreamingLearningPathsBrowse({
   loading = false,
   loadingLabel,
   pathsAudience,
+  licensedScope = null,
   folderReferenceItems,
 }: Props) {
   /** School My Programs — Super Admin Paths folders only (no class/subject/chapter tree). */
@@ -401,41 +406,56 @@ export function StreamingLearningPathsBrowse({
     [products],
   );
 
-  const productGroups = useMemo(
-    () =>
-      groupLearningPathsByProduct(items, products, { keepEmpty: keepEmptyProducts }).map((group) => {
+  const productGroups = useMemo(() => {
+    const groups = groupLearningPathsByProduct(items, products, {
+      keepEmpty: pathsOnlyBrowse ? false : keepEmptyProducts,
+    }).map((group) => {
         const isAbacusGroup = isAbacusProductRef(group.code, group.label);
         const abacusRows = isAbacusGroup
           ? abacusPathBrowseRows(abacusReferenceRows, pathsOnlyBrowse)
           : [];
-        const productFolders = pathsOnlyBrowse
+        const productFoldersRaw = pathsOnlyBrowse
           ? foldersForBrowseProduct(allPathFolders, group.code, group.label, visibleProductCodes)
           : pathsAudience
             ? foldersForCatalogProduct(allPathFolders, group.code, group.label, group.items)
             : foldersForCatalogProduct(allPathFolders, group.code, group.label);
-        const itemsInFolders = itemsAssignedToProductFolders(group.items, productFolders);
+        const scopedBrowse = licensedScope
+          ? scopeFilterProductBrowse(
+              productFoldersRaw,
+              group.items,
+              licensedScope,
+              group.code,
+              group.label,
+            )
+          : { folders: productFoldersRaw, items: group.items };
+        const productFolders = scopedBrowse.folders;
+        const scopedGroupItems = scopedBrowse.items;
+        const itemsInFolders = itemsAssignedToProductFolders(scopedGroupItems, productFolders);
         const browseItems = isAbacusGroup
           ? abacusRows
           : pathsOnlyBrowse
-            ? itemsInFolders
+            ? productFolders.length > 0
+              ? itemsInFolders
+              : scopedGroupItems
             : group.items;
-        const usesFolders = pathsOnlyBrowse ? true : productFolders.length > 0;
+        const usesFolders = productFolders.length > 0;
         const browseStats = pathsOnlyBrowse
-          ? computeProductBrowseStats(
-              allPathFolders,
-              group.items,
-              group.code,
-              group.label,
-              visibleProductCodes,
-            )
+          ? {
+              rootFolderCount: productFolders.filter((folder) => !folderParentId(folder)).length,
+              totalFolderCount: productFolders.length,
+              itemCount: countItemsInProductFolders(scopedGroupItems, productFolders),
+            }
           : null;
         const subCount = usesFolders
           ? browseStats?.rootFolderCount ?? childFolders(productFolders, null).length
           : secondLevelGroups(group.items, drillDown).length;
+        const inFolderItemCount = pathsOnlyBrowse
+          ? countItemsInProductFolders(scopedGroupItems, productFolders)
+          : 0;
         const itemCount = isAbacusGroup
           ? abacusRows.length
           : pathsOnlyBrowse
-            ? browseStats?.itemCount ?? 0
+            ? Math.max(inFolderItemCount, scopedGroupItems.length)
             : group.items.length;
         return {
           ...group,
@@ -443,10 +463,12 @@ export function StreamingLearningPathsBrowse({
           subCount,
           usesFolders,
           productFolders,
+          folderCount: productFolders.length,
           itemCount,
         };
-      }),
-    [
+      });
+    return pathsOnlyBrowse ? filterBrowseProductGroups(groups) : groups;
+  }, [
       items,
       products,
       drillDown,
@@ -456,8 +478,8 @@ export function StreamingLearningPathsBrowse({
       abacusReferenceRows,
       pathsOnlyBrowse,
       visibleProductCodes,
-    ],
-  );
+      licensedScope,
+    ]);
 
   useEffect(() => {
     const code = String(initialProductCode || "").trim();
@@ -487,10 +509,10 @@ export function StreamingLearningPathsBrowse({
 
   const productPathFolders = useMemo(
     () =>
-      selectedProduct && (pathsOnlyBrowse || selectedProduct.usesFolders)
+      selectedProduct && selectedProduct.usesFolders
         ? (selectedProduct.productFolders as LicensedPathTopicFolder[])
         : [],
-    [selectedProduct, pathsOnlyBrowse],
+    [selectedProduct],
   );
 
   const currentPathFolder = useMemo(
@@ -499,9 +521,9 @@ export function StreamingLearningPathsBrowse({
   );
 
   const folderChildGroups = useMemo(() => {
-    if (!selectedProduct || (!pathsOnlyBrowse && !selectedProduct.usesFolders)) return [];
+    if (!selectedProduct || !selectedProduct.usesFolders) return [];
     return folderGroupsAtLevel(productPathFolders, currentFolderId, selectedProduct.items);
-  }, [selectedProduct, productPathFolders, currentFolderId, pathsOnlyBrowse]);
+  }, [selectedProduct, productPathFolders, currentFolderId]);
 
   const folderItems = useMemo(() => {
     if (!currentFolderId || !selectedProduct) return [];
@@ -532,10 +554,19 @@ export function StreamingLearningPathsBrowse({
     );
   }, [folderChildGroups, q]);
 
-  const subGroups = useMemo(
-    () => (selectedProduct ? secondLevelGroups(selectedProduct.items, drillDown) : []),
-    [selectedProduct, drillDown],
-  );
+  const selectedUsesFolderTree = Boolean(selectedProduct?.usesFolders);
+  const browseClassTree =
+    Boolean(selectedProduct) && (pathsOnlyBrowse ? !selectedUsesFolderTree : drillDown === "class");
+  const browseTopicTree =
+    Boolean(selectedProduct) && !pathsOnlyBrowse && drillDown === "topic";
+
+  const subGroups = useMemo(() => {
+    if (!selectedProduct) return [];
+    if (pathsOnlyBrowse && !selectedUsesFolderTree) {
+      return groupLearningPathsByClass(selectedProduct.items);
+    }
+    return secondLevelGroups(selectedProduct.items, drillDown);
+  }, [selectedProduct, drillDown, pathsOnlyBrowse, selectedUsesFolderTree]);
 
   const selectedClass = useMemo(
     () => subGroups.find((t) => t.key === selectedGroupKey) ?? null,
@@ -602,8 +633,8 @@ export function StreamingLearningPathsBrowse({
     );
   }, [subGroups, q]);
 
-  const subLabel = drillDown === "topic" ? "topic" : "class";
-  const subLabelPlural = drillDown === "topic" ? "topics" : "classes";
+  const subLabel = browseClassTree ? "class" : "topic";
+  const subLabelPlural = browseClassTree ? "classes" : "topics";
 
   const goProducts = () => {
     setSelectedProductCode(null);
@@ -677,7 +708,7 @@ export function StreamingLearningPathsBrowse({
   // Path folders: inside a folder → subfolders + videos
   if (
     selectedProduct &&
-    (pathsOnlyBrowse || selectedProduct.usesFolders) &&
+    selectedUsesFolderTree &&
     currentFolderId &&
     currentPathFolder
   ) {
@@ -727,7 +758,7 @@ export function StreamingLearningPathsBrowse({
   }
 
   // Path folders: product → root folders
-  if (selectedProduct && (pathsOnlyBrowse || selectedProduct.usesFolders) && !currentFolderId) {
+  if (selectedProduct && selectedUsesFolderTree && !currentFolderId) {
     return (
       <div className={shellClass}>
         <button type="button" className="streaming-back mb-4" onClick={goProducts}>
@@ -744,12 +775,16 @@ export function StreamingLearningPathsBrowse({
           </p>
         </div>
         {showSearch ? renderSearch("Search folders…") : null}
-        {pathFoldersLoading && filteredFolderGroups.length === 0 ? (
+        {pathFoldersLoading && filteredFolderGroups.length === 0 && selectedProduct.items.length === 0 ? (
           <ProgramsBrowseLoading label="Loading folders…" />
         ) : filteredFolderGroups.length === 0 ? (
-          <p className="streaming-empty">
-            {q ? "No folders match your search." : "No folders for this program yet."}
-          </p>
+          selectedProduct.items.length > 0 ? (
+            <ItemList rows={selectedProduct.items} onOpen={onOpen} />
+          ) : (
+            <p className="streaming-empty">
+              {q ? "No folders match your search." : "No folders for this program yet."}
+            </p>
+          )
         ) : (
           <GroupList
             groups={filteredFolderGroups}
@@ -771,8 +806,7 @@ export function StreamingLearningPathsBrowse({
     );
   }
 
-  // Class drill-down (super-admin catalog only — not My Programs)
-  if (!pathsOnlyBrowse && drillDown === "class" && selectedChapter && selectedSubject && selectedClass && selectedProduct) {
+  if (browseClassTree && selectedChapter && selectedSubject && selectedClass && selectedProduct) {
     return (
       <div className={shellClass}>
         <button type="button" className="streaming-back mb-4" onClick={goChapters}>
@@ -791,7 +825,7 @@ export function StreamingLearningPathsBrowse({
   }
 
   // Class drill-down: subject → chapters (or direct items when no chapter names)
-  if (!pathsOnlyBrowse && drillDown === "class" && selectedSubject && selectedClass && selectedProduct && !selectedChapter) {
+  if (browseClassTree && selectedSubject && selectedClass && selectedProduct && !selectedChapter) {
     const { directItems, chapterGroups: subjectChapterGroups } =
       subjectContentSplit ?? { directItems: [], chapterGroups: [] };
 
@@ -848,8 +882,7 @@ export function StreamingLearningPathsBrowse({
     );
   }
 
-  // Class drill-down: class → subjects
-  if (!pathsOnlyBrowse && drillDown === "class" && selectedClass && selectedProduct) {
+  if (browseClassTree && selectedClass && selectedProduct) {
     return (
       <div className={shellClass}>
         <button type="button" className="streaming-back mb-4" onClick={goClasses}>
@@ -876,8 +909,7 @@ export function StreamingLearningPathsBrowse({
     );
   }
 
-  // Topic drill-down: topic → items (legacy / super-admin)
-  if (!pathsOnlyBrowse && drillDown === "topic" && selectedTopicGroup && selectedProduct) {
+  if (browseTopicTree && selectedTopicGroup && selectedProduct) {
     return (
       <div className={shellClass}>
         <button type="button" className="streaming-back mb-4" onClick={goClasses}>
@@ -895,8 +927,7 @@ export function StreamingLearningPathsBrowse({
     );
   }
 
-  // Product → classes / topics
-  if (!pathsOnlyBrowse && selectedProduct) {
+  if ((browseClassTree || browseTopicTree) && selectedProduct) {
     return (
       <div className={shellClass}>
         <button type="button" className="streaming-back mb-4" onClick={goProducts}>
@@ -912,11 +943,15 @@ export function StreamingLearningPathsBrowse({
         </div>
         {showSearch ? renderSearch(`Search ${subLabelPlural}`) : null}
         {filteredSubGroups.length === 0 ? (
-          <p className="streaming-empty">
-            {q
-              ? `No ${subLabelPlural} match your search.`
-              : `No ${subLabelPlural} for this program yet.`}
-          </p>
+          selectedProduct.items.length > 0 ? (
+            <ItemList rows={selectedProduct.items} onOpen={onOpen} />
+          ) : (
+            <p className="streaming-empty">
+              {q
+                ? `No ${subLabelPlural} match your search.`
+                : `No ${subLabelPlural} for this program yet.`}
+            </p>
+          )
         ) : (
           <GroupList
             groups={filteredSubGroups}

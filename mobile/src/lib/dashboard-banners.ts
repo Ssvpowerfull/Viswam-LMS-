@@ -157,6 +157,46 @@ export async function reorderDashboardBanners(orderedIds: string[]): Promise<Das
   return unwrapApiData<DashboardBanner[]>(res.data) ?? [];
 }
 
+function isAssignedProgramTile(
+  productCode: string,
+  myPrograms: DashboardProgramTile[],
+): boolean {
+  const code = String(productCode || '').trim();
+  if (!code) return false;
+  return myPrograms.some(
+    (program) =>
+      program.assigned !== false &&
+      productCodesMatchCatalog(code, program.productCode || program.key, program.name || program.productName),
+  );
+}
+
+/** Drop carousel slides for products not assigned to this user/school. */
+function filterAssignedProductBanners(
+  banners: DashboardBanner[],
+  myPrograms: DashboardProgramTile[],
+): DashboardBanner[] {
+  return banners.filter((banner) => {
+    const code = String(banner.productCode || '').trim();
+    if (!code) return true;
+    return isAssignedProgramTile(code, myPrograms);
+  });
+}
+
+function programAlreadyBannered(
+  program: DashboardProgramTile,
+  banners: DashboardBanner[],
+): boolean {
+  return banners.some((banner) => {
+    const code = String(banner.productCode || '').trim();
+    if (!code) return false;
+    return productCodesMatchCatalog(
+      code,
+      program.productCode || program.key,
+      program.name || program.productName,
+    );
+  });
+}
+
 function resolveBannerCta(
   banner: DashboardBanner,
   actions: { onOpenPaths: () => void; onOpenProduct?: (productCode: string) => void },
@@ -168,13 +208,7 @@ function resolveBannerCta(
   }
   if (banner.ctaAction === 'open_product' && banner.productCode && actions.onOpenProduct) {
     const code = banner.productCode;
-    const assigned = myPrograms.some(
-      (program) =>
-        program.assigned !== false &&
-        productCodesMatchCatalog(code, program.productCode || program.key, program.name || program.productName),
-    );
-    // Not-assigned product banners must not open My Programs / assigned videos.
-    if (!assigned) {
+    if (!isAssignedProgramTile(code, myPrograms)) {
       return { ctaLabel: undefined, onCta: undefined };
     }
     return {
@@ -199,8 +233,9 @@ export function buildWelcomeBannerSlides(
   const myClassesLabel = options?.myClassesLabel ?? MY_CLASSES_LABEL;
   const feed = options?.feed;
   const includeFeaturedPrograms = feed?.includeFeaturedPrograms !== false;
+  const assignedBanners = filterAssignedProductBanners(feed?.banners ?? [], myPrograms);
 
-  const customSlides: WelcomeBannerSlide[] = (feed?.banners ?? []).map((banner) => {
+  const customSlides: WelcomeBannerSlide[] = assignedBanners.map((banner) => {
     const cta = resolveBannerCta(banner, actions, myClassesLabel, myPrograms);
     const colors = banner.gradientColors?.length >= 2
       ? banner.gradientColors
@@ -220,7 +255,11 @@ export function buildWelcomeBannerSlides(
 
   if (customSlides.length > 0) {
     if (!includeFeaturedPrograms) return customSlides;
-    const featured = buildFeaturedProgramSlides(myPrograms, actions, myClassesLabel);
+    const featured = buildFeaturedProgramSlides(
+      myPrograms.filter((program) => !programAlreadyBannered(program, assignedBanners)),
+      actions,
+      myClassesLabel,
+    );
     return [...customSlides, ...featured];
   }
 
@@ -242,7 +281,10 @@ function buildFeaturedProgramSlides(
   actions: { onOpenPaths: () => void; onOpenProduct?: (productCode: string) => void },
   myClassesLabel: string,
 ): WelcomeBannerSlide[] {
-  return myPrograms.slice(0, 5).map((program) => ({
+  return myPrograms
+    .filter((program) => program.assigned !== false)
+    .slice(0, 5)
+    .map((program) => ({
     id: program.productCode || program.key,
     eyebrow: 'Featured program',
     title: program.name,

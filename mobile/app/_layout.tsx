@@ -1,6 +1,7 @@
 import { AppUpdateGate } from '@/src/components/AppUpdateGate';
 import '@/src/lib/suppress-expo-go-noise';
 import 'react-native-gesture-handler';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
@@ -14,6 +15,7 @@ import { ThemeProvider } from '@/src/design-system';
 import { defaultScreenOptions } from '../App';
 import { Colors } from '@/constants/Colors';
 import { DeviceOrientationManager } from '@/src/components/DeviceOrientationManager';
+import { MobilePendingProvider } from '@/src/components/ui/MobilePendingOverlay';
 import { syncDefaultOrientation } from '@/src/lib/app-orientation';
 
 SplashScreen.preventAutoHideAsync();
@@ -56,19 +58,23 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <SafeAreaProvider>
-      <ThemeProvider>
-        <AuthProvider>
-          <TvPointerProvider width={width} height={height}>
-            <TvPointerRoot>
-              <AppUpdateGate>
-                <DeviceOrientationManager />
-                <RootNavigation />
-              </AppUpdateGate>
-            </TvPointerRoot>
-          </TvPointerProvider>
-        </AuthProvider>
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <MobilePendingProvider>
+              <TvPointerProvider width={width} height={height}>
+                <TvPointerRoot>
+                  <AppUpdateGate>
+                    <DeviceOrientationManager />
+                    <RootNavigation />
+                  </AppUpdateGate>
+                </TvPointerRoot>
+              </TvPointerProvider>
+            </MobilePendingProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

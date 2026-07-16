@@ -40,10 +40,11 @@ export type DashboardBootstrap = {
       sortOrder?: number;
     }>;
   };
+  studentClassNumber?: string;
 };
 
 const CACHE_KEY = 'viswam_student_dashboard_bootstrap';
-const STUDENT_PATHS_SCREEN_CACHE_KEY = 'student-learning-paths';
+const STUDENT_PATHS_SCREEN_CACHE_KEY = 'student-learning-paths-v2';
 /** Align with My Programs 90s freshness window. */
 const BOOTSTRAP_TTL_MS = 90_000;
 const PATHS_TTL_MS = 90_000;
@@ -288,14 +289,8 @@ export async function fetchStudentLearningPathRows(opts?: {
   }
 }
 
-/** Licensed learning-path + OTT rows for student My Programs browse. */
-export async function fetchStudentLearningPaths(opts?: {
-  refresh?: boolean;
-}): Promise<StudentPathBrowseRow[]> {
-  const primary = await fetchStudentLearningPathRows(opts);
-  if (primary.ok) return primary.rows;
-
-  // Channel fallback only when the primary API hard-fails — not when the school has no content.
+/** Channel fallback when primary learning-paths API hard-fails (desktop does not use this). */
+export async function fetchStudentLearningPathsChannelFallback(): Promise<StudentPathBrowseRow[]> {
   const [lpRes, ottRes] = await Promise.all([
     apiFetch('/api/student/vishwam-edu-content?channel=learning_path'),
     apiFetch('/api/student/vishwam-edu-content?channel=ott'),
@@ -318,6 +313,15 @@ export async function fetchStudentLearningPaths(opts?: {
   pathsMem = { at: Date.now(), data };
   if (data.length) void writeScreenCache(STUDENT_PATHS_SCREEN_CACHE_KEY, data);
   return data;
+}
+
+/** Licensed learning-path + OTT rows for student My Programs browse. */
+export async function fetchStudentLearningPaths(opts?: {
+  refresh?: boolean;
+}): Promise<StudentPathBrowseRow[]> {
+  const primary = await fetchStudentLearningPathRows(opts);
+  if (primary.ok) return primary.rows;
+  return fetchStudentLearningPathsChannelFallback();
 }
 
 export function getStudentFirstName(fullName?: string): string {

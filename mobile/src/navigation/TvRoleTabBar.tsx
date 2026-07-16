@@ -60,9 +60,8 @@ export function TvRoleTabBar({ state, descriptors, navigation }: BottomTabBarPro
               target: route.key,
               canPreventDefault: true,
             });
-            if (!isSelected && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
-            }
+            if (event.defaultPrevented) return;
+            navigation.navigate(route.name, route.params);
           };
 
           return (

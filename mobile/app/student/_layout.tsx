@@ -1,26 +1,50 @@
 import { Redirect, Tabs, usePathname } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { useEffect } from 'react';
+import { useCallback } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { videoPlayerScreenOptions } from '../../App';
 import { LoadingView } from '@/src/components/LoadingView';
 import { CustomTabBar } from '@/src/components/CustomTabBar';
+import { useMobilePending } from '@/src/components/ui/MobilePendingOverlay';
 import { useAuth } from '@/src/lib/auth';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import { needsProfileCompletion } from '@/src/lib/product-access';
-import { prefetchPathsBrowseData } from '@/src/lib/paths-prefetch';
 
 export default function StudentLayout() {
   const { user, loading } = useAuth();
   const pathname = usePathname();
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
+  const { runPending } = useMobilePending();
 
-  useEffect(() => {
-    prefetchPathsBrowseData('student');
-  }, []);
+  const onCompleteProfile = pathname.includes('complete-profile');
 
-  if (loading) {
+  const renderTabBar = useCallback(
+    (props: ComponentProps<typeof CustomTabBar>) => {
+      if (onCompleteProfile) return null;
+      if (tvTabBar) {
+        const TvBar = tvTabBar;
+        return <TvBar {...props} />;
+      }
+      if (useCurvedBar) return <CustomTabBar {...props} center={center} />;
+      return null;
+    },
+    [center, onCompleteProfile, tvTabBar, useCurvedBar],
+  );
+
+  const tabScreenListeners = useCallback(
+    ({ navigation }: { navigation: { isFocused: () => boolean } }) => ({
+      tabPress: () => {
+        if (navigation.isFocused()) return;
+        void runPending(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        });
+      },
+    }),
+    [runPending],
+  );
+
+  if (loading && !user) {
     return <LoadingView label="Checking session…" />;
   }
 
@@ -28,29 +52,20 @@ export default function StudentLayout() {
     return <Redirect href="/home" />;
   }
 
-  const onCompleteProfile = pathname.includes('complete-profile');
   if (needsProfileCompletion(user) && !onCompleteProfile) {
     return <Redirect href="/student/complete-profile" />;
   }
 
-  const tabBarRenderer = onCompleteProfile
-    ? () => null
-    : tvTabBar
-      ? (props: Record<string, unknown>) => {
-          const TvBar = tvTabBar;
-          return <TvBar {...props} />;
-        }
-      : useCurvedBar
-        ? (props: ComponentProps<typeof CustomTabBar>) => (
-            <CustomTabBar {...props} center={center} />
-          )
-        : undefined;
-
   return (
     <Tabs
-      screenOptions={screenOptions}
+      screenListeners={tabScreenListeners}
+      screenOptions={{
+        ...screenOptions,
+        lazy: true,
+        freezeOnBlur: true,
+      }}
       safeAreaInsets={useCurvedBar && !onCompleteProfile ? safeAreaInsets : undefined}
-      tabBar={tabBarRenderer}
+      tabBar={onCompleteProfile ? () => null : tvTabBar || useCurvedBar ? renderTabBar : undefined}
     >
       <Tabs.Screen
         name="index"

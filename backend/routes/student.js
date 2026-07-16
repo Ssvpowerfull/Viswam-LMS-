@@ -242,6 +242,7 @@ router.get('/dashboard-bootstrap', async (req, res) => {
       stats: payload.stats,
       studyStreak: payload.studyStreak,
       productScope: payload.productScope,
+      studentClassNumber: payload.studentClassNumber,
     });
   } catch (error) {
     console.error('dashboard-bootstrap error:', error);

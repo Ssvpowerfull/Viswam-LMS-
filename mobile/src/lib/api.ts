@@ -200,7 +200,8 @@ function withAuthRetry(options: RequestInit): RequestInit {
   };
 }
 
-const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
+/** Desktop has no abort timeout; mobile keeps one but longer to avoid false failures on LAN/VPS. */
+const DEFAULT_FETCH_TIMEOUT_MS = 45_000;
 
 /** Prevent indefinite hangs when the API is slow or unreachable (common on mobile data). */
 async function fetchWithTimeout(

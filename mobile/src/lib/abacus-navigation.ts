@@ -34,11 +34,6 @@ export function navigateToLicensedProgram(
     return;
   }
 
-  if (audience === 'student') {
-    router.push('/student/learn' as Href);
-    return;
-  }
-
   navigateToPathsProduct(router, audience, code);
 }
 
@@ -52,5 +47,5 @@ export function navigateToAbacusProduct(
     navigateToPathsProduct(router, 'teacher', code);
     return;
   }
-  router.push('/student/learn' as Href);
+  navigateToPathsProduct(router, 'student', code);
 }

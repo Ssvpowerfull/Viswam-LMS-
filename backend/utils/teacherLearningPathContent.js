@@ -262,7 +262,7 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
   }
 
   const teacher = await Teacher.findById(teacherId)
-    .select('adminId board productAssignments subjects')
+    .select('adminId board productAssignments assignedClassIds subjects')
     .lean();
   if (!teacher?.adminId) return [];
 

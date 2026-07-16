@@ -102,13 +102,17 @@ export function filterPathTopicFoldersForAssignments(
       return false;
     }
 
-    if (!licensed.size) return true;
+    if (!licensed.size) return false;
 
+    let sawClassLabel = false;
     for (const node of folderChain(folder, folderById)) {
       const cn = parseClassNumberFromLabel(node.name);
-      if (cn && !licensed.has(cn)) return false;
+      if (cn) {
+        sawClassLabel = true;
+        if (!licensed.has(cn)) return false;
+      }
     }
-    return true;
+    return sawClassLabel;
   });
 }
 
@@ -134,12 +138,14 @@ export function rowMatchesLicensedAssignments(row, assignments, options = {}) {
     : assignments;
   if (!relevant.length) return false;
 
-  if (restrictClass && rowClass && rowClass !== restrictClass) return false;
+  if (restrictClass) {
+    if (rowClass) return rowClass === restrictClass;
+    return false;
+  }
 
   if (rowClass) {
     return relevant.some((a) => classLicensedInAssignment(a, rowClass));
   }
 
-  // Folder-linked or untagged rows: visible when the product is licensed.
-  return true;
+  return false;
 }

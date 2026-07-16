@@ -52,6 +52,7 @@ import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
 import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
 import { hasAbacusAccess } from '@/src/lib/product-access';
 import { sortLicensedProductsByCatalogOrder } from '@/src/lib/catalog-order';
+import { assignedProductsFromScope } from '@/src/lib/paths-browse-scope';
 import {
   navigateToPathsContent,
   openPathsBrowse,
@@ -457,7 +458,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     () =>
       sortLicensedProductsByCatalogOrder(
         withLmsAbacusProductAssignments(
-          (productScope?.products || []).map((product) => ({
+          assignedProductsFromScope(productScope).map((product) => ({
             productCode: product.productCode,
             productName: product.productName,
             structureType: product.structureType,

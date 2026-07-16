@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { Alert, AppState } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, InteractionManager } from 'react-native';
 import { router } from 'expo-router';
 import {
   apiFetch,
@@ -25,6 +25,7 @@ import {
   clearStoredProductChoice,
   getAvailableProducts,
   resolvePostLoginPath,
+  resolvePostLoginPathSync,
 } from './product-access';
 import {
   clearStaySignedIn,
@@ -47,9 +48,33 @@ type AuthState = {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+const RESUME_REFRESH_MS = 30_000;
+
+function authUsersEqual(a: AuthUser | null, b: AuthUser | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const aId = a.id ?? a._id;
+  const bId = b.id ?? b._id;
+  return (
+    aId === bId &&
+    a.role === b.role &&
+    a.email === b.email &&
+    a.fullName === b.fullName &&
+    a.username === b.username &&
+    a.schoolName === b.schoolName &&
+    JSON.stringify(a.availableProducts) === JSON.stringify(b.availableProducts) &&
+    JSON.stringify(a.productCodes) === JSON.stringify(b.productCodes)
+  );
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const lastResumeRefreshRef = useRef(0);
+
+  const setUserIfChanged = useCallback((next: AuthUser | null) => {
+    setUser((prev) => (authUsersEqual(prev, next) ? prev : next));
+  }, []);
 
   const validateLmsSession = useCallback(async (stored: AuthUser | null) => {
     let res = await apiFetch<{ success?: boolean; user?: AuthUser; code?: string }>('/api/auth/me');
@@ -66,12 +91,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await clearAbacusSession();
       }
       await setStoredUser(u);
-      setUser(u);
+      setUserIfChanged(u);
       return;
     }
 
     if (isNetworkAuthError(res.status)) {
-      if (stored) setUser(stored);
+      if (stored) setUserIfChanged(stored);
       return;
     }
 
@@ -91,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             await clearAbacusSession();
           }
           await setStoredUser(u);
-          setUser(u);
+          setUserIfChanged(u);
           return;
         }
       }
@@ -100,35 +125,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isAuthRejection(res.status)) {
       await clearToken();
       await clearStoredUser();
-      setUser(null);
+      setUserIfChanged(null);
       return;
     }
 
-    if (stored) setUser(stored);
-  }, []);
+    if (stored) setUserIfChanged(stored);
+  }, [setUserIfChanged]);
 
   const refreshUser = useCallback(async () => {
     const token = await getToken();
     if (!token) {
-      setUser(null);
+      setUserIfChanged(null);
       return;
     }
 
     const stored = await getStoredUser();
 
     if (stored) {
-      setUser(stored);
+      setUserIfChanged(stored);
     }
 
     await validateLmsSession(stored);
-  }, [validateLmsSession]);
+  }, [validateLmsSession, setUserIfChanged]);
 
   useEffect(() => {
     (async () => {
       try {
         const cached = await readCachedSession();
         if (cached) {
-          setUser(cached.user);
+          setUserIfChanged(cached.user);
           // Show the app immediately; validate session in the background.
           setLoading(false);
           void refreshUser();
@@ -143,7 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     onSessionSuperseded(async () => {
-      setUser(null);
+      setUserIfChanged(null);
       router.replace('/home');
       Alert.alert(
         'Signed out',
@@ -154,7 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     onAuthExpired(async () => {
-      setUser(null);
+      setUserIfChanged(null);
       router.replace('/home');
       Alert.alert(
         'Session expired',
@@ -171,16 +196,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void (async () => {
-          try {
-            await refreshAuthToken();
-            await refreshUser();
-          } catch {
-            /* ignore */
-          }
-        })();
-      }
+      if (state !== 'active') return;
+      const now = Date.now();
+      if (now - lastResumeRefreshRef.current < RESUME_REFRESH_MS) return;
+      lastResumeRefreshRef.current = now;
+      void (async () => {
+        try {
+          await refreshAuthToken();
+          await refreshUser();
+        } catch {
+          /* ignore */
+        }
+      })();
     });
     return () => sub.remove();
   }, [refreshUser]);
@@ -220,32 +247,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const u = json.user;
       if (u) {
         await setStoredUser(u);
-        setUser(u);
-        if (u.role === 'teacher') {
-          const { fetchTeacherDashboard, fetchTeacherLearningPaths } = await import(
-            '@/src/lib/teacher-api'
-          );
-          void fetchTeacherDashboard().catch(() => {});
-          void fetchTeacherLearningPaths().catch(() => {});
-          void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-            prefetchPathsBrowseData('teacher');
-          });
-        }
-        if (u.role === 'admin') {
-          const { fetchAdminProductWorkspace, fetchAdminLearningPaths } = await import(
-            '@/src/lib/admin-api'
-          );
-          void fetchAdminProductWorkspace().catch(() => {});
-          void fetchAdminLearningPaths().catch(() => {});
-          void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-            prefetchPathsBrowseData('admin');
-          });
-        }
-        if (u.role === 'student') {
-          void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-            prefetchPathsBrowseData('student');
-          });
-        }
+        setUserIfChanged(u);
+        InteractionManager.runAfterInteractions(() => {
+          if (u.role === 'teacher') {
+            void import('@/src/lib/teacher-api').then(({ fetchTeacherDashboard, fetchTeacherLearningPaths }) => {
+              void fetchTeacherDashboard().catch(() => {});
+              void fetchTeacherLearningPaths().catch(() => {});
+            });
+            void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+              prefetchPathsBrowseData('teacher');
+            });
+          }
+          if (u.role === 'admin') {
+            void import('@/src/lib/admin-api').then(({ fetchAdminProductWorkspace, fetchAdminLearningPaths }) => {
+              void fetchAdminProductWorkspace().catch(() => {});
+              void fetchAdminLearningPaths().catch(() => {});
+            });
+            void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+              prefetchPathsBrowseData('admin');
+            });
+          }
+          if (u.role === 'student') {
+            void import('@/src/lib/student').then(
+              ({ fetchDashboardBootstrap, hydrateStudentDashboardFromDisk, hydrateStudentLearningPathsFromScreenCache }) => {
+                void Promise.all([
+                  hydrateStudentDashboardFromDisk(),
+                  hydrateStudentLearningPathsFromScreenCache(),
+                ]).then(() => {
+                  void fetchDashboardBootstrap().catch(() => {});
+                });
+              },
+            );
+            void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+              prefetchPathsBrowseData('student');
+            });
+          }
+        });
       }
       return { ok: true, user: u };
     } catch (err) {
@@ -268,14 +305,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await clearStoredUser();
     await clearAbacusSession();
     await clearStaySignedIn();
-    setUser(null);
-  }, []);
+    setUserIfChanged(null);
+  }, [setUserIfChanged]);
 
-  return (
-    <AuthContext.Provider value={{ user, loading, signIn, signOut, refreshUser }}>
-      {children}
-    </AuthContext.Provider>
+  const authValue = useMemo(
+    () => ({ user, loading, signIn, signOut, refreshUser }),
+    [user, loading, signIn, signOut, refreshUser],
   );
+
+  return <AuthContext.Provider value={authValue}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
@@ -295,4 +333,4 @@ export function roleHomePath(role: string | undefined, user?: AuthUser | null): 
   }
 }
 
-export { abacusHomePath, resolvePostLoginPath };
+export { abacusHomePath, resolvePostLoginPath, resolvePostLoginPathSync };

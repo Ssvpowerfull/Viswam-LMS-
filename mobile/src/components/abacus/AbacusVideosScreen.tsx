@@ -73,7 +73,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     const folderRole = role;
     const [pathRows, folders] = await Promise.all([
       role === 'student'
-        ? fetchStudentLearningPathRows()
+        ? fetchStudentLearningPathRows().then((r) => r.rows)
         : fetchTeacherLearningPaths(undefined, { refresh }).then(flattenTeacherLearningPathRows),
       fetchLicensedPathTopicFolders(folderRole, LMS_ABACUS_ASSIGNED_PRODUCT.productCode),
     ]);

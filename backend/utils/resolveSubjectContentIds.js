@@ -98,15 +98,54 @@ export async function resolveSubjectContentIds(subjectId, options = {}) {
   return [...idSet].map((id) => new mongoose.Types.ObjectId(id));
 }
 
-/** Union of resolveSubjectContentIds for many seed ids (deduped). */
+/** Union of resolveSubjectContentIds for many seed ids (deduped) — one bulk load, not N+1. */
 export async function resolveSubjectContentIdsMany(subjectIds, options = {}) {
+  const { board } = options;
+  const seeds = [...new Set((subjectIds || []).map((id) => String(id || '').trim()).filter(Boolean))];
+  const validSeeds = seeds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+  if (!validSeeds.length) return [];
+
+  const seedOids = validSeeds.map((id) => new mongoose.Types.ObjectId(id));
+  const roots = await Subject.find({ _id: { $in: seedOids } })
+    .select('_id name board isActive')
+    .lean();
+
   const merged = new Map();
-  for (const raw of subjectIds || []) {
-    const resolved = await resolveSubjectContentIds(raw, options);
-    for (const oid of resolved) {
-      merged.set(oid.toString(), oid);
-    }
+  const plains = new Set();
+
+  for (const id of validSeeds) {
+    merged.set(id, new mongoose.Types.ObjectId(id));
   }
+
+  for (const subject of roots) {
+    merged.set(String(subject._id), subject._id);
+    const plain = extractPlainSubjectNameForContent(subject.name);
+    if (plain) plains.add(plain);
+  }
+
+  if (!plains.size) return [...merged.values()];
+
+  const nameOr = [];
+  for (const plain of plains) {
+    const plainEscaped = escapeRegex(plain);
+    nameOr.push({ name: plain });
+    nameOr.push({ name: new RegExp(`^${plainEscaped}_\\d+$`, 'i') });
+  }
+
+  const nameQuery = {
+    isActive: true,
+    name: { $not: /__deleted__/ },
+    $or: nameOr,
+  };
+  if (board) {
+    nameQuery.board = String(board).toUpperCase();
+  }
+
+  const siblings = await Subject.find(nameQuery).select('_id').lean();
+  for (const row of siblings) {
+    merged.set(String(row._id), row._id);
+  }
+
   return [...merged.values()];
 }
 

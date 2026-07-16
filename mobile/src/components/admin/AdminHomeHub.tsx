@@ -98,7 +98,8 @@ export function AdminHomeHub() {
       setLoading(true);
     }
 
-    const workspacePromise = fetchAdminProductWorkspace(cached ? { refresh: true } : undefined);
+    // Soft refresh when warm — keep coalesce; avoid racing paths prefetch with refresh:true.
+    const workspacePromise = fetchAdminProductWorkspace();
     const statsPromise = apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats');
 
     const workspace = await workspacePromise;

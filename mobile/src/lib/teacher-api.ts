@@ -79,7 +79,7 @@ function unwrapData<T>(payload: unknown): T | null {
   return (payload as T) ?? null;
 }
 
-const TEACHER_CONTENT_CACHE_TTL_MS = 60_000;
+const TEACHER_CONTENT_CACHE_TTL_MS = 90_000;
 const TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY = 'teacher-learning-paths';
 
 type CacheEntry<T> = { at: number; data: T };

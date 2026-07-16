@@ -224,6 +224,16 @@ export async function hydrateStreamingLearningPathCatalog(audience: PathsAudienc
   }
   if (audience === 'teacher') {
     await hydrateTeacherLearningPathsFromScreenCache();
+    return;
+  }
+  if (audience === 'student') {
+    const { hydrateStudentDashboardFromDisk, hydrateStudentLearningPathsFromScreenCache } = await import(
+      '@/src/lib/student'
+    );
+    await Promise.all([
+      hydrateStudentDashboardFromDisk(),
+      hydrateStudentLearningPathsFromScreenCache(),
+    ]);
   }
 }
 
@@ -308,9 +318,11 @@ export async function loadStreamingLearningPathCatalog(
   items: AdminLearningPathRow[];
 }> {
   if (audience === 'admin') {
-    const workspace = await fetchAdminProductWorkspace(opts);
+    const [workspace, paths] = await Promise.all([
+      fetchAdminProductWorkspace(opts),
+      fetchAdminLearningPaths(opts),
+    ]);
     const prods = adminProductsFromWorkspace(workspace, opts?.includeAbacus);
-    const paths = await fetchAdminLearningPaths(opts);
     const products = toBrowseProductAssignments(prods, workspace);
     const adminScope = buildSchoolAdminProductScope(workspace ?? null);
     const filtered = filterLearningPathsToLicensedProducts(paths, products);

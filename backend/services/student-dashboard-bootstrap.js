@@ -205,7 +205,24 @@ async function loadStudentQuizzes(userId, student) {
 /**
  * @param {string} userId
  */
+const BOOTSTRAP_CACHE_TTL_MS = 45_000;
+const bootstrapCache = new Map();
+
+export function invalidateStudentDashboardBootstrapCache(userId) {
+  if (!userId) {
+    bootstrapCache.clear();
+    return;
+  }
+  bootstrapCache.delete(String(userId));
+}
+
 export async function buildStudentDashboardBootstrap(userId) {
+  const cacheKey = String(userId || '');
+  const cached = bootstrapCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < BOOTSTRAP_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
   const student = await User.findById(userId)
     .populate('assignedAdmin', 'board curriculumBoard isAsliPrepExclusive schoolName')
     .populate('assignedClass', 'classNumber section assignedSubjects')
@@ -217,12 +234,7 @@ export async function buildStudentDashboardBootstrap(userId) {
   }
 
   const studentClassDoc = await resolveStudentClassDoc(student);
-  const adminBoard =
-    student.assignedAdmin?.board ||
-    (student.assignedAdmin
-      ? (await User.findById(student.assignedAdmin).select('board').lean())?.board
-      : null) ||
-    student.board;
+  const adminBoard = student.assignedAdmin?.board || student.board;
 
   const displayBoard = resolveUserDisplayBoard(student, student.assignedAdmin);
   const isVishwamEduExclusive = resolveIsVishwamEduExclusive(student, student.assignedAdmin);
@@ -250,7 +262,7 @@ export async function buildStudentDashboardBootstrap(userId) {
   const contentTypeCounts = countContentByType(contents);
   const streak = user.studyStreak?.current || 0;
 
-  return {
+  const result = {
     ok: true,
     user,
     subjects,
@@ -275,4 +287,7 @@ export async function buildStudentDashboardBootstrap(userId) {
     studentClassNumber: resolveStudentClassNumber(student, studentClassDoc) || '',
     productScope,
   };
+
+  bootstrapCache.set(cacheKey, { at: Date.now(), data: result });
+  return result;
 }

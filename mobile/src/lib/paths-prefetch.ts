@@ -2,7 +2,6 @@ import type { PathsAudience } from '@/src/lib/paths-navigation';
 import {
   hydrateStreamingLearningPathCatalog,
   loadStreamingLearningPathCatalog,
-  peekStreamingLearningPathCatalog,
 } from '@/src/lib/learning-paths-catalog';
 import {
   hydrateLicensedPathTopicFolders,
@@ -21,17 +20,19 @@ export function prefetchPathsBrowseData(
   audience: PathsAudience,
   opts?: { includeAbacus?: boolean },
 ): void {
-  void hydrateStreamingLearningPathCatalog(audience);
-  void loadStreamingLearningPathCatalog(audience, {
-    refresh: !peekStreamingLearningPathCatalog(audience),
-    includeAbacus: opts?.includeAbacus,
-  }).catch(() => {});
+  void hydrateStreamingLearningPathCatalog(audience).then(() => {
+    // Soft load only — never refresh:true (that bypasses coalesce and duplicates layout+home prefetch).
+    void loadStreamingLearningPathCatalog(audience, {
+      includeAbacus: opts?.includeAbacus,
+    }).catch(() => {});
+  });
 
   const role = pathsFolderRole(audience);
   if (!role) return;
 
-  void hydrateLicensedPathTopicFolders(role);
-  void loadLicensedPathTopicFolders(role).catch(() => {});
+  void hydrateLicensedPathTopicFolders(role).then(() => {
+    void loadLicensedPathTopicFolders(role).catch(() => {});
+  });
 }
 
 /** Warm Super Admin Paths products, folders, and catalog in the background. */

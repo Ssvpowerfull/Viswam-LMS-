@@ -183,7 +183,7 @@ export function StreamingLearningPathsScreen({
   fromHomeStack = false,
 }: Props) {
   const router = useRouter();
-  const { user, refreshUser } = useAuth();
+  const { user } = useAuth();
   const { colors } = useAppAppearance();
   const params = useLocalSearchParams<{ contentId?: string; productCode?: string }>();
   const initialContentId = String(params.contentId || '').trim();
@@ -360,9 +360,10 @@ export function StreamingLearningPathsScreen({
       if (!initialLoadDoneRef.current) return;
       if (catalogIsFresh()) return;
 
-      if (audience === 'teacher') void refreshUser();
-      void refreshPathsData({ background: true, force: true });
-    }, [audience, catalogIsFresh, refreshUser, refreshPathsData]),
+      // Soft refresh — keep memory cache + inflight coalesce (match web).
+      // Force network only via pull-to-refresh / mutations.
+      void refreshPathsData({ background: true });
+    }, [catalogIsFresh, refreshPathsData]),
   );
 
   const resetBrowseState = useCallback(() => {

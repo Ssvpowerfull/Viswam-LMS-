@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { sortLearningPathContentRows } from '@/src/lib/catalog-order';
 import { apiFetch, unwrapApiRows } from './api';
 import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
+import { clearScreenCache, readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
 import type { ServerGamificationProfile } from './gamification';
 
 export type DashboardSubject = {
@@ -42,8 +43,10 @@ export type DashboardBootstrap = {
 };
 
 const CACHE_KEY = 'viswam_student_dashboard_bootstrap';
-const BOOTSTRAP_TTL_MS = 60_000;
-const PATHS_TTL_MS = 60_000;
+const STUDENT_PATHS_SCREEN_CACHE_KEY = 'student-learning-paths';
+/** Align with My Programs 90s freshness window. */
+const BOOTSTRAP_TTL_MS = 90_000;
+const PATHS_TTL_MS = 90_000;
 
 /** Mapped row used by My Programs browse (after normalize). */
 export type StudentPathBrowseRow = {
@@ -75,6 +78,34 @@ export async function clearDashboardBootstrapCache(): Promise<void> {
   bootstrapInflight = null;
   pathsInflight = null;
   await AsyncStorage.removeItem(CACHE_KEY);
+  await clearScreenCache(STUDENT_PATHS_SCREEN_CACHE_KEY);
+}
+
+/** Restore bootstrap from AsyncStorage so My Programs can paint products before network. */
+export async function hydrateStudentDashboardFromDisk(): Promise<DashboardBootstrap | null> {
+  if (getCachedDashboardBootstrap() !== undefined) {
+    return getCachedDashboardBootstrap() ?? null;
+  }
+  try {
+    const raw = await AsyncStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as DashboardBootstrap;
+    bootstrapMem = { at: Date.now(), data };
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+/** Restore paths rows from disk into memory cache. */
+export async function hydrateStudentLearningPathsFromScreenCache(): Promise<StudentPathBrowseRow[] | null> {
+  if (getCachedStudentLearningPaths() !== undefined) {
+    return getCachedStudentLearningPaths() ?? null;
+  }
+  const persisted = await readScreenCache<StudentPathBrowseRow[]>(STUDENT_PATHS_SCREEN_CACHE_KEY);
+  if (!persisted?.length) return null;
+  pathsMem = { at: Date.now(), data: persisted };
+  return persisted;
 }
 
 export function getCachedDashboardBootstrap(): DashboardBootstrap | null | undefined {
@@ -214,33 +245,47 @@ function mapStudentLearningRow(row: StudentLearningPathRow) {
 /** Flat rows from student learning-paths API (web parity — includes path folders + catalog order). */
 export async function fetchStudentLearningPathRows(opts?: {
   refresh?: boolean;
-}): Promise<StudentPathBrowseRow[]> {
+}): Promise<{ rows: StudentPathBrowseRow[]; ok: boolean }> {
   if (!opts?.refresh) {
     const cached = getCachedStudentLearningPaths();
-    if (cached !== undefined) return cached;
-    if (pathsInflight) return pathsInflight;
+    if (cached !== undefined) return { rows: cached, ok: true };
+    if (pathsInflight) {
+      const rows = await pathsInflight;
+      return { rows, ok: true };
+    }
   }
 
-  const run = async () => {
+  const runRows = async (): Promise<StudentPathBrowseRow[]> => {
     const res = await apiFetch('/api/student/learning-paths/content');
     if (!res.ok) {
-      const empty: StudentPathBrowseRow[] = [];
-      pathsMem = { at: Date.now(), data: empty };
-      return empty;
+      throw new Error('student-learning-paths-failed');
     }
-    const rows = unwrapApiRows<StudentLearningPathRow>(res.data);
-    const data = sortLearningPathContentRows(rows.map(mapStudentLearningRow));
+    const rawRows = unwrapApiRows<StudentLearningPathRow>(res.data);
+    const data = sortLearningPathContentRows(rawRows.map(mapStudentLearningRow));
     pathsMem = { at: Date.now(), data };
+    if (data.length) void writeScreenCache(STUDENT_PATHS_SCREEN_CACHE_KEY, data);
     return data;
   };
 
-  if (opts?.refresh) return run();
+  if (opts?.refresh) {
+    try {
+      const rows = await runRows();
+      return { rows, ok: true };
+    } catch {
+      return { rows: getCachedStudentLearningPaths() ?? [], ok: false };
+    }
+  }
 
-  const promise = run().finally(() => {
+  const promise = runRows().finally(() => {
     pathsInflight = null;
   });
   pathsInflight = promise;
-  return promise;
+  try {
+    const rows = await promise;
+    return { rows, ok: true };
+  } catch {
+    return { rows: getCachedStudentLearningPaths() ?? [], ok: false };
+  }
 }
 
 /** Licensed learning-path + OTT rows for student My Programs browse. */
@@ -248,8 +293,9 @@ export async function fetchStudentLearningPaths(opts?: {
   refresh?: boolean;
 }): Promise<StudentPathBrowseRow[]> {
   const primary = await fetchStudentLearningPathRows(opts);
-  if (primary.length) return primary;
+  if (primary.ok) return primary.rows;
 
+  // Channel fallback only when the primary API hard-fails — not when the school has no content.
   const [lpRes, ottRes] = await Promise.all([
     apiFetch('/api/student/vishwam-edu-content?channel=learning_path'),
     apiFetch('/api/student/vishwam-edu-content?channel=ott'),
@@ -270,6 +316,7 @@ export async function fetchStudentLearningPaths(opts?: {
   }
   const data = sortLearningPathContentRows(merged);
   pathsMem = { at: Date.now(), data };
+  if (data.length) void writeScreenCache(STUDENT_PATHS_SCREEN_CACHE_KEY, data);
   return data;
 }
 

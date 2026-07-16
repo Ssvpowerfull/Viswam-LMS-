@@ -97,12 +97,18 @@ async function loadLicensedPathFolderContentRows(assignments, idsOnly) {
   });
 }
 
-const ADMIN_LEARNING_PATH_CACHE_TTL_MS = 45_000;
+const ADMIN_LEARNING_PATH_CACHE_TTL_MS = 90_000;
 const adminLearningPathCache = new Map();
 
 function adminLearningPathCacheKey(adminId, options = {}) {
-  const { subjectIdFilter = null, idsOnly = false, skipClassSync = false } = options;
-  return `${adminId}::${subjectIdFilter || ''}::${idsOnly ? '1' : '0'}::${skipClassSync ? '1' : '0'}`;
+  const {
+    subjectIdFilter = null,
+    idsOnly = false,
+    skipClassSync = false,
+    classNumberFilter = null,
+  } = options;
+  const classKey = classNumberFilter ? normalizeClassNumberLabel(classNumberFilter) : '';
+  return `${adminId}::${subjectIdFilter || ''}::${idsOnly ? '1' : '0'}::${skipClassSync ? '1' : '0'}::${classKey}`;
 }
 
 export function invalidateAdminLearningPathContentCache(adminId) {
@@ -173,7 +179,12 @@ function rowMatchesSubjectFilter(row, subjectIdFilter) {
  * Batched DB reads for faster response.
  */
 export async function loadAdminAssignedLearningPathContents(adminId, options = {}) {
-  const { subjectIdFilter = null, idsOnly = false, skipClassSync = false } = options;
+  const {
+    subjectIdFilter = null,
+    idsOnly = false,
+    skipClassSync = false,
+    classNumberFilter = null,
+  } = options;
 
   if (!adminId || !mongoose.Types.ObjectId.isValid(String(adminId))) {
     return [];
@@ -189,13 +200,20 @@ export async function loadAdminAssignedLearningPathContents(adminId, options = {
     subjectIdFilter,
     idsOnly,
     skipClassSync,
+    classNumberFilter,
   });
   adminLearningPathCache.set(cacheKey, { at: Date.now(), data: loadResult });
   return loadResult;
 }
 
 async function loadAdminAssignedLearningPathContentsUncached(adminId, options = {}) {
-  const { subjectIdFilter = null, idsOnly = false, skipClassSync = false } = options;
+  const {
+    subjectIdFilter = null,
+    idsOnly = false,
+    skipClassSync = false,
+    classNumberFilter = null,
+  } = options;
+  const wantClass = classNumberFilter ? normalizeClassNumberLabel(classNumberFilter) : '';
 
   const admin = await User.findById(adminId)
     .select('board curriculumBoard isAsliPrepExclusive')
@@ -237,6 +255,7 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
         for (const slot of slots) {
           const classNum = normalizeClassNumberLabel(slot.classNumber);
           if (!classNum) continue;
+          if (wantClass && classNum !== wantClass) continue;
           const key = `${productCode || 'none'}::${classNum}`;
           if (seenContextKeys.has(key)) continue;
           if (!isClassLicensedByAssignments(classNum, assignments)) continue;
@@ -358,6 +377,7 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
     const contextJobs = [];
     const queueJob = (classDoc, classNum, productCode) => {
       const code = normalizeProductCode(productCode);
+      if (wantClass && classNum !== wantClass) return;
       const key = `${code || 'none'}::${classNum}`;
       if (seenContextKeys.has(key)) return;
       seenContextKeys.add(key);

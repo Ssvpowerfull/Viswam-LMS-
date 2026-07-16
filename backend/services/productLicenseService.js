@@ -706,14 +706,8 @@ export async function buildWorkspaceWithCapacity(adminId) {
     .sort({ classNumber: 1, section: 1 })
     .lean();
 
-  if (assignments.length > 0 && assignmentsNeedClassProvisioning(assignments, classes)) {
-    const { provisionClassesForSchoolAdmin } = await import('./schoolClassProvisioning.js');
-    await provisionClassesForSchoolAdmin(adminId, school || admin, assignments);
-    classes = await Class.find({ assignedAdmin: adminId, isActive: { $ne: false } })
-      .select('classNumber section name productCode')
-      .sort({ classNumber: 1, section: 1 })
-      .lean();
-  }
+  // Never provision classes on workspace GET — license/setup writes own that.
+  // Keeps admin home + My Programs fast for already-shipped mobile clients.
 
   const [activeProducts, studentCountByClassId] = await Promise.all([
 

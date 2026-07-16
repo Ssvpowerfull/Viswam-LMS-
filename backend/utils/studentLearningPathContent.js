@@ -47,9 +47,13 @@ export async function loadStudentLearningPathContents(userId) {
 
   const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
   const assignments = await getProductAssignmentsForAdmin(adminId);
-  const rows = await loadAdminAssignedLearningPathContents(adminId, { skipClassSync: true });
-
   if (!assignments.length) return [];
+
+  // Load only this student's class scope — avoid school-wide catalog then filter.
+  const rows = await loadAdminAssignedLearningPathContents(adminId, {
+    skipClassSync: true,
+    classNumberFilter: wantClass || null,
+  });
 
   if (!wantClass) {
     return rows.filter((row) => rowMatchesLicensedAssignments(row, assignments));

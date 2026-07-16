@@ -335,7 +335,7 @@ export async function fetchAdminTeachers(): Promise<AdminTeacherRow[]> {
   }));
 }
 
-const ADMIN_CONTENT_CACHE_TTL_MS = 60_000;
+const ADMIN_CONTENT_CACHE_TTL_MS = 90_000;
 const ADMIN_HOME_SCREEN_CACHE_KEY = 'admin-home';
 const ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY = 'admin-learning-paths';
 

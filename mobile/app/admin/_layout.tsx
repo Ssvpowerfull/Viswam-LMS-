@@ -1,5 +1,6 @@
 import { useMemo, useCallback } from 'react';
 import type { ComponentProps } from 'react';
+import type { ViewStyle } from 'react-native';
 import { Tabs, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppStatusBar } from '@/src/components/AppStatusBar';
@@ -42,8 +43,11 @@ export default function AdminLayout() {
   const adminTabOptions = useMemo(
     () => {
       if (tvTabBar) return screenOptions;
-      const baseStyle =
-        typeof screenOptions.tabBarStyle === 'object' ? screenOptions.tabBarStyle : {};
+      const rawTabBarStyle = screenOptions.tabBarStyle;
+      const baseStyle: ViewStyle =
+        typeof rawTabBarStyle === 'object' && rawTabBarStyle !== null && !Array.isArray(rawTabBarStyle)
+          ? rawTabBarStyle
+          : {};
       return {
         ...screenOptions,
         tabBarAllowFontScaling: false,

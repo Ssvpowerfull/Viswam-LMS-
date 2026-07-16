@@ -246,7 +246,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
 
   if (usesFolders && currentFolderId && currentPathFolder) {
     const backLabel =
-      folderById(productFolders, folderParentId(currentPathFolder))?.name || 'Videos';
+      folderById(productFolders, folderParentId(currentPathFolder))?.name || 'Video Classes';
     return (
       <SafeAreaView style={styles.root} edges={['top']}>
         {renderHeader(
@@ -280,7 +280,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
         {renderHeader(
           'Back to Abacus',
           goBackToHub,
-          'Videos',
+          'Video Classes',
           `${folderChildGroups.length} folder${folderChildGroups.length === 1 ? '' : 's'} · ${folderAssignedCount} item${folderAssignedCount === 1 ? '' : 's'}`,
         )}
         <FlatList
@@ -302,7 +302,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
       {renderHeader(
         'Back to Abacus',
         goBackToHub,
-        'Videos',
+        'Video Classes',
         'Lesson videos and learning materials for your level.',
       )}
       {loading ? (

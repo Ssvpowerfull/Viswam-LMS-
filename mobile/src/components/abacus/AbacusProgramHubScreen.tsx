@@ -113,7 +113,7 @@ export function AbacusProgramHubScreen({ role }: Props) {
           onPress={() => router.push(`${prefix}/practice` as Href)}
         />
         <HubSectionCard
-          title="Videos"
+          title="Video Classes"
           subtitle="Lesson videos and learning materials for your level"
           icon="play-circle-outline"
           accent="navy"

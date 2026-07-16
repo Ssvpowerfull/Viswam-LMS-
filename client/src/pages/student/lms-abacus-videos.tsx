@@ -3,10 +3,10 @@ import { LmsAbacusModuleLayout } from '@/components/abacus/LmsAbacusModuleLayout
 import { usePageTitle } from '@/hooks/use-page-title';
 
 export default function StudentLmsAbacusVideosPage() {
-  usePageTitle('Videos');
+  usePageTitle('Video Classes');
 
   return (
-    <LmsAbacusModuleLayout title="Videos" wide requiredRole="student">
+    <LmsAbacusModuleLayout title="Video Classes" wide requiredRole="student">
       <AbacusVideosContent role="student" />
     </LmsAbacusModuleLayout>
   );

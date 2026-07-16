@@ -95,7 +95,7 @@ export function AbacusProgramHub({ role }: Props) {
             accent="emerald"
           />
           <AbacusActionCard
-            title="Videos"
+            title="Video Classes"
             description="Lesson videos and learning materials for your level."
             icon={PlayCircle}
             href={routes.videos}

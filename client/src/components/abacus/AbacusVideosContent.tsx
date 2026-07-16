@@ -45,7 +45,7 @@ function AbacusTeacherVideosBrowse() {
         mobileLayout
         keepEmptyProducts
         initialProductCode={LMS_ABACUS_ASSIGNED_PRODUCT.productCode}
-        productsPanelTitle="Videos"
+        productsPanelTitle="Video Classes"
         productsPanelSubtitle="Topic folders, levels, and video materials"
         loading={loading}
         loadingLabel="Loading videos…"
@@ -94,7 +94,7 @@ function AbacusStudentVideosBrowse() {
         mobileLayout
         keepEmptyProducts
         initialProductCode={LMS_ABACUS_ASSIGNED_PRODUCT.productCode}
-        productsPanelTitle="Videos"
+        productsPanelTitle="Video Classes"
         productsPanelSubtitle="Topic folders, levels, and video materials"
         loading={loading}
         loadingLabel="Loading videos…"

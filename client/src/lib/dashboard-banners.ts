@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { apiFetch, API_BASE_URL } from "@/lib/api-config";
 import { resolveMediaUrl } from "@/lib/media-url";
+import type { DashSlide, DashTile } from "@/components/desktop/StreamingDashboardShell";
+import { productCodesMatchCatalog } from "@/lib/product-catalog-match";
 
 export type DashboardBannerCtaAction = "open_paths" | "open_product" | "none";
 export type DashboardBannerAudience = "all" | "admin" | "teacher";
@@ -167,14 +169,23 @@ function resolveBannerCta(
   onOpenBrowse: () => void,
   myClassesLabel: string,
   onOpenProduct?: (productCode?: string) => void,
+  myPrograms: DashTile[] = [],
 ) {
   if (banner.ctaAction === "none") {
     return { ctaLabel: undefined, onCta: undefined };
   }
   if (banner.ctaAction === "open_product" && banner.productCode) {
+    const code = banner.productCode;
+    const assigned = myPrograms.some((program) =>
+      productCodesMatchCatalog(code, program.key, program.name),
+    );
+    // Not-assigned product banners must not open My Programs / assigned videos.
+    if (!assigned || !onOpenProduct) {
+      return { ctaLabel: undefined, onCta: undefined };
+    }
     return {
       ctaLabel: banner.ctaLabel || `Open ${myClassesLabel}`,
-      onCta: () => onOpenProduct?.(banner.productCode),
+      onCta: () => onOpenProduct(code),
     };
   }
   return {
@@ -182,8 +193,6 @@ function resolveBannerCta(
     onCta: onOpenBrowse,
   };
 }
-
-import type { DashSlide, DashTile } from "@/components/desktop/StreamingDashboardShell";
 
 export function buildWelcomeBannerSlides(
   myPrograms: DashTile[],
@@ -198,7 +207,13 @@ export function buildWelcomeBannerSlides(
   const includeFeaturedPrograms = feed?.includeFeaturedPrograms !== false;
 
   const customSlides: DashSlide[] = (feed?.banners ?? []).map((banner) => {
-    const cta = resolveBannerCta(banner, onOpenBrowse, myClassesLabel, options?.onOpenProduct);
+    const cta = resolveBannerCta(
+      banner,
+      onOpenBrowse,
+      myClassesLabel,
+      options?.onOpenProduct,
+      myPrograms,
+    );
     return {
       id: banner.id,
       eyebrow: banner.eyebrow || undefined,

@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import type { WelcomeBannerSlide } from '@/src/components/dashboard/StreamingDashboardShell';
 import type { DashboardProgramTile } from '@/src/lib/product-catalog';
+import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export type DashboardBannerCtaAction = 'open_paths' | 'open_product' | 'none';
@@ -160,14 +161,25 @@ function resolveBannerCta(
   banner: DashboardBanner,
   actions: { onOpenPaths: () => void; onOpenProduct?: (productCode: string) => void },
   myClassesLabel: string,
+  myPrograms: DashboardProgramTile[] = [],
 ) {
   if (banner.ctaAction === 'none') {
     return { ctaLabel: undefined, onCta: undefined };
   }
   if (banner.ctaAction === 'open_product' && banner.productCode && actions.onOpenProduct) {
+    const code = banner.productCode;
+    const assigned = myPrograms.some(
+      (program) =>
+        program.assigned !== false &&
+        productCodesMatchCatalog(code, program.productCode || program.key, program.name || program.productName),
+    );
+    // Not-assigned product banners must not open My Programs / assigned videos.
+    if (!assigned) {
+      return { ctaLabel: undefined, onCta: undefined };
+    }
     return {
       ctaLabel: banner.ctaLabel || `Open ${myClassesLabel}`,
-      onCta: () => actions.onOpenProduct!(banner.productCode!),
+      onCta: () => actions.onOpenProduct!(code),
     };
   }
   return {
@@ -189,7 +201,7 @@ export function buildWelcomeBannerSlides(
   const includeFeaturedPrograms = feed?.includeFeaturedPrograms !== false;
 
   const customSlides: WelcomeBannerSlide[] = (feed?.banners ?? []).map((banner) => {
-    const cta = resolveBannerCta(banner, actions, myClassesLabel);
+    const cta = resolveBannerCta(banner, actions, myClassesLabel, myPrograms);
     const colors = banner.gradientColors?.length >= 2
       ? banner.gradientColors
       : ['#0B1F3A', '#153456', '#1e4a7a'];

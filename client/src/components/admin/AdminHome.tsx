@@ -20,6 +20,7 @@ import { API_BASE_URL } from "@/lib/api-config";
 import {
   fetchAdminProductWorkspace,
   productLabel,
+  classLicensedInAssignment,
   type ProductWorkspace,
 } from "@/lib/products";
 import { teacherProductsLabel } from "@/lib/teacher-product-labels";
@@ -118,14 +119,8 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
     const map = new Map<string, typeof classes>();
     for (const a of assignments) {
       const code = a.productCode;
-      const inRange = classes.filter((c) => {
-        const n = parseInt(String(c.classNumber).replace(/\D/g, ""), 10);
-        const from = parseInt(a.classesFrom, 10);
-        const to = parseInt(a.classesTo, 10);
-        if (!Number.isFinite(n) || !Number.isFinite(from) || !Number.isFinite(to)) return false;
-        return n >= Math.min(from, to) && n <= Math.max(from, to);
-      });
-      map.set(`${code}-${a.classesFrom}-${a.classesTo}`, inRange);
+      const linked = classes.filter((c) => classLicensedInAssignment(a, c.classNumber));
+      map.set(`${code}-${a.classesFrom}-${a.classesTo}`, linked);
     }
     return map;
   }, [assignments, classes]);
@@ -368,13 +363,11 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
           const key = `${a.productCode}-${a.classesFrom}-${a.classesTo}`;
           const linkedClasses =
             classesByProduct.get(key) ||
-            classes.filter((c) => {
-              const n = parseInt(String(c.classNumber).replace(/\D/g, ""), 10);
-              const from = parseInt(a.classesFrom, 10);
-              const to = parseInt(a.classesTo, 10);
-              if (!Number.isFinite(n) || !Number.isFinite(from) || !Number.isFinite(to)) return false;
-              return n >= Math.min(from, to) && n <= Math.max(from, to);
-            });
+            classes.filter((c) => classLicensedInAssignment(a, c.classNumber));
+          const licensedClassLabels =
+            a.classLicenses?.length
+              ? [...new Set(a.classLicenses.map((l) => String(l.classNumber).trim()).filter(Boolean))].join(", ")
+              : `${a.classesFrom}–${a.classesTo}`;
 
           return (
             <Card key={key} className="border-slate-200 shadow-sm overflow-hidden">
@@ -385,7 +378,7 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
                       {productLabel(a.productCode, products)}
                     </CardTitle>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Classes {a.classesFrom}–{a.classesTo}
+                      Classes {licensedClassLabels}
                     </p>
                   </div>
                   <Badge
@@ -412,7 +405,7 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
 
                 {linkedClasses.length > 0 ? (
                   <div>
-                    <p className="text-xs font-medium text-slate-500 mb-2">Classes in this range</p>
+                    <p className="text-xs font-medium text-slate-500 mb-2">Assigned classes</p>
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {linkedClasses.map((c) => {
                         const enrolled = classCounts[c._id] || 0;

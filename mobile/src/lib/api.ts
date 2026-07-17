@@ -93,26 +93,37 @@ export type AbacusStudentBlob = {
   role: string;
 };
 
+let tokenMem: string | null | undefined;
+
 export async function getToken(): Promise<string | null> {
+  if (tokenMem !== undefined) return tokenMem;
   try {
     const secure = await SecureStore.getItemAsync(TOKEN_KEY);
-    if (secure) return secure;
+    if (secure) {
+      tokenMem = secure;
+      return secure;
+    }
   } catch {
     /* fall through */
   }
   try {
-    return await AsyncStorage.getItem(TOKEN_KEY);
+    const stored = await AsyncStorage.getItem(TOKEN_KEY);
+    tokenMem = stored;
+    return stored;
   } catch {
+    tokenMem = null;
     return null;
   }
 }
 
 export async function setToken(token: string): Promise<void> {
+  tokenMem = token;
   await AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
   await SecureStore.setItemAsync(TOKEN_KEY, token);
 }
 
 export async function clearToken(): Promise<void> {
+  tokenMem = null;
   await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
   await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
 }

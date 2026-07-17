@@ -5,7 +5,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { videoPlayerScreenOptions } from '../../App';
 import { LoadingView } from '@/src/components/LoadingView';
 import { CustomTabBar } from '@/src/components/CustomTabBar';
-import { useMobilePending } from '@/src/components/ui/MobilePendingOverlay';
 import { useAuth } from '@/src/lib/auth';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
@@ -15,7 +14,6 @@ export default function StudentLayout() {
   const { user, loading } = useAuth();
   const pathname = usePathname();
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
-  const { runPending } = useMobilePending();
 
   const onCompleteProfile = pathname.includes('complete-profile');
 
@@ -32,18 +30,6 @@ export default function StudentLayout() {
     [center, onCompleteProfile, tvTabBar, useCurvedBar],
   );
 
-  const tabScreenListeners = useCallback(
-    ({ navigation }: { navigation: { isFocused: () => boolean } }) => ({
-      tabPress: () => {
-        if (navigation.isFocused()) return;
-        void runPending(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 400));
-        });
-      },
-    }),
-    [runPending],
-  );
-
   if (loading && !user) {
     return <LoadingView label="Checking session…" />;
   }
@@ -58,7 +44,6 @@ export default function StudentLayout() {
 
   return (
     <Tabs
-      screenListeners={tabScreenListeners}
       screenOptions={{
         ...screenOptions,
         lazy: true,

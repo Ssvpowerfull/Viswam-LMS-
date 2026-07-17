@@ -111,6 +111,8 @@ export function SuperAdminPathsManager() {
   const foldersRequestRef = useRef(0);
   const catalogLoadedRef = useRef(Boolean(peekPathsCatalogCache()?.length));
   const initialLoadDoneRef = useRef(false);
+  const lastFocusRefreshAtRef = useRef(0);
+  const PATHS_FOCUS_REFRESH_MS = 90_000;
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -403,6 +405,8 @@ export function SuperAdminPathsManager() {
   useFocusEffect(
     useCallback(() => {
       if (!initialLoadDoneRef.current) return;
+      if (Date.now() - lastFocusRefreshAtRef.current < PATHS_FOCUS_REFRESH_MS) return;
+      lastFocusRefreshAtRef.current = Date.now();
       void reloadAllFolders();
       if (!selectedProductCode) return;
       void reloadCatalog({ silent: catalogLoadedRef.current, refresh: true });

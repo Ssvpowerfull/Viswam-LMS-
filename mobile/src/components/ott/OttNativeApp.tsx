@@ -160,6 +160,8 @@ export function OttNativeApp({
   const deepLinkHandled = useRef<string | null>(null);
   const listRef = useRef<FlatList<OttListItem>>(null);
   const loadSeq = useRef(0);
+  const lastLoadAtRef = useRef(0);
+  const OTT_LOAD_TTL_MS = 90_000;
 
   const usesScopeFilters = audience === 'admin' || audience === 'teacher';
   const streamingUi = usesScopeFilters;
@@ -245,10 +247,19 @@ export function OttNativeApp({
     if (!isRefresh) setQuotaReady(false);
 
     try {
-      const catalogPromise = fetchOttCatalogMobile(audience, { bustCache: isRefresh });
-      const quotaPromise = fetchOttQuota(audience);
+      const scopePromise =
+        audience === 'admin'
+          ? fetchAdminProductWorkspace().then(buildSchoolAdminProductScope)
+          : audience === 'teacher'
+            ? fetchTeacherDashboard().then((d) => d?.productScope ?? null)
+            : Promise.resolve(null);
 
-      const [catalogRes, q] = await Promise.all([catalogPromise, quotaPromise]);
+      const [catalogRes, q, usageRes, scopeData] = await Promise.all([
+        fetchOttCatalogMobile(audience, { bustCache: isRefresh }),
+        fetchOttQuota(audience),
+        fetchOttUsage(audience),
+        scopePromise,
+      ]);
       if (seq !== loadSeq.current) return;
 
       setQuota(q);
@@ -259,20 +270,9 @@ export function OttNativeApp({
         return catalogRes.items;
       });
       setCatalogError(catalogRes.items.length ? null : catalogRes.error || null);
-      setLoading(false);
-
-      setUsageLoading(true);
-      const [usageRes, scopeData] = await Promise.all([
-        fetchOttUsage(audience),
-        audience === 'admin'
-          ? fetchAdminProductWorkspace().then(buildSchoolAdminProductScope)
-          : audience === 'teacher'
-            ? fetchTeacherDashboard().then((d) => d?.productScope ?? null)
-            : Promise.resolve(null),
-      ]);
-      if (seq !== loadSeq.current) return;
       setProductScope(scopeData);
       setUsage(usageRes);
+      lastLoadAtRef.current = Date.now();
     } catch {
       if (seq !== loadSeq.current) return;
       setCatalogError('Could not load videos. Pull down to refresh.');
@@ -313,7 +313,9 @@ export function OttNativeApp({
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void load({ refresh: true });
+      if (state !== 'active') return;
+      if (Date.now() - lastLoadAtRef.current < OTT_LOAD_TTL_MS) return;
+      void load({ refresh: true });
     });
     return () => sub.remove();
   }, [load]);

@@ -6,7 +6,7 @@ import {
   buildWelcomeBannerSlides,
   StreamingDashboardShell,
 } from '@/src/components/dashboard/StreamingDashboardShell';
-import { fetchDashboardBanners, type DashboardBannerFeed } from '@/src/lib/dashboard-banners';
+import { fetchDashboardBanners, getCachedDashboardBanners, type DashboardBannerFeed } from '@/src/lib/dashboard-banners';
 import { apiFetch } from '@/src/lib/api';
 import { useAuth } from '@/src/lib/auth';
 import {
@@ -60,7 +60,9 @@ export function AdminHomeHub() {
     () => (cachedWorkspace ? buildSchoolAdminProductScope(cachedWorkspace) : null),
   );
   const [classCount, setClassCount] = useState(() => cachedWorkspace?.classes?.length ?? 0);
-  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(null);
+  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(
+    () => getCachedDashboardBanners() ?? null,
+  );
 
   const refreshBanners = useCallback(async () => {
     const feed = await fetchDashboardBanners();

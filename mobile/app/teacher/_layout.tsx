@@ -5,7 +5,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppStatusBar } from '@/src/components/AppStatusBar';
 import { LoadingView } from '@/src/components/LoadingView';
 import { CustomTabBar } from '@/src/components/CustomTabBar';
-import { useMobilePending } from '@/src/components/ui/MobilePendingOverlay';
 import { useAuth } from '@/src/lib/auth';
 import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
@@ -13,7 +12,6 @@ import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
   const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
-  const { runPending } = useMobilePending();
 
   const renderTabBar = useCallback(
     (props: ComponentProps<typeof CustomTabBar>) => {
@@ -25,18 +23,6 @@ export default function TeacherLayout() {
       return null;
     },
     [center, tvTabBar, useCurvedBar],
-  );
-
-  const tabScreenListeners = useCallback(
-    ({ navigation }: { navigation: { isFocused: () => boolean } }) => ({
-      tabPress: () => {
-        if (navigation.isFocused()) return;
-        void runPending(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 400));
-        });
-      },
-    }),
-    [runPending],
   );
 
   if (loading && !user) {
@@ -51,7 +37,6 @@ export default function TeacherLayout() {
     <>
       <AppStatusBar />
       <Tabs
-        screenListeners={tabScreenListeners}
         screenOptions={{
           ...screenOptions,
           lazy: true,

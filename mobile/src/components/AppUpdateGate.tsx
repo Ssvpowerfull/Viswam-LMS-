@@ -52,15 +52,6 @@ async function applyReleaseCheckResult(
   setShowSoft(false);
 }
 
-function CheckingOverlay() {
-  return (
-    <View style={styles.checking}>
-      <ActivityIndicator size="large" color={colors.emerald} />
-      <Text style={styles.checkingText}>Checking for updates…</Text>
-    </View>
-  );
-}
-
 function ForceUpdateModal({
   check,
   onOpenStore,
@@ -138,7 +129,6 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
   const [checking, setChecking] = useState(!__DEV__);
   const checkingRef = useRef(false);
   const lastCheckedAtRef = useRef(0);
-  const initialCheckDoneRef = useRef(__DEV__);
 
   const openStore = useCallback(async (updateUrl: string, platform: ReleaseCheck['platform']) => {
     const url = resolveUpdateUrl(platform, updateUrl);
@@ -156,7 +146,6 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
   const runReleaseCheck = useCallback(async (force = false, options?: { silent?: boolean }) => {
     if (__DEV__) {
       setChecking(false);
-      initialCheckDoneRef.current = true;
       return;
     }
     if (checkingRef.current) return;
@@ -182,7 +171,6 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
     } finally {
       checkingRef.current = false;
       setChecking(false);
-      initialCheckDoneRef.current = true;
     }
   }, []);
 
@@ -195,7 +183,7 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
         setCheck(cached);
         setShowSoft(false);
       }
-      await runReleaseCheck(true);
+      await runReleaseCheck(true, { silent: true });
     })();
   }, [runReleaseCheck]);
 
@@ -227,10 +215,6 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  if (!initialCheckDoneRef.current) {
-    return <CheckingOverlay />;
-  }
-
   return (
     <>
       {check?.updateRequired ? (
@@ -253,18 +237,6 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  checking: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bg,
-    gap: spacing.md,
-  },
-  checkingText: {
-    fontSize: 14,
-    color: colors.textMuted,
-    fontWeight: '600',
-  },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.72)',

@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadingView } from '@/src/components/LoadingView';
 import {
   fetchDashboardBootstrap,
+  getCachedDashboardBootstrap,
+  hydrateStudentDashboardFromDisk,
   type DashboardBootstrap,
   type DashboardSubject,
 } from '@/src/lib/student';
@@ -44,15 +46,16 @@ function SubjectCard({
 
 export function StudentLearnScreen() {
   const router = useRouter();
-  const [bootstrap, setBootstrap] = useState<DashboardBootstrap | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedBootstrap = getCachedDashboardBootstrap();
+  const [bootstrap, setBootstrap] = useState<DashboardBootstrap | null>(() => cachedBootstrap ?? null);
+  const [loading, setLoading] = useState(!cachedBootstrap);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!getCachedDashboardBootstrap()) setLoading(true);
     try {
-      const data = await fetchDashboardBootstrap();
+      const data = await fetchDashboardBootstrap(isRefresh ? { refresh: true } : undefined);
       setBootstrap(data);
     } finally {
       setLoading(false);
@@ -61,6 +64,13 @@ export function StudentLearnScreen() {
   }, []);
 
   useEffect(() => {
+    void (async () => {
+      const disk = await hydrateStudentDashboardFromDisk();
+      if (disk) {
+        setBootstrap((prev) => prev ?? disk);
+        setLoading(false);
+      }
+    })();
     void load();
   }, [load]);
 

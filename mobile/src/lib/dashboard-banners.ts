@@ -32,6 +32,19 @@ export type DashboardBannerFeed = {
   includeFeaturedPrograms: boolean;
 };
 
+const BANNER_TTL_MS = 90_000;
+let bannerMem: { at: number; data: DashboardBannerFeed | null } | null = null;
+
+export function getCachedDashboardBanners(): DashboardBannerFeed | null | undefined {
+  if (!bannerMem) return undefined;
+  if (Date.now() - bannerMem.at > BANNER_TTL_MS) return undefined;
+  return bannerMem.data;
+}
+
+export function invalidateDashboardBannersCache(): void {
+  bannerMem = null;
+}
+
 export const BANNER_ICON_OPTIONS = [
   'school-outline',
   'play-circle-outline',
@@ -107,10 +120,21 @@ export async function uploadDashboardBannerImage(
   return { ok: true, bannerImageUrl: json.bannerImageUrl };
 }
 
-export async function fetchDashboardBanners(): Promise<DashboardBannerFeed | null> {
+export async function fetchDashboardBanners(opts?: {
+  refresh?: boolean;
+}): Promise<DashboardBannerFeed | null> {
+  if (!opts?.refresh) {
+    const cached = getCachedDashboardBanners();
+    if (cached !== undefined) return cached;
+  }
   const res = await apiFetch('/api/dashboard-banners');
-  if (!res.ok) return null;
-  return unwrapApiData<DashboardBannerFeed>(res.data);
+  if (!res.ok) {
+    bannerMem = { at: Date.now(), data: null };
+    return null;
+  }
+  const data = unwrapApiData<DashboardBannerFeed>(res.data);
+  bannerMem = { at: Date.now(), data };
+  return data;
 }
 
 export async function listDashboardBannersAdmin(includeInactive = true): Promise<DashboardBanner[]> {

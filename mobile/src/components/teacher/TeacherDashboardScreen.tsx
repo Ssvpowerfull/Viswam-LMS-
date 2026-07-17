@@ -18,7 +18,7 @@ import {
   buildWelcomeBannerSlides,
   StreamingDashboardShell,
 } from '@/src/components/dashboard/StreamingDashboardShell';
-import { fetchDashboardBanners, type DashboardBannerFeed } from '@/src/lib/dashboard-banners';
+import { fetchDashboardBanners, getCachedDashboardBanners, type DashboardBannerFeed } from '@/src/lib/dashboard-banners';
 import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import { TeacherPeriodsPanelNative } from '@/src/components/teacher/TeacherPeriodsPanelNative';
 import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
@@ -332,7 +332,9 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const [selectedProduct, setSelectedProduct] = useState('all');
   const [selectedClass, setSelectedClass] = useState('all');
   const [selectedSubject, setSelectedSubject] = useState('all');
-  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(null);
+  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(
+    () => getCachedDashboardBanners() ?? null,
+  );
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: 'teacher',
   });
@@ -347,7 +349,16 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     if (isRefresh) setRefreshing(true);
     else if (isHome && getCachedTeacherDashboard() === undefined) setLoading(true);
 
-    const data = await fetchTeacherDashboard(refreshOpts);
+    const needContent = tab === 'content';
+    if (needContent && (isRefresh || !getCachedTeacherLearningPaths()?.length)) {
+      setContentLoading(true);
+    }
+
+    const [data, contentRows] = await Promise.all([
+      fetchTeacherDashboard(refreshOpts),
+      needContent ? fetchTeacherLearningPaths(undefined, refreshOpts) : Promise.resolve(null),
+    ]);
+
     if (data) {
       setStats({
         totalStudents: data.stats?.totalStudents ?? 0,
@@ -365,16 +376,13 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       void refreshBanners();
     }
 
-    if (tab === 'content') {
-      if (isRefresh || !getCachedTeacherLearningPaths()?.length) setContentLoading(true);
-      const contentRows = await fetchTeacherLearningPaths(undefined, refreshOpts);
+    if (needContent && contentRows) {
       const next = subjectsWithContent(contentRows);
       setContentSubjects((prev) => {
         if (!contentRows.length && prev.length) return prev;
         return next;
       });
       setContentLoading(false);
-      return;
     }
   }, [tab, isHome, refreshBanners]);
 

@@ -1,7 +1,11 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
-import { API_BASE_URL } from '@/src/lib/api';
-import { getToken } from '@/src/lib/api';
+import {
+  API_BASE_URL,
+  fetchWithTimeout,
+  getToken,
+  respondToAuthFailure,
+} from '@/src/lib/api';
 
 const OUR_HOSTS = new Set(['68.183.90.4', '206.189.179.75', 'localhost', '127.0.0.1']);
 
@@ -81,21 +85,68 @@ function isLmsUploadPdfUrl(fileUrl: string): boolean {
   }
 }
 
-function pdfPreviewError(status: number): Error {
+function pdfPreviewError(status: number, json?: unknown): Error {
+  const message = (json as { message?: string } | undefined)?.message?.trim();
+  const code = (json as { code?: string } | undefined)?.code;
   if (status === 401) {
-    return new Error(
-      'Your session ended because this account signed in on another device or browser. Please log in again.',
-    );
+    if (code === 'SESSION_SUPERSEDED') {
+      return new Error(
+        message ||
+          'Your session ended because this account signed in on another device or browser. Please log in again.',
+      );
+    }
+    return new Error(message || 'Your session expired. Please log in again and try opening this file.');
   }
   if (status === 403) {
-    return new Error('You do not have permission to preview this file.');
+    return new Error(message || 'You do not have permission to preview this file.');
   }
   if (status === 404) {
     return new Error(
-      'This file was not found on the server. Re-upload it in Content Studio or ask your administrator.',
+      message ||
+        'This file was not found on the server. Re-upload it in Content Studio or ask your administrator.',
     );
   }
-  return new Error(`PDF preview failed (HTTP ${status})`);
+  return new Error(message || `PDF preview failed (HTTP ${status})`);
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return globalThis.btoa(binary);
+}
+
+async function downloadAuthenticatedPdfAsDataUrl(
+  buildDownloadUrl: () => Promise<string>,
+  retried = false,
+): Promise<string> {
+  const downloadUrl = (await buildDownloadUrl()).split('#')[0];
+  if (!downloadUrl) {
+    throw new Error('Could not build PDF preview URL');
+  }
+
+  const token = await getToken();
+  const res = await fetchWithTimeout(downloadUrl, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (res.ok) {
+    const buffer = await res.arrayBuffer();
+    return `data:application/pdf;base64,${arrayBufferToBase64(buffer)}`;
+  }
+
+  const json = await res.json().catch(() => ({}));
+  const authResult = await respondToAuthFailure(res.status, json, retried, downloadUrl);
+  if (authResult === 'superseded') {
+    throw pdfPreviewError(res.status, json);
+  }
+  if (authResult === 'refresh-and-retry') {
+    return downloadAuthenticatedPdfAsDataUrl(buildDownloadUrl, true);
+  }
+  throw pdfPreviewError(res.status, json);
 }
 
 async function downloadPdfToDataUrl(
@@ -135,9 +186,6 @@ export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string):
     return appendPdfViewerHash(proxyUrl || directUrl);
   }
 
-  const token = await getToken();
-  const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
-
   // Uploaded PDFs on our API — fetch directly (public static); avoids proxy 500s.
   if (isLmsUploadPdfUrl(trimmed) && directUrl) {
     try {
@@ -152,17 +200,17 @@ export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string):
 
   if (!proxyUrl) {
     if (directUrl) {
-      return downloadPdfToDataUrl(directUrl, authHeaders);
+      return downloadAuthenticatedPdfAsDataUrl(async () => directUrl);
     }
     return '';
   }
 
   try {
-    return await downloadPdfToDataUrl(proxyUrl, authHeaders);
+    return await downloadAuthenticatedPdfAsDataUrl(() => getPdfContentPreviewProxyUrl(fileUrl, title));
   } catch (proxyErr) {
     if (directUrl && directUrl !== proxyUrl) {
       try {
-        return await downloadPdfToDataUrl(directUrl, authHeaders);
+        return await downloadPdfToDataUrl(directUrl);
       } catch {
         /* use proxy error below */
       }

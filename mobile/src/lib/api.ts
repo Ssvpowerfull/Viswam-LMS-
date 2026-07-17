@@ -242,6 +242,29 @@ function shouldRefreshAfter401(endpoint: string, status: number, json: unknown, 
   return true;
 }
 
+export type AuthFailureAction = 'superseded' | 'refresh-and-retry' | 'failed';
+
+/** Shared auth recovery for binary/media fetches that bypass apiFetch. */
+export async function respondToAuthFailure(
+  status: number,
+  json: unknown,
+  retried: boolean,
+  url: string,
+): Promise<AuthFailureAction> {
+  if (status !== 401) return 'failed';
+  const code = (json as { code?: string })?.code;
+  if (code === 'SESSION_SUPERSEDED') {
+    await clearAuthSession();
+    if (sessionSupersededHandler) await sessionSupersededHandler();
+    return 'superseded';
+  }
+  if (shouldRefreshAfter401(url, status, json, retried)) {
+    const refreshed = await refreshAuthToken();
+    if (refreshed) return 'refresh-and-retry';
+  }
+  return 'failed';
+}
+
 export function withCacheBust(path: string): string {
   const sep = path.includes('?') ? '&' : '?';
   return `${path}${sep}_=${Date.now()}`;

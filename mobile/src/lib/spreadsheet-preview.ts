@@ -1,11 +1,21 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import * as XLSX from 'xlsx';
 import { getToken } from '@/src/lib/api';
 import {
   getPdfContentDownloadProxyUrl,
   getPdfContentPreviewProxyUrl,
   resolveMediaUrl,
 } from '@/src/lib/media-url';
+
+type XlsxModule = typeof import('xlsx');
+
+let xlsxModulePromise: Promise<XlsxModule> | null = null;
+
+function loadXlsx(): Promise<XlsxModule> {
+  if (!xlsxModulePromise) {
+    xlsxModulePromise = import('xlsx');
+  }
+  return xlsxModulePromise;
+}
 
 export function isSpreadsheetDocumentUrl(url?: string): boolean {
   return /\.(xls|xlsx|ods|csv)(\?|$)/i.test(String(url || '').trim());
@@ -121,10 +131,11 @@ async function fetchSpreadsheetBytes(fileUrl: string, title?: string): Promise<A
   throw new Error('SPREADSHEET_FETCH_FAILED');
 }
 
-function spreadsheetBufferToRows(buffer: ArrayBuffer): string[][] {
+async function spreadsheetBufferToRows(buffer: ArrayBuffer): Promise<string[][]> {
   if (isJsonErrorBuffer(buffer)) {
     throw new Error('SPREADSHEET_FETCH_FAILED');
   }
+  const XLSX = await loadXlsx();
   const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
   const sheetName = workbook.SheetNames[0];
   if (!sheetName) return [];
@@ -150,6 +161,7 @@ export async function fetchSpreadsheetPreviewHtml(
   title?: string,
 ): Promise<string> {
   const buffer = await fetchSpreadsheetBytes(fileUrl, title);
+  const XLSX = await loadXlsx();
   const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
   const sheetName = workbook.SheetNames[0];
   if (!sheetName) {

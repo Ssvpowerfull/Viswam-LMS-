@@ -34,6 +34,7 @@ export type DashboardBannerFeed = {
 
 const BANNER_TTL_MS = 90_000;
 let bannerMem: { at: number; data: DashboardBannerFeed | null } | null = null;
+let bannerInflight: Promise<DashboardBannerFeed | null> | null = null;
 
 export function getCachedDashboardBanners(): DashboardBannerFeed | null | undefined {
   if (!bannerMem) return undefined;
@@ -43,6 +44,7 @@ export function getCachedDashboardBanners(): DashboardBannerFeed | null | undefi
 
 export function invalidateDashboardBannersCache(): void {
   bannerMem = null;
+  bannerInflight = null;
 }
 
 export const BANNER_ICON_OPTIONS = [
@@ -126,15 +128,25 @@ export async function fetchDashboardBanners(opts?: {
   if (!opts?.refresh) {
     const cached = getCachedDashboardBanners();
     if (cached !== undefined) return cached;
+    if (bannerInflight) return bannerInflight;
   }
-  const res = await apiFetch('/api/dashboard-banners');
-  if (!res.ok) {
-    bannerMem = { at: Date.now(), data: null };
-    return null;
-  }
-  const data = unwrapApiData<DashboardBannerFeed>(res.data);
-  bannerMem = { at: Date.now(), data };
-  return data;
+
+  bannerInflight = (async () => {
+    try {
+      const res = await apiFetch('/api/dashboard-banners');
+      if (!res.ok) {
+        bannerMem = { at: Date.now(), data: null };
+        return null;
+      }
+      const data = unwrapApiData<DashboardBannerFeed>(res.data);
+      bannerMem = { at: Date.now(), data };
+      return data;
+    } finally {
+      bannerInflight = null;
+    }
+  })();
+
+  return bannerInflight;
 }
 
 export async function listDashboardBannersAdmin(includeInactive = true): Promise<DashboardBanner[]> {

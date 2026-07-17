@@ -1,17 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   FlatList,
-  Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
   type ListRenderItem,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -212,7 +211,7 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
         style={StyleSheet.absoluteFill}
       />
       {item.bannerImageUrl ? (
-        <Image source={{ uri: item.bannerImageUrl }} style={styles.bannerImageBg} resizeMode="cover" />
+        <Image source={{ uri: item.bannerImageUrl }} style={styles.bannerImageBg} contentFit="cover" cachePolicy="memory-disk" />
       ) : null}
       <LinearGradient
         colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0.55)']}
@@ -252,6 +251,10 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onMomentumEnd}
+        initialNumToRender={1}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        removeClippedSubviews
         getItemLayout={(_, index) => ({
           length: SCREEN_WIDTH,
           offset: SCREEN_WIDTH * index,
@@ -270,7 +273,7 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
   );
 }
 
-function ProgramPoster({
+const ProgramPoster = memo(function ProgramPoster({
   tile,
   onPress,
   locked,
@@ -308,7 +311,8 @@ function ProgramPoster({
           <Image
             source={tile.image!}
             style={styles.posterImage}
-            resizeMode="contain"
+            contentFit="contain"
+            cachePolicy="memory-disk"
             onError={() => setPosterFailed(true)}
           />
         ) : null}
@@ -326,7 +330,9 @@ function ProgramPoster({
       </Text>
     </Pressable>
   );
-}
+});
+
+const POSTER_STRIDE = POSTER_WIDTH + 12;
 
 function ProgramRowRail({
   title,
@@ -344,6 +350,26 @@ function ProgramRowRail({
   showLocked?: boolean;
 }) {
   const c = useShellColors();
+
+  const renderPoster: ListRenderItem<DashboardProgramTile> = useCallback(
+    ({ item: tile }) => {
+      const locked = Boolean(showLocked && !tile.assigned);
+      return (
+        <ProgramPoster
+          tile={tile}
+          locked={locked}
+          onPress={locked || !tile.productCode ? undefined : () => onPressProduct?.(tile)}
+        />
+      );
+    },
+    [onPressProduct, showLocked],
+  );
+
+  const keyExtractor = useCallback(
+    (tile: DashboardProgramTile) => tile.productCode || tile.key,
+    [],
+  );
+
   if (!products.length) return null;
 
   const headerText = (
@@ -368,19 +394,23 @@ function ProgramRowRail({
           <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
         </View>
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowScroll}>
-        {products.map((tile) => {
-          const locked = showLocked && !tile.assigned;
-          return (
-            <ProgramPoster
-              key={tile.productCode || tile.key}
-              tile={tile}
-              locked={locked}
-              onPress={locked || !tile.productCode ? undefined : () => onPressProduct?.(tile)}
-            />
-          );
+      <FlatList
+        horizontal
+        data={products}
+        keyExtractor={keyExtractor}
+        renderItem={renderPoster}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.rowScroll}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        removeClippedSubviews
+        getItemLayout={(_, index) => ({
+          length: POSTER_STRIDE,
+          offset: POSTER_STRIDE * index,
+          index,
         })}
-      </ScrollView>
+      />
     </View>
   );
 }

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -26,7 +27,12 @@ function OttPreviewCard({ video, onPress }: { video: OttVideo; onPress: () => vo
     <Pressable style={styles.previewCard} onPress={onPress}>
       <View style={styles.previewThumb}>
         {video.thumbnailUrl ? (
-          <Image source={{ uri: video.thumbnailUrl }} style={styles.previewImage} />
+          <Image
+            source={{ uri: video.thumbnailUrl }}
+            style={styles.previewImage}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+          />
         ) : (
           <LinearGradient
             colors={['#1A3557', '#254A73']}

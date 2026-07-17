@@ -37,9 +37,11 @@ export type SchoolPeriod = {
 
 const PERIODS_CACHE_TTL_MS = 45_000;
 const periodsCache = new Map<string, { at: number; data: SchoolPeriod[] }>();
+const periodsInflight = new Map<string, Promise<SchoolPeriod[]>>();
 
 export function invalidatePeriodsCache() {
   periodsCache.clear();
+  periodsInflight.clear();
 }
 
 async function fetchPeriodsCached(path: string): Promise<SchoolPeriod[]> {
@@ -47,10 +49,22 @@ async function fetchPeriodsCached(path: string): Promise<SchoolPeriod[]> {
   if (hit && Date.now() - hit.at < PERIODS_CACHE_TTL_MS) {
     return hit.data;
   }
-  const res = await apiFetch<{ data?: SchoolPeriod[] }>(path);
-  const rows = res.ok && Array.isArray(res.data?.data) ? res.data.data : [];
-  periodsCache.set(path, { at: Date.now(), data: rows });
-  return rows;
+  const pending = periodsInflight.get(path);
+  if (pending) return pending;
+
+  const request = (async () => {
+    try {
+      const res = await apiFetch<{ data?: SchoolPeriod[] }>(path);
+      const rows = res.ok && Array.isArray(res.data?.data) ? res.data.data : [];
+      periodsCache.set(path, { at: Date.now(), data: rows });
+      return rows;
+    } finally {
+      periodsInflight.delete(path);
+    }
+  })();
+
+  periodsInflight.set(path, request);
+  return request;
 }
 
 export async function fetchAdminPeriods(productCode?: string): Promise<SchoolPeriod[]> {

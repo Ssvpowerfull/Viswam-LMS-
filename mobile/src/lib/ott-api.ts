@@ -367,6 +367,20 @@ export type OttCatalogFetchResult = {
   error?: string;
 };
 
+const OTT_CATALOG_TTL_MS = 90_000;
+const ottCatalogMem = new Map<string, { at: number; data: OttCatalogFetchResult }>();
+const ottCatalogInflight = new Map<string, Promise<OttCatalogFetchResult>>();
+
+export function invalidateOttCatalogCache(audience?: OttAudience): void {
+  if (audience) {
+    ottCatalogMem.delete(audience);
+    ottCatalogInflight.delete(audience);
+    return;
+  }
+  ottCatalogMem.clear();
+  ottCatalogInflight.clear();
+}
+
 export async function fetchRecentOttVideos(
   audience: OttAudience = 'teacher',
   limit = 12,
@@ -382,11 +396,10 @@ export async function fetchRecentOttVideos(
     .slice(0, limit);
 }
 
-export async function fetchOttCatalogMobile(
-  audience: OttAudience = 'student',
-  opts?: { bustCache?: boolean },
+async function loadOttCatalogMobile(
+  audience: OttAudience,
 ): Promise<OttCatalogFetchResult> {
-  const path = opts?.bustCache ? withCacheBust(catalogPath(audience)) : catalogPath(audience);
+  const path = catalogPath(audience);
   const res = await apiFetch(path);
   if (!res.ok) {
     if (audience === 'teacher') {
@@ -416,6 +429,39 @@ export async function fetchOttCatalogMobile(
   }
 
   return { items: sortByCatalogOrder(items) };
+}
+
+export async function fetchOttCatalogMobile(
+  audience: OttAudience = 'student',
+  opts?: { bustCache?: boolean },
+): Promise<OttCatalogFetchResult> {
+  if (opts?.bustCache) {
+    invalidateOttCatalogCache(audience);
+    const data = await loadOttCatalogMobile(audience);
+    ottCatalogMem.set(audience, { at: Date.now(), data });
+    return data;
+  }
+
+  const hit = ottCatalogMem.get(audience);
+  if (hit && Date.now() - hit.at < OTT_CATALOG_TTL_MS) {
+    return hit.data;
+  }
+
+  const pending = ottCatalogInflight.get(audience);
+  if (pending) return pending;
+
+  const request = (async () => {
+    try {
+      const data = await loadOttCatalogMobile(audience);
+      ottCatalogMem.set(audience, { at: Date.now(), data });
+      return data;
+    } finally {
+      ottCatalogInflight.delete(audience);
+    }
+  })();
+
+  ottCatalogInflight.set(audience, request);
+  return request;
 }
 
 export type OttUsageDownloadItem = {

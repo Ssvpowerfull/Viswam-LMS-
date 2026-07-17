@@ -8,6 +8,7 @@ import {
   clearAbacusSession,
   clearStoredUser,
   clearToken,
+  fetchWithTimeout,
   getStoredUser,
   getToken,
   onAuthExpired,
@@ -48,6 +49,15 @@ const AuthContext = createContext<AuthState | null>(null);
 
 const RESUME_REFRESH_MS = 30_000;
 
+function productCodesEqual(a?: string[], b?: string[]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 function authUsersEqual(a: AuthUser | null, b: AuthUser | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -60,8 +70,9 @@ function authUsersEqual(a: AuthUser | null, b: AuthUser | null): boolean {
     a.fullName === b.fullName &&
     a.username === b.username &&
     a.schoolName === b.schoolName &&
-    JSON.stringify(a.availableProducts) === JSON.stringify(b.availableProducts) &&
-    JSON.stringify(a.productCodes) === JSON.stringify(b.productCodes)
+    a.availableProducts?.viswam === b.availableProducts?.viswam &&
+    a.availableProducts?.abacus === b.availableProducts?.abacus &&
+    productCodesEqual(a.productCodes, b.productCodes)
   );
 }
 
@@ -225,11 +236,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: trimmed, email: trimmed, password: pwd }),
-      }).catch((err) => {
+      const res = await fetchWithTimeout(
+        `${API_BASE_URL}/api/auth/login`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: trimmed, email: trimmed, password: pwd }),
+        },
+        30_000,
+      ).catch((err) => {
         const msg = err instanceof Error ? err.message : 'Network request failed';
         throw new Error(
           `${msg}. Cannot reach ${API_BASE_URL} — ensure backend is running (cd backend && npm start), phone and PC on same Wi‑Fi, then reload the app.`,

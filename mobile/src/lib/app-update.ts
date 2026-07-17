@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { API_BASE_URL } from '@/src/lib/api';
+import { API_BASE_URL, fetchWithTimeout } from '@/src/lib/api';
 
 /** Keep in sync with `app.config.ts` → android.package */
 export const ANDROID_PLAY_STORE_PACKAGE = 'com.akhilesh26.viswamlms';
@@ -61,7 +61,7 @@ export async function fetchReleaseCheck(
   });
   const url = `${API_BASE_URL}/api/app/release-check?${qs.toString()}`;
   try {
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, {}, 10_000);
     const json = await res.json().catch(() => ({}));
     if (!res.ok || json?.success === false) {
       return {

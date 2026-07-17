@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Platform, type View } from 'react-native';
+import { Platform, useWindowDimensions, type View } from 'react-native';
 
 const TV_FOCUS = '#34d399';
 const HIDE_AFTER_MS = 5000;
@@ -46,17 +46,34 @@ export function useTvPointerOnFocus() {
 
 type ProviderProps = {
   children: ReactNode;
-  width: number;
-  height: number;
+  /** Optional override — normally read from window inside the TV-only tree. */
+  width?: number;
+  height?: number;
 };
 
+/** Phone/tablet: pass-through. TV: mount pointer state so dimensions don't hit RootLayout. */
 export function TvPointerProvider({ children, width, height }: ProviderProps) {
-  const enabled = Platform.isTV;
+  if (!Platform.isTV) return <>{children}</>;
+  return (
+    <TvPointerProviderImpl width={width} height={height}>
+      {children}
+    </TvPointerProviderImpl>
+  );
+}
+
+function TvPointerProviderImpl({
+  children,
+  width: widthProp,
+  height: heightProp,
+}: ProviderProps) {
+  const window = useWindowDimensions();
+  const width = widthProp ?? window.width;
+  const height = heightProp ?? window.height;
   const [position, setPosition] = useState<Point>(() => ({
     x: Math.max(0, width / 2),
     y: Math.max(0, height / 2),
   }));
-  const [visible, setVisible] = useState(enabled);
+  const [visible, setVisible] = useState(true);
   const [pressed, setPressed] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -126,8 +143,6 @@ export function TvPointerProvider({ children, width, height }: ProviderProps) {
     }),
     [moveTo, onPointerActivity, position, pressed, syncFocusRef, visible],
   );
-
-  if (!enabled) return <>{children}</>;
 
   return <TvPointerContext.Provider value={value}>{children}</TvPointerContext.Provider>;
 }

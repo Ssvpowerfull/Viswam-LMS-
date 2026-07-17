@@ -1,7 +1,6 @@
 import { useCallback, useRef } from 'react';
 import {
   FlatList,
-  Image,
   Platform,
   StyleSheet,
   Text,
@@ -9,6 +8,7 @@ import {
   type ListRenderItem,
   type ViewStyle,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { TvFocusablePressable } from './TvFocusablePressable';
@@ -70,7 +70,9 @@ function TvMediaCard({
           <Image
             source={{ uri: item.thumbnailUrl }}
             style={styles.thumbImage}
-            resizeMode="cover"
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            recyclingKey={item.id}
           />
         ) : (
           <LinearGradient colors={['#1A3557', '#254A73']} style={styles.thumbPlaceholder}>

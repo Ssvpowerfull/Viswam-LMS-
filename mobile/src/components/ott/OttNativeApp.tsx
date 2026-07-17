@@ -1083,6 +1083,11 @@ export function OttNativeApp({
           { paddingBottom: listBottomPad, paddingHorizontal: horizontalPad },
         ]}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
+        updateCellsBatchingPeriod={50}
         onScrollToIndexFailed={(info) => {
           setTimeout(() => {
             listRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.25 });

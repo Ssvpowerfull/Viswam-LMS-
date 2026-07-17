@@ -385,8 +385,8 @@ export function OttStreamPlayer({
         </View>
       ) : null}
 
-      {/* Keep Back above error/loading overlays (landscape stream failures). */}
-      <VideoPlayerTopChrome title={title} onClose={onClose} closeLabel="Back" />
+      {/* Minimal controls keep the video visible and leave Cast independently touchable. */}
+      <VideoPlayerTopChrome title={title} onClose={onClose} compact />
 
       {Platform.isTV ? (
         <TvFocusablePressable

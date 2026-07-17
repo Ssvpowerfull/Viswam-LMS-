@@ -25,6 +25,7 @@ import {
   listActiveOttDownloads,
   listOfflineFiles,
   removeOfflineOtt,
+  resumeParkedOttDownloads,
   subscribeOttDownloadProgress,
   subscribeOttOfflineIndexChanged,
   type OfflineOttFile,
@@ -122,6 +123,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
   }, [audience, user]);
 
   const loadLocal = useCallback(async () => {
+    void resumeParkedOttDownloads(offlineScope);
     const rows = await listOfflineFiles(offlineScope);
     setFiles(rows);
     const active = listActiveOttDownloads(offlineScope);
@@ -171,12 +173,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
 
   useEffect(() => {
     const unsubProgress = subscribeOttDownloadProgress((event) => {
-      const { role: eventRole } = (() => {
-        const raw = String(event.scope);
-        const colon = raw.indexOf(':');
-        return { role: colon === -1 ? raw : raw.slice(0, colon) };
-      })();
-      if (eventRole !== audience) return;
+      if (String(event.scope) !== String(offlineScope)) return;
 
       if (event.status === 'progress') {
         setDownloadProgress((prev) => ({
@@ -203,9 +200,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
     });
 
     const unsubIndex = subscribeOttOfflineIndexChanged((scope) => {
-      const raw = String(scope);
-      const role = raw.includes(':') ? raw.slice(0, raw.indexOf(':')) : raw;
-      if (role !== audience) return;
+      if (String(scope) !== String(offlineScope)) return;
       void loadLocal();
     });
 
@@ -213,7 +208,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
       unsubProgress();
       unsubIndex();
     };
-  }, [audience, loadLocal]);
+  }, [loadLocal, offlineScope]);
 
   const activeDownloads = useMemo(
     () =>
@@ -454,7 +449,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
               <OttActiveDownloadsBanner
                 items={activeDownloads}
                 onCancel={(contentId) => {
-                  void cancelOttDownload(contentId);
+                  void cancelOttDownload(contentId, offlineScope);
                 }}
               />
             ) : null}

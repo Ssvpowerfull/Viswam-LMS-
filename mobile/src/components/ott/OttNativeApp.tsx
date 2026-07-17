@@ -559,14 +559,14 @@ export function OttNativeApp({
 
   const cancelDownload = useCallback((contentId: string) => {
     void (async () => {
-      await cancelOttDownload(contentId);
+      await cancelOttDownload(contentId, offlineScope);
       setDownloadProgress((prev) => {
         const next = { ...prev };
         delete next[contentId];
         return next;
       });
     })();
-  }, []);
+  }, [offlineScope]);
 
   const startDownload = async (item: OttCatalogItem) => {
     const id = String(item._id);

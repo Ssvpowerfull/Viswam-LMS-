@@ -8,6 +8,8 @@ type Props = {
   /** Dark bar over video (default) or light bar for light backgrounds. */
   variant?: 'dark' | 'light';
   closeLabel?: string;
+  /** Minimal player chrome: chevron only, leaving the video and Cast control unobstructed. */
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -17,10 +19,37 @@ export function VideoPlayerTopChrome({
   onClose,
   variant = 'dark',
   closeLabel = 'Back',
+  compact = false,
   style,
 }: Props) {
   const insets = useSafeAreaInsets();
   const light = variant === 'light';
+
+  if (compact) {
+    return (
+      <View
+        style={[
+          styles.compactWrap,
+          {
+            top: Math.max(insets.top, 10) + 6,
+            left: Math.max(insets.left, 10) + 8,
+          },
+          style,
+        ]}
+        pointerEvents="box-none"
+      >
+        <Pressable
+          onPress={onClose}
+          hitSlop={14}
+          style={[styles.compactBack, light && styles.compactBackLight]}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="chevron-back" size={28} color={light ? '#0B1F3A' : '#fff'} />
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View
@@ -55,6 +84,25 @@ export function VideoPlayerTopChrome({
 }
 
 const styles = StyleSheet.create({
+  compactWrap: {
+    position: 'absolute',
+    zIndex: 300,
+    elevation: 300,
+  },
+  compactBack: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.58)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  compactBackLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderColor: 'rgba(15, 23, 42, 0.12)',
+  },
   wrap: {
     position: 'absolute',
     top: 0,

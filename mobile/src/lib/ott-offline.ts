@@ -32,6 +32,8 @@ export type OfflineOttFile = {
   title: string;
   bytes: number;
   downloadedAt: string;
+  /** Exact account scope that owns this device-local file. */
+  ownerScope?: OttOfflineStorageScope;
   /** Original download URL — used for Chromecast when still reachable on Wi‑Fi. */
   sourceUrl?: string;
   classNumber?: string;
@@ -139,11 +141,7 @@ export function subscribeOttOfflineIndexChanged(listener: IndexListener): () => 
 }
 
 function scopesOverlap(a: OttOfflineStorageScope, b: OttOfflineStorageScope): boolean {
-  const left = splitStorageScope(a);
-  const right = splitStorageScope(b);
-  if (left.role !== right.role) return false;
-  if (!left.accountId || !right.accountId) return true;
-  return left.accountId === right.accountId;
+  return String(a) === String(b);
 }
 
 /** Snapshot of downloads currently transferring (optionally filtered by offline scope). */
@@ -177,51 +175,24 @@ function splitStorageScope(scope: OttOfflineStorageScope): {
   return { role: raw.slice(0, colon) as OttOfflineScope, accountId: accountId || null };
 }
 
-function scopesForLookup(scope: OttOfflineStorageScope): OttOfflineStorageScope[] {
-  const { role, accountId } = splitStorageScope(scope);
-  if (accountId) return [`${role}:${accountId}`, role];
-  return [role];
+function requireAccountScope(scope: OttOfflineStorageScope): boolean {
+  return Boolean(splitStorageScope(scope).accountId);
 }
 
-/** Include sibling role:account indexes so id/_id/userId mismatches still surface in Downloads. */
-async function scopesForList(scope: OttOfflineStorageScope): Promise<OttOfflineStorageScope[]> {
-  const { role, accountId } = splitStorageScope(scope);
-  const scopes = new Set<OttOfflineStorageScope>(scopesForLookup(scope));
-  try {
-    const keys = await AsyncStorage.getAllKeys();
-    const prefix = `viswam_ott_offline_${role}:`;
-    for (const key of keys) {
-      if (!key.startsWith(prefix)) continue;
-      const rest = key.slice('viswam_ott_offline_'.length) as OttOfflineStorageScope;
-      scopes.add(rest);
-    }
-  } catch {
-    /* ignore */
-  }
-  if (accountId) scopes.add(`${role}:${accountId}`);
-  scopes.add(role);
-  return [...scopes];
+function safeScopeKey(scope: OttOfflineStorageScope): string {
+  return String(scope).replace(/[^a-zA-Z0-9:_-]/g, '_');
 }
 
-/** Move role-only downloads into the signed-in account index (same files on disk). */
-async function migrateLegacyOfflineToScoped(
-  role: OttOfflineScope,
-  accountId: string,
-): Promise<void> {
-  const scoped: OttOfflineStorageScope = `${role}:${accountId}`;
-  const legacyIndex = await readIndex(role);
-  if (!Object.keys(legacyIndex).length) return;
+/** Legacy/polluted index rows are visible only when their file name proves exact ownership. */
+function rowBelongsToScope(row: OfflineOttFile, scope: OttOfflineStorageScope): boolean {
+  if (!requireAccountScope(scope)) return false;
+  if (row.ownerScope) return String(row.ownerScope) === String(scope);
+  const fileName = String(row.localUri || '').split(/[\\/]/).pop() || '';
+  return fileName.startsWith(`${safeScopeKey(scope)}_`);
+}
 
-  const scopedIndex = await readIndex(scoped);
-  let changed = false;
-  for (const [contentId, row] of Object.entries(legacyIndex)) {
-    if (!row?.localUri || scopedIndex[contentId]) continue;
-    const info = await FileSystem.getInfoAsync(row.localUri);
-    if (!info.exists) continue;
-    scopedIndex[contentId] = row;
-    changed = true;
-  }
-  if (changed) await writeIndex(scopedIndex, scoped);
+function downloadJobKey(scope: OttOfflineStorageScope, contentId: string): string {
+  return `${scope}::${contentId}`;
 }
 
 async function readIndex(scope: OttOfflineStorageScope = 'student'): Promise<Index> {
@@ -259,103 +230,54 @@ export async function getOfflineFile(
   contentId: string,
   scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile | null> {
-  const { role, accountId } = splitStorageScope(scope);
-  if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
-
-  for (const lookupScope of scopesForLookup(scope)) {
-    const index = await readIndex(lookupScope);
-    const row = index[contentId];
-    if (!row?.localUri) continue;
-    const info = await FileSystem.getInfoAsync(row.localUri);
-    if (!info.exists) continue;
-
-    if (accountId && lookupScope === role) {
-      const scoped: OttOfflineStorageScope = `${role}:${accountId}`;
-      const scopedIndex = await readIndex(scoped);
-      if (!scopedIndex[contentId]) {
-        scopedIndex[contentId] = row;
-        await writeIndex(scopedIndex, scoped);
-      }
-    }
-    return row;
-  }
-  return null;
+  if (!requireAccountScope(scope)) return null;
+  const index = await readIndex(scope);
+  const row = index[contentId];
+  if (!row?.localUri || !rowBelongsToScope(row, scope)) return null;
+  const info = await FileSystem.getInfoAsync(row.localUri);
+  return info.exists ? row : null;
 }
 
 export async function listOfflineFiles(
   scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile[]> {
-  const { role, accountId } = splitStorageScope(scope);
-  if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
-
-  const merged: Index = {};
-  const sourceByContentId = new Map<string, OttOfflineStorageScope>();
-  const lookupScopes = await scopesForList(scope);
-
-  for (const lookupScope of lookupScopes) {
-    const part = await readIndex(lookupScope);
-    for (const [contentId, row] of Object.entries(part)) {
-      if (!row?.localUri || merged[contentId]) continue;
-      merged[contentId] = row;
-      sourceByContentId.set(contentId, lookupScope);
-    }
-  }
-
+  if (!requireAccountScope(scope)) return [];
+  const index = await readIndex(scope);
   const valid: OfflineOttFile[] = [];
-  const pruneByScope = new Map<OttOfflineStorageScope, Index>();
-  const targetScoped: OttOfflineStorageScope | null = accountId ? `${role}:${accountId}` : null;
-
-  for (const [contentId, row] of Object.entries(merged)) {
-    const sourceScope = sourceByContentId.get(contentId) || scope;
-    if (!row?.localUri) {
-      const index = pruneByScope.get(sourceScope) ?? (await readIndex(sourceScope));
+  let changed = false;
+  for (const [contentId, row] of Object.entries(index)) {
+    if (!row?.localUri || !rowBelongsToScope(row, scope)) {
+      // Remove only the bad index reference. The physical file may belong to another account.
       delete index[contentId];
-      pruneByScope.set(sourceScope, index);
+      changed = true;
       continue;
     }
     const info = await FileSystem.getInfoAsync(row.localUri);
     if (info.exists) {
       valid.push(row);
-      // Prefer the signed-in account index so Downloads stays stable across id field variants.
-      if (targetScoped && sourceScope !== targetScoped) {
-        const scopedIndex = pruneByScope.get(targetScoped) ?? (await readIndex(targetScoped));
-        if (!scopedIndex[contentId]) {
-          scopedIndex[contentId] = row;
-          pruneByScope.set(targetScoped, scopedIndex);
-        }
-      } else if (accountId && sourceScope === role) {
-        const scoped: OttOfflineStorageScope = `${role}:${accountId}`;
-        const scopedIndex = pruneByScope.get(scoped) ?? (await readIndex(scoped));
-        if (!scopedIndex[contentId]) {
-          scopedIndex[contentId] = row;
-          pruneByScope.set(scoped, scopedIndex);
-        }
-      }
     } else {
-      const index = pruneByScope.get(sourceScope) ?? (await readIndex(sourceScope));
       delete index[contentId];
-      pruneByScope.set(sourceScope, index);
+      changed = true;
     }
   }
-
-  for (const [pruneScope, index] of pruneByScope) {
-    await writeIndex(index, pruneScope);
-  }
-
+  if (changed) await writeIndex(index, scope);
   return valid.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
 }
 
-/** Cancel an in-progress OTT download and remove partial file. */
-export async function cancelOttDownload(contentId: string): Promise<void> {
-  const entry = activeDownloadEntries.get(contentId);
-  const resumable = activeDownloadResumables.get(contentId) || entry?.resumable;
+/** Cancel only this account's in-progress OTT download. */
+export async function cancelOttDownload(
+  contentId: string,
+  scope: OttOfflineStorageScope,
+): Promise<void> {
+  const key = downloadJobKey(scope, contentId);
+  const entry = activeDownloadEntries.get(key);
+  const resumable = activeDownloadResumables.get(key) || entry?.resumable;
   const title = entry?.title || 'Video';
-  const scope = entry?.scope;
   const last = entry?.lastProgress || { percent: 0, bytesWritten: 0, bytesExpected: 0 };
-  activeDownloadResumables.delete(contentId);
-  activeDownloadEntries.delete(contentId);
-  await removePendingDownload(contentId);
-  if (scope) {
+  activeDownloadResumables.delete(key);
+  activeDownloadEntries.delete(key);
+  await removePendingDownload(contentId, scope);
+  if (entry) {
     emitOttDownloadProgress({
       contentId,
       scope,
@@ -400,14 +322,18 @@ async function writePendingDownloads(map: Record<string, PendingOttDownload>): P
 
 async function upsertPendingDownload(pending: PendingOttDownload): Promise<void> {
   const map = await readPendingDownloads();
-  map[pending.contentId] = pending;
+  map[downloadJobKey(pending.scope, pending.contentId)] = pending;
   await writePendingDownloads(map);
 }
 
-async function removePendingDownload(contentId: string): Promise<void> {
+async function removePendingDownload(
+  contentId: string,
+  scope: OttOfflineStorageScope,
+): Promise<void> {
   const map = await readPendingDownloads();
-  if (!map[contentId]) return;
-  delete map[contentId];
+  const key = downloadJobKey(scope, contentId);
+  if (!map[key]) return;
+  delete map[key];
   await writePendingDownloads(map);
 }
 
@@ -456,6 +382,7 @@ async function finalizeDownloadedFile(
     title,
     bytes,
     downloadedAt: new Date().toISOString(),
+    ownerScope: scope,
     sourceUrl,
     classNumber: meta?.classNumber?.trim() || undefined,
     subjectName: meta?.subjectName?.trim() || undefined,
@@ -465,7 +392,7 @@ async function finalizeDownloadedFile(
   const index = await readIndex(scope);
   index[contentId] = row;
   await writeIndex(index, scope);
-  await removePendingDownload(contentId);
+  await removePendingDownload(contentId, scope);
   emitOttDownloadProgress({
     contentId,
     scope,
@@ -540,8 +467,9 @@ async function runResumableUntilComplete(
   startMode: 'fresh' | 'resume',
 ): Promise<OfflineOttFile> {
   const { contentId, scope, title, meta, resumable, onProgress } = entry;
-  activeDownloadResumables.set(contentId, resumable);
-  activeDownloadEntries.set(contentId, entry);
+  const key = downloadJobKey(scope, contentId);
+  activeDownloadResumables.set(key, resumable);
+  activeDownloadEntries.set(key, entry);
 
   let mode = startMode;
   let attempts = 0;
@@ -559,7 +487,7 @@ async function runResumableUntilComplete(
           mode = 'resume';
           continue;
         }
-        const pending = (await readPendingDownloads())[contentId];
+        const pending = (await readPendingDownloads())[key];
         if (pending?.resumeData || pending?.fileUri) {
           mode = 'resume';
           continue;
@@ -577,8 +505,8 @@ async function runResumableUntilComplete(
         meta,
         onProgress,
       );
-      activeDownloadResumables.delete(contentId);
-      activeDownloadEntries.delete(contentId);
+      activeDownloadResumables.delete(key);
+      activeDownloadEntries.delete(key);
       return file;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -588,8 +516,8 @@ async function runResumableUntilComplete(
         ) || AppState.currentState !== 'active';
 
       if (!softInterrupt || attempts >= 12) {
-        activeDownloadResumables.delete(contentId);
-        activeDownloadEntries.delete(contentId);
+        activeDownloadResumables.delete(key);
+        activeDownloadEntries.delete(key);
         throw err instanceof Error ? err : new Error(message);
       }
 
@@ -618,8 +546,8 @@ async function runResumableUntilComplete(
     }
   }
 
-  activeDownloadResumables.delete(contentId);
-  activeDownloadEntries.delete(contentId);
+  activeDownloadResumables.delete(key);
+  activeDownloadEntries.delete(key);
   throw new Error('Download was interrupted — open the app again to finish saving.');
 }
 
@@ -639,25 +567,37 @@ function waitForAppActive(): Promise<void> {
  * Resume any OTT downloads that were parked when the screen turned off.
  * Safe to call on app start and whenever the app returns to the foreground.
  */
-export async function resumeParkedOttDownloads(): Promise<void> {
+export async function resumeParkedOttDownloads(
+  scope?: OttOfflineStorageScope,
+): Promise<void> {
   ensureOttDownloadLifecycle();
+  if (!scope || !requireAccountScope(scope)) return;
   const pending = await readPendingDownloads();
-  const ids = Object.keys(pending);
-  if (!ids.length) return;
+  const jobKeys = Object.keys(pending);
+  if (!jobKeys.length) return;
 
-  for (const contentId of ids) {
-    if (activeDownloadEntries.has(contentId)) continue;
-    const job = pending[contentId];
+  for (const storedKey of jobKeys) {
+    const job = pending[storedKey];
     if (!job) continue;
+    if (!requireAccountScope(job.scope)) continue;
+    if (String(job.scope) !== String(scope)) continue;
+    const key = downloadJobKey(job.scope, job.contentId);
+    if (storedKey !== key) {
+      delete pending[storedKey];
+      pending[key] = job;
+      await writePendingDownloads(pending);
+    }
+    if (activeDownloadEntries.has(key)) continue;
+    const { contentId } = job;
 
     const existing = await getOfflineFile(contentId, job.scope);
     if (existing) {
-      await removePendingDownload(contentId);
+      await removePendingDownload(contentId, job.scope);
       continue;
     }
 
     const onProgress = (next: OttDownloadProgress) => {
-      const live = activeDownloadEntries.get(contentId);
+      const live = activeDownloadEntries.get(key);
       if (live) live.lastProgress = next;
       emitOttDownloadProgress({
         contentId,
@@ -749,6 +689,9 @@ export async function downloadOttToDevice(
   meta?: OfflineDownloadMeta,
 ): Promise<OfflineOttFile> {
   ensureOttDownloadLifecycle();
+  if (!requireAccountScope(scope)) {
+    throw new Error('Your account is still loading. Please try the download again.');
+  }
 
   const trimmed = remoteUrl?.trim();
   if (!trimmed) {
@@ -767,13 +710,14 @@ export async function downloadOttToDevice(
 
   const dir = await ensureOttOfflineDir();
   const safeId = contentId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const scopeKey = String(scope).replace(/[^a-zA-Z0-9:_-]/g, '_');
+  const scopeKey = safeScopeKey(scope);
   const dest = `${dir}${scopeKey}_${safeId}.mp4`;
+  const jobKey = downloadJobKey(scope, contentId);
 
   const existing = await getOfflineFile(contentId, scope);
   if (existing) return existing;
 
-  if (activeDownloadEntries.has(contentId)) {
+  if (activeDownloadEntries.has(jobKey)) {
     throw new Error('This video is already downloading');
   }
 
@@ -783,7 +727,7 @@ export async function downloadOttToDevice(
     token && !proxyHasToken ? { Authorization: `Bearer ${token}` } : {};
 
   const pendingMap = await readPendingDownloads();
-  const parked = pendingMap[contentId];
+  const parked = pendingMap[jobKey];
   const startUrl = parked?.url || trimmed;
   const startDest = parked?.fileUri || dest;
   const startHeaders: Record<string, string> =
@@ -799,7 +743,7 @@ export async function downloadOttToDevice(
     : { percent: 0, bytesWritten: 0, bytesExpected: 0 };
 
   const trackProgress = (next: OttDownloadProgress) => {
-    const live = activeDownloadEntries.get(contentId);
+    const live = activeDownloadEntries.get(jobKey);
     if (live) live.lastProgress = next;
     onProgress?.(next);
     emitOttDownloadProgress({
@@ -914,26 +858,24 @@ export async function removeOfflineOtt(
   contentId: string,
   scope: OttOfflineStorageScope = 'student',
 ): Promise<boolean> {
-  for (const lookupScope of scopesForLookup(scope)) {
-    const index = await readIndex(lookupScope);
-    const row = index[contentId];
-    if (!row) continue;
-    if (row.localUri) {
-      try {
-        const info = await FileSystem.getInfoAsync(row.localUri);
-        if (info.exists) {
-          await FileSystem.deleteAsync(row.localUri, { idempotent: true });
-        }
-      } catch {
-        /* ignore */
+  if (!requireAccountScope(scope)) return false;
+  const index = await readIndex(scope);
+  const row = index[contentId];
+  if (!row) return false;
+  if (row.localUri && rowBelongsToScope(row, scope)) {
+    try {
+      const info = await FileSystem.getInfoAsync(row.localUri);
+      if (info.exists) {
+        await FileSystem.deleteAsync(row.localUri, { idempotent: true });
       }
+    } catch {
+      /* ignore */
     }
-    delete index[contentId];
-    await writeIndex(index, lookupScope);
-    emitOttOfflineIndexChanged(lookupScope);
-    return true;
   }
-  return false;
+  delete index[contentId];
+  await writeIndex(index, scope);
+  emitOttOfflineIndexChanged(scope);
+  return true;
 }
 
 export function formatBytes(bytes: number): string {

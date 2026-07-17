@@ -93,6 +93,104 @@ function folderChainMatchesLicensedClasses<
   return folderChainMatchesLicensedClassesFromChain(folderChain(folder, folderById), licensed);
 }
 
+/** Mirrors backend subjectGroupKey — groups aliases like Maths/Mathematics. */
+const SUBJECT_KEY_ALIASES: Record<string, string> = {
+  bio: 'biology',
+  bioiology: 'biology',
+  biology: 'biology',
+  maths: 'maths',
+  math: 'maths',
+  mathematics: 'maths',
+  english: 'english',
+  eng: 'english',
+  hindi: 'hindi',
+  sanskrit: 'sanskrit',
+  chem: 'chemistry',
+  chemistry: 'chemistry',
+  physics: 'physics',
+  phy: 'physics',
+  science: 'science',
+  sci: 'science',
+  evs: 'science',
+  sst: 'social',
+  social: 'social',
+  'social science': 'social',
+  history: 'social',
+  geography: 'social',
+  civics: 'social',
+  economics: 'social',
+  computer: 'computer',
+  computers: 'computer',
+  cs: 'computer',
+  it: 'computer',
+};
+
+function plainSubjectName(name?: string | null): string {
+  const base = String(name || '').split('__deleted__')[0].trim();
+  const match = base.match(/^(.+?)_\d+$/);
+  return (match ? match[1] : base).toLowerCase().trim();
+}
+
+function subjectKey(name?: string | null): string {
+  const plain = plainSubjectName(name);
+  return SUBJECT_KEY_ALIASES[plain] || plain;
+}
+
+/** Loose match between a manually-typed folder name and licensed subject keys. */
+function folderNameMatchesSubjectKeys(name: string | undefined, keys: Set<string>): boolean {
+  const plain = plainSubjectName(name);
+  if (!plain || !keys.size) return false;
+  const wholeKey = subjectKey(name);
+  if (keys.has(wholeKey)) return true;
+  if (wholeKey !== plain) return false; // resolves to a different known subject family
+  for (const token of plain.split(/[^a-z0-9]+/)) {
+    if (token && keys.has(subjectKey(token))) return true;
+  }
+  return false;
+}
+
+/** Licensed subject keys per class for one product (null = every subject). */
+function licensedSubjectKeysByClassForScope(
+  scope: TeacherProductScope | null,
+  productCode: string,
+  productName?: string,
+): Map<string, Set<string> | null> {
+  const map = new Map<string, Set<string> | null>();
+  const want = String(productCode || '').trim().toUpperCase();
+  for (const product of scope?.products || []) {
+    const code = String(product.productCode || '').trim().toUpperCase();
+    if (want && !productCodesMatchCatalog(want, code, productName, product.productName)) continue;
+    for (const slot of product.slots || []) {
+      const cn = normClass(slot.classNumber);
+      if (!cn) continue;
+      const names = (slot.subjects || []).map((s) => String(s || '').trim()).filter(Boolean);
+      if (!names.length) {
+        map.set(cn, null);
+        continue;
+      }
+      if (map.has(cn) && map.get(cn) === null) continue; // unrestricted wins
+      const keys = map.get(cn) || new Set<string>();
+      for (const name of names) {
+        const key = subjectKey(name);
+        if (key) keys.add(key);
+      }
+      map.set(cn, keys);
+    }
+  }
+  return map;
+}
+
+function licensedClassPositionInChain<T extends { name?: string }>(
+  chain: T[],
+  licensed: Set<string>,
+): { index: number; classNumber: string } | null {
+  for (let i = 0; i < chain.length; i += 1) {
+    const cn = parseClassNumberFromLabel(chain[i].name);
+    if (cn && licensed.has(cn)) return { index: i, classNumber: cn };
+  }
+  return null;
+}
+
 function folderChainMatchesLicensedClassesFromChain<
   T extends { name?: string },
 >(chain: T[], licensed: Set<string>): boolean {
@@ -181,18 +279,70 @@ export function scopeFilterProductBrowse<
     return rowClass ? licensed.has(rowClass) : false;
   });
 
-  const allowedFolderIds = new Set<string>();
+  const subjectKeysByClass = licensedSubjectKeysByClassForScope(scope, productCode, productName);
+
+  // Seed pass — when the class license restricts subjects, only branches that reach
+  // a folder named after a licensed subject are seeded (mirrors backend filtering).
+  type ClassMatch = { folder: TFolder; chain: TFolder[]; classNumber: string; belowClass: TFolder[] };
+  const classMatched: ClassMatch[] = [];
   for (const folder of folders) {
-    if (folderChainMatchesLicensedClasses(folder, folderById, licensed)) {
-      allowedFolderIds.add(String(folder._id));
-      addFolderAncestors(String(folder._id), folderById, allowedFolderIds);
+    const chain = folderChain(folder, folderById);
+    if (!folderChainMatchesLicensedClassesFromChain(chain, licensed)) continue;
+    const pos = licensedClassPositionInChain(chain, licensed);
+    const classNumber = pos?.classNumber ?? (licensed.size === 1 ? [...licensed][0] : '');
+    const belowClass = pos ? chain.slice(pos.index + 1) : chain;
+    classMatched.push({ folder, chain, classNumber, belowClass });
+  }
+
+  const seeds = new Set<string>();
+  const restrictedClasses = new Set<string>();
+  const subjectSeededClasses = new Set<string>();
+  for (const entry of classMatched) {
+    const keys = entry.classNumber ? subjectKeysByClass.get(entry.classNumber) : null;
+    if (!keys || !keys.size) {
+      seeds.add(String(entry.folder._id));
+      continue;
+    }
+    restrictedClasses.add(entry.classNumber);
+    if (entry.belowClass.some((node) => folderNameMatchesSubjectKeys(node.name, keys))) {
+      seeds.add(String(entry.folder._id));
+      subjectSeededClasses.add(entry.classNumber);
     }
   }
+
+  // Graceful fallback — restricted class with no subject-named folder keeps everything.
+  for (const entry of classMatched) {
+    if (
+      entry.classNumber &&
+      restrictedClasses.has(entry.classNumber) &&
+      !subjectSeededClasses.has(entry.classNumber)
+    ) {
+      seeds.add(String(entry.folder._id));
+    }
+  }
+
+  // Content-driven folders: skip folders sitting in a blocked subject branch.
+  const classMatchedIds = new Set(classMatched.map((entry) => String(entry.folder._id)));
+  const itemSeedIds = new Set<string>();
   for (const row of classMatchedItems) {
     const folderId = normalizePathTopicFolderId(row.pathTopicFolderId);
-    if (folderId) addFolderAncestors(folderId, folderById, allowedFolderIds);
+    if (!folderId) continue;
+    if (classMatchedIds.has(folderId) && !seeds.has(folderId)) continue;
+    itemSeedIds.add(folderId);
   }
-  addFolderDescendants(allowedFolderIds, folders);
+
+  const allowedFolderIds = new Set<string>();
+  for (const id of seeds) {
+    addFolderAncestors(id, folderById, allowedFolderIds);
+  }
+  for (const id of itemSeedIds) {
+    addFolderAncestors(id, folderById, allowedFolderIds);
+  }
+  // Descendants expand from seeds only — not from structural ancestors like the
+  // class folder, which would re-admit unlicensed subject branches.
+  const seedsAndDescendants = new Set<string>([...seeds, ...itemSeedIds]);
+  addFolderDescendants(seedsAndDescendants, folders);
+  for (const id of seedsAndDescendants) allowedFolderIds.add(id);
 
   const allowedFolders = folders.filter((folder) => allowedFolderIds.has(String(folder._id)));
   const allowedFolderIdSet = new Set(allowedFolders.map((folder) => String(folder._id)));

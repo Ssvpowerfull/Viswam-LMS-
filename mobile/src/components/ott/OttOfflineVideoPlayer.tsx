@@ -163,7 +163,7 @@ export function OttOfflineVideoPlayer({
         ) : null}
       </View>
 
-      <VideoPlayerTopChrome title={file.title} onClose={onClose} closeLabel="Back" />
+      <VideoPlayerTopChrome title={file.title} onClose={onClose} compact />
 
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
       <OttCastButton

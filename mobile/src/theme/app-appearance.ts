@@ -57,9 +57,9 @@ export const lightAppearance: AppAppearanceColors = {
 };
 
 export const darkAppearance: AppAppearanceColors = {
-  bg: '#1E2433',
-  surface: '#2A3142',
-  surfaceElevated: '#323A4D',
+  bg: '#101B2D',
+  surface: '#1B2B43',
+  surfaceElevated: '#233650',
   border: 'rgba(255, 255, 255, 0.14)',
   text: '#F4F5F7',
   textSecondary: '#D1D5DE',
@@ -71,13 +71,13 @@ export const darkAppearance: AppAppearanceColors = {
   danger: '#F87171',
   inputBg: 'rgba(255, 255, 255, 0.08)',
   inputBorder: 'rgba(255, 255, 255, 0.14)',
-  tabBar: '#252B3A',
+  tabBar: '#16243A',
   tabBarBorder: 'rgba(255, 255, 255, 0.1)',
   chipBg: 'rgba(255, 255, 255, 0.08)',
   chipActiveBg: 'rgba(212, 175, 90, 0.14)',
   chipActiveBorder: 'rgba(212, 175, 90, 0.45)',
   chipActiveText: '#D4AF5A',
-  refineGradient: ['#2A3142', '#323A4D', '#1A3557'],
+  refineGradient: ['#1B2B43', '#233650', '#17365C'],
   statsStripBg: 'rgba(255, 255, 255, 0.06)',
   logoutBtnBg: 'rgba(255, 255, 255, 0.1)',
   logoutBtnBorder: 'rgba(255, 255, 255, 0.16)',

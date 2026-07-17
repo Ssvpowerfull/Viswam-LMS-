@@ -28,7 +28,7 @@ function resolveMode(preference: ThemePreference, system: 'light' | 'dark' | nul
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
-  const [preference, setPreferenceState] = useState<ThemePreference>('light');
+  const [preference, setPreferenceState] = useState<ThemePreference>('dark');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {

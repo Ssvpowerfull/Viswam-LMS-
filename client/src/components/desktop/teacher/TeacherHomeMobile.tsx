@@ -122,6 +122,9 @@ export default function TeacherHomeMobile({
   }, [desktop, productScopeProp]);
 
   const includeAbacus = hasAbacusAccess(navUser);
+  // Wait for product scope before injecting Abacus — avoids a ~1s flash of the
+  // bundled static poster before the API posterUrl arrives.
+  const showAbacus = includeAbacus && scope != null;
 
   const assignedProducts = useMemo<AssignedProduct[]>(() => {
     return sortLicensedProductsByCatalogOrder(
@@ -134,11 +137,11 @@ export default function TeacherHomeMobile({
           posterCacheKey: p.posterUrl || p.updatedAt,
           sortOrder: p.sortOrder,
         })),
-        includeAbacus,
+        showAbacus,
       ),
       undefined,
     );
-  }, [includeAbacus, scope]);
+  }, [showAbacus, scope]);
 
   const openContent = useCallback(() => onNavigate("content"), [onNavigate]);
 
@@ -154,8 +157,8 @@ export default function TeacherHomeMobile({
   );
 
   const { myPrograms } = useMemo(
-    () => buildDashboardProgramTiles(assignedProducts, openProduct, { includeAbacus }),
-    [assignedProducts, includeAbacus, openProduct],
+    () => buildDashboardProgramTiles(assignedProducts, openProduct, { includeAbacus: showAbacus }),
+    [assignedProducts, showAbacus, openProduct],
   );
 
   const slides = useMemo(

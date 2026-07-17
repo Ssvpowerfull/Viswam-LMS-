@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { AlertCircle, Shield, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Shield } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   isBunnyStreamEmbedPlaybackUrl,
@@ -46,16 +46,19 @@ export function OttStreamPlayerModal({
     >
       <DialogContent className="max-w-[100vw] w-screen h-screen p-0 border-0 rounded-none bg-black [&>button]:hidden">
         <div className="relative flex h-full w-full flex-col bg-black">
-          <div className="absolute top-0 left-0 right-0 z-10 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent px-4 py-3">
-            <p className="truncate text-sm font-medium text-white pr-4">{title}</p>
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-50 flex items-center gap-3 bg-gradient-to-b from-black/85 via-black/50 to-transparent px-4 py-3">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full p-2 text-white/90 hover:bg-white/10"
-              aria-label="Close player"
+              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-sm font-bold text-white hover:bg-white/25"
+              aria-label="Go back"
             >
-              <X className="h-5 w-5" />
+              <ArrowLeft className="h-5 w-5" />
+              Back
             </button>
+            <p className="pointer-events-none min-w-0 flex-1 truncate text-sm font-medium text-white/90">
+              {title}
+            </p>
           </div>
           {playbackUrl ? (
             loadError ? (

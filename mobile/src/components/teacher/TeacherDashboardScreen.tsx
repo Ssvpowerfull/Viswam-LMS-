@@ -490,6 +490,9 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   );
 
   const includeAbacus = hasAbacusAccess(user);
+  // Wait for product scope before injecting Abacus — avoids a ~1s flash of the
+  // bundled static poster before the API posterUrl arrives.
+  const showAbacus = includeAbacus && productScope != null;
 
   const assignedProducts = useMemo(
     () =>
@@ -503,15 +506,15 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
             posterCacheKey: product.posterUrl || product.updatedAt,
             sortOrder: product.sortOrder,
           })),
-          includeAbacus,
+          showAbacus,
         ),
       ),
-    [includeAbacus, productScope],
+    [showAbacus, productScope],
   );
 
   const { myPrograms, unsubscribedPrograms } = useMemo(
-    () => buildDashboardProgramTiles(assignedProducts, { includeAbacus }),
-    [assignedProducts, includeAbacus],
+    () => buildDashboardProgramTiles(assignedProducts, { includeAbacus: showAbacus }),
+    [assignedProducts, showAbacus],
   );
 
   const productCount = assignedProducts.length;

@@ -16,6 +16,8 @@ export type ViswamNativeVideoProps = {
   style?: StyleProp<ViewStyle>;
   contentFit?: VideoContentFit;
   nativeControls?: boolean;
+  /** When false, hide the native fullscreen control (use when a modal already owns fullscreen UI). */
+  allowsFullscreen?: boolean;
   shouldPlay?: boolean;
   /** When true on iOS, enables AirPlay / external playback (blocked when screen protection is on). */
   castingAllowed?: boolean;
@@ -43,6 +45,7 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
       style,
       contentFit = 'contain',
       nativeControls = true,
+      allowsFullscreen = true,
       shouldPlay = true,
       castingAllowed = false,
       onReady,
@@ -190,7 +193,7 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
         style={styles.fill}
         contentFit={contentFit}
         nativeControls={nativeControls}
-        allowsFullscreen
+        allowsFullscreen={allowsFullscreen}
       />
     </View>
   );

@@ -351,16 +351,19 @@ export function StudentDashboardScreen() {
   );
 
   const includeAbacus = hasAbacusAccess(user);
+  // Wait for bootstrap before injecting Abacus — otherwise the bundled static
+  // poster flashes for ~1s until the API posterUrl arrives.
+  const showAbacus = includeAbacus && bootstrap != null;
 
   const { myPrograms, unsubscribedPrograms } = useMemo(() => {
     const studentScope = buildStudentProductScope(bootstrap);
     const fromScope = assignedProductsFromScope(studentScope);
     const assigned = sortLicensedProductsByCatalogOrder(
-      withLmsAbacusProductAssignments(fromScope, includeAbacus),
+      withLmsAbacusProductAssignments(fromScope, showAbacus),
     );
 
-    return buildDashboardProgramTiles(assigned, { includeAbacus });
-  }, [bootstrap, includeAbacus]);
+    return buildDashboardProgramTiles(assigned, { includeAbacus: showAbacus });
+  }, [bootstrap, showAbacus]);
 
   if (error && !bootstrap) {
     return (

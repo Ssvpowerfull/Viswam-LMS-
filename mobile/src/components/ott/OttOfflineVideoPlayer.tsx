@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
 import { Colors } from '@/constants/Colors';
+import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
 import { toPlaybackUri, type OfflineOttFile } from '@/src/lib/ott-offline';
@@ -27,7 +27,6 @@ export function OttOfflineVideoPlayer({
   screenProtectionEnabled = false,
   allowCasting = false,
 }: Props) {
-  const insets = useSafeAreaInsets();
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [shouldPlay, setShouldPlay] = useState(true);
@@ -86,16 +85,7 @@ export function OttOfflineVideoPlayer({
   }, []);
 
   const ensureLandscapePlayback = useCallback(async () => {
-    if (Platform.OS === 'ios' && videoRef.current) {
-      try {
-        await videoRef.current.enterFullscreen();
-        landscapeFallbackRef.current = true;
-        return;
-      } catch {
-        /* fall through */
-      }
-    }
-
+    // Stay inside OttPlaybackModal — native enterFullscreen() hides our Back chrome.
     if (await isDeviceLandscape()) {
       landscapeFallbackRef.current = true;
       return;
@@ -103,15 +93,6 @@ export function OttOfflineVideoPlayer({
     await ensureLandscapeOrientation();
     if (await isDeviceLandscape()) {
       landscapeFallbackRef.current = true;
-      return;
-    }
-    if (videoRef.current) {
-      try {
-        await videoRef.current.enterFullscreen();
-        landscapeFallbackRef.current = true;
-      } catch {
-        /* OttLandscapeStage rotates UI on iOS if OS won't turn */
-      }
     }
   }, []);
 
@@ -130,6 +111,7 @@ export function OttOfflineVideoPlayer({
           style={styles.media}
           contentFit="contain"
           nativeControls
+          allowsFullscreen={false}
           castingAllowed={castingAllowed}
           shouldPlay={shouldPlay}
           onReady={() => {
@@ -181,15 +163,7 @@ export function OttOfflineVideoPlayer({
         ) : null}
       </View>
 
-      <Pressable
-        style={[styles.backBtn, { top: Math.max(insets.top, 10) + 6, left: Math.max(insets.left, 8) }]}
-        onPress={onClose}
-        hitSlop={6}
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-      >
-        <Ionicons name="chevron-back" size={26} color="#fff" />
-      </Pressable>
+      <VideoPlayerTopChrome title={file.title} onClose={onClose} closeLabel="Back" />
 
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
       <OttCastButton
@@ -208,14 +182,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000',
     minHeight: 0,
-  },
-  backBtn: {
-    position: 'absolute',
-    zIndex: 200,
-    elevation: 200,
-    padding: 8,
-    borderRadius: 22,
-    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   stage: {
     flex: 1,

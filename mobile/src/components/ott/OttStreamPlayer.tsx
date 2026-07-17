@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
 import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
+import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
 import { useAndroidTvRemote } from '@/tv/useAndroidTvRemote';
@@ -123,17 +124,7 @@ export function OttStreamPlayer({
 
   const ensureLandscapePlayback = useCallback(async () => {
     if (Platform.OS === 'web') return;
-
-    if (Platform.OS === 'ios' && videoRef.current) {
-      try {
-        await videoRef.current.enterFullscreen();
-        landscapeFallbackRef.current = true;
-        return;
-      } catch {
-        /* fall through to orientation lock */
-      }
-    }
-
+    // Stay inside OttPlaybackModal — native enterFullscreen() hides our Back chrome.
     if (await isDeviceLandscape()) {
       landscapeFallbackRef.current = true;
       return;
@@ -141,15 +132,6 @@ export function OttStreamPlayer({
     await ensureLandscapeOrientation();
     if (await isDeviceLandscape()) {
       landscapeFallbackRef.current = true;
-      return;
-    }
-    if (videoRef.current) {
-      try {
-        await videoRef.current.enterFullscreen();
-        landscapeFallbackRef.current = true;
-      } catch {
-        /* OttLandscapeStage rotates UI on iOS if OS won't turn */
-      }
     }
   }, []);
 
@@ -314,6 +296,7 @@ export function OttStreamPlayer({
         style={styles.media}
         contentFit="contain"
         nativeControls
+        allowsFullscreen={false}
         castingAllowed={castingAllowed}
         shouldPlay={shouldPlay}
         onReady={() => {
@@ -364,16 +347,20 @@ export function OttStreamPlayer({
     <View style={styles.root}>
       <View style={styles.stage}>{media}</View>
 
-      <TvFocusablePressable
-        focusable={Platform.isTV}
-        style={[styles.backBtn, { top: Math.max(insets.top, 10) + 6, left: Math.max(insets.left, 8) }]}
-        onPress={onClose}
-        hitSlop={6}
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-      >
-        <Ionicons name="chevron-back" size={26} color="#fff" />
-      </TvFocusablePressable>
+      <VideoPlayerTopChrome title={title} onClose={onClose} closeLabel="Back" />
+
+      {Platform.isTV ? (
+        <TvFocusablePressable
+          focusable
+          style={[styles.tvBackBtn, { top: Math.max(insets.top, 10) + 6, left: Math.max(insets.left, 8) }]}
+          onPress={onClose}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="chevron-back" size={26} color="#fff" />
+        </TvFocusablePressable>
+      ) : null}
 
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
 
@@ -419,10 +406,10 @@ export function OttStreamPlayer({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   stage: { flex: 1, minHeight: 0, backgroundColor: '#000' },
-  backBtn: {
+  tvBackBtn: {
     position: 'absolute',
-    zIndex: 200,
-    elevation: 200,
+    zIndex: 210,
+    elevation: 210,
     padding: 8,
     borderRadius: 22,
     backgroundColor: 'rgba(0,0,0,0.45)',

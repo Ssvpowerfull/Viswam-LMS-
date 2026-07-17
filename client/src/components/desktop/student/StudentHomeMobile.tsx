@@ -187,9 +187,12 @@ export default function StudentHomeMobile() {
   const myPrograms = useMemo<DashTile[]>(() => {
     const studentScope = buildStudentProductScope(bootstrap);
     const fromScope = assignedProductsFromScope(studentScope);
+    // Wait for bootstrap before injecting Abacus — otherwise the bundled static
+    // poster flashes for ~1s until the API posterUrl arrives.
+    const showAbacus = includeAbacus && bootstrap != null;
 
     const assigned = sortLicensedProductsByCatalogOrder(
-      withLmsAbacusAssignedProducts(fromScope, includeAbacus),
+      withLmsAbacusAssignedProducts(fromScope, showAbacus),
     );
 
     if (!assigned.length) return [];
@@ -197,7 +200,7 @@ export default function StudentHomeMobile() {
     const { myPrograms: tiles } = buildDashboardProgramTiles(
       assigned,
       (productCode) => openLicensedProgram("student", productCode, setLocation),
-      { includeAbacus },
+      { includeAbacus: showAbacus },
     );
     return tiles;
   }, [bootstrap, includeAbacus, setLocation]);

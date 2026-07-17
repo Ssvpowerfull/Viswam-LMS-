@@ -16,7 +16,7 @@ export function VideoPlayerTopChrome({
   title,
   onClose,
   variant = 'dark',
-  closeLabel = 'Close',
+  closeLabel = 'Back',
   style,
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -24,7 +24,15 @@ export function VideoPlayerTopChrome({
 
   return (
     <View
-      style={[styles.wrap, { paddingTop: Math.max(insets.top, 10) }, style]}
+      style={[
+        styles.wrap,
+        {
+          paddingTop: Math.max(insets.top, 10),
+          paddingLeft: Math.max(insets.left, 8),
+          paddingRight: Math.max(insets.right, 8),
+        },
+        style,
+      ]}
       pointerEvents="box-none"
     >
       <View style={[styles.bar, light && styles.barLight]}>
@@ -33,9 +41,9 @@ export function VideoPlayerTopChrome({
           hitSlop={14}
           style={[styles.closeBtn, light && styles.closeBtnLight]}
           accessibilityRole="button"
-          accessibilityLabel="Close video"
+          accessibilityLabel="Go back"
         >
-          <Ionicons name="close" size={22} color={light ? '#0B1F3A' : '#fff'} />
+          <Ionicons name="chevron-back" size={22} color={light ? '#0B1F3A' : '#fff'} />
           <Text style={[styles.closeText, light && styles.closeTextLight]}>{closeLabel}</Text>
         </Pressable>
         <Text style={[styles.title, light && styles.titleLight]} numberOfLines={2}>

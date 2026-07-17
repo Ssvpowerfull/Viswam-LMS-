@@ -1,4 +1,6 @@
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { resolveMediaUrl } from '@/src/lib/media-url';
@@ -28,7 +30,7 @@ type Props = {
   onDeleteOffline: () => void;
 };
 
-export function OttStreamingVideoCard({
+export const OttStreamingVideoCard = memo(function OttStreamingVideoCard({
   item,
   saved,
   isNew,
@@ -52,7 +54,13 @@ export function OttStreamingVideoCard({
     <View style={styles.card}>
       <Pressable style={styles.thumbWrap} onPress={onPlayPrimary}>
         {thumb ? (
-          <Image source={{ uri: thumb }} style={styles.thumbImage} />
+          <Image
+            source={{ uri: thumb }}
+            style={styles.thumbImage}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            recyclingKey={id}
+          />
         ) : (
           <LinearGradient colors={['#1A3557', '#254A73', '#0B1F3A']} style={styles.thumbFallback} />
         )}
@@ -142,7 +150,7 @@ export function OttStreamingVideoCard({
       ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

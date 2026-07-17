@@ -1,4 +1,4 @@
-const { withAndroidManifest, AndroidConfig } = require('@expo/config-plugins');
+const { withAndroidManifest, withMainActivity, AndroidConfig } = require('@expo/config-plugins');
 
 const TV_FEATURES = [
   { name: 'android.software.leanback', required: 'false' },
@@ -23,8 +23,72 @@ function ensureUsesFeature(manifest, name, required) {
  * Expo config plugin — Android TV Leanback launcher, optional hardware, and TV banner.
  * @type {import('@expo/config-plugins').ConfigPlugin}
  */
+function withAndroidTvRemoteKeys(config) {
+  return withMainActivity(config, (cfg) => {
+    if (cfg.modResults.language !== 'kt') return cfg;
+
+    let source = cfg.modResults.contents;
+    const importAnchor = 'import android.os.Bundle';
+    const remoteImports = [
+      'import android.view.KeyEvent',
+      'import com.facebook.react.bridge.Arguments',
+      'import com.facebook.react.modules.core.DeviceEventManagerModule',
+    ];
+    for (const statement of remoteImports) {
+      if (!source.includes(statement)) {
+        source = source.replace(importAnchor, `${importAnchor}\n${statement}`);
+      }
+    }
+
+    if (!source.includes('AndroidTvRemoteKey')) {
+      const methodAnchor = '  override fun getMainComponentName()';
+      const method = `  // @generated begin android-tv-remote-keys
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (event.action == KeyEvent.ACTION_DOWN) {
+      val eventType = when (event.keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> "up"
+        KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+        KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+        KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_NUMPAD_ENTER -> "select"
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_HEADSETHOOK -> "playPause"
+        KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+        KeyEvent.KEYCODE_MEDIA_REWIND -> "rewind"
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "fastForward"
+        else -> null
+      }
+      if (eventType != null) {
+        val payload = Arguments.createMap().apply {
+          putString("eventType", eventType)
+          putInt("keyCode", event.keyCode)
+          putInt("repeatCount", event.repeatCount)
+        }
+        reactNativeHost.reactInstanceManager.currentReactContext
+          ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+          ?.emit("AndroidTvRemoteKey", payload)
+      }
+    }
+    return super.dispatchKeyEvent(event)
+  }
+  // @generated end android-tv-remote-keys
+
+`;
+      if (source.includes(methodAnchor)) {
+        source = source.replace(methodAnchor, `${method}${methodAnchor}`);
+      }
+    }
+
+    cfg.modResults.contents = source;
+    return cfg;
+  });
+}
+
 function withAndroidTv(config) {
-  return withAndroidManifest(config, (cfg) => {
+  const withManifest = withAndroidManifest(config, (cfg) => {
     const manifest = cfg.modResults;
     const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
 
@@ -84,6 +148,7 @@ function withAndroidTv(config) {
 
     return cfg;
   });
+  return withAndroidTvRemoteKeys(withManifest);
 }
 
 module.exports = withAndroidTv;

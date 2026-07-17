@@ -3,9 +3,9 @@ import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoAirPlayButton } from 'expo-video';
-import { CastButton } from 'react-native-google-cast';
+import GoogleCast, { CastButton, CastState, useCastState } from 'react-native-google-cast';
 import { OttCastMediaLoader } from '@/src/components/ott/OttCastMediaLoader';
-import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
+import { ensureOttCastDiscovery, resetOttCastDiscoveryFlag } from '@/src/lib/ott-cast-discovery';
 import { isCastableStreamUrl, isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
 
 type Props = {
@@ -52,6 +52,55 @@ function castHelpMessage(
 }
 
 /**
+ * Renders the animated Cast icon but handles the tap in JS so the picker opens
+ * even when the native MediaRouteButton fails to receive touches (common on
+ * Android + New Architecture builds).
+ */
+function GoogleCastControl({
+  castUrl,
+  title,
+  posterUrl,
+  onHelp,
+}: {
+  castUrl: string;
+  title?: string;
+  posterUrl?: string;
+  onHelp: () => void;
+}) {
+  const castState = useCastState();
+
+  const openCastPicker = async () => {
+    if (castState == null || castState === CastState.NO_DEVICES_AVAILABLE) {
+      // Kick discovery again — it may have failed or been skipped on first mount.
+      resetOttCastDiscoveryFlag();
+      void ensureOttCastDiscovery();
+    }
+    try {
+      const shown = await GoogleCast.showCastDialog();
+      if (!shown) onHelp();
+    } catch {
+      onHelp();
+    }
+  };
+
+  return (
+    <>
+      <OttCastMediaLoader mediaUrl={castUrl} title={title} posterUrl={posterUrl} />
+      <Pressable
+        style={styles.castBtnShell}
+        accessibilityRole="button"
+        accessibilityLabel="Cast to TV"
+        onPress={() => void openCastPicker()}
+      >
+        <View pointerEvents="none">
+          <CastButton style={styles.googleCastBtn} tintColor="#ffffff" />
+        </View>
+      </Pressable>
+    </>
+  );
+}
+
+/**
  * Cast control — top-right, away from back.
  * iOS: AirPlay + Chromecast when native build includes Google Cast.
  * Android: native Cast device picker (Chromecast / Cast TV).
@@ -89,15 +138,13 @@ export function OttCastButton({
     );
   };
 
-  const googleCastControl = showGoogleCast ? (
-    <>
-      {castUrl ? (
-        <OttCastMediaLoader mediaUrl={castUrl} title={title} posterUrl={posterUrl} />
-      ) : null}
-      <View style={styles.castBtnShell}>
-        <CastButton style={styles.googleCastBtn} tintColor="#ffffff" />
-      </View>
-    </>
+  const googleCastControl = showGoogleCast && castUrl ? (
+    <GoogleCastControl
+      castUrl={castUrl}
+      title={title}
+      posterUrl={posterUrl}
+      onHelp={showCastHelp}
+    />
   ) : (
     <Pressable
       style={styles.castBtnShell}

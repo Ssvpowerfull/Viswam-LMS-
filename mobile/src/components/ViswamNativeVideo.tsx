@@ -97,6 +97,14 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
 
   useAndroidTvRemote({
     enabled: Platform.isTV,
+    onPlay: () => {
+      player.play();
+      return true;
+    },
+    onPause: () => {
+      player.pause();
+      return true;
+    },
     onPlayPause: () => {
       togglePlayPause();
       return true;

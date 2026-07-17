@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  findNodeHandle,
   ScrollView,
   StyleSheet,
   Text,
@@ -63,6 +64,14 @@ export function PremiumAuthExperience({
   const passwordRef = useRef<TextInput>(null);
   const tvUsernameRef = useRef<TvFocusTextInputHandle>(null);
   const tvPasswordRef = useRef<TvFocusTextInputHandle>(null);
+  const tvPasswordToggleRef = useRef<View>(null);
+  const tvLoginRef = useRef<View>(null);
+  const [tvFocusHandles, setTvFocusHandles] = useState<{
+    username?: number;
+    password?: number;
+    passwordToggle?: number;
+    login?: number;
+  }>({});
   const formOffsetY = useRef(0);
   const usernameOffsetY = useRef(0);
   const passwordOffsetY = useRef(0);
@@ -196,6 +205,23 @@ export function PremiumAuthExperience({
       scrollToField('username');
     }
   }, [keyboardHeight, keyboardOpen, passwordFocused, usernameFocused, scrollToField]);
+
+  useEffect(() => {
+    if (!isTv || phase !== 'login') return;
+    const frame = requestAnimationFrame(() => {
+      const usernameHandle = tvUsernameRef.current?.getNativeHandle() ?? null;
+      const passwordHandle = tvPasswordRef.current?.getNativeHandle() ?? null;
+      const passwordToggleHandle = findNodeHandle(tvPasswordToggleRef.current);
+      const loginHandle = findNodeHandle(tvLoginRef.current);
+      setTvFocusHandles({
+        username: usernameHandle ?? undefined,
+        password: passwordHandle ?? undefined,
+        passwordToggle: passwordToggleHandle ?? undefined,
+        login: loginHandle ?? undefined,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isTv, phase]);
 
   const handleSubmit = async () => {
     setError('');
@@ -362,6 +388,7 @@ export function PremiumAuthExperience({
                         returnKeyType="next"
                         placeholder="Enter username"
                         hasTVPreferredFocus
+                        nextFocusDown={tvFocusHandles.password}
                         onSubmitEditing={() => tvPasswordRef.current?.focus()}
                       />
                       <TvFocusTextInput
@@ -374,13 +401,19 @@ export function PremiumAuthExperience({
                         secureTextEntry={!showPassword}
                         returnKeyType="done"
                         placeholder="••••••••"
+                        nextFocusUp={tvFocusHandles.username}
+                        nextFocusDown={tvFocusHandles.login}
+                        nextFocusRight={tvFocusHandles.passwordToggle}
                         onSubmitEditing={() => void handleSubmit()}
                       />
                       <TvFocusablePressable
+                        ref={tvPasswordToggleRef}
                         testID="login_toggle_password"
                         accessibilityLabel={showPassword ? 'hide_password' : 'show_password'}
                         accessibilityRole="button"
                         focusable
+                        nextFocusLeft={tvFocusHandles.password}
+                        nextFocusDown={tvFocusHandles.login}
                         style={styles.tvPasswordToggle}
                         onPress={() => setShowPassword((v) => !v)}
                       >
@@ -474,10 +507,12 @@ export function PremiumAuthExperience({
                   )}
 
                   <TvFocusablePressable
+                    ref={isTv ? tvLoginRef : undefined}
                     testID="login_button"
                     accessibilityLabel="login_button"
                     accessibilityRole="button"
                     focusable={isTv}
+                    nextFocusUp={isTv ? tvFocusHandles.password : undefined}
                     style={[styles.submitBtn, isTv && styles.submitBtnTv, loading && styles.submitBtnDisabled]}
                     onPress={() => void handleSubmit()}
                     disabled={loading}

@@ -52,10 +52,18 @@ function fileNameFromPath(path: string): string {
   return parts[parts.length - 1] || '';
 }
 
+/** Signed URLs (Bunny token auth) go stale — the TV would get a silent 403. */
+function isExpiredSignedUrl(url: string): boolean {
+  const match = /[?&]expires=(\d+)/i.exec(url);
+  if (!match) return false;
+  const expiresMs = Number(match[1]) * 1000;
+  return Number.isFinite(expiresMs) && expiresMs < Date.now() + 60_000;
+}
+
 /** Build a Chromecast-friendly http URL for a downloaded OTT file on this device. */
 export async function resolveOfflineCastMediaUrl(file: OfflineOttFile): Promise<string | null> {
   const remote = pickCastMediaUrl([file.sourceUrl]);
-  if (remote) return remote;
+  if (remote && !isExpiredSignedUrl(remote)) return remote;
 
   if (!isGoogleCastNativeAvailable()) return null;
 

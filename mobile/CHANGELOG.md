@@ -86,8 +86,12 @@ Central constants for TV: focus colors, scale factor (~1.35×), card sizes, seek
 
 **File:** `mobile/src/components/tv/TvFocusTextInput.tsx`
 
-- Focusable wrapper for D-pad navigation: **Username → Password → Show password → Sign In**
+- Explicit D-pad navigation: **Username ↓ Password ↓ Sign In**; Password
+  **→ Show password**, then **↓ Sign In**
 - Larger fonts and touch targets on TV
+- Forwards `nextFocusUp` / `nextFocusDown` to both the focus wrapper and native
+  `TextInput`; focus and blur callbacks are also forwarded so screens can
+  coordinate explicit remote-navigation order
 
 **File:** `mobile/src/components/auth/PremiumAuthExperience.tsx`
 
@@ -114,7 +118,7 @@ TV home layout with horizontal scrolling rows:
 
 **File:** `mobile/tv/useAndroidTvRemote.ts`
 
-Handles via `useTVEventHandler` + `BackHandler`:
+Handles via the native Android activity event bridge + `BackHandler`:
 
 | Key | Event |
 |-----|--------|
@@ -123,6 +127,16 @@ Handles via `useTVEventHandler` + `BackHandler`:
 | Back | `BackHandler` |
 | Play/Pause | `playPause` |
 | Rewind / FF | `rewind`, `fastForward` |
+
+Standard React Native 0.81 exposes `Platform.isTV` but does **not** ship the
+`TVEventHandler` JavaScript module. `MainActivity.dispatchKeyEvent` therefore
+forwards Android remote key-down events through `DeviceEventEmitter` as
+`AndroidTvRemoteKey`. The hook retains a guarded `TVEventHandler` fallback for
+future `react-native-tvos` / iOS use. Native key dispatch still calls `super`,
+so normal Android D-pad focus movement is preserved.
+
+The Expo config plugin applies the same Kotlin bridge during prebuild, preventing
+`expo prebuild` from silently removing remote media-key support.
 
 Wired into:
 
@@ -136,6 +150,9 @@ Wired into:
 
 - Uses **expo-video** (not react-native-video) — TV remote maps to `player.play()`, `pause()`, `currentTime` seek
 - Exposes `togglePlayPause`, `seekBy` on component ref
+- Distinguishes dedicated media **Play** and **Pause** keys instead of treating
+  both as a toggle; center/Play-Pause toggles and left/right or rewind/fast
+  forward seek by 10 seconds
 - Native controls + `allowsFullscreen` retained for TV
 
 **File:** `mobile/src/components/ott/OttStreamPlayer.tsx`
@@ -145,9 +162,12 @@ Wired into:
 
 ### Existing TV infrastructure (unchanged, still used)
 
-- `TvRoleTabBar.tsx` — D-pad tab bar with focus ring  
+- `TvRoleTabBar.tsx` — D-pad tab bar with focus ring; used by student,
+  teacher, admin, and now Super Admin tab layouts on TV
 - `TvPointerContext.tsx` / `TvPointerOverlay.tsx` — on-screen pointer on TV  
-- `OttNativeApp.tsx` — multi-column grid, TV tab buttons  
+- `OttNativeApp.tsx` — multi-column grid, TV tab buttons, and focus-ring
+  wrappers for browse, thumbnails, stream, download, offline play, and delete
+  actions
 - `app-orientation.ts` — landscape on TV  
 
 ---
@@ -164,7 +184,11 @@ Existing configuration already supports universal builds:
 | `buildType: app-bundle` | `eas.json` → `production` | Single AAB for phones, tablets, and TV |
 | `EXPO_ANDROID_TV=1` | `eas.json` → `android-tv` | Optional TV-focused APK with landscape lock |
 
-**Build note:** Local Gradle requires `ANDROID_HOME` or `android/local.properties` with `sdk.dir`. CI/EAS Build provides this automatically.
+**Build note:** Local Gradle requires `ANDROID_HOME` or
+`android/local.properties` with `sdk.dir`. On Windows,
+`@dr.pogodin/react-native-static-server` also requires the checkout path to
+contain no spaces during its native Lighttpd CMake build; EAS uses a space-free
+checkout path. CI/EAS Build provides the Android SDK automatically.
 
 ```bash
 # Store AAB (phones + tablets + TV)
@@ -206,6 +230,7 @@ cd mobile && eas build --platform android --profile android-tv
 - `mobile/android/app/src/main/AndroidManifest.xml`
 - `mobile/tv/withAndroidTv.js`
 - `mobile/tv/useAndroidTvRemote.ts`
+- `mobile/android/app/src/main/java/com/akhilesh26/viswamlms/MainActivity.kt`
 - `mobile/src/components/tv/TvFocusablePressable.tsx`
 - `mobile/src/hooks/useDeviceFormFactor.ts`
 - `mobile/src/components/auth/PremiumAuthExperience.tsx`

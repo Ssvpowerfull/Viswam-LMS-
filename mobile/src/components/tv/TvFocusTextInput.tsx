@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useImperativeHandle, useRef } from 'react';
 import {
   Platform,
+  findNodeHandle,
   StyleSheet,
   Text,
   TextInput,
@@ -17,12 +18,15 @@ type Props = TextInputProps & {
   /** Next focus target native id for D-pad down navigation. */
   nextFocusDown?: number;
   nextFocusUp?: number;
+  nextFocusLeft?: number;
+  nextFocusRight?: number;
   hasTVPreferredFocus?: boolean;
 };
 
 export type TvFocusTextInputHandle = {
   focus: () => void;
   blur: () => void;
+  getNativeHandle: () => number | null;
 };
 
 /** Focusable text field for TV login — visible glow ring and 10-foot sizing. */
@@ -35,17 +39,21 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
     onBlur,
     nextFocusDown,
     nextFocusUp,
+    nextFocusLeft,
+    nextFocusRight,
     hasTVPreferredFocus,
     ...props
   },
   ref,
 ) {
   const inputRef = useRef<TextInput>(null);
+  const wrapperRef = useRef<View>(null);
   const focusedRef = useRef(false);
 
   useImperativeHandle(ref, () => ({
     focus: () => inputRef.current?.focus(),
     blur: () => inputRef.current?.blur(),
+    getNativeHandle: () => findNodeHandle(wrapperRef.current),
   }));
 
   const handlePress = useCallback(() => {
@@ -56,15 +64,22 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
     <View style={containerStyle}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TvFocusablePressable
+        ref={wrapperRef}
         focusable
         hasTVPreferredFocus={hasTVPreferredFocus}
+        nextFocusDown={nextFocusDown}
+        nextFocusUp={nextFocusUp}
+        nextFocusLeft={nextFocusLeft}
+        nextFocusRight={nextFocusRight}
         onPress={handlePress}
-        onFocus={() => {
+        onFocus={(event) => {
           focusedRef.current = true;
           inputRef.current?.focus();
+          onFocus?.(event);
         }}
-        onBlur={() => {
+        onBlur={(event) => {
           focusedRef.current = false;
+          onBlur?.(event);
         }}
         style={styles.inputWrap}
       >

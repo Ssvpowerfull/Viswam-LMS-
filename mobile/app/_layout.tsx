@@ -5,7 +5,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { TvPointerProvider } from '@/src/components/tv/TvPointerContext';
@@ -48,10 +47,9 @@ function RootNavigation() {
 }
 
 export default function RootLayout() {
-  const { width, height } = useWindowDimensions();
-
   useEffect(() => {
     SplashScreen.hideAsync();
+    // Defer non-critical native work until after first paint.
     const timer = setTimeout(() => {
       void syncDefaultOrientation();
       void ensureOttCastDiscovery();
@@ -65,7 +63,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <AuthProvider>
             <MobilePendingProvider>
-              <TvPointerProvider width={width} height={height}>
+              <TvPointerProvider>
                 <TvPointerRoot>
                   <AppUpdateGate>
                     <DeviceOrientationManager />

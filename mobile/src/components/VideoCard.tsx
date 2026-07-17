@@ -1,4 +1,6 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { colors, radius } from '@/src/theme';
 import type { OttVideo } from '@/src/lib/ott';
 
@@ -8,12 +10,17 @@ type Props = {
   width?: number;
 };
 
-export function VideoCard({ video, onPress, width = 140 }: Props) {
+export const VideoCard = memo(function VideoCard({ video, onPress, width = 140 }: Props) {
   return (
     <Pressable onPress={onPress} style={[styles.card, { width }]}>
       <View style={[styles.thumb, { width, height: width * 0.56 }]}>
         {video.thumbnailUrl ? (
-          <Image source={{ uri: video.thumbnailUrl }} style={styles.image} />
+          <Image
+            source={{ uri: video.thumbnailUrl }}
+            style={styles.image}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+          />
         ) : (
           <View style={styles.placeholder}>
             <Text style={styles.play}>▶</Text>
@@ -35,7 +42,7 @@ export function VideoCard({ video, onPress, width = 140 }: Props) {
       ) : null}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: { marginRight: 12 },

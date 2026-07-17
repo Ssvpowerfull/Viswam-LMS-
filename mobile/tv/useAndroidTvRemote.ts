@@ -1,9 +1,11 @@
 /// <reference path="./react-native-tv.d.ts" />
-import { useCallback, useEffect, useRef } from 'react';
-import { BackHandler, Platform } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { BackHandler, DeviceEventEmitter, Platform } from 'react-native';
 import type { HWEvent } from './react-native-tv';
 
 export type TvRemoteEvent = HWEvent;
+
+const ANDROID_TV_REMOTE_EVENT = 'AndroidTvRemoteKey';
 
 export type TvRemoteHandlers = {
   onUp?: () => boolean;
@@ -12,6 +14,8 @@ export type TvRemoteHandlers = {
   onRight?: () => boolean;
   onSelect?: () => boolean;
   onBack?: () => boolean;
+  onPlay?: () => boolean;
+  onPause?: () => boolean;
   onPlayPause?: () => boolean;
   onRewind?: () => boolean;
   onFastForward?: () => boolean;
@@ -38,7 +42,7 @@ function createTvEventHandler(): TVEventHandlerInstance | null {
 
 /**
  * Android TV / Google TV remote — D-pad, center, back, and media keys.
- * Returns true from handlers to consume the event (block default focus navigation).
+ * Native Android dispatch still runs so focus movement remains backward compatible.
  */
 export function useAndroidTvRemote({
   enabled = true,
@@ -48,6 +52,8 @@ export function useAndroidTvRemote({
   onRight,
   onSelect,
   onBack,
+  onPlay,
+  onPause,
   onPlayPause,
   onRewind,
   onFastForward,
@@ -59,6 +65,8 @@ export function useAndroidTvRemote({
     onRight,
     onSelect,
     onBack,
+    onPlay,
+    onPause,
     onPlayPause,
     onRewind,
     onFastForward,
@@ -72,51 +80,47 @@ export function useAndroidTvRemote({
       onRight,
       onSelect,
       onBack,
+      onPlay,
+      onPause,
       onPlayPause,
       onRewind,
       onFastForward,
     };
-  }, [onUp, onDown, onLeft, onRight, onSelect, onBack, onPlayPause, onRewind, onFastForward]);
+  }, [
+    onUp,
+    onDown,
+    onLeft,
+    onRight,
+    onSelect,
+    onBack,
+    onPlay,
+    onPause,
+    onPlayPause,
+    onRewind,
+    onFastForward,
+  ]);
 
   useEffect(() => {
     if (!enabled || !Platform.isTV) return;
 
+    const nativeSub =
+      Platform.OS === 'android'
+        ? DeviceEventEmitter.addListener(ANDROID_TV_REMOTE_EVENT, (event: HWEvent) => {
+            dispatchTvEvent(handlersRef.current, event);
+          })
+        : null;
     const tvHandler = createTvEventHandler();
-    if (!tvHandler) return;
-
-    tvHandler.enable(null, (_component, event) => {
-      const h = handlersRef.current;
-      switch (event.eventType) {
-        case 'up':
-          h.onUp?.();
-          break;
-        case 'down':
-          h.onDown?.();
-          break;
-        case 'left':
-          h.onLeft?.();
-          break;
-        case 'right':
-          h.onRight?.();
-          break;
-        case 'select':
-          h.onSelect?.();
-          break;
-        case 'playPause':
-          h.onPlayPause?.();
-          break;
-        case 'rewind':
-          h.onRewind?.();
-          break;
-        case 'fastForward':
-          h.onFastForward?.();
-          break;
-        default:
-          break;
-      }
+    tvHandler?.enable(null, (_component, event) => {
+      // Standard React Native Android does not ship TVEventHandler. The native
+      // MainActivity emitter above is the Android source; this remains for
+      // react-native-tvos/iOS compatibility.
+      if (Platform.OS !== 'android') dispatchTvEvent(handlersRef.current, event);
     });
 
-    return () => tvHandler.disable();
+    return () => {
+      nativeSub?.remove();
+      tvHandler?.disable();
+    };
   }, [enabled]);
 
   useEffect(() => {
@@ -129,4 +133,41 @@ export function useAndroidTvRemote({
 
     return () => sub.remove();
   }, [enabled]);
+}
+
+function dispatchTvEvent(handlers: TvRemoteHandlers, event: HWEvent): void {
+  switch (event.eventType) {
+    case 'up':
+      handlers.onUp?.();
+      break;
+    case 'down':
+      handlers.onDown?.();
+      break;
+    case 'left':
+      handlers.onLeft?.();
+      break;
+    case 'right':
+      handlers.onRight?.();
+      break;
+    case 'select':
+      handlers.onSelect?.();
+      break;
+    case 'play':
+      handlers.onPlay?.();
+      break;
+    case 'pause':
+      handlers.onPause?.();
+      break;
+    case 'playPause':
+      handlers.onPlayPause?.();
+      break;
+    case 'rewind':
+      handlers.onRewind?.();
+      break;
+    case 'fastForward':
+      handlers.onFastForward?.();
+      break;
+    default:
+      break;
+  }
 }

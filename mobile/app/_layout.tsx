@@ -17,6 +17,7 @@ import { DeviceOrientationManager } from '@/src/components/DeviceOrientationMana
 import { MobilePendingProvider } from '@/src/components/ui/MobilePendingOverlay';
 import { syncDefaultOrientation } from '@/src/lib/app-orientation';
 import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
+import { ensureOttDownloadLifecycle } from '@/src/lib/ott-offline';
 import { installJsStallDetector } from '@/src/lib/dev-perf';
 
 installJsStallDetector();
@@ -52,6 +53,7 @@ function RootNavigation() {
 export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync();
+    ensureOttDownloadLifecycle();
     // Defer non-critical native work until after first paint.
     const timer = setTimeout(() => {
       void syncDefaultOrientation();

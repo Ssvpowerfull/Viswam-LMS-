@@ -49,6 +49,7 @@ export default ({ config }: ConfigContext) => ({
         NSAllowsLocalNetworking: true,
         NSExceptionDomains: atsExceptionDomains(),
       },
+      UIBackgroundModes: ['fetch', 'processing'],
     },
   },
   android: {

@@ -10,7 +10,8 @@ import {
   TEACHER_TOOL_LABEL,
 } from '@/src/lib/abacus/practice-utils';
 import { lmsAbacusHubPath } from '@/src/lib/abacus-navigation';
-import { colors, radius, spacing } from '@/src/theme';
+import { spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Role = 'student' | 'teacher';
 
@@ -20,10 +21,11 @@ type Props = {
 
 export function AbacusPracticeHubScreen({ role }: Props) {
   const router = useRouter();
+  const { colors: c } = useAppAppearance();
   const prefix = role === 'teacher' ? '/teacher/abacus/practice' : '/student/abacus/practice';
 
   return (
-    <SafeAreaView style={styles.root} edges={['top']}>
+    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Pressable
           style={styles.backRow}
@@ -31,14 +33,14 @@ export function AbacusPracticeHubScreen({ role }: Props) {
           accessibilityRole="button"
           accessibilityLabel="Back to Abacus"
         >
-          <Ionicons name="chevron-back" size={22} color={colors.emeraldDark} />
-          <Text style={styles.backText}>Back to Abacus</Text>
+          <Ionicons name="chevron-back" size={22} color={c.accent} />
+          <Text style={[styles.backText, { color: c.accent }]}>Back to Abacus</Text>
         </Pressable>
 
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>Abacus</Text>
-          <Text style={styles.title}>Practice</Text>
-          <Text style={styles.lead}>
+          <Text style={[styles.eyebrow, { color: c.accent }]}>Abacus</Text>
+          <Text style={[styles.title, { color: c.text }]}>Practice</Text>
+          <Text style={[styles.lead, { color: c.textMuted }]}>
             {role === 'teacher'
               ? 'Open the teacher tool or try practice modes at your level.'
               : 'Choose how you want to practice — on screen, with your physical abacus, or through assigned work.'}
@@ -88,7 +90,7 @@ export function AbacusPracticeHubScreen({ role }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1 },
   scroll: { paddingBottom: spacing.xl },
   backRow: {
     flexDirection: 'row',
@@ -99,7 +101,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
     alignSelf: 'flex-start',
   },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.emeraldDark },
+  backText: { fontSize: 15, fontWeight: '600' },
   header: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
@@ -110,8 +112,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: colors.emeraldDark,
   },
-  title: { fontSize: 26, fontWeight: '800', color: colors.navy, marginTop: 4 },
-  lead: { fontSize: 14, color: colors.textMuted, marginTop: 8, lineHeight: 20 },
+  title: { fontSize: 26, fontWeight: '800', marginTop: 4 },
+  lead: { fontSize: 14, marginTop: 8, lineHeight: 20 },
 });

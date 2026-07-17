@@ -103,15 +103,18 @@ function DashboardHeader({
   onOpenAbacus?: () => void;
 }) {
   const c = useShellColors();
+  const isDark = c.statusBar === 'light';
   return (
     <View style={[styles.header, { backgroundColor: c.bg }]}>
       <View style={styles.headerTopRow}>
-        <ViswamLogo
-          size={logoSize}
-          variant="dark"
-          showCompany={false}
-          style={[styles.headerLogo, { maxWidth: logoMaxWidth[logoSize] }]}
-        />
+        <View style={[styles.logoChip, isDark && styles.logoChipDark]}>
+          <ViswamLogo
+            size={logoSize}
+            variant="dark"
+            showCompany={false}
+            style={[styles.headerLogo, { maxWidth: logoMaxWidth[logoSize] }]}
+          />
+        </View>
         {onOpenAbacus ? (
           <View style={styles.headerCenter} pointerEvents="box-none">
             <PortalNavButton portal="abacus" onPress={onOpenAbacus} />
@@ -557,6 +560,20 @@ const styles = StyleSheet.create({
   headerLogo: {
     flexShrink: 1,
     maxWidth: 110,
+  },
+  logoChip: {
+    flexShrink: 1,
+    borderRadius: 14,
+  },
+  logoChipDark: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   headerActions: {
     flexDirection: 'row',

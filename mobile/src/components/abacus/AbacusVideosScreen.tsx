@@ -34,7 +34,8 @@ import {
   folderSubtitle,
   foldersForProductExact,
 } from '@/src/lib/super-admin/paths-folder-tree';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Role = 'student' | 'teacher';
 
@@ -58,6 +59,7 @@ function toLearningItem(row: AdminLearningPathRow) {
 
 function AbacusPathsBrowse({ role }: { role: Role }) {
   const router = useRouter();
+  const { colors: c } = useAppAppearance();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<AdminLearningPathRow[]>([]);
   const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>([]);
@@ -173,15 +175,15 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     return (
       <Pressable
         key={String(row._id)}
-        style={styles.rowCard}
+        style={[styles.rowCard, { backgroundColor: c.surface, borderColor: c.border }]}
         onPress={() => openLearningPathItem(item)}
       >
-        <View style={styles.rowIconWrap}>
-          <Ionicons name={icon} size={20} color={colors.emeraldDark} />
+        <View style={[styles.rowIconWrap, { backgroundColor: c.accentMuted }]}>
+          <Ionicons name={icon} size={20} color={c.accent} />
         </View>
         <View style={styles.rowBody}>
-          <Text style={styles.rowTitle}>{row.title || 'Untitled'}</Text>
-          <Text style={styles.rowSub}>
+          <Text style={[styles.rowTitle, { color: c.text }]}>{row.title || 'Untitled'}</Text>
+          <Text style={[styles.rowSub, { color: c.textMuted }]}>
             {kind === 'ott' || isOttVideoContent(item) || isLearningPathVideoContent(item)
               ? `Video · ${typeLabel}`
               : isDocumentContent(item)
@@ -189,7 +191,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
                 : typeLabel}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
       </Pressable>
     );
   };
@@ -197,7 +199,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
   const renderFolderCard = (grp: FolderGroup) => (
     <Pressable
       key={grp.key}
-      style={styles.folderCard}
+      style={[styles.folderCard, { backgroundColor: c.surface, borderColor: c.border }]}
       onPress={() => setCurrentFolderId(grp.folderId)}
     >
       <LinearGradient
@@ -209,30 +211,30 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
         <Ionicons name="folder-open-outline" size={22} color="#fff" />
       </LinearGradient>
       <View style={styles.rowBody}>
-        <Text style={styles.folderTitle}>{grp.label}</Text>
-        <Text style={styles.rowSub}>{grp.subtitle}</Text>
+        <Text style={[styles.folderTitle, { color: c.text }]}>{grp.label}</Text>
+        <Text style={[styles.rowSub, { color: c.textMuted }]}>{grp.subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
     </Pressable>
   );
 
   const renderHeader = (backLabel: string, onBack: () => void, title: string, subtitle: string) => (
     <>
       <Pressable style={styles.backRow} onPress={onBack} accessibilityRole="button">
-        <Ionicons name="chevron-back" size={22} color={colors.emeraldDark} />
-        <Text style={styles.backText}>{backLabel}</Text>
+        <Ionicons name="chevron-back" size={22} color={c.accent} />
+        <Text style={[styles.backText, { color: c.accent }]}>{backLabel}</Text>
       </Pressable>
       <View style={styles.header}>
-        <Text style={styles.eyebrow}>Abacus</Text>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.lead}>{subtitle}</Text>
+        <Text style={[styles.eyebrow, { color: c.accent }]}>Abacus</Text>
+        <Text style={[styles.title, { color: c.text }]}>{title}</Text>
+        <Text style={[styles.lead, { color: c.textMuted }]}>{subtitle}</Text>
       </View>
     </>
   );
 
   if (loading && !rows.length && !productFolders.length) {
     return (
-      <SafeAreaView style={styles.root} edges={['top']}>
+      <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
         <LoadingView label="Loading videos…" />
       </SafeAreaView>
     );
@@ -242,7 +244,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     const backLabel =
       folderById(productFolders, folderParentId(currentPathFolder))?.name || 'Video Classes';
     return (
-      <SafeAreaView style={styles.root} edges={['top']}>
+      <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
         {renderHeader(
           backLabel,
           goFolderParent,
@@ -257,7 +259,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
             <>
               {folderItems.map((item) => renderContentCard(item))}
               {folderChildGroups.length === 0 && folderItems.length === 0 ? (
-                <Text style={styles.empty}>No content in this folder yet.</Text>
+                <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>No content in this folder yet.</Text>
               ) : null}
             </>
           }
@@ -270,7 +272,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
 
   if (usesFolders) {
     return (
-      <SafeAreaView style={styles.root} edges={['top']}>
+      <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
         {renderHeader(
           'Back to Abacus',
           goBackToHub,
@@ -282,7 +284,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
-            <Text style={styles.empty}>No topic folders for Abacus yet.</Text>
+            <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>No topic folders for Abacus yet.</Text>
           }
           renderItem={({ item }) => renderFolderCard(item)}
         />
@@ -292,7 +294,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
   }
 
   return (
-    <SafeAreaView style={styles.root} edges={['top']}>
+    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
       {renderHeader(
         'Back to Abacus',
         goBackToHub,
@@ -302,7 +304,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
       {loading ? (
         <LoadingView label="Loading videos…" />
       ) : !flatItems.length ? (
-        <Text style={styles.empty}>No videos or lessons for Abacus yet.</Text>
+        <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>No videos or lessons for Abacus yet.</Text>
       ) : (
         <FlatList
           data={flatItems}
@@ -321,7 +323,7 @@ export function AbacusVideosScreen({ role }: { role: Role }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1 },
   list: { paddingBottom: spacing.xl, paddingHorizontal: spacing.md },
   backRow: {
     flexDirection: 'row',
@@ -332,7 +334,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
     alignSelf: 'flex-start',
   },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.emeraldDark },
+  backText: { fontSize: 15, fontWeight: '600' },
   header: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
@@ -343,18 +345,15 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: colors.emeraldDark,
   },
-  title: { fontSize: 26, fontWeight: '800', color: colors.navy, marginTop: 4 },
-  lead: { fontSize: 14, color: colors.textMuted, marginTop: 8, lineHeight: 20 },
+  title: { fontSize: 26, fontWeight: '800', marginTop: 4 },
+  lead: { fontSize: 14, marginTop: 8, lineHeight: 20 },
   empty: {
     marginTop: spacing.md,
     padding: spacing.lg,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
     borderStyle: 'dashed',
-    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -364,9 +363,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     padding: spacing.md,
     borderRadius: radius.lg,
-    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
     gap: spacing.sm,
   },
   folderIcon: {
@@ -376,34 +373,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  folderTitle: { fontSize: 16, fontWeight: '700', color: colors.navy },
+  folderTitle: { fontSize: 16, fontWeight: '700' },
   rowCard: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 10,
     padding: spacing.md,
     borderRadius: radius.lg,
-    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
     gap: spacing.sm,
   },
   rowIconWrap: {
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: '#ecfdf5',
     alignItems: 'center',
     justifyContent: 'center',
   },
   rowBody: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: 16, fontWeight: '700', color: colors.navy },
-  rowSub: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  rowTitle: { fontSize: 16, fontWeight: '700' },
+  rowSub: { fontSize: 12, marginTop: 4 },
   unassignedBlock: { marginTop: spacing.lg },
   unassignedTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: colors.textMuted,
     marginBottom: spacing.sm,
   },
 });

@@ -215,7 +215,7 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
                     </View>
                     <View>
                       <Text style={styles.answerKicker}>MOMENT OF TRUTH</Text>
-                      <Text style={styles.answerLabel}>The answer</Text>
+                      <Text style={[styles.answerLabel, { color: theme.text }]}>The answer</Text>
                     </View>
                   </View>
                   <Text style={[styles.answerText, { color: theme.text }]}>{revealedAnswer || 'Loading answer…'}</Text>
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.emerald,
   },
   answerKicker: { color: colors.emerald, fontSize: 7.5, fontWeight: '900', letterSpacing: 1 },
-  answerLabel: { fontSize: 15, fontWeight: '900', color: colors.navy, marginTop: 2 },
+  answerLabel: { fontSize: 15, fontWeight: '900', marginTop: 2 },
   answerText: { fontSize: 18, fontWeight: '700', lineHeight: 26, marginTop: 10 },
   secondaryBtn: {
     marginTop: spacing.md,

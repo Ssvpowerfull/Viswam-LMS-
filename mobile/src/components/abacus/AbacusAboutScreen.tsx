@@ -23,6 +23,7 @@ import {
   type AbacusAboutChapterId,
 } from '@/src/lib/abacus-about-chapters';
 import { colors, radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Props = {
   badge: string;
@@ -101,6 +102,7 @@ const sectionStyles = StyleSheet.create({
 
 export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
   const { profile } = useAbacusPortal();
+  const { colors: appearanceColors } = useAppAppearance();
   const [expandedChapter, setExpandedChapter] = useState<AbacusAboutChapterId | null>(null);
   const [info, setInfo] = useState({
     title: 'Explore the soroban',
@@ -120,7 +122,10 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
   };
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.root, { backgroundColor: appearanceColors.bg }]}
+      contentContainerStyle={styles.content}
+    >
       {portalRole ? (
         <AbacusPortalHeader
           portalRole={portalRole}

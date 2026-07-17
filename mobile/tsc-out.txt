@@ -1,0 +1,265 @@
+app/abacus/student/_layout.tsx(9,24): error TS1355: A 'const' assertions can only be applied to references to enum members, or string, number, boolean, array, or object literals.
+app/abacus/student/index.tsx(1,10): error TS2305: Module '"react"' has no exported member 'Redirect'.
+app/abacus/teacher/_layout.tsx(10,24): error TS1355: A 'const' assertions can only be applied to references to enum members, or string, number, boolean, array, or object literals.
+app/super-admin/(tabs)/_layout.tsx(82,42): error TS2345: Argument of type 'Router' is not assignable to parameter of type 'NavRouter'.
+  Types of property 'push' are incompatible.
+    Type '(href: "/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | ... 505 more ... | { ...; }, options?: NavigationOptions | undefined) => void' is not assignable to type '(href: { pathname: string; params?: Record<string, string> | undefined; }) => void'.
+      Types of parameters 'href' and 'href' are incompatible.
+        Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+          Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: RelativePathString; params?: UnknownInputParams | undefined; } | { pathname: ExternalPathString; params?: UnknownInputParams | undefined; } | ... 120 more ... | { ...; }'.
+            Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: "/teacher/subject/[id]"; params: UnknownInputParams & { id: string | number; }; }'.
+              Types of property 'pathname' are incompatible.
+                Type 'string' is not assignable to type '"/teacher/subject/[id]"'.
+app/super-admin/web/[view].tsx(13,32): error TS2345: Argument of type 'Router' is not assignable to parameter of type 'NavRouter'.
+  Types of property 'push' are incompatible.
+    Type '(href: "/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | ... 505 more ... | { ...; }, options?: NavigationOptions | undefined) => void' is not assignable to type '(href: { pathname: string; params?: Record<string, string> | undefined; }) => void'.
+      Types of parameters 'href' and 'href' are incompatible.
+        Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+          Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: RelativePathString; params?: UnknownInputParams | undefined; } | { pathname: ExternalPathString; params?: UnknownInputParams | undefined; } | ... 120 more ... | { ...; }'.
+            Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: "/teacher/subject/[id]"; params: UnknownInputParams & { id: string | number; }; }'.
+              Types of property 'pathname' are incompatible.
+                Type 'string' is not assignable to type '"/teacher/subject/[id]"'.
+components/EditScreenInfo.tsx(7,8): error TS2613: Module '"E:/Vishwam LMS/mobile/constants/Colors"' has no default export. Did you mean to use 'import { Colors } from "E:/Vishwam LMS/mobile/constants/Colors"' instead?
+components/ExternalLink.tsx(11,7): error TS2322: Type 'string' is not assignable to type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+components/Themed.tsx(9,8): error TS2613: Module '"E:/Vishwam LMS/mobile/constants/Colors"' has no default export. Did you mean to use 'import { Colors } from "E:/Vishwam LMS/mobile/constants/Colors"' instead?
+components/Themed.tsx(24,26): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ light?: string | undefined; dark?: string | undefined; }'.
+  No index signature with a parameter of type 'string' was found on type '{ light?: string | undefined; dark?: string | undefined; }'.
+components/useColorScheme.ts(5,10): error TS2367: This comparison appears to be unintentional because the types 'ColorSchemeName' and '"unspecified"' have no overlap.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(46,74): error TS2339: Property 'documentDirectory' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(53,71): error TS2339: Property 'cacheDirectory' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(58,72): error TS2339: Property 'bundleDirectory' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(68,27): error TS2339: Property 'getInfoAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(71,35): error TS2339: Property 'getInfoAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(84,27): error TS2339: Property 'readAsStringAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(87,35): error TS2339: Property 'readAsStringAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(109,29): error TS2339: Property 'getContentUriAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(112,37): error TS2339: Property 'getContentUriAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(130,27): error TS2339: Property 'writeAsStringAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(133,35): error TS2339: Property 'writeAsStringAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(142,27): error TS2339: Property 'deleteAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(145,35): error TS2339: Property 'deleteAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(161,27): error TS2339: Property 'moveAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(164,35): error TS2339: Property 'moveAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(173,27): error TS2339: Property 'copyAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(176,35): error TS2339: Property 'copyAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(188,27): error TS2339: Property 'makeDirectoryAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(191,35): error TS2339: Property 'makeDirectoryAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(200,27): error TS2339: Property 'readDirectoryAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(203,35): error TS2339: Property 'readDirectoryAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(211,27): error TS2339: Property 'getFreeDiskStorageAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(214,35): error TS2339: Property 'getFreeDiskStorageAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(222,27): error TS2339: Property 'getTotalDiskCapacityAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(225,35): error TS2339: Property 'getTotalDiskCapacityAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(254,27): error TS2339: Property 'downloadAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(258,35): error TS2339: Property 'downloadAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(297,27): error TS2339: Property 'uploadAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(301,35): error TS2339: Property 'uploadAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(353,29): error TS2339: Property 'networkTaskCancelAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(359,37): error TS2339: Property 'networkTaskCancelAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(384,44): error TS2339: Property 'addListener' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(437,29): error TS2339: Property 'uploadTaskStartAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(446,45): error TS2339: Property 'uploadTaskStartAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(486,29): error TS2339: Property 'downloadResumableStartAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(495,37): error TS2339: Property 'downloadResumableStartAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(510,29): error TS2339: Property 'downloadResumablePauseAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(522,50): error TS2339: Property 'downloadResumablePauseAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(537,29): error TS2339: Property 'downloadResumableStartAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(546,37): error TS2339: Property 'downloadResumableStartAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(678,29): error TS2339: Property 'requestDirectoryPermissionsAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(685,37): error TS2339: Property 'requestDirectoryPermissionsAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(695,29): error TS2339: Property 'readSAFDirectoryAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(701,37): error TS2339: Property 'readSAFDirectoryAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(712,29): error TS2339: Property 'makeSAFDirectoryAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(718,37): error TS2339: Property 'makeSAFDirectoryAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(734,29): error TS2339: Property 'createSAFFileAsync' does not exist on type 'typeof FileSystemShim'.
+node_modules/expo-file-system/src/legacy/FileSystem.ts(737,37): error TS2339: Property 'createSAFFileAsync' does not exist on type 'typeof FileSystemShim'.
+src/components/abacus/AbacusProgramHubScreen.tsx(74,55): error TS2554: Expected 0 arguments, but got 1.
+src/components/abacus/AbacusProgramHubScreen.tsx(92,19): error TS2345: Argument of type 'string' is not assignable to parameter of type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+src/components/dashboard/StreamingDashboardShell.tsx(134,13): error TS2322: Type '{ children: Element[]; style: ({ pressed }: PressableStateCallbackType) => (false | { opacity: number; } | { flexDirection: "row"; alignItems: "center"; gap: number; ... 9 more ...; elevation: number; } | { ...; })[]; ... 4 more ...; hitSlop: number; }' is not assignable to type 'IntrinsicAttributes & PressableProps & RefAttributes<View>'.
+  Property 'delayPressIn' does not exist on type 'IntrinsicAttributes & PressableProps & RefAttributes<View>'.
+src/components/dashboard/StreamingDashboardShell.tsx(220,7): error TS2322: Type '{ children: (Element | null)[]; style: ({ pressed }: PressableStateCallbackType) => (false | { opacity: number; } | { width: number; height: number; justifyContent: "flex-end"; } | undefined)[]; onPress: (() => void) | undefined; disabled: boolean; delayPressIn: number; }' is not assignable to type 'IntrinsicAttributes & PressableProps & RefAttributes<View>'.
+  Property 'delayPressIn' does not exist on type 'IntrinsicAttributes & PressableProps & RefAttributes<View>'.
+src/components/dashboard/StreamingDashboardShell.tsx(313,7): error TS2322: Type '{ children: Element[]; style: ({ pressed }: PressableStateCallbackType) => (false | { opacity: number; } | { width: number; marginRight: number; } | undefined)[]; onPress: (() => void) | undefined; disabled: boolean; delayPressIn: number; }' is not assignable to type 'IntrinsicAttributes & PressableProps & RefAttributes<View>'.
+  Property 'delayPressIn' does not exist on type 'IntrinsicAttributes & PressableProps & RefAttributes<View>'.
+src/components/ott/OttUsageSectionNative.tsx(176,29): error TS2339: Property 'card' does not exist on type '{ readonly background: "#F8F6F1"; readonly surface: "#FFFFFF"; readonly surfaceSubtle: "#F2EFE8"; readonly border: "#E0D9CE"; readonly borderStrong: "#C8BFB0"; readonly primary: "#1A3557"; ... 10 more ...; readonly overlay: "rgba(26, 53, 87, 0.08)"; }'.
+src/components/student/CompleteProfileScreen.tsx(175,17): error TS2322: Type '"outline"' is not assignable to type 'Variant | undefined'.
+src/components/student/ExamDetailedReportNative.tsx(379,63): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/ExamDetailedReportNative.tsx(462,43): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/ExamReviewNative.tsx(401,66): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/ExamReviewNative.tsx(412,64): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/ExamReviewNative.tsx(474,63): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/ExamReviewNative.tsx(501,56): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/ExamReviewNative.tsx(543,43): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/StudentExamsNative.tsx(746,43): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/StudentExamsNative.tsx(940,19): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/StudentExamsNative.tsx(947,46): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/StudentExamsNative.tsx(964,43): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/student/StudentExamsNative.tsx(1004,63): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/super-admin/AddStudentModalNative.tsx(202,13): error TS2322: Type '{ label: string; value: string; onChangeText: (v: string) => void; placeholder: string; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/AddStudentModalNative.tsx(209,13): error TS2322: Type '{ label: string; value: string; onChangeText: (v: string) => void; keyboardType: "email-address"; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/AddTeacherModalNative.tsx(210,13): error TS2322: Type '{ label: string; value: string; onChangeText: (v: string) => void; placeholder: string; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/EditStudentModalNative.tsx(154,84): error TS2322: Type '"phone-pad"' is not assignable to type '"default" | "numeric" | "email-address" | undefined'.
+src/components/super-admin/EditStudentModalNative.tsx(181,13): error TS2322: Type '{ label: string; value: string; onChangeText: Dispatch<SetStateAction<string>>; secureTextEntry: boolean; autoCapitalize: string; placeholder: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/EditStudentModalNative.tsx(201,44): error TS2339: Property 'background' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/super-admin/EditStudentModalNative.tsx(204,38): error TS2339: Property 'muted' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/super-admin/EditTeacherModalNative.tsx(198,13): error TS2322: Type '{ label: string; value: string; onChangeText: Dispatch<SetStateAction<string>>; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/EditTeacherModalNative.tsx(200,84): error TS2322: Type '"phone-pad"' is not assignable to type '"default" | "numeric" | "email-address" | undefined'.
+src/components/super-admin/EditTeacherModalNative.tsx(222,13): error TS2322: Type '{ label: string; value: string; onChangeText: Dispatch<SetStateAction<string>>; secureTextEntry: boolean; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/EditTeacherModalNative.tsx(265,44): error TS2339: Property 'background' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/super-admin/EditTeacherModalNative.tsx(268,38): error TS2339: Property 'muted' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/super-admin/ResetPasswordModalNative.tsx(65,13): error TS2322: Type '{ label: string; value: string; onChangeText: Dispatch<SetStateAction<string>>; secureTextEntry: boolean; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/SuperAdminBannerManager.tsx(266,57): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "primary" | "danger" | undefined'.
+src/components/super-admin/SuperAdminBannerManager.tsx(271,27): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: LinearGradientProps): LinearGradient', gave the following error.
+    Type 'string[]' is not assignable to type 'readonly [ColorValue, ColorValue, ...ColorValue[]]'.
+      Source provides no match for required element at position 0 in target.
+  Overload 2 of 2, '(props: LinearGradientProps, context: any): LinearGradient', gave the following error.
+    Type 'string[]' is not assignable to type 'readonly [ColorValue, ColorValue, ...ColorValue[]]'.
+      Source provides no match for required element at position 0 in target.
+src/components/super-admin/SuperAdminBannerManager.tsx(312,11): error TS2322: Type '{ label: string; value: string; onChangeText: (bannerImageUrl: string) => void; placeholder: string; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/SuperAdminBannerManager.tsx(319,13): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "primary" | "danger" | undefined'.
+src/components/super-admin/SuperAdminBannerManager.tsx(328,15): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "primary" | "danger" | undefined'.
+src/components/super-admin/SuperAdminBannerManager.tsx(358,13): error TS2322: Type '{ label: string; value: string; onChangeText: (productCode: string) => void; placeholder: string; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/SuperAdminBannerManager.tsx(383,31): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: LinearGradientProps): LinearGradient', gave the following error.
+    Type 'string[]' is not assignable to type 'readonly [ColorValue, ColorValue, ...ColorValue[]]'.
+      Source provides no match for required element at position 0 in target.
+  Overload 2 of 2, '(props: LinearGradientProps, context: any): LinearGradient', gave the following error.
+    Type 'string[]' is not assignable to type 'readonly [ColorValue, ColorValue, ...ColorValue[]]'.
+      Source provides no match for required element at position 0 in target.
+src/components/super-admin/SuperAdminBannerManager.tsx(424,73): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "primary" | "danger" | undefined'.
+src/components/super-admin/SuperAdminBannerManager.tsx(432,66): error TS7053: Element implicitly has an 'any' type because expression of type '"2xl"' can't be used to index type '{ readonly '0': 0; readonly '1': 4; readonly '2': 8; readonly '3': 12; readonly '4': 16; readonly '5': 20; readonly '6': 24; readonly '8': 32; readonly '10': 40; readonly '12': 48; readonly '16': 64; readonly xs: 4; readonly sm: 8; readonly md: 16; readonly lg: 24; readonly xl: 32; readonly xxl: 48; }'.
+  Property '2xl' does not exist on type '{ readonly '0': 0; readonly '1': 4; readonly '2': 8; readonly '3': 12; readonly '4': 16; readonly '5': 20; readonly '6': 24; readonly '8': 32; readonly '10': 40; readonly '12': 48; readonly '16': 64; readonly xs: 4; readonly sm: 8; readonly md: 16; readonly lg: 24; readonly xl: 32; readonly xxl: 48; }'.
+src/components/super-admin/SuperAdminDailyDoseManager.tsx(94,113): error TS2345: Argument of type 'Promise<string | null>' is not assignable to parameter of type 'string | number | boolean'.
+src/components/super-admin/SuperAdminDailyDoseManager.tsx(107,9): error TS2345: Argument of type 'string' is not assignable to parameter of type 'Record<string, string>'.
+src/components/super-admin/SuperAdminDailyDoseManager.tsx(109,30): error TS2339: Property 'json' does not exist on type 'MultipartUploadResult'.
+src/components/super-admin/SuperAdminDailyDoseManager.tsx(142,76): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "primary" | "danger" | undefined'.
+src/components/super-admin/SuperAdminDailyDoseManager.tsx(207,15): error TS2322: Type '"number-pad"' is not assignable to type '"default" | "numeric" | "email-address" | undefined'.
+src/components/super-admin/SuperAdminDailyDoseManager.tsx(215,31): error TS2322: Type '"success" | "error"' is not assignable to type '"error" | "ok" | "info" | undefined'.
+  Type '"success"' is not assignable to type '"error" | "ok" | "info" | undefined'.
+src/components/super-admin/SuperAdminExamQuestionsScreen.tsx(300,29): error TS2339: Property 'background' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/super-admin/SuperAdminExamsManager.tsx(132,43): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+src/components/super-admin/SuperAdminHomeHub.tsx(50,32): error TS2345: Argument of type 'Router' is not assignable to parameter of type 'NavRouter'.
+  Types of property 'push' are incompatible.
+    Type '(href: "/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | ... 505 more ... | { ...; }, options?: NavigationOptions | undefined) => void' is not assignable to type '(href: { pathname: string; params?: Record<string, string> | undefined; }) => void'.
+      Types of parameters 'href' and 'href' are incompatible.
+        Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+          Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: RelativePathString; params?: UnknownInputParams | undefined; } | { pathname: ExternalPathString; params?: UnknownInputParams | undefined; } | ... 120 more ... | { ...; }'.
+            Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: "/teacher/subject/[id]"; params: UnknownInputParams & { id: string | number; }; }'.
+              Types of property 'pathname' are incompatible.
+                Type 'string' is not assignable to type '"/teacher/subject/[id]"'.
+src/components/super-admin/SuperAdminHomeHub.tsx(84,53): error TS2345: Argument of type 'Router' is not assignable to parameter of type 'NavRouter'.
+  Types of property 'push' are incompatible.
+    Type '(href: "/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | ... 505 more ... | { ...; }, options?: NavigationOptions | undefined) => void' is not assignable to type '(href: { pathname: string; params?: Record<string, string> | undefined; }) => void'.
+      Types of parameters 'href' and 'href' are incompatible.
+        Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+          Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: RelativePathString; params?: UnknownInputParams | undefined; } | { pathname: ExternalPathString; params?: UnknownInputParams | undefined; } | ... 120 more ... | { ...; }'.
+            Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: "/teacher/subject/[id]"; params: UnknownInputParams & { id: string | number; }; }'.
+              Types of property 'pathname' are incompatible.
+                Type 'string' is not assignable to type '"/teacher/subject/[id]"'.
+src/components/super-admin/SuperAdminModuleGrid.tsx(45,32): error TS2345: Argument of type 'Router' is not assignable to parameter of type 'NavRouter'.
+  Types of property 'push' are incompatible.
+    Type '(href: "/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | ... 505 more ... | { ...; }, options?: NavigationOptions | undefined) => void' is not assignable to type '(href: { pathname: string; params?: Record<string, string> | undefined; }) => void'.
+      Types of parameters 'href' and 'href' are incompatible.
+        Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+          Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: RelativePathString; params?: UnknownInputParams | undefined; } | { pathname: ExternalPathString; params?: UnknownInputParams | undefined; } | ... 120 more ... | { ...; }'.
+            Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: "/teacher/subject/[id]"; params: UnknownInputParams & { id: string | number; }; }'.
+              Types of property 'pathname' are incompatible.
+                Type 'string' is not assignable to type '"/teacher/subject/[id]"'.
+src/components/super-admin/SuperAdminModuleRedirect.tsx(12,32): error TS2345: Argument of type 'Router' is not assignable to parameter of type 'NavRouter'.
+  Types of property 'push' are incompatible.
+    Type '(href: "/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | ... 505 more ... | { ...; }, options?: NavigationOptions | undefined) => void' is not assignable to type '(href: { pathname: string; params?: Record<string, string> | undefined; }) => void'.
+      Types of parameters 'href' and 'href' are incompatible.
+        Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+          Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: RelativePathString; params?: UnknownInputParams | undefined; } | { pathname: ExternalPathString; params?: UnknownInputParams | undefined; } | ... 120 more ... | { ...; }'.
+            Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: "/teacher/subject/[id]"; params: UnknownInputParams & { id: string | number; }; }'.
+              Types of property 'pathname' are incompatible.
+                Type 'string' is not assignable to type '"/teacher/subject/[id]"'.
+src/components/super-admin/SuperAdminNativeScreen.tsx(22,34): error TS2322: Type '{ ref: RefObject<ScrollView | null>; } | undefined' is not assignable to type 'ScrollViewProps | undefined'.
+  Object literal may only specify known properties, and 'ref' does not exist in type 'ScrollViewProps'.
+src/components/super-admin/SuperAdminOperatorsManager.tsx(87,29): error TS2322: Type '"success" | "error" | "info"' is not assignable to type '"error" | "ok" | "info" | undefined'.
+  Type '"success"' is not assignable to type '"error" | "ok" | "info" | undefined'.
+src/components/super-admin/SuperAdminOperatorsManager.tsx(90,81): error TS2322: Type '{ label: string; value: string; onChangeText: Dispatch<SetStateAction<string>>; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/SuperAdminOperatorsManager.tsx(97,11): error TS2322: Type '{ label: string; value: string; onChangeText: Dispatch<SetStateAction<string>>; secureTextEntry: true; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/super-admin/SuperAdminOttAccessManager.tsx(182,36): error TS2339: Property 'schoolAggregateBytesUsed' does not exist on type 'SchoolOttQuota'.
+src/components/super-admin/SuperAdminPathsHub.tsx(109,57): error TS2345: Argument of type 'Router' is not assignable to parameter of type 'NavRouter'.
+  Types of property 'push' are incompatible.
+    Type '(href: "/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | ... 505 more ... | { ...; }, options?: NavigationOptions | undefined) => void' is not assignable to type '(href: { pathname: string; params?: Record<string, string> | undefined; }) => void'.
+      Types of parameters 'href' and 'href' are incompatible.
+        Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '"/" | "/admin/ott" | "/teacher/ott" | "/student/ott" | RelativePathString | ExternalPathString | "/choose-product" | `/choose-product?${string}` | `/choose-product#${string}` | ... 504 more ... | { ...; }'.
+          Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: RelativePathString; params?: UnknownInputParams | undefined; } | { pathname: ExternalPathString; params?: UnknownInputParams | undefined; } | ... 120 more ... | { ...; }'.
+            Type '{ pathname: string; params?: Record<string, string> | undefined; }' is not assignable to type '{ pathname: "/teacher/subject/[id]"; params: UnknownInputParams & { id: string | number; }; }'.
+              Types of property 'pathname' are incompatible.
+                Type 'string' is not assignable to type '"/teacher/subject/[id]"'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(14,8): error TS2305: Module '"react-native"' has no exported member 'RefObject'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(146,31): error TS7006: Parameter '_sx' implicitly has an 'any' type.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(146,36): error TS7006: Parameter 'scrollY' implicitly has an 'any' type.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(476,15): error TS2339: Property 'data' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(477,15): error TS2339: Property 'data' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(526,41): error TS2339: Property 'duplicateField' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(553,15): error TS2339: Property 'duplicateValue' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(554,32): error TS2339: Property 'duplicateValue' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(562,15): error TS2339: Property 'duplicateValue' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(563,35): error TS2339: Property 'duplicateValue' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+src/components/super-admin/SuperAdminSchoolsManager.tsx(746,15): error TS2322: Type '{ label: string; value: string; onChangeText: Dispatch<SetStateAction<string>>; placeholder: string; autoCapitalize: string; }' is not assignable to type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+  Property 'autoCapitalize' does not exist on type 'IntrinsicAttributes & { label: string; value: string; onChangeText: (v: string) => void; placeholder?: string | undefined; secureTextEntry?: boolean | undefined; multiline?: boolean | undefined; keyboardType?: "default" | ... 2 more ... | undefined; }'.
+src/components/tv/TvPointerOverlay.tsx(75,7): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: ViewProps): View', gave the following error.
+    Type '(event: GestureResponderEvent) => void' is not assignable to type '(event: PointerEvent) => void'.
+      Types of parameters 'event' and 'event' are incompatible.
+        Type 'PointerEvent' is not assignable to type 'GestureResponderEvent'.
+          Type 'NativePointerEvent' is missing the following properties from type 'NativeTouchEvent': changedTouches, identifier, locationX, locationY, and 3 more.
+  Overload 2 of 2, '(props: ViewProps, context: any): View', gave the following error.
+    Type '(event: GestureResponderEvent) => void' is not assignable to type '(event: PointerEvent) => void'.
+      Types of parameters 'event' and 'event' are incompatible.
+        Type 'PointerEvent' is not assignable to type 'GestureResponderEvent'.
+          Type 'NativePointerEvent' is missing the following properties from type 'NativeTouchEvent': changedTouches, identifier, locationX, locationY, and 3 more.
+src/components/ui/QuickPressable.tsx(60,45): error TS2345: Argument of type '{ pressed: boolean; }' is not assignable to parameter of type 'PressableStateCallbackType'.
+  Property 'hovered' is missing in type '{ pressed: boolean; }' but required in type 'PressableStateCallbackType'.
+src/components/ui/QuickPressable.tsx(70,7): error TS2322: Type 'ReactNode | ((state: PressableStateCallbackType) => ReactNode)' is not assignable to type 'ReactNode'.
+  Type '(state: PressableStateCallbackType) => ReactNode' is not assignable to type 'ReactNode'.
+src/lib/admin-api.ts(514,38): error TS2537: Type '{ code: string; name?: string | undefined; structureType?: "class_based" | "level_based" | undefined; posterUrl?: string | undefined; updatedAt?: string | undefined; sortOrder?: number | undefined; }[] | undefined' has no matching index signature for type 'number'.
+src/lib/exam-api.ts(22,3): error TS2300: Duplicate identifier 'description'.
+src/lib/exam-api.ts(35,3): error TS2300: Duplicate identifier 'description'.
+src/lib/exam-review-utils.ts(57,34): error TS2339: Property 'chapter' does not exist on type 'ExamQuestion'.
+src/lib/exam-review-utils.ts(58,40): error TS2339: Property 'difficulty' does not exist on type 'ExamQuestion'.
+src/lib/exam-review-utils.ts(68,19): error TS2339: Property 'chapter' does not exist on type 'ExamQuestion'.
+src/lib/exam-review-utils.ts(69,22): error TS2339: Property 'difficulty' does not exist on type 'ExamQuestion'.
+src/lib/exam-review-utils.ts(80,17): error TS2339: Property 'chapter' does not exist on type 'ExamQuestion'.
+src/lib/exam-review-utils.ts(81,20): error TS2339: Property 'difficulty' does not exist on type 'ExamQuestion'.
+src/lib/licensed-class-scope.ts(143,13): error TS7022: 'parentId' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+src/lib/ott-offline.ts(17,10): error TS7053: Element implicitly has an 'any' type because expression of type 'OttOfflineStorageScope' can't be used to index type '{ readonly student: "viswam_ott_offline_index_v1"; readonly admin: "viswam_ott_offline_admin_v1"; readonly teacher: "viswam_ott_offline_teacher_v1"; }'.
+src/lib/ott-offline.ts(258,7): error TS2322: Type '{ Authorization: string; } | { Authorization?: undefined; }' is not assignable to type 'Record<string, string> | undefined'.
+  Type '{ Authorization?: undefined; }' is not assignable to type 'Record<string, string>'.
+    Property 'Authorization' is incompatible with index signature.
+      Type 'undefined' is not assignable to type 'string'.
+src/lib/paths-browse-scope.ts(84,11): error TS7022: 'parentId' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+src/lib/school-abacus.ts(47,11): error TS2322: Type '{ productCode: string; productName: string; structureType: "level_based"; }' is not assignable to type 'T'.
+  '{ productCode: string; productName: string; structureType: "level_based"; }' is assignable to the constraint of type 'T', but 'T' could be instantiated with a different subtype of constraint '{ productCode?: string | undefined; productName?: string | undefined; }'.
+src/lib/super-admin/abacus-ott-slots.ts(49,51): error TS2304: Cannot find name 'AbacusCategory'.
+src/lib/super-admin/abacus-ott-slots.ts(58,12): error TS2304: Cannot find name 'AbacusCategory'.
+src/lib/super-admin/abacus-ott-slots.ts(78,55): error TS2304: Cannot find name 'AbacusCategory'.
+src/lib/super-admin/abacus-ott-slots.ts(97,12): error TS2304: Cannot find name 'AbacusCategory'.
+src/lib/super-admin/abacus-ott-slots.ts(111,12): error TS2304: Cannot find name 'AbacusCategory'.
+src/lib/super-admin/path-topic-folders.ts(25,3): error TS2322: Type '({ _id: string; name: string; productCode: string; parentFolderId: string | null; sortOrder: number | undefined; isActive: boolean; } | null)[]' is not assignable to type 'PathTopicFolder[]'.
+  Type '{ _id: string; name: string; productCode: string; parentFolderId: string | null; sortOrder: number | undefined; isActive: boolean; } | null' is not assignable to type 'PathTopicFolder'.
+    Type 'null' is not assignable to type 'PathTopicFolder'.
+src/lib/super-admin/path-topic-folders.ts(54,33): error TS2677: A type predicate's type must be assignable to its parameter's type.
+  Type 'PathTopicFolder' is not assignable to type '{ _id: string; name: string; productCode: string; parentFolderId: string | null; sortOrder: number | undefined; isActive: boolean; }'.
+    Types of property 'parentFolderId' are incompatible.
+      Type 'string | null | undefined' is not assignable to type 'string | null'.
+        Type 'undefined' is not assignable to type 'string | null'.
+src/lib/teacher-api.ts(38,5): error TS2300: Duplicate identifier 'contentChannel'.
+src/lib/teacher-api.ts(50,5): error TS2300: Duplicate identifier 'contentChannel'.
+src/navigation/TvRoleTabBar.tsx(74,25): error TS2339: Property 'focused' does not exist on type 'PressableStateCallbackType'.

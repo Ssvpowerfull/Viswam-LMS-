@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { PortalNavButton } from '@/src/components/portal/PortalNavButton';
 
@@ -22,14 +23,24 @@ type Props = {
 
 export function PremiumHeader({ title, subtitle, badge, onLogout, onBack, onOpenViswam, footer }: Props) {
   const insets = useSafeAreaInsets();
+  const { isDark, colors: c } = useAppAppearance();
+
+  const gradientColors: [string, string, string] = isDark
+    ? [c.surfaceElevated, c.bg, c.bg]
+    : [colors.bgGradientTop, colors.bg, '#f8fafc'];
 
   return (
     <LinearGradient
-      colors={[colors.bgGradientTop, colors.bg, '#f8fafc']}
-      style={[styles.gradient, { paddingTop: insets.top + spacing.md }]}
+      colors={gradientColors}
+      style={[
+        styles.gradient,
+        { paddingTop: insets.top + spacing.md, borderBottomColor: c.border },
+      ]}
     >
       <View style={styles.topRow}>
-        <ViswamLogo size="sm" showCompany={false} style={styles.brandMark} />
+        <View style={[styles.logoChip, isDark && styles.logoChipDark]}>
+          <ViswamLogo size="sm" showCompany={false} style={styles.brandMark} />
+        </View>
         {onOpenViswam ? (
           <View style={styles.topCenter} pointerEvents="box-none">
             <PortalNavButton portal="viswam" onPress={onOpenViswam} />
@@ -39,11 +50,11 @@ export function PremiumHeader({ title, subtitle, badge, onLogout, onBack, onOpen
           {onLogout ? (
             <Pressable
               onPress={onLogout}
-              style={styles.actionBtn}
+              style={[styles.actionBtn, { backgroundColor: c.surface, borderColor: c.border }]}
               accessibilityLabel="Sign out"
               hitSlop={8}
             >
-              <Ionicons name="log-out-outline" size={22} color={colors.navy} />
+              <Ionicons name="log-out-outline" size={22} color={c.text} />
             </Pressable>
           ) : !onOpenViswam ? (
             <View style={styles.topSpacer} />
@@ -59,16 +70,16 @@ export function PremiumHeader({ title, subtitle, badge, onLogout, onBack, onOpen
         {onBack ? (
           <Pressable
             onPress={onBack}
-            style={styles.backBtn}
+            style={[styles.backBtn, { backgroundColor: c.surface, borderColor: c.border }]}
             accessibilityLabel="Go back"
             hitSlop={8}
           >
-            <Ionicons name="chevron-back" size={22} color={colors.navy} />
+            <Ionicons name="chevron-back" size={22} color={c.text} />
           </Pressable>
         ) : null}
         <View style={styles.titleBlock}>
-          <Text style={styles.title}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          <Text style={[styles.title, { color: c.text }]}>{title}</Text>
+          {subtitle ? <Text style={[styles.subtitle, { color: c.textMuted }]}>{subtitle}</Text> : null}
         </View>
       </View>
       {footer ? <View style={styles.footer}>{footer}</View> : null}
@@ -81,7 +92,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   topRow: {
     position: 'relative',
@@ -94,7 +104,21 @@ const styles = StyleSheet.create({
   brandMark: {
     flexShrink: 1,
     maxWidth: 168,
+  },
+  logoChip: {
+    flexShrink: 1,
+    borderRadius: 14,
     zIndex: 2,
+  },
+  logoChipDark: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   topCenter: {
     position: 'absolute',
@@ -120,9 +144,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
   },
   badge: {
     alignSelf: 'flex-start',
@@ -153,9 +175,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
   },
   titleBlock: {
     flex: 1,
@@ -164,14 +184,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 24,
     fontWeight: '800',
-    color: colors.navy,
     letterSpacing: -0.5,
     flexShrink: 1,
   },
   subtitle: {
     marginTop: 6,
     fontSize: 14,
-    color: colors.textMuted,
     lineHeight: 20,
   },
   footer: {

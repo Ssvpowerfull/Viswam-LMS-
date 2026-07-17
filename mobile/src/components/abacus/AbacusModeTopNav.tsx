@@ -8,6 +8,7 @@ import {
   TEACHER_TOOL_LABEL,
 } from '@/src/lib/abacus/practice-utils';
 import { colors, radius } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 export type AbacusPortalRole = 'student' | 'teacher';
 export type AbacusModeRoute = 'practice' | 'physical' | 'assessment' | 'tool';
@@ -53,12 +54,13 @@ export function AbacusModeTopNav({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { colors: c } = useAppAppearance();
   const active = activeModeFromPath(pathname);
   const tabs = role === 'student' ? STUDENT_TABS : TEACHER_TABS;
   const base = routeBase ?? `/abacus/${role}`;
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { backgroundColor: c.surface, borderColor: c.border }]}>
       <View style={styles.row}>
         {tabs.map((tab) => {
           const on = active === tab.id;
@@ -75,10 +77,14 @@ export function AbacusModeTopNav({
               <Ionicons
                 name={tab.icon}
                 size={17}
-                color={on ? colors.white : colors.textMuted}
+                color={on ? '#FFFFFF' : c.textMuted}
                 style={styles.icon}
               />
-              <Text style={[styles.tabText, on ? styles.tabTextOn : null]}>{tab.label}</Text>
+              <Text
+                style={[styles.tabText, { color: on ? '#FFFFFF' : c.textMuted }]}
+              >
+                {tab.label}
+              </Text>
             </Pressable>
           );
         })}
@@ -91,10 +97,8 @@ const styles = StyleSheet.create({
   wrap: {
     marginTop: 0,
     marginBottom: 0,
-    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
     overflow: 'hidden',
   },
   row: {
@@ -123,11 +127,7 @@ const styles = StyleSheet.create({
     width: '100%',
     fontSize: 10,
     fontWeight: '700',
-    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 13,
-  },
-  tabTextOn: {
-    color: colors.white,
   },
 });

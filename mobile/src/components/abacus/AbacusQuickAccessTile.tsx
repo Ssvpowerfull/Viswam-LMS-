@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Props = {
   title: string;
@@ -9,18 +10,23 @@ type Props = {
 };
 
 export function AbacusQuickAccessTile({ title, subtitle, onPress }: Props) {
+  const { colors: c } = useAppAppearance();
   return (
     <Pressable
-      style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
+      style={({ pressed }) => [
+        styles.tile,
+        { backgroundColor: c.surface, borderColor: c.border },
+        pressed && { opacity: 0.92, backgroundColor: c.surfaceElevated },
+      ]}
       onPress={onPress}
       accessibilityRole="button"
     >
       <View style={styles.textWrap}>
-        <Text style={styles.tileTitle}>{title}</Text>
-        <Text style={styles.tileSub}>{subtitle}</Text>
+        <Text style={[styles.tileTitle, { color: c.text }]}>{title}</Text>
+        <Text style={[styles.tileSub, { color: c.textMuted }]}>{subtitle}</Text>
       </View>
-      <View style={styles.chevron}>
-        <Ionicons name="chevron-forward" size={18} color={colors.navy} />
+      <View style={[styles.chevron, { backgroundColor: c.accentMuted }]}>
+        <Ionicons name="chevron-forward" size={18} color={c.accent} />
       </View>
     </Pressable>
   );
@@ -31,26 +37,19 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.md,
     marginBottom: 10,
     padding: spacing.md,
-    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  tilePressed: {
-    opacity: 0.92,
-    backgroundColor: colors.surfaceLight,
-  },
   textWrap: { flex: 1, minWidth: 0 },
-  tileTitle: { fontWeight: '700', color: colors.text, fontSize: 16 },
-  tileSub: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
+  tileTitle: { fontWeight: '700', fontSize: 16 },
+  tileSub: { fontSize: 13, marginTop: 4 },
   chevron: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#eef2ff',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

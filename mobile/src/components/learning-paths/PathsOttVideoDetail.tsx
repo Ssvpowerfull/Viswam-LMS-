@@ -369,7 +369,12 @@ export function PathsOttVideoDetail({
                 {(productLabel || 'SKILLHOUR').toUpperCase()}
               </Text>
             </View>
-            <Text style={styles.title} numberOfLines={3}>
+            <Text
+              style={styles.title}
+              numberOfLines={3}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
+            >
               {row.title || 'Untitled video'}
             </Text>
             <Text style={styles.subtitle}>

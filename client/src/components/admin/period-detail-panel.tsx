@@ -2,19 +2,23 @@ import { useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import PdfPreviewPanel from '@/components/shared/PdfPreviewPanel';
+import SpreadsheetPreviewPanel from '@/components/shared/SpreadsheetPreviewPanel';
 import {
   adminPremiumAccentBtn,
   adminPremiumOutlineBtn,
 } from '@/components/admin/admin-ui';
 import { extractPlainSubjectName } from '@/lib/subject-names';
-import { normalizeContentFileUrl } from '@/lib/api-config';
+import { getContentDownloadProxyUrl, normalizeContentFileUrl } from '@/lib/api-config';
 import { cn } from '@/lib/utils';
 import {
   contentPlaybackUrl,
   getYouTubeEmbedUrl,
   isDocumentContent,
   isLearningPathVideoContent,
+  isOfficeDocumentUrl,
   isOttVideoContent,
+  isPdfPreviewableDocument,
+  isSpreadsheetPreviewableDocument,
   type LearningPathItem,
 } from '@/lib/learning-path-content';
 import type { SchoolPeriod, PeriodContentItem } from '@/lib/periods';
@@ -62,6 +66,7 @@ export function PeriodDetailPanel({
 }) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState('');
+  const [previewKind, setPreviewKind] = useState<'pdf' | 'spreadsheet' | null>(null);
   const [videoEmbedUrl, setVideoEmbedUrl] = useState<string | null>(null);
   const [videoTitle, setVideoTitle] = useState('');
 
@@ -76,6 +81,7 @@ export function PeriodDetailPanel({
 
   const closePreviews = () => {
     setPreviewUrl(null);
+    setPreviewKind(null);
     setVideoEmbedUrl(null);
   };
 
@@ -85,6 +91,18 @@ export function PeriodDetailPanel({
     if (!url) return;
     setVideoEmbedUrl(null);
     setPreviewTitle(c.title || 'Textbook');
+    if (isSpreadsheetPreviewableDocument(item)) {
+      setPreviewKind('spreadsheet');
+      setPreviewUrl(url);
+      return;
+    }
+    if (isOfficeDocumentUrl(url) && !isPdfPreviewableDocument(item)) {
+      const downloadUrl = getContentDownloadProxyUrl(url, c.title || 'document');
+      if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (!isPdfPreviewableDocument(item)) return;
+    setPreviewKind('pdf');
     setPreviewUrl(url);
   };
 
@@ -93,6 +111,7 @@ export function PeriodDetailPanel({
     const url = contentPlaybackUrl(item);
     if (!url) return;
     setPreviewUrl(null);
+    setPreviewKind(null);
     setVideoTitle(c.title || 'Video');
     setVideoEmbedUrl(getYouTubeEmbedUrl(url) || normalizeContentFileUrl(url));
   };
@@ -184,15 +203,31 @@ export function PeriodDetailPanel({
                     />
                   ))}
                 </div>
-                {previewUrl ? (
+                {previewUrl && previewKind ? (
                   <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
                     <div className="px-4 py-2 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
                       <p className="text-sm font-medium text-slate-800 truncate">{previewTitle}</p>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewUrl(null)}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setPreviewUrl(null);
+                          setPreviewKind(null);
+                        }}
+                      >
                         Close preview
                       </Button>
                     </div>
-                    <PdfPreviewPanel fileUrl={previewUrl} title={previewTitle} className="min-h-[480px]" />
+                    {previewKind === 'pdf' ? (
+                      <PdfPreviewPanel fileUrl={previewUrl} title={previewTitle} className="min-h-[480px]" />
+                    ) : (
+                      <SpreadsheetPreviewPanel
+                        fileUrl={previewUrl}
+                        title={previewTitle}
+                        className="min-h-[480px]"
+                      />
+                    )}
                   </div>
                 ) : null}
               </MaterialsSection>

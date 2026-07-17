@@ -39,9 +39,12 @@ import {
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
 import {
   getYouTubeEmbedUrl,
+  isDocumentContent,
   isOttVideoContent,
   isYoutubeContent,
+  normalizeLearningPathItem,
 } from "@/lib/learning-path-content";
+import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
 import { useOttCatalogPreview } from "@/hooks/useOttCatalogPreview";
 import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
@@ -119,6 +122,7 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
   const [restoringFolderId, setRestoringFolderId] = useState<string | null>(null);
   const [showRemovedFolders, setShowRemovedFolders] = useState(false);
   const [youtubePreview, setYoutubePreview] = useState<LearningPathContentRow | null>(null);
+  const [docPreview, setDocPreview] = useState<LearningPathContentRow | null>(null);
 
   const activeAllFolders = useMemo(
     () => allFolders.filter((folder) => folder.isActive !== false),
@@ -190,6 +194,7 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
   const resetInteractionState = useCallback(() => {
     ottPreview.closePreview();
     setYoutubePreview(null);
+    setDocPreview(null);
     setImporting(false);
     setCreatingFolder(false);
     setSavingRename(false);
@@ -369,6 +374,10 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
     const embed = getYouTubeEmbedUrl(String(item.fileUrl || ""));
     if (embed) {
       setYoutubePreview(item);
+      return;
+    }
+    if (isDocumentContent(normalizeLearningPathItem(item))) {
+      setDocPreview(item);
       return;
     }
     setMsg("No preview available for this item");
@@ -952,6 +961,15 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
         }}
         title={ottPreview.streamPlayer?.title || "Preview"}
         playbackUrl={ottPreview.streamPlayer?.playbackUrl || ""}
+      />
+      <LearningPathItemActionsDialog
+        row={docPreview}
+        open={Boolean(docPreview)}
+        onClose={() => {
+          setDocPreview(null);
+          releaseRadixDialogLock();
+        }}
+        ottAudience="admin"
       />
       <Dialog
         open={Boolean(youtubePreview)}

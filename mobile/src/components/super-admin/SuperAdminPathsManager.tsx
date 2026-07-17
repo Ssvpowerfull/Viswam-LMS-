@@ -47,6 +47,7 @@ import type { AdminLearningPathRow } from '@/src/lib/admin-api';
 import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 import {
   getYouTubeEmbedUrl,
+  isDocumentContent,
   isOttVideoContent,
   isYoutubeContent,
   normalizeLearningPathItem,
@@ -431,6 +432,10 @@ export function SuperAdminPathsManager() {
     }
     const embed = getYouTubeEmbedUrl(String(item.fileUrl || ''));
     if (embed) {
+      openLearningPathItem(normalizeLearningPathItem(item));
+      return;
+    }
+    if (isDocumentContent(normalizeLearningPathItem(item))) {
       openLearningPathItem(normalizeLearningPathItem(item));
       return;
     }

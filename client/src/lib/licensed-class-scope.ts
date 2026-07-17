@@ -118,7 +118,18 @@ export function filterPathFoldersToLicensedScope<
   if (!scope?.products?.length) return [];
 
   const licensed = licensedClassNumbersForProductScope(scope, productCode, productName);
-  if (!licensed.size) return [];
+  if (!licensed.size) {
+    return scope.products.some((product) =>
+      productCodesMatchCatalog(
+        String(productCode || "").trim().toUpperCase(),
+        String(product.productCode || "").trim().toUpperCase(),
+        productName,
+        product.productName,
+      ),
+    )
+      ? folders
+      : [];
+  }
 
   const folderById = new Map(folders.map((folder) => [String(folder._id), folder]));
 
@@ -137,10 +148,8 @@ export function filterPathFoldersToLicensedScope<
 
     for (const node of chain) {
       const cn = parseClassNumberFromLabel(node.name);
-      if (cn) {
-        if (!licensed.has(cn)) return false;
-      }
+      if (cn && !licensed.has(cn)) return false;
     }
-    return chain.some((node) => Boolean(parseClassNumberFromLabel(node.name)));
+    return true;
   });
 }

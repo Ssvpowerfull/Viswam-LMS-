@@ -102,17 +102,14 @@ export function filterPathTopicFoldersForAssignments(
       return false;
     }
 
-    if (!licensed.size) return false;
+    if (!licensed.size) return true;
 
-    let sawClassLabel = false;
     for (const node of folderChain(folder, folderById)) {
       const cn = parseClassNumberFromLabel(node.name);
-      if (cn) {
-        sawClassLabel = true;
-        if (!licensed.has(cn)) return false;
-      }
+      if (cn && !licensed.has(cn)) return false;
     }
-    return sawClassLabel;
+    // Custom Super Admin folder trees may omit class/level labels — show when product is licensed.
+    return true;
   });
 }
 

@@ -436,7 +436,7 @@ export function StreamingLearningPathsBrowse({
           : pathsOnlyBrowse
             ? productFolders.length > 0
               ? itemsInFolders
-              : scopedGroupItems
+              : []
             : group.items;
         const usesFolders = productFolders.length > 0;
         const browseStats = pathsOnlyBrowse
@@ -455,7 +455,7 @@ export function StreamingLearningPathsBrowse({
         const itemCount = isAbacusGroup
           ? abacusRows.length
           : pathsOnlyBrowse
-            ? Math.max(inFolderItemCount, scopedGroupItems.length)
+            ? inFolderItemCount
             : group.items.length;
         return {
           ...group,
@@ -556,7 +556,7 @@ export function StreamingLearningPathsBrowse({
 
   const selectedUsesFolderTree = Boolean(selectedProduct?.usesFolders);
   const browseClassTree =
-    Boolean(selectedProduct) && (pathsOnlyBrowse ? !selectedUsesFolderTree : drillDown === "class");
+    Boolean(selectedProduct) && !pathsOnlyBrowse && drillDown === "class";
   const browseTopicTree =
     Boolean(selectedProduct) && !pathsOnlyBrowse && drillDown === "topic";
 
@@ -778,13 +778,9 @@ export function StreamingLearningPathsBrowse({
         {pathFoldersLoading && filteredFolderGroups.length === 0 && selectedProduct.items.length === 0 ? (
           <ProgramsBrowseLoading label="Loading folders…" />
         ) : filteredFolderGroups.length === 0 ? (
-          selectedProduct.items.length > 0 ? (
-            <ItemList rows={selectedProduct.items} onOpen={onOpen} />
-          ) : (
-            <p className="streaming-empty">
-              {q ? "No folders match your search." : "No folders for this program yet."}
-            </p>
-          )
+          <p className="streaming-empty">
+            {q ? "No folders match your search." : "No folders for this program yet."}
+          </p>
         ) : (
           <GroupList
             groups={filteredFolderGroups}
@@ -802,6 +798,31 @@ export function StreamingLearningPathsBrowse({
             <ItemList rows={unassignedProductItems} onOpen={onOpen} />
           </div>
         ) : null}
+      </div>
+    );
+  }
+
+  // My Programs — folders from Super Admin Paths only (no loose content fallback).
+  if (pathsOnlyBrowse && selectedProduct && !selectedUsesFolderTree) {
+    return (
+      <div className={shellClass}>
+        <button type="button" className="streaming-back mb-4" onClick={goProducts}>
+          <ChevronLeft className="h-4 w-4" />
+          {mobileLayout ? productsPanelTitle : "Programs"}
+        </button>
+        <div className="mb-4 space-y-1">
+          <h2 className="streaming-page-title">{selectedProduct.label}</h2>
+          <p className="streaming-page-sub">
+            {pathFoldersLoading ? "Loading folders…" : "No folders for this program yet"}
+          </p>
+        </div>
+        {pathFoldersLoading ? (
+          <ProgramsBrowseLoading label="Loading folders…" />
+        ) : (
+          <p className="streaming-empty">
+            No folders for this program yet. Set up folders in Super Admin → Paths.
+          </p>
+        )}
       </div>
     );
   }

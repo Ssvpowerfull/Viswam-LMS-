@@ -456,7 +456,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const goPaths = () => openPathsBrowse(router, 'teacher');
 
   const openProduct = useCallback(
-    (productCode: string) => navigateToLicensedProgram(router, 'teacher', productCode),
+    (productCode: string) => navigateToLicensedProgram(router, 'teacher', productCode, user),
     [router],
   );
 

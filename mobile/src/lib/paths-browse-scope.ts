@@ -91,15 +91,12 @@ function folderChainMatchesLicensedClasses<
   T extends { _id: string; name?: string; parentFolderId?: string | null },
 >(folder: T, folderById: Map<string, T>, licensed: Set<string>): boolean {
   if (!licensed.size) return false;
-  let sawClassLabel = false;
   for (const node of folderChain(folder, folderById)) {
     const cn = parseClassNumberFromLabel(node.name);
-    if (cn) {
-      sawClassLabel = true;
-      if (!licensed.has(cn)) return false;
-    }
+    if (cn && !licensed.has(cn)) return false;
   }
-  return sawClassLabel;
+  // Custom Super Admin folder trees may omit class/level labels — show when product is licensed.
+  return true;
 }
 
 function addFolderAncestors<T extends { _id: string; parentFolderId?: string | null }>(
@@ -115,6 +112,23 @@ function addFolderAncestors<T extends { _id: string; parentFolderId?: string | n
     const parentId = current.parentFolderId ? String(current.parentFolderId) : '';
     current = parentId ? folderById.get(parentId) : undefined;
   }
+}
+
+function productLicensedInScope(
+  scope: TeacherProductScope | null,
+  productCode: string,
+  productName?: string,
+): boolean {
+  const want = String(productCode || '').trim().toUpperCase();
+  if (!want || !scope?.products?.length) return false;
+  return scope.products.some((product) =>
+    productCodesMatchCatalog(
+      want,
+      String(product.productCode || '').trim().toUpperCase(),
+      productName,
+      product.productName,
+    ),
+  );
 }
 
 /** Keep only folders + items for assigned classes (label tree + in-scope content). */
@@ -139,12 +153,15 @@ export function scopeFilterProductBrowse<
   if (!scope?.products?.length) return { folders: [], items: [] };
 
   const licensed = licensedClassNumbersForProductScope(scope, productCode, productName);
+  const scopedItems = filterLearningPathsToLicensedScope(items, scope);
   if (!licensed.size) {
-    return { folders: [], items: filterLearningPathsToLicensedScope(items, scope) };
+    return productLicensedInScope(scope, productCode, productName)
+      ? { folders, items: scopedItems }
+      : { folders: [], items: scopedItems };
   }
 
   const folderById = new Map(folders.map((folder) => [String(folder._id), folder]));
-  const classMatchedItems = items.filter((row) => {
+  const classMatchedItems = scopedItems.filter((row) => {
     const rowClass = rowClassNumber(row);
     return rowClass ? licensed.has(rowClass) : false;
   });
@@ -160,11 +177,25 @@ export function scopeFilterProductBrowse<
     const folderId = normalizePathTopicFolderId(row.pathTopicFolderId);
     if (folderId) addFolderAncestors(folderId, folderById, allowedFolderIds);
   }
+  for (const row of scopedItems) {
+    const folderId = normalizePathTopicFolderId(row.pathTopicFolderId);
+    if (folderId && folderById.has(folderId)) {
+      addFolderAncestors(folderId, folderById, allowedFolderIds);
+    }
+  }
 
-  const allowedFolders = folders.filter((folder) => allowedFolderIds.has(String(folder._id)));
+  let allowedFolders = folders.filter((folder) => allowedFolderIds.has(String(folder._id)));
+  if (!allowedFolders.length && productLicensedInScope(scope, productCode, productName)) {
+    const hasClassTaggedFolder = folders.some((folder) =>
+      Boolean(parseClassNumberFromLabel(folder.name)),
+    );
+    if (!hasClassTaggedFolder) {
+      allowedFolders = folders;
+    }
+  }
   const allowedFolderIdSet = new Set(allowedFolders.map((folder) => String(folder._id)));
 
-  const scopedItems = items.filter((row) => {
+  const filteredItems = scopedItems.filter((row) => {
     const rowClass = rowClassNumber(row);
     if (rowClass) return licensed.has(rowClass);
     const folderId = normalizePathTopicFolderId(row.pathTopicFolderId);
@@ -173,7 +204,7 @@ export function scopeFilterProductBrowse<
     return folder ? folderChainMatchesLicensedClasses(folder, folderById, licensed) : false;
   });
 
-  return { folders: allowedFolders, items: scopedItems };
+  return { folders: allowedFolders, items: filteredItems };
 }
 
 export type AssignedScopeProduct = {

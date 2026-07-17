@@ -1,6 +1,8 @@
 import type { Router } from 'expo-router';
 import type { Href } from 'expo-router';
 
+import type { AuthUser } from '@/src/lib/api';
+import { abacusHomePath } from '@/src/lib/product-access';
 import { isAbacusProductRef } from '@/src/lib/school-abacus';
 import { navigateToPathsProduct, type PathsAudience } from '@/src/lib/paths-navigation';
 
@@ -8,8 +10,12 @@ export function lmsAbacusHubPath(role: 'student' | 'teacher'): Href {
   return `/${role}/abacus` as Href;
 }
 
-export function navigateToAbacusHub(router: Router, role: 'student' | 'teacher') {
-  router.push(lmsAbacusHubPath(role));
+export function navigateToAbacusHub(
+  router: Router,
+  role: 'student' | 'teacher',
+  user?: AuthUser | null,
+) {
+  router.push(abacusHomePath(role, user) as Href);
 }
 
 /** Open licensed program — Abacus opens the program hub for teachers & students. */
@@ -17,17 +23,18 @@ export function navigateToLicensedProgram(
   router: Router,
   audience: PathsAudience | 'student',
   productCode: string,
+  user?: AuthUser | null,
 ) {
   const code = String(productCode || '').trim();
   if (!code) return;
 
   if (isAbacusProductRef(code)) {
     if (audience === 'teacher') {
-      navigateToAbacusHub(router, 'teacher');
+      navigateToAbacusHub(router, 'teacher', user);
       return;
     }
     if (audience === 'student') {
-      navigateToAbacusHub(router, 'student');
+      navigateToAbacusHub(router, 'student', user);
       return;
     }
     navigateToPathsProduct(router, audience, code);

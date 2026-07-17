@@ -322,7 +322,7 @@ export function StudentDashboardScreen() {
   );
 
   const openProgram = useCallback(
-    (productCode: string) => navigateToLicensedProgram(router, 'student', productCode || 'ABACUS'),
+    (productCode: string) => navigateToLicensedProgram(router, 'student', productCode || 'ABACUS', user),
     [router],
   );
 

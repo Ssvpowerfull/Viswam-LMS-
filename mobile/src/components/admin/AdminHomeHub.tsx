@@ -166,7 +166,7 @@ export function AdminHomeHub() {
         myPrograms,
         {
           onOpenPaths: () => openPathsBrowse(router, 'admin'),
-          onOpenProduct: (productCode) => navigateToLicensedProgram(router, 'admin', productCode),
+          onOpenProduct: (productCode) => navigateToLicensedProgram(router, 'admin', productCode, user),
         },
         { feed: bannerFeed },
       ),
@@ -202,7 +202,7 @@ export function AdminHomeHub() {
             openPathsBrowse(router, 'admin');
             return;
           }
-          navigateToLicensedProgram(router, 'admin', productCode);
+          navigateToLicensedProgram(router, 'admin', productCode, user);
         }}
       />
     </ScrollView>

@@ -25,11 +25,18 @@ function normClass(value?: string | number | null): string {
 export function parseClassNumberFromLabel(label?: string | null): string | null {
   const s = String(label || '').trim();
   if (!s) return null;
-  const prefixed = s.match(/^(?:class|level|grade)\s*(\d+)/i);
+  if (/^(?:chapter|ch|period|session|term|unit|lesson|part|module|topic|microschedule)\b/i.test(s)) {
+    return null;
+  }
+  const prefixed = s.match(/^(?:class|level|grade|std|standard)\s*[:\-]?\s*(\d+)/i);
   if (prefixed) return String(parseInt(prefixed[1], 10));
   if (/^\d+$/.test(s)) return String(parseInt(s, 10));
-  const embedded = s.match(/\b(?:class|level|grade)\s*(\d+)\b/i);
+  const embedded = s.match(/\b(?:class|level|grade|std|standard)\s*[:\-]?\s*(\d+)\b/i);
   if (embedded) return String(parseInt(embedded[1], 10));
+  const hyphenated = s.match(/\b(?:class|level|grade|std|standard)-(\d+)\b/i);
+  if (hyphenated) return String(parseInt(hyphenated[1], 10));
+  const subjectLike = s.match(/^[A-Za-z][A-Za-z0-9\s]*[_-](\d+)$/);
+  if (subjectLike) return String(parseInt(subjectLike[1], 10));
   return null;
 }
 
@@ -118,18 +125,7 @@ export function filterPathFoldersToLicensedScope<
   if (!scope?.products?.length) return [];
 
   const licensed = licensedClassNumbersForProductScope(scope, productCode, productName);
-  if (!licensed.size) {
-    return scope.products.some((product) =>
-      productCodesMatchCatalog(
-        String(productCode || '').trim().toUpperCase(),
-        String(product.productCode || '').trim().toUpperCase(),
-        productName,
-        product.productName,
-      ),
-    )
-      ? folders
-      : [];
-  }
+  if (!licensed.size) return [];
 
   const folderById = new Map(folders.map((folder) => [String(folder._id), folder]));
 
@@ -146,10 +142,17 @@ export function filterPathFoldersToLicensedScope<
       current = parentId ? folderById.get(parentId) : undefined;
     }
 
+    if (!licensed.size) return false;
+    let sawAllowed = false;
+    let sawDisallowed = false;
     for (const node of chain) {
       const cn = parseClassNumberFromLabel(node.name);
-      if (cn && !licensed.has(cn)) return false;
+      if (!cn) continue;
+      if (licensed.has(cn)) sawAllowed = true;
+      else sawDisallowed = true;
     }
-    return true;
+    if (sawDisallowed) return false;
+    if (sawAllowed) return true;
+    return licensed.size === 1;
   });
 }

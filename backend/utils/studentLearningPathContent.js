@@ -67,7 +67,6 @@ export async function loadStudentLearningPathContents(userId) {
     if (row.pathTopicFolderId) {
       return rowMatchesLicensedAssignments(row, assignments, { classNumber: wantClass });
     }
-    // Untagged rows are product-wide — keep them visible.
-    return true;
+    return false;
   });
 }

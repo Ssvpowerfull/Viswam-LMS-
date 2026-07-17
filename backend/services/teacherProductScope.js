@@ -47,7 +47,7 @@ export function normalizeTeacherProductAssignments(raw) {
     if (!productCode) continue;
 
     const licenses = Array.isArray(row.classLicenses) ? row.classLicenses : [];
-    const classLicenses = licenses
+    let classLicenses = licenses
       .map((slot) => {
         const classNumber = normalizeClassNumber(slot?.classNumber);
         const subjects = normalizeSubjectNames(slot?.subjects);
@@ -55,6 +55,16 @@ export function normalizeTeacherProductAssignments(raw) {
         return { classNumber, subjects };
       })
       .filter(Boolean);
+
+    if (!classLicenses.length) {
+      const from = parseInt(String(row?.classesFrom || ''), 10);
+      const to = parseInt(String(row?.classesTo || ''), 10);
+      if (Number.isFinite(from) && Number.isFinite(to)) {
+        for (let n = Math.min(from, to); n <= Math.max(from, to); n += 1) {
+          classLicenses.push({ classNumber: String(n), subjects: [] });
+        }
+      }
+    }
 
     if (!classLicenses.length) continue;
     out.push({ productCode, classLicenses });
@@ -516,7 +526,7 @@ export async function formatTeacherProductScopeForApi(teacherId) {
     .lean();
   if (!teacher) return null;
 
-  const rows = await getTeacherProductAssignments(teacher, { strict: false });
+  const rows = await getTeacherProductAssignments(teacher, { strict: true });
   const { dedupeAssignmentsByCatalog } = await import('../utils/productCatalogMatch.js');
   const { expandProductCodesForCatalogLookup } = await import('./productLicenseService.js');
   const dedupedAssignments = dedupeAssignmentsByCatalog(rows);

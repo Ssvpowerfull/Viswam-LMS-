@@ -75,7 +75,7 @@ export async function listLicensedPathTopicFoldersForTeacher(teacherId, productC
     .lean();
   if (!teacher?.adminId) return [];
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
   if (!teacherAssignments.length) return [];
 
   const all = await listPathTopicFolders(productCode);

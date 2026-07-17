@@ -76,6 +76,8 @@ import { useAuth } from '@/src/lib/auth';
 import {
   isAbacusProductRef,
   filterOutAbacusLearningPathRows,
+  filterOutAbacusProducts,
+  schoolHasAbacusProduct,
   abacusPathBrowseRows,
 } from '@/src/lib/school-abacus';
 import { hasAbacusAccess } from '@/src/lib/product-access';
@@ -404,8 +406,12 @@ export function StreamingLearningPathsScreen({
     },
   });
 
-  /** Admin: school license only (desktop parity). Teacher/student: per-user Abacus access. */
+  /** Admin: school license. Teacher/student: per-user Abacus toggle from login. */
   const includeAbacus = includeAbacusRef.current;
+  const showAbacusInPrograms =
+    audience === 'admin'
+      ? includeAbacus ?? schoolHasAbacusProduct(products.map((p) => p.productCode))
+      : includeAbacus === true;
   const pathsOnlyBrowse = pathsFolderRole(audience) !== null;
 
   const refreshPathsData = useCallback(
@@ -578,22 +584,30 @@ export function StreamingLearningPathsScreen({
     }, [resetBrowseState, resetOnFocus, initialContentId, initialProductCode]),
   );
 
-  const licensedProducts = useMemo(
-    () =>
-      sortProductsByCatalogOrder(
-        products.map((p) => ({
-          ...p,
-          code: p.productCode,
-          name: p.productName,
-        })),
-      ).map((p) => ({
-        productCode: p.productCode,
-        productName: p.productName,
-        classesFrom: p.classesFrom,
-        classesTo: p.classesTo,
+  const licensedProducts = useMemo(() => {
+    const source =
+      products.length > 0
+        ? products
+        : (licensedScope?.products || []).map((p) => ({
+            productCode: p.productCode,
+            productName: p.productName,
+            classesFrom: undefined,
+            classesTo: undefined,
+          }));
+    const ordered = sortProductsByCatalogOrder(
+      source.map((p) => ({
+        ...p,
+        code: p.productCode,
+        name: p.productName,
       })),
-    [products],
-  );
+    ).map((p) => ({
+      productCode: p.productCode,
+      productName: p.productName,
+      classesFrom: p.classesFrom,
+      classesTo: p.classesTo,
+    }));
+    return showAbacusInPrograms ? ordered : filterOutAbacusProducts(ordered);
+  }, [products, licensedScope, showAbacusInPrograms]);
 
   const viswamItems = useMemo(() => filterOutAbacusLearningPathRows(items), [items]);
 
@@ -687,7 +701,10 @@ export function StreamingLearningPathsScreen({
     if (contentPending) {
       return enriched;
     }
-    return filterBrowseProductGroups(enriched);
+    return filterBrowseProductGroups(enriched, {
+      keepLicensedCodes: licensedProducts.map((p) => p.productCode),
+      keepAbacusEmpty: showAbacusInPrograms,
+    });
   }, [
     viswamItems,
     items,
@@ -699,6 +716,7 @@ export function StreamingLearningPathsScreen({
     pathsOnlyBrowse,
     visibleProductCodes,
     licensedScope,
+    showAbacusInPrograms,
   ]);
 
   const selectedProduct = useMemo(
@@ -1476,7 +1494,7 @@ export function StreamingLearningPathsScreen({
         <View style={styles.list}>
           <Text style={[styles.empty, themeStyles.empty]}>
             No folders for this program yet. Ask your admin to set up folders in Super Admin →
-            Paths.
+            Paths. Use class labels in folder names (e.g. Class 6 → Topic 1).
           </Text>
         </View>
         {previewModal}

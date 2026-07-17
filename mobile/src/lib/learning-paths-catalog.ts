@@ -169,8 +169,13 @@ function studentProductsFromBootstrap(
   bootstrap: Awaited<ReturnType<typeof fetchDashboardBootstrap>>,
   includeAbacus?: boolean,
 ): AdminProductAssignment[] {
-  const scope = buildStudentProductScope(bootstrap ?? null);
-  const raw = assignedProductsFromScope(scope);
+  const raw = (bootstrap?.productScope?.products || []).map((p) => ({
+    productCode: p.productCode,
+    productName: p.productName,
+    sortOrder: p.sortOrder,
+    posterUrl: p.posterUrl,
+    updatedAt: p.updatedAt,
+  }));
   return dedupeLicensedProductsByCatalog(licensedForMyPrograms(raw, includeAbacus));
 }
 

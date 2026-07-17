@@ -3,26 +3,44 @@ import { productCodesMatchCatalog } from './productCatalogMatch.js';
 import { classLicensedInAssignment } from '../services/productLicenseService.js';
 import { normalizeClassNumberLabel, classLabelFromContent } from './studentClassContent.js';
 
-/** Parse a class/level number from folder or UI labels (e.g. "Class 6", "Level 3"). */
+/** Parse a class/level number from folder or UI labels (e.g. "Class 6", "CLASS: 6", "Class-6"). */
 export function parseClassNumberFromLabel(label) {
   const s = String(label || '').trim();
   if (!s) return null;
-  const prefixed = s.match(/^(?:class|level|grade)\s*(\d+)/i);
+  if (/^(?:chapter|ch|period|session|term|unit|lesson|part|module|topic|microschedule)\b/i.test(s)) {
+    return null;
+  }
+  const prefixed = s.match(/^(?:class|level|grade|std|standard)\s*[:\-]?\s*(\d+)/i);
   if (prefixed) return String(parseInt(prefixed[1], 10));
   if (/^\d+$/.test(s)) return String(parseInt(s, 10));
-  const embedded = s.match(/\b(?:class|level|grade)\s*(\d+)\b/i);
+  const embedded = s.match(/\b(?:class|level|grade|std|standard)\s*[:\-]?\s*(\d+)\b/i);
   if (embedded) return String(parseInt(embedded[1], 10));
+  const hyphenated = s.match(/\b(?:class|level|grade|std|standard)-(\d+)\b/i);
+  if (hyphenated) return String(parseInt(hyphenated[1], 10));
+  const subjectLike = s.match(/^[A-Za-z][A-Za-z0-9\s]*[_-](\d+)$/);
+  if (subjectLike) return String(parseInt(subjectLike[1], 10));
   return null;
+}
+
+/** True when folder ancestry matches licensed classes (unambiguous untagged folders allowed). */
+export function folderChainMatchesLicensedClasses(chain, licensed) {
+  if (!licensed?.size) return false;
+  let sawAllowed = false;
+  let sawDisallowed = false;
+  for (const node of chain) {
+    const cn = parseClassNumberFromLabel(node.name);
+    if (!cn) continue;
+    if (licensed.has(cn)) sawAllowed = true;
+    else sawDisallowed = true;
+  }
+  if (sawDisallowed) return false;
+  if (sawAllowed) return true;
+  return licensed.size === 1;
 }
 
 function assignmentMatchesProduct(assignment, productCode, productName) {
   if (!assignment) return false;
-  return productCodesMatchCatalog(
-    productCode,
-    assignment.productCode,
-    productName,
-    assignment.productCode,
-  );
+  return productCodesMatchCatalog(productCode, assignment.productCode, undefined, productName);
 }
 
 /** Licensed class numbers for one product from school/teacher assignment rows. */
@@ -93,24 +111,40 @@ export function filterPathTopicFoldersForAssignments(
   );
 
   const folderById = new Map(rows.map((folder) => [String(folder._id), folder]));
+  const allowed = new Set();
 
-  return rows.filter((folder) => {
+  for (const folder of rows) {
     if (
       productCode &&
       !productCodesMatchCatalog(productCode, folder.productCode, productName, folder.name)
     ) {
-      return false;
+      continue;
     }
-
-    if (!licensed.size) return true;
-
-    for (const node of folderChain(folder, folderById)) {
-      const cn = parseClassNumberFromLabel(node.name);
-      if (cn && !licensed.has(cn)) return false;
+    if (!licensed.size) continue;
+    const chain = folderChain(folder, folderById);
+    if (folderChainMatchesLicensedClasses(chain, licensed)) {
+      allowed.add(String(folder._id));
     }
-    // Custom Super Admin folder trees may omit class/level labels — show when product is licensed.
-    return true;
-  });
+  }
+
+  const byParent = new Map();
+  for (const folder of rows) {
+    const parentId = folder.parentFolderId ? String(folder.parentFolderId) : '';
+    if (!byParent.has(parentId)) byParent.set(parentId, []);
+    byParent.get(parentId).push(String(folder._id));
+  }
+  const queue = [...allowed];
+  while (queue.length) {
+    const parentId = queue.shift();
+    if (!parentId) continue;
+    for (const childId of byParent.get(parentId) || []) {
+      if (allowed.has(childId)) continue;
+      allowed.add(childId);
+      queue.push(childId);
+    }
+  }
+
+  return rows.filter((folder) => allowed.has(String(folder._id)));
 }
 
 export function rowClassNumberFromContent(row) {
@@ -141,6 +175,5 @@ export function rowMatchesLicensedAssignments(row, assignments, options = {}) {
     return relevant.some((a) => classLicensedInAssignment(a, rowClass));
   }
 
-  // Folder-linked or untagged rows: visible when the product is licensed.
-  return true;
+  return false;
 }

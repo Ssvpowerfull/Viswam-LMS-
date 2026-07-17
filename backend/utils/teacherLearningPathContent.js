@@ -266,7 +266,7 @@ export async function loadTeacherAssignedLearningPathContents(teacherId, options
     .lean();
   if (!teacher?.adminId) return [];
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
   if (!teacherAssignments.length) return [];
 
   const schoolAssignments = await getProductAssignmentsForAdmin(teacher.adminId);
@@ -429,7 +429,7 @@ export async function loadTeacherAllowedLearningPathContentIds(teacherId) {
   const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
   if (!teacher?.adminId) return new Set();
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
   if (!teacherAssignments.length) return new Set();
 
   const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
@@ -458,7 +458,7 @@ export async function loadTeacherAssignedPeriods(teacherId, options = {}) {
   const teacher = await Teacher.findById(teacherId).select('adminId productAssignments').lean();
   if (!teacher?.adminId) return [];
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
   if (!teacherAssignments.length) return [];
 
   const licensedCodes = [
@@ -512,7 +512,7 @@ export async function getTeacherLicensedLibrarySubjectIds(teacherId) {
   const fromClasses = await getEffectiveTeacherSubjectObjectIds(teacherDoc);
   fromClasses.forEach((id) => addId(id));
 
-  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: false });
+  const teacherAssignments = await getTeacherProductAssignments(teacher, { strict: true });
   if (teacherAssignments.length && teacher.adminId) {
     const schoolAssignments = await getProductAssignmentsForAdmin(teacher.adminId);
     const contexts = await buildTeacherContentContexts(

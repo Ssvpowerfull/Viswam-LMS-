@@ -406,9 +406,14 @@ export function StreamingLearningPathsBrowse({
     [products],
   );
 
+  const showAbacusInPrograms = useMemo(
+    () => products.some((p) => isAbacusProductRef(p.code, p.name)),
+    [products],
+  );
+
   const productGroups = useMemo(() => {
     const groups = groupLearningPathsByProduct(items, products, {
-      keepEmpty: pathsOnlyBrowse ? false : keepEmptyProducts,
+      keepEmpty: pathsOnlyBrowse ? true : keepEmptyProducts,
     }).map((group) => {
         const isAbacusGroup = isAbacusProductRef(group.code, group.label);
         const abacusRows = isAbacusGroup
@@ -467,7 +472,15 @@ export function StreamingLearningPathsBrowse({
           itemCount,
         };
       });
-    return pathsOnlyBrowse ? filterBrowseProductGroups(groups) : groups;
+    return pathsOnlyBrowse
+      ? filterBrowseProductGroups(groups, {
+          keepLicensedCodes: [
+            ...products.map((p) => String(p.code || "")),
+            ...(licensedScope?.products || []).map((p) => String(p.productCode || "")),
+          ].filter((code) => showAbacusInPrograms || !isAbacusProductRef(code)),
+          keepAbacusEmpty: showAbacusInPrograms,
+        })
+      : groups;
   }, [
       items,
       products,
@@ -479,6 +492,7 @@ export function StreamingLearningPathsBrowse({
       pathsOnlyBrowse,
       visibleProductCodes,
       licensedScope,
+      showAbacusInPrograms,
     ]);
 
   useEffect(() => {
@@ -820,7 +834,8 @@ export function StreamingLearningPathsBrowse({
           <ProgramsBrowseLoading label="Loading folders…" />
         ) : (
           <p className="streaming-empty">
-            No folders for this program yet. Set up folders in Super Admin → Paths.
+            No folders for this program yet. Set up folders in Super Admin → Paths. Use class labels
+            in folder names (e.g. Class 6 → Topic 1).
           </p>
         )}
       </div>

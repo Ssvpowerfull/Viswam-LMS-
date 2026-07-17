@@ -90,13 +90,24 @@ function folderChain<T extends { _id: string; name?: string; parentFolderId?: st
 function folderChainMatchesLicensedClasses<
   T extends { _id: string; name?: string; parentFolderId?: string | null },
 >(folder: T, folderById: Map<string, T>, licensed: Set<string>): boolean {
+  return folderChainMatchesLicensedClassesFromChain(folderChain(folder, folderById), licensed);
+}
+
+function folderChainMatchesLicensedClassesFromChain<
+  T extends { name?: string },
+>(chain: T[], licensed: Set<string>): boolean {
   if (!licensed.size) return false;
-  for (const node of folderChain(folder, folderById)) {
+  let sawAllowed = false;
+  let sawDisallowed = false;
+  for (const node of chain) {
     const cn = parseClassNumberFromLabel(node.name);
-    if (cn && !licensed.has(cn)) return false;
+    if (!cn) continue;
+    if (licensed.has(cn)) sawAllowed = true;
+    else sawDisallowed = true;
   }
-  // Custom Super Admin folder trees may omit class/level labels — show when product is licensed.
-  return true;
+  if (sawDisallowed) return false;
+  if (sawAllowed) return true;
+  return licensed.size === 1;
 }
 
 function addFolderAncestors<T extends { _id: string; parentFolderId?: string | null }>(
@@ -114,21 +125,27 @@ function addFolderAncestors<T extends { _id: string; parentFolderId?: string | n
   }
 }
 
-function productLicensedInScope(
-  scope: TeacherProductScope | null,
-  productCode: string,
-  productName?: string,
-): boolean {
-  const want = String(productCode || '').trim().toUpperCase();
-  if (!want || !scope?.products?.length) return false;
-  return scope.products.some((product) =>
-    productCodesMatchCatalog(
-      want,
-      String(product.productCode || '').trim().toUpperCase(),
-      productName,
-      product.productName,
-    ),
-  );
+function addFolderDescendants<T extends { _id: string; parentFolderId?: string | null }>(
+  allowed: Set<string>,
+  folders: T[],
+): void {
+  const byParent = new Map<string, string[]>();
+  for (const folder of folders) {
+    const parentId = folder.parentFolderId ? String(folder.parentFolderId) : '';
+    const list = byParent.get(parentId) || [];
+    list.push(String(folder._id));
+    byParent.set(parentId, list);
+  }
+  const queue = [...allowed];
+  while (queue.length) {
+    const parentId = queue.shift();
+    if (!parentId) continue;
+    for (const childId of byParent.get(parentId) || []) {
+      if (allowed.has(childId)) continue;
+      allowed.add(childId);
+      queue.push(childId);
+    }
+  }
 }
 
 /** Keep only folders + items for assigned classes (label tree + in-scope content). */
@@ -155,9 +172,7 @@ export function scopeFilterProductBrowse<
   const licensed = licensedClassNumbersForProductScope(scope, productCode, productName);
   const scopedItems = filterLearningPathsToLicensedScope(items, scope);
   if (!licensed.size) {
-    return productLicensedInScope(scope, productCode, productName)
-      ? { folders, items: scopedItems }
-      : { folders: [], items: scopedItems };
+    return { folders: [], items: scopedItems };
   }
 
   const folderById = new Map(folders.map((folder) => [String(folder._id), folder]));
@@ -177,22 +192,9 @@ export function scopeFilterProductBrowse<
     const folderId = normalizePathTopicFolderId(row.pathTopicFolderId);
     if (folderId) addFolderAncestors(folderId, folderById, allowedFolderIds);
   }
-  for (const row of scopedItems) {
-    const folderId = normalizePathTopicFolderId(row.pathTopicFolderId);
-    if (folderId && folderById.has(folderId)) {
-      addFolderAncestors(folderId, folderById, allowedFolderIds);
-    }
-  }
+  addFolderDescendants(allowedFolderIds, folders);
 
-  let allowedFolders = folders.filter((folder) => allowedFolderIds.has(String(folder._id)));
-  if (!allowedFolders.length && productLicensedInScope(scope, productCode, productName)) {
-    const hasClassTaggedFolder = folders.some((folder) =>
-      Boolean(parseClassNumberFromLabel(folder.name)),
-    );
-    if (!hasClassTaggedFolder) {
-      allowedFolders = folders;
-    }
-  }
+  const allowedFolders = folders.filter((folder) => allowedFolderIds.has(String(folder._id)));
   const allowedFolderIdSet = new Set(allowedFolders.map((folder) => String(folder._id)));
 
   const filteredItems = scopedItems.filter((row) => {
@@ -216,23 +218,19 @@ export type AssignedScopeProduct = {
   updatedAt?: string;
 };
 
-/** Products explicitly assigned in scope (must have at least one class/level slot). */
+/** Licensed products for My Programs tiles (class slots may still be empty while loading). */
 export function assignedProductsFromScope(
   scope: TeacherProductScope | null | undefined,
 ): AssignedScopeProduct[] {
   if (!scope?.products?.length) return [];
-  return scope.products
-    .filter((product) =>
-      (product.slots || []).some((slot) => String(slot.classNumber || '').trim()),
-    )
-    .map((product) => ({
-      productCode: product.productCode,
-      productName: product.productName,
-      structureType: product.structureType,
-      posterUrl: product.posterUrl,
-      sortOrder: product.sortOrder,
-      updatedAt: product.updatedAt,
-    }));
+  return scope.products.map((product) => ({
+    productCode: product.productCode,
+    productName: product.productName,
+    structureType: product.structureType,
+    posterUrl: product.posterUrl,
+    sortOrder: product.sortOrder,
+    updatedAt: product.updatedAt,
+  }));
 }
 
 function browseGroupFolderCount(group: {
@@ -248,7 +246,7 @@ function browseGroupFolderCount(group: {
   return 0;
 }
 
-/** Hide assigned products that have no folders or items after class scoping. */
+/** Hide unlicensed empty products; keep assigned tiles even before folders/content load. */
 export function filterBrowseProductGroups<
   T extends {
     code: string;
@@ -259,10 +257,24 @@ export function filterBrowseProductGroups<
     classCount?: number;
     productFolders?: unknown[];
   },
->(groups: T[], opts?: { keepAbacusEmpty?: boolean }): T[] {
+>(
+  groups: T[],
+  opts?: { keepAbacusEmpty?: boolean; keepLicensedCodes?: string[] },
+): T[] {
+  const licensed = new Set(
+    (opts?.keepLicensedCodes || [])
+      .map((code) => String(code || '').trim().toUpperCase())
+      .filter(Boolean),
+  );
   return groups.filter((group) => {
-    if (opts?.keepAbacusEmpty !== false && /abacus/i.test(`${group.code} ${group.label || ''}`)) {
+    if (opts?.keepAbacusEmpty === true && /abacus/i.test(`${group.code} ${group.label || ''}`)) {
       return true;
+    }
+    const code = String(group.code || '').trim();
+    if (licensed.size) {
+      for (const want of licensed) {
+        if (productCodesMatchCatalog(want, code, group.label)) return true;
+      }
     }
     const items = group.itemCount ?? 0;
     const folders = browseGroupFolderCount(group);

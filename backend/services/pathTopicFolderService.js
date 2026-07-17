@@ -3,8 +3,38 @@ import PathTopicFolder from '../models/PathTopicFolder.js';
 import Content from '../models/Content.js';
 import Subject from '../models/Subject.js';
 import { normalizeProductCode, productCodeToLegacyBoard } from '../constants/products.js';
+import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 
 const PATHS_SUBJECT_NAME = 'Learning Paths';
+
+/** All DB product codes that belong to the same catalog product (e.g. IIT_RISERS + IIT___RISERS). */
+async function resolveFolderProductCodes(productCode) {
+  const code = normalizeProductCode(productCode);
+  if (!code) return [];
+
+  const { expandProductCodesForCatalogLookup } = await import('./productLicenseService.js');
+  const { matchPlatformProduct } = await import('../utils/productCatalogMatch.js');
+  const out = new Set(expandProductCodesForCatalogLookup([code]));
+
+  const catalog = matchPlatformProduct(code);
+  if (catalog?.key) {
+    const Product = (await import('../models/Product.js')).default;
+    const products = await Product.find({ isActive: { $ne: false } }).select('code name').lean();
+    for (const row of products) {
+      if (matchPlatformProduct(row.code, row.name)?.key === catalog.key) {
+        out.add(normalizeProductCode(row.code));
+      }
+    }
+    const folderCodes = await PathTopicFolder.distinct('productCode');
+    for (const folderCode of folderCodes) {
+      if (productCodesMatchCatalog(code, folderCode)) {
+        out.add(normalizeProductCode(folderCode));
+      }
+    }
+  }
+
+  return [...out];
+}
 
 function normalizeParentFolderId(parentFolderId) {
   const raw = String(parentFolderId || '').trim();
@@ -80,7 +110,10 @@ export async function listPathTopicFolders(productCode, options = {}) {
   if (!options.includeInactive) {
     q.isActive = { $ne: false };
   }
-  if (code) q.productCode = code;
+  if (code) {
+    const lookupCodes = await resolveFolderProductCodes(code);
+    q.productCode = lookupCodes.length > 1 ? { $in: lookupCodes } : code;
+  }
 
   return PathTopicFolder.find(q).sort({ sortOrder: 1, name: 1 }).lean();
 }

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  InteractionManager,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,7 +13,6 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadingView } from '@/src/components/LoadingView';
 import { QuickPressable } from '@/src/components/ui/QuickPressable';
-import { useMobilePending } from '@/src/components/ui/MobilePendingOverlay';
 import { StudentTvHomeScreen } from '@/src/components/student/StudentTvHomeScreen';
 import { LmsHomeHeader } from '@/src/components/dashboard/StreamingDashboardShell';
 import { StudentDashboardOttSection } from '@/src/components/student/StudentDashboardOttSection';
@@ -189,7 +187,6 @@ function profileFromBootstrap(data: DashboardBootstrap): StudentGamificationProf
 export function StudentDashboardScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const { runPending } = useMobilePending();
   const { isTv } = useDeviceFormFactor();
   const cachedBootstrap = getCachedDashboardBootstrap();
   const [loading, setLoading] = useState(!cachedBootstrap);
@@ -258,7 +255,12 @@ export function StudentDashboardScreen() {
         return;
       }
 
-      const data = await fetchDashboardBootstrap();
+      const [data, serverProfile, streakPing, ottCatalog] = await Promise.all([
+        fetchDashboardBootstrap(),
+        fetchGamificationProfile(),
+        pingStudyStreak(),
+        fetchOttCatalog(),
+      ]);
       if (!data) {
         setError('Could not load your dashboard. Pull to refresh.');
         if (!getCachedDashboardBootstrap()) {
@@ -268,31 +270,13 @@ export function StudentDashboardScreen() {
         return;
       }
 
-      applyDashboardData(data, null, null, null);
-      setLoading(false);
-
-      InteractionManager.runAfterInteractions(() => {
-        void (async () => {
-          try {
-            const [serverProfile, streakPing, ottCatalog] = await Promise.all([
-              fetchGamificationProfile(),
-              pingStudyStreak(),
-              fetchOttCatalog(),
-            ]);
-            applyDashboardData(data, serverProfile, streakPing, ottCatalog);
-          } catch {
-            /* best-effort secondary data */
-          } finally {
-            setOttLoading(false);
-          }
-        })();
-      });
+      applyDashboardData(data, serverProfile, streakPing, ottCatalog);
     } catch {
       setError('Something went wrong. Pull to refresh.');
     } finally {
       setLoading(false);
       setRefreshing(false);
-      if (isRefresh) setOttLoading(false);
+      setOttLoading(false);
     }
   }, []);
 
@@ -317,38 +301,28 @@ export function StudentDashboardScreen() {
   const overallProgress = bootstrap?.user?.overallProgress ?? 0;
 
   const handleLogout = useCallback(() => {
-    runPending(async () => {
-      router.replace('/login');
-      await signOut();
-    });
-  }, [router, runPending, signOut]);
+    router.replace('/login');
+    void signOut();
+  }, [router, signOut]);
 
-  const openPrograms = useCallback(
-    () => runPending(async () => openPathsBrowse(router, 'student')),
-    [router, runPending],
-  );
+  const openPrograms = useCallback(() => openPathsBrowse(router, 'student'), [router]);
 
-  const openExams = useCallback(
-    () => runPending(async () => router.push('/student/exams' as '/student/exams')),
-    [router, runPending],
-  );
+  const openExams = useCallback(() => router.push('/student/exams' as '/student/exams'), [router]);
 
   const openSubject = useCallback(
-    (subjectId: string) =>
-      runPending(async () => {
-        if (subjectId) {
-          router.push(`/student/subject/${subjectId}` as '/student/subject/1');
-          return;
-        }
-        openPathsBrowse(router, 'student');
-      }),
-    [router, runPending],
+    (subjectId: string) => {
+      if (subjectId) {
+        router.push(`/student/subject/${subjectId}` as '/student/subject/1');
+        return;
+      }
+      openPathsBrowse(router, 'student');
+    },
+    [router],
   );
 
   const openProgram = useCallback(
-    (productCode: string) =>
-      runPending(async () => navigateToLicensedProgram(router, 'student', productCode || 'ABACUS')),
-    [router, runPending],
+    (productCode: string) => navigateToLicensedProgram(router, 'student', productCode || 'ABACUS'),
+    [router],
   );
 
   const subjectCards = useMemo(

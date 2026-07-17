@@ -247,12 +247,17 @@ export function withCacheBust(path: string): string {
   return `${path}${sep}_=${Date.now()}`;
 }
 
+let userMem: AuthUser | null | undefined;
+
 export async function getStoredUser(): Promise<AuthUser | null> {
+  if (userMem !== undefined) return userMem;
   try {
     const raw = await SecureStore.getItemAsync(USER_KEY);
     if (raw) {
       try {
-        return JSON.parse(raw) as AuthUser;
+        const parsed = JSON.parse(raw) as AuthUser;
+        userMem = parsed;
+        return parsed;
       } catch {
         /* try backup */
       }
@@ -262,20 +267,28 @@ export async function getStoredUser(): Promise<AuthUser | null> {
   }
   try {
     const backup = await AsyncStorage.getItem(USER_KEY);
-    if (!backup) return null;
-    return JSON.parse(backup) as AuthUser;
+    if (!backup) {
+      userMem = null;
+      return null;
+    }
+    const parsed = JSON.parse(backup) as AuthUser;
+    userMem = parsed;
+    return parsed;
   } catch {
+    userMem = null;
     return null;
   }
 }
 
 export async function setStoredUser(user: AuthUser): Promise<void> {
+  userMem = user;
   const serialized = JSON.stringify(user);
   await AsyncStorage.setItem(USER_KEY, serialized).catch(() => {});
   await SecureStore.setItemAsync(USER_KEY, serialized);
 }
 
 export async function clearStoredUser(): Promise<void> {
+  userMem = null;
   await AsyncStorage.removeItem(USER_KEY).catch(() => {});
   await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
 }

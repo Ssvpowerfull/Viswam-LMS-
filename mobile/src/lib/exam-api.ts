@@ -123,6 +123,7 @@ export async function submitExamResult(input: {
     body: JSON.stringify(input),
   });
   if (!res.ok) throw new Error(res.message || 'Submit failed');
+  invalidateStudentExamsCache();
   return (unwrapApiData(res.data) ?? res.data) as ExamResult & { questions?: ExamQuestion[] };
 }
 
@@ -140,6 +141,56 @@ export async function fetchStudentRankings(): Promise<ExamRanking[]> {
   const res = await apiFetch('/api/student/rankings');
   const data = unwrapApiData<ExamRanking[]>(res.data) ?? res.data;
   return Array.isArray(data) ? data : [];
+}
+
+export type StudentExamsBootstrap = {
+  exams: Exam[];
+  results: ExamResult[];
+  rankings: ExamRanking[];
+};
+
+const EXAM_BOOTSTRAP_TTL_MS = 90_000;
+let examBootstrapMem: { at: number; data: StudentExamsBootstrap } | null = null;
+let examBootstrapInflight: Promise<StudentExamsBootstrap> | null = null;
+
+export function getCachedStudentExamsBootstrap(): StudentExamsBootstrap | undefined {
+  if (!examBootstrapMem) return undefined;
+  if (Date.now() - examBootstrapMem.at > EXAM_BOOTSTRAP_TTL_MS) return undefined;
+  return examBootstrapMem.data;
+}
+
+export function invalidateStudentExamsCache(): void {
+  examBootstrapMem = null;
+  examBootstrapInflight = null;
+}
+
+export async function fetchStudentExamsBootstrap(opts?: {
+  refresh?: boolean;
+}): Promise<StudentExamsBootstrap> {
+  if (!opts?.refresh) {
+    const cached = getCachedStudentExamsBootstrap();
+    if (cached) return cached;
+    if (examBootstrapInflight) return examBootstrapInflight;
+  }
+
+  const run = async (): Promise<StudentExamsBootstrap> => {
+    const [exams, results, rankings] = await Promise.all([
+      fetchStudentExams(),
+      fetchStudentExamResults(),
+      fetchStudentRankings(),
+    ]);
+    const data = { exams, results, rankings };
+    examBootstrapMem = { at: Date.now(), data };
+    return data;
+  };
+
+  if (opts?.refresh) return run();
+
+  const promise = run().finally(() => {
+    examBootstrapInflight = null;
+  });
+  examBootstrapInflight = promise;
+  return promise;
 }
 
 export async function fetchExamRanking(examId: string): Promise<ExamRanking> {

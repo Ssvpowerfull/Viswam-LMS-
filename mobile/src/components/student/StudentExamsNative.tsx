@@ -21,9 +21,8 @@ import {
   fetchExamRanking,
   fetchExamReview,
   fetchStudentExam,
-  fetchStudentExamResults,
-  fetchStudentExams,
-  fetchStudentRankings,
+  fetchStudentExamsBootstrap,
+  getCachedStudentExamsBootstrap,
   submitExamResult,
   type Exam,
   type ExamAdvancedAnalytics,
@@ -57,12 +56,13 @@ const EXAM_TYPE_COLORS: Record<string, string> = {
 };
 
 export function StudentExamsNative() {
+  const cached = getCachedStudentExamsBootstrap();
   const [tab, setTab] = useState<Tab>('available');
   const [phase, setPhase] = useState<Phase>('list');
-  const [loading, setLoading] = useState(true);
-  const [exams, setExams] = useState<Exam[]>([]);
-  const [results, setResults] = useState<ExamResult[]>([]);
-  const [rankings, setRankings] = useState<ExamRanking[]>([]);
+  const [loading, setLoading] = useState(!cached);
+  const [exams, setExams] = useState<Exam[]>(() => cached?.exams ?? []);
+  const [results, setResults] = useState<ExamResult[]>(() => cached?.results ?? []);
+  const [rankings, setRankings] = useState<ExamRanking[]>(() => cached?.rankings ?? []);
   const [activeExam, setActiveExam] = useState<Exam | null>(null);
   const [review, setReview] = useState<{ result: ExamResult; questions: ExamQuestion[] } | null>(
     null,
@@ -76,17 +76,14 @@ export function StudentExamsNative() {
   } | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (refresh = false) => {
+    if (refresh) setLoading(true);
+    else if (!getCachedStudentExamsBootstrap()) setLoading(true);
     try {
-      const [e, r, k] = await Promise.all([
-        fetchStudentExams(),
-        fetchStudentExamResults(),
-        fetchStudentRankings(),
-      ]);
-      setExams(e);
-      setResults(r);
-      setRankings(k);
+      const data = await fetchStudentExamsBootstrap(refresh ? { refresh: true } : undefined);
+      setExams(data.exams);
+      setResults(data.results);
+      setRankings(data.rankings);
     } catch (err) {
       Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load exams');
     } finally {

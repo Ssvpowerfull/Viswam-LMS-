@@ -71,7 +71,7 @@ export default function AdminLayout() {
         screenOptions={{
           ...adminTabOptions,
           lazy: true,
-          freezeOnBlur: true,
+          freezeOnBlur: false,
         }}
         safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
         tabBar={tvTabBar || useCurvedBar ? renderTabBar : undefined}

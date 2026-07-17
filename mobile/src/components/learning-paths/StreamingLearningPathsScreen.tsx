@@ -530,8 +530,9 @@ export function StreamingLearningPathsScreen({
 
   useFocusEffect(
     useCallback(() => {
+      if (initialLoadDoneRef.current && catalogIsFresh()) return;
       void load();
-    }, [load]),
+    }, [catalogIsFresh, load]),
   );
 
   useFocusEffect(

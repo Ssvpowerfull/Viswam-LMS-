@@ -47,7 +47,7 @@ export default function StudentLayout() {
       screenOptions={{
         ...screenOptions,
         lazy: true,
-        freezeOnBlur: true,
+        freezeOnBlur: false,
       }}
       safeAreaInsets={useCurvedBar && !onCompleteProfile ? safeAreaInsets : undefined}
       tabBar={onCompleteProfile ? () => null : tvTabBar || useCurvedBar ? renderTabBar : undefined}

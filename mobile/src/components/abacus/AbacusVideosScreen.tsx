@@ -87,12 +87,6 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     void load();
   }, [load]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load(true);
-    }, [load]),
-  );
-
   const productFolders = useMemo(
     () => foldersForProductExact(allPathFolders, LMS_ABACUS_ASSIGNED_PRODUCT.productCode),
     [allPathFolders],

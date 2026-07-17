@@ -281,6 +281,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
               prefetchPathsBrowseData('student');
             });
+            void import('@/src/lib/exam-api').then(({ fetchStudentExamsBootstrap }) => {
+              void fetchStudentExamsBootstrap().catch(() => {});
+            });
           }
         });
       }

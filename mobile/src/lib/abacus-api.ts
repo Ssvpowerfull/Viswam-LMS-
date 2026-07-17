@@ -145,8 +145,11 @@ export function isAbacusAuthErrorMessage(message?: string): boolean {
   );
 }
 
+import { invalidateAbacusPortalProfileCache } from '@/src/lib/abacus/portal';
+
 /** Clear stored credentials after Abacus API rejects the JWT. */
 export async function clearAbacusAuthSession(): Promise<void> {
+  invalidateAbacusPortalProfileCache();
   await clearToken();
   await clearStoredUser();
   await clearAbacusSession();

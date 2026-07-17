@@ -40,7 +40,7 @@ export default function TeacherLayout() {
         screenOptions={{
           ...screenOptions,
           lazy: true,
-          freezeOnBlur: true,
+          freezeOnBlur: false,
         }}
         safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
         tabBar={tvTabBar || useCurvedBar ? renderTabBar : undefined}

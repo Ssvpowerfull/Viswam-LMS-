@@ -6,8 +6,43 @@ import type {
   AbacusQuestionSet,
 } from './types';
 
-export async function fetchAbacusPortalMe(): Promise<AbacusPortalProfile> {
-  return abacusFetchData<AbacusPortalProfile>('/portal/me');
+const PORTAL_PROFILE_TTL_MS = 90_000;
+let portalProfileMem: { at: number; data: AbacusPortalProfile } | null = null;
+let portalProfileInflight: Promise<AbacusPortalProfile> | null = null;
+
+export function getCachedAbacusPortalProfile(): AbacusPortalProfile | undefined {
+  if (!portalProfileMem) return undefined;
+  if (Date.now() - portalProfileMem.at > PORTAL_PROFILE_TTL_MS) return undefined;
+  return portalProfileMem.data;
+}
+
+export function invalidateAbacusPortalProfileCache(): void {
+  portalProfileMem = null;
+  portalProfileInflight = null;
+}
+
+export async function fetchAbacusPortalMe(opts?: {
+  refresh?: boolean;
+}): Promise<AbacusPortalProfile> {
+  if (!opts?.refresh) {
+    const cached = getCachedAbacusPortalProfile();
+    if (cached) return cached;
+    if (portalProfileInflight) return portalProfileInflight;
+  }
+
+  const run = async () => {
+    const data = await abacusFetchData<AbacusPortalProfile>('/portal/me');
+    portalProfileMem = { at: Date.now(), data };
+    return data;
+  };
+
+  if (opts?.refresh) return run();
+
+  const promise = run().finally(() => {
+    portalProfileInflight = null;
+  });
+  portalProfileInflight = promise;
+  return promise;
 }
 
 export async function fetchAbacusPortalCatalog(): Promise<AbacusPortalCatalog> {

@@ -6,6 +6,7 @@ import { LoadingView } from '@/src/components/LoadingView';
 import {
   fetchAdminProductWorkspace,
   fetchAdminTeachers,
+  getCachedAdminProductWorkspace,
   summarizeTeacherAssignments,
   type AdminTeacherRow,
 } from '@/src/lib/admin-api';
@@ -15,12 +16,13 @@ import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
 export function AdminTeachersScreen() {
   const { colors } = useAppAppearance();
+  const cachedWorkspace = getCachedAdminProductWorkspace();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [teachers, setTeachers] = useState<AdminTeacherRow[]>([]);
   const [productCatalog, setProductCatalog] = useState<
     { code?: string; name?: string; structureType?: string }[]
-  >([]);
+  >(() => cachedWorkspace?.products || []);
 
   const load = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -28,7 +30,7 @@ export function AdminTeachersScreen() {
 
     const [rows, workspace] = await Promise.all([
       fetchAdminTeachers(),
-      fetchAdminProductWorkspace({ refresh }),
+      fetchAdminProductWorkspace(refresh ? { refresh: true } : undefined),
     ]);
     setTeachers(rows);
     setProductCatalog(workspace?.products || []);

@@ -21,7 +21,6 @@ import {
   viswamHomePath,
 } from '@/src/lib/product-access';
 import { useTheme } from '@/src/design-system';
-import { useMobilePending } from '@/src/components/ui/MobilePendingOverlay';
 
 export const CUSTOM_TAB_BAR_NAV_HEIGHT = 64;
 const CENTER_BTN = 48;
@@ -114,7 +113,6 @@ export function CustomTabBar({
   const router = useRouter();
   const { user } = useAuth();
   const { theme } = useTheme();
-  const { runPending } = useMobilePending();
   const [pendingRouteKey, setPendingRouteKey] = useState<string | null>(null);
 
   const bottomPad = bottomPadFor(insets.bottom);
@@ -137,14 +135,12 @@ export function CustomTabBar({
   const rightRoutes = visibleRoutes.slice(splitAt);
 
   const onCenterPress = useCallback(() => {
-    runPending(async () => {
-      if (center === 'viswam') {
-        router.push(viswamHomePath(user?.role) as Href);
-        return;
-      }
-      router.push(abacusHomePath(user?.role, user) as Href);
-    });
-  }, [center, router, runPending, user]);
+    if (center === 'viswam') {
+      router.push(viswamHomePath(user?.role) as Href);
+      return;
+    }
+    router.push(abacusHomePath(user?.role, user) as Href);
+  }, [center, router, user]);
 
   const centerIcon = center === 'viswam' ? 'school' : 'calculator';
   const centerTitle = center === 'viswam' ? 'LMS' : 'Abacus';
@@ -166,17 +162,15 @@ export function CustomTabBar({
       const onPress = () => {
         if (isFocused) return;
         setPendingRouteKey(route.key);
-        runPending(async () => {
-          const event = navigation.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (event.defaultPrevented) return;
-          navigation.navigate(route.name, route.params);
-        }).finally(() => {
-          setPendingRouteKey((key) => (key === route.key ? null : key));
+        const event = navigation.emit({
+          type: 'tabPress',
+          target: route.key,
+          canPreventDefault: true,
         });
+        if (!event.defaultPrevented) {
+          navigation.navigate(route.name, route.params);
+        }
+        setPendingRouteKey((key) => (key === route.key ? null : key));
       };
 
       const color = isFocused ? ACTIVE_ICON : INACTIVE;
@@ -193,7 +187,7 @@ export function CustomTabBar({
         />
       );
     },
-    [compact, descriptors, navigation, pendingRouteKey, runPending, state.index, state.routes, visibleRoutes],
+    [compact, descriptors, navigation, pendingRouteKey, state.index, state.routes, visibleRoutes],
   );
 
   return (

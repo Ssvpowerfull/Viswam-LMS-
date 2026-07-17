@@ -62,6 +62,14 @@ export type TeacherProductScope = {
     sortOrder?: number;
     slots: TeacherProductSlot[];
   }[];
+  catalogProducts?: {
+    productCode: string;
+    productName: string;
+    structureType?: string;
+    posterUrl?: string;
+    updatedAt?: string;
+    sortOrder?: number;
+  }[];
 };
 
 export type TeacherLearningSubject = {

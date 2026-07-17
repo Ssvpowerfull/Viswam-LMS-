@@ -362,7 +362,7 @@ export function StudentDashboardScreen() {
       withLmsAbacusProductAssignments(fromScope, showAbacus),
     );
 
-    return buildDashboardProgramTiles(assigned, { includeAbacus: showAbacus });
+    return buildDashboardProgramTiles(assigned, { includeAbacus: showAbacus, activeCatalogProducts: bootstrap?.productScope?.catalogProducts ?? null });
   }, [bootstrap, showAbacus]);
 
   if (error && !bootstrap) {

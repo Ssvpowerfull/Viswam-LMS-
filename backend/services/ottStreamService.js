@@ -340,9 +340,8 @@ export async function requestTeacherStream(teacherId, contentId) {
   }
   assertSchoolOttAccess(restrictions, 'stream');
 
-  const { loadTeacherOttCatalog } = await import('./ottDownloadService.js');
-  const catalog = await loadTeacherOttCatalog(teacherId);
-  if (!catalog.some((c) => String(c._id) === String(contentId))) {
+  const { teacherCanAccessOttContent } = await import('./ottDownloadService.js');
+  if (!(await teacherCanAccessOttContent(teacherId, contentId))) {
     throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
   }
 

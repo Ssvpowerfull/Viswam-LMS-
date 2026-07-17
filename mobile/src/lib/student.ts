@@ -39,6 +39,15 @@ export type DashboardBootstrap = {
       updatedAt?: string;
       sortOrder?: number;
     }>;
+    /** Live active products — used to filter 21st Century Skills. */
+    catalogProducts?: Array<{
+      productCode: string;
+      productName: string;
+      structureType?: string;
+      posterUrl?: string;
+      updatedAt?: string;
+      sortOrder?: number;
+    }>;
   };
   studentClassNumber?: string;
 };

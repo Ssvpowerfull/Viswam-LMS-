@@ -76,6 +76,22 @@ export async function listProducts({ activeOnly = true } = {}) {
   return Product.find(q).sort({ sortOrder: 1, name: 1 }).lean();
 }
 
+/** Active catalog rows for dashboard “21st Century Skills” (excludes deleted/inactive). */
+export async function listActiveCatalogProductsBrief() {
+  const products = await Product.find({ isActive: { $ne: false } })
+    .select('code name structureType posterUrl updatedAt sortOrder')
+    .sort({ sortOrder: 1, name: 1 })
+    .lean();
+  return products.map((p) => ({
+    productCode: p.code,
+    productName: p.name || p.code,
+    structureType: p.structureType || 'class_based',
+    posterUrl: p.posterUrl ? String(p.posterUrl).trim() : undefined,
+    updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : undefined,
+    sortOrder: Number(p.sortOrder) || 0,
+  }));
+}
+
 export async function getProductByCode(code) {
   return Product.findOne({ code: normalizeProductCode(code), isActive: true }).lean();
 }

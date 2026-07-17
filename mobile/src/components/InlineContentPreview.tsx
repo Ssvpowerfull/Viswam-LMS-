@@ -120,15 +120,7 @@ export function InlineContentPreview({
         {title}
       </Text>
       <View style={styles.barActions}>
-        {mode === 'pdf' && external ? (
-          <Pressable
-            onPress={() => void Linking.openURL(external)}
-            hitSlop={8}
-            style={styles.barBtn}
-          >
-            <Text style={styles.open}>Download</Text>
-          </Pressable>
-        ) : mode === 'spreadsheet' && external ? (
+        {mode === 'spreadsheet' && external ? (
           <Pressable
             onPress={openExternalDocument}
             hitSlop={8}
@@ -159,7 +151,14 @@ export function InlineContentPreview({
           : mode === 'pdf' || mode === 'spreadsheet'
             ? styles.mediaStageDocument
             : styles.mediaStage,
-        expanded && mode !== 'audio' && styles.mediaStageExpanded,
+        // Video expand uses centered layout; documents need a full-height stage or
+        // Android WebView collapses to 0px (blank white preview).
+        expanded &&
+          mode !== 'audio' &&
+          mode !== 'pdf' &&
+          mode !== 'spreadsheet' &&
+          styles.mediaStageExpanded,
+        expanded && (mode === 'pdf' || mode === 'spreadsheet') && styles.mediaStageDocumentExpanded,
         expanded && mode === 'audio' && styles.mediaStageAudioExpanded,
       ]}
     >
@@ -191,7 +190,7 @@ export function InlineContentPreview({
             <WebView
               ref={webRef}
               source={pdfSource}
-              style={styles.mediaFill}
+              style={styles.mediaFillPdf}
               originWhitelist={['*']}
               allowFileAccess
               allowUniversalAccessFromFileURLs
@@ -342,6 +341,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     overflow: 'hidden',
   },
+  mediaStageDocumentExpanded: {
+    flex: 1,
+    minHeight: 0,
+  },
   mediaStageAudio: {
     width: '100%',
     minHeight: 220,
@@ -364,6 +367,13 @@ const styles = StyleSheet.create({
   mediaFill: {
     width: '100%',
     height: '100%',
+  },
+  /** Android WebView needs flex fill — height:% alone often collapses to blank. */
+  mediaFillPdf: {
+    flex: 1,
+    width: '100%',
+    minHeight: 0,
+    backgroundColor: '#525659',
   },
   floatingBack: {
     position: 'absolute',

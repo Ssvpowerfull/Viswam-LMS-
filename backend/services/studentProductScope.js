@@ -15,8 +15,11 @@ import { sortRowsByProductCatalogOrder } from '../utils/productSort.js';
 
 /** Licensed school products visible to a student (class-scoped). */
 export async function formatStudentProductScopeForApi(student, studentClassDoc) {
+  const { listActiveCatalogProductsBrief } = await import('./productService.js');
+  const catalogProducts = await listActiveCatalogProductsBrief();
+
   const adminId = student?.assignedAdmin?._id || student?.assignedAdmin;
-  if (!adminId) return { products: [] };
+  if (!adminId) return { products: [], catalogProducts };
 
   const assignments = await getProductAssignmentsForAdmin(adminId);
   const classNum = resolveStudentClassNumber(student, studentClassDoc);
@@ -65,5 +68,8 @@ export async function formatStudentProductScopeForApi(student, studentClassDoc) 
     };
   });
 
-  return { products: sortRowsByProductCatalogOrder(rows, products) };
+  return {
+    products: sortRowsByProductCatalogOrder(rows, products),
+    catalogProducts,
+  };
 }

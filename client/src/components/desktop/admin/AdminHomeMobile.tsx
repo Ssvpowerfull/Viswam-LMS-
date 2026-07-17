@@ -186,12 +186,14 @@ export default function AdminHomeMobile({
   );
 
   const { myPrograms, unsubscribedPrograms } = useMemo(() => {
-    const tiles = buildDashboardProgramTiles(assignedProducts, openProduct);
+    const tiles = buildDashboardProgramTiles(assignedProducts, openProduct, {
+      activeCatalogProducts: productScope?.catalogProducts ?? null,
+    });
     return {
       myPrograms: tiles.myPrograms,
       unsubscribedPrograms: tiles.unsubscribedPrograms,
     };
-  }, [assignedProducts, openProduct]);
+  }, [assignedProducts, openProduct, productScope?.catalogProducts]);
 
   const slides = useMemo(
     () => buildWelcomeBannerSlides(myPrograms, openPaths, "My Programs", { feed: bannerFeed, onOpenProduct: openProduct }),

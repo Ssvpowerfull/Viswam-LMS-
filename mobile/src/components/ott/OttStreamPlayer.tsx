@@ -347,21 +347,6 @@ export function OttStreamPlayer({
     <View style={styles.root}>
       <View style={styles.stage}>{media}</View>
 
-      <VideoPlayerTopChrome title={title} onClose={onClose} closeLabel="Back" />
-
-      {Platform.isTV ? (
-        <TvFocusablePressable
-          focusable
-          style={[styles.tvBackBtn, { top: Math.max(insets.top, 10) + 6, left: Math.max(insets.left, 8) }]}
-          onPress={onClose}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="chevron-back" size={26} color="#fff" />
-        </TvFocusablePressable>
-      ) : null}
-
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
 
       <OttCastButton
@@ -381,7 +366,7 @@ export function OttStreamPlayer({
       ) : null}
 
       {loadError ? (
-        <View style={styles.errorOverlay}>
+        <View style={styles.errorOverlay} pointerEvents="box-none">
           <Text style={styles.errorText}>{loadError}</Text>
           <Pressable
             onPress={() => {
@@ -398,6 +383,22 @@ export function OttStreamPlayer({
             <Text style={styles.errorBtnSecondaryText}>Close</Text>
           </Pressable>
         </View>
+      ) : null}
+
+      {/* Keep Back above error/loading overlays (landscape stream failures). */}
+      <VideoPlayerTopChrome title={title} onClose={onClose} closeLabel="Back" />
+
+      {Platform.isTV ? (
+        <TvFocusablePressable
+          focusable
+          style={[styles.tvBackBtn, { top: Math.max(insets.top, 10) + 6, left: Math.max(insets.left, 8) }]}
+          onPress={onClose}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="chevron-back" size={26} color="#fff" />
+        </TvFocusablePressable>
       ) : null}
     </View>
   );
@@ -439,6 +440,7 @@ const styles = StyleSheet.create({
     padding: 24,
     gap: 12,
     zIndex: 150,
+    elevation: 150,
   },
   errorText: { color: '#fff', textAlign: 'center', fontSize: 15, lineHeight: 22 },
   errorBtn: {

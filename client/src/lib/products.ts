@@ -346,6 +346,14 @@ export type ProductWorkspace = {
     productAssignments?: SchoolProductAssignment[];
   };
   products: Product[];
+  catalogProducts?: Array<{
+    productCode: string;
+    productName: string;
+    structureType?: string;
+    posterUrl?: string;
+    updatedAt?: string;
+    sortOrder?: number;
+  }>;
   scopes: ProductScope[];
   classes: {
     _id: string;
@@ -757,5 +765,5 @@ export function buildSchoolAdminProductScope(
     workspace?.products,
   );
 
-  return { teacherId: "school-admin", products };
+  return { teacherId: "school-admin", products, catalogProducts: workspace?.catalogProducts };
 }

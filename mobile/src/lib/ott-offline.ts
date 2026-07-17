@@ -74,14 +74,97 @@ type ActiveDownloadEntry = {
   meta?: OfflineDownloadMeta;
   resumable: FileSystem.DownloadResumable;
   onProgress?: (progress: OttDownloadProgress) => void;
+  lastProgress: OttDownloadProgress;
   resolve: (file: OfflineOttFile) => void;
   reject: (err: Error) => void;
 };
 
+export type OttActiveDownloadSnapshot = {
+  contentId: string;
+  scope: OttOfflineStorageScope;
+  title: string;
+  percent: number;
+  bytesWritten: number;
+  bytesExpected: number;
+};
+
+export type OttDownloadProgressEvent = OttActiveDownloadSnapshot & {
+  status: 'progress' | 'done' | 'cancelled' | 'error';
+};
+
+type ProgressListener = (event: OttDownloadProgressEvent) => void;
+type IndexListener = (scope: OttOfflineStorageScope) => void;
+
 const activeDownloadResumables = new Map<string, FileSystem.DownloadResumable>();
 const activeDownloadEntries = new Map<string, ActiveDownloadEntry>();
+const progressListeners = new Set<ProgressListener>();
+const indexListeners = new Set<IndexListener>();
 let downloadLifecycleInstalled = false;
 let parkingDownloads = false;
+
+function emitOttDownloadProgress(event: OttDownloadProgressEvent) {
+  for (const listener of progressListeners) {
+    try {
+      listener(event);
+    } catch {
+      /* ignore subscriber errors */
+    }
+  }
+}
+
+function emitOttOfflineIndexChanged(scope: OttOfflineStorageScope) {
+  for (const listener of indexListeners) {
+    try {
+      listener(scope);
+    } catch {
+      /* ignore subscriber errors */
+    }
+  }
+}
+
+/** Live progress for in-flight saves — Downloads tab + browse screens subscribe here. */
+export function subscribeOttDownloadProgress(listener: ProgressListener): () => void {
+  progressListeners.add(listener);
+  return () => {
+    progressListeners.delete(listener);
+  };
+}
+
+/** Fired after a file is indexed or removed so Downloads can refresh without remounting. */
+export function subscribeOttOfflineIndexChanged(listener: IndexListener): () => void {
+  indexListeners.add(listener);
+  return () => {
+    indexListeners.delete(listener);
+  };
+}
+
+function scopesOverlap(a: OttOfflineStorageScope, b: OttOfflineStorageScope): boolean {
+  const left = splitStorageScope(a);
+  const right = splitStorageScope(b);
+  if (left.role !== right.role) return false;
+  if (!left.accountId || !right.accountId) return true;
+  return left.accountId === right.accountId;
+}
+
+/** Snapshot of downloads currently transferring (optionally filtered by offline scope). */
+export function listActiveOttDownloads(
+  scope?: OttOfflineStorageScope,
+): OttActiveDownloadSnapshot[] {
+  const rows: OttActiveDownloadSnapshot[] = [];
+  for (const entry of activeDownloadEntries.values()) {
+    if (scope && !scopesOverlap(entry.scope, scope)) continue;
+    const p = entry.lastProgress;
+    rows.push({
+      contentId: entry.contentId,
+      scope: entry.scope,
+      title: entry.title,
+      percent: p.percent,
+      bytesWritten: p.bytesWritten,
+      bytesExpected: p.bytesExpected,
+    });
+  }
+  return rows;
+}
 
 function splitStorageScope(scope: OttOfflineStorageScope): {
   role: OttOfflineScope;
@@ -98,6 +181,26 @@ function scopesForLookup(scope: OttOfflineStorageScope): OttOfflineStorageScope[
   const { role, accountId } = splitStorageScope(scope);
   if (accountId) return [`${role}:${accountId}`, role];
   return [role];
+}
+
+/** Include sibling role:account indexes so id/_id/userId mismatches still surface in Downloads. */
+async function scopesForList(scope: OttOfflineStorageScope): Promise<OttOfflineStorageScope[]> {
+  const { role, accountId } = splitStorageScope(scope);
+  const scopes = new Set<OttOfflineStorageScope>(scopesForLookup(scope));
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const prefix = `viswam_ott_offline_${role}:`;
+    for (const key of keys) {
+      if (!key.startsWith(prefix)) continue;
+      const rest = key.slice('viswam_ott_offline_'.length) as OttOfflineStorageScope;
+      scopes.add(rest);
+    }
+  } catch {
+    /* ignore */
+  }
+  if (accountId) scopes.add(`${role}:${accountId}`);
+  scopes.add(role);
+  return [...scopes];
 }
 
 /** Move role-only downloads into the signed-in account index (same files on disk). */
@@ -187,8 +290,9 @@ export async function listOfflineFiles(
 
   const merged: Index = {};
   const sourceByContentId = new Map<string, OttOfflineStorageScope>();
+  const lookupScopes = await scopesForList(scope);
 
-  for (const lookupScope of scopesForLookup(scope)) {
+  for (const lookupScope of lookupScopes) {
     const part = await readIndex(lookupScope);
     for (const [contentId, row] of Object.entries(part)) {
       if (!row?.localUri || merged[contentId]) continue;
@@ -199,6 +303,7 @@ export async function listOfflineFiles(
 
   const valid: OfflineOttFile[] = [];
   const pruneByScope = new Map<OttOfflineStorageScope, Index>();
+  const targetScoped: OttOfflineStorageScope | null = accountId ? `${role}:${accountId}` : null;
 
   for (const [contentId, row] of Object.entries(merged)) {
     const sourceScope = sourceByContentId.get(contentId) || scope;
@@ -211,7 +316,14 @@ export async function listOfflineFiles(
     const info = await FileSystem.getInfoAsync(row.localUri);
     if (info.exists) {
       valid.push(row);
-      if (accountId && sourceScope === role) {
+      // Prefer the signed-in account index so Downloads stays stable across id field variants.
+      if (targetScoped && sourceScope !== targetScoped) {
+        const scopedIndex = pruneByScope.get(targetScoped) ?? (await readIndex(targetScoped));
+        if (!scopedIndex[contentId]) {
+          scopedIndex[contentId] = row;
+          pruneByScope.set(targetScoped, scopedIndex);
+        }
+      } else if (accountId && sourceScope === role) {
         const scoped: OttOfflineStorageScope = `${role}:${accountId}`;
         const scopedIndex = pruneByScope.get(scoped) ?? (await readIndex(scoped));
         if (!scopedIndex[contentId]) {
@@ -237,9 +349,23 @@ export async function listOfflineFiles(
 export async function cancelOttDownload(contentId: string): Promise<void> {
   const entry = activeDownloadEntries.get(contentId);
   const resumable = activeDownloadResumables.get(contentId) || entry?.resumable;
+  const title = entry?.title || 'Video';
+  const scope = entry?.scope;
+  const last = entry?.lastProgress || { percent: 0, bytesWritten: 0, bytesExpected: 0 };
   activeDownloadResumables.delete(contentId);
   activeDownloadEntries.delete(contentId);
   await removePendingDownload(contentId);
+  if (scope) {
+    emitOttDownloadProgress({
+      contentId,
+      scope,
+      title,
+      percent: last.percent,
+      bytesWritten: last.bytesWritten,
+      bytesExpected: last.bytesExpected,
+      status: 'cancelled',
+    });
+  }
   if (!resumable) return;
   try {
     const cancel = (resumable as FileSystem.DownloadResumable & { cancelAsync?: () => Promise<void> })
@@ -318,7 +444,8 @@ async function finalizeDownloadedFile(
 ): Promise<OfflineOttFile> {
   const info = await FileSystem.getInfoAsync(resultUri);
   const bytes = info.exists && 'size' in info && typeof info.size === 'number' ? info.size : 0;
-  onProgress?.({ percent: 100, bytesWritten: bytes, bytesExpected: bytes });
+  const done: OttDownloadProgress = { percent: 100, bytesWritten: bytes, bytesExpected: bytes };
+  onProgress?.(done);
   if (!bytes) {
     throw new Error('Downloaded file is empty — check network or storage permissions');
   }
@@ -339,6 +466,16 @@ async function finalizeDownloadedFile(
   index[contentId] = row;
   await writeIndex(index, scope);
   await removePendingDownload(contentId);
+  emitOttDownloadProgress({
+    contentId,
+    scope,
+    title,
+    percent: done.percent,
+    bytesWritten: done.bytesWritten,
+    bytesExpected: done.bytesExpected,
+    status: 'done',
+  });
+  emitOttOfflineIndexChanged(scope);
   return row;
 }
 
@@ -519,8 +656,24 @@ export async function resumeParkedOttDownloads(): Promise<void> {
       continue;
     }
 
-    const onProgress = (_p: OttDownloadProgress) => {
-      /* progress UI re-attaches when user opens OTT again */
+    const onProgress = (next: OttDownloadProgress) => {
+      const live = activeDownloadEntries.get(contentId);
+      if (live) live.lastProgress = next;
+      emitOttDownloadProgress({
+        contentId,
+        scope: job.scope,
+        title: job.title,
+        percent: next.percent,
+        bytesWritten: next.bytesWritten,
+        bytesExpected: next.bytesExpected,
+        status: 'progress',
+      });
+      void upsertPendingDownload({
+        ...job,
+        percent: next.percent,
+        bytesWritten: next.bytesWritten,
+        bytesExpected: next.bytesExpected,
+      });
     };
 
     void (async () => {
@@ -545,6 +698,11 @@ export async function resumeParkedOttDownloads(): Promise<void> {
             meta: job.meta,
             resumable,
             onProgress,
+            lastProgress: {
+              percent: job.percent || 0,
+              bytesWritten: job.bytesWritten || 0,
+              bytesExpected: job.bytesExpected || 0,
+            },
             resolve,
             reject,
           };
@@ -632,15 +790,30 @@ export async function downloadOttToDevice(
     parked?.headers && Object.keys(parked.headers).length ? parked.headers : headers;
   const resumeData = parked?.resumeData;
 
-  onProgress?.(
-    parked
-      ? {
-          percent: parked.percent || 0,
-          bytesWritten: parked.bytesWritten || 0,
-          bytesExpected: parked.bytesExpected || 0,
-        }
-      : { percent: 0, bytesWritten: 0, bytesExpected: 0 },
-  );
+  const initialProgress: OttDownloadProgress = parked
+    ? {
+        percent: parked.percent || 0,
+        bytesWritten: parked.bytesWritten || 0,
+        bytesExpected: parked.bytesExpected || 0,
+      }
+    : { percent: 0, bytesWritten: 0, bytesExpected: 0 };
+
+  const trackProgress = (next: OttDownloadProgress) => {
+    const live = activeDownloadEntries.get(contentId);
+    if (live) live.lastProgress = next;
+    onProgress?.(next);
+    emitOttDownloadProgress({
+      contentId,
+      scope,
+      title,
+      percent: next.percent,
+      bytesWritten: next.bytesWritten,
+      bytesExpected: next.bytesExpected,
+      status: 'progress',
+    });
+  };
+
+  trackProgress(initialProgress);
 
   await upsertPendingDownload({
     contentId,
@@ -665,7 +838,7 @@ export async function downloadOttToDevice(
         progress.totalBytesWritten,
         progress.totalBytesExpectedToWrite,
       );
-      onProgress?.(next);
+      trackProgress(next);
       void upsertPendingDownload({
         contentId,
         scope,
@@ -690,7 +863,8 @@ export async function downloadOttToDevice(
       title,
       meta,
       resumable: downloadResumable,
-      onProgress,
+      onProgress: trackProgress,
+      lastProgress: initialProgress,
       resolve,
       reject,
     };
@@ -713,6 +887,15 @@ export async function downloadOttToDevice(
         } catch {
           /* ignore */
         }
+        emitOttDownloadProgress({
+          contentId,
+          scope,
+          title,
+          percent: entry.lastProgress.percent,
+          bytesWritten: entry.lastProgress.bytesWritten,
+          bytesExpected: entry.lastProgress.bytesExpected,
+          status: 'error',
+        });
         reject(err instanceof Error ? err : new Error(String(err)));
       });
   });
@@ -747,6 +930,7 @@ export async function removeOfflineOtt(
     }
     delete index[contentId];
     await writeIndex(index, lookupScope);
+    emitOttOfflineIndexChanged(lookupScope);
     return true;
   }
   return false;

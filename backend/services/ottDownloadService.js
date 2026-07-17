@@ -663,16 +663,38 @@ async function teacherOttRowAllowedInCatalog(row, teacherAssignments, restrictio
     './teacherProductScope.js'
   );
   const { normalizeProductCode } = await import('../constants/products.js');
+  const { productCodesMatchCatalog } = await import('../utils/productCatalogMatch.js');
 
   const classNum = normalizeClassNumberLabel(row.classNumber || row.subject?.classNumber);
-  if (!classNum) return false;
-
   const rowProductCode = normalizeProductCode(row.productCode || row.subject?.productCode);
-  const slot = isClassLicensedForTeacher(classNum, rowProductCode, teacherAssignments);
-  if (!slot) return false;
+  const subjectName = String(row.subject?.name || row.subjectName || row.title || '').trim();
+  const hasPathFolder =
+    row.pathTopicFolderId != null && String(row.pathTopicFolderId).trim() !== '';
 
-  const subjectName = String(row.subject?.name || row.subjectName || '').trim();
-  if (subjectName && !teacherSlotIncludesSubject(slot, subjectName)) return false;
+  const productRows = rowProductCode
+    ? teacherAssignments.filter((a) => productCodesMatchCatalog(rowProductCode, a.productCode))
+    : teacherAssignments;
+  if (!productRows.length) return false;
+
+  // My Programs folder videos are product-scoped (same as teacherLearningPathContent
+  // path-folder rows) — do not require a class/subject slot match on the OTT title.
+  if (hasPathFolder) {
+    const mapped = mapContentMediaUrls(row);
+    return matchesSchoolContentAccess(mapped, restrictions);
+  }
+
+  if (classNum) {
+    const slot = isClassLicensedForTeacher(classNum, rowProductCode, teacherAssignments);
+    if (!slot) return false;
+    if (subjectName && !teacherSlotIncludesSubject(slot, subjectName)) return false;
+  } else if (subjectName) {
+    const anySlotAllows = productRows.some((assignment) =>
+      (assignment.classLicenses || []).some((slot) =>
+        teacherSlotIncludesSubject(slot, subjectName),
+      ),
+    );
+    if (!anySlotAllows) return false;
+  }
 
   const mapped = mapContentMediaUrls(row);
   return matchesSchoolContentAccess(mapped, restrictions);
@@ -753,7 +775,7 @@ export async function loadTeacherOttCatalog(teacherId) {
       productCode: { $in: matchedCodes },
     })
       .select(
-        '_id title type contentType fileUrl fileUrls downloadUrl streamVideoId thumbnailUrl size duration classNumber productCode contentChannel catalogOrder createdAt chapter subject publishSchedule',
+        '_id title type contentType fileUrl fileUrls downloadUrl streamVideoId thumbnailUrl size duration classNumber productCode contentChannel catalogOrder createdAt chapter subject publishSchedule pathTopicFolderId',
       )
       .populate('subject', 'name classNumber productCode')
       .sort({ catalogOrder: 1, createdAt: 1 })

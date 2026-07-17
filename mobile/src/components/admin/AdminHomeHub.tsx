@@ -154,12 +154,14 @@ export function AdminHomeHub() {
   );
 
   const { myPrograms, unsubscribedPrograms } = useMemo(() => {
-    const tiles = buildDashboardProgramTiles(assignedProducts);
+    const tiles = buildDashboardProgramTiles(assignedProducts, {
+      activeCatalogProducts: productScope?.catalogProducts ?? null,
+    });
     return {
       myPrograms: tiles.myPrograms,
       unsubscribedPrograms: tiles.unsubscribedPrograms,
     };
-  }, [assignedProducts]);
+  }, [assignedProducts, productScope?.catalogProducts]);
 
   const bannerSlides = useMemo(
     () =>

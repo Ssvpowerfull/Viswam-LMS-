@@ -456,6 +456,15 @@ export type AdminProductWorkspace = {
     productCodes?: string[];
   };
   products?: { code: string; name?: string; structureType?: 'class_based' | 'level_based'; posterUrl?: string; updatedAt?: string; sortOrder?: number }[];
+  /** Live active products — used to filter 21st Century Skills. */
+  catalogProducts?: {
+    productCode: string;
+    productName: string;
+    structureType?: string;
+    posterUrl?: string;
+    updatedAt?: string;
+    sortOrder?: number;
+  }[];
   classes?: {
     _id: string;
     classNumber: string;
@@ -574,7 +583,7 @@ export function buildSchoolAdminProductScope(
     workspace?.products,
   );
 
-  return { teacherId: 'school-admin', products };
+  return { teacherId: 'school-admin', products, catalogProducts: workspace?.catalogProducts };
 }
 
 export function adminProductsFromWorkspace(

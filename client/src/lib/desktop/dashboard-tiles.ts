@@ -147,7 +147,12 @@ export const CENTURY_SKILLS_SUBTITLE = "Programs not yet licensed for your schoo
 export function buildDashboardProgramTiles(
   assigned: AssignedProduct[],
   onPress?: (productCode?: string) => void,
-  options?: { includeCatalog?: boolean; includeAbacus?: boolean },
+  options?: {
+    includeCatalog?: boolean;
+    includeAbacus?: boolean;
+    /** Active products from API — required to hide deleted/inactive catalog tiles. */
+    activeCatalogProducts?: Array<{ productCode: string; productName?: string }> | null;
+  },
 ): { myPrograms: DashTile[]; allPrograms: DashTile[]; unsubscribedPrograms: DashTile[] } {
   const uniqueAssigned = dedupeLicensedProductsByCatalog(
     withLmsAbacusAssignedProducts(assigned, options?.includeAbacus),
@@ -192,11 +197,26 @@ export function buildDashboardProgramTiles(
     return { myPrograms, allPrograms: [], unsubscribedPrograms: [] };
   }
 
+  const activeCatalog = options?.activeCatalogProducts;
+  // Until the live catalog arrives, skip the static lineup so deleted products
+  // never flash under “21st Century Skills”.
+  if (activeCatalog == null) {
+    return { myPrograms, allPrograms: [], unsubscribedPrograms: [] };
+  }
+
   const assignedKeys = new Set(
     uniqueAssigned.map((p) => matchPlatformProduct(p.productCode, p.productName)?.key || p.productCode),
   );
 
-  const allPrograms: DashTile[] = PLATFORM_PRODUCT_CATALOG.map((entry) => {
+  const activeKeys = new Set<string>();
+  for (const product of activeCatalog) {
+    const catalog = matchPlatformProduct(product.productCode, product.productName);
+    if (catalog) activeKeys.add(catalog.key);
+  }
+
+  const allPrograms: DashTile[] = PLATFORM_PRODUCT_CATALOG.filter((entry) =>
+    activeKeys.has(entry.key),
+  ).map((entry) => {
     const match = uniqueAssigned.find(
       (p) => matchPlatformProduct(p.productCode, p.productName)?.key === entry.key,
     );

@@ -35,7 +35,7 @@ import {
   type OfflineOttFile,
   type OttOfflineStorageScope,
 } from '@/src/lib/ott-offline';
-import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
+import { normalizeOttAccountId, resolveOttAccountIdAsync, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
 import { matchPlatformProduct } from '@/src/lib/product-catalog';
 import { getProductPoster } from '@/src/lib/product-posters';
 import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
@@ -65,11 +65,21 @@ export function PathsOttVideoDetail({
 }: Props) {
   const { user } = useAuth();
   const tabBarInset = useTabBarBottomInset();
-  const accountId = useMemo(() => normalizeOttAccountId(user), [user]);
-  const offlineScope = useMemo<OttOfflineStorageScope>(
-    () => resolveOttOfflineScope(audience, accountId),
-    [audience, accountId],
+  const [offlineScope, setOfflineScope] = useState<OttOfflineStorageScope>(() =>
+    resolveOttOfflineScope(audience, normalizeOttAccountId(user)),
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const accountId = await resolveOttAccountIdAsync(user);
+      if (cancelled) return;
+      setOfflineScope(resolveOttOfflineScope(audience, accountId));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [audience, user]);
 
   const contentId = String(row._id);
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);
@@ -221,7 +231,9 @@ export function PathsOttVideoDetail({
       Alert.alert(
         'Downloaded',
         saved
-          ? 'Saved on this device. Tap Play offline to watch.'
+          ? audience === 'student'
+            ? 'Saved on this device. Tap Play offline to watch.'
+            : 'Saved on this device. Open the Downloads tab anytime to play offline.'
           : 'Download finished. Open the Downloads tab to play offline.',
       );
     } catch (e: unknown) {

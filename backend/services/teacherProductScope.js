@@ -30,9 +30,22 @@ function normalizeSubjectNames(list) {
 }
 
 function subjectNameMatches(available, picked) {
-  const want = subjectGroupKey(picked);
-  if (!want) return false;
-  return available.some((a) => subjectGroupKey(a) === want);
+  const pickedRaw = String(picked || '').trim();
+  const want = subjectGroupKey(pickedRaw);
+  const pickedLower = pickedRaw.toLowerCase();
+  if (!want && !pickedLower) return false;
+  return available.some((a) => {
+    const name = String(a || '').trim();
+    if (!name) return false;
+    const key = subjectGroupKey(name);
+    if (want && key === want) return true;
+    // License "Maths" vs titles like "Class-6(P):Maths (Chapter-1…)"
+    const nameLower = name.toLowerCase();
+    if (key && pickedLower.includes(key)) return true;
+    if (want && nameLower.includes(want)) return true;
+    if (nameLower.length >= 3 && pickedLower.includes(nameLower)) return true;
+    return false;
+  });
 }
 
 /**
@@ -582,8 +595,12 @@ export async function formatTeacherProductScopeForApi(teacherId) {
     };
   });
 
+  const { listActiveCatalogProductsBrief } = await import('./productService.js');
+  const catalogProducts = await listActiveCatalogProductsBrief();
+
   return {
     teacherId: String(teacherId),
     products: sortRowsByProductCatalogOrder(dedupedRows, products),
+    catalogProducts,
   };
 }

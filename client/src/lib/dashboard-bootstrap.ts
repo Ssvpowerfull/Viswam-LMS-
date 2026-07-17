@@ -40,6 +40,14 @@ export type DashboardBootstrapPayload = {
       updatedAt?: string;
       sortOrder?: number;
     }>;
+    catalogProducts?: Array<{
+      productCode: string;
+      productName: string;
+      structureType?: string;
+      posterUrl?: string;
+      updatedAt?: string;
+      sortOrder?: number;
+    }>;
   };
 };
 

@@ -19,19 +19,28 @@ import { useHideRoleTabBar } from '@/src/navigation/tabBarVisibility';
 import { useAuth } from '@/src/lib/auth';
 import { isDeviceOnline } from '@/src/lib/network-status';
 import {
+  cancelOttDownload,
   formatBytes,
   getOfflineFile,
+  listActiveOttDownloads,
   listOfflineFiles,
   removeOfflineOtt,
+  subscribeOttDownloadProgress,
+  subscribeOttOfflineIndexChanged,
   type OfflineOttFile,
   type OttOfflineStorageScope,
 } from '@/src/lib/ott-offline';
-import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
+import {
+  normalizeOttAccountId,
+  resolveOttAccountIdAsync,
+  resolveOttOfflineScope,
+} from '@/src/lib/ott-offline-scope';
 import type { OttAudience } from '@/src/lib/ott-api';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { OfflineDownloadsRefineCard, type DownloadsSortKey } from '@/src/components/ott/OfflineDownloadsRefineCard';
+import { OttActiveDownloadsBanner } from '@/src/components/ott/OttActiveDownloadsBanner';
 import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
@@ -80,9 +89,8 @@ export function OttDownloadsLibrary({ audience }: Props) {
   const { colors, isDark } = useAppAppearance();
   const { isTv, isLandscape, contentMaxWidth, screenPadding } = useDeviceFormFactor();
   const tabBarBottomInset = useTabBarBottomInset();
-  const offlineScope = useMemo<OttOfflineStorageScope>(
-    () => resolveOttOfflineScope(audience, normalizeOttAccountId(user)),
-    [audience, user],
+  const [offlineScope, setOfflineScope] = useState<OttOfflineStorageScope>(() =>
+    resolveOttOfflineScope(audience, normalizeOttAccountId(user)),
   );
 
   const [loading, setLoading] = useState(true);
@@ -95,12 +103,40 @@ export function OttDownloadsLibrary({ audience }: Props) {
   const [filterSubject, setFilterSubject] = useState('all');
   const [files, setFiles] = useState<OfflineOttFile[]>([]);
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<
+    Record<string, { title: string; percent: number; bytesWritten?: number; bytesExpected?: number }>
+  >({});
 
   useHideRoleTabBar(!!playing);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const accountId = await resolveOttAccountIdAsync(user);
+      if (cancelled) return;
+      setOfflineScope(resolveOttOfflineScope(audience, accountId));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [audience, user]);
 
   const loadLocal = useCallback(async () => {
     const rows = await listOfflineFiles(offlineScope);
     setFiles(rows);
+    const active = listActiveOttDownloads(offlineScope);
+    setDownloadProgress((prev) => {
+      const next: typeof prev = { ...prev };
+      for (const row of active) {
+        next[row.contentId] = {
+          title: row.title,
+          percent: row.percent,
+          bytesWritten: row.bytesWritten,
+          bytesExpected: row.bytesExpected,
+        };
+      }
+      return next;
+    });
     return rows;
   }, [offlineScope]);
 
@@ -131,6 +167,64 @@ export function OttDownloadsLibrary({ audience }: Props) {
     useCallback(() => {
       void loadLocal();
     }, [loadLocal]),
+  );
+
+  useEffect(() => {
+    const unsubProgress = subscribeOttDownloadProgress((event) => {
+      const { role: eventRole } = (() => {
+        const raw = String(event.scope);
+        const colon = raw.indexOf(':');
+        return { role: colon === -1 ? raw : raw.slice(0, colon) };
+      })();
+      if (eventRole !== audience) return;
+
+      if (event.status === 'progress') {
+        setDownloadProgress((prev) => ({
+          ...prev,
+          [event.contentId]: {
+            title: event.title,
+            percent: event.percent,
+            bytesWritten: event.bytesWritten,
+            bytesExpected: event.bytesExpected,
+          },
+        }));
+        return;
+      }
+
+      setDownloadProgress((prev) => {
+        if (!prev[event.contentId]) return prev;
+        const next = { ...prev };
+        delete next[event.contentId];
+        return next;
+      });
+      if (event.status === 'done') {
+        void loadLocal();
+      }
+    });
+
+    const unsubIndex = subscribeOttOfflineIndexChanged((scope) => {
+      const raw = String(scope);
+      const role = raw.includes(':') ? raw.slice(0, raw.indexOf(':')) : raw;
+      if (role !== audience) return;
+      void loadLocal();
+    });
+
+    return () => {
+      unsubProgress();
+      unsubIndex();
+    };
+  }, [audience, loadLocal]);
+
+  const activeDownloads = useMemo(
+    () =>
+      Object.entries(downloadProgress).map(([id, row]) => ({
+        id,
+        title: row.title || 'Video',
+        percent: row.percent,
+        bytesWritten: row.bytesWritten,
+        bytesExpected: row.bytesExpected,
+      })),
+    [downloadProgress],
   );
 
   const productOptions = useMemo(() => {
@@ -356,6 +450,15 @@ export function OttDownloadsLibrary({ audience }: Props) {
               Saved on this device — play anytime without Wi‑Fi or mobile data.
             </Text>
 
+            {activeDownloads.length > 0 ? (
+              <OttActiveDownloadsBanner
+                items={activeDownloads}
+                onCancel={(contentId) => {
+                  void cancelOttDownload(contentId);
+                }}
+              />
+            ) : null}
+
             {online === false ? (
               <View style={themed.offlineBanner}>
                 <Ionicons name="cloud-offline-outline" size={20} color={colors.accent} />
@@ -402,20 +505,28 @@ export function OttDownloadsLibrary({ audience }: Props) {
           </View>
         }
         ListEmptyComponent={
+          activeDownloads.length > 0 ? (
             <View style={styles.emptyBox}>
-            <Ionicons name="film-outline" size={48} color={colors.textMuted} />
-            <Text style={themed.emptyTitle}>No downloads yet</Text>
-            <Text style={themed.emptyText}>
-              {online === false
-                ? 'Connect to the internet once to download videos from OTT. After that, watch them here without a network.'
-                : 'Open My Classes, tap Download on a video, and it will appear here for offline viewing.'}
-            </Text>
-            {online !== false ? (
-              <Pressable style={themed.browseBtn} onPress={goBrowseOtt}>
-                <Text style={themed.browseBtnText}>Browse classes</Text>
-              </Pressable>
-            ) : null}
-          </View>
+              <Text style={themed.emptyText}>
+                Downloads in progress will appear in your library when they finish.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.emptyBox}>
+              <Ionicons name="film-outline" size={48} color={colors.textMuted} />
+              <Text style={themed.emptyTitle}>No downloads yet</Text>
+              <Text style={themed.emptyText}>
+                {online === false
+                  ? 'Connect to the internet once to download videos from OTT. After that, watch them here without a network.'
+                  : 'Open My Classes, tap Download on a video, and it will appear here for offline viewing.'}
+              </Text>
+              {online !== false ? (
+                <Pressable style={themed.browseBtn} onPress={goBrowseOtt}>
+                  <Text style={themed.browseBtnText}>Browse classes</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )
         }
         renderItem={({ item }) => {
           const savedOn = formatDownloadedAt(item.downloadedAt);

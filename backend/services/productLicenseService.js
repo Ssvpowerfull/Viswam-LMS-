@@ -805,6 +805,9 @@ export async function buildWorkspaceWithCapacity(adminId) {
 
 
 
+  const { listActiveCatalogProductsBrief } = await import('./productService.js');
+  const catalogProducts = await listActiveCatalogProductsBrief();
+
   return {
 
     admin: {
@@ -818,6 +821,8 @@ export async function buildWorkspaceWithCapacity(adminId) {
     },
 
     products,
+
+    catalogProducts,
 
     scopes: [],
 
@@ -873,6 +878,9 @@ export async function buildWorkspaceProgramsSummary(adminId) {
     products,
   );
 
+  const { listActiveCatalogProductsBrief } = await import('./productService.js');
+  const catalogProducts = await listActiveCatalogProductsBrief();
+
   return {
     admin: {
       primaryProductCode: admin.primaryProductCode || productCodes[0] || '',
@@ -880,6 +888,7 @@ export async function buildWorkspaceProgramsSummary(adminId) {
       productAssignments: assignmentsWithMeta,
     },
     products,
+    catalogProducts,
     scopes: [],
     classes: [],
   };

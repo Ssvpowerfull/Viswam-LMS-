@@ -513,8 +513,12 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   );
 
   const { myPrograms, unsubscribedPrograms } = useMemo(
-    () => buildDashboardProgramTiles(assignedProducts, { includeAbacus: showAbacus }),
-    [assignedProducts, showAbacus],
+    () =>
+      buildDashboardProgramTiles(assignedProducts, {
+        includeAbacus: showAbacus,
+        activeCatalogProducts: productScope?.catalogProducts ?? null,
+      }),
+    [assignedProducts, showAbacus, productScope?.catalogProducts],
   );
 
   const productCount = assignedProducts.length;

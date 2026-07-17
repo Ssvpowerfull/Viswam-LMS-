@@ -417,10 +417,7 @@ function ProgramRowRail({
           <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
         </Pressable>
       ) : (
-        <View style={styles.rowHeader}>
-          {headerText}
-          <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-        </View>
+        <View style={styles.rowHeader}>{headerText}</View>
       )}
       {!products.length ? (
         <ProgramRailSkeleton />

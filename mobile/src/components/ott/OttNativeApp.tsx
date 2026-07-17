@@ -67,7 +67,7 @@ import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { markPlaybackOrientationDesired, restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 import { useAndroidTvRemote } from '@/tv/useAndroidTvRemote';
 import { useAuth } from '@/src/lib/auth';
-import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
+import { normalizeOttAccountId, resolveOttAccountIdAsync, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
 import {
   parseOttDeepLinkAction,
   resolveDeepLinkOttAction,
@@ -128,11 +128,22 @@ export function OttNativeApp({
   const { user, loading: authLoading } = useAuth();
   const offlineRole: 'student' | 'admin' | 'teacher' =
     audience === 'admin' ? 'admin' : audience === 'teacher' ? 'teacher' : 'student';
-  const accountId = useMemo(() => normalizeOttAccountId(user), [user]);
-  const offlineScope = useMemo<OttOfflineStorageScope>(
-    () => resolveOttOfflineScope(offlineRole, accountId),
-    [offlineRole, accountId],
+  const accountIdSync = useMemo(() => normalizeOttAccountId(user), [user]);
+  const [offlineScope, setOfflineScope] = useState<OttOfflineStorageScope>(() =>
+    resolveOttOfflineScope(offlineRole, accountIdSync),
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const accountId = await resolveOttAccountIdAsync(user);
+      if (cancelled) return;
+      setOfflineScope(resolveOttOfflineScope(offlineRole, accountId));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [offlineRole, user]);
   const insets = useSafeAreaInsets();
   const { listColumns, screenPadding, isWideLayout, isLandscape, isTv } = useDeviceFormFactor();
   const gridMode = listColumns > 1;

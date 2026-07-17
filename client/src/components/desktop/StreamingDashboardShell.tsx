@@ -371,10 +371,7 @@ function ProgramRail({
             <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--m-text-muted)" }} />
           </button>
         ) : (
-          <div className="flex items-center justify-between">
-            {headerText}
-            <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--m-text-muted)" }} />
-          </div>
+          <div>{headerText}</div>
         )}
       </div>
       <div className="flex gap-3 overflow-x-auto pb-4 scroll-pb-4">

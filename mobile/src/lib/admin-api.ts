@@ -435,6 +435,9 @@ export type AdminProductAssignment = {
   name?: string;
   classesFrom?: string;
   classesTo?: string;
+  posterUrl?: string;
+  updatedAt?: string;
+  sortOrder?: number;
 };
 
 export type AdminWorkspaceAssignment = {

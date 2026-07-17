@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
 import { OttPlaybackModal } from '@/src/components/ott/OttPlaybackModal';
 import { OttStreamPlayer } from '@/src/components/ott/OttStreamPlayer';
@@ -35,7 +36,10 @@ import {
   type OttOfflineStorageScope,
 } from '@/src/lib/ott-offline';
 import { normalizeOttAccountId, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
-import { layout, spacing } from '@/src/design-system/tokens/spacing';
+import { matchPlatformProduct } from '@/src/lib/product-catalog';
+import { getProductPoster } from '@/src/lib/product-posters';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
+import { layout } from '@/src/design-system/tokens/spacing';
 import {
   STREAMING_BG,
   STREAMING_BORDER,
@@ -60,6 +64,7 @@ export function PathsOttVideoDetail({
   onBack,
 }: Props) {
   const { user } = useAuth();
+  const tabBarInset = useTabBarBottomInset();
   const accountId = useMemo(() => normalizeOttAccountId(user), [user]);
   const offlineScope = useMemo<OttOfflineStorageScope>(
     () => resolveOttOfflineScope(audience, accountId),
@@ -86,6 +91,14 @@ export function PathsOttVideoDetail({
       downloadUrl: (row as { downloadUrl?: string }).downloadUrl,
     }),
     [row],
+  );
+  const productCatalog = useMemo(
+    () => matchPlatformProduct(row.productCode, productLabel),
+    [productLabel, row.productCode],
+  );
+  const heroPoster = useMemo(
+    () => getProductPoster(productCatalog?.key || row.productCode),
+    [productCatalog?.key, row.productCode],
   );
 
   useEffect(() => {
@@ -305,95 +318,194 @@ export function PathsOttVideoDetail({
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <Pressable style={styles.backRow} onPress={onBack} accessibilityRole="button">
-        <Ionicons name="chevron-back" size={22} color={STREAMING_GOLD} />
-        <Text style={styles.backText}>{topicLabel || 'Content'}</Text>
-      </Pressable>
+      <View style={styles.topBar}>
+        <Pressable
+          style={({ pressed }) => [styles.backPill, pressed && styles.pressed]}
+          onPress={onBack}
+          accessibilityRole="button"
+        >
+          <Ionicons name="chevron-back" size={19} color="#fff" />
+          <Text style={styles.backText}>Back</Text>
+        </Pressable>
+        <View style={styles.lessonPill}>
+          <View style={styles.lessonPillDot} />
+          <Text style={styles.lessonPillText}>VIDEO LESSON</Text>
+        </View>
+      </View>
 
-      <View style={styles.body}>
-        <LinearGradient colors={['#1A3557', '#254A73']} style={styles.hero}>
-          <Ionicons name="download-outline" size={42} color="#fff" />
-        </LinearGradient>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={[styles.body, { paddingBottom: tabBarInset + 28 }]}
+        showsVerticalScrollIndicator={false}
+        bounces
+      >
+        <View style={styles.hero}>
+          {heroPoster ? (
+            <Image
+              source={heroPoster}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+            />
+          ) : (
+            <LinearGradient
+              colors={productCatalog?.gradient || ['#102743', '#1C4A76', '#0B1F3A']}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          <LinearGradient
+            colors={['rgba(3,9,18,0.08)', 'rgba(3,9,18,0.42)', 'rgba(3,9,18,0.96)']}
+            locations={[0, 0.48, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.heroGlow} pointerEvents="none" />
+          <View style={styles.heroPlay}>
+            <Ionicons name="play" size={29} color="#132A45" />
+          </View>
+          <View style={styles.heroCopy}>
+            <View style={styles.heroEyebrow}>
+              <Ionicons name="sparkles" size={11} color="#F6D98D" />
+              <Text style={styles.heroEyebrowText}>
+                {(productLabel || 'SKILLHOUR').toUpperCase()}
+              </Text>
+            </View>
+            <Text style={styles.title} numberOfLines={3}>
+              {row.title || 'Untitled video'}
+            </Text>
+            <Text style={styles.subtitle}>
+              {[topicLabel, row.classNumber ? `Class ${row.classNumber}` : '']
+                .filter(Boolean)
+                .join('  ·  ')}
+            </Text>
+          </View>
+        </View>
 
-        <Text style={styles.title}>{row.title || 'Untitled video'}</Text>
-        <Text style={styles.subtitle}>
-          {[productLabel, topicLabel, row.classNumber ? `Class ${row.classNumber}` : '']
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-
-        <View style={styles.infoCard}>
-          <Ionicons name="information-circle-outline" size={18} color={STREAMING_GOLD} />
-          <Text style={styles.infoText}>
-            {hybridMode
-              ? 'Hybrid mode: watch online now or download for offline viewing later.'
-              : showStream
-                ? 'Watch online while connected on this device.'
-                : 'Download this lesson for offline viewing. Manage saved videos in the Downloads tab.'}
-          </Text>
+        <View style={styles.sectionHeading}>
+          <View>
+            <Text style={styles.sectionKicker}>READY WHEN YOU ARE</Text>
+            <Text style={styles.sectionTitle}>Start your lesson</Text>
+          </View>
+          <View style={styles.modeBadge}>
+            <Ionicons
+              name={hybridMode ? 'git-compare-outline' : showStream ? 'wifi-outline' : 'download-outline'}
+              size={14}
+              color={STREAMING_GOLD}
+            />
+            <Text style={styles.modeBadgeText}>
+              {hybridMode ? 'ONLINE + OFFLINE' : showStream ? 'ONLINE' : 'OFFLINE'}
+            </Text>
+          </View>
         </View>
 
         {quotaLoading || checkingOffline ? (
           <View style={styles.loadingBlock}>
             <ActivityIndicator color={STREAMING_GOLD} size="large" />
-            <Text style={styles.loadingLabel}>Loading video options…</Text>
+            <Text style={styles.loadingLabel}>Preparing your lesson…</Text>
           </View>
         ) : (
-          <>
+          <View style={styles.actionsCard}>
             {showStream ? (
               <Pressable
-                style={[styles.streamBtn, streamingLoading && styles.btnDisabled]}
+                style={({ pressed }) => [
+                  styles.watchBtn,
+                  (streamingLoading || pressed) && styles.btnPressed,
+                ]}
                 onPress={() => void watchOnline()}
                 disabled={streamingLoading}
               >
-                {streamingLoading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Ionicons name="play-circle-outline" size={22} color="#fff" />
-                )}
-                <Text style={styles.streamBtnText}>
-                  {streamingLoading ? 'Starting stream…' : 'Watch online'}
-                </Text>
+                <View style={styles.watchBtnIcon}>
+                  {streamingLoading ? (
+                    <ActivityIndicator color="#132A45" size="small" />
+                  ) : (
+                    <Ionicons name="play" size={20} color="#132A45" />
+                  )}
+                </View>
+                <View style={styles.actionText}>
+                  <Text style={styles.watchBtnText}>
+                    {streamingLoading ? 'Starting your lesson…' : 'Watch lesson'}
+                  </Text>
+                  <Text style={styles.watchBtnSub}>Play instantly on this device</Text>
+                </View>
+                <Ionicons name="arrow-forward" size={20} color="#132A45" />
               </Pressable>
             ) : null}
 
             {offlineFile ? (
-              <>
-                <Pressable style={styles.primaryBtn} onPress={() => void playOffline()}>
-                  <Ionicons name="play-circle" size={22} color="#0B1F3A" />
-                  <Text style={styles.primaryBtnText}>Play offline</Text>
-                </Pressable>
-                <Pressable style={styles.deleteBtn} onPress={removeOfflineDownload}>
-                  <Ionicons name="trash-outline" size={20} color="#fff" />
-                  <Text style={styles.deleteBtnText}>Delete from device</Text>
-                </Pressable>
-              </>
+              <View style={styles.offlinePanel}>
+                <View style={styles.offlineHead}>
+                  <View style={styles.offlineReadyIcon}>
+                    <Ionicons name="checkmark" size={18} color="#fff" />
+                  </View>
+                  <View style={styles.actionText}>
+                    <Text style={styles.offlineTitle}>Available offline</Text>
+                    <Text style={styles.offlineSub}>Saved securely on this device</Text>
+                  </View>
+                </View>
+                <View style={styles.offlineActions}>
+                  <Pressable
+                    style={({ pressed }) => [styles.offlinePlayBtn, pressed && styles.btnPressed]}
+                    onPress={() => void playOffline()}
+                  >
+                    <Ionicons name="play" size={17} color="#fff" />
+                    <Text style={styles.offlinePlayText}>Play offline</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [styles.removeBtn, pressed && styles.btnPressed]}
+                    onPress={removeOfflineDownload}
+                    accessibilityLabel="Delete offline video"
+                  >
+                    <Ionicons name="trash-outline" size={18} color="#FCA5A5" />
+                  </Pressable>
+                </View>
+              </View>
             ) : showDownload ? (
               <Pressable
-                style={[styles.secondaryBtn, downloading && styles.btnDisabled]}
+                style={({ pressed }) => [
+                  styles.downloadBtn,
+                  (downloading || pressed) && styles.btnPressed,
+                ]}
                 onPress={() => void startDownload()}
                 disabled={downloading}
               >
-                {downloading ? (
-                  <>
-                    <ActivityIndicator color="#fff" />
-                    <Text style={styles.secondaryBtnText}>
-                      Downloading{downloadPercent > 0 ? ` · ${Math.round(downloadPercent)}%` : '…'}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Ionicons name="download-outline" size={22} color="#fff" />
-                    <Text style={styles.secondaryBtnText}>Download for offline</Text>
-                  </>
-                )}
+                <View style={styles.downloadIcon}>
+                  {downloading ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <Ionicons name="download-outline" size={20} color="#fff" />
+                  )}
+                </View>
+                <View style={styles.actionText}>
+                  <Text style={styles.downloadText}>
+                    {downloading
+                      ? `Downloading${downloadPercent > 0 ? ` · ${Math.round(downloadPercent)}%` : '…'}`
+                      : 'Save for offline'}
+                  </Text>
+                  <Text style={styles.downloadSub}>Watch later without internet</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={19} color="rgba(255,255,255,0.65)" />
               </Pressable>
             ) : null}
-
-            {quotaLine ? <Text style={styles.quotaLine}>{quotaLine}</Text> : null}
-          </>
+          </View>
         )}
-      </View>
+
+        <View style={styles.infoCard}>
+          <View style={styles.infoIcon}>
+            <Ionicons name="shield-checkmark-outline" size={19} color={STREAMING_GOLD} />
+          </View>
+          <View style={styles.actionText}>
+            <Text style={styles.infoTitle}>Your protected learning space</Text>
+            <Text style={styles.infoText}>
+              {hybridMode
+                ? 'Watch online now or save this lesson securely for later.'
+                : showStream
+                  ? 'This lesson is ready to stream while you are connected.'
+                  : 'Save this lesson securely and watch it from Downloads.'}
+            </Text>
+          </View>
+        </View>
+
+        {quotaLine ? <Text style={styles.quotaLine}>{quotaLine}</Text> : null}
+      </ScrollView>
 
       <OttPlaybackModal visible={!!streaming} onClose={() => setStreaming(null)}>
         {streaming ? (
@@ -429,137 +541,309 @@ export function PathsOttVideoDetail({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: STREAMING_BG },
-  backRow: {
+  scrollView: { flex: 1 },
+  pressed: { opacity: 0.72 },
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'space-between',
     paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing['2'],
-    paddingBottom: spacing['1'],
+    paddingVertical: 10,
   },
-  backText: { color: STREAMING_GOLD, fontSize: 15, fontWeight: '700' },
-  body: {
-    paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing['3'],
-  },
-  hero: {
-    width: 88,
-    height: 88,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing['4'],
-  },
-  title: {
-    color: '#fff',
-    fontSize: 22,
-    fontWeight: '800',
-    lineHeight: 28,
-  },
-  subtitle: {
-    color: STREAMING_TEXT_MUTED,
-    fontSize: 13,
-    marginTop: 6,
-    lineHeight: 18,
-  },
-  infoCard: {
+  backPill: {
+    minHeight: 40,
     flexDirection: 'row',
-    gap: 10,
-    marginTop: spacing['5'],
-    padding: 14,
-    borderRadius: 14,
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 12,
+    borderRadius: 999,
     backgroundColor: STREAMING_SURFACE,
     borderWidth: 1,
     borderColor: STREAMING_BORDER,
   },
-  infoText: {
-    flex: 1,
-    color: STREAMING_TEXT_MUTED,
-    fontSize: 13,
-    lineHeight: 19,
+  backText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  lessonPill: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 11,
+    borderRadius: 999,
+    backgroundColor: 'rgba(212,175,90,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,90,0.22)',
+  },
+  lessonPillDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: STREAMING_GOLD,
+  },
+  lessonPillText: {
+    color: STREAMING_GOLD,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+  },
+  body: {
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: 6,
+    paddingBottom: 56,
+  },
+  hero: {
+    minHeight: 360,
+    borderRadius: 28,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#102743',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  heroGlow: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    top: -120,
+    right: -80,
+    backgroundColor: 'rgba(246,217,141,0.13)',
+  },
+  heroPlay: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 4,
+    backgroundColor: '#F6D98D',
+    borderWidth: 6,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  heroCopy: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    bottom: 22,
+  },
+  heroEyebrow: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    marginBottom: 9,
+    borderRadius: 999,
+    backgroundColor: 'rgba(5,12,23,0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(246,217,141,0.25)',
+  },
+  heroEyebrowText: {
+    color: '#F6D98D',
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  title: {
+    color: '#fff',
+    fontSize: 26,
+    fontWeight: '900',
+    lineHeight: 32,
+    letterSpacing: -0.6,
+  },
+  subtitle: {
+    color: 'rgba(255,255,255,0.72)',
+    fontSize: 12,
+    marginTop: 7,
+    lineHeight: 18,
+  },
+  sectionHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 26,
+    marginBottom: 14,
+  },
+  sectionKicker: {
+    color: STREAMING_GOLD,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1.25,
+  },
+  sectionTitle: {
+    color: '#fff',
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: -0.35,
+    marginTop: 3,
+  },
+  modeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(212,175,90,0.09)',
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,90,0.2)',
+  },
+  modeBadgeText: {
+    color: STREAMING_GOLD,
+    fontSize: 7.5,
+    fontWeight: '900',
+    letterSpacing: 0.75,
+  },
+  actionsCard: {
+    gap: 12,
   },
   loadingBlock: {
-    marginTop: spacing['6'],
+    minHeight: 160,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
-    paddingVertical: 24,
+    paddingVertical: 28,
+    borderRadius: 22,
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: STREAMING_BORDER,
   },
   loadingLabel: {
     color: STREAMING_TEXT_MUTED,
-    fontSize: 14,
+    fontSize: 13,
   },
-  primaryBtn: {
-    marginTop: spacing['6'],
+  watchBtn: {
+    minHeight: 74,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: STREAMING_GOLD,
-    borderRadius: 14,
-    paddingVertical: 14,
+    gap: 12,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: '#F6D98D',
   },
-  primaryBtnText: {
-    color: '#0B1F3A',
+  watchBtnIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 2,
+    backgroundColor: 'rgba(19,42,69,0.12)',
+  },
+  actionText: { flex: 1 },
+  watchBtnText: {
+    color: '#132A45',
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '900',
   },
-  streamBtn: {
-    marginTop: spacing['6'],
+  watchBtnSub: {
+    color: 'rgba(19,42,69,0.65)',
+    fontSize: 10.5,
+    marginTop: 3,
+  },
+  downloadBtn: {
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#1A3557',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: STREAMING_GOLD,
-    paddingVertical: 14,
-  },
-  streamBtnText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  secondaryBtn: {
-    marginTop: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#1A3557',
-    borderRadius: 14,
+    gap: 12,
+    paddingHorizontal: 14,
+    borderRadius: 19,
+    backgroundColor: STREAMING_SURFACE,
     borderWidth: 1,
     borderColor: STREAMING_BORDER,
-    paddingVertical: 14,
   },
-  secondaryBtnText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
+  downloadIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1A3557',
   },
-  btnDisabled: { opacity: 0.75 },
-  deleteBtn: {
-    marginTop: 12,
+  downloadText: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  downloadSub: { color: STREAMING_TEXT_MUTED, fontSize: 10.5, marginTop: 3 },
+  offlinePanel: {
+    padding: 15,
+    gap: 14,
+    borderRadius: 20,
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: 'rgba(52,211,153,0.22)',
+  },
+  offlineHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  offlineReadyIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#168A61',
+  },
+  offlineTitle: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  offlineSub: { color: STREAMING_TEXT_MUTED, fontSize: 10.5, marginTop: 3 },
+  offlineActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  offlinePlayBtn: {
+    minHeight: 44,
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#7A1F1F',
+    gap: 7,
     borderRadius: 14,
+    backgroundColor: '#168A61',
+  },
+  offlinePlayText: { color: '#fff', fontSize: 12, fontWeight: '900' },
+  removeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(127,29,29,0.25)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    paddingVertical: 14,
+    borderColor: 'rgba(248,113,113,0.2)',
   },
-  deleteBtnText: {
+  infoCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+    marginTop: 18,
+    padding: 15,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.035)',
+    borderWidth: 1,
+    borderColor: STREAMING_BORDER,
+  },
+  infoIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(212,175,90,0.1)',
+  },
+  infoTitle: {
     color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '800',
+    marginBottom: 4,
   },
+  infoText: { color: STREAMING_TEXT_MUTED, fontSize: 11, lineHeight: 16 },
+  btnPressed: { opacity: 0.68 },
   quotaLine: {
-    marginTop: 14,
+    marginTop: 16,
     textAlign: 'center',
     color: STREAMING_TEXT_MUTED,
-    fontSize: 12,
+    fontSize: 10.5,
   },
 });

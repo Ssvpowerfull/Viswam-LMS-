@@ -17,6 +17,9 @@ import { DeviceOrientationManager } from '@/src/components/DeviceOrientationMana
 import { MobilePendingProvider } from '@/src/components/ui/MobilePendingOverlay';
 import { syncDefaultOrientation } from '@/src/lib/app-orientation';
 import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
+import { installJsStallDetector } from '@/src/lib/dev-perf';
+
+installJsStallDetector();
 
 SplashScreen.preventAutoHideAsync();
 

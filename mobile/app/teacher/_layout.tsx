@@ -11,7 +11,7 @@ import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
-  const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
+  const { useGlassBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
 
   const renderTabBar = useCallback(
     (props: ComponentProps<typeof CustomTabBar>) => {
@@ -19,10 +19,10 @@ export default function TeacherLayout() {
         const TvBar = tvTabBar;
         return <TvBar {...props} />;
       }
-      if (useCurvedBar) return <CustomTabBar {...props} center={center} />;
+      if (useGlassBar) return <CustomTabBar {...props} center={center} />;
       return null;
     },
-    [center, tvTabBar, useCurvedBar],
+    [center, tvTabBar, useGlassBar],
   );
 
   if (loading && !user) {
@@ -40,17 +40,17 @@ export default function TeacherLayout() {
         screenOptions={{
           ...screenOptions,
           lazy: true,
-          freezeOnBlur: false,
+          freezeOnBlur: true,
         }}
-        safeAreaInsets={useCurvedBar ? safeAreaInsets : undefined}
-        tabBar={tvTabBar || useCurvedBar ? renderTabBar : undefined}
+        safeAreaInsets={useGlassBar ? safeAreaInsets : undefined}
+        tabBar={tvTabBar || useGlassBar ? renderTabBar : undefined}
       >
         <Tabs.Screen
           name="(home)"
           options={{
             title: 'Home',
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color} />
+              <Ionicons name={focused ? 'home' : 'home-outline'} size={20} color={color} />
             ),
           }}
         />
@@ -66,7 +66,7 @@ export default function TeacherLayout() {
             title: MY_CLASSES_LABEL,
             tabBarLabel: MY_CLASSES_LABEL,
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons name={focused ? 'school' : 'school-outline'} size={22} color={color} />
+              <Ionicons name={focused ? 'school' : 'school-outline'} size={20} color={color} />
             ),
           }}
         />
@@ -75,7 +75,7 @@ export default function TeacherLayout() {
           options={{
             title: 'Daily Dose',
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons name={focused ? 'sunny' : 'sunny-outline'} size={22} color={color} />
+              <Ionicons name={focused ? 'sunny' : 'sunny-outline'} size={20} color={color} />
             ),
           }}
         />
@@ -93,12 +93,22 @@ export default function TeacherLayout() {
           }}
         />
         <Tabs.Screen
+          name="search"
+          options={{
+            title: 'Search',
+            tabBarLabel: 'Search',
+            tabBarIcon: ({ color, focused }) => (
+              <Ionicons name={focused ? 'search' : 'search-outline'} size={20} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
           name="downloads"
           options={{
             title: 'Downloads',
             tabBarLabel: 'Download',
             tabBarIcon: ({ color, focused }) => (
-              <Ionicons name={focused ? 'download' : 'download-outline'} size={22} color={color} />
+              <Ionicons name={focused ? 'download' : 'download-outline'} size={20} color={color} />
             ),
           }}
         />
@@ -112,9 +122,7 @@ export default function TeacherLayout() {
           name="profile"
           options={{
             title: 'Account',
-            tabBarIcon: ({ color, focused }) => (
-              <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
-            ),
+            href: null,
           }}
         />
         <Tabs.Screen name="period/[id]" options={{ href: null }} />

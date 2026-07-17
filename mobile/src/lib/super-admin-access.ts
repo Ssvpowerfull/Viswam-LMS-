@@ -7,6 +7,7 @@ const VIEW_TO_MODULE: Record<string, string> = {
   subjects: 'subjects-and-content',
   content: 'subjects-and-content',
   'student-analytics': 'analytics',
+  'program-covers': 'products',
 };
 
 const ALWAYS_ALLOWED = new Set(['dashboard', 'modules', 'settings', 'account', 'index']);
@@ -42,6 +43,12 @@ export function superAdminCanAccessModule(
   const mods = user.superAdminModules;
   if (!Array.isArray(mods) || !mods.length) return false;
   if (mods.includes(resolved)) return true;
+  if (
+    (moduleId === 'program-covers' || resolved === 'products') &&
+    mods.includes('program-covers')
+  ) {
+    return true;
+  }
   if (resolved === 'viswam-ott-studio' && mods.includes('viswam-ott')) return true;
   if (resolved === 'viswam-ott' && mods.includes('viswam-ott-studio')) return true;
   return false;

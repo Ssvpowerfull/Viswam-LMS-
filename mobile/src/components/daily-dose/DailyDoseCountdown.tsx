@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing } from '@/src/theme';
+import { colors } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 function formatCountdown(totalSeconds: number) {
   const h = Math.floor(totalSeconds / 3600);
@@ -13,6 +14,7 @@ function formatCountdown(totalSeconds: number) {
 }
 
 export function DailyDoseCountdown({ secondsUntilNext = 0 }: { secondsUntilNext?: number }) {
+  const { colors: theme } = useAppAppearance();
   const [left, setLeft] = useState(secondsUntilNext);
 
   useEffect(() => setLeft(secondsUntilNext), [secondsUntilNext]);
@@ -23,17 +25,17 @@ export function DailyDoseCountdown({ secondsUntilNext = 0 }: { secondsUntilNext?
   }, [left > 0]);
 
   return (
-    <View style={styles.box}>
-      <Ionicons name="time-outline" size={16} color={colors.emeraldDark} />
-      <Text style={styles.text}>
-        {left > 0 ? (
-          <>
-            Next in <Text style={styles.strong}>{formatCountdown(left)}</Text>
-          </>
-        ) : (
-          'Next rotation loading…'
-        )}
-      </Text>
+    <View style={[styles.box, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <View style={styles.icon}>
+        <Ionicons name="time-outline" size={17} color={colors.emeraldDark} />
+      </View>
+      <View style={styles.copy}>
+        <Text style={styles.label}>NEXT DAILY EDITION</Text>
+        <Text style={[styles.text, { color: theme.text }]}>
+          {left > 0 ? formatCountdown(left) : 'Preparing the next rotation…'}
+        </Text>
+      </View>
+      <View style={styles.liveDot} />
     </View>
   );
 }
@@ -42,15 +44,22 @@ const styles = StyleSheet.create({
   box: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    backgroundColor: colors.surfaceMint,
-    marginTop: spacing.sm,
+    borderRadius: 17,
+    padding: 11,
+    marginTop: 8,
   },
-  text: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
-  strong: { color: colors.emeraldDark, fontWeight: '800' },
+  icon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(16,185,129,0.1)',
+  },
+  copy: { flex: 1 },
+  label: { color: colors.emeraldDark, fontSize: 7.5, fontWeight: '900', letterSpacing: 1 },
+  text: { fontSize: 13, fontWeight: '800', marginTop: 3 },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.emerald },
 });

@@ -97,12 +97,66 @@ export function compareLearningPathContentOrder(
   return compareCatalogOrder(a, b);
 }
 
+// Sorting runs over thousands of rows several times per screen. Comparators
+// that re-run regexes and `new Date()` per comparison (n·log n times) froze the
+// JS thread for seconds — so precompute each row's sort key once, then sort.
+type ContentSortKey = {
+  order: number;
+  period: number | null;
+  seq: number | null;
+  createdAt: number;
+  title: string;
+};
+
+function contentSortKey(row: CatalogOrderRow): ContentSortKey {
+  const rawOrder = row?.catalogOrder;
+  return {
+    order: typeof rawOrder === 'number' && rawOrder > 0 ? rawOrder : 0,
+    period: periodFromRow(row),
+    seq: sequenceFromRow(row),
+    createdAt: row?.createdAt ? new Date(row.createdAt).getTime() : 0,
+    title: String(row?.title || ''),
+  };
+}
+
+function compareKeysCatalogOrder(a: ContentSortKey, b: ContentSortKey): number {
+  if (a.order > 0 && b.order > 0 && a.order !== b.order) return a.order - b.order;
+  if (a.order > 0 && b.order === 0) return -1;
+  if (a.order === 0 && b.order > 0) return 1;
+  if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+  return a.title.localeCompare(b.title, undefined, { numeric: true });
+}
+
+function compareKeysLearningPathOrder(a: ContentSortKey, b: ContentSortKey): number {
+  if (a.order > 0 || b.order > 0) return compareKeysCatalogOrder(a, b);
+
+  if (a.period !== null && b.period !== null && a.period !== b.period) return a.period - b.period;
+  if (a.period !== null && b.period === null) return -1;
+  if (a.period === null && b.period !== null) return 1;
+
+  if (a.seq !== null && b.seq !== null && a.seq !== b.seq) return a.seq - b.seq;
+  if (a.seq !== null && b.seq === null) return -1;
+  if (a.seq === null && b.seq !== null) return 1;
+
+  return compareKeysCatalogOrder(a, b);
+}
+
+function sortWithPrecomputedKeys<T extends CatalogOrderRow>(
+  items: T[],
+  compare: (a: ContentSortKey, b: ContentSortKey) => number,
+): T[] {
+  return items
+    .map((item) => ({ item, key: contentSortKey(item) }))
+    .sort((a, b) => compare(a.key, b.key))
+    .map((entry) => entry.item);
+}
+
 export function sortByCatalogOrder<T extends CatalogOrderRow>(items: T[]): T[] {
-  return [...items].sort(compareCatalogOrder);
+  return sortWithPrecomputedKeys(items, compareKeysCatalogOrder);
 }
 
 export function sortLearningPathContentRows<T extends CatalogOrderRow>(items: T[]): T[] {
-  return [...items].sort(compareLearningPathContentOrder);
+  return sortWithPrecomputedKeys(items, compareKeysLearningPathOrder);
 }
 
 type ProductSortable = {

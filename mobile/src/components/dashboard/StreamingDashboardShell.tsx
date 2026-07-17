@@ -25,6 +25,8 @@ import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { formatWelcomeGreeting } from '@/src/lib/time-greeting';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const BANNER_INSET = 16;
+const BANNER_WIDTH = SCREEN_WIDTH - BANNER_INSET * 2;
 const BANNER_HEIGHT = 200;
 const POSTER_WIDTH = 118;
 const POSTER_HEIGHT = 176;
@@ -75,7 +77,8 @@ type Props = {
   continueVideos?: OttCatalogItem[];
   continueVideosLoading?: boolean;
   progressById?: Record<string, number>;
-  onLogout: () => void;
+  /** Open Account / Profile tab (sign-out lives on the account screen). */
+  onOpenAccount: () => void;
   onOpenAbacus?: () => void;
   onOpenPaths?: () => void;
   onOpenVideo?: (contentId: string, productCode?: string) => void;
@@ -89,23 +92,23 @@ type Props = {
 function DashboardHeader({
   welcomeName,
   roleCaption,
-  logoSize = 'md',
-  onLogout,
+  logoSize = 'sm',
+  onOpenAccount,
   onOpenAbacus,
 }: {
   welcomeName: string;
   roleCaption: string;
   logoSize?: LogoSize;
-  onLogout: () => void;
+  onOpenAccount: () => void;
   onOpenAbacus?: () => void;
 }) {
   const c = useShellColors();
   return (
-    <View style={[styles.header, { backgroundColor: c.bg, borderBottomColor: c.border }]}>
+    <View style={[styles.header, { backgroundColor: c.bg }]}>
       <View style={styles.headerTopRow}>
         <ViswamLogo
           size={logoSize}
-          variant="light"
+          variant="dark"
           showCompany={false}
           style={[styles.headerLogo, { maxWidth: logoMaxWidth[logoSize] }]}
         />
@@ -117,16 +120,23 @@ function DashboardHeader({
         <View style={styles.headerActions}>
           <Pressable
             style={({ pressed }) => [
-              styles.logoutBtn,
-              { backgroundColor: c.logoutBtnBg, borderColor: c.logoutBtnBorder },
+              styles.accountBtn,
+              {
+                backgroundColor: c.surface,
+                borderColor: c.border,
+              },
               pressed && styles.pressedControl,
             ]}
-            onPress={onLogout}
+            onPress={onOpenAccount}
             delayPressIn={0}
-            accessibilityLabel="Sign out"
+            accessibilityLabel="Account"
+            accessibilityRole="button"
             hitSlop={8}
           >
-            <Ionicons name="log-out-outline" size={20} color={c.text} />
+            <View style={[styles.accountAvatar, { backgroundColor: c.accentMuted }]}>
+              <Ionicons name="person" size={14} color={c.accent} />
+            </View>
+            <Text style={[styles.accountLabel, { color: c.text }]}>Account</Text>
           </Pressable>
         </View>
       </View>
@@ -140,18 +150,18 @@ function DashboardHeader({
   );
 }
 
-/** Shared Viswam LMS home top bar — logo, choose-your-space, logout, welcome line. */
+/** Shared Viswam LMS home top bar — compact logo, account, welcome line. */
 export function LmsHomeHeader({
   welcomeName,
   roleCaption,
-  logoSize,
-  onLogout,
+  logoSize = 'sm',
+  onOpenAccount,
   onOpenAbacus,
 }: {
   welcomeName: string;
   roleCaption: string;
   logoSize?: LogoSize;
-  onLogout: () => void;
+  onOpenAccount: () => void;
   onOpenAbacus?: () => void;
 }) {
   const { colors } = useAppAppearance();
@@ -161,7 +171,7 @@ export function LmsHomeHeader({
         welcomeName={welcomeName}
         roleCaption={roleCaption}
         logoSize={logoSize}
-        onLogout={onLogout}
+        onOpenAccount={onOpenAccount}
         onOpenAbacus={onOpenAbacus}
       />
     </ShellColorsCtx.Provider>
@@ -194,7 +204,7 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
   }, [restartAutoScroll]);
 
   const onMomentumEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(event.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    const index = Math.round(event.nativeEvent.contentOffset.x / BANNER_WIDTH);
     setActiveIndex(index);
     restartAutoScroll();
   };
@@ -258,8 +268,8 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
         windowSize={3}
         removeClippedSubviews
         getItemLayout={(_, index) => ({
-          length: SCREEN_WIDTH,
-          offset: SCREEN_WIDTH * index,
+          length: BANNER_WIDTH,
+          offset: BANNER_WIDTH * index,
           index,
         })}
         onScrollToIndexFailed={() => {}}
@@ -439,7 +449,7 @@ export { buildWelcomeBannerSlides } from '@/src/lib/dashboard-banners';
 export function StreamingDashboardShell({
   welcomeName,
   roleCaption,
-  logoSize = 'md',
+  logoSize = 'sm',
   slides,
   myPrograms,
   programsLoading,
@@ -447,7 +457,7 @@ export function StreamingDashboardShell({
   continueVideos = [],
   continueVideosLoading,
   progressById,
-  onLogout,
+  onOpenAccount,
   onOpenAbacus,
   onOpenPaths,
   onOpenOtt,
@@ -473,7 +483,7 @@ export function StreamingDashboardShell({
           welcomeName={welcomeName}
           roleCaption={roleCaption}
           logoSize={logoSize}
-          onLogout={onLogout}
+          onOpenAccount={onOpenAccount}
           onOpenAbacus={onOpenAbacus}
         />
 
@@ -518,24 +528,23 @@ export function StreamingDashboardShell({
 
 const styles = StyleSheet.create({
   shell: {
-    paddingBottom: 24,
+    paddingBottom: 28,
   },
   pressedControl: {
     opacity: 0.75,
   },
   header: {
     paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
+    paddingTop: 6,
+    paddingBottom: 14,
   },
   headerTopRow: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
-    minHeight: 52,
+    marginBottom: 12,
+    minHeight: 54,
   },
   headerCenter: {
     position: 'absolute',
@@ -547,7 +556,7 @@ const styles = StyleSheet.create({
   },
   headerLogo: {
     flexShrink: 1,
-    maxWidth: 228,
+    maxWidth: 110,
   },
   headerActions: {
     flexDirection: 'row',
@@ -557,29 +566,57 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   headerWelcome: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '800',
-    letterSpacing: -0.3,
-    lineHeight: 28,
+    letterSpacing: -0.4,
+    lineHeight: 30,
   },
   headerCaption: {
     marginTop: 4,
     fontSize: 13,
     lineHeight: 18,
   },
-  logoutBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  accountBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 4,
+    paddingRight: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    shadowColor: '#0B1F3A',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  accountAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
+  },
+  accountLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: -0.1,
   },
   bannerWrap: {
     height: BANNER_HEIGHT,
+    marginHorizontal: BANNER_INSET,
+    marginTop: 4,
+    borderRadius: 20,
+    overflow: 'hidden',
+    shadowColor: '#0B1F3A',
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
   bannerSlide: {
-    width: SCREEN_WIDTH,
+    width: BANNER_WIDTH,
     height: BANNER_HEIGHT,
     justifyContent: 'flex-end',
   },
@@ -590,7 +627,7 @@ const styles = StyleSheet.create({
   },
   bannerContent: {
     paddingHorizontal: 18,
-    paddingBottom: 32,
+    paddingBottom: 28,
     paddingTop: 12,
   },
   bannerBadge: {
@@ -598,9 +635,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
+    borderColor: 'rgba(255,255,255,0.24)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
@@ -623,7 +660,7 @@ const styles = StyleSheet.create({
   },
   bannerSub: {
     marginTop: 4,
-    color: 'rgba(255,255,255,0.78)',
+    color: 'rgba(255,255,255,0.82)',
     fontSize: 13,
     lineHeight: 18,
     maxWidth: '88%',
@@ -637,7 +674,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 6,
+    borderRadius: 10,
   },
   bannerCtaText: {
     color: '#0B1F3A',
@@ -647,7 +684,7 @@ const styles = StyleSheet.create({
   dotsRow: {
     position: 'absolute',
     bottom: 10,
-    right: 18,
+    right: 16,
     flexDirection: 'row',
     gap: 6,
   },
@@ -662,20 +699,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   rowSection: {
-    marginTop: 18,
+    marginTop: 22,
   },
   rowHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   rowHeaderText: { flex: 1, gap: 2 },
   rowTitle: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '800',
-    letterSpacing: 0.2,
+    letterSpacing: -0.2,
   },
   rowSubtitle: {
     fontSize: 12,
@@ -691,8 +728,8 @@ const styles = StyleSheet.create({
   skeletonPoster: {
     width: POSTER_WIDTH,
     height: POSTER_HEIGHT,
-    borderRadius: 14,
-    opacity: 0.6,
+    borderRadius: 16,
+    opacity: 0.55,
   },
   posterCard: {
     width: POSTER_WIDTH,
@@ -702,11 +739,16 @@ const styles = StyleSheet.create({
   posterGradient: {
     width: POSTER_WIDTH,
     height: POSTER_HEIGHT,
-    borderRadius: 10,
+    borderRadius: 16,
     padding: 12,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
+    shadowColor: '#0B1F3A',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   posterArtboard: {
     backgroundColor: '#F8F6F1',
@@ -728,7 +770,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   posterTitle: {
-    marginTop: 8,
+    marginTop: 10,
     fontSize: 13,
     fontWeight: '700',
     lineHeight: 16,

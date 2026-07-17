@@ -195,6 +195,8 @@ function toBrowseProductAssignments(
         productCode: p.productCode,
         productName: meta?.name || p.productName,
         sortOrder: meta?.sortOrder ?? p.sortOrder,
+        posterUrl: meta?.posterUrl || p.posterUrl,
+        updatedAt: meta?.updatedAt || p.updatedAt,
       };
     }),
     workspace?.products,
@@ -212,6 +214,9 @@ function buildTeacherCatalogFromSubjects(
       assignedProductsFromScope(scope).map((p) => ({
         productCode: p.productCode,
         productName: p.productName,
+        posterUrl: p.posterUrl,
+        updatedAt: p.updatedAt,
+        sortOrder: p.sortOrder,
       })),
       includeAbacus,
     ),
@@ -326,6 +331,9 @@ export async function fetchStreamingLearningPathProducts(
         assignedProductsFromScope(dashboard?.productScope ?? null).map((p) => ({
           productCode: p.productCode,
           productName: p.productName,
+          posterUrl: p.posterUrl,
+          updatedAt: p.updatedAt,
+          sortOrder: p.sortOrder,
         })),
         includeAbacus,
       ),
@@ -359,6 +367,9 @@ export async function loadStreamingLearningPathCatalog(
         assignedProductsFromScope(adminScope).map((p) => ({
           productCode: p.productCode,
           productName: p.productName,
+          posterUrl: p.posterUrl,
+          updatedAt: p.updatedAt,
+          sortOrder: p.sortOrder,
         })),
         opts?.includeAbacus,
       ),

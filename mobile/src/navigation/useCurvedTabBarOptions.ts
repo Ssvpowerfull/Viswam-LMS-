@@ -6,7 +6,7 @@ import {
   type CustomTabBarCenter,
 } from '@/src/components/CustomTabBar';
 
-/** Shared screen + tab bar options for the golden portal nav layout. */
+/** Shared screen + tab bar options for the floating glass portal nav layout. */
 export function useCurvedTabBarOptions(opts?: {
   center?: CustomTabBarCenter;
   enabled?: boolean;
@@ -22,8 +22,12 @@ export function useCurvedTabBarOptions(opts?: {
     () =>
       enabled
         ? {
-            height: barHeight,
-            backgroundColor: opts?.tabBarColor ?? '#FFFFFF',
+            position: 'absolute' as const,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: contentInset,
+            backgroundColor: 'transparent',
             borderTopWidth: 0,
             borderTopColor: 'transparent',
             paddingTop: 0,
@@ -34,7 +38,7 @@ export function useCurvedTabBarOptions(opts?: {
             shadowRadius: 0,
           }
         : undefined,
-    [barHeight, enabled, opts?.tabBarColor],
+    [contentInset, enabled],
   );
 
   return useMemo(
@@ -46,10 +50,10 @@ export function useCurvedTabBarOptions(opts?: {
       safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
       screenOptions: {
         headerShown: false as const,
-        tabBarShowLabel: !enabled,
+        tabBarShowLabel: false,
         tabBarStyle,
-        tabBarActiveTintColor: enabled ? '#F5C96A' : undefined,
-        tabBarInactiveTintColor: enabled ? '#AAAAAA' : undefined,
+        tabBarActiveTintColor: enabled ? '#B8973A' : undefined,
+        tabBarInactiveTintColor: enabled ? '#6B7280' : undefined,
         tabBarLabelStyle: enabled
           ? { fontSize: 10, fontWeight: '600' as const }
           : undefined,
@@ -61,7 +65,7 @@ export function useCurvedTabBarOptions(opts?: {
       },
       center: opts?.center ?? 'abacus',
     }),
-    [contentInset, enabled, opts?.center, opts?.sceneBackgroundColor, tabBarStyle],
+    [barHeight, contentInset, enabled, opts?.center, opts?.sceneBackgroundColor, tabBarStyle],
   );
 }
 

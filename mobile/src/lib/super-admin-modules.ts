@@ -36,6 +36,14 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/products',
   },
   {
+    id: 'program-covers',
+    label: 'Program covers',
+    description: 'Change My Programs artwork for every product',
+    group: 'content',
+    icon: 'images-outline',
+    route: '/super-admin/program-covers',
+  },
+  {
     id: 'admins',
     label: 'School management',
     description: 'Schools, admins, and access',

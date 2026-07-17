@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, memo, startTransition } from 'react';
 import { BackHandler, FlatList, InteractionManager, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -50,15 +51,12 @@ import type { TeacherProductScope } from '@/src/lib/teacher-api';
 import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 import {
   childFolders,
-  countItemsInFolderTree,
   countItemsInProductFolders,
   folderById,
   folderParentId,
-  folderSubtitle,
   foldersForBrowseProduct,
   foldersForCatalogProduct,
   itemsAssignedToProductFolders,
-  productBrowseStatsSubtitle,
 } from '@/src/lib/super-admin/paths-folder-tree';
 import {
   matchPlatformProduct,
@@ -66,6 +64,7 @@ import {
   productCodesMatchCatalog,
   resolveProductGroupCatalogCode,
 } from '@/src/lib/product-catalog';
+import { getProductPoster } from '@/src/lib/product-posters';
 import { MY_CLASSES_LABEL, type PathsAudience } from '@/src/lib/paths-navigation';
 import {
   markPathsCatalogFresh,
@@ -165,6 +164,8 @@ type ProductGroup = ReturnType<typeof groupLearningPathsByProduct>[number] & {
   productFolders?: LicensedPathTopicFolder[];
   folderCount?: number;
   itemCount?: number;
+  posterUrl?: string;
+  posterCacheKey?: string;
 };
 
 function findProductGroupForRow(
@@ -216,9 +217,15 @@ const PathsBackButton = memo(function PathsBackButton({
 const PathsContentCard = memo(function PathsContentCard({
   row,
   onOpen,
+  cinematic = false,
+  lessonIndex,
+  gradient,
 }: {
   row: AdminLearningPathRow;
   onOpen: (row: AdminLearningPathRow) => void;
+  cinematic?: boolean;
+  lessonIndex?: number;
+  gradient?: [string, string, ...string[]];
 }) {
   const meta = itemMeta(row);
   const learningItem = toLearningItem(row);
@@ -226,6 +233,59 @@ const PathsContentCard = memo(function PathsContentCard({
     isDocumentContent(learningItem) ||
     isLearningPathVideoContent(learningItem) ||
     isOttVideoContent(learningItem);
+
+  if (cinematic) {
+    const kind = learningPathContentDisplayKind(learningItem);
+    const isVideo = kind === 'video' || kind === 'ott';
+    return (
+      <Pressable
+        style={({ pressed }) => [styles.lessonCard, pressed && canOpen && styles.pressedControl]}
+        onPress={() => onOpen(row)}
+        disabled={!canOpen}
+      >
+        <LinearGradient
+          colors={gradient || ['#102743', '#1C4A76', '#0B1F3A']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.lessonArtwork}
+        >
+          <View style={styles.lessonArtworkOrb} pointerEvents="none" />
+          <View style={styles.lessonPlay}>
+            <Ionicons
+              name={isVideo ? 'play' : meta.icon}
+              size={22}
+              color="#132A45"
+            />
+          </View>
+          {lessonIndex !== undefined ? (
+            <Text style={styles.lessonArtworkNumber}>
+              {String(lessonIndex + 1).padStart(2, '0')}
+            </Text>
+          ) : null}
+        </LinearGradient>
+        <View style={styles.lessonBody}>
+          <Text style={styles.lessonEyebrow}>
+            {isVideo ? 'VIDEO LESSON' : learningPathContentTypeLabel(learningItem).toUpperCase()}
+            {lessonIndex !== undefined
+              ? `  ·  ${String(lessonIndex + 1).padStart(2, '0')}`
+              : ''}
+          </Text>
+          <Text style={styles.lessonTitle} numberOfLines={2}>
+            {row.title || 'Untitled lesson'}
+          </Text>
+          <Text style={styles.lessonMeta} numberOfLines={1}>
+            {meta.label}
+          </Text>
+          {canOpen ? (
+            <View style={styles.watchRow}>
+              <Text style={styles.watchText}>{isVideo ? 'WATCH NOW' : 'OPEN LESSON'}</Text>
+              <Ionicons name="arrow-forward" size={14} color="#F6D98D" />
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable
@@ -237,6 +297,9 @@ const PathsContentCard = memo(function PathsContentCard({
         <Ionicons name={meta.icon} size={20} color={STREAMING_GOLD} />
       </View>
       <View style={styles.cardBody}>
+        <View style={styles.contentTypePill}>
+          <Text style={styles.contentTypeText}>{learningPathContentTypeLabel(learningItem)}</Text>
+        </View>
         <Text style={styles.itemTitle} numberOfLines={2}>
           {row.title || 'Untitled'}
         </Text>
@@ -244,7 +307,11 @@ const PathsContentCard = memo(function PathsContentCard({
           {meta.label}
         </Text>
       </View>
-      {canOpen ? <Ionicons name="chevron-forward" size={18} color={STREAMING_TEXT_MUTED} /> : null}
+      {canOpen ? (
+        <View style={styles.cardArrow}>
+          <Ionicons name="arrow-forward" size={16} color="#fff" />
+        </View>
+      ) : null}
     </Pressable>
   );
 });
@@ -254,17 +321,32 @@ const PathsTopicCard = memo(function PathsTopicCard({
   gradient,
   onPress,
   icon = 'book-outline',
+  journeyIndex,
 }: {
   grp: LearningPathTopicGroup;
   gradient?: [string, string, ...string[]];
   onPress: () => void;
   icon?: keyof typeof Ionicons.glyphMap;
+  journeyIndex?: number;
 }) {
+  const isJourney = journeyIndex !== undefined;
   return (
     <Pressable
-      style={({ pressed }) => [styles.topicCard, pressed && styles.pressedControl]}
+      style={({ pressed }) => [
+        styles.topicCard,
+        isJourney && styles.journeyCard,
+        pressed && styles.pressedControl,
+      ]}
       onPress={onPress}
     >
+      {isJourney ? (
+        <LinearGradient
+          colors={gradient || ['#1A3557', '#B8973A']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={styles.journeyAccent}
+        />
+      ) : null}
       <LinearGradient
         colors={gradient || ['#1A3557', '#254A73']}
         start={{ x: 0, y: 0 }}
@@ -272,13 +354,66 @@ const PathsTopicCard = memo(function PathsTopicCard({
         style={styles.topicIcon}
       >
         <Ionicons name={icon} size={22} color="#fff" />
+        {isJourney ? (
+          <View style={styles.journeyStepBadge}>
+            <Text style={styles.journeyStepNumber}>
+              {String((journeyIndex ?? 0) + 1).padStart(2, '0')}
+            </Text>
+          </View>
+        ) : null}
       </LinearGradient>
       <View style={styles.cardBody}>
+        <Text style={styles.topicEyebrow}>
+          {isJourney
+            ? `PATHWAY ${String((journeyIndex ?? 0) + 1).padStart(2, '0')}`
+            : icon === 'folder-open-outline'
+              ? 'LEARNING FOLDER'
+              : 'LEARNING COLLECTION'}
+        </Text>
         <Text style={styles.topicTitle}>{grp.label}</Text>
-        <Text style={styles.topicSub}>{grp.subtitle}</Text>
+        <Text style={styles.topicSub}>
+          {isJourney
+            ? 'Continue through this learning pathway'
+            : icon === 'folder-open-outline'
+              ? 'Open this folder to continue'
+              : 'Open to continue learning'}
+        </Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={STREAMING_TEXT_MUTED} />
+      <View style={styles.cardArrow}>
+        <Ionicons name="arrow-forward" size={16} color="#fff" />
+      </View>
     </Pressable>
+  );
+});
+
+const PathsFolderHero = memo(function PathsFolderHero({
+  title,
+  subtitle,
+  gradient,
+}: {
+  title: string;
+  subtitle: string;
+  gradient?: [string, string, ...string[]];
+}) {
+  return (
+    <LinearGradient
+      colors={gradient || ['#081525', '#1B3F65']}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.folderHero}
+    >
+      <View style={styles.folderHeroOrb} pointerEvents="none" />
+      <View style={styles.folderHeroBadge}>
+        <Ionicons name="map-outline" size={12} color="#F6D98D" />
+        <Text style={styles.folderHeroBadgeText}>YOUR LEARNING JOURNEY</Text>
+      </View>
+      <Text style={styles.folderHeroTitle}>{title}</Text>
+      <Text style={styles.folderHeroSubtitle}>{subtitle}</Text>
+      <View style={styles.folderHeroHint}>
+        <Ionicons name="navigate-circle-outline" size={17} color="#F6D98D" />
+        <Text style={styles.folderHeroHintText}>Choose your next pathway below</Text>
+      </View>
+    </LinearGradient>
   );
 });
 
@@ -299,6 +434,11 @@ const PathsProductCard = memo(function PathsProductCard({
   onPress: () => void;
 }) {
   const catalog = matchPlatformProduct(group.code, group.label);
+  const poster = getProductPoster(
+    catalog?.key || group.code,
+    group.posterUrl,
+    group.posterCacheKey,
+  );
   const itemCount = group.itemCount ?? group.items.length;
   const isAbacus = pathsOnlyBrowse && isAbacusProductRef(group.code, group.label);
   const showLoadingSubtitle = countsPending && itemCount === 0;
@@ -307,6 +447,34 @@ const PathsProductCard = memo(function PathsProductCard({
       style={({ pressed }) => [styles.productCard, pressed && styles.pressedControl]}
       onPress={onPress}
     >
+      {poster ? (
+        <Image
+          source={poster}
+          style={styles.productPoster}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+        />
+      ) : null}
+      <LinearGradient
+        colors={[
+          'rgba(7, 16, 30, 0.12)',
+          'rgba(7, 16, 30, 0.68)',
+          'rgba(7, 16, 30, 0.97)',
+        ]}
+        locations={[0, 0.48, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={styles.productGlow} pointerEvents="none" />
+      <View style={styles.productTopRow}>
+        <View style={styles.programBadge}>
+          <Ionicons name="sparkles" size={11} color="#F6D98D" />
+          <Text style={styles.programBadgeText}>YOUR PROGRAM</Text>
+        </View>
+        <View style={styles.productRoundArrow}>
+          <Ionicons name="arrow-up" size={18} color="#fff" style={styles.diagonalArrow} />
+        </View>
+      </View>
+      <View style={styles.productCardContent}>
       <LinearGradient
         colors={catalog?.gradient || ['#0B1F3A', '#153456']}
         start={{ x: 0, y: 0 }}
@@ -320,20 +488,20 @@ const PathsProductCard = memo(function PathsProductCard({
         <Text style={styles.productSub}>
           {showLoadingSubtitle
             ? isAbacus
-              ? 'Open Abacus hub · loading…'
-              : 'Loading content…'
+              ? 'Preparing your Abacus hub…'
+              : 'Preparing your learning space…'
             : isAbacus
-              ? (group.classCount ?? 0) > 0
-                ? `Open Abacus hub · ${productBrowseStatsSubtitle(group.classCount ?? 0, itemCount)}`
-                : `Open Abacus hub · ${itemCount} item${itemCount === 1 ? '' : 's'}`
-              : pathFoldersLoading && allPathFoldersCount === 0 && (pathsOnlyBrowse || group.usesFolders)
-                ? `${itemCount} item${itemCount === 1 ? '' : 's'}`
-                : pathsOnlyBrowse || group.usesFolders
-                  ? productBrowseStatsSubtitle(group.classCount ?? 0, itemCount)
-                  : `${group.classCount ?? 0} class${(group.classCount ?? 0) === 1 ? '' : 'es'} · ${itemCount} item${itemCount === 1 ? '' : 's'}`}
+              ? 'Open the Abacus learning hub'
+              : pathFoldersLoading && allPathFoldersCount === 0
+                ? 'Preparing your learning space…'
+                : 'Continue your learning journey'}
         </Text>
       </View>
-      <Ionicons name="chevron-forward" size={20} color={STREAMING_TEXT_MUTED} />
+      </View>
+      <View style={styles.exploreRow}>
+        <Text style={styles.exploreText}>EXPLORE PROGRAM</Text>
+        <View style={styles.exploreLine} />
+      </View>
     </Pressable>
   );
 });
@@ -600,6 +768,8 @@ export function StreamingLearningPathsScreen({
             productName: p.productName,
             classesFrom: undefined,
             classesTo: undefined,
+            posterUrl: p.posterUrl,
+            updatedAt: p.updatedAt,
           }));
     const ordered = sortProductsByCatalogOrder(
       source.map((p) => ({
@@ -612,6 +782,8 @@ export function StreamingLearningPathsScreen({
       productName: p.productName,
       classesFrom: p.classesFrom,
       classesTo: p.classesTo,
+      posterUrl: p.posterUrl,
+      updatedAt: p.updatedAt,
     }));
     return showAbacusInPrograms ? ordered : filterOutAbacusProducts(ordered);
   }, [products, licensedScope, showAbacusInPrograms]);
@@ -633,6 +805,14 @@ export function StreamingLearningPathsScreen({
     const enriched = groups.map((group) => {
         const isAbacusGroup = isAbacusProductRef(group.code, group.label);
         const abacusRows = isAbacusGroup ? abacusPathBrowseRows(items, pathsOnlyBrowse) : [];
+        const licensedProduct = licensedProducts.find((product) =>
+          productCodesMatchCatalog(
+            group.code,
+            product.productCode,
+            product.productName,
+            group.label,
+          ),
+        );
 
         if (!foldersReady && pathsOnlyBrowse && !isAbacusGroup) {
           const classCount = groupLearningPathsByClass(group.items).length;
@@ -645,6 +825,8 @@ export function StreamingLearningPathsScreen({
             productFolders: [],
             folderCount: 0,
             itemCount: 0,
+            posterUrl: licensedProduct?.posterUrl,
+            posterCacheKey: licensedProduct?.updatedAt,
           };
         }
 
@@ -702,6 +884,8 @@ export function StreamingLearningPathsScreen({
           productFolders,
           folderCount: productFolders.length,
           itemCount,
+          posterUrl: licensedProduct?.posterUrl,
+          posterCacheKey: licensedProduct?.updatedAt,
         };
       });
 
@@ -754,15 +938,10 @@ export function StreamingLearningPathsScreen({
   const folderChildGroups = useMemo((): LearningPathTopicGroup[] => {
     if (!selectedProduct || !selectedUsesFolderTree) return [];
     return childFolders(productPathFolders, currentFolderId).map((folder) => {
-      const videoCount = countItemsInFolderTree(
-        selectedProduct.items,
-        productPathFolders,
-        folder._id,
-      );
       return {
         key: `folder::${folder._id}`,
         label: folder.name,
-        subtitle: folderSubtitle(folder._id, productPathFolders, videoCount),
+        subtitle: 'Learning folder',
         items: [],
       };
     });
@@ -1167,8 +1346,16 @@ export function StreamingLearningPathsScreen({
     onPress: () => void,
     gradient?: [string, string, ...string[]],
     icon?: keyof typeof Ionicons.glyphMap,
+    journeyIndex?: number,
   ) => (
-    <PathsTopicCard key={grp.key} grp={grp} gradient={gradient} onPress={onPress} icon={icon} />
+    <PathsTopicCard
+      key={grp.key}
+      grp={grp}
+      gradient={gradient}
+      onPress={onPress}
+      icon={icon}
+      journeyIndex={journeyIndex}
+    />
   );
 
   const previewModal = (
@@ -1268,7 +1455,7 @@ export function StreamingLearningPathsScreen({
           <View style={styles.header}>
             <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedSubject.label}</Text>
             <Text style={[styles.pageSub, themeStyles.pageSub]}>
-              {sortedDirectItems.length} item{sortedDirectItems.length === 1 ? '' : 's'} · {selectedProduct.label}
+              {selectedProduct.label} · Ready to continue
             </Text>
           </View>
           <FlatList
@@ -1292,12 +1479,7 @@ export function StreamingLearningPathsScreen({
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedSubject.label}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {subjectChapterGroups.length}{' '}
-            {subjectChapterGroups.length === 1 ? segmentSingular : segmentPlural}
-            {sortedDirectItems.length > 0
-              ? ` · ${sortedDirectItems.length} lesson${sortedDirectItems.length === 1 ? '' : 's'}`
-              : ''}{' '}
-            · {selectedProduct.label}
+            {selectedProduct.label} · Choose where to continue
           </Text>
         </View>
         <FlatList
@@ -1333,8 +1515,7 @@ export function StreamingLearningPathsScreen({
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedClass.label}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {subjectGroups.length} subject{subjectGroups.length === 1 ? '' : 'es'} ·{' '}
-            {selectedProduct.label}
+            {selectedProduct.label} · Choose a subject
           </Text>
         </View>
         <FlatList
@@ -1380,16 +1561,12 @@ export function StreamingLearningPathsScreen({
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
         {renderBack(backLabel, goFolderParent)}
-        <View style={styles.header}>
-          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{currentPathFolder.name}</Text>
-          <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {folderSubtitle(
-              currentPathFolder._id,
-              productPathFolders,
-              countItemsInFolderTree(selectedProduct.items, productPathFolders, currentPathFolder._id),
-            )}{' '}
-            · {selectedProduct.label}
-          </Text>
+        <View style={styles.folderHeroWrap}>
+          <PathsFolderHero
+            title={currentPathFolder.name}
+            subtitle={`${selectedProduct.label} · Continue your journey`}
+            gradient={catalog?.gradient}
+          />
         </View>
         {folderContentPending ? (
           <LoadingView label="Loading videos…" variant="auto" />
@@ -1400,8 +1577,28 @@ export function StreamingLearningPathsScreen({
             contentContainerStyle={styles.list}
             ListFooterComponent={
               folderItems.length > 0 ? (
-                <View style={styles.directItemsBlock}>
-                  {folderItems.map((item) => renderContentCard(item))}
+                <View style={styles.folderLessonsBlock}>
+                  <View style={styles.folderLessonsHeading}>
+                    <View>
+                      <Text style={styles.folderLessonsKicker}>READY WHEN YOU ARE</Text>
+                      <Text style={[styles.folderLessonsTitle, themeStyles.pageTitle]}>
+                        Continue learning
+                      </Text>
+                    </View>
+                    <View style={styles.folderLessonsIcon}>
+                      <Ionicons name="play" size={16} color="#1A3557" />
+                    </View>
+                  </View>
+                  {folderItems.map((item, index) => (
+                    <PathsContentCard
+                      key={String(item._id)}
+                      row={item}
+                      onOpen={openRow}
+                      cinematic
+                      lessonIndex={index}
+                      gradient={catalog?.gradient}
+                    />
+                  ))}
                 </View>
               ) : folderChildGroups.length === 0 ? (
                 <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
@@ -1412,8 +1609,14 @@ export function StreamingLearningPathsScreen({
                 <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
               ) : null
             }
-            renderItem={({ item: grp }) =>
-              renderGroupCard(grp, () => openPathFolder(grp.key), catalog?.gradient)
+            renderItem={({ item: grp, index }) =>
+              renderGroupCard(
+                grp,
+                () => openPathFolder(grp.key),
+                catalog?.gradient,
+                'folder-open-outline',
+                index,
+              )
             }
           />
         )}
@@ -1440,17 +1643,17 @@ export function StreamingLearningPathsScreen({
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
         {renderBack('Programs', goProducts)}
-        <View style={styles.header}>
-          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
-          <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {(loading || pathFoldersLoading) &&
-            (selectedProduct.itemCount ?? selectedProduct.items.length) === 0
-              ? 'Loading content…'
-              : productBrowseStatsSubtitle(
-                  folderChildGroups.length,
-                  selectedProduct.itemCount ?? selectedProduct.items.length,
-                )}
-          </Text>
+        <View style={styles.folderHeroWrap}>
+          <PathsFolderHero
+            title={selectedProduct.label}
+            subtitle={
+              (loading || pathFoldersLoading) &&
+              (selectedProduct.itemCount ?? selectedProduct.items.length) === 0
+                ? 'Preparing your learning journey…'
+                : 'A guided pathway built around your program'
+            }
+            gradient={catalog?.gradient}
+          />
         </View>
         <FlatList
           data={folderChildGroups}
@@ -1471,8 +1674,14 @@ export function StreamingLearningPathsScreen({
               </View>
             ) : null
           }
-          renderItem={({ item: grp }) =>
-            renderGroupCard(grp, () => openPathFolder(grp.key), catalog?.gradient, 'folder-open-outline')
+          renderItem={({ item: grp, index }) =>
+            renderGroupCard(
+              grp,
+              () => openPathFolder(grp.key),
+              catalog?.gradient,
+              'folder-open-outline',
+              index,
+            )
           }
         />
         {previewModal}
@@ -1521,8 +1730,8 @@ export function StreamingLearningPathsScreen({
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
             {loading && selectedProduct.items.length === 0
-              ? 'Loading content…'
-              : `${classGroups.length} class${classGroups.length === 1 ? '' : 'es'} · ${selectedProduct.items.length} item${selectedProduct.items.length === 1 ? '' : 's'}`}
+              ? 'Preparing your learning space…'
+              : 'Choose a class to continue'}
           </Text>
         </View>
         <FlatList
@@ -1563,11 +1772,46 @@ export function StreamingLearningPathsScreen({
         ListHeaderComponent={
           <>
             {fromHomeStack ? renderBack('Home', exitToHome) : null}
-            <View style={styles.header}>
-              <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{MY_CLASSES_LABEL}</Text>
-              <Text style={[styles.pageSub, themeStyles.pageSub]}>
-                Choose a program, then pick a folder
+            <LinearGradient
+              colors={['#081525', '#142E4D', '#1B3F65']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.programsHero}
+            >
+              <View style={styles.heroOrbOne} pointerEvents="none" />
+              <View style={styles.heroOrbTwo} pointerEvents="none" />
+              <View style={styles.heroKicker}>
+                <View style={styles.heroKickerDot} />
+                <Text style={styles.heroKickerText}>SKILLHOUR LEARNING</Text>
+              </View>
+              <Text style={styles.heroTitle}>{MY_CLASSES_LABEL}</Text>
+              <Text style={styles.heroSubtitle}>
+                Your licensed learning universe, organised and ready to explore.
               </Text>
+              <View style={styles.heroStatsRow}>
+                <View style={styles.heroStat}>
+                  <Text style={styles.heroStatValue}>{productGroups.length}</Text>
+                  <Text style={styles.heroStatLabel}>
+                    {productGroups.length === 1 ? 'PROGRAM' : 'PROGRAMS'}
+                  </Text>
+                </View>
+                <View style={styles.heroDivider} />
+                <View style={styles.heroStat}>
+                  <Text style={styles.heroStatValue}>Ready</Text>
+                  <Text style={styles.heroStatLabel}>YOUR LEARNING SPACE</Text>
+                </View>
+              </View>
+            </LinearGradient>
+            <View style={styles.collectionHeading}>
+              <View>
+                <Text style={[styles.collectionTitle, themeStyles.pageTitle]}>Your collection</Text>
+                <Text style={[styles.collectionSub, themeStyles.pageSub]}>
+                  Tap a program to continue your journey
+                </Text>
+              </View>
+              <View style={styles.collectionIcon}>
+                <Ionicons name="grid-outline" size={18} color={colors.accent} />
+              </View>
             </View>
           </>
         }
@@ -1601,26 +1845,30 @@ const styles = StyleSheet.create({
   pressedControl: { opacity: 0.75 },
   header: {
     paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing['4'],
-    paddingBottom: spacing['2'],
-    gap: 6,
+    paddingTop: spacing['5'],
+    paddingBottom: spacing['4'],
+    gap: 7,
   },
   pageTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    fontSize: 30,
+    fontWeight: '900',
+    letterSpacing: -0.8,
   },
   pageSub: {
     fontSize: 14,
     lineHeight: 20,
   },
   backRow: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing['2'],
-    paddingBottom: spacing['1'],
+    marginHorizontal: layout.screenPadding,
+    marginTop: spacing['2'],
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(184, 151, 58, 0.10)',
   },
   backText: {
     fontSize: 15,
@@ -1628,62 +1876,181 @@ const styles = StyleSheet.create({
   },
   list: {
     paddingHorizontal: layout.screenPadding,
-    paddingBottom: 48,
+    paddingBottom: 112,
   },
   directItemsBlock: {
     marginBottom: spacing['4'],
     gap: 10,
   },
   productCard: {
+    minHeight: 226,
+    padding: 18,
+    marginBottom: 16,
+    borderRadius: 24,
+    backgroundColor: '#0B1F3A',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    overflow: 'hidden',
+  },
+  productPoster: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+    opacity: 0.82,
+  },
+  productGlow: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    top: -100,
+    right: -50,
+    backgroundColor: 'rgba(246, 217, 141, 0.12)',
+  },
+  productTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 2,
+  },
+  programBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(7,16,30,0.52)',
+    borderWidth: 1,
+    borderColor: 'rgba(246,217,141,0.28)',
+  },
+  programBadgeText: {
+    color: '#F6D98D',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+  },
+  productRoundArrow: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  diagonalArrow: {
+    transform: [{ rotate: '45deg' }],
+  },
+  productCardContent: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    padding: 14,
-    marginBottom: 12,
-    borderRadius: 16,
-    backgroundColor: STREAMING_SURFACE,
-    borderWidth: 1,
-    borderColor: STREAMING_BORDER,
+    marginTop: 54,
+    zIndex: 2,
   },
   productIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
+    width: 50,
+    height: 50,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
   productTitle: {
     color: '#fff',
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: -0.4,
   },
   productSub: {
-    color: STREAMING_TEXT_MUTED,
-    fontSize: 12,
-    marginTop: 2,
+    color: 'rgba(255,255,255,0.76)',
+    fontSize: 12.5,
+    marginTop: 3,
+  },
+  exploreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 18,
+    zIndex: 2,
+  },
+  exploreText: {
+    color: '#F6D98D',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1.4,
+  },
+  exploreLine: {
+    height: 1,
+    flex: 1,
+    backgroundColor: 'rgba(246,217,141,0.3)',
   },
   topicCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    padding: 14,
-    marginBottom: 10,
-    borderRadius: 14,
+    padding: 16,
+    marginBottom: 12,
+    borderRadius: 18,
     backgroundColor: STREAMING_SURFACE,
     borderWidth: 1,
     borderColor: STREAMING_BORDER,
   },
+  journeyCard: {
+    minHeight: 104,
+    paddingVertical: 18,
+    paddingLeft: 20,
+    borderRadius: 21,
+    overflow: 'hidden',
+    borderColor: 'rgba(212,175,90,0.2)',
+  },
+  journeyAccent: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 6,
+  },
   topicIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: 54,
+    height: 54,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  journeyStepBadge: {
+    position: 'absolute',
+    right: -7,
+    bottom: -7,
+    minWidth: 25,
+    height: 25,
+    paddingHorizontal: 4,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F6D98D',
+    borderWidth: 2,
+    borderColor: '#1A3557',
+  },
+  journeyStepNumber: {
+    color: '#1A3557',
+    fontSize: 8,
+    fontWeight: '900',
+  },
+  topicEyebrow: {
+    color: STREAMING_GOLD,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+    marginBottom: 2,
+  },
   topicTitle: {
     color: '#fff',
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 17,
+    fontWeight: '900',
   },
   topicSub: {
     color: STREAMING_TEXT_MUTED,
@@ -1694,17 +2061,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 14,
-    marginBottom: 10,
-    borderRadius: 14,
+    padding: 15,
+    marginBottom: 12,
+    borderRadius: 18,
     backgroundColor: STREAMING_SURFACE,
     borderWidth: 1,
     borderColor: STREAMING_BORDER,
   },
   itemIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 48,
+    height: 48,
+    borderRadius: 15,
     backgroundColor: 'rgba(212, 175, 90, 0.12)',
     borderWidth: 1,
     borderColor: 'rgba(212, 175, 90, 0.28)',
@@ -1713,8 +2080,8 @@ const styles = StyleSheet.create({
   },
   itemTitle: {
     color: '#fff',
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 15.5,
+    fontWeight: '800',
     lineHeight: 20,
   },
   itemMeta: {
@@ -1722,7 +2089,328 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 3,
   },
+  folderLessonsBlock: {
+    marginTop: 12,
+    marginBottom: spacing['4'],
+    gap: 13,
+  },
+  folderLessonsHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 3,
+  },
+  folderLessonsKicker: {
+    color: STREAMING_GOLD,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+  },
+  folderLessonsTitle: {
+    color: '#fff',
+    fontSize: 21,
+    fontWeight: '900',
+    letterSpacing: -0.35,
+    marginTop: 3,
+  },
+  folderLessonsIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F6D98D',
+  },
+  lessonCard: {
+    minHeight: 124,
+    flexDirection: 'row',
+    borderRadius: 21,
+    overflow: 'hidden',
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,90,0.18)',
+  },
+  lessonArtwork: {
+    width: 116,
+    minHeight: 124,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  lessonArtworkOrb: {
+    position: 'absolute',
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    top: -45,
+    right: -40,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  lessonPlay: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F6D98D',
+    borderWidth: 4,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  lessonArtworkNumber: {
+    position: 'absolute',
+    left: 10,
+    bottom: 8,
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  lessonBody: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    justifyContent: 'center',
+  },
+  lessonEyebrow: {
+    color: STREAMING_GOLD,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1,
+    marginBottom: 5,
+  },
+  lessonTitle: {
+    color: '#fff',
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: '800',
+  },
+  lessonMeta: {
+    color: STREAMING_TEXT_MUTED,
+    fontSize: 10.5,
+    marginTop: 4,
+  },
+  watchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+  },
+  watchText: {
+    color: '#F6D98D',
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
   cardBody: { flex: 1, gap: 2 },
+  contentTypePill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(212,175,90,0.12)',
+    marginBottom: 2,
+  },
+  contentTypeText: {
+    color: STREAMING_GOLD,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  cardArrow: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.09)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  programsHero: {
+    minHeight: 270,
+    marginTop: 10,
+    marginBottom: 26,
+    padding: 22,
+    borderRadius: 28,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  heroOrbOne: {
+    position: 'absolute',
+    width: 230,
+    height: 230,
+    borderRadius: 115,
+    top: -115,
+    right: -65,
+    backgroundColor: 'rgba(246,217,141,0.14)',
+  },
+  heroOrbTwo: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    bottom: -95,
+    left: -40,
+    backgroundColor: 'rgba(68,137,204,0.18)',
+  },
+  heroKicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 10,
+  },
+  heroKickerDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#F6D98D',
+  },
+  heroKickerText: {
+    color: '#F6D98D',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1.5,
+  },
+  heroTitle: {
+    color: '#fff',
+    fontSize: 35,
+    lineHeight: 40,
+    fontWeight: '900',
+    letterSpacing: -1.2,
+  },
+  heroSubtitle: {
+    color: 'rgba(255,255,255,0.72)',
+    maxWidth: 290,
+    marginTop: 7,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  heroStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 22,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.18)',
+  },
+  heroStat: {
+    flex: 1,
+  },
+  heroStatValue: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: '900',
+  },
+  heroStatLabel: {
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 2,
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+  },
+  heroDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 34,
+    marginHorizontal: 18,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  collectionHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  collectionTitle: {
+    fontSize: 21,
+    fontWeight: '900',
+    letterSpacing: -0.35,
+  },
+  collectionSub: {
+    fontSize: 12,
+    marginTop: 3,
+  },
+  collectionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(184,151,58,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(184,151,58,0.2)',
+  },
+  folderHeroWrap: {
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: 12,
+    paddingBottom: 20,
+  },
+  folderHero: {
+    minHeight: 220,
+    padding: 22,
+    borderRadius: 27,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
+  folderHeroOrb: {
+    position: 'absolute',
+    width: 210,
+    height: 210,
+    borderRadius: 105,
+    right: -70,
+    top: -100,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  folderHeroBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 12,
+    borderRadius: 999,
+    backgroundColor: 'rgba(7,16,30,0.3)',
+    borderWidth: 1,
+    borderColor: 'rgba(246,217,141,0.3)',
+  },
+  folderHeroBadgeText: {
+    color: '#F6D98D',
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1.15,
+  },
+  folderHeroTitle: {
+    color: '#fff',
+    fontSize: 29,
+    lineHeight: 35,
+    fontWeight: '900',
+    letterSpacing: -0.7,
+  },
+  folderHeroSubtitle: {
+    color: 'rgba(255,255,255,0.76)',
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginTop: 6,
+  },
+  folderHeroHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 18,
+    paddingTop: 13,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.2)',
+  },
+  folderHeroHintText: {
+    color: 'rgba(255,255,255,0.72)',
+    fontSize: 11,
+    fontWeight: '700',
+  },
   empty: {
     textAlign: 'center',
     marginTop: 32,

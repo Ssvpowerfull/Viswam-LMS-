@@ -10,6 +10,7 @@ import { fetchTodayDailyDose, type DailyDoseEntry } from '@/src/lib/daily-dose-a
 import { DailyDoseCountdown } from '@/src/components/daily-dose/DailyDoseCountdown';
 import { colors, radius, spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
 type Role = 'student' | 'teacher' | 'admin';
 type QPhase = 'idle' | 'thinking' | 'revealed';
@@ -71,6 +72,7 @@ function ThinkTimerRing({
 export function QuestionOfTheDayScreen({ role }: { role: Role }) {
   const router = useRouter();
   const { colors: theme } = useAppAppearance();
+  const tabBarInset = useTabBarBottomInset();
   const [loading, setLoading] = useState(true);
   const [question, setQuestion] = useState<DailyDoseEntry | null>(null);
   const [secondsUntilNext, setSecondsUntilNext] = useState(0);
@@ -143,14 +145,10 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.bg }]} edges={['top']}>
-      <View
-        pointerEvents="none"
-        style={[styles.glow, { backgroundColor: 'rgba(16,185,129,0.14)' }]}
-      />
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: tabBarInset + 28 }]}>
         <Pressable style={styles.back} onPress={() => router.replace(hubHref(role) as '/student/daily-dose')}>
-          <Ionicons name="arrow-back" size={18} color={theme.textMuted} />
-          <Text style={[styles.backText, { color: theme.textMuted }]}>Back to Daily Dose</Text>
+          <Ionicons name="chevron-back" size={18} color={theme.text} />
+          <Text style={[styles.backText, { color: theme.text }]}>Daily Dose</Text>
         </Pressable>
 
         <DailyDoseCountdown secondsUntilNext={secondsUntilNext} />
@@ -165,16 +163,30 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
           </View>
         ) : (
           <View style={[styles.shell, { borderColor: 'rgba(16,185,129,0.35)' }]}>
-            <LinearGradient colors={['#0f766e', '#0B1F3A']} style={styles.hero}>
+            <LinearGradient
+              colors={['#052E35', '#0F766E', '#10B981']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.hero}
+            >
+              <View style={styles.heroOrb} pointerEvents="none" />
               <View style={styles.badge}>
-                <Ionicons name="bulb" size={14} color="#fff" />
-                <Text style={styles.badgeText}>Question of the Day</Text>
+                <Ionicons name="sparkles" size={12} color="#D1FAE5" />
+                <Text style={styles.badgeText}>TODAY&apos;S BRAIN CHALLENGE</Text>
               </View>
               <Text style={styles.qText}>{question.question}</Text>
+              <View style={styles.heroFooter}>
+                <Ionicons name="flash-outline" size={17} color="#fff" />
+                <Text style={styles.heroFooterText}>Focus. Think. Reveal.</Text>
+              </View>
             </LinearGradient>
             <View style={[styles.body, { backgroundColor: theme.surface }]}>
               {phase === 'idle' ? (
                 <View style={styles.center}>
+                  <View style={styles.phaseIcon}>
+                    <Ionicons name="hourglass-outline" size={25} color={colors.emerald} />
+                  </View>
+                  <Text style={[styles.phaseTitle, { color: theme.text }]}>Ready to begin?</Text>
                   <Text style={[styles.hint, { color: theme.textMuted }]}>
                     Take a moment to think. You have{' '}
                     <Text style={{ fontWeight: '800', color: theme.text }}>{thinkSeconds} seconds</Text> before the
@@ -188,15 +200,23 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
               ) : null}
               {phase === 'thinking' ? (
                 <View style={styles.center}>
+                  <Text style={styles.thinkingKicker}>YOUR THINKING TIME</Text>
                   <ThinkTimerRing progress={progress} secondsLeft={left} innerBg={theme.surface} />
-                  <Text style={[styles.thinkHint, { color: theme.textMuted }]}>Think carefully…</Text>
+                  <Text style={[styles.thinkHint, { color: theme.textMuted }]}>
+                    Trust your reasoning. The answer is coming.
+                  </Text>
                 </View>
               ) : null}
               {phase === 'revealed' ? (
                 <View style={styles.answerBox}>
                   <View style={styles.answerHeader}>
-                    <Ionicons name="bulb" size={18} color="#b45309" />
-                    <Text style={styles.answerLabel}>Answer</Text>
+                    <View style={styles.answerIcon}>
+                      <Ionicons name="checkmark" size={17} color="#fff" />
+                    </View>
+                    <View>
+                      <Text style={styles.answerKicker}>MOMENT OF TRUTH</Text>
+                      <Text style={styles.answerLabel}>The answer</Text>
+                    </View>
                   </View>
                   <Text style={[styles.answerText, { color: theme.text }]}>{revealedAnswer || 'Loading answer…'}</Text>
                   <Pressable style={styles.secondaryBtn} onPress={reset}>
@@ -215,17 +235,19 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  glow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 220,
-    opacity: 0.9,
+  scroll: { padding: spacing.md },
+  back: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 40,
+    paddingHorizontal: 11,
+    marginBottom: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(16,185,129,0.1)',
   },
-  scroll: { padding: spacing.md, paddingBottom: spacing.xl * 2 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.md },
-  backText: { fontSize: 14, fontWeight: '600' },
+  backText: { fontSize: 13, fontWeight: '800' },
   empty: {
     borderWidth: 1,
     borderRadius: radius.xl,
@@ -235,45 +257,73 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontWeight: '700', marginTop: spacing.sm },
   shell: {
-    borderRadius: radius.xl,
+    borderRadius: 28,
     overflow: 'hidden',
-    marginTop: spacing.md,
+    marginTop: 14,
     borderWidth: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
   },
-  hero: { padding: spacing.lg, paddingVertical: spacing.xl },
+  hero: {
+    minHeight: 300,
+    padding: 22,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  heroOrb: {
+    position: 'absolute',
+    width: 230,
+    height: 230,
+    borderRadius: 115,
+    right: -80,
+    top: -110,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+  },
   badge: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: 'rgba(5,46,53,0.28)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(209,250,229,0.22)',
   },
-  badgeText: { color: '#fff', fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
-  qText: { color: '#fff', fontSize: 22, fontWeight: '800', lineHeight: 30, marginTop: spacing.md },
-  body: { padding: spacing.lg },
+  badgeText: { color: '#D1FAE5', fontSize: 8, fontWeight: '900', letterSpacing: 1.15 },
+  qText: { color: '#fff', fontSize: 24, fontWeight: '900', lineHeight: 32, marginTop: 25, letterSpacing: -0.35 },
+  heroFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 24,
+    paddingTop: 15,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.2)',
+  },
+  heroFooterText: { color: 'rgba(255,255,255,0.72)', fontSize: 11, fontWeight: '700' },
+  body: { padding: 18 },
   center: { alignItems: 'center', paddingVertical: spacing.md },
+  phaseIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+    backgroundColor: 'rgba(16,185,129,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.18)',
+  },
+  phaseTitle: { fontSize: 20, fontWeight: '900', letterSpacing: -0.3, marginBottom: 7 },
   hint: { fontSize: 14, textAlign: 'center', marginBottom: spacing.lg, lineHeight: 22, paddingHorizontal: spacing.sm },
   primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: colors.emerald,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 999,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    minHeight: 52,
+    paddingHorizontal: 25,
+    borderRadius: 16,
   },
   primaryBtnText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   timerWrap: {
@@ -292,16 +342,32 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   timerNum: { fontSize: 48, fontWeight: '900', color: colors.emerald },
-  thinkHint: { fontSize: 14, fontWeight: '600', marginTop: spacing.lg },
-  answerBox: {
-    borderRadius: radius.lg,
-    backgroundColor: 'rgba(245,158,11,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(245,158,11,0.35)',
-    padding: spacing.md,
+  thinkingKicker: {
+    color: colors.emerald,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    marginBottom: 18,
   },
-  answerHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  answerLabel: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', color: '#b45309', letterSpacing: 0.5 },
+  thinkHint: { fontSize: 13, lineHeight: 19, fontWeight: '600', marginTop: spacing.lg, textAlign: 'center' },
+  answerBox: {
+    borderRadius: 20,
+    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.24)',
+    padding: 17,
+  },
+  answerHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  answerIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.emerald,
+  },
+  answerKicker: { color: colors.emerald, fontSize: 7.5, fontWeight: '900', letterSpacing: 1 },
+  answerLabel: { fontSize: 15, fontWeight: '900', color: colors.navy, marginTop: 2 },
   answerText: { fontSize: 18, fontWeight: '700', lineHeight: 26, marginTop: 10 },
   secondaryBtn: {
     marginTop: spacing.md,

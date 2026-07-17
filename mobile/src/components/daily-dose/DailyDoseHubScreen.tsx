@@ -3,8 +3,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { colors, radius, spacing } from '@/src/theme';
+import { spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
 export type DailyDoseRole = 'student' | 'teacher' | 'admin';
 
@@ -21,63 +22,110 @@ type Props = {
 export function DailyDoseHubScreen({ role }: Props) {
   const router = useRouter();
   const { colors: theme } = useAppAppearance();
+  const tabBarInset = useTabBarBottomInset();
   const base = basePath(role);
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.bg }]} edges={['top']}>
-      <View
-        pointerEvents="none"
-        style={styles.glow}
-      />
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.header}>
-          <LinearGradient colors={['#fbbf24', '#10b981']} style={styles.logo}>
-            <Ionicons name="sunny" size={28} color="#fff" />
-          </LinearGradient>
-          <Text style={styles.eyebrow}>Daily learning</Text>
-          <Text style={[styles.title, { color: theme.text }]}>Daily Dose</Text>
-          <Text style={[styles.sub, { color: theme.textMuted }]}>
-            Fresh vocabulary and a brain teaser every 24 hours — pick one to begin.
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: tabBarInset + 28 }]}>
+        <LinearGradient
+          colors={['#081525', '#143859', '#166B62']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <View style={styles.heroOrbOne} pointerEvents="none" />
+          <View style={styles.heroOrbTwo} pointerEvents="none" />
+          <View style={styles.heroBadge}>
+            <View style={styles.liveDot} />
+            <Text style={styles.heroBadgeText}>YOUR DAILY LEARNING RITUAL</Text>
+          </View>
+          <Text style={styles.heroTitle}>Daily Dose</Text>
+          <Text style={styles.heroSub}>
+            A fresh word and a new challenge, designed to make every day count.
           </Text>
-        </View>
+          <View style={styles.heroFooter}>
+            <View style={styles.heroMiniIcon}>
+              <Ionicons name="sunny" size={17} color="#132A45" />
+            </View>
+            <Text style={styles.heroFooterText}>Fresh learning. Every 24 hours.</Text>
+          </View>
+        </LinearGradient>
 
         <Pressable
-          style={[styles.card, styles.wordCard, { borderColor: 'rgba(245,158,11,0.35)', backgroundColor: theme.surface }]}
+          style={({ pressed }) => [styles.featureCard, pressed && styles.pressed]}
           onPress={() => router.push(`${base}/word` as '/student/daily-dose/word')}
         >
-          <LinearGradient colors={['#f59e0b', '#ea580c']} style={styles.cardIcon}>
-            <Ionicons name="book" size={26} color="#fff" />
-          </LinearGradient>
-          <View style={styles.copy}>
-            <Text style={[styles.cardTitle, { color: theme.text }]}>Word of the Day</Text>
-            <Text style={[styles.cardSub, { color: theme.textMuted }]}>
-              Learn a new word with meanings, examples & more
-            </Text>
+          <LinearGradient
+            colors={['#7C2D12', '#EA580C', '#F59E0B']}
+            start={{ x: 0, y: 1 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.cardOrb} pointerEvents="none" />
+          <View style={styles.cardTop}>
+            <View style={styles.cardBadge}>
+              <Text style={styles.cardBadgeText}>VOCABULARY</Text>
+            </View>
+            <View style={styles.roundArrow}>
+              <Ionicons name="arrow-up" size={18} color="#fff" style={styles.diagonalArrow} />
+            </View>
           </View>
-          <Ionicons name="chevron-forward" size={22} color="#b45309" />
+          <View style={styles.cardIcon}>
+            <Ionicons name="book-outline" size={28} color="#fff" />
+          </View>
+          <Text style={styles.cardTitle}>Word of the Day</Text>
+          <Text style={styles.cardSub}>
+            Discover meaning, context, pronunciation, and memorable examples.
+          </Text>
+          <View style={styles.cardAction}>
+            <Text style={styles.cardActionText}>DISCOVER TODAY&apos;S WORD</Text>
+            <View style={styles.cardActionLine} />
+          </View>
         </Pressable>
 
         <Pressable
-          style={[styles.card, styles.qCard, { borderColor: 'rgba(16,185,129,0.35)', backgroundColor: theme.surface }]}
+          style={({ pressed }) => [styles.featureCard, pressed && styles.pressed]}
           onPress={() => router.push(`${base}/question` as '/student/daily-dose/question')}
         >
-          <LinearGradient colors={['#10b981', '#0f766e']} style={styles.cardIcon}>
-            <Ionicons name="bulb" size={26} color="#fff" />
-          </LinearGradient>
-          <View style={styles.copy}>
-            <Text style={[styles.cardTitle, { color: theme.text }]}>Question of the Day</Text>
-            <Text style={[styles.cardSub, { color: theme.textMuted }]}>
-              Think timer challenge — answer unlocks when time ends
-            </Text>
+          <LinearGradient
+            colors={['#083344', '#0F766E', '#10B981']}
+            start={{ x: 0, y: 1 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.cardOrb} pointerEvents="none" />
+          <View style={styles.cardTop}>
+            <View style={styles.cardBadge}>
+              <Text style={styles.cardBadgeText}>BRAIN CHALLENGE</Text>
+            </View>
+            <View style={styles.roundArrow}>
+              <Ionicons name="arrow-up" size={18} color="#fff" style={styles.diagonalArrow} />
+            </View>
           </View>
-          <Ionicons name="chevron-forward" size={22} color="#047857" />
+          <View style={styles.cardIcon}>
+            <Ionicons name="bulb-outline" size={29} color="#fff" />
+          </View>
+          <Text style={styles.cardTitle}>Question of the Day</Text>
+          <Text style={styles.cardSub}>
+            Focus, think against the clock, and reveal the answer when you are ready.
+          </Text>
+          <View style={styles.cardAction}>
+            <Text style={styles.cardActionText}>TAKE TODAY&apos;S CHALLENGE</Text>
+            <View style={styles.cardActionLine} />
+          </View>
         </Pressable>
 
-        <View style={[styles.note, { borderColor: theme.border, backgroundColor: 'rgba(16,185,129,0.06)' }]}>
-          <Ionicons name="sparkles" size={16} color="#f59e0b" />
-          <Text style={[styles.noteText, { color: theme.textMuted }]}>
-            New content rotates every 24 hours for all schools
-          </Text>
+        <View style={[styles.note, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+          <View style={styles.noteIcon}>
+            <Ionicons name="sparkles" size={16} color="#B8973A" />
+          </View>
+          <View style={styles.noteCopy}>
+            <Text style={[styles.noteTitle, { color: theme.text }]}>Come back tomorrow</Text>
+            <Text style={[styles.noteText, { color: theme.textMuted }]}>
+              Both experiences refresh automatically with a new daily edition.
+            </Text>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -86,70 +134,130 @@ export function DailyDoseHubScreen({ role }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  glow: {
+  scroll: { padding: spacing.md },
+  pressed: { opacity: 0.76 },
+  hero: {
+    minHeight: 270,
+    padding: 22,
+    borderRadius: 28,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  heroOrbOne: {
     position: 'absolute',
-    top: -40,
-    alignSelf: 'center',
-    width: '120%',
-    height: 200,
-    borderRadius: 999,
-    backgroundColor: 'rgba(16,185,129,0.18)',
-    opacity: 0.6,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    right: -75,
+    top: -110,
+    backgroundColor: 'rgba(246,217,141,0.13)',
   },
-  scroll: { padding: spacing.md, paddingBottom: spacing.xl * 2 },
-  header: { alignItems: 'center', marginBottom: spacing.lg },
-  logo: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
+  heroOrbTwo: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    left: -65,
+    bottom: -95,
+    backgroundColor: 'rgba(16,185,129,0.16)',
   },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#047857',
-    textTransform: 'uppercase',
-    letterSpacing: 2,
-  },
-  title: { fontSize: 28, fontWeight: '900', marginTop: 4 },
-  sub: { fontSize: 13, textAlign: 'center', lineHeight: 20, marginTop: 8, maxWidth: 320 },
-  card: {
+  heroBadge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 11 },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#F6D98D' },
+  heroBadgeText: { color: '#F6D98D', fontSize: 8, fontWeight: '900', letterSpacing: 1.35 },
+  heroTitle: { color: '#fff', fontSize: 36, fontWeight: '900', letterSpacing: -1.1 },
+  heroSub: { color: 'rgba(255,255,255,0.72)', fontSize: 13, lineHeight: 19, marginTop: 7, maxWidth: 300 },
+  heroFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
+    gap: 9,
+    marginTop: 20,
+    paddingTop: 15,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.18)',
   },
-  wordCard: {},
-  qCard: {},
-  cardIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.lg,
+  heroMiniIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#F6D98D',
   },
-  copy: { flex: 1 },
-  cardTitle: { fontSize: 17, fontWeight: '900' },
-  cardSub: { fontSize: 12, marginTop: 4, lineHeight: 17 },
+  heroFooterText: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontWeight: '700' },
+  featureCard: {
+    minHeight: 250,
+    padding: 19,
+    borderRadius: 25,
+    overflow: 'hidden',
+    marginBottom: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  cardOrb: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    top: -100,
+    right: -55,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+  },
+  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  cardBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(5,12,23,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  cardBadgeText: { color: '#fff', fontSize: 8, fontWeight: '900', letterSpacing: 1.15 },
+  roundArrow: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  diagonalArrow: { transform: [{ rotate: '45deg' }] },
+  cardIcon: {
+    width: 54,
+    height: 54,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 30,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  cardTitle: { color: '#fff', fontSize: 23, fontWeight: '900', marginTop: 13 },
+  cardSub: { color: 'rgba(255,255,255,0.72)', fontSize: 12, marginTop: 5, lineHeight: 18 },
+  cardAction: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 18 },
+  cardActionText: { color: '#fff', fontSize: 8, fontWeight: '900', letterSpacing: 1.1 },
+  cardActionLine: { height: 1, flex: 1, backgroundColor: 'rgba(255,255,255,0.26)' },
   note: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    gap: 11,
     borderWidth: 1,
-    borderRadius: radius.lg,
+    borderRadius: 18,
     padding: spacing.md,
-    marginTop: spacing.sm,
+    marginTop: 2,
   },
-  noteText: { fontSize: 12, fontWeight: '600', flex: 1 },
+  noteIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(184,151,58,0.1)',
+  },
+  noteCopy: { flex: 1 },
+  noteTitle: { fontSize: 13, fontWeight: '800' },
+  noteText: { fontSize: 11, lineHeight: 16, marginTop: 3 },
 });

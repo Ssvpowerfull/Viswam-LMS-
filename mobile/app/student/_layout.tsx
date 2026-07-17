@@ -13,7 +13,7 @@ import { needsProfileCompletion } from '@/src/lib/product-access';
 export default function StudentLayout() {
   const { user, loading } = useAuth();
   const pathname = usePathname();
-  const { useCurvedBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
+  const { useGlassBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
 
   const onCompleteProfile = pathname.includes('complete-profile');
 
@@ -24,10 +24,10 @@ export default function StudentLayout() {
         const TvBar = tvTabBar;
         return <TvBar {...props} />;
       }
-      if (useCurvedBar) return <CustomTabBar {...props} center={center} />;
+      if (useGlassBar) return <CustomTabBar {...props} center={center} />;
       return null;
     },
-    [center, onCompleteProfile, tvTabBar, useCurvedBar],
+    [center, onCompleteProfile, tvTabBar, useGlassBar],
   );
 
   if (loading && !user) {
@@ -47,17 +47,17 @@ export default function StudentLayout() {
       screenOptions={{
         ...screenOptions,
         lazy: true,
-        freezeOnBlur: false,
+        freezeOnBlur: true,
       }}
-      safeAreaInsets={useCurvedBar && !onCompleteProfile ? safeAreaInsets : undefined}
-      tabBar={onCompleteProfile ? () => null : tvTabBar || useCurvedBar ? renderTabBar : undefined}
+      safeAreaInsets={useGlassBar && !onCompleteProfile ? safeAreaInsets : undefined}
+      tabBar={onCompleteProfile ? () => null : tvTabBar || useGlassBar ? renderTabBar : undefined}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Home',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'home' : 'home-outline'} size={20} color={color} />
           ),
         }}
       />
@@ -66,7 +66,7 @@ export default function StudentLayout() {
         options={{
           title: 'Daily Dose',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'sunny' : 'sunny-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'sunny' : 'sunny-outline'} size={20} color={color} />
           ),
         }}
       />
@@ -75,7 +75,7 @@ export default function StudentLayout() {
         options={{
           title: 'OTT',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'play-circle' : 'play-circle-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'play-circle' : 'play-circle-outline'} size={20} color={color} />
           ),
         }}
       />
@@ -91,7 +91,17 @@ export default function StudentLayout() {
           title: MY_CLASSES_LABEL,
           tabBarLabel: MY_CLASSES_LABEL,
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'school' : 'school-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'school' : 'school-outline'} size={20} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="search"
+        options={{
+          title: 'Search',
+          tabBarLabel: 'Search',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'search' : 'search-outline'} size={20} color={color} />
           ),
         }}
       />
@@ -103,7 +113,7 @@ export default function StudentLayout() {
         options={{
           title: 'Exams',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'document-text' : 'document-text-outline'} size={22} color={color} />
+            <Ionicons name={focused ? 'document-text' : 'document-text-outline'} size={20} color={color} />
           ),
         }}
       />
@@ -111,9 +121,7 @@ export default function StudentLayout() {
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen name="complete-profile" options={{ href: null }} />

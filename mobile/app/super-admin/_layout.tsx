@@ -9,6 +9,7 @@ export default function SuperAdminRootLayout() {
       <Stack.Screen name="schools" />
       <Stack.Screen name="schools/[id]" />
       <Stack.Screen name="products" />
+      <Stack.Screen name="program-covers" />
       <Stack.Screen name="periods" />
       <Stack.Screen name="analytics" />
       <Stack.Screen name="analytics/[schoolId]" options={{ animation: 'slide_from_right' }} />

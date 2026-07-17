@@ -1,64 +1,36 @@
 import { useMemo } from 'react';
-import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '@/src/design-system';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { useAuth } from '@/src/lib/auth';
-import { hasAbacusAccess, isStandaloneAbacusPortal } from '@/src/lib/product-access';
-import { customTabBarTotalHeight } from '@/src/components/CustomTabBar';
-import { useCurvedTabBarOptions } from '@/src/navigation/useCurvedTabBarOptions';
+import { hasAbacusAccess, isLmsAbacusEmbed, isStandaloneAbacusPortal } from '@/src/lib/product-access';
+import { customTabBarTotalHeight, type CustomTabBarCenter } from '@/src/components/CustomTabBar';
 import { TvRoleTabBar, tvTabBarBottomInset } from '@/src/navigation/TvRoleTabBar';
 
+/** Shared floating glass tab bar options for student / role LMS shells. */
 export function useRoleTabBarOptions() {
-  const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { isWideLayout, isTv } = useDeviceFormFactor();
+  const { colors } = useAppAppearance();
   const { user } = useAuth();
-  const standaloneAbacus = isStandaloneAbacusPortal(user);
-  const useCurvedBar = standaloneAbacus && hasAbacusAccess(user) && !isTv;
+  const useGlassBar = !isTv;
+  const center: CustomTabBarCenter =
+    (isStandaloneAbacusPortal(user) || isLmsAbacusEmbed(user)) && hasAbacusAccess(user)
+      ? 'abacus'
+      : 'none';
 
-  const curved = useCurvedTabBarOptions({
-    center: 'abacus',
-    enabled: useCurvedBar,
-    sceneBackgroundColor: theme.colors.background,
-    tabBarColor: theme.colors.tabBar,
-  });
-
-  const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
-  const tabHeight = isWideLayout ? 64 : 56;
-
-  const flatTabBarStyle = useMemo(
-    () => ({
-      backgroundColor: theme.colors.tabBar,
-      borderTopColor: theme.colors.border,
-      borderTopWidth: 1,
-      height: tabHeight + bottomPad,
-      paddingBottom: bottomPad,
-      paddingTop: isWideLayout ? 8 : 6,
-      elevation: 8,
-      shadowColor: theme.colors.shadow,
-      shadowOpacity: 0.12,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: -2 },
-    }),
-    [
-      bottomPad,
-      isWideLayout,
-      tabHeight,
-      theme.colors.border,
-      theme.colors.shadow,
-      theme.colors.tabBar,
-    ],
-  );
+  const contentInset = customTabBarTotalHeight(insets.bottom);
 
   return useMemo(
     () => ({
-      useCurvedBar,
-      curvedHeight: curved.contentInset,
-      center: curved.center,
-      safeAreaInsets: curved.safeAreaInsets,
+      useCurvedBar: useGlassBar,
+      useGlassBar,
+      curvedHeight: contentInset,
+      center,
+      safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
       screenOptions: {
-        ...curved.screenOptions,
+        headerShown: false as const,
+        tabBarShowLabel: false,
         tabBarStyle: isTv
           ? {
               backgroundColor: '#0B1F3A',
@@ -66,31 +38,37 @@ export function useRoleTabBarOptions() {
               elevation: 0,
               height: undefined,
             }
-          : useCurvedBar
-            ? curved.screenOptions.tabBarStyle
-            : flatTabBarStyle,
-        tabBarActiveTintColor: useCurvedBar ? '#F5C96A' : theme.colors.primary,
-        tabBarInactiveTintColor: useCurvedBar ? '#AAAAAA' : theme.colors.textMuted,
+          : {
+              position: 'absolute' as const,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: contentInset,
+              backgroundColor: 'transparent',
+              borderTopWidth: 0,
+              elevation: 0,
+              shadowOpacity: 0,
+            },
+        tabBarActiveTintColor: colors.accent,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: {
-          fontSize: useCurvedBar ? 10 : isWideLayout ? 12 : 11,
+          fontSize: isWideLayout ? 12 : 10,
           fontWeight: '600' as const,
         },
         tabBarIconStyle: isWideLayout ? { marginBottom: 2 } : undefined,
-        sceneStyle: useCurvedBar
-          ? curved.screenOptions.sceneStyle
-          : { backgroundColor: theme.colors.background },
+        sceneStyle: { backgroundColor: colors.bg },
       },
       tvTabBar: isTv ? TvRoleTabBar : undefined,
     }),
     [
-      curved,
-      flatTabBarStyle,
+      center,
+      colors.accent,
+      colors.bg,
+      colors.textMuted,
+      contentInset,
       isTv,
       isWideLayout,
-      theme.colors.background,
-      theme.colors.primary,
-      theme.colors.textMuted,
-      useCurvedBar,
+      useGlassBar,
     ],
   );
 }
@@ -98,13 +76,7 @@ export function useRoleTabBarOptions() {
 /** Bottom inset for scroll content when a bottom tab bar is visible. */
 export function useTabBarBottomInset(): number {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
-  const { isTv, isWideLayout } = useDeviceFormFactor();
+  const { isTv } = useDeviceFormFactor();
   if (isTv) return tvTabBarBottomInset(insets.bottom);
-  if (isStandaloneAbacusPortal(user) && hasAbacusAccess(user)) {
-    return customTabBarTotalHeight(insets.bottom);
-  }
-  const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
-  const tabHeight = isWideLayout ? 64 : 56;
-  return tabHeight + bottomPad;
+  return customTabBarTotalHeight(insets.bottom);
 }

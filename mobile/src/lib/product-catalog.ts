@@ -120,12 +120,29 @@ function normalizeAliasCode(alias: string): string {
     .replace(/[^A-Z0-9_]/g, '');
 }
 
-function codeMatchesAlias(normalizedCode: string, alias: string): boolean {
-  const aliasCode = normalizeAliasCode(alias);
-  if (!aliasCode || !normalizedCode) return false;
-  if (normalizedCode === aliasCode) return true;
-  const compact = (s: string) => s.replace(/_/g, '');
-  return compact(normalizedCode) === compact(aliasCode);
+// Alias codes/phrases never change at runtime — precompute once instead of
+// re-running the regex pipeline for every row × entry × alias lookup.
+type PreparedAliases = {
+  codes: string[];
+  compactCodes: string[];
+  phrases: string[];
+};
+
+const preparedAliasesByKey = new Map<string, PreparedAliases>();
+
+function preparedAliases(entry: PlatformProductCatalogEntry): PreparedAliases {
+  let prepared = preparedAliasesByKey.get(entry.key);
+  if (prepared) return prepared;
+  const codes = entry.aliases.map(normalizeAliasCode).filter(Boolean);
+  prepared = {
+    codes,
+    compactCodes: codes.map((c) => c.replace(/_/g, '')),
+    phrases: entry.aliases
+      .map((alias) => String(alias).replace(/[_-]+/g, ' ').trim().toLowerCase())
+      .filter((phrase) => phrase.includes(' ') || phrase.length >= 12),
+  };
+  preparedAliasesByKey.set(entry.key, prepared);
+  return prepared;
 }
 
 function entryMatchesProduct(
@@ -136,20 +153,32 @@ function entryMatchesProduct(
   const normalized = normalizeProductCode(code);
   if (!normalized && !String(name || '').trim()) return false;
 
-  for (const alias of entry.aliases) {
-    if (codeMatchesAlias(normalized, alias)) return true;
+  const prepared = preparedAliases(entry);
+  if (normalized) {
+    if (prepared.codes.includes(normalized)) return true;
+    const compact = normalized.replace(/_/g, '');
+    if (prepared.compactCodes.includes(compact)) return true;
   }
 
-  const hay = productHaystack(code, name);
-  for (const alias of entry.aliases) {
-    const phrase = String(alias).replace(/[_-]+/g, ' ').trim().toLowerCase();
-    if (!phrase.includes(' ') && phrase.length < 12) continue;
-    if (hay.includes(phrase)) return true;
+  if (prepared.phrases.length) {
+    const hay = productHaystack(code, name);
+    for (const phrase of prepared.phrases) {
+      if (hay.includes(phrase)) return true;
+    }
   }
   return false;
 }
 
+// Catalog matching is called for every content row during filtering/sorting —
+// memoize since the same (code, name) pairs repeat thousands of times per pass.
+const matchPlatformProductCache = new Map<string, PlatformProductCatalogEntry | null>();
+const MATCH_CACHE_MAX = 2000;
+
 export function matchPlatformProduct(code?: string, name?: string): PlatformProductCatalogEntry | null {
+  const cacheKey = `${code || ''}\u0000${name || ''}`;
+  const cached = matchPlatformProductCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   let best: PlatformProductCatalogEntry | null = null;
   let bestLen = 0;
   for (const entry of PLATFORM_PRODUCT_CATALOG) {
@@ -160,6 +189,9 @@ export function matchPlatformProduct(code?: string, name?: string): PlatformProd
       bestLen = label.length;
     }
   }
+
+  if (matchPlatformProductCache.size >= MATCH_CACHE_MAX) matchPlatformProductCache.clear();
+  matchPlatformProductCache.set(cacheKey, best);
   return best;
 }
 
@@ -193,7 +225,7 @@ function catalogGroupKey(code?: string, name?: string): string {
 
 function assignmentScore(product: {
   productCode: string;
-  productName: string;
+  productName?: string;
   posterUrl?: string;
   posterCacheKey?: string;
 }): number {
@@ -209,7 +241,7 @@ function assignmentScore(product: {
   return score;
 }
 
-export function dedupeLicensedProductsByCatalog<T extends { productCode: string; productName: string; posterUrl?: string; posterCacheKey?: string }>(
+export function dedupeLicensedProductsByCatalog<T extends { productCode: string; productName?: string; posterUrl?: string; posterCacheKey?: string }>(
   rows: T[],
 ): T[] {
   const byCode = new Map<string, T>();

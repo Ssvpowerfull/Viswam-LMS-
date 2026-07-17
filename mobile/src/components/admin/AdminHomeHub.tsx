@@ -28,6 +28,7 @@ import { prefetchPathsBrowseData } from '@/src/lib/paths-prefetch';
 import { type TeacherProductScope } from '@/src/lib/teacher-api';
 import { STREAMING_BG } from '@/src/theme/streaming';
 import { spacing as dsSpacing } from '@/src/design-system/tokens/spacing';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
 type DashboardStats = {
   totalStudents?: number;
@@ -51,7 +52,8 @@ function adminWelcomeName(
 
 export function AdminHomeHub() {
   const router = useRouter();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
+  const tabBarInset = useTabBarBottomInset();
   const cachedWorkspace = getCachedAdminProductWorkspace();
   const [loading, setLoading] = useState(() => !cachedWorkspace);
   const [stats, setStats] = useState<DashboardStats>({});
@@ -172,18 +174,13 @@ export function AdminHomeHub() {
     [myPrograms, router, bannerFeed],
   );
 
-  const handleLogout = async () => {
-    await signOut();
-    router.replace('/login');
-  };
-
   // Paint the shell immediately; My Programs shows a skeleton until data lands.
   const programsLoading = loading && myPrograms.length === 0;
 
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={styles.scroll}
+      contentContainerStyle={[styles.scroll, { paddingBottom: tabBarInset + dsSpacing['6'] }]}
       showsVerticalScrollIndicator={false}
     >
       <StreamingDashboardShell
@@ -193,7 +190,7 @@ export function AdminHomeHub() {
         myPrograms={myPrograms}
         programsLoading={programsLoading}
         centurySkillsPrograms={unsubscribedPrograms}
-        onLogout={() => void handleLogout()}
+        onOpenAccount={() => router.navigate('/admin/profile' as never)}
         onOpenPaths={() => openPathsBrowse(router, 'admin')}
         onOpenVideo={(contentId, productCode) =>
           navigateToPathsContent(router, 'admin', contentId, productCode)
@@ -212,5 +209,5 @@ export function AdminHomeHub() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: STREAMING_BG },
-  scroll: { paddingBottom: dsSpacing['10'] },
+  scroll: {},
 });

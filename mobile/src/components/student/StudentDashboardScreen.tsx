@@ -34,7 +34,11 @@ import {
   type DashboardSubject,
 } from '@/src/lib/student';
 import { fetchOttCatalog, type OttVideo } from '@/src/lib/ott';
-import { buildDashboardProgramTiles } from '@/src/lib/product-catalog';
+import {
+  buildDashboardProgramTiles,
+  CENTURY_SKILLS_LABEL,
+  CENTURY_SKILLS_SUBTITLE,
+} from '@/src/lib/product-catalog';
 import { sortLicensedProductsByCatalogOrder } from '@/src/lib/catalog-order';
 import { withLmsAbacusProductAssignments } from '@/src/lib/school-abacus';
 import { hasAbacusAccess } from '@/src/lib/product-access';
@@ -43,6 +47,7 @@ import { assignedProductsFromScope, buildStudentProductScope } from '@/src/lib/p
 import { MY_CLASSES_LABEL, openPathsBrowse } from '@/src/lib/paths-navigation';
 import { colors, radius, spacing } from '@/src/theme';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
 function StatChip({
   label,
@@ -201,8 +206,9 @@ function profileFromBootstrap(data: DashboardBootstrap): StudentGamificationProf
 
 export function StudentDashboardScreen() {
   const router = useRouter();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const { isTv } = useDeviceFormFactor();
+  const tabBarInset = useTabBarBottomInset();
   const cachedBootstrap = getCachedDashboardBootstrap();
   const [loading, setLoading] = useState(!cachedBootstrap);
   const [refreshing, setRefreshing] = useState(false);
@@ -315,12 +321,6 @@ export function StudentDashboardScreen() {
   const subjects = bootstrap?.subjects ?? [];
   const overallProgress = bootstrap?.user?.overallProgress ?? 0;
 
-  const handleLogout = useCallback(() => {
-    void signOut().finally(() => {
-      router.replace('/login');
-    });
-  }, [router, signOut]);
-
   const openPrograms = useCallback(() => openPathsBrowse(router, 'student'), [router]);
 
   const openExams = useCallback(() => router.push('/student/exams' as '/student/exams'), [router]);
@@ -352,17 +352,14 @@ export function StudentDashboardScreen() {
 
   const includeAbacus = hasAbacusAccess(user);
 
-  const myPrograms = useMemo(() => {
+  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
     const studentScope = buildStudentProductScope(bootstrap);
     const fromScope = assignedProductsFromScope(studentScope);
     const assigned = sortLicensedProductsByCatalogOrder(
       withLmsAbacusProductAssignments(fromScope, includeAbacus),
     );
 
-    if (!assigned.length) return [];
-
-    const { myPrograms: tiles } = buildDashboardProgramTiles(assigned, { includeAbacus });
-    return tiles;
+    return buildDashboardProgramTiles(assigned, { includeAbacus });
   }, [bootstrap, includeAbacus]);
 
   if (error && !bootstrap) {
@@ -388,7 +385,7 @@ export function StudentDashboardScreen() {
         bootstrap={bootstrap}
         subjects={subjects}
         ottVideos={ottVideos}
-        onLogout={() => void handleLogout()}
+        onOpenAccount={() => router.navigate('/student/profile' as never)}
       />
     );
   }
@@ -400,7 +397,7 @@ export function StudentDashboardScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarInset + spacing.lg }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
@@ -411,7 +408,7 @@ export function StudentDashboardScreen() {
         <LmsHomeHeader
           welcomeName={displayName}
           roleCaption={studentCaption}
-          onLogout={handleLogout}
+          onOpenAccount={() => router.navigate('/student/profile' as never)}
         />
 
         <HeroSection
@@ -495,6 +492,46 @@ export function StudentDashboardScreen() {
           </View>
         ) : null}
 
+        {unsubscribedPrograms.length > 0 ? (
+          <View style={styles.programsSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>{CENTURY_SKILLS_LABEL}</Text>
+              <Text style={styles.sectionSub}>{CENTURY_SKILLS_SUBTITLE}</Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.programsRow}
+            >
+              {unsubscribedPrograms.map((tile) => (
+                <View key={tile.key} style={[styles.programCard, styles.lockedProgramCard]}>
+                  <LinearGradient
+                    colors={tile.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.programPoster}
+                  >
+                    {tile.image ? (
+                      <Image source={tile.image} style={styles.programImage} resizeMode="contain" />
+                    ) : (
+                      <Ionicons name={tile.icon} size={28} color="rgba(255,255,255,0.9)" />
+                    )}
+                    <View style={styles.lockBadge}>
+                      <Ionicons name="lock-closed" size={13} color="#fff" />
+                    </View>
+                  </LinearGradient>
+                  <Text style={styles.programTitle} numberOfLines={2}>
+                    {tile.name}
+                  </Text>
+                  <Text style={styles.programSub} numberOfLines={2}>
+                    {tile.subtitle}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Your subjects</Text>
           <Text style={styles.sectionSub}>Each subject is your personal learning app</Text>
@@ -550,7 +587,7 @@ export function StudentDashboardScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  scrollContent: { paddingBottom: spacing.xl },
+  scrollContent: {},
   errorRoot: {
     flex: 1,
     alignItems: 'center',
@@ -570,15 +607,20 @@ const styles = StyleSheet.create({
 
   hero: {
     marginHorizontal: spacing.md,
-    marginTop: spacing.md,
-    borderRadius: radius.xl,
+    marginTop: spacing.sm,
+    borderRadius: 22,
     padding: spacing.lg,
     overflow: 'hidden',
+    shadowColor: '#0B1F3A',
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
   heroSub: {
     fontSize: 14,
     lineHeight: 20,
-    color: 'rgba(255,255,255,0.8)',
+    color: 'rgba(255,255,255,0.82)',
   },
   heroActions: {
     flexDirection: 'row',
@@ -593,7 +635,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
-    borderRadius: radius.lg,
+    borderRadius: 12,
   },
   heroPrimaryText: { color: colors.navy, fontWeight: '700', fontSize: 14 },
   heroSecondaryBtn: {
@@ -602,15 +644,15 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
+    borderColor: 'rgba(255,255,255,0.28)',
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
-    borderRadius: radius.lg,
+    borderRadius: 12,
   },
   heroSecondaryText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   goalCard: {
     marginTop: spacing.lg,
-    borderRadius: radius.lg,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.15)',
     backgroundColor: 'rgba(255,255,255,0.1)',
@@ -641,10 +683,15 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minWidth: '46%',
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: 18,
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
+    shadowColor: '#0B1F3A',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   statChipHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   statChipLabel: {
@@ -659,6 +706,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '800',
     color: colors.text,
+    letterSpacing: -0.3,
   },
   statChipHint: { marginTop: 2, fontSize: 12, color: colors.textMuted },
   progressTrack: {
@@ -672,10 +720,10 @@ const styles = StyleSheet.create({
 
   sectionHeader: {
     paddingHorizontal: spacing.md,
-    marginTop: spacing.lg,
+    marginTop: spacing.lg + 4,
     marginBottom: spacing.sm,
   },
-  sectionTitle: { fontSize: 20, fontWeight: '800', color: colors.navy },
+  sectionTitle: { fontSize: 20, fontWeight: '800', color: colors.navy, letterSpacing: -0.2 },
   sectionSub: { marginTop: 4, fontSize: 13, color: colors.textMuted },
 
   subjectGrid: {
@@ -684,16 +732,21 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   subjectCard: {
-    borderRadius: radius.lg,
+    borderRadius: 18,
     overflow: 'hidden',
     marginBottom: spacing.sm,
+    shadowColor: '#0B1F3A',
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 3,
   },
   subjectGradient: { padding: spacing.md, minHeight: 140 },
   subjectTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   subjectIconWrap: {
     width: 40,
     height: 40,
-    borderRadius: radius.md,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -730,7 +783,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.sm,
@@ -742,10 +795,15 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.md,
     marginTop: spacing.lg,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.border,
     paddingVertical: spacing.md,
+    shadowColor: '#0B1F3A',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   quickStatItem: { flex: 1, alignItems: 'center' },
   quickStatValue: { fontSize: 22, fontWeight: '800', color: colors.navy },
@@ -755,12 +813,29 @@ const styles = StyleSheet.create({
   programsSection: { marginTop: spacing.lg },
   programsRow: { paddingHorizontal: spacing.md, gap: 12, paddingBottom: 4 },
   programCard: { width: 132 },
+  lockedProgramCard: { opacity: 0.55 },
   programPoster: {
     height: 168,
-    borderRadius: radius.lg,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    shadowColor: '#0B1F3A',
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  lockBadge: {
+    position: 'absolute',
+    top: 9,
+    right: 9,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(0,0,0,0.52)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   programImage: { width: '100%', height: '100%' },
   programTitle: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.navy },

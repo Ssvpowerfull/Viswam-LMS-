@@ -59,6 +59,7 @@ import {
 } from '@/src/lib/paths-navigation';
 import { colors, radius, spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
 export type TeacherDashboardTab = 'home' | 'content' | 'periods' | 'classes';
 
@@ -109,7 +110,7 @@ function TeacherHero({
   onContent,
   onOtt,
   onPeriods,
-  onLogout,
+  onOpenAccount,
 }: {
   name: string;
   email: string;
@@ -117,7 +118,7 @@ function TeacherHero({
   onContent: () => void;
   onOtt: () => void;
   onPeriods: () => void;
-  onLogout: () => void;
+  onOpenAccount: () => void;
 }) {
   return (
     <LinearGradient
@@ -127,9 +128,9 @@ function TeacherHero({
       style={styles.hero}
     >
       <View style={styles.heroTopRow}>
-        <ViswamLogo size="sm" variant="light" showCompany={false} style={styles.heroBrand} />
-        <Pressable style={styles.logoutBtn} onPress={onLogout} accessibilityLabel="Sign out" hitSlop={8}>
-          <Ionicons name="log-out-outline" size={20} color="#fff" />
+        <ViswamLogo size="xs" variant="light" showCompany={false} style={styles.heroBrand} />
+        <Pressable style={styles.logoutBtn} onPress={onOpenAccount} accessibilityLabel="Account" hitSlop={8}>
+          <Ionicons name="person-outline" size={18} color="#fff" />
         </Pressable>
       </View>
       <Text style={styles.heroTitle}>Welcome back, {name}</Text>
@@ -298,9 +299,10 @@ function subjectsWithContent(rows: TeacherLearningSubject[]): TeacherLearningSub
 
 export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const router = useRouter();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   useRestorePortraitOnFocus();
   const { colors } = useAppAppearance();
+  const tabBarInset = useTabBarBottomInset();
   const isHome = tab === 'home';
   const cachedDashboard = getCachedTeacherDashboard();
   const [loading, setLoading] = useState(() => !cachedDashboard);
@@ -507,7 +509,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     [includeAbacus, productScope],
   );
 
-  const { myPrograms } = useMemo(
+  const { myPrograms, unsubscribedPrograms } = useMemo(
     () => buildDashboardProgramTiles(assignedProducts, { includeAbacus }),
     [assignedProducts, includeAbacus],
   );
@@ -541,11 +543,6 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     />
   );
 
-  const handleLogout = async () => {
-    await signOut();
-    router.replace('/login');
-  };
-
   const openSubject = (subjectId: string) => {
     router.push(`/teacher/subject/${subjectId}`);
   };
@@ -561,7 +558,11 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     >
       <ScrollView
         style={styles.body}
-        contentContainerStyle={[styles.bodyContent, isHome && styles.bodyContentDark]}
+        contentContainerStyle={[
+          styles.bodyContent,
+          isHome && styles.bodyContentDark,
+          { paddingBottom: tabBarInset + spacing.lg },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -576,13 +577,14 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       >
         {tab === 'home' ? (
           <StreamingDashboardShell
-            logoSize="lg"
+            logoSize="sm"
             welcomeName={displayName}
             roleCaption={`${teacherEmail || user?.email || 'Teacher'} — classes, content & offline learning`}
             slides={bannerSlides}
             myPrograms={myPrograms}
             programsLoading={programsLoading}
-            onLogout={() => void handleLogout()}
+            centurySkillsPrograms={unsubscribedPrograms}
+            onOpenAccount={() => router.navigate('/teacher/profile' as never)}
             onOpenPaths={goPaths}
             onOpenVideo={(contentId, productCode) =>
               navigateToPathsContent(router, 'teacher', contentId, productCode)

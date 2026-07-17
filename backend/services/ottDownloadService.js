@@ -733,12 +733,24 @@ export async function loadTeacherOttCatalog(teacherId) {
   ];
   if (!productCodes.length) return [];
 
+  // Stored content codes can be alias variants of the assignment code
+  // (e.g. IIT___RISERS vs IIT_RISERS) — exact $in would drop them all.
+  const { productCodesMatchCatalog } = await import('../utils/productCatalogMatch.js');
+  const storedCodes = await Content.distinct('productCode', {
+    contentChannel: 'ott',
+    isActive: { $ne: false },
+  });
+  const matchedCodes = storedCodes.filter(
+    (code) => !code || productCodes.some((mine) => productCodesMatchCatalog(mine, code)),
+  );
+  if (!matchedCodes.length) return [];
+
   const [restrictions, rows] = await Promise.all([
     getOttRestrictionsForTeacher(teacherId),
     Content.find({
       contentChannel: 'ott',
       isActive: { $ne: false },
-      productCode: { $in: productCodes },
+      productCode: { $in: matchedCodes },
     })
       .populate('subject', 'name classNumber productCode')
       .sort({ catalogOrder: 1, createdAt: 1 })

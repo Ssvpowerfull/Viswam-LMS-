@@ -46,6 +46,7 @@ import {
   fetchProducts,
   getProductCatalogTags,
   getProductClassNumbers,
+  hydrateProductsCache,
   isLevelBasedProduct,
   normalizeClassNumber,
   productLabel,
@@ -188,9 +189,19 @@ export function SuperAdminContentStudioManager() {
   const loadBase = useCallback(async () => {
     setBootLoading(true);
     try {
+      // Cached products render instantly and let the curriculum fetch start
+      // right away instead of waiting for the products round trip.
+      const cached = await hydrateProductsCache();
+      if (cached?.length) {
+        setProducts(cached);
+        setProductCode((prev) => prev || cached[0]?.code || '');
+        setBootLoading(false);
+      }
       const prods = await fetchProducts();
-      setProducts(prods);
-      setProductCode((prev) => prev || prods[0]?.code || '');
+      if (prods.length) {
+        setProducts(prods);
+        setProductCode((prev) => prev || prods[0]?.code || '');
+      }
     } finally {
       setBootLoading(false);
     }

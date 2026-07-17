@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -33,13 +33,14 @@ import {
   createSchoolAdmin,
   deleteSchoolAdmin,
   fetchSchoolAdmins,
+  hydrateSchoolAdminsCache,
   resetSchoolAdminPassword,
   updateSchoolAdmin,
   type SchoolAdmin,
 } from '@/src/lib/super-admin/admins';
 import { ResetPasswordModalNative } from '@/src/components/super-admin/ResetPasswordModalNative';
 import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
-import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
+import { fetchProducts, hydrateProductsCache, type Product } from '@/src/lib/super-admin/products';
 import {
   fetchAbacusCatalog,
   fetchAbacusSchoolByLmsAdmin,
@@ -78,6 +79,9 @@ import {
   validateSchoolCoreFields,
   type SchoolValidationIssue,
 } from '@/src/lib/school-form-validation';
+
+/** Cards rendered per window — mounting hundreds at once blocks the JS thread. */
+const SCHOOL_LIST_BATCH = 25;
 
 export function SuperAdminSchoolsManager({
   formScrollRef,
@@ -161,8 +165,10 @@ export function SuperAdminSchoolsManager({
     [abacusEnabled, productAssignmentRows, products],
   );
 
+  // Deferred query keeps typing responsive — filtering happens off the urgent render.
+  const deferredQuery = useDeferredValue(searchQuery);
   const filteredSchools = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return schools;
     return schools.filter((s) => {
       const haystack = [
@@ -181,18 +187,39 @@ export function SuperAdminSchoolsManager({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [schools, searchQuery]);
+  }, [schools, deferredQuery]);
+
+  // Mounting hundreds of cards at once freezes the JS thread — render in windows.
+  const [visibleCount, setVisibleCount] = useState(SCHOOL_LIST_BATCH);
+  useEffect(() => {
+    setVisibleCount(SCHOOL_LIST_BATCH);
+  }, [deferredQuery]);
+  const visibleSchools = useMemo(
+    () => (filteredSchools.length > visibleCount ? filteredSchools.slice(0, visibleCount) : filteredSchools),
+    [filteredSchools, visibleCount],
+  );
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
     if (silent) setRefreshing(true);
     else setBootLoading(true);
     try {
+      // Cached seed → instant list; network refresh follows below.
+      const [cachedAdmins, cachedProds] = await Promise.all([
+        hydrateSchoolAdminsCache(),
+        hydrateProductsCache(),
+      ]);
+      if (cachedAdmins?.length) {
+        setSchools((prev) => (prev.length ? prev : cachedAdmins));
+        setBootLoading(false);
+      }
+      if (cachedProds?.length) setProducts((prev) => (prev.length ? prev : cachedProds));
+
       const [admins, prods] = await Promise.all([
         fetchSchoolAdmins(),
         fetchProducts({ includeInactive: true }),
       ]);
-      setSchools((prev) => mergeListOnRefresh(prev, admins, silent));
+      setSchools((prev) => mergeListOnRefresh(prev, admins, silent || !!cachedAdmins?.length));
       if (prods.length) setProducts(prods);
     } finally {
       setBootLoading(false);
@@ -554,10 +581,10 @@ export function SuperAdminSchoolsManager({
     }
   };
 
-  const requestDelete = (s: SchoolAdmin) => {
+  const requestDelete = useCallback((s: SchoolAdmin) => {
     setMenuSchool(null);
     setConfirmDelete(s);
-  };
+  }, []);
 
   const executeDelete = async () => {
     if (!confirmDelete?._id) return;
@@ -581,9 +608,16 @@ export function SuperAdminSchoolsManager({
     }
   };
 
-  const openSchoolMenu = (s: SchoolAdmin) => {
+  const openSchoolMenu = useCallback((s: SchoolAdmin) => {
     setMenuSchool(s);
-  };
+  }, []);
+
+  const openSchoolWorkspace = useCallback(
+    (s: SchoolAdmin) => {
+      router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools');
+    },
+    [router],
+  );
 
   const closeSchoolMenu = () => setMenuSchool(null);
 
@@ -973,63 +1007,26 @@ export function SuperAdminSchoolsManager({
         Schools (
         {searchQuery.trim() ? `${filteredSchools.length} of ${schools.length}` : schools.length})
       </SectionTitle>
-      {filteredSchools.map((s) => {
-        const active = s.status !== 'inactive' && s.isActive !== false;
-        const location = [s.city, s.district, s.state].filter(Boolean).join(' · ');
-        return (
-          <View key={s._id} style={styles.schoolCard}>
-            <View style={styles.schoolCardTop}>
-              <Pressable
-                style={styles.schoolCardMain}
-                onPress={() => router.push(`/super-admin/schools/${s._id}` as '/super-admin/schools')}
-              >
-                <View style={styles.schoolAvatar}>
-                  <Ionicons name="business-outline" size={22} color={colors.navy} />
-                </View>
-                <View style={styles.schoolInfo}>
-                  <Text style={styles.title} numberOfLines={2}>
-                    {s.schoolName || s.name}
-                  </Text>
-                  <Text style={styles.sub}>{s.username || s.email || 'No username'}</Text>
-                  <Text style={styles.loc} numberOfLines={1}>
-                    {location || 'Location not set'}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-              </Pressable>
-              <Pressable
-                style={styles.deleteBtn}
-                onPress={() => requestDelete(s)}
-                hitSlop={10}
-                disabled={deletingId === s._id}
-                accessibilityRole="button"
-                accessibilityLabel={`Delete ${s.schoolName || s.name || 'school'}`}
-              >
-                <Ionicons name="trash-outline" size={18} color={colors.danger} />
-              </Pressable>
-              <Pressable
-                style={styles.menuBtn}
-                onPress={() => openSchoolMenu(s)}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="School actions"
-              >
-                <Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted} />
-              </Pressable>
-            </View>
-            <View style={styles.schoolMeta}>
-              <View style={[styles.statusPill, !active && styles.statusPillInactive]}>
-                <Text style={[styles.statusText, !active && styles.statusTextInactive]}>
-                  {s.status || 'active'}
-                </Text>
-              </View>
-              {s.createdBySuperAdminUsername ? (
-                <Text style={styles.audit}>Added by {s.createdBySuperAdminUsername}</Text>
-              ) : null}
-            </View>
-          </View>
-        );
-      })}
+      {visibleSchools.map((s) => (
+        <SchoolCard
+          key={s._id}
+          school={s}
+          deleting={deletingId === s._id}
+          onOpen={openSchoolWorkspace}
+          onDelete={requestDelete}
+          onMenu={openSchoolMenu}
+        />
+      ))}
+      {filteredSchools.length > visibleSchools.length ? (
+        <Pressable
+          style={styles.showMoreBtn}
+          onPress={() => setVisibleCount((n) => n + SCHOOL_LIST_BATCH)}
+        >
+          <Text style={styles.showMoreText}>
+            Show more ({filteredSchools.length - visibleSchools.length} remaining)
+          </Text>
+        </Pressable>
+      ) : null}
       {!schools.length ? (
         <Text style={styles.empty}>No schools yet.</Text>
       ) : !filteredSchools.length ? (
@@ -1158,6 +1155,73 @@ export function SuperAdminSchoolsManager({
   );
 }
 
+const SchoolCard = memo(function SchoolCard({
+  school: s,
+  deleting,
+  onOpen,
+  onDelete,
+  onMenu,
+}: {
+  school: SchoolAdmin;
+  deleting: boolean;
+  onOpen: (s: SchoolAdmin) => void;
+  onDelete: (s: SchoolAdmin) => void;
+  onMenu: (s: SchoolAdmin) => void;
+}) {
+  const active = s.status !== 'inactive' && s.isActive !== false;
+  const location = [s.city, s.district, s.state].filter(Boolean).join(' · ');
+  return (
+    <View style={styles.schoolCard}>
+      <View style={styles.schoolCardTop}>
+        <Pressable style={styles.schoolCardMain} onPress={() => onOpen(s)}>
+          <View style={styles.schoolAvatar}>
+            <Ionicons name="business-outline" size={22} color={colors.navy} />
+          </View>
+          <View style={styles.schoolInfo}>
+            <Text style={styles.title} numberOfLines={2}>
+              {s.schoolName || s.name}
+            </Text>
+            <Text style={styles.sub}>{s.username || s.email || 'No username'}</Text>
+            <Text style={styles.loc} numberOfLines={1}>
+              {location || 'Location not set'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </Pressable>
+        <Pressable
+          style={styles.deleteBtn}
+          onPress={() => onDelete(s)}
+          hitSlop={10}
+          disabled={deleting}
+          accessibilityRole="button"
+          accessibilityLabel={`Delete ${s.schoolName || s.name || 'school'}`}
+        >
+          <Ionicons name="trash-outline" size={18} color={colors.danger} />
+        </Pressable>
+        <Pressable
+          style={styles.menuBtn}
+          onPress={() => onMenu(s)}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="School actions"
+        >
+          <Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted} />
+        </Pressable>
+      </View>
+      <View style={styles.schoolMeta}>
+        <View style={[styles.statusPill, !active && styles.statusPillInactive]}>
+          <Text style={[styles.statusText, !active && styles.statusTextInactive]}>
+            {s.status || 'active'}
+          </Text>
+        </View>
+        {s.createdBySuperAdminUsername ? (
+          <Text style={styles.audit}>Added by {s.createdBySuperAdminUsername}</Text>
+        ) : null}
+      </View>
+    </View>
+  );
+});
+
 function SchoolMenuItem({
   icon,
   label,
@@ -1179,6 +1243,16 @@ function SchoolMenuItem({
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
+  showMoreBtn: {
+    alignItems: 'center',
+    paddingVertical: 14,
+    marginTop: 4,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  showMoreText: { color: colors.navy, fontWeight: '700', fontSize: 14 },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',

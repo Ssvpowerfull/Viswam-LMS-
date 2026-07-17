@@ -9,6 +9,8 @@ import { resetPathsCatalogFreshness } from '@/src/lib/paths-catalog-freshness';
 import { resetPathsPrefetchState } from '@/src/lib/paths-prefetch';
 import { invalidatePeriodsCache } from '@/src/lib/periods';
 import { setScreenCacheOwner } from '@/src/lib/screen-cache';
+import { clearSchoolAdminsCache } from '@/src/lib/super-admin/admins';
+import { clearProductsCache } from '@/src/lib/super-admin/products';
 import { clearDashboardBootstrapCache } from '@/src/lib/student';
 import { invalidateTeacherContentCache } from '@/src/lib/teacher-api';
 
@@ -23,6 +25,8 @@ export async function clearSessionContentCaches(): Promise<void> {
   invalidateOttCatalogCache();
   invalidatePeriodsCache();
   invalidateAbacusPortalProfileCache();
+  clearProductsCache();
+  clearSchoolAdminsCache();
   await Promise.all([
     invalidateTeacherContentCache(),
     invalidateAdminContentCache(),

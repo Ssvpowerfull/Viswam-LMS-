@@ -13,6 +13,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
 import {
   fetchProducts,
+  hydrateProductsCache,
   updateProduct,
   uploadProductPoster,
   type Product,
@@ -31,7 +32,13 @@ export function SuperAdminProgramCoversManager() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setProducts(await fetchProducts());
+      const cached = await hydrateProductsCache();
+      if (cached?.length) {
+        setProducts(cached);
+        setLoading(false);
+      }
+      const fresh = await fetchProducts();
+      if (fresh.length) setProducts(fresh);
     } finally {
       setLoading(false);
     }

@@ -1,4 +1,5 @@
 import { saFetch } from './fetch';
+import { createListCache } from './list-cache';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { API_BASE_URL, getToken } from '@/src/lib/api';
@@ -213,10 +214,29 @@ export function productLabelsForClassNumber(
   ];
 }
 
+const productsCache = createListCache<Product>('super-admin:products');
+
+/** Cached products (default active list) — for instant screen seeds; revalidate with fetchProducts. */
+export function peekProductsCache(): Product[] | null {
+  return productsCache.peek();
+}
+
+export async function hydrateProductsCache(): Promise<Product[] | null> {
+  return productsCache.hydrate();
+}
+
+export function clearProductsCache(): void {
+  productsCache.clear();
+}
+
 export async function fetchProducts(opts?: { includeInactive?: boolean }): Promise<Product[]> {
   const qs = opts?.includeInactive ? '?all=1' : '';
   const res = await saFetch<Product[]>(`/api/super-admin/products${qs}`);
-  return res.ok && Array.isArray(res.data) ? res.data : [];
+  const rows = res.ok && Array.isArray(res.data) ? res.data : [];
+  if (rows.length && !opts?.includeInactive) {
+    productsCache.persist(rows);
+  }
+  return rows;
 }
 
 export async function createProduct(payload: Record<string, unknown>): Promise<{

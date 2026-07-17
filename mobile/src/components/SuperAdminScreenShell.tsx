@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SaPageHeader } from '@/src/components/super-admin/premium-ui';
+import { goBackOrSuperAdminHome } from '@/src/lib/super-admin-back';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -17,7 +18,7 @@ export function SuperAdminScreenShell({ title, subtitle, eyebrow, children }: Pr
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <Pressable onPress={() => router.back()} style={styles.back}>
+      <Pressable onPress={() => goBackOrSuperAdminHome(router)} style={styles.back}>
         <Ionicons name="arrow-back" size={18} color={colors.emerald} />
         <Text style={styles.backText}>Back</Text>
       </Pressable>

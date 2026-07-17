@@ -8,7 +8,12 @@ import {
   SaMessage,
   SectionTitle,
 } from '@/src/components/super-admin/form-ui';
-import { fetchSchoolAdmins, type SchoolAdmin } from '@/src/lib/super-admin/admins';
+import {
+  fetchSchoolAdmins,
+  hydrateSchoolAdminsCache,
+  peekSchoolAdminsCache,
+  type SchoolAdmin,
+} from '@/src/lib/super-admin/admins';
 import { createCalendarEvent, fetchCalendarEvents } from '@/src/lib/super-admin/calendar';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -49,15 +54,25 @@ export function SuperAdminCalendarManager() {
     setEvents(await fetchCalendarEvents(month, schoolId || undefined));
   }, [month, schoolId]);
 
+  // Load school admins once — cached seed first, then background revalidate.
   useEffect(() => {
-    void (async () => {
-      setLoading(true);
-      const admins = await fetchSchoolAdmins();
+    let cancelled = false;
+    const apply = (admins: SchoolAdmin[]) => {
+      if (cancelled || !admins.length) return;
       setSchools(admins);
-      if (admins.length && !schoolId) setSchoolId(admins[0]._id);
+      setSchoolId((prev) => prev || admins[0]._id);
       setLoading(false);
+    };
+    void (async () => {
+      const cached = peekSchoolAdminsCache() || (await hydrateSchoolAdminsCache());
+      if (cached) apply(cached);
+      apply(await fetchSchoolAdmins());
+      if (!cancelled) setLoading(false);
     })();
-  }, [schoolId]);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!loading) void loadEvents();

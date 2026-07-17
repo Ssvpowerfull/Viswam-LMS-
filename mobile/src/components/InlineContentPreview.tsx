@@ -82,8 +82,16 @@ export function InlineContentPreview({
     if (script) webRef.current?.injectJavaScript(script);
   }, [needsChunkedPdf, url]);
 
-  const onPdfMessage = useCallback((_e: WebViewMessageEvent) => {
-    /* reserved for future status messages from pdf html */
+  const onPdfMessage = useCallback((e: WebViewMessageEvent) => {
+    try {
+      const data = JSON.parse(e.nativeEvent.data);
+      if (data?.type === 'pdf-preview-error') {
+        console.warn('[pdf-preview] WebView error:', data.message);
+        setPdfLoadFailed(true);
+      }
+    } catch {
+      /* non-JSON messages are ignored */
+    }
   }, []);
 
   const externalTarget = openExternalUrl || url || '';

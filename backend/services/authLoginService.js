@@ -97,37 +97,41 @@ export async function authenticateWithUsernamePassword(reqBody) {
     });
     if (dbUser) {
       const ok = await bcrypt.compare(password, dbUser.password || '');
-      if (ok) {
-        dbUser.lastLogin = new Date();
-        await touchLastLogin(dbUser);
-        const token = await signAccountToken({
-          userId: dbUser._id.toString(),
-          id: dbUser._id.toString(),
-          username: dbUser.username,
-          email: dbUser.email || '',
-          fullName: dbUser.fullName,
-          role: 'super-admin',
-          isSuperAdminOwner: !!dbUser.isSuperAdminOwner,
-          superAdminModules: dbUser.superAdminModules || null,
-        });
-        return {
-          status: 200,
-          body: {
-            success: true,
-            token,
-            user: {
-              id: dbUser._id.toString(),
-              _id: dbUser._id.toString(),
-              username: dbUser.username,
-              email: dbUser.email || '',
-              fullName: dbUser.fullName,
-              role: 'super-admin',
-              isSuperAdminOwner: !!dbUser.isSuperAdminOwner,
-              superAdminModules: dbUser.superAdminModules || null,
-            },
-          },
-        };
+      if (!ok) {
+        // DB account exists — its (possibly changed) password is the only truth.
+        // Never fall back to the hardcoded bootstrap credential here, or old
+        // passwords keep working after a password change.
+        return { status: 401, body: { success: false, message: 'Invalid username or password' } };
       }
+      dbUser.lastLogin = new Date();
+      await touchLastLogin(dbUser);
+      const token = await signAccountToken({
+        userId: dbUser._id.toString(),
+        id: dbUser._id.toString(),
+        username: dbUser.username,
+        email: dbUser.email || '',
+        fullName: dbUser.fullName,
+        role: 'super-admin',
+        isSuperAdminOwner: !!dbUser.isSuperAdminOwner,
+        superAdminModules: dbUser.superAdminModules || null,
+      });
+      return {
+        status: 200,
+        body: {
+          success: true,
+          token,
+          user: {
+            id: dbUser._id.toString(),
+            _id: dbUser._id.toString(),
+            username: dbUser.username,
+            email: dbUser.email || '',
+            fullName: dbUser.fullName,
+            role: 'super-admin',
+            isSuperAdminOwner: !!dbUser.isSuperAdminOwner,
+            superAdminModules: dbUser.superAdminModules || null,
+          },
+        },
+      };
     }
     return {
       status: 200,

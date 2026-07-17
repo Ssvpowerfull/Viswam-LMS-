@@ -63,7 +63,7 @@ export function useCurvedTabBarOptions(opts?: {
             }
           : undefined,
       },
-      center: opts?.center ?? 'abacus',
+      center: opts?.center ?? 'none',
     }),
     [barHeight, contentInset, enabled, opts?.center, opts?.sceneBackgroundColor, tabBarStyle],
   );

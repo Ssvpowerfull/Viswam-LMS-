@@ -215,9 +215,6 @@ export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string):
         /* use proxy error below */
       }
     }
-    if (Platform.OS === 'web') {
-      return appendPdfViewerHash(proxyUrl);
-    }
     throw proxyErr instanceof Error ? proxyErr : new Error('Could not load PDF preview');
   }
 }

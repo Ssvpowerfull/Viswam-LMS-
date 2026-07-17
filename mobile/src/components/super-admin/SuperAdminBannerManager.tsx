@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { useFocusEffect } from 'expo-router';
@@ -62,9 +62,13 @@ export function SuperAdminBannerManager() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [previewLocalUri, setPreviewLocalUri] = useState('');
 
+  const hasLoadedRef = useRef(false);
+
   const load = useCallback(async () => {
-    setLoading(true);
+    // Only show the blocking loader on first load; refocus refreshes silently.
+    if (!hasLoadedRef.current) setLoading(true);
     const rows = await listDashboardBannersAdmin(true);
+    hasLoadedRef.current = true;
     setBanners(rows);
     setLoading(false);
   }, []);

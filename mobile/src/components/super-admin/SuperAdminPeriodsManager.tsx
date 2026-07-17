@@ -35,6 +35,7 @@ import {
   fetchProductCurriculum,
   fetchProducts,
   getProductClassNumbers,
+  hydrateProductsCache,
   normalizeClassNumber,
   productLabel,
   provisionProductCurriculum,
@@ -91,9 +92,18 @@ export function SuperAdminPeriodsManager() {
   const loadProducts = useCallback(async () => {
     setBootLoading(true);
     try {
+      // Cached seed lets periods/curriculum requests start without waiting.
+      const cached = await hydrateProductsCache();
+      if (cached?.length) {
+        setProducts(cached);
+        setProductCode((prev) => prev || cached[0]?.code || '');
+        setBootLoading(false);
+      }
       const list = await fetchProducts();
-      setProducts(list);
-      setProductCode((prev) => prev || list[0]?.code || '');
+      if (list.length) {
+        setProducts(list);
+        setProductCode((prev) => prev || list[0]?.code || '');
+      }
     } finally {
       setBootLoading(false);
     }

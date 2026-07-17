@@ -1,4 +1,5 @@
 import { saFetch } from './fetch';
+import { createListCache } from './list-cache';
 
 export type SchoolAdmin = {
   _id: string;
@@ -43,13 +44,30 @@ export type SchoolAdmin = {
   }[];
 };
 
+const schoolAdminsCache = createListCache<SchoolAdmin>('super-admin:school-admins');
+
+/** Cached school admins — for instant screen seeds; revalidate with fetchSchoolAdmins. */
+export function peekSchoolAdminsCache(): SchoolAdmin[] | null {
+  return schoolAdminsCache.peek();
+}
+
+export async function hydrateSchoolAdminsCache(): Promise<SchoolAdmin[] | null> {
+  return schoolAdminsCache.hydrate();
+}
+
+export function clearSchoolAdminsCache(): void {
+  schoolAdminsCache.clear();
+}
+
 export async function fetchSchoolAdmins(): Promise<SchoolAdmin[]> {
   const res = await saFetch<SchoolAdmin[]>('/api/super-admin/admins');
   if (!res.ok || !Array.isArray(res.data)) return [];
-  return res.data.map((a) => ({
+  const rows = res.data.map((a) => ({
     ...a,
     _id: String(a._id || (a as { id?: string }).id || ''),
   }));
+  if (rows.length) schoolAdminsCache.persist(rows);
+  return rows;
 }
 
 export async function createSchoolAdmin(payload: Record<string, unknown>): Promise<{

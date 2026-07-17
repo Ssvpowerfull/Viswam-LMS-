@@ -29,6 +29,7 @@ import {
   deleteProduct,
   emptyProductCatalogEdit,
   fetchProducts,
+  hydrateProductsCache,
   isLevelBasedProduct,
   productToEdit,
   productToMetaEdit,
@@ -111,6 +112,11 @@ export function SuperAdminProductsManager() {
     if (silent) setRefreshing(true);
     else setBootLoading(true);
     try {
+      const cached = silent ? null : await hydrateProductsCache();
+      if (cached?.length) {
+        setProducts((prev) => (prev.length ? prev : cached));
+        setBootLoading(false);
+      }
       const list = await fetchProducts();
       setProducts((prev) => mergeListOnRefresh(prev, list, silent));
       const catalogMap: Record<string, ProductCatalogEdit> = {};

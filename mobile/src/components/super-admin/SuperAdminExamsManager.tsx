@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,10 +13,14 @@ export function SuperAdminExamsManager() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [msg, setMsg] = useState('');
 
+  const hasLoadedRef = useRef(false);
+
   const loadExams = useCallback(async () => {
-    setLoading(true);
+    // Only show the blocking loader on first load; refocus refreshes silently.
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const list = await fetchSuperAdminExams();
+      hasLoadedRef.current = true;
       setExams(list);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Failed to load exams');

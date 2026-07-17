@@ -72,6 +72,9 @@ import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 
 type TabId = 'classes' | 'students' | 'teachers';
 
+/** Rows rendered per window — mounting a whole school roster at once blocks the JS thread. */
+const ROSTER_BATCH = 30;
+
 const TABS: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'classes', label: 'Classes', icon: 'school-outline' },
   { id: 'students', label: 'Students', icon: 'people-outline' },
@@ -119,6 +122,17 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [genCount, setGenCount] = useState('15');
   const [genCapacityRemaining, setGenCapacityRemaining] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [studentLimit, setStudentLimit] = useState(ROSTER_BATCH);
+  const [teacherLimit, setTeacherLimit] = useState(ROSTER_BATCH);
+
+  const visibleStudents = useMemo(
+    () => (students.length > studentLimit ? students.slice(0, studentLimit) : students),
+    [students, studentLimit],
+  );
+  const visibleTeachers = useMemo(
+    () => (teachers.length > teacherLimit ? teachers.slice(0, teacherLimit) : teachers),
+    [teachers, teacherLimit],
+  );
 
   const schoolHasAbacus = schoolHasAbacusProduct(schoolAssignments.map((a) => a.productCode));
 
@@ -153,7 +167,9 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         category: linkedAbacus?.category || '',
         level: linkedAbacus?.level || '',
       });
-      setAbacusSchoolId(String(linkedAbacus?.id || linkedAbacus?._id || ''));
+      // Some API responses use raw Mongo `_id` instead of the normalized `id`.
+      const rawAbacusId = (linkedAbacus as { _id?: string } | null)?._id;
+      setAbacusSchoolId(String(linkedAbacus?.id || rawAbacusId || ''));
     } finally {
       setBootLoading(false);
       setRefreshing(false);
@@ -591,7 +607,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
             {students.length === 0 ? (
               <Text style={styles.empty}>No students yet. Add manually or upload CSV.</Text>
             ) : (
-              students.map((s) => (
+              visibleStudents.map((s) => (
                 <View key={s.id} style={styles.rowCard}>
                   <Text style={styles.rowTitle}>{s.name || s.fullName}</Text>
                   <Text style={styles.rowMeta}>{s.username || s.email || '—'}</Text>
@@ -624,6 +640,16 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                 </View>
               ))
             )}
+            {students.length > visibleStudents.length ? (
+              <Pressable
+                style={styles.showMoreBtn}
+                onPress={() => setStudentLimit((n) => n + ROSTER_BATCH)}
+              >
+                <Text style={styles.showMoreText}>
+                  Show more ({students.length - visibleStudents.length} remaining)
+                </Text>
+              </Pressable>
+            ) : null}
           </SaPanel>
           </>
         ) : null}
@@ -683,7 +709,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
             {teachers.length === 0 ? (
               <Text style={styles.empty}>No teachers yet. Add manually or upload CSV.</Text>
             ) : (
-              teachers.map((t) => (
+              visibleTeachers.map((t) => (
                 <View key={t.id} style={styles.rowCard}>
                   <Text style={styles.rowTitle}>{t.fullName}</Text>
                   <Text style={styles.rowMeta}>{t.username || t.email || '—'}</Text>
@@ -720,6 +746,16 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                 </View>
               ))
             )}
+            {teachers.length > visibleTeachers.length ? (
+              <Pressable
+                style={styles.showMoreBtn}
+                onPress={() => setTeacherLimit((n) => n + ROSTER_BATCH)}
+              >
+                <Text style={styles.showMoreText}>
+                  Show more ({teachers.length - visibleTeachers.length} remaining)
+                </Text>
+              </Pressable>
+            ) : null}
           </SaPanel>
         ) : null}
       </ScrollView>
@@ -893,6 +929,16 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  showMoreBtn: {
+    alignItems: 'center',
+    paddingVertical: 14,
+    marginTop: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  showMoreText: { color: colors.navy, fontWeight: '700', fontSize: 14 },
   content: { padding: spacing.lg, paddingBottom: 48, gap: spacing.md },
   statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   adminLine: { fontSize: 12, color: colors.textMuted },

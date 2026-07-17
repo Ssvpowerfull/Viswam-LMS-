@@ -2,8 +2,6 @@ import { useMemo } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
-import { useAuth } from '@/src/lib/auth';
-import { hasAbacusAccess, isLmsAbacusEmbed, isStandaloneAbacusPortal } from '@/src/lib/product-access';
 import { customTabBarTotalHeight, type CustomTabBarCenter } from '@/src/components/CustomTabBar';
 import { TvRoleTabBar, tvTabBarBottomInset } from '@/src/navigation/TvRoleTabBar';
 
@@ -12,12 +10,8 @@ export function useStreamingTabBarOptions() {
   const insets = useSafeAreaInsets();
   const { isWideLayout, isTv } = useDeviceFormFactor();
   const { colors } = useAppAppearance();
-  const { user } = useAuth();
   const useGlassBar = !isTv;
-  const center: CustomTabBarCenter =
-    (isStandaloneAbacusPortal(user) || isLmsAbacusEmbed(user)) && hasAbacusAccess(user)
-      ? 'abacus'
-      : 'none';
+  const center: CustomTabBarCenter = 'none';
 
   const contentInset = customTabBarTotalHeight(insets.bottom);
   const tabBarBottomInset = isTv ? tvTabBarBottomInset(insets.bottom) : contentInset;

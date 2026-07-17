@@ -43,6 +43,7 @@ import {
   fetchProducts,
   ensureAbacusOttSubjectId,
   getProductClassNumbers,
+  hydrateProductsCache,
   isLevelBasedProduct,
   provisionProductCurriculum,
   type Product,
@@ -191,10 +192,21 @@ export function SuperAdminOttStudioManager() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const prods = await fetchProducts();
-      setProducts(prods);
-      setProductCode((prev) => prev || prods[0]?.code || '');
-      await refreshVideos({ silent: true });
+      // Cached products unblock the UI immediately; fetch fresh data in parallel.
+      const cached = await hydrateProductsCache();
+      if (cached?.length) {
+        setProducts(cached);
+        setProductCode((prev) => prev || cached[0]?.code || '');
+        setLoading(false);
+      }
+      await Promise.all([
+        fetchProducts().then((prods) => {
+          if (!prods.length) return;
+          setProducts(prods);
+          setProductCode((prev) => prev || prods[0]?.code || '');
+        }),
+        refreshVideos({ silent: true }),
+      ]);
     } finally {
       setLoading(false);
     }

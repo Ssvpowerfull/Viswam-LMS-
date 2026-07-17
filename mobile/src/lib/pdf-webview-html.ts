@@ -1,8 +1,11 @@
 import { API_BASE_URL } from '@/src/lib/api';
 
 const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
-/** Embedding megabyte base64 into HTML blanks WebView on Android — keep under this. */
-const MAX_INLINE_BASE64_CHARS = 1_800_000;
+/**
+ * Embedding base64 into the HTML string blanks / crashes the Android WebView renderer
+ * well below 1MB on some devices (e.g. MIUI). Inline only tiny files; chunk-inject the rest.
+ */
+const MAX_INLINE_BASE64_CHARS = 200_000;
 
 function escapeForHtmlJsString(value: string): string {
   return value
@@ -59,15 +62,30 @@ export function buildPdfWebViewHtml(pdfSource: string): string {
 <body>
   <div id="status">Loading document…</div>
   <div id="pages"></div>
-  <script src="${PDFJS_CDN}/pdf.min.js"><\/script>
+  <script src="${PDFJS_CDN}/pdf.min.js" onerror="window.__pdfLibFailed = true"><\/script>
   <script>
-    pdfjsLib.GlobalWorkerOptions.workerSrc = '${PDFJS_CDN}/pdf.worker.min.js';
+    function reportPdfError(message) {
+      try {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(
+            JSON.stringify({ type: 'pdf-preview-error', message: String(message || 'unknown') })
+          );
+        }
+      } catch (e) {}
+    }
+
+    if (window.__pdfLibFailed || typeof pdfjsLib === 'undefined') {
+      reportPdfError('pdfjs failed to load (offline or CDN blocked)');
+    } else {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '${PDFJS_CDN}/pdf.worker.min.js';
+    }
 
     var PDF_BASE64 = '${pdfBase64Js}';
     var PDF_URL = '${pdfUrlJs}';
     var WAIT_FOR_CHUNKS = ${waitForChunks};
     var CHUNK_PARTS = [];
     var CHUNK_READY = false;
+    var CHUNKS_DONE = false;
 
     function b64ToUint8Array(b64) {
       var raw = atob(b64);
@@ -77,9 +95,12 @@ export function buildPdfWebViewHtml(pdfSource: string): string {
     }
 
     window.__appendPdfChunk = function(part) {
+      if (CHUNKS_DONE) return;
       if (typeof part === 'string' && part.length) CHUNK_PARTS.push(part);
     };
     window.__finishPdfChunks = function() {
+      if (CHUNKS_DONE) return;
+      CHUNKS_DONE = true;
       CHUNK_READY = true;
       PDF_BASE64 = CHUNK_PARTS.join('');
       CHUNK_PARTS = [];
@@ -91,6 +112,11 @@ export function buildPdfWebViewHtml(pdfSource: string): string {
       var pages = document.getElementById('pages');
       if (WAIT_FOR_CHUNKS && !CHUNK_READY && !PDF_BASE64) {
         status.textContent = 'Loading document…';
+        return;
+      }
+      if (window.__pdfLibFailed || typeof pdfjsLib === 'undefined') {
+        status.textContent = 'Could not load the PDF viewer. Check your connection.';
+        reportPdfError('pdfjs unavailable');
         return;
       }
       try {
@@ -114,6 +140,7 @@ export function buildPdfWebViewHtml(pdfSource: string): string {
         }
       } catch (err) {
         status.textContent = 'Could not preview this PDF. Try again after saving.';
+        reportPdfError(err && err.message ? err.message : err);
       }
     }
 

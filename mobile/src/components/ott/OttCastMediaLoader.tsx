@@ -17,7 +17,12 @@ export function OttCastMediaLoader({ mediaUrl, title, posterUrl }: Props) {
   const loadedUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!client || !isCastableStreamUrl(mediaUrl)) return;
+    if (!client) {
+      // Session ended — allow the next session (same or another TV) to reload media.
+      loadedUrlRef.current = null;
+      return;
+    }
+    if (!isCastableStreamUrl(mediaUrl)) return;
 
     const url = mediaUrl.trim();
     if (loadedUrlRef.current === url) return;

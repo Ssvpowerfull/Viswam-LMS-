@@ -103,7 +103,9 @@ export function rowMatchesLicensedProductScope(
     );
   }
 
-  return false;
+  // Untagged rows are product-wide (Super Admin folder content) — keep them when
+  // the product is licensed. Folder-level class filtering happens in scopeFilterProductBrowse.
+  return true;
 }
 
 export function filterLearningPathsToLicensedScope<

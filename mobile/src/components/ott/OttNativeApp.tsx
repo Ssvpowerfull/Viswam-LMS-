@@ -136,6 +136,7 @@ export function OttNativeApp({
   const insets = useSafeAreaInsets();
   const { listColumns, screenPadding, isWideLayout, isLandscape, isTv } = useDeviceFormFactor();
   const gridMode = listColumns > 1;
+  const ActionPressable = isTv ? TvFocusablePressable : Pressable;
   const [tab, setTab] = useState<Tab>('browse');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -871,7 +872,7 @@ export function OttNativeApp({
         />
 
         {videoFocusMode ? (
-          <Pressable
+          <ActionPressable
             style={[styles.browseAllBanner, { marginHorizontal: horizontalPad }]}
             onPress={() => setShowAllVideos(true)}
             accessibilityRole="button"
@@ -882,7 +883,7 @@ export function OttNativeApp({
               Showing 1 video · Tap to browse all {catalog.length} videos
             </Text>
             <Ionicons name="chevron-forward" size={16} color={STREAMING_TEXT_MUTED} />
-          </Pressable>
+          </ActionPressable>
         ) : null}
 
         {showBrowseFilters ? (
@@ -1159,7 +1160,7 @@ export function OttNativeApp({
           ];
           return (
             <View style={cardStyle}>
-              <Pressable
+              <ActionPressable
                 style={[styles.thumb, gridMode && styles.thumbGrid]}
                 onPress={() => void handlePrimaryVideoAction(vid)}
                 accessibilityRole="button"
@@ -1171,7 +1172,7 @@ export function OttNativeApp({
                     <Text style={styles.newBadgeText}>NEW</Text>
                   </View>
                 ) : null}
-              </Pressable>
+              </ActionPressable>
               <View style={styles.videoBody}>
                 {vid.chapter?.trim() ? (
                   <Text style={styles.videoChapter} numberOfLines={1}>
@@ -1204,7 +1205,7 @@ export function OttNativeApp({
                 })()}
                 <View style={styles.actionColumn}>
                   {showStream ? (
-                    <Pressable
+                    <ActionPressable
                       style={[Styles.btnPrimary, styles.actionBtn, styles.streamBtn]}
                       disabled={streamingId === id || isDownloading}
                       onPress={() => void startStream(vid)}
@@ -1214,13 +1215,13 @@ export function OttNativeApp({
                       ) : (
                         <Text style={Styles.btnPrimaryText}>Watch now</Text>
                       )}
-                    </Pressable>
+                    </ActionPressable>
                   ) : null}
                   {showDownload ? (
                     <View style={styles.downloadBlock}>
                       {saved && !isDownloading ? (
                         <View style={styles.downloadActions}>
-                          <Pressable
+                          <ActionPressable
                             style={[
                               Styles.btnPrimary,
                               styles.actionBtn,
@@ -1232,8 +1233,8 @@ export function OttNativeApp({
                             onPress={() => void playSavedOrAlert(id)}
                           >
                             <Text style={Styles.btnPrimaryText}>Play offline</Text>
-                          </Pressable>
-                          <Pressable
+                          </ActionPressable>
+                          <ActionPressable
                             style={[styles.deleteBtn, styles.downloadActionBtn]}
                             disabled={streamingId === id}
                             onPress={() => removeOfflineDownload(vid)}
@@ -1241,10 +1242,10 @@ export function OttNativeApp({
                           >
                             <Ionicons name="trash-outline" size={18} color="#fff" />
                             <Text style={styles.deleteBtnText}>Delete</Text>
-                          </Pressable>
+                          </ActionPressable>
                         </View>
                       ) : (
-                        <Pressable
+                        <ActionPressable
                           style={[
                             Styles.btnPrimary,
                             styles.actionBtn,
@@ -1263,7 +1264,7 @@ export function OttNativeApp({
                               {quota?.canDownloadMore === false ? 'Quota full' : 'Download'}
                             </Text>
                           )}
-                        </Pressable>
+                        </ActionPressable>
                       )}
                       {isDownloading ? (
                         <View style={styles.progressTrack}>

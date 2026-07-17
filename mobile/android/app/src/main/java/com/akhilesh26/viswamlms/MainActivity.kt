@@ -3,9 +3,12 @@ import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.reactnative.googlecast.api.RNGCCastContext
@@ -23,6 +26,44 @@ class MainActivity : ReactActivity() {
     // @generated end expo-splashscreen
     super.onCreate(null)
     RNGCCastContext.getSharedInstance(this)
+  }
+
+  /**
+   * Standard React Native does not expose TVEventHandler on Android. Forward
+   * remote keys to JavaScript while still calling super so Android's native
+   * focus engine can move between focusable controls.
+   */
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (event.action == KeyEvent.ACTION_DOWN) {
+      val eventType = when (event.keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> "up"
+        KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+        KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+        KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_NUMPAD_ENTER -> "select"
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_HEADSETHOOK -> "playPause"
+        KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+        KeyEvent.KEYCODE_MEDIA_REWIND -> "rewind"
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "fastForward"
+        else -> null
+      }
+
+      if (eventType != null) {
+        val payload = Arguments.createMap().apply {
+          putString("eventType", eventType)
+          putInt("keyCode", event.keyCode)
+          putInt("repeatCount", event.repeatCount)
+        }
+        reactNativeHost.reactInstanceManager.currentReactContext
+          ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+          ?.emit("AndroidTvRemoteKey", payload)
+      }
+    }
+    return super.dispatchKeyEvent(event)
   }
 
   /**

@@ -15,6 +15,10 @@ type Props = PressableProps & {
   showFocusRing?: boolean;
   focusScale?: number;
   hasTVPreferredFocus?: boolean;
+  nextFocusUp?: number;
+  nextFocusDown?: number;
+  nextFocusLeft?: number;
+  nextFocusRight?: number;
 };
 
 /**

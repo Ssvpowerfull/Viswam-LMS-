@@ -752,6 +752,9 @@ export async function loadTeacherOttCatalog(teacherId) {
       isActive: { $ne: false },
       productCode: { $in: matchedCodes },
     })
+      .select(
+        '_id title type contentType fileUrl fileUrls downloadUrl streamVideoId thumbnailUrl size duration classNumber productCode contentChannel catalogOrder createdAt chapter subject publishSchedule',
+      )
       .populate('subject', 'name classNumber productCode')
       .sort({ catalogOrder: 1, createdAt: 1 })
       .lean(),
@@ -759,12 +762,12 @@ export async function loadTeacherOttCatalog(teacherId) {
 
   const items = [];
   const seen = new Set();
+  const { isOttContentVisibleNow } = await import('../utils/ottPublishSchedule.js');
 
   for (const row of rows) {
     const id = String(row._id);
     if (seen.has(id)) continue;
     if (!(await teacherOttRowAllowedInCatalog(row, teacherAssignments, restrictions))) continue;
-    const { isOttContentVisibleNow } = await import('../utils/ottPublishSchedule.js');
     if (!isOttContentVisibleNow(row)) continue;
 
     const mapped = mapContentMediaUrls(row);

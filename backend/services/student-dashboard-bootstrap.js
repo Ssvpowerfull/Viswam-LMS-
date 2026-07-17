@@ -141,12 +141,19 @@ async function loadSubjectsSummary(student, studentClassDoc, adminBoard) {
   const allContentIds = await Promise.all(
     subjects.map((s) => resolveSubjectContentIds(s._id, { board: boardUpper })),
   );
-  const countPairs = await Promise.all(
-    allContentIds.map((ids) =>
-      ids.length
-        ? Content.countDocuments({ subject: { $in: ids }, isActive: true })
-        : Promise.resolve(0),
-    ),
+  // One grouped aggregation instead of a countDocuments per subject.
+  const uniqueIds = [...new Set(allContentIds.flat().map(String))].map(
+    (id) => new mongoose.Types.ObjectId(id),
+  );
+  const countRows = uniqueIds.length
+    ? await Content.aggregate([
+        { $match: { subject: { $in: uniqueIds }, isActive: true } },
+        { $group: { _id: '$subject', n: { $sum: 1 } } },
+      ])
+    : [];
+  const countBySubject = new Map(countRows.map((r) => [String(r._id), r.n]));
+  const countPairs = allContentIds.map((ids) =>
+    ids.reduce((sum, id) => sum + (countBySubject.get(String(id)) || 0), 0),
   );
 
   return subjects.map((subject, idx) => {

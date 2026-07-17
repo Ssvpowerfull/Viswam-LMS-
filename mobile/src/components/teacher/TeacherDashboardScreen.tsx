@@ -12,7 +12,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect, type Href } from 'expo-router';
-import { LoadingView } from '@/src/components/LoadingView';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import {
   buildWelcomeBannerSlides,
@@ -551,7 +550,9 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     router.push(`/teacher/subject/${subjectId}`);
   };
 
-  if (loading && isHome) return <LoadingView label="Loading teacher dashboard…" icon="school-outline" />;
+  // Never gate the whole screen on the dashboard fetch — paint the shell
+  // (header, banner, tabs) instantly and let My Programs fill in as data lands.
+  const programsLoading = loading && myPrograms.length === 0;
 
   return (
     <SafeAreaView
@@ -580,6 +581,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
             roleCaption={`${teacherEmail || user?.email || 'Teacher'} — classes, content & offline learning`}
             slides={bannerSlides}
             myPrograms={myPrograms}
+            programsLoading={programsLoading}
             onLogout={() => void handleLogout()}
             onOpenPaths={goPaths}
             onOpenVideo={(contentId, productCode) =>

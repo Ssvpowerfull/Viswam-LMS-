@@ -355,13 +355,15 @@ let adminProductWorkspaceCache: AdminCacheEntry<AdminProductWorkspace | null> | 
 let adminWorkspaceInflight: Promise<AdminProductWorkspace | null> | null = null;
 let adminLearningPathsInflight: Promise<AdminLearningPathRow[]> | null = null;
 
-export function invalidateAdminContentCache(): void {
+export async function invalidateAdminContentCache(): Promise<void> {
   adminLearningPathsCache = null;
   adminProductWorkspaceCache = null;
   adminWorkspaceInflight = null;
   adminLearningPathsInflight = null;
-  void clearScreenCache(ADMIN_HOME_SCREEN_CACHE_KEY);
-  void clearScreenCache(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY);
+  await Promise.all([
+    clearScreenCache(ADMIN_HOME_SCREEN_CACHE_KEY),
+    clearScreenCache(ADMIN_LEARNING_PATHS_SCREEN_CACHE_KEY),
+  ]);
 }
 
 function seedAdminLearningPathsCache(data: AdminLearningPathRow[]): void {

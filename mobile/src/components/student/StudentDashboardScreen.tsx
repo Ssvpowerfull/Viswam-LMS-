@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -169,6 +170,20 @@ function HeroSection({
     </LinearGradient>
   );
 }
+
+const PLACEHOLDER_PROFILE: StudentGamificationProfile = {
+  xp: 0,
+  coins: 0,
+  level: 1,
+  levelProgress: 0,
+  streak: 0,
+  longestStreak: 0,
+  rank: null,
+  dailyGoalPercent: 0,
+  dailyGoalCompleted: 0,
+  dailyGoalTotal: 5,
+  unlockedBadges: [],
+};
 
 function profileFromBootstrap(data: DashboardBootstrap): StudentGamificationProfile {
   const streak = data.studyStreak?.count ?? data.user?.studyStreak?.current ?? 0;
@@ -350,10 +365,6 @@ export function StudentDashboardScreen() {
     return tiles;
   }, [bootstrap, includeAbacus]);
 
-  if (loading && !bootstrap) {
-    return <LoadingView label="Loading dashboard…" icon="school-outline" />;
-  }
-
   if (error && !bootstrap) {
     return (
       <SafeAreaView style={styles.errorRoot} edges={['top']}>
@@ -366,11 +377,10 @@ export function StudentDashboardScreen() {
     );
   }
 
-  if (!profile) {
-    return <LoadingView label="Loading dashboard…" />;
-  }
-
-  if (isTv && bootstrap) {
+  if (isTv) {
+    if (!bootstrap) {
+      return <LoadingView label="Loading dashboard…" icon="school-outline" />;
+    }
     return (
       <StudentTvHomeScreen
         welcomeName={displayName}
@@ -382,6 +392,10 @@ export function StudentDashboardScreen() {
       />
     );
   }
+
+  // Phone/tablet: never block the whole screen on the network — paint the
+  // header and layout instantly with placeholder stats, fill in as data lands.
+  const gp = profile ?? PLACEHOLDER_PROFILE;
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -402,7 +416,7 @@ export function StudentDashboardScreen() {
 
         <HeroSection
           stream={bootstrap?.user?.educationStream}
-          profile={profile}
+          profile={gp}
           onContinue={openPrograms}
           onQuizzes={openPrograms}
           onExams={openExams}
@@ -411,29 +425,29 @@ export function StudentDashboardScreen() {
         <View style={styles.statsGrid}>
           <StatChip
             label="XP"
-            value={profile.xp.toLocaleString()}
-            hint={`Level ${profile.level}`}
+            value={gp.xp.toLocaleString()}
+            hint={`Level ${gp.level}`}
             icon="flash-outline"
             iconColor={colors.emerald}
-            progress={profile.levelProgress}
+            progress={gp.levelProgress}
           />
           <StatChip
             label="Coins"
-            value={profile.coins}
+            value={gp.coins}
             hint="Redeem rewards soon"
             icon="logo-bitcoin"
             iconColor="#b45309"
           />
           <StatChip
             label="Streak"
-            value={`${profile.streak} days`}
-            hint={`Best: ${profile.longestStreak} days`}
+            value={`${gp.streak} days`}
+            hint={`Best: ${gp.longestStreak} days`}
             icon="flame-outline"
             iconColor="#ea580c"
           />
           <StatChip
             label="Rank"
-            value={profile.rank != null ? `#${profile.rank}` : '—'}
+            value={gp.rank != null ? `#${gp.rank}` : '—'}
             hint="Class leaderboard"
             icon="trophy-outline"
             iconColor={colors.navy}
@@ -496,6 +510,11 @@ export function StudentDashboardScreen() {
                 onPress={() => openSubject(String(subject.id || subject._id || '').trim())}
               />
             ))}
+          </View>
+        ) : loading ? (
+          <View style={styles.emptySubjects}>
+            <ActivityIndicator color={colors.navy} />
+            <Text style={styles.emptySubjectsText}>Loading your subjects…</Text>
           </View>
         ) : (
           <View style={styles.emptySubjects}>

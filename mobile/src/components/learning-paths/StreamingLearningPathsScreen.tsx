@@ -287,15 +287,21 @@ const PathsProductCard = memo(function PathsProductCard({
   pathsOnlyBrowse,
   pathFoldersLoading,
   allPathFoldersCount,
+  countsPending,
   onPress,
 }: {
   group: ProductGroup;
   pathsOnlyBrowse: boolean;
   pathFoldersLoading: boolean;
   allPathFoldersCount: number;
+  /** Content still fetching — never show a "0 items" count mid-load. */
+  countsPending: boolean;
   onPress: () => void;
 }) {
   const catalog = matchPlatformProduct(group.code, group.label);
+  const itemCount = group.itemCount ?? group.items.length;
+  const isAbacus = pathsOnlyBrowse && isAbacusProductRef(group.code, group.label);
+  const showLoadingSubtitle = countsPending && itemCount === 0;
   return (
     <Pressable
       style={({ pressed }) => [styles.productCard, pressed && styles.pressedControl]}
@@ -312,18 +318,19 @@ const PathsProductCard = memo(function PathsProductCard({
       <View style={styles.cardBody}>
         <Text style={styles.productTitle}>{group.label}</Text>
         <Text style={styles.productSub}>
-          {pathsOnlyBrowse && isAbacusProductRef(group.code, group.label)
-            ? (group.classCount ?? 0) > 0
-              ? `Open Abacus hub · ${productBrowseStatsSubtitle(group.classCount ?? 0, group.itemCount ?? group.items.length)}`
-              : `Open Abacus hub · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`
-            : pathFoldersLoading && allPathFoldersCount === 0 && (pathsOnlyBrowse || group.usesFolders)
-              ? `${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`
-              : pathsOnlyBrowse || group.usesFolders
-                ? productBrowseStatsSubtitle(
-                    group.classCount ?? 0,
-                    group.itemCount ?? group.items.length,
-                  )
-                : `${group.classCount ?? 0} class${(group.classCount ?? 0) === 1 ? '' : 'es'} · ${group.itemCount ?? group.items.length} item${(group.itemCount ?? group.items.length) === 1 ? '' : 's'}`}
+          {showLoadingSubtitle
+            ? isAbacus
+              ? 'Open Abacus hub · loading…'
+              : 'Loading content…'
+            : isAbacus
+              ? (group.classCount ?? 0) > 0
+                ? `Open Abacus hub · ${productBrowseStatsSubtitle(group.classCount ?? 0, itemCount)}`
+                : `Open Abacus hub · ${itemCount} item${itemCount === 1 ? '' : 's'}`
+              : pathFoldersLoading && allPathFoldersCount === 0 && (pathsOnlyBrowse || group.usesFolders)
+                ? `${itemCount} item${itemCount === 1 ? '' : 's'}`
+                : pathsOnlyBrowse || group.usesFolders
+                  ? productBrowseStatsSubtitle(group.classCount ?? 0, itemCount)
+                  : `${group.classCount ?? 0} class${(group.classCount ?? 0) === 1 ? '' : 'es'} · ${itemCount} item${itemCount === 1 ? '' : 's'}`}
         </Text>
       </View>
       <Ionicons name="chevron-forward" size={20} color={STREAMING_TEXT_MUTED} />
@@ -668,19 +675,19 @@ export function StreamingLearningPathsScreen({
               ? itemsInFolders
               : []
             : group.items;
+        const inFolderItemCount = pathsOnlyBrowse
+          ? countItemsInProductFolders(scopedGroupItems, productFolders)
+          : 0;
         const browseStats = pathsOnlyBrowse
           ? {
               rootFolderCount: productFolders.filter((folder) => !folderParentId(folder)).length,
               totalFolderCount: productFolders.length,
-              itemCount: countItemsInProductFolders(scopedGroupItems, productFolders),
+              itemCount: inFolderItemCount,
             }
           : null;
         const classCount = usesFolders
           ? browseStats?.rootFolderCount ?? childFolders(productFolders, null).length
           : groupLearningPathsByClass(group.items).length;
-        const inFolderItemCount = pathsOnlyBrowse
-          ? countItemsInProductFolders(scopedGroupItems, productFolders)
-          : 0;
         const itemCount = isAbacusGroup
           ? abacusRows.length
           : pathsOnlyBrowse
@@ -1436,10 +1443,13 @@ export function StreamingLearningPathsScreen({
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {productBrowseStatsSubtitle(
-              folderChildGroups.length,
-              selectedProduct.itemCount ?? selectedProduct.items.length,
-            )}
+            {(loading || pathFoldersLoading) &&
+            (selectedProduct.itemCount ?? selectedProduct.items.length) === 0
+              ? 'Loading content…'
+              : productBrowseStatsSubtitle(
+                  folderChildGroups.length,
+                  selectedProduct.itemCount ?? selectedProduct.items.length,
+                )}
           </Text>
         </View>
         <FlatList
@@ -1510,8 +1520,9 @@ export function StreamingLearningPathsScreen({
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
           <Text style={[styles.pageSub, themeStyles.pageSub]}>
-            {classGroups.length} class{classGroups.length === 1 ? '' : 'es'} ·{' '}
-            {selectedProduct.items.length} item{selectedProduct.items.length === 1 ? '' : 's'}
+            {loading && selectedProduct.items.length === 0
+              ? 'Loading content…'
+              : `${classGroups.length} class${classGroups.length === 1 ? '' : 'es'} · ${selectedProduct.items.length} item${selectedProduct.items.length === 1 ? '' : 's'}`}
           </Text>
         </View>
         <FlatList
@@ -1575,6 +1586,7 @@ export function StreamingLearningPathsScreen({
             pathsOnlyBrowse={pathsOnlyBrowse}
             pathFoldersLoading={pathFoldersLoading}
             allPathFoldersCount={allPathFolders.length}
+            countsPending={loading || pathFoldersLoading}
             onPress={() => openLicensedProduct(group.code, group.label)}
           />
         )}

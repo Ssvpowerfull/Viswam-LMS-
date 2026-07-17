@@ -29,7 +29,7 @@ export type TvFocusTextInputHandle = {
   getNativeHandle: () => number | null;
 };
 
-/** Focusable text field for TV login — visible glow ring and 10-foot sizing. */
+/** Focusable text field for TV login — light theme + 10-foot sizing. */
 export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(function TvFocusTextInput(
   {
     label,
@@ -87,7 +87,7 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
           ref={inputRef}
           {...props}
           style={[styles.input, Platform.isTV && styles.inputTv, style]}
-          placeholderTextColor="rgba(255,255,255,0.35)"
+          placeholderTextColor="#9A948A"
         />
       </TvFocusablePressable>
     </View>
@@ -96,7 +96,7 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
 
 const styles = StyleSheet.create({
   label: {
-    color: 'rgba(255,255,255,0.72)',
+    color: '#4A6280',
     fontSize: tvScale(14),
     fontWeight: '600',
     marginBottom: 8,
@@ -108,14 +108,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F7F5F1',
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: '#E5E0D6',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: Platform.OS === 'ios' ? 14 : 12,
-    color: '#fff',
+    color: '#1A3557',
     fontSize: 16,
+    fontWeight: '500',
     minHeight: 48,
   },
   inputTv: {

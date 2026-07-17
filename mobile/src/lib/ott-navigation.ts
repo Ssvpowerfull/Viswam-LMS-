@@ -26,7 +26,9 @@ export function navigateToOttContent(
 
 /** Open OTT browse (full catalog, no deep-link params). */
 export function openOttBrowse(router: Router, audience: OttAudience) {
-  router.replace(ottScreenPath(audience) as never);
+  // navigate (not replace): REPLACE is dropped when targeting a sibling tab
+  // from a nested stack (see openPathsBrowse).
+  router.navigate(ottScreenPath(audience) as never);
 }
 
 /** Open OTT filtered to an assigned product. */

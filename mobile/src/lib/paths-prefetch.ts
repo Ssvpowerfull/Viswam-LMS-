@@ -7,6 +7,7 @@ import {
   hydrateLicensedPathTopicFolders,
   loadLicensedPathTopicFolders,
 } from '@/src/lib/path-topic-folders';
+import { markPathsCatalogFresh } from '@/src/lib/paths-catalog-freshness';
 
 function pathsFolderRole(audience: PathsAudience): 'admin' | 'teacher' | 'student' | null {
   if (audience === 'admin') return 'admin';
@@ -37,7 +38,14 @@ export function prefetchPathsBrowseData(
     // Soft load only — never refresh:true (that bypasses coalesce and duplicates layout+home prefetch).
     void loadStreamingLearningPathCatalog(audience, {
       includeAbacus: opts?.includeAbacus,
-    }).catch(() => {});
+    })
+      .then((catalog) => {
+        // Mark the browse screen fresh so it opens instantly instead of refetching.
+        if (catalog.products.length || catalog.items.length) {
+          markPathsCatalogFresh(audience);
+        }
+      })
+      .catch(() => {});
   });
 
   // Kick products early so tiles can paint before full content rows finish.

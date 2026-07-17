@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { LoadingView } from '@/src/components/LoadingView';
 import {
   buildWelcomeBannerSlides,
   StreamingDashboardShell,
@@ -178,7 +177,8 @@ export function AdminHomeHub() {
     router.replace('/login');
   };
 
-  if (loading && !productScope) return <LoadingView label="Loading dashboard…" />;
+  // Paint the shell immediately; My Programs shows a skeleton until data lands.
+  const programsLoading = loading && myPrograms.length === 0;
 
   return (
     <ScrollView
@@ -191,6 +191,7 @@ export function AdminHomeHub() {
         roleCaption="School admin — students, teachers & learning library"
         slides={bannerSlides}
         myPrograms={myPrograms}
+        programsLoading={programsLoading}
         centurySkillsPrograms={unsubscribedPrograms}
         onLogout={() => void handleLogout()}
         onOpenPaths={() => openPathsBrowse(router, 'admin')}

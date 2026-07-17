@@ -1,103 +1,105 @@
 # PERFORMANCE_AUDIT.md
 
-**Scope:** `mobile/` (Expo 54, React Native 0.81, expo-router)  
-**Method:** Static code audit across startup, screens, lists/images, network/memory, renders, logging, and bundle. Device profiling was not available; severity and estimates are code-derived.  
-**Date:** 2026-07-17
+Principal React Native / OTT-style performance audit of Vishwam LMS mobile + the Node APIs that feed it.
+
+Audit date: 2026-07-17  
+Scope: login → dashboard → My Programs → touch responsiveness → network → lists → images → cache correctness.
 
 ---
 
 ## Executive summary
 
-The app’s cold-start path is already strong (cache-first auth, memoized contexts, deferred network). The largest remaining costs were:
+The app did **not** behave like Netflix/Prime on cold login. Four systemic failures stacked:
 
-1. Root `useWindowDimensions()` forcing full provider-tree reconciliation on keyboard/rotation.
-2. Unbounded horizontal `.map()` rows and untuned OTT `FlatList`s.
-3. Core RN `Image` for remote thumbnails (no controlled disk cache).
-4. Missing request timeouts on `saFetch` / login / release-check, and missing TTL+inflight on OTT catalog / banners / periods.
-5. Eager `xlsx` import and no Metro `inlineRequires` / production console strip.
-
-Subscription/timer cleanup across the app is generally clean (no systemic listener leaks).
-
----
-
-## Findings by area
-
-### 1. App startup
-
-| ID | Severity | Finding | Location |
-|---|---|---|---|
-| S1 | Medium | `useWindowDimensions()` at root re-rendered Auth/Theme/Stack on every keyboard toggle | `app/_layout.tsx` |
-| S2 | Medium | `TvPointerProvider` allocated TV pointer state even on phones | `TvPointerContext.tsx` |
-| S3 | Low | Orientation + cast discovery already deferred via `setTimeout(0)` | `_layout.tsx` |
-
-**Already good:** cache-first auth paint, memoized context values, non-blocking `AppUpdateGate`, deferred login prefetch via `InteractionManager`, no blocking fonts.
-
-### 2. Screen / component renders
-
-| ID | Severity | Finding | Location |
-|---|---|---|---|
-| R1 | High | Super-admin managers render full lists inside `ScrollView` (no virtualization) | `SuperAdminPageShell` + managers |
-| R2 | High | OTT catalog `FlatList` had no windowing props; heavy inline `renderItem` | `OttNativeApp.tsx` |
-| R3 | Medium | `OttStreamingVideoCard` / `VideoCard` not memoized | card components |
-| R4 | Medium | Program rails + continue-watching used `ScrollView` + `.map()` | `StreamingDashboardShell`, `PathsVideoRow` |
-
-### 3. Lists & images
-
-| ID | Severity | Finding | Location |
-|---|---|---|---|
-| L1 | High | No `expo-image` — all remote thumbs used RN `Image` | hot catalog/dashboard rows |
-| L2 | High | Teacher “My content” nested unbounded `.map()` | `TeacherDashboardScreen` |
-| L3 | Medium | Paths / Abacus FlatLists inconsistently missing `LIST_PERF` | paths + abacus screens |
-| L4 | Low | Banner carousel re-renders slides when auto-advance ticks | `WelcomeBannerCarousel` |
-
-**Templates to copy:** `TvHorizontalRow`, `StreamingLearningPathsScreen` `LIST_PERF`.
-
-### 4. API / network / caching
-
-| ID | Severity | Finding | Location |
-|---|---|---|---|
-| N1 | High | `saFetch` had no timeout / AbortController | `super-admin/fetch.ts` |
-| N2 | High | Login + release-check used raw `fetch` with no timeout | `auth.tsx`, `app-update.ts` |
-| N3 | High | OTT catalog fetched fresh with no shared TTL/inflight (duplicated paths) | `ott-api.ts`, `ott.ts` |
-| N4 | Medium | Banners / periods had TTL but no inflight coalescing | `dashboard-banners.ts`, `periods.ts` |
-
-**Already good:** `apiFetch` timeout, student/teacher/admin/exam/portal caches with inflight, token refresh coalescing.
-
-### 5. Memory / leaks
-
-| ID | Severity | Finding |
-|---|---|---|
-| M1 | Low | A few async effects `setState` without `cancelled` flags (stale update risk, not hard leaks) |
-| M2 | — | All sampled `AppState` / `Keyboard` / `Dimensions` / `Animated.loop` / intervals clean up correctly |
-
-### 6. Logging & bundle
-
-| ID | Severity | Finding |
-|---|---|---|
-| B1 | Low | Almost no `console.*` in app code, but no production strip plugin |
-| B2 | Medium | Metro had no explicit `inlineRequires` |
-| B3 | Medium | Eager `import * as XLSX from 'xlsx'` on the preview path |
-| B4 | Medium | `expo-av` + `expo-video` both present (`expo-av` audio-only; migration deferred) |
-| B5 | Low | Unused assets / committed build artifacts exist (repo bloat; not runtime) |
+| Symptom | Primary root cause |
+|---|---|
+| ~4s unresponsive after login | Serialized SecureStore/AsyncStorage chain + prefetch JSON work colliding with first paint |
+| Wrong programs flash | Global (non-user-scoped) disk caches + unawaited clears racing post-login hydrate |
+| My Programs 15–25s | Full unprojected Content payloads, no gzip, heavy Mongo pipeline, no prefetch freshness mark |
+| Laggy touch while loading | JS-thread: `JSON.parse`/`stringify` of large catalogs + regex-heavy sorts recomputed 5–7× |
 
 ---
 
-## Estimated impact (pre-fix, code-derived)
+## 1. Login / Time-to-Interactive
 
-| Metric | Rough before | Notes |
-|---|---|---|
-| Cold start to first paint (logged-out) | ~1.8–2.6 s | Already cache-friendly; keyboard toggles were costly |
-| Dashboard scroll jank (continue/OTT rails) | Frequent | Unvirtualized horizontal maps + uncached images |
-| OTT catalog open (large school) | 400–900 ms extra JS | Untuned FlatList + card remounts |
-| Duplicate catalog/banner fetches | 1–2× | Missing inflight / OTT TTL |
-| JS bundle (startup parse) | Baseline + xlsx | Eager spreadsheet parser |
+### Findings
+- `signIn` awaited 6+ storage ops **in series** before `router.replace` could run (SecureStore round-trips on Android often 50–300ms each).
+- Immediately after navigation, `InteractionManager.runAfterInteractions` fired the **full** My Programs catalog + learning-paths + folders + exams prefetch — parsing and sorting hundreds of rows on the JS thread during first paint.
+- Landing screens (teacher/admin/student) each ran their own hydrate + 4–10 parallel fetches with multi-`setState` storms.
+
+### Severity
+**P0** — blocks the product promise of “interactive within 1s after login.”
 
 ---
 
-## Out of scope / deferred (safe follow-ups)
+## 2. Wrong-user / stale UI (cache correctness)
 
-- Virtualize every super-admin manager list (largest remaining render win for operators).
-- Migrate `expo-av` Audio → `expo-audio` and drop `expo-av`.
-- Cap/virtualize teacher nested content maps.
-- Delete unused assets and untrack `.tmp-aab` / `.expo-tmp-export` / `log.txt`.
-- Unify legacy `ott.ts` fetchers onto `ott-api` cache.
+### Findings
+- `screen-cache.ts` keyed as `viswam:screen-cache:<name>` with **no user id**.
+- Teacher/admin `clearScreenCache` calls were `void` (fire-and-forget). Sign-in cleared memory then immediately hydrated disk — often still holding the previous user’s payload — and **re-stamped** it `Date.now()` so it looked fresh for 90s.
+- OTT catalog, periods, and Abacus portal profile memory caches were **never** cleared on auth change.
+
+### Severity
+**P0** — incorrect licensed content is a trust/compliance failure, not just a UX bug.
+
+---
+
+## 3. My Programs browse (15–25s)
+
+### Client
+- Cold open always hit network because prefetch never called `markPathsCatalogFresh`.
+- Folder endpoint had **no in-flight coalesce** and re-fetched on every warm load.
+- `productGroups` useMemo recomputed 5–7 times as load state settled; `countItemsInProductFolders` ran twice per product; `sortLearningPathContentRows` runs O(n log n) with multiple regexes per comparison.
+
+### Server
+- `/api/{admin|teacher|student}/learning-paths/content` returned **full Content documents** (description, storage keys, publishSchedule, …) up to 800 + 400 rows.
+- `compression` package was installed but **never mounted**.
+- Missing index on `Content.pathTopicFolderId` → collection scan.
+- `getProductAssignmentsForAdmin` uncached and called 3–5× per request.
+- Teacher dashboard N+1: ~3 queries per subject for content counts.
+
+### Severity
+**P0** for My Programs; **P1** for dashboard cold load.
+
+---
+
+## 4. Touch / JS-thread
+
+### Findings
+- Large `JSON.parse` of screen-cache blobs on hydrate (twice: auth prefetch + screen mount).
+- `writeScreenCache` `JSON.stringify` of full learning-path arrays on every successful fetch.
+- No UI-blocking Modal was the main issue; the freeze was **CPU on the JS thread**, which starves the gesture responder.
+
+### Severity
+**P0** while catalogs are loading.
+
+---
+
+## 5. Lists / images / video (secondary)
+
+Earlier pass already moved program rails and OTT cards to `FlatList` + `expo-image` `memory-disk`, memoized posters, added list windowing props. Remaining risk is still payload size (fixed via projection + gzip) rather than list virtualization.
+
+---
+
+## 6. Screens audited
+
+| Screen | First paint risk | Interaction risk | Notes |
+|---|---|---|---|
+| Login (`PremiumAuthExperience`) | Low | Low | Light theme redesign; not the freeze source |
+| Home redirect | Medium | Medium | Dual `Redirect` + `replace` race (minor) |
+| Teacher dashboard | High → mitigated | High → mitigated | Instant shell + deferred prefetch |
+| Admin home | High → mitigated | High → mitigated | Same pattern |
+| Student dashboard | High → mitigated | High → mitigated | Placeholder profile; deferred exams |
+| StreamingLearningPathsScreen | Critical → mitigated | Critical → mitigated | Freshness + coalesce + no false “0 items” |
+| OTT detail / preview | Medium | Medium | Metadata separate from catalog |
+
+---
+
+## Priority backlog (remaining / follow-ups)
+
+1. Move `JSON.stringify` of large screen caches off the critical path (InteractionManager / microtask batch).
+2. Memoize `sortLearningPathContentRows` keys (period/lesson numbers) to kill regex in the comparator.
+3. Defer `writeScreenCache` until after interactions.
+4. Verify `AuthSession.accountKey` index under load.
+5. Consider ETag / `If-None-Match` for learning-path content (delta updates).
+6. Instrument Flipper / React Native Performance Monitor on device for real FPS numbers.

@@ -1938,17 +1938,13 @@ export const testTeacherData = async (req, res) => {
 // Teacher Dashboard Stats
 export const getTeacherDashboardStats = async (req, res) => {
   try {
-    console.log('Teacher dashboard request received');
-    console.log('req.teacherId:', req.teacherId);
-    console.log('req.user:', req.user);
-    
     const teacherId = req.teacherId;
-    
+
     if (!teacherId) {
       console.error('No teacherId found in request');
       return res.status(400).json({ success: false, message: 'Teacher ID not found' });
     }
-    
+
     // Get teacher's assigned classes with details (only active subjects on profile)
     const teacher = await Teacher.findById(teacherId)
       .populate({
@@ -1960,12 +1956,7 @@ export const getTeacherDashboardStats = async (req, res) => {
         path: 'assignments.subjectId',
         select: '_id name description code board',
       });
-    console.log('Teacher found:', teacher ? teacher.email : 'Not found');
-    console.log('Teacher assignedClassIds:', teacher?.assignedClassIds);
-    console.log('Teacher assignedClassIds length:', teacher?.assignedClassIds?.length);
-    console.log('Teacher subjects:', teacher?.subjects);
-    console.log('Teacher subjects length:', teacher?.subjects?.length);
-    
+
     if (!teacher) {
       return res.status(404).json({ success: false, message: 'Teacher not found' });
     }
@@ -1994,7 +1985,8 @@ export const getTeacherDashboardStats = async (req, res) => {
         isActive: true,
       })
         .populate('assignedSubjects', '_id name description code board')
-        .select('_id classNumber section description assignedSubjects');
+        .select('_id classNumber section description assignedSubjects')
+        .lean();
 
       const uniqueClassDocs = [
         ...new Map(classDocuments.map((doc) => [doc._id.toString(), doc])).values(),
@@ -2007,7 +1999,8 @@ export const getTeacherDashboardStats = async (req, res) => {
         assignedAdmin: teacher.adminId,
       })
         .populate('assignedClass', '_id classNumber section')
-        .select('fullName email classNumber phone isActive createdAt lastLogin assignedClass');
+        .select('fullName email classNumber phone isActive createdAt lastLogin assignedClass')
+        .lean();
 
       const studentCountByClassId = new Map();
       for (const student of students) {
@@ -2100,15 +2093,26 @@ export const getTeacherDashboardStats = async (req, res) => {
 
     // Get teacher's videos and assessments
     const [videos, assessments, exams] = await Promise.all([
-      Video.find({ createdBy: teacherId }).populate('createdBy', 'fullName email'),
-      Assessment.find({ createdBy: teacherId }).populate('createdBy', 'fullName email'),
-      Exam.find({ createdBy: teacherId }).populate('createdBy', 'fullName email')
+      Video.find({ createdBy: teacherId })
+        .select('title subject duration views createdAt createdBy')
+        .populate('createdBy', 'fullName email')
+        .lean(),
+      Assessment.find({ createdBy: teacherId })
+        .select('title subject questions attempts averageScore createdAt createdBy')
+        .populate('createdBy', 'fullName email')
+        .lean(),
+      Exam.find({ createdBy: teacherId })
+        .select('title subject questions duration createdAt createdBy')
+        .populate('createdBy', 'fullName email')
+        .lean(),
     ]);
 
     // Calculate average performance from student exam results
     const studentIds = students.map((s) => s._id);
     const examResults = studentIds.length
-      ? await ExamResult.find({ userId: { $in: studentIds } }).lean()
+      ? await ExamResult.find({ userId: { $in: studentIds } })
+          .select('percentage createdAt')
+          .lean()
       : [];
 
     const averagePerformance =
@@ -2160,17 +2164,31 @@ export const getTeacherDashboardStats = async (req, res) => {
     );
 
     const teacherBoardUpper = teacher.board ? String(teacher.board).toUpperCase() : undefined;
-    const teacherSubjectsWithCounts = await Promise.all(
-      teacherSubjectsExplicit.map(async (s) => {
-        const row = s.toObject ? s.toObject() : { ...s };
-        const contentIds = await resolveSubjectContentIds(row._id, { board: teacherBoardUpper });
-        const contentCount = await Content.countDocuments({
-          subject: { $in: contentIds },
-          isActive: true,
-        });
-        return { ...row, contentCount };
-      })
+    // Batched: resolve every subject's sibling ids in parallel, then ONE
+    // grouped aggregation for all counts (was 3 queries per subject).
+    const subjectSiblingIds = await Promise.all(
+      teacherSubjectsExplicit.map((s) =>
+        resolveSubjectContentIds(s._id, { board: teacherBoardUpper }),
+      )
     );
+    const allSubjectIds = [...new Set(subjectSiblingIds.flat().map(String))].map(
+      (id) => new mongoose.Types.ObjectId(id)
+    );
+    const countRows = allSubjectIds.length
+      ? await Content.aggregate([
+          { $match: { subject: { $in: allSubjectIds }, isActive: true } },
+          { $group: { _id: '$subject', n: { $sum: 1 } } },
+        ])
+      : [];
+    const countBySubjectId = new Map(countRows.map((r) => [String(r._id), r.n]));
+    const teacherSubjectsWithCounts = teacherSubjectsExplicit.map((s, i) => {
+      const row = s.toObject ? s.toObject() : { ...s };
+      const contentCount = subjectSiblingIds[i].reduce(
+        (sum, id) => sum + (countBySubjectId.get(String(id)) || 0),
+        0
+      );
+      return { ...row, contentCount };
+    });
 
     const { formatTeacherProductScopeForApi } = await import(
       '../services/teacherProductScope.js'

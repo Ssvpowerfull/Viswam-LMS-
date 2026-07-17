@@ -94,13 +94,15 @@ function learningPathsCacheKey(subjectId?: string): string {
   return subjectId && subjectId !== 'all' ? String(subjectId) : '__all__';
 }
 
-export function invalidateTeacherContentCache(): void {
+export async function invalidateTeacherContentCache(): Promise<void> {
   dashboardCache = null;
   learningPathsCache.clear();
   dashboardInflight = null;
   learningPathsInflight.clear();
-  void clearScreenCache(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY);
-  void clearScreenCache(TEACHER_DASHBOARD_SCREEN_CACHE_KEY);
+  await Promise.all([
+    clearScreenCache(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY),
+    clearScreenCache(TEACHER_DASHBOARD_SCREEN_CACHE_KEY),
+  ]);
 }
 
 /** Restore last known dashboard so My Programs paints before the network responds. */

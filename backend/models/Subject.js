@@ -69,6 +69,8 @@ subjectSchema.index({ board: 1, classNumber: 1 });
 subjectSchema.index({ classIds: 1 });
 subjectSchema.index({ teacherId: 1 });
 subjectSchema.index({ isActive: 1 });
+subjectSchema.index({ productCode: 1 });
+subjectSchema.index({ productCode: 1, classNumber: 1, name: 1 });
 // Sparse unique index on code - only unique for non-null values
 subjectSchema.index({ code: 1 }, { unique: true, sparse: true });
 

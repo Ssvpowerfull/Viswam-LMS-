@@ -14,7 +14,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,7 +27,22 @@ import { COMPANY_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { TV, tvScale } from '@/src/theme/tv';
 
-const INTRO_MS = 1100;
+/** Short premium reveal — Netflix-style polish without a long cinematic wait. */
+const INTRO_MS = 720;
+
+const AUTH = {
+  navy: '#1A3557',
+  navyMuted: '#4A6280',
+  orange: '#E88C30',
+  orangeSoft: 'rgba(232, 140, 48, 0.14)',
+  orangeBorder: 'rgba(232, 140, 48, 0.55)',
+  card: '#FFFFFF',
+  cardBorder: 'rgba(26, 53, 87, 0.08)',
+  inputBg: '#F7F5F1',
+  inputBorder: '#E5E0D6',
+  placeholder: '#9A948A',
+  hint: '#6B6570',
+} as const;
 
 type Props = {
   skipIntro?: boolean;
@@ -75,12 +89,11 @@ export function PremiumAuthExperience({
   const formOffsetY = useRef(0);
   const usernameOffsetY = useRef(0);
   const passwordOffsetY = useRef(0);
-  const logoScale = useRef(new Animated.Value(skipIntro ? 0.95 : 0.28)).current;
+  const logoScale = useRef(new Animated.Value(skipIntro ? 0.98 : 0.86)).current;
   const logoOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
   const taglineOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
   const formOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
-  const formTranslate = useRef(new Animated.Value(skipIntro ? 0 : 36)).current;
-  const introFlash = useRef(new Animated.Value(0)).current;
+  const formTranslate = useRef(new Animated.Value(skipIntro ? 0 : 22)).current;
 
   const revealLogin = useCallback(() => {
     setPhase('login');
@@ -88,19 +101,19 @@ export function PremiumAuthExperience({
     Animated.parallel([
       Animated.timing(formOpacity, {
         toValue: 1,
-        duration: 650,
+        duration: 420,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(formTranslate, {
         toValue: 0,
-        duration: 650,
+        duration: 420,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(logoScale, {
-        toValue: wideLandscape ? 1 : 0.95,
-        duration: 700,
+        toValue: wideLandscape ? 1 : 0.98,
+        duration: 400,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -108,7 +121,7 @@ export function PremiumAuthExperience({
   }, [formOpacity, formTranslate, logoScale, onIntroFinished, wideLandscape]);
 
   const skipToLogin = useCallback(() => {
-    logoScale.setValue(wideLandscape ? 1 : 0.95);
+    logoScale.setValue(wideLandscape ? 1 : 0.98);
     logoOpacity.setValue(1);
     taglineOpacity.setValue(1);
     revealLogin();
@@ -117,57 +130,31 @@ export function PremiumAuthExperience({
   useEffect(() => {
     if (skipIntro) return;
 
-    const zoom = Animated.sequence([
-      Animated.parallel([
-        Animated.timing(logoOpacity, {
-          toValue: 1,
-          duration: 420,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(logoScale, {
-          toValue: 1.12,
-          duration: 1100,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.timing(logoScale, {
+    Animated.parallel([
+      Animated.timing(logoOpacity, {
         toValue: 1,
-        duration: 380,
-        easing: Easing.inOut(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]);
-
-    const tagline = Animated.timing(taglineOpacity, {
-      toValue: 1,
-      duration: 500,
-      delay: 200,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    });
-
-    const flash = Animated.sequence([
-      Animated.delay(1500),
-      Animated.timing(introFlash, {
-        toValue: 1,
-        duration: 280,
+        duration: 320,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
-      Animated.timing(introFlash, {
-        toValue: 0,
-        duration: 420,
-        easing: Easing.in(Easing.quad),
+      Animated.timing(logoScale, {
+        toValue: 1.02,
+        duration: 520,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-    ]);
+      Animated.timing(taglineOpacity, {
+        toValue: 1,
+        duration: 380,
+        delay: 120,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start();
 
-    Animated.parallel([zoom, tagline, flash]).start();
     const timer = setTimeout(revealLogin, INTRO_MS);
     return () => clearTimeout(timer);
-  }, [introFlash, logoOpacity, logoScale, revealLogin, skipIntro, taglineOpacity]);
+  }, [logoOpacity, logoScale, revealLogin, skipIntro, taglineOpacity]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -238,19 +225,7 @@ export function PremiumAuthExperience({
 
   return (
     <PremiumAuthBackground hideDecorations={keyboardOpen && loginPhoneLayout}>
-      <StatusBar style="light" />
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.introFlash,
-          {
-            opacity: introFlash.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0, 0.18],
-            }),
-          },
-        ]}
-      />
+      <StatusBar style="dark" />
 
       {phase === 'intro' ? (
         <TvFocusablePressable
@@ -261,7 +236,7 @@ export function PremiumAuthExperience({
           style={[styles.skipBtn, { top: insets.top + 10, right: horizontalPad + insets.right }]}
           onPress={skipToLogin}
         >
-          <Text style={[styles.skipBtnText, isTv && styles.skipBtnTextTv]}>Log In</Text>
+          <Text style={[styles.skipBtnText, isTv && styles.skipBtnTextTv]}>Sign In</Text>
         </TvFocusablePressable>
       ) : null}
 
@@ -274,7 +249,7 @@ export function PremiumAuthExperience({
           style={[styles.backBtn, { top: insets.top + 8, left: horizontalPad + insets.left }]}
           onPress={onBackHome}
         >
-          <Ionicons name="chevron-back" size={isTv ? 24 : 20} color="rgba(255,255,255,0.85)" />
+          <Ionicons name="chevron-back" size={isTv ? 24 : 20} color={AUTH.navy} />
           <Text style={[styles.backBtnText, isTv && styles.backBtnTextTv]}>Home</Text>
         </TvFocusablePressable>
       ) : null}
@@ -292,8 +267,8 @@ export function PremiumAuthExperience({
             wideLandscape && styles.scrollWide,
             keyboardOpen && loginPhoneLayout && styles.scrollKeyboardOpen,
             {
-              paddingTop: insets.top + (phase === 'intro' ? 48 : loginPhoneLayout ? (keyboardOpen ? 12 : 52) : 16),
-              paddingBottom: 24 + insets.bottom,
+              paddingTop: insets.top + (phase === 'intro' ? 48 : loginPhoneLayout ? (keyboardOpen ? 12 : 44) : 20),
+              paddingBottom: 28 + insets.bottom,
               paddingHorizontal: horizontalPad,
             },
             isWideLayout && contentMaxWidth
@@ -318,7 +293,7 @@ export function PremiumAuthExperience({
             >
               <ViswamLogo
                 size="2xl"
-                variant="light"
+                variant="dark"
                 showCompany={false}
                 style={styles.logo}
               />
@@ -338,24 +313,19 @@ export function PremiumAuthExperience({
                 transform: [{ translateY: formTranslate }],
                 flex: wideLandscape ? 1 : undefined,
                 minWidth: wideLandscape ? 320 : undefined,
-                maxWidth: wideLandscape ? 460 : undefined,
+                maxWidth: wideLandscape ? 440 : undefined,
               }}
             >
-              <View style={styles.glassWrap}>
-                {Platform.OS === 'ios' ? (
-                  <BlurView intensity={28} tint="dark" style={StyleSheet.absoluteFill} />
-                ) : null}
-                <View style={styles.glassOverlay} />
-
+              <View style={styles.card}>
                 <View style={[styles.formInner, keyboardOpen && loginPhoneLayout && styles.formInnerCompact]}>
                   {!keyboardOpen || !loginPhoneLayout ? (
                     <>
                       <Text testID="login_screen_title" style={styles.formEyebrow}>
                         Welcome back
                       </Text>
-                      <Text style={styles.formTitle}>Sign in to continue learning</Text>
+                      <Text style={styles.formTitle}>Sign in to continue</Text>
                       <Text style={styles.formHint}>
-                        Sign in once — you stay signed in on this device until you sign out.
+                        Stay signed in on this device until you sign out.
                       </Text>
                     </>
                   ) : (
@@ -370,7 +340,7 @@ export function PremiumAuthExperience({
                       accessibilityLabel="login_error_message"
                       style={styles.errorBox}
                     >
-                      <Ionicons name="alert-circle-outline" size={18} color="#FF8A80" />
+                      <Ionicons name="alert-circle-outline" size={18} color={Colors.error} />
                       <Text style={styles.errorText}>{error}</Text>
                     </View>
                   ) : null}
@@ -420,7 +390,7 @@ export function PremiumAuthExperience({
                         <Ionicons
                           name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                           size={tvScale(24)}
-                          color="rgba(255,255,255,0.75)"
+                          color={AUTH.navyMuted}
                         />
                         <Text style={styles.tvPasswordToggleText}>
                           {showPassword ? 'Hide password' : 'Show password'}
@@ -446,7 +416,7 @@ export function PremiumAuthExperience({
                           returnKeyType="next"
                           blurOnSubmit={false}
                           placeholder="Enter username"
-                          placeholderTextColor="rgba(255,255,255,0.35)"
+                          placeholderTextColor={AUTH.placeholder}
                           onFocus={() => {
                             setUsernameFocused(true);
                             scrollToField('username');
@@ -480,7 +450,7 @@ export function PremiumAuthExperience({
                             secureTextEntry={!showPassword}
                             returnKeyType="done"
                             placeholder="••••••••"
-                            placeholderTextColor="rgba(255,255,255,0.35)"
+                            placeholderTextColor={AUTH.placeholder}
                             onFocus={() => {
                               setPasswordFocused(true);
                               scrollToField('password');
@@ -498,7 +468,7 @@ export function PremiumAuthExperience({
                             <Ionicons
                               name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                               size={22}
-                              color="rgba(255,255,255,0.55)"
+                              color={AUTH.navyMuted}
                             />
                           </Pressable>
                         </View>
@@ -518,11 +488,11 @@ export function PremiumAuthExperience({
                     disabled={loading}
                   >
                     {loading ? (
-                      <ActivityIndicator color={Colors.primaryForeground} />
+                      <ActivityIndicator color="#FFFFFF" />
                     ) : (
                       <>
                         <Text style={[styles.submitBtnText, isTv && styles.submitBtnTextTv]}>Sign In</Text>
-                        <Ionicons name="arrow-forward" size={isTv ? 22 : 18} color="#fff" />
+                        <Ionicons name="arrow-forward" size={isTv ? 22 : 18} color="#FFFFFF" />
                       </>
                     )}
                   </TvFocusablePressable>
@@ -530,15 +500,17 @@ export function PremiumAuthExperience({
                   {!keyboardOpen || !loginPhoneLayout ? (
                     <View style={styles.trustRow}>
                       <View style={styles.trustItem}>
-                        <Ionicons name="shield-checkmark" size={16} color="#D4AF5A" />
+                        <Ionicons name="shield-checkmark" size={15} color={AUTH.orange} />
                         <Text style={styles.trustText}>Secure</Text>
                       </View>
+                      <View style={styles.trustDot} />
                       <View style={styles.trustItem}>
-                        <Ionicons name="download-outline" size={16} color="#D4AF5A" />
+                        <Ionicons name="download-outline" size={15} color={AUTH.orange} />
                         <Text style={styles.trustText}>Offline ready</Text>
                       </View>
+                      <View style={styles.trustDot} />
                       <View style={styles.trustItem}>
-                        <Ionicons name="log-in-outline" size={16} color="#D4AF5A" />
+                        <Ionicons name="log-in-outline" size={15} color={AUTH.orange} />
                         <Text style={styles.trustText}>One-time login</Text>
                       </View>
                     </View>
@@ -559,11 +531,6 @@ export function PremiumAuthExperience({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  introFlash: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#fff',
-    zIndex: 1,
-  },
   skipBtn: {
     position: 'absolute',
     zIndex: 20,
@@ -571,14 +538,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.28)',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(26, 53, 87, 0.14)',
+    backgroundColor: 'rgba(255,255,255,0.85)',
   },
   skipBtnText: {
-    color: '#fff',
+    color: AUTH.navy,
     fontWeight: '700',
     fontSize: 14,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   backBtn: {
     position: 'absolute',
@@ -590,7 +557,7 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   backBtnText: {
-    color: 'rgba(255,255,255,0.85)',
+    color: AUTH.navy,
     fontWeight: '600',
     fontSize: 15,
   },
@@ -607,11 +574,11 @@ const styles = StyleSheet.create({
   scrollWide: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 28,
+    gap: 32,
   },
   logoStage: {
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 18,
   },
   logoStageWide: {
     flex: 1,
@@ -622,27 +589,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tagline: {
-    marginTop: 14,
-    color: 'rgba(255,255,255,0.72)',
+    marginTop: 12,
+    color: AUTH.navyMuted,
     fontSize: 15,
     fontWeight: '500',
     textAlign: 'center',
-    letterSpacing: 0.2,
+    letterSpacing: 0.15,
+    lineHeight: 22,
     maxWidth: 300,
   },
-  glassWrap: {
-    borderRadius: 22,
+  card: {
+    borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(12, 24, 48, 0.72)',
-  },
-  glassOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: Platform.OS === 'ios' ? 'rgba(8, 16, 32, 0.35)' : 'rgba(8, 16, 32, 0.82)',
+    borderColor: AUTH.cardBorder,
+    backgroundColor: AUTH.card,
+    shadowColor: '#1A3557',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.1,
+    shadowRadius: 28,
+    elevation: 8,
   },
   formInner: {
-    padding: 22,
+    padding: 24,
   },
   formInnerCompact: {
     paddingTop: 16,
@@ -650,70 +619,79 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   formEyebrow: {
-    color: '#D4AF5A',
+    color: AUTH.orange,
     fontSize: 12,
     fontWeight: '700',
-    letterSpacing: 2.2,
+    letterSpacing: 1.8,
     textTransform: 'uppercase',
     marginBottom: 8,
   },
   formTitle: {
-    color: '#fff',
-    fontSize: 24,
+    color: AUTH.navy,
+    fontSize: 26,
     fontWeight: '700',
-    letterSpacing: 0.2,
+    letterSpacing: -0.3,
+    lineHeight: 32,
     marginBottom: 8,
   },
   formTitleCompact: {
-    color: '#fff',
+    color: AUTH.navy,
     fontSize: 20,
     fontWeight: '700',
-    letterSpacing: 0.2,
+    letterSpacing: -0.2,
     marginBottom: 12,
   },
   formHint: {
-    color: 'rgba(255,255,255,0.58)',
+    color: AUTH.hint,
     fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 18,
+    lineHeight: 21,
+    fontWeight: '400',
+    marginBottom: 20,
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(192, 57, 43, 0.18)',
+    backgroundColor: Colors.errorBg,
     borderWidth: 1,
-    borderColor: 'rgba(255, 138, 128, 0.35)',
+    borderColor: 'rgba(192, 57, 43, 0.22)',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 14,
   },
   errorText: {
-    color: '#FFAB9D',
+    color: Colors.error,
     fontSize: 14,
     flex: 1,
+    lineHeight: 20,
   },
   fieldLabel: {
-    color: 'rgba(255,255,255,0.72)',
+    color: AUTH.navyMuted,
     fontSize: 13,
     fontWeight: '600',
-    marginBottom: 6,
+    letterSpacing: 0.2,
+    marginBottom: 7,
     marginTop: 12,
   },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: AUTH.inputBg,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: AUTH.inputBorder,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: Platform.OS === 'ios' ? 14 : 12,
-    color: '#fff',
+    color: AUTH.navy,
     fontSize: 16,
+    fontWeight: '500',
   },
   inputFocused: {
-    borderColor: 'rgba(212, 175, 90, 0.75)',
-    backgroundColor: 'rgba(255,255,255,0.09)',
+    borderColor: AUTH.orangeBorder,
+    backgroundColor: '#FFFFFF',
+    shadowColor: AUTH.orange,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
   },
   passwordWrap: { position: 'relative' },
   passwordInput: { paddingRight: 48 },
@@ -726,26 +704,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   submitBtn: {
-    marginTop: 22,
-    backgroundColor: Colors.primary,
+    marginTop: 24,
+    backgroundColor: AUTH.navy,
     borderRadius: 14,
     paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#000',
+    shadowColor: AUTH.navy,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.28,
     shadowRadius: 16,
-    elevation: 6,
+    elevation: 5,
   },
-  submitBtnDisabled: { opacity: 0.75 },
+  submitBtnDisabled: { opacity: 0.72 },
   submitBtnText: {
-    color: Colors.primaryForeground,
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
   submitBtnTv: {
     marginTop: tvScale(22),
@@ -768,7 +746,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   tvPasswordToggleText: {
-    color: 'rgba(255,255,255,0.75)',
+    color: AUTH.navyMuted,
     fontSize: tvScale(14),
     fontWeight: '600',
   },
@@ -782,26 +760,33 @@ const styles = StyleSheet.create({
   trustRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 14,
-    marginTop: 18,
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
+    marginTop: 20,
   },
   trustItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+  },
+  trustDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(26, 53, 87, 0.22)',
   },
   trustText: {
-    color: 'rgba(255,255,255,0.55)',
+    color: AUTH.navyMuted,
     fontSize: 12,
     fontWeight: '600',
   },
   footer: {
     marginTop: 18,
     textAlign: 'center',
-    color: 'rgba(255,255,255,0.35)',
+    color: 'rgba(26, 53, 87, 0.38)',
     fontSize: 12,
     fontWeight: '500',
-    letterSpacing: 0.4,
+    letterSpacing: 0.35,
   },
 });

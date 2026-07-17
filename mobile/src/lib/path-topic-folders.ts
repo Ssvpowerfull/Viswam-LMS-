@@ -36,7 +36,37 @@ export async function fetchLicensedPathTopicFolders(
   }
 }
 
-/** Cached load — returns warm folders instantly, refreshes in background when possible. */
+const FOLDERS_NETWORK_TTL_MS = 90_000;
+const foldersInflight = new Map<string, Promise<LicensedPathTopicFolder[]>>();
+const foldersFetchedAt = new Map<string, number>();
+
+/** Forget in-flight and freshness state (called on sign-in/out). */
+export function resetLicensedPathTopicFoldersFetchState(): void {
+  foldersInflight.clear();
+  foldersFetchedAt.clear();
+}
+
+function fetchFoldersCoalesced(
+  role: 'admin' | 'teacher' | 'student',
+): Promise<LicensedPathTopicFolder[]> {
+  const pending = foldersInflight.get(role);
+  if (pending) return pending;
+  const request = fetchLicensedPathTopicFolders(role)
+    .then((rows) => {
+      if (rows.length) {
+        persistLicensedPathTopicFolders(role, rows);
+        foldersFetchedAt.set(role, Date.now());
+      }
+      return rows;
+    })
+    .finally(() => {
+      foldersInflight.delete(role);
+    });
+  foldersInflight.set(role, request);
+  return request;
+}
+
+/** Cached load — returns warm folders instantly, refreshes in background when stale. */
 export async function loadLicensedPathTopicFolders(
   role: 'admin' | 'teacher' | 'student',
   opts?: { refresh?: boolean },
@@ -44,16 +74,15 @@ export async function loadLicensedPathTopicFolders(
   if (!opts?.refresh) {
     const warm = peekLicensedPathTopicFolders(role) ?? (await hydrateLicensedPathTopicFolders(role));
     if (warm?.length) {
-      void fetchLicensedPathTopicFolders(role).then((rows) => {
-        if (rows.length) persistLicensedPathTopicFolders(role, rows);
-      });
+      const fetchedAt = foldersFetchedAt.get(role) || 0;
+      if (Date.now() - fetchedAt > FOLDERS_NETWORK_TTL_MS) {
+        void fetchFoldersCoalesced(role);
+      }
       return warm;
     }
   }
 
-  const rows = await fetchLicensedPathTopicFolders(role);
-  if (rows.length) persistLicensedPathTopicFolders(role, rows);
-  return rows;
+  return fetchFoldersCoalesced(role);
 }
 
 export { peekLicensedPathTopicFolders, hydrateLicensedPathTopicFolders } from '@/src/lib/path-topic-folders-cache';

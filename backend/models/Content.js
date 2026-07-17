@@ -209,6 +209,8 @@ contentSchema.index({ isExclusive: 1 });
 contentSchema.index({ teacherId: 1 });
 contentSchema.index({ createdBy: 1 });
 contentSchema.index({ contentChannel: 1 });
+contentSchema.index({ pathTopicFolderId: 1 });
+contentSchema.index({ subject: 1, isActive: 1, catalogOrder: 1, createdAt: 1 });
 contentSchema.index({ productCode: 1, contentChannel: 1 });
 contentSchema.index({ subject: 1, contentChannel: 1, classNumber: 1, catalogOrder: 1 });
 contentSchema.index({ contentChannel: 1, 'publishSchedule.mode': 1 });

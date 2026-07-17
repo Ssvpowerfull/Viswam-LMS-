@@ -65,6 +65,37 @@ function serializePathTopicFolderId(value) {
   return id || undefined;
 }
 
+/** Browse-path projection — drop description/storage/publishSchedule and other unused fields. */
+const LEARNING_PATH_BROWSE_SELECT = [
+  '_id',
+  'title',
+  'type',
+  'contentType',
+  'fileUrl',
+  'fileUrls',
+  'youtubeUrl',
+  'downloadUrl',
+  'streamVideoId',
+  'thumbnailUrl',
+  'size',
+  'duration',
+  'classNumber',
+  'productCode',
+  'contentChannel',
+  'catalogOrder',
+  'createdAt',
+  'chapter',
+  'module',
+  'topic',
+  'pathTopicFolderId',
+  'subject',
+  'isActive',
+  'board',
+].join(' ');
+
+const LEARNING_PATH_IDS_ONLY_SELECT =
+  '_id subject contentChannel classNumber productCode pathTopicFolderId createdAt catalogOrder';
+
 async function loadLicensedPathFolderContentRows(assignments, idsOnly) {
   const codes = [
     ...new Set(assignments.map((row) => normalizeProductCode(row.productCode)).filter(Boolean)),
@@ -83,11 +114,7 @@ async function loadLicensedPathFolderContentRows(assignments, idsOnly) {
     ],
   }).populate('subject', 'name isActive classNumber productCode board');
 
-  if (idsOnly) {
-    query = query.select(
-      '_id subject contentChannel classNumber productCode pathTopicFolderId createdAt catalogOrder',
-    );
-  }
+  query = query.select(idsOnly ? LEARNING_PATH_IDS_ONLY_SELECT : LEARNING_PATH_BROWSE_SELECT);
 
   const rows = await query.sort({ catalogOrder: 1, createdAt: 1 }).limit(400).lean();
   return rows.filter((row) => {
@@ -497,11 +524,9 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
       'subject',
       'name isActive classNumber productCode board',
     );
-    if (idsOnly) {
-      contentQuery = contentQuery.select(
-        '_id subject contentChannel classNumber productCode createdAt',
-      );
-    }
+    contentQuery = contentQuery.select(
+      idsOnly ? LEARNING_PATH_IDS_ONLY_SELECT : LEARNING_PATH_BROWSE_SELECT,
+    );
     allRows = await contentQuery.sort({ catalogOrder: 1, createdAt: 1 }).limit(800).lean();
   }
 

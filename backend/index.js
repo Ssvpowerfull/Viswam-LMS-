@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import session from 'express-session';
 import passport from 'passport';
@@ -352,6 +353,16 @@ app.use(cors({
   exposedHeaders: ['Set-Cookie'],
   optionsSuccessStatus: 204,
   maxAge: 86400
+}));
+// Gzip JSON/API responses — large catalog payloads shrink ~5-10x on mobile networks.
+// Skip already-compressed media (video/image streams pass through untouched).
+app.use(compression({
+  threshold: 1024,
+  filter: (req, res) => {
+    const type = String(res.getHeader('Content-Type') || '');
+    if (/^(video|audio|image)\//i.test(type)) return false;
+    return compression.filter(req, res);
+  },
 }));
 // Match nginx client_max_body_size / multer OTT uploads (10GB)
 app.use(express.json({ limit: '10gb' }));

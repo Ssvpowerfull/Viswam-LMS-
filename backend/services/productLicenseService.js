@@ -178,7 +178,29 @@ function resolveProductMetaForAssignment(productByCode, assignmentCode, catalogP
 
 
 
+// Short-TTL memo: scope resolution calls this 3-5x per request (teacher content,
+// admin loader, product scope, folders). 15s collapses those into one DB read
+// while keeping super-admin license edits near-instant.
+const ASSIGNMENTS_CACHE_TTL_MS = 15_000;
+const assignmentsCache = new Map();
+
+export function invalidateProductAssignmentsCache(adminId) {
+  if (adminId) assignmentsCache.delete(String(adminId));
+  else assignmentsCache.clear();
+}
+
 export async function getProductAssignmentsForAdmin(adminId) {
+  const cacheId = String(adminId || '');
+  const hit = assignmentsCache.get(cacheId);
+  if (hit && Date.now() - hit.at < ASSIGNMENTS_CACHE_TTL_MS) {
+    return hit.data;
+  }
+  const data = await loadProductAssignmentsForAdmin(adminId);
+  assignmentsCache.set(cacheId, { at: Date.now(), data });
+  return data;
+}
+
+async function loadProductAssignmentsForAdmin(adminId) {
 
   const admin = await User.findById(adminId)
 

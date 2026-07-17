@@ -23,7 +23,9 @@ export function homePathsScreenPath(audience: Extract<OttAudience, 'admin' | 'te
 
 /** Open My Classes tab at programs root (clears drill-down state). */
 export function openPathsBrowse(router: Router, audience: PathsAudience) {
-  router.replace({
+  // navigate (not replace): REPLACE is a stack action and is dropped when
+  // dispatched from the Home tab's nested stack toward a sibling tab route.
+  router.navigate({
     pathname: pathsScreenPath(audience),
     params: {},
   } as never);

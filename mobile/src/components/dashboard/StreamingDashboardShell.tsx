@@ -67,6 +67,8 @@ type Props = {
   logoSize?: LogoSize;
   slides: WelcomeBannerSlide[];
   myPrograms: DashboardProgramTile[];
+  /** Show skeleton posters in My Programs while the first fetch is in flight. */
+  programsLoading?: boolean;
   /** Admin home — catalog programs the school has not licensed yet. */
   centurySkillsPrograms?: DashboardProgramTile[];
   /** @deprecated download-only mode — kept for cache compatibility */
@@ -334,6 +336,17 @@ const ProgramPoster = memo(function ProgramPoster({
 
 const POSTER_STRIDE = POSTER_WIDTH + 12;
 
+function ProgramRailSkeleton() {
+  const c = useShellColors();
+  return (
+    <View style={[styles.rowScroll, styles.skeletonRow]}>
+      {[0, 1, 2].map((i) => (
+        <View key={i} style={[styles.skeletonPoster, { backgroundColor: c.border }]} />
+      ))}
+    </View>
+  );
+}
+
 function ProgramRowRail({
   title,
   subtitle,
@@ -341,6 +354,7 @@ function ProgramRowRail({
   onPressProduct,
   onPressHeader,
   showLocked,
+  loading,
 }: {
   title: string;
   subtitle?: string;
@@ -348,6 +362,7 @@ function ProgramRowRail({
   onPressProduct?: (tile: DashboardProgramTile) => void;
   onPressHeader?: () => void;
   showLocked?: boolean;
+  loading?: boolean;
 }) {
   const c = useShellColors();
 
@@ -370,7 +385,7 @@ function ProgramRowRail({
     [],
   );
 
-  if (!products.length) return null;
+  if (!products.length && !loading) return null;
 
   const headerText = (
     <View style={styles.rowHeaderText}>
@@ -394,6 +409,9 @@ function ProgramRowRail({
           <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
         </View>
       )}
+      {!products.length ? (
+        <ProgramRailSkeleton />
+      ) : (
       <FlatList
         horizontal
         data={products}
@@ -411,6 +429,7 @@ function ProgramRowRail({
           index,
         })}
       />
+      )}
     </View>
   );
 }
@@ -423,6 +442,7 @@ export function StreamingDashboardShell({
   logoSize = 'md',
   slides,
   myPrograms,
+  programsLoading,
   centurySkillsPrograms,
   continueVideos = [],
   continueVideosLoading,
@@ -479,6 +499,7 @@ export function StreamingDashboardShell({
       <ProgramRowRail
         title="My Programs"
         products={myPrograms}
+        loading={programsLoading}
         onPressProduct={handleProductPress}
         onPressHeader={onOpenPaths || onOpenOtt ? openBrowse : undefined}
       />
@@ -663,6 +684,15 @@ const styles = StyleSheet.create({
   rowScroll: {
     paddingHorizontal: 16,
     gap: 12,
+  },
+  skeletonRow: {
+    flexDirection: 'row',
+  },
+  skeletonPoster: {
+    width: POSTER_WIDTH,
+    height: POSTER_HEIGHT,
+    borderRadius: 14,
+    opacity: 0.6,
   },
   posterCard: {
     width: POSTER_WIDTH,

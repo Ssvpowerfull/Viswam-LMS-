@@ -18,6 +18,7 @@ import {
   setStoredUser,
   setToken,
 } from './api';
+import { setScreenCacheOwner } from './screen-cache';
 import { clearSessionContentCaches } from './session-content-cache';
 import {
   abacusHomePath,
@@ -82,6 +83,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const lastResumeRefreshRef = useRef(0);
 
   const setUserIfChanged = useCallback((next: AuthUser | null) => {
+    // Scope disk caches to this account so another user's data is never read.
+    setScreenCacheOwner(next ? String(next.id || next._id || '').trim() || null : null);
     setUser((prev) => (authUsersEqual(prev, next) ? prev : next));
   }, []);
 
@@ -259,32 +262,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: json?.message || 'Login failed' };
       }
 
-      await clearAbacusSession();
-      await clearStoredProductChoice();
-      await clearSessionContentCaches();
+      // Parallel: independent cache clears; token must land before prefetches run.
+      await Promise.all([
+        clearAbacusSession(),
+        clearStoredProductChoice(),
+        clearSessionContentCaches(),
+      ]);
       await setToken(json.token);
-      await setStaySignedIn(true);
+      void setStaySignedIn(true);
       const u = json.user;
       if (u) {
-        await setStoredUser(u);
+        void setStoredUser(u);
         setUserIfChanged(u);
         InteractionManager.runAfterInteractions(() => {
+          // Warm only what the landing dashboard needs right now. The heavier
+          // My Programs catalog prefetch is delayed so its JSON parsing and
+          // sorting never competes with the dashboard's first paint/taps.
           if (u.role === 'teacher') {
-            void import('@/src/lib/teacher-api').then(({ fetchTeacherDashboard, fetchTeacherLearningPaths }) => {
+            void import('@/src/lib/teacher-api').then(({ fetchTeacherDashboard }) => {
               void fetchTeacherDashboard().catch(() => {});
-              void fetchTeacherLearningPaths().catch(() => {});
-            });
-            void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-              prefetchPathsBrowseData('teacher', { force: true });
             });
           }
           if (u.role === 'admin') {
-            void import('@/src/lib/admin-api').then(({ fetchAdminProductWorkspace, fetchAdminLearningPaths }) => {
+            void import('@/src/lib/admin-api').then(({ fetchAdminProductWorkspace }) => {
               void fetchAdminProductWorkspace().catch(() => {});
-              void fetchAdminLearningPaths().catch(() => {});
-            });
-            void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-              prefetchPathsBrowseData('admin', { force: true });
             });
           }
           if (u.role === 'student') {
@@ -298,13 +299,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 });
               },
             );
-            void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-              prefetchPathsBrowseData('student', { force: true });
-            });
-            void import('@/src/lib/exam-api').then(({ fetchStudentExamsBootstrap }) => {
-              void fetchStudentExamsBootstrap().catch(() => {});
-            });
           }
+
+          setTimeout(() => {
+            const audience =
+              u.role === 'teacher' || u.role === 'admin' || u.role === 'student' ? u.role : null;
+            if (audience) {
+              void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
+                prefetchPathsBrowseData(audience, { force: true });
+              });
+            }
+            if (u.role === 'student') {
+              void import('@/src/lib/exam-api').then(({ fetchStudentExamsBootstrap }) => {
+                void fetchStudentExamsBootstrap().catch(() => {});
+              });
+            }
+          }, 1500);
         });
       }
       return { ok: true, user: u };

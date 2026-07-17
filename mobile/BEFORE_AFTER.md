@@ -1,62 +1,63 @@
 # BEFORE_AFTER.md
 
-Code-derived estimates (no on-device profiler run). Ranges assume a mid-range Android phone on typical school Wi‑Fi.
+Netflix-style UX targets vs observed behaviour before this pass, and the intended after state.
 
 ---
 
-## Startup
+## Login → dashboard
 
-| Scenario | Before | After | Delta |
-|---|---|---|---|
-| Cold start → first paint (logged out) | ~1.8–2.6 s | ~1.7–2.4 s | ~100–200 ms (inlineRequires + deferred work already mostly good) |
-| Login keyboard open/close | Full provider tree reconcile | Root stable; TV pointer isolated | Large JS-thread savings on every toggle |
-| Auth `/me` equivalent user | `JSON.stringify` product fields | Field/array compare | Micro → small, every resume |
+| Metric | Before | After (target / change) |
+|---|---|---|
+| Storage work before navigate | 6+ sequential SecureStore/AsyncStorage awaits | Parallel clears; only token awaited |
+| Prefetch vs first paint | Full catalog + folders + paths immediately | Dashboard warm only; catalog deferred 1.5s |
+| Full-screen loader on home | Yes until API returned | Shell paints immediately; programs skeleton if empty |
+| Cross-user flash | Possible (global disk cache) | Blocked (owner-scoped envelope + awaited clears) |
 
----
-
-## Dashboard & lists
-
-| Scenario | Before | After | Delta |
-|---|---|---|---|
-| Continue-watching horizontal row (20+ items) | Mount all cards | Window ~4–5 | Fewer views, smoother fling |
-| My Programs poster rail | ScrollView `.map` | FlatList + memo posters | Same |
-| OTT catalog (200+ videos) first paint | Default FlatList batch | Tuned window + memo cards | ~30–50% fewer initial cell mounts |
-| Revisit OTT / dashboard within 90s | Refetch catalog/banners often | TTL + inflight | 0 network when warm |
+**User-visible before:** spinner / frozen UI for ~4s, sometimes wrong tiles.  
+**User-visible after:** home chrome + My Programs row appear immediately; correct account only; taps work while stats fill in.
 
 ---
 
-## Images
+## My Programs browse
 
-| Scenario | Before | After | Delta |
-|---|---|---|---|
-| Scroll OTT thumbs (repeat visit) | RN Image / server-header dependent | `expo-image` memory-disk | Fewer re-downloads, less decode jank |
-| Banner / poster rails | Same | Disk cache on hot paths | Same class of win |
+| Metric | Before | After |
+|---|---|---|
+| First open after login | Always network (freshness never marked) | Warm if prefetch finished (marked fresh) |
+| Payload | Full Content docs, no gzip | Projected fields + gzip |
+| Folder API | 2–3 duplicate fetches, no coalesce | Coalesced + 90s TTL |
+| Subtitle while loading | “0 items” | “Loading content…” |
+| Item-count work | `countItemsInProductFolders` ×2 per group | Once per group |
 
----
-
-## Network resilience
-
-| Scenario | Before | After | Delta |
-|---|---|---|---|
-| Super-admin call on flaky data | Could hang forever | Aborts ~45s | UI recovers |
-| Login on dead host | Spinner until OS give-up | Fails by 30s | Predictable error |
-| Release check on resume | Could hang `checking` | Aborts ~10s | Gate stays responsive |
-| Concurrent banner fetch (admin+teacher focus) | 2 identical GETs | 1 shared inflight | −50% duplicate traffic |
+**User-visible before:** 15–25s wait, laggy scroll, zero counts.  
+**User-visible after:** product list from cache in &lt;1s when warm; loading labels instead of zeros; background refresh.
 
 ---
 
-## Bundle / JS parse
+## Network / server
 
-| Scenario | Before | After | Delta |
-|---|---|---|---|
-| Startup includes `xlsx` | Eager namespace import | Dynamic `import('xlsx')` on preview only | Smaller initial graph |
-| Production console I/O | Present if any logs fire | Stripped (except error/warn) | Negligible CPU; cleaner release |
-| Screen modules | Eager eval more often | `inlineRequires` | Better TTI for deep screens |
+| Area | Before | After |
+|---|---|---|
+| Response encoding | Raw JSON | gzip (`compression`) |
+| Learning-path Content query | No `.select` on browse | Explicit browse projection |
+| `pathTopicFolderId` query | Unindexed | Indexed |
+| Assignments helper | 2–3 DB hits × N callers | 15s memo |
+| Subject content counts | N× countDocuments | 1 aggregate |
+| Teacher dashboard docs | Hydrated + fat selects | `.lean()` + narrow selects |
 
 ---
 
-## Unchanged (by design)
+## Touch / scrolling
 
-- Visual layout, colors, copy, navigation paths.
-- Backend contracts and auth/session semantics.
-- Super-admin large-list virtualization (still ScrollView+map; follow-up).
+| Area | Before | After |
+|---|---|---|
+| JS thread at login | Catalog parse/sort during first frame | Deferred past first interactions |
+| List virtualization | Improved in prior pass (FlatList + expo-image) | Retained |
+| Overlay blocking taps | Pending Modal unused on this path | Unchanged (not the freeze source) |
+
+---
+
+## What did **not** change (intentionally)
+
+- Business rules for licensing / folder visibility.
+- API URL contracts (same endpoints; smaller bodies).
+- Visual redesign beyond loading labels / skeletons already introduced.

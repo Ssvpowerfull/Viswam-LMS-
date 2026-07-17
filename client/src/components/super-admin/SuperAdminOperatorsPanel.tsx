@@ -4,10 +4,33 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { API_BASE_URL } from '@/lib/api-config';
 import { getAuthToken, getUser } from '@/lib/auth-utils';
+import { isDesktopApp } from '@/lib/is-desktop-app';
+import {
+  deleteSuperAdminOperator,
+  updateSuperAdminOperator,
+} from '@/lib/super-admin/operators';
 import { cn } from '@/lib/utils';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Pencil, Trash2 } from 'lucide-react';
 import { superAdminIsOwner } from '@/lib/super-admin-access';
 
 type Operator = {
@@ -54,8 +77,14 @@ export default function SuperAdminOperatorsPanel() {
   const [message, setMessage] = useState('');
   const [resetId, setResetId] = useState<string | null>(null);
   const [resetPassword, setResetPassword] = useState('');
+  const [editTarget, setEditTarget] = useState<Operator | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editModules, setEditModules] = useState<string[]>([]);
+  const [editActive, setEditActive] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<Operator | null>(null);
 
   const owner = isOwnerUser();
+  const desktopApp = isDesktopApp();
 
   const headers = useMemo(() => {
     const token = getAuthToken();
@@ -88,6 +117,64 @@ export default function SuperAdminOperatorsPanel() {
     setSelectedModules((prev) =>
       prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id],
     );
+  };
+
+  const toggleEditModule = (id: string) => {
+    setEditModules((prev) =>
+      prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id],
+    );
+  };
+
+  const openEdit = (op: Operator) => {
+    setEditTarget(op);
+    setEditFullName(op.fullName);
+    setEditModules(op.superAdminModules || []);
+    setEditActive(op.isActive !== false);
+    setMessage('');
+  };
+
+  const submitEdit = async () => {
+    if (!editTarget) return;
+    if (!editModules.length) {
+      setMessage('Select at least one module');
+      return;
+    }
+    setSaving(true);
+    setMessage('');
+    try {
+      const res = await updateSuperAdminOperator(editTarget.id, {
+        fullName: editFullName.trim() || editTarget.username,
+        isActive: editActive,
+        superAdminModules: editModules,
+      });
+      if (!res.ok) {
+        setMessage(res.message || 'Could not update super admin');
+        return;
+      }
+      setEditTarget(null);
+      setMessage('Super admin updated');
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitDelete = async () => {
+    if (!deleteTarget) return;
+    setSaving(true);
+    setMessage('');
+    try {
+      const res = await deleteSuperAdminOperator(deleteTarget.id);
+      if (!res.ok) {
+        setMessage(res.message || 'Could not delete super admin');
+        return;
+      }
+      setDeleteTarget(null);
+      setMessage('Super admin deleted');
+      await load();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const create = async () => {
@@ -177,7 +264,12 @@ export default function SuperAdminOperatorsPanel() {
         <p
           className={cn(
             'text-sm',
-            message.includes('created') || message.includes('reset') ? 'text-emerald-700' : 'text-red-600',
+            message.includes('created') ||
+              message.includes('reset') ||
+              message.includes('updated') ||
+              message.includes('deleted')
+              ? 'text-emerald-700'
+              : 'text-red-600',
           )}
         >
           {message}
@@ -271,18 +363,43 @@ export default function SuperAdminOperatorsPanel() {
               {op.createdBySuperAdminUsername ? (
                 <p className="text-xs text-slate-500">Created by {op.createdBySuperAdminUsername}</p>
               ) : null}
+              {!op.isActive ? (
+                <Badge variant="outline" className="border-slate-300 text-slate-600">
+                  Inactive
+                </Badge>
+              ) : null}
               {!op.isSuperAdminOwner ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setResetId(op.id);
-                    setResetPassword('');
-                  }}
-                >
-                  Reset password
-                </Button>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {desktopApp ? (
+                    <>
+                      <Button type="button" variant="outline" size="sm" onClick={() => openEdit(op)}>
+                        <Pencil className="mr-2 h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="border-red-200 text-red-700 hover:bg-red-50"
+                        onClick={() => setDeleteTarget(op)}
+                      >
+                        <Trash2 className="mr-2 h-3.5 w-3.5" />
+                        Delete
+                      </Button>
+                    </>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setResetId(op.id);
+                      setResetPassword('');
+                    }}
+                  >
+                    Reset password
+                  </Button>
+                </div>
               ) : null}
             </CardContent>
           </Card>
@@ -311,6 +428,98 @@ export default function SuperAdminOperatorsPanel() {
             </div>
           </CardContent>
         </Card>
+      ) : null}
+
+      {desktopApp && editTarget ? (
+        <Dialog open onOpenChange={(open) => !open && setEditTarget(null)}>
+          <DialogContent className="viswam-sa-light sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Edit super admin</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <p className="text-sm text-slate-600">
+                Username: <span className="font-medium text-slate-900">@{editTarget.username}</span>
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="edit-op-name">Display name</Label>
+                <Input
+                  id="edit-op-name"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2">
+                <Label htmlFor="edit-op-active" className="cursor-pointer">
+                  Account active
+                </Label>
+                <Switch
+                  id="edit-op-active"
+                  checked={editActive}
+                  onCheckedChange={setEditActive}
+                />
+              </div>
+              <div>
+                <p className="mb-2 text-sm font-medium text-slate-800">Module access</p>
+                <div className="flex flex-wrap gap-2">
+                  {selectableModules.map((id) => {
+                    const active = editModules.includes(id);
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => toggleEditModule(id)}
+                        className={cn(
+                          'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                          active
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300',
+                        )}
+                      >
+                        {MODULE_LABELS[id] || id}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="ghost" onClick={() => setEditTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={() => void submitEdit()} disabled={saving}>
+                {saving ? 'Saving…' : 'Save changes'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
+      {desktopApp ? (
+        <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+          <AlertDialogContent className="viswam-sa-light">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete super admin?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {deleteTarget
+                  ? `This permanently removes @${deleteTarget.username}. They will no longer be able to sign in.`
+                  : ''}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700"
+                disabled={saving}
+                onClick={(e) => {
+                  e.preventDefault();
+                  void submitDelete();
+                }}
+              >
+                {saving ? 'Deleting…' : 'Delete account'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       ) : null}
     </div>
   );

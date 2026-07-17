@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   AppState,
   BackHandler,
   Linking,
@@ -15,6 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import {
   checkInstalledAppRelease,
+  loadCachedReleaseCheck,
   RELEASE_CHECK_RESUME_INTERVAL_MS,
   resolveUpdateUrl,
   type ReleaseCheck,
@@ -50,12 +52,23 @@ async function applyReleaseCheckResult(
   setShowSoft(false);
 }
 
+function CheckingOverlay() {
+  return (
+    <View style={styles.checking}>
+      <ActivityIndicator size="large" color={colors.emerald} />
+      <Text style={styles.checkingText}>Checking for updates…</Text>
+    </View>
+  );
+}
+
 function ForceUpdateModal({
   check,
   onOpenStore,
+  checking,
 }: {
   check: ReleaseCheck;
   onOpenStore: () => void;
+  checking?: boolean;
 }) {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
@@ -72,14 +85,19 @@ function ForceUpdateModal({
           <Text style={styles.title}>Update required</Text>
           <Text style={styles.body}>
             {check.message ||
-              'This version is no longer supported. Please install the latest update to continue.'}
+              'A new version is available on the Play Store. Please update to continue using SkillHour.'}
           </Text>
           <Text style={styles.versionLine}>
             Your version: {check.currentVersion} · Required: {check.latestVersion}
           </Text>
-          <Pressable style={styles.primaryBtn} onPress={onOpenStore}>
-            <Text style={styles.primaryBtnText}>Update on Play Store</Text>
+          <Pressable style={styles.primaryBtn} onPress={onOpenStore} disabled={checking}>
+            <Text style={styles.primaryBtnText}>
+              {checking ? 'Checking…' : 'Update on Play Store'}
+            </Text>
           </Pressable>
+          <Text style={styles.footerHint}>
+            After updating, return here — the app will unlock automatically.
+          </Text>
         </View>
       </View>
     </Modal>
@@ -113,12 +131,14 @@ function SoftUpdateBanner({
   );
 }
 
-/** Blocks the app when force-update is required; shows optional banner otherwise. */
+/** Blocks the app when a newer Play Store build is required; checks on launch and resume. */
 export function AppUpdateGate({ children }: { children: React.ReactNode }) {
   const [check, setCheck] = useState<ReleaseCheck | null>(null);
   const [showSoft, setShowSoft] = useState(false);
+  const [checking, setChecking] = useState(!__DEV__);
   const checkingRef = useRef(false);
   const lastCheckedAtRef = useRef(0);
+  const initialCheckDoneRef = useRef(__DEV__);
 
   const openStore = useCallback(async (updateUrl: string, platform: ReleaseCheck['platform']) => {
     const url = resolveUpdateUrl(platform, updateUrl);
@@ -133,8 +153,12 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const runReleaseCheck = useCallback(async (force = false) => {
-    if (__DEV__) return;
+  const runReleaseCheck = useCallback(async (force = false, options?: { silent?: boolean }) => {
+    if (__DEV__) {
+      setChecking(false);
+      initialCheckDoneRef.current = true;
+      return;
+    }
     if (checkingRef.current) return;
 
     const now = Date.now();
@@ -143,18 +167,36 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
     }
 
     checkingRef.current = true;
+    if (!options?.silent) setChecking(true);
     try {
       const res = await checkInstalledAppRelease();
       lastCheckedAtRef.current = Date.now();
-      if (!res.ok || !res.data) return;
-      await applyReleaseCheckResult(res.data, setCheck, setShowSoft);
+      if (res.ok && res.data) {
+        await applyReleaseCheckResult(res.data, setCheck, setShowSoft);
+        return;
+      }
+      const cached = await loadCachedReleaseCheck();
+      if (cached?.updateRequired) {
+        await applyReleaseCheckResult(cached, setCheck, setShowSoft);
+      }
     } finally {
       checkingRef.current = false;
+      setChecking(false);
+      initialCheckDoneRef.current = true;
     }
   }, []);
 
   useEffect(() => {
-    void runReleaseCheck(true);
+    if (__DEV__) return;
+
+    void (async () => {
+      const cached = await loadCachedReleaseCheck();
+      if (cached?.updateRequired) {
+        setCheck(cached);
+        setShowSoft(false);
+      }
+      await runReleaseCheck(true);
+    })();
   }, [runReleaseCheck]);
 
   useEffect(() => {
@@ -162,13 +204,13 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
 
     const onAppStateChange = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
-        void runReleaseCheck(false);
+        void runReleaseCheck(false, { silent: check?.updateRequired });
       }
     };
 
     const sub = AppState.addEventListener('change', onAppStateChange);
     return () => sub.remove();
-  }, [runReleaseCheck]);
+  }, [check?.updateRequired, runReleaseCheck]);
 
   const handleOpenStore = useCallback(() => {
     if (!check) return;
@@ -181,10 +223,22 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
     setShowSoft(false);
   }, [check]);
 
+  if (__DEV__) {
+    return <>{children}</>;
+  }
+
+  if (!initialCheckDoneRef.current) {
+    return <CheckingOverlay />;
+  }
+
   return (
     <>
       {check?.updateRequired ? (
-        <ForceUpdateModal check={check} onOpenStore={handleOpenStore} />
+        <ForceUpdateModal
+          check={check}
+          onOpenStore={handleOpenStore}
+          checking={checking}
+        />
       ) : null}
       {showSoft && check && !check.updateRequired ? (
         <SoftUpdateBanner
@@ -199,6 +253,18 @@ export function AppUpdateGate({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  checking: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bg,
+    gap: spacing.md,
+  },
+  checkingText: {
+    fontSize: 14,
+    color: colors.textMuted,
+    fontWeight: '600',
+  },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.72)',
@@ -239,6 +305,13 @@ const styles = StyleSheet.create({
   versionLine: {
     marginTop: spacing.sm,
     fontSize: 12,
+    color: colors.textMuted,
+    textAlign: 'center',
+  },
+  footerHint: {
+    marginTop: spacing.md,
+    fontSize: 11,
+    lineHeight: 16,
     color: colors.textMuted,
     textAlign: 'center',
   },

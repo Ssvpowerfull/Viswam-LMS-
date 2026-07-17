@@ -101,8 +101,8 @@ export function OttStreamPlayer({
   const castingAllowed = allowCasting || !screenProtectionEnabled;
   useOttScreenProtection(screenProtectionEnabled);
   const castMediaUrl = useMemo(
-    () => pickCastMediaUrl([...nativeUris, nativePlaybackUrl, hlsUrl, playbackUrl]),
-    [nativeUris, nativePlaybackUrl, hlsUrl, playbackUrl],
+    () => pickCastMediaUrl([...nativeUris, hlsUrl, nativePlaybackUrl]),
+    [nativeUris, hlsUrl, nativePlaybackUrl],
   );
 
   useEffect(() => {

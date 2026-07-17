@@ -1,3 +1,4 @@
+import { downloadTextFile } from '@/lib/download-text-file';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 
 export type GenerationMode = 'count' | 'section' | 'entire_class';
@@ -21,17 +22,10 @@ export type GenerateStudentsResult = {
 };
 
 export function downloadGeneratedStudentsCsv(csv: string, filename?: string) {
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download =
-    filename || `student-logins-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  void downloadTextFile(
+    filename || `student-logins-${new Date().toISOString().slice(0, 10)}.csv`,
+    csv,
+  );
 }
 
 export async function generateStudentLogins(params: {

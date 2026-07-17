@@ -17,6 +17,7 @@ import { Colors } from '@/constants/Colors';
 import { DeviceOrientationManager } from '@/src/components/DeviceOrientationManager';
 import { MobilePendingProvider } from '@/src/components/ui/MobilePendingOverlay';
 import { syncDefaultOrientation } from '@/src/lib/app-orientation';
+import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -53,6 +54,7 @@ export default function RootLayout() {
     SplashScreen.hideAsync();
     const timer = setTimeout(() => {
       void syncDefaultOrientation();
+      void ensureOttCastDiscovery();
     }, 0);
     return () => clearTimeout(timer);
   }, []);

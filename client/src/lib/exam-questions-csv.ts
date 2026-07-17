@@ -1,4 +1,4 @@
-/** Bulk exam-question upload — matches superAdminExamController bulkUploadQuestions. */
+import { downloadTextFile } from '@/lib/download-text-file';
 
 export const EXAM_QUESTIONS_CSV_HEADERS =
   'questionText,questionType,subject,marks,negativeMarks,option1,option2,option3,option4,correctAnswer,explanation';
@@ -21,15 +21,8 @@ export function buildExamQuestionsCsvTemplateContent(): string {
 }
 
 export function downloadExamQuestionsCsvTemplate(): void {
-  const content = buildExamQuestionsCsvTemplateContent();
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = EXAM_QUESTIONS_CSV_TEMPLATE_FILENAME;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  void downloadTextFile(
+    EXAM_QUESTIONS_CSV_TEMPLATE_FILENAME,
+    buildExamQuestionsCsvTemplateContent(),
+  );
 }

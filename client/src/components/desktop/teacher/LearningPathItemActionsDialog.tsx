@@ -18,7 +18,8 @@ import {
   contentPlaybackUrl,
   type LearningPathItem,
 } from "@/lib/learning-path-content";
-import { getContentDownloadProxyUrl, getPdfOpenInNewTabUrl } from "@/lib/api-config";
+import { getPdfOpenInNewTabUrl } from "@/lib/api-config";
+import { downloadDocumentFile } from "@/lib/download-document-file";
 import PdfPreviewPanel from "@/components/shared/PdfPreviewPanel";
 import SpreadsheetPreviewPanel from "@/components/shared/SpreadsheetPreviewPanel";
 import {
@@ -330,9 +331,19 @@ export function LearningPathItemActionsDialog({
       return;
     }
     const title = row?.title || "Document";
-    const url = isOfficeDoc
-      ? getContentDownloadProxyUrl(fileUrl, title)
-      : getPdfOpenInNewTabUrl(fileUrl, title);
+    if (isOfficeDoc) {
+      void downloadDocumentFile(fileUrl, title).then((res) => {
+        if (!res.ok && !res.cancelled) {
+          toast({
+            title: "Cannot open",
+            description: res.message || "Could not save this file.",
+            variant: "destructive",
+          });
+        }
+      });
+      return;
+    }
+    const url = getPdfOpenInNewTabUrl(fileUrl, title);
     if (!url) {
       toast({
         title: "Cannot open",

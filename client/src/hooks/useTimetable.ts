@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, API_BASE_URL } from '@/lib/api-config';
+import { downloadTextFile } from '@/lib/download-text-file';
 import type { TimetableEntry, TimetableFilters } from '@/types/timetable';
 
 function buildQueryString(filters: TimetableFilters): string {
@@ -158,13 +159,8 @@ export async function downloadTimetableTemplate() {
   const res = await fetch(`${API_BASE_URL}/api/timetable/template/csv`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'timetable-template.csv';
-  a.click();
-  URL.revokeObjectURL(url);
+  const text = await res.text();
+  await downloadTextFile('timetable-template.csv', text);
 }
 
 export async function exportTimetableCSV(filters: TimetableFilters = {}) {
@@ -172,11 +168,6 @@ export async function exportTimetableCSV(filters: TimetableFilters = {}) {
   const res = await fetch(`${API_BASE_URL}/api/timetable/export/csv${buildQueryString(filters)}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'timetable-export.csv';
-  a.click();
-  URL.revokeObjectURL(url);
+  const text = await res.text();
+  await downloadTextFile('timetable-export.csv', text);
 }

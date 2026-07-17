@@ -1,10 +1,14 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as XLSX from 'xlsx';
 import { getToken } from '@/src/lib/api';
-import { getPdfContentDownloadProxyUrl } from '@/src/lib/media-url';
+import {
+  getPdfContentDownloadProxyUrl,
+  getPdfContentPreviewProxyUrl,
+  resolveMediaUrl,
+} from '@/src/lib/media-url';
 
 export function isSpreadsheetDocumentUrl(url?: string): boolean {
-  return /\.(xls|xlsx|ods)(\?|$)/i.test(String(url || '').trim());
+  return /\.(xls|xlsx|ods|csv)(\?|$)/i.test(String(url || '').trim());
 }
 
 export function wrapSpreadsheetPreviewHtml(tableHtml: string): string {
@@ -25,21 +29,44 @@ export function wrapSpreadsheetPreviewHtml(tableHtml: string): string {
 </html>`;
 }
 
-export async function fetchSpreadsheetPreviewHtml(
-  fileUrl: string,
-  title?: string,
-): Promise<string> {
-  const downloadUrl = await getPdfContentDownloadProxyUrl(fileUrl, title);
-  if (!downloadUrl) throw new Error('Missing file URL');
+function isSpreadsheetBuffer(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < 4) return false;
+  const h = new Uint8Array(buffer, 0, 4);
+  if (h[0] === 0x50 && h[1] === 0x4b) return true;
+  if (h[0] === 0xd0 && h[1] === 0xcf && h[2] === 0x11 && h[3] === 0xe0) return true;
+  return false;
+}
 
-  const token = await getToken();
+function isCsvBuffer(buffer: ArrayBuffer): boolean {
+  if (!buffer.byteLength) return false;
+  const sample = new TextDecoder('utf-8', { fatal: false }).decode(
+    buffer.slice(0, Math.min(buffer.byteLength, 4096)),
+  );
+  if (sample.includes('\0')) return false;
+  return /[,;\t]/.test(sample);
+}
+
+function isJsonErrorBuffer(buffer: ArrayBuffer): boolean {
+  const sample = new TextDecoder('utf-8', { fatal: false })
+    .decode(buffer.slice(0, Math.min(buffer.byteLength, 512)))
+    .trim();
+  return sample.startsWith('{') && sample.includes('"message"');
+}
+
+function looksLikeSpreadsheetSource(fileUrl: string, title?: string): boolean {
+  const hay = `${fileUrl} ${title || ''}`.toLowerCase();
+  return /\.(xls|xlsx|ods|csv)(\?|$|\s)/i.test(hay);
+}
+
+async function downloadToArrayBuffer(
+  downloadUrl: string,
+  headers?: Record<string, string>,
+): Promise<ArrayBuffer> {
   const cacheDir = FileSystem.cacheDirectory;
   if (!cacheDir) throw new Error('Device storage unavailable');
 
-  const dest = `${cacheDir}sheet-preview-${Date.now()}.xlsx`;
-  const { status } = await FileSystem.downloadAsync(downloadUrl, dest, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const dest = `${cacheDir}sheet-preview-${Date.now()}.bin`;
+  const { status } = await FileSystem.downloadAsync(downloadUrl, dest, { headers });
   if (status < 200 || status >= 300) {
     throw new Error(`Download failed (${status})`);
   }
@@ -49,7 +76,81 @@ export async function fetchSpreadsheetPreviewHtml(
   });
   await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => undefined);
 
-  const workbook = XLSX.read(base64, { type: 'base64' });
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+async function spreadsheetFetchCandidates(fileUrl: string, title?: string): Promise<string[]> {
+  const direct = resolveMediaUrl(fileUrl);
+  const downloadProxy = await getPdfContentDownloadProxyUrl(fileUrl, title);
+  const previewProxy = await getPdfContentPreviewProxyUrl(fileUrl, title);
+
+  const remote = [downloadProxy, previewProxy].filter(Boolean);
+  const local = direct ? [direct] : [];
+
+  return [...remote, ...local];
+}
+
+function isValidSpreadsheetBuffer(buffer: ArrayBuffer, expectSpreadsheet: boolean): boolean {
+  if (isJsonErrorBuffer(buffer)) return false;
+  if (isSpreadsheetBuffer(buffer) || isCsvBuffer(buffer)) return true;
+  return expectSpreadsheet && buffer.byteLength > 0;
+}
+
+async function fetchSpreadsheetBytes(fileUrl: string, title?: string): Promise<ArrayBuffer> {
+  const candidates = await spreadsheetFetchCandidates(fileUrl, title);
+  const expectSpreadsheet = looksLikeSpreadsheetSource(fileUrl, title);
+  const token = await getToken();
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
+  const seen = new Set<string>();
+
+  for (const url of candidates) {
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+
+    try {
+      const buf = await downloadToArrayBuffer(url, authHeaders);
+      if (isValidSpreadsheetBuffer(buf, expectSpreadsheet)) return buf;
+    } catch {
+      /* try next */
+    }
+  }
+
+  throw new Error('SPREADSHEET_FETCH_FAILED');
+}
+
+function spreadsheetBufferToRows(buffer: ArrayBuffer): string[][] {
+  if (isJsonErrorBuffer(buffer)) {
+    throw new Error('SPREADSHEET_FETCH_FAILED');
+  }
+  const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+  const sheetName = workbook.SheetNames[0];
+  if (!sheetName) return [];
+  const sheet = workbook.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json(sheet, {
+    header: 1,
+    raw: false,
+    defval: '',
+  }) as unknown[][];
+  return rows.map((row) => row.map((cell) => String(cell ?? '')));
+}
+
+export async function fetchSpreadsheetTableRows(
+  fileUrl: string,
+  title?: string,
+): Promise<string[][]> {
+  const buffer = await fetchSpreadsheetBytes(fileUrl, title);
+  return spreadsheetBufferToRows(buffer);
+}
+
+export async function fetchSpreadsheetPreviewHtml(
+  fileUrl: string,
+  title?: string,
+): Promise<string> {
+  const buffer = await fetchSpreadsheetBytes(fileUrl, title);
+  const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
   const sheetName = workbook.SheetNames[0];
   if (!sheetName) {
     return wrapSpreadsheetPreviewHtml('<p>No sheets in this file.</p>');

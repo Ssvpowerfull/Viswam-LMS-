@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { API_BASE_URL } from '@/src/lib/api';
 
@@ -9,6 +10,8 @@ export const ANDROID_PLAY_STORE_URL = `https://play.google.com/store/apps/detail
 
 /** Minimum interval between background resume checks. */
 export const RELEASE_CHECK_RESUME_INTERVAL_MS = 5 * 60 * 1000;
+
+const RELEASE_CHECK_CACHE_KEY = 'app_release_check_cache_v1';
 
 export type ReleasePlatform = 'android' | 'ios' | 'desktop';
 
@@ -79,6 +82,45 @@ export async function checkInstalledAppRelease(): Promise<{
   ok: boolean;
   data?: ReleaseCheck;
   message?: string;
+  fromCache?: boolean;
 }> {
-  return fetchReleaseCheck(getReleasePlatform(), getInstalledAppVersion());
+  const platform = getReleasePlatform();
+  const version = getInstalledAppVersion();
+  const res = await fetchReleaseCheck(platform, version);
+  if (res.ok && res.data) {
+    await saveCachedReleaseCheck(res.data);
+    return res;
+  }
+
+  const cached = await loadCachedReleaseCheck();
+  if (cached?.updateRequired) {
+    return { ok: true, data: cached, fromCache: true };
+  }
+
+  return res;
+}
+
+type CachedReleaseCheck = ReleaseCheck & { cachedAt: number };
+
+export async function loadCachedReleaseCheck(): Promise<ReleaseCheck | null> {
+  try {
+    const raw = await AsyncStorage.getItem(RELEASE_CHECK_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedReleaseCheck;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const { cachedAt: _ignored, ...check } = parsed;
+    if (!check.latestVersion || !check.currentVersion) return null;
+    return check;
+  } catch {
+    return null;
+  }
+}
+
+async function saveCachedReleaseCheck(check: ReleaseCheck): Promise<void> {
+  try {
+    const payload: CachedReleaseCheck = { ...check, cachedAt: Date.now() };
+    await AsyncStorage.setItem(RELEASE_CHECK_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    /* ignore */
+  }
 }

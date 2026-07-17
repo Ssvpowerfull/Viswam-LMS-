@@ -55,6 +55,7 @@ import {
 } from '../controllers/productPeriodController.js';
 import {
   createSuperAdminOperatorHandler,
+  deleteSuperAdminOperatorHandler,
   listSuperAdminOperatorsHandler,
   resetSuperAdminOperatorPasswordHandler,
   updateSuperAdminOperatorHandler,
@@ -568,6 +569,7 @@ router.use(gateSuperAdminModule);
 router.get('/operators', listSuperAdminOperatorsHandler);
 router.post('/operators', createSuperAdminOperatorHandler);
 router.put('/operators/:id', updateSuperAdminOperatorHandler);
+router.delete('/operators/:id', deleteSuperAdminOperatorHandler);
 router.post('/operators/:id/reset-password', resetSuperAdminOperatorPasswordHandler);
 
 // School calendar (before generic /:param routes)

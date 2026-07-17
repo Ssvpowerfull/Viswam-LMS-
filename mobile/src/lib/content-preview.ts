@@ -5,6 +5,7 @@ import {
   isLearningPathVideoContent,
   isOfficeDocumentUrl,
   isOttVideoContent,
+  isSpreadsheetDocument,
   isSpreadsheetDocumentUrl,
   normalizeLearningPathItem,
   type LearningPathItem,
@@ -43,7 +44,7 @@ export function isAudioContent(item: LearningPathItem): boolean {
 export function getPreviewModeForItem(item: LearningPathItem): PreviewMode | null {
   if (isDocumentContent(item)) {
     const url = contentPlaybackUrl(item);
-    if (isSpreadsheetDocumentUrl(url)) return 'spreadsheet';
+    if (isSpreadsheetDocument(item) || isSpreadsheetDocumentUrl(url)) return 'spreadsheet';
     if (isOfficeDocumentUrl(url)) return null;
     return 'pdf';
   }

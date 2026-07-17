@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View, Platform } from 'react-native';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaButton, SaField, SaMessage } from '@/src/components/super-admin/form-ui';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
@@ -24,11 +24,15 @@ function PlatformEditor({
   label,
   value,
   onChange,
+  platformKey,
 }: {
   label: string;
   value: PlatformReleaseConfig;
   onChange: (next: PlatformReleaseConfig) => void;
+  platformKey: PlatformKey;
 }) {
+  const mobileStore = platformKey === 'android' || platformKey === 'ios';
+
   return (
     <SaPanel title={label}>
       <SaField
@@ -43,19 +47,26 @@ function PlatformEditor({
         onChangeText={(minimumVersion) => onChange({ ...value, minimumVersion })}
         placeholder="e.g. 1.1.0"
       />
-      <View style={styles.switchRow}>
-        <View style={styles.switchText}>
-          <Text style={styles.switchLabel}>Force update</Text>
-          <Text style={styles.switchHint}>
-            When on, anyone below latest version must update before using the app.
-          </Text>
-        </View>
-        <Switch
-          value={value.forceUpdate}
-          onValueChange={(forceUpdate) => onChange({ ...value, forceUpdate })}
-          trackColor={{ false: colors.border, true: colors.emerald }}
+      {mobileStore ? (
+        <SaMessage
+          text="Play Store / App Store builds below Latest version are always blocked on mobile."
+          type="info"
         />
-      </View>
+      ) : (
+        <View style={styles.switchRow}>
+          <View style={styles.switchText}>
+            <Text style={styles.switchLabel}>Force update</Text>
+            <Text style={styles.switchHint}>
+              When on, desktop users below latest version must update before continuing.
+            </Text>
+          </View>
+          <Switch
+            value={value.forceUpdate}
+            onValueChange={(forceUpdate) => onChange({ ...value, forceUpdate })}
+            trackColor={{ false: colors.border, true: colors.emerald }}
+          />
+        </View>
+      )}
       <SaField
         label="Download / store URL"
         value={value.updateUrl}
@@ -121,9 +132,11 @@ export function SuperAdminAppReleaseManager() {
   return (
     <ScrollView contentContainerStyle={styles.wrap}>
       <Text style={styles.hint}>
-        This device is running v{getInstalledAppVersion()}. After you publish a new build on the Play
-        Store (or ship desktop), set Latest version here. Users are checked on app open and when they
-        return to the app. Turn on Force update for critical releases.
+        This device is running v{getInstalledAppVersion()}. After each Play Store release, set{' '}
+        <Text style={styles.hintStrong}>Latest version</Text> to match{' '}
+        <Text style={styles.hintMono}>mobile/app.config.ts</Text> (e.g. 1.1.4). Anyone on an older
+        build is blocked until they update from the Play Store. Checks run on app open and when
+        returning to the app.
       </Text>
 
       {error ? <SaMessage text={error} type="error" /> : null}
@@ -132,6 +145,7 @@ export function SuperAdminAppReleaseManager() {
       {(Object.keys(PLATFORM_LABELS) as PlatformKey[]).map((key) => (
         <PlatformEditor
           key={key}
+          platformKey={key}
           label={PLATFORM_LABELS[key]}
           value={config[key]}
           onChange={(next) => patchPlatform(key, next)}
@@ -154,6 +168,8 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: colors.textMuted,
   },
+  hintStrong: { fontWeight: '800', color: colors.navy },
+  hintMono: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 12 },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

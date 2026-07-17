@@ -17,9 +17,10 @@ const DEFAULT_PLATFORM_BY_KEY = {
   android: {
     ...DEFAULT_PLATFORM,
     latestVersion: '1.1.3',
+    forceUpdate: true,
     updateUrl: ANDROID_PLAY_STORE_URL,
     message:
-      'A new version of SkillHour is available on the Play Store. Please update for the latest features and fixes.',
+      'A new version of SkillHour is available on the Play Store. Please update to continue using the app.',
   },
   ios: { ...DEFAULT_PLATFORM },
   desktop: { ...DEFAULT_PLATFORM },
@@ -91,8 +92,12 @@ export function evaluateReleaseCheck(platform, currentVersion, config) {
 
   const belowMinimum = compareSemver(current, policy.minimumVersion) < 0;
   const belowLatest = compareSemver(current, policy.latestVersion) < 0;
+  const isMobileStore = key === 'android' || key === 'ios';
+  // Mobile: block whenever the installed build is older than Latest version (Play Store / App Store).
+  // Desktop: only hard-block when Force update is enabled or below minimum.
   const updateRequired =
-    belowMinimum || (policy.forceUpdate && belowLatest);
+    belowMinimum ||
+    (isMobileStore ? belowLatest : policy.forceUpdate && belowLatest);
   const updateRecommended = belowLatest && !updateRequired;
 
   return {

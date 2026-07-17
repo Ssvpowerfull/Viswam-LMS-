@@ -1,4 +1,4 @@
-import { Alert, Linking } from 'react-native';
+import { Alert } from 'react-native';
 import { getPreviewModeForItem, isAudioContent } from '@/src/lib/content-preview';
 import {
   contentPlaybackUrl,
@@ -8,6 +8,7 @@ import {
   isOfficeDocumentUrl,
   isOttVideoContent,
   isPdfPreviewableDocument,
+  isSpreadsheetDocument,
   isSpreadsheetDocumentUrl,
   isVideoContent,
   normalizeLearningPathItem,
@@ -20,6 +21,7 @@ import {
   getPdfContentDownloadProxyUrl,
   getPdfOpenUrl,
 } from '@/src/lib/media-url';
+import { openDocumentDownload } from '@/src/lib/save-document-download';
 
 export type LearningPathPreviewState = {
   title: string;
@@ -75,7 +77,7 @@ export async function buildLearningPathPreviewState(
   }
 
   if (isDocumentContent(item)) {
-    if (isSpreadsheetDocumentUrl(url)) {
+    if (isSpreadsheetDocument(item) || isSpreadsheetDocumentUrl(url)) {
       const downloadUrl =
         (await getPdfContentDownloadProxyUrl(url, title)) || getPdfOpenUrl(url);
       return {
@@ -87,13 +89,8 @@ export async function buildLearningPathPreviewState(
     }
 
     if (isOfficeDocumentUrl(url)) {
-      const downloadUrl =
-        (await getPdfContentDownloadProxyUrl(url, title)) || getPdfOpenUrl(url);
       try {
-        const opened = await Linking.openURL(downloadUrl);
-        if (!opened) {
-          throw new Error('Could not open download link on this device.');
-        }
+        await openDocumentDownload(url, title);
       } catch {
         const msg =
           'This document is not on the server. Re-upload it in Content Studio, or try again when online.';

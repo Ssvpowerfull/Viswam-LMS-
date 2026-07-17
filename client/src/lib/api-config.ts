@@ -24,6 +24,13 @@ declare global {
         content: string,
         mime?: string,
       ) => Promise<{ ok: boolean; cancelled?: boolean; filePath?: string; message?: string }>;
+      saveBinaryFromUrl?: (
+        downloadUrl: string,
+        defaultFilename: string,
+      ) => Promise<{ ok: boolean; cancelled?: boolean; filePath?: string; message?: string }>;
+      fetchBinaryFromUrl?: (
+        downloadUrl: string,
+      ) => Promise<{ ok: boolean; base64?: string; status?: number; message?: string }>;
     };
     __VISWAM_API_DIRECT__?: string;
   }
@@ -246,10 +253,7 @@ export function getPdfContentPreviewProxyUrl(fileUrl: string, title?: string): s
   if (!absolute) return "";
   if (shouldFetchDirectly(absolute)) return absolute;
 
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("authToken") || ""
-      : "";
+  const token = getContentAuthToken();
   return (
     `${API_BASE_URL}/api/student/content-preview` +
     `?url=${encodeURIComponent(absolute)}` +
@@ -273,17 +277,29 @@ function downloadFilename(title: string, fileUrl: string): string {
   if (/\.pdf(\?|$)/i.test(fileUrl)) {
     return safeTitle.toLowerCase().endsWith(".pdf") ? safeTitle : `${safeTitle}.pdf`;
   }
+  const sheetExt = fileUrl.match(/\.(xlsx|xls|ods|csv)(\?|$)/i);
+  if (sheetExt) {
+    const ext = `.${sheetExt[1].toLowerCase()}`;
+    return safeTitle.toLowerCase().endsWith(ext) ? safeTitle : `${safeTitle}${ext}`;
+  }
   return safeTitle;
+}
+
+/** JWT / session token for authenticated content proxy fetches. */
+export function getContentAuthToken(): string {
+  if (typeof window === "undefined") return "";
+  return (
+    localStorage.getItem("authToken") ||
+    localStorage.getItem("superAdminToken") ||
+    ""
+  );
 }
 
 /** Authenticated download for PDFs, spreadsheets, and other uploaded documents. */
 export function getContentDownloadProxyUrl(fileUrl: string, title?: string): string {
   const absolute = toAbsoluteMediaUrlForProxy(fileUrl);
   if (!absolute) return "";
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("authToken") || ""
-      : "";
+  const token = getContentAuthToken();
   const filename = downloadFilename(title || "document", absolute);
   return (
     `${API_BASE_URL}/api/student/content-download` +

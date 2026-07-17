@@ -440,15 +440,86 @@ function registerOttOfflineIpc() {
     const win = BrowserWindow.getFocusedWindow();
     const name = String(defaultFilename || 'report.csv');
     const { canceled, filePath } = await dialog.showSaveDialog(win || undefined, {
-      title: 'Save report',
+      title: 'Save file',
       defaultPath: name,
-      filters: [{ name: 'CSV', extensions: ['csv'] }, { name: 'Text', extensions: ['txt'] }],
+      filters: [
+        { name: 'CSV / Excel', extensions: ['csv', 'xlsx', 'xls'] },
+        { name: 'Text', extensions: ['txt'] },
+      ],
     });
     if (canceled || !filePath) {
       return { ok: false, cancelled: true };
     }
     await fs.promises.writeFile(filePath, String(content ?? ''), 'utf8');
+    void shell.openPath(filePath);
     return { ok: true, filePath };
+  });
+
+  ipcMain.handle('viswam:fetch-binary-from-url', async (_event, downloadUrl) => {
+    try {
+      const raw = String(downloadUrl || '').trim();
+      if (!raw) return { ok: false, message: 'Missing URL' };
+
+      let fetchUrl = raw;
+      if (raw.startsWith('/')) {
+        const base = apiProxyBaseUrl || staticServerUrl || 'http://127.0.0.1';
+        fetchUrl = `${base.replace(/\/$/, '')}${raw}`;
+      }
+
+      const headers = {};
+      try {
+        const parsed = new URL(fetchUrl);
+        const token = parsed.searchParams.get('token');
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        /* ignore */
+      }
+
+      const res = await fetch(fetchUrl, { headers });
+      if (!res.ok) {
+        return { ok: false, status: res.status, message: `Download failed (${res.status})` };
+      }
+      const buffer = Buffer.from(await res.arrayBuffer());
+      return { ok: true, base64: buffer.toString('base64'), byteLength: buffer.length };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Could not fetch file',
+      };
+    }
+  });
+
+  ipcMain.handle('viswam:save-binary-from-url', async (_event, downloadUrl, defaultFilename) => {
+    const win = BrowserWindow.getFocusedWindow();
+    const name = String(defaultFilename || 'document.xlsx');
+    const ext = path.extname(name).replace(/^\./, '') || 'xlsx';
+    try {
+      const res = await fetch(String(downloadUrl || ''));
+      if (!res.ok) {
+        return { ok: false, message: `Download failed (${res.status})` };
+      }
+      const buffer = Buffer.from(await res.arrayBuffer());
+      const { canceled, filePath } = await dialog.showSaveDialog(win || undefined, {
+        title: 'Save file',
+        defaultPath: name,
+        filters: [
+          { name: 'Spreadsheet', extensions: ['xlsx', 'xls', 'csv', 'ods'] },
+          { name: 'All files', extensions: ['*'] },
+        ],
+      });
+      if (canceled || !filePath) {
+        return { ok: false, cancelled: true };
+      }
+      const outPath = path.extname(filePath) ? filePath : `${filePath}.${ext}`;
+      await fs.promises.writeFile(outPath, buffer);
+      void shell.openPath(outPath);
+      return { ok: true, filePath: outPath };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Could not save file',
+      };
+    }
   });
 
   ipcMain.handle('viswam-ott:list', (_event, scope) =>

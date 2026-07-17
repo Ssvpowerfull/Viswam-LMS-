@@ -1,4 +1,5 @@
 import { API_BASE_URL, apiFetch, getMediaBaseUrl } from "@/lib/api-config";
+import { downloadTextFile } from "@/lib/download-text-file";
 
 export type DailyDoseDetailField = {
   label: string;
@@ -106,13 +107,8 @@ export function todayDateKey(): string {
 export async function downloadDailyDoseCsvTemplate(type: "word" | "question"): Promise<void> {
   const res = await apiFetch(`/api/super-admin/daily-dose/csv-template?type=${type}`);
   if (!res.ok) return;
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `daily-dose-${type}-template.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const text = await res.text();
+  await downloadTextFile(`daily-dose-${type}-template.csv`, text);
 }
 
 export async function uploadDailyDoseCsv(

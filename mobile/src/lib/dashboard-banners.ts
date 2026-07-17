@@ -170,18 +170,6 @@ function isAssignedProgramTile(
   );
 }
 
-/** Drop carousel slides for products not assigned to this user/school. */
-function filterAssignedProductBanners(
-  banners: DashboardBanner[],
-  myPrograms: DashboardProgramTile[],
-): DashboardBanner[] {
-  return banners.filter((banner) => {
-    const code = String(banner.productCode || '').trim();
-    if (!code) return true;
-    return isAssignedProgramTile(code, myPrograms);
-  });
-}
-
 function programAlreadyBannered(
   program: DashboardProgramTile,
   banners: DashboardBanner[],
@@ -206,16 +194,19 @@ function resolveBannerCta(
   if (banner.ctaAction === 'none') {
     return { ctaLabel: undefined, onCta: undefined };
   }
-  if (banner.ctaAction === 'open_product' && banner.productCode && actions.onOpenProduct) {
-    const code = banner.productCode;
-    if (!isAssignedProgramTile(code, myPrograms)) {
-      return { ctaLabel: undefined, onCta: undefined };
-    }
+
+  const code = String(banner.productCode || '').trim();
+  if (code && !isAssignedProgramTile(code, myPrograms)) {
+    return { ctaLabel: undefined, onCta: undefined };
+  }
+
+  if (code && actions.onOpenProduct) {
     return {
       ctaLabel: banner.ctaLabel || `Open ${myClassesLabel}`,
       onCta: () => actions.onOpenProduct!(code),
     };
   }
+
   return {
     ctaLabel: banner.ctaLabel || `Open ${myClassesLabel}`,
     onCta: actions.onOpenPaths,
@@ -233,9 +224,9 @@ export function buildWelcomeBannerSlides(
   const myClassesLabel = options?.myClassesLabel ?? MY_CLASSES_LABEL;
   const feed = options?.feed;
   const includeFeaturedPrograms = feed?.includeFeaturedPrograms !== false;
-  const assignedBanners = filterAssignedProductBanners(feed?.banners ?? [], myPrograms);
+  const banners = feed?.banners ?? [];
 
-  const customSlides: WelcomeBannerSlide[] = assignedBanners.map((banner) => {
+  const customSlides: WelcomeBannerSlide[] = banners.map((banner) => {
     const cta = resolveBannerCta(banner, actions, myClassesLabel, myPrograms);
     const colors = banner.gradientColors?.length >= 2
       ? banner.gradientColors
@@ -256,7 +247,7 @@ export function buildWelcomeBannerSlides(
   if (customSlides.length > 0) {
     if (!includeFeaturedPrograms) return customSlides;
     const featured = buildFeaturedProgramSlides(
-      myPrograms.filter((program) => !programAlreadyBannered(program, assignedBanners)),
+      myPrograms.filter((program) => !programAlreadyBannered(program, banners)),
       actions,
       myClassesLabel,
     );

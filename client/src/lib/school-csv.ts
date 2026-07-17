@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '@/lib/api-config';
+import { downloadTextFile } from '@/lib/download-text-file';
 
 export const SCHOOL_CSV_HEADERS =
   'admin_name,username,password,school_name,school_code,state,district,city,product_code';
@@ -21,16 +22,7 @@ export type SchoolCsvUploadResult = {
 
 export function downloadSchoolCsvTemplate() {
   const content = `${SCHOOL_CSV_HEADERS}\n${SCHOOL_CSV_EXAMPLE_ROW}\n`;
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'schools-template.csv';
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  void downloadTextFile('schools-template.csv', content);
 }
 
 export async function uploadSchoolsCsv(file: File): Promise<{

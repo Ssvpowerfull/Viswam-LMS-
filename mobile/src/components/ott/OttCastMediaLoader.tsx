@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { useRemoteMediaClient } from 'react-native-google-cast';
-import { isCastableStreamUrl, resolveCastContentType } from '@/src/lib/ott-cast-media';
+import { MediaStreamType, useRemoteMediaClient } from 'react-native-google-cast';
+import {
+  isCastableStreamUrl,
+  resolveCastContentType,
+} from '@/src/lib/ott-cast-media';
 
 type Props = {
   mediaUrl: string | null | undefined;
@@ -26,6 +29,7 @@ export function OttCastMediaLoader({ mediaUrl, title, posterUrl }: Props) {
         mediaInfo: {
           contentUrl: url,
           contentType: resolveCastContentType(url),
+          streamType: MediaStreamType.BUFFERED,
           metadata: {
             type: 'movie',
             title: title || 'Video',

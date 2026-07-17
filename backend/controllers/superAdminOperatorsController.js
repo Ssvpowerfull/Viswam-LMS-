@@ -1,5 +1,6 @@
 import {
   createSuperAdminOperator,
+  deleteSuperAdminOperator,
   listSuperAdminOperators,
   resetSuperAdminOperatorPassword,
   updateSuperAdminOperator,
@@ -74,6 +75,19 @@ export async function resetSuperAdminOperatorPasswordHandler(req, res) {
     res.status(error.status || 500).json({
       success: false,
       message: error.message || 'Failed to reset password',
+    });
+  }
+}
+
+export async function deleteSuperAdminOperatorHandler(req, res) {
+  try {
+    if (!requireOwner(req, res)) return;
+    const data = await deleteSuperAdminOperator(req.params.id, actorFromReq(req).id);
+    res.json({ success: true, data, message: 'Super admin deleted' });
+  } catch (error) {
+    res.status(error.status || 500).json({
+      success: false,
+      message: error.message || 'Failed to delete super admin',
     });
   }
 }

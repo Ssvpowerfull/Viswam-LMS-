@@ -95,7 +95,15 @@ export function isOfficeDocumentUrl(url?: string): boolean {
 }
 
 export function isSpreadsheetDocumentUrl(url?: string): boolean {
-  return /\.(xls|xlsx|ods)(\?|$)/i.test(String(url || '').trim());
+  return /\.(xls|xlsx|ods|csv)(\?|$)/i.test(String(url || '').trim());
+}
+
+export function isSpreadsheetDocument(item: LearningPathItem): boolean {
+  const url = contentPlaybackUrl(item);
+  if (isSpreadsheetDocumentUrl(url)) return true;
+  const title = String(item.title || '').trim();
+  if (/\.(xls|xlsx|ods|csv)(\s|$)/i.test(title)) return true;
+  return false;
 }
 
 export function isPdfDocumentUrl(url?: string): boolean {
@@ -117,6 +125,7 @@ export function isDocumentContent(item: LearningPathItem): boolean {
 
 export function isPdfPreviewableDocument(item: LearningPathItem): boolean {
   if (!isDocumentContent(item)) return false;
+  if (isSpreadsheetDocument(item)) return false;
   const normalized = normalizeLearningPathItem(item);
   const url = contentPlaybackUrl(normalized);
   if (isOfficeDocumentUrl(url)) return false;
@@ -126,9 +135,7 @@ export function isPdfPreviewableDocument(item: LearningPathItem): boolean {
 }
 
 export function isSpreadsheetPreviewableDocument(item: LearningPathItem): boolean {
-  const normalized = normalizeLearningPathItem(item);
-  if (!isDocumentContent(normalized)) return false;
-  return isSpreadsheetDocumentUrl(contentPlaybackUrl(normalized));
+  return isDocumentContent(item) && isSpreadsheetDocument(item);
 }
 
 export type LearningPathContentDisplayKind =

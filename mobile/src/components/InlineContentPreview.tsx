@@ -22,7 +22,8 @@ import {
 } from '@/src/lib/pdf-webview-html';
 import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
-import { fetchSpreadsheetPreviewHtml } from '@/src/lib/spreadsheet-preview';
+import { SpreadsheetPreviewView } from '@/src/components/SpreadsheetPreviewView';
+import { openDocumentDownload } from '@/src/lib/save-document-download';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -64,10 +65,6 @@ export function InlineContentPreview({
 
   const webRef = useRef<WebView>(null);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
-  const [spreadsheetHtml, setSpreadsheetHtml] = useState<string | null>(null);
-  const [spreadsheetLoadFailed, setSpreadsheetLoadFailed] = useState(false);
-  const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
-
   const needsChunkedPdf = mode === 'pdf' && !!url && pdfWebViewNeedsChunkedInjection(url);
 
   const pdfSource = useMemo(() => {
@@ -77,28 +74,7 @@ export function InlineContentPreview({
 
   useEffect(() => {
     setPdfLoadFailed(false);
-    setSpreadsheetLoadFailed(false);
-    setSpreadsheetHtml(null);
   }, [mode, url]);
-
-  useEffect(() => {
-    if (mode !== 'spreadsheet' || !url) return;
-    let cancelled = false;
-    setSpreadsheetLoading(true);
-    void fetchSpreadsheetPreviewHtml(url, title)
-      .then((html) => {
-        if (!cancelled) setSpreadsheetHtml(html);
-      })
-      .catch(() => {
-        if (!cancelled) setSpreadsheetLoadFailed(true);
-      })
-      .finally(() => {
-        if (!cancelled) setSpreadsheetLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, title, url]);
 
   const onPdfWebViewLoad = useCallback(() => {
     if (!needsChunkedPdf || !url) return;
@@ -110,9 +86,18 @@ export function InlineContentPreview({
     /* reserved for future status messages from pdf html */
   }, []);
 
+  const externalTarget = openExternalUrl || url || '';
+
+  const openExternalDocument = useCallback(() => {
+    if (!url) return;
+    void openDocumentDownload(url, title).catch(() => {
+      if (externalTarget) void Linking.openURL(externalTarget);
+    });
+  }, [externalTarget, title, url]);
+
   if (!mode || !url) return null;
 
-  const external = openExternalUrl || url;
+  const external = externalTarget;
 
   const immersiveVideo = expanded && (mode === 'video' || mode === 'youtube');
 
@@ -137,7 +122,7 @@ export function InlineContentPreview({
           </Pressable>
         ) : mode === 'spreadsheet' && external ? (
           <Pressable
-            onPress={() => void Linking.openURL(external)}
+            onPress={openExternalDocument}
             hitSlop={8}
             style={styles.barBtn}
           >
@@ -215,34 +200,12 @@ export function InlineContentPreview({
             />
           )
         ) : mode === 'spreadsheet' ? (
-          spreadsheetLoading ? (
-            <View style={styles.pdfFallback}>
-              <Text style={styles.pdfFallbackText}>Loading spreadsheet…</Text>
-            </View>
-          ) : spreadsheetLoadFailed || !spreadsheetHtml ? (
-            <View style={styles.pdfFallback}>
-              <Text style={styles.pdfFallbackText}>
-                Could not preview this spreadsheet in the app. Use Download to open it.
-              </Text>
-              {external ? (
-                <Pressable
-                  onPress={() => void Linking.openURL(external)}
-                  style={styles.pdfFallbackBtn}
-                >
-                  <Text style={styles.pdfFallbackBtnText}>Download file</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : (
-            <WebView
-              source={{ html: spreadsheetHtml }}
-              style={styles.mediaFill}
-              originWhitelist={['*']}
-              javaScriptEnabled={false}
-              scrollEnabled
-              {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
-            />
-          )
+          <SpreadsheetPreviewView
+            fileUrl={url}
+            title={title}
+            onDownload={external ? openExternalDocument : undefined}
+            style={styles.mediaFill}
+          />
         ) : mode === 'audio' ? (
           <ViswamAudioPlayer uri={url} title={title} style={styles.mediaFill} />
         ) : (
@@ -423,6 +386,17 @@ const styles = StyleSheet.create({
   },
   pdfFallbackBtnText: {
     color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  pdfFallbackBtnSecondary: {
+    marginTop: spacing.sm,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pdfFallbackBtnTextSecondary: {
+    color: colors.navy,
     fontWeight: '700',
     fontSize: 14,
   },

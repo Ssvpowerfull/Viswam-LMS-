@@ -174,14 +174,6 @@ function isAssignedProgramTile(productCode: string, myPrograms: DashTile[]): boo
   );
 }
 
-function filterAssignedProductBanners(banners: DashboardBanner[], myPrograms: DashTile[]): DashboardBanner[] {
-  return banners.filter((banner) => {
-    const code = String(banner.productCode || "").trim();
-    if (!code) return true;
-    return isAssignedProgramTile(code, myPrograms);
-  });
-}
-
 function programAlreadyBannered(program: DashTile, banners: DashboardBanner[]): boolean {
   return banners.some((banner) => {
     const code = String(banner.productCode || "").trim();
@@ -200,16 +192,19 @@ function resolveBannerCta(
   if (banner.ctaAction === "none") {
     return { ctaLabel: undefined, onCta: undefined };
   }
-  if (banner.ctaAction === "open_product" && banner.productCode) {
-    const code = banner.productCode;
-    if (!isAssignedProgramTile(code, myPrograms) || !onOpenProduct) {
-      return { ctaLabel: undefined, onCta: undefined };
-    }
+
+  const code = String(banner.productCode || "").trim();
+  if (code && !isAssignedProgramTile(code, myPrograms)) {
+    return { ctaLabel: undefined, onCta: undefined };
+  }
+
+  if (code && onOpenProduct) {
     return {
       ctaLabel: banner.ctaLabel || `Open ${myClassesLabel}`,
       onCta: () => onOpenProduct(code),
     };
   }
+
   return {
     ctaLabel: banner.ctaLabel || `Open ${myClassesLabel}`,
     onCta: onOpenBrowse,
@@ -227,9 +222,9 @@ export function buildWelcomeBannerSlides(
 ): DashSlide[] {
   const feed = options?.feed;
   const includeFeaturedPrograms = feed?.includeFeaturedPrograms !== false;
-  const assignedBanners = filterAssignedProductBanners(feed?.banners ?? [], myPrograms);
+  const banners = feed?.banners ?? [];
 
-  const customSlides: DashSlide[] = assignedBanners.map((banner) => {
+  const customSlides: DashSlide[] = banners.map((banner) => {
     const cta = resolveBannerCta(
       banner,
       onOpenBrowse,
@@ -255,9 +250,10 @@ export function buildWelcomeBannerSlides(
     return [
       ...customSlides,
       ...buildFeaturedProgramSlides(
-        myPrograms.filter((program) => !programAlreadyBannered(program, assignedBanners)),
+        myPrograms.filter((program) => !programAlreadyBannered(program, banners)),
         onOpenBrowse,
         myClassesLabel,
+        options?.onOpenProduct,
       ),
     ];
   }
@@ -272,13 +268,14 @@ export function buildWelcomeBannerSlides(
     onCta: onOpenBrowse,
   };
 
-  return [welcome, ...buildFeaturedProgramSlides(myPrograms, onOpenBrowse, myClassesLabel)];
+  return [welcome, ...buildFeaturedProgramSlides(myPrograms, onOpenBrowse, myClassesLabel, options?.onOpenProduct)];
 }
 
 function buildFeaturedProgramSlides(
   myPrograms: DashTile[],
   onOpenBrowse: () => void,
   myClassesLabel: string,
+  onOpenProduct?: (productCode?: string) => void,
 ): DashSlide[] {
   return myPrograms
     .filter((program) => program.assigned !== false)
@@ -291,6 +288,9 @@ function buildFeaturedProgramSlides(
     gradient: program.gradient,
     icon: program.icon,
     ctaLabel: `Open ${myClassesLabel}`,
-    onCta: program.onPress || onOpenBrowse,
+    onCta:
+      program.productCode && onOpenProduct
+        ? () => onOpenProduct(program.productCode)
+        : program.onPress || onOpenBrowse,
   }));
 }

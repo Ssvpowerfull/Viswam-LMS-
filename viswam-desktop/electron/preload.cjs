@@ -33,6 +33,10 @@ contextBridge.exposeInMainWorld('viswamDesktop', {
   isLocalApi: readIsLocalApi(),
   saveTextFile: (defaultFilename, content) =>
     ipcRenderer.invoke('viswam:save-text-file', defaultFilename, content),
+  saveBinaryFromUrl: (downloadUrl, defaultFilename) =>
+    ipcRenderer.invoke('viswam:save-binary-from-url', downloadUrl, defaultFilename),
+  fetchBinaryFromUrl: (downloadUrl) =>
+    ipcRenderer.invoke('viswam:fetch-binary-from-url', downloadUrl),
   ottOffline: {
     list: (scope) => ipcRenderer.invoke('viswam-ott:list', scope),
     get: (scope, contentId) => ipcRenderer.invoke('viswam-ott:get', scope, contentId),

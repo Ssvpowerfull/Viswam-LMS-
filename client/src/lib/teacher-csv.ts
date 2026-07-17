@@ -1,3 +1,4 @@
+import { downloadTextFile } from '@/lib/download-text-file';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 
 export const TEACHER_CSV_HEADERS =
@@ -18,16 +19,7 @@ export type TeacherCsvUploadResult = {
 
 export function downloadTeacherCsvTemplate() {
   const content = `${TEACHER_CSV_HEADERS}\n${TEACHER_CSV_EXAMPLE_ROW}\n`;
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = TEACHER_CSV_TEMPLATE_FILENAME;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  void downloadTextFile(TEACHER_CSV_TEMPLATE_FILENAME, content);
 }
 
 export async function uploadTeachersCsv(

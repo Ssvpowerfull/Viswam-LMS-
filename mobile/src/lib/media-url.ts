@@ -196,6 +196,11 @@ function downloadFilename(title: string, fileUrl: string): string {
   if (/\.pdf(\?|$)/i.test(fileUrl)) {
     return safeTitle.toLowerCase().endsWith('.pdf') ? safeTitle : `${safeTitle}.pdf`;
   }
+  const sheetExt = fileUrl.match(/\.(xlsx|xls|ods|csv)(\?|$)/i);
+  if (sheetExt) {
+    const ext = `.${sheetExt[1].toLowerCase()}`;
+    return safeTitle.toLowerCase().endsWith(ext) ? safeTitle : `${safeTitle}${ext}`;
+  }
   return safeTitle;
 }
 

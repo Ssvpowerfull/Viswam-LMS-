@@ -149,4 +149,20 @@ export async function resetSuperAdminOperatorPassword(id, password) {
   return { id: String(user._id), username: user.username };
 }
 
+export async function deleteSuperAdminOperator(id, actorId) {
+  const user = await User.findOne({ _id: id, role: 'super-admin' });
+  if (!user) {
+    throw Object.assign(new Error('Super admin not found'), { status: 404 });
+  }
+  if (user.isSuperAdminOwner) {
+    throw Object.assign(new Error('Cannot delete the platform owner account'), { status: 400 });
+  }
+  if (actorId && String(user._id) === String(actorId)) {
+    throw Object.assign(new Error('You cannot delete your own account'), { status: 400 });
+  }
+  const username = user.username;
+  await User.deleteOne({ _id: user._id });
+  return { id: String(user._id), username };
+}
+
 export { SUPER_ADMIN_MODULE_IDS };

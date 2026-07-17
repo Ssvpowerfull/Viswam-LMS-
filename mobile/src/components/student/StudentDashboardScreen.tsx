@@ -301,8 +301,9 @@ export function StudentDashboardScreen() {
   const overallProgress = bootstrap?.user?.overallProgress ?? 0;
 
   const handleLogout = useCallback(() => {
-    router.replace('/login');
-    void signOut();
+    void signOut().finally(() => {
+      router.replace('/login');
+    });
   }, [router, signOut]);
 
   const openPrograms = useCallback(() => openPathsBrowse(router, 'student'), [router]);

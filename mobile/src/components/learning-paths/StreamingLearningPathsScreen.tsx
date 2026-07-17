@@ -67,6 +67,10 @@ import {
   resolveProductGroupCatalogCode,
 } from '@/src/lib/product-catalog';
 import { MY_CLASSES_LABEL, type PathsAudience } from '@/src/lib/paths-navigation';
+import {
+  markPathsCatalogFresh,
+  pathsCatalogIsFresh,
+} from '@/src/lib/paths-catalog-freshness';
 import { type OttAudience } from '@/src/lib/ott-api';
 import { useAuth } from '@/src/lib/auth';
 import {
@@ -93,9 +97,6 @@ type Props = {
   /** Opened from Home stack — back at root returns to dashboard. */
   fromHomeStack?: boolean;
 };
-
-/** Survives remount so focus/open does not force-refresh every visit. */
-const lastCatalogNetworkAt: Partial<Record<PathsAudience, number>> = {};
 
 function toLearningItem(row: AdminLearningPathRow): LearningPathItem {
   return normalizeLearningPathItem({
@@ -388,12 +389,11 @@ export function StreamingLearningPathsScreen({
   }, [audience, user?.availableProducts, user?.productCodes]);
 
   const markCatalogFresh = useCallback(() => {
-    lastCatalogNetworkAt[audience] = Date.now();
+    markPathsCatalogFresh(audience);
   }, [audience]);
 
   const catalogIsFresh = useCallback(() => {
-    const at = lastCatalogNetworkAt[audience] || 0;
-    return at > 0 && Date.now() - at < PATHS_REFRESH_MS;
+    return pathsCatalogIsFresh(audience, PATHS_REFRESH_MS);
   }, [audience]);
 
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
@@ -443,15 +443,21 @@ export function StreamingLearningPathsScreen({
   const load = useCallback(async () => {
     const role = pathsFolderRole(audience);
     const warmPeek = peekStreamingLearningPathCatalog(audience);
-    const hasPeekCatalog = Boolean(warmPeek?.products.length || warmPeek?.items.length);
+    const hasPeekProducts = Boolean(warmPeek?.products.length);
+    const hasPeekItems = Boolean(warmPeek?.items.length);
+    const hasPeekCatalog = hasPeekProducts || hasPeekItems;
     const hasPeekFolders = Boolean(role && peekLicensedPathTopicFolders(role)?.length);
+    const hasCompleteWarmCatalog = hasPeekProducts && (hasPeekItems || hasPeekFolders);
 
     if (hasPeekCatalog) {
       setProducts(warmPeek!.products);
       setItems(warmPeek!.items);
       setLicensedScope(warmPeek!.licensedScope ?? null);
-      setLoading(false);
-      if (!lastCatalogNetworkAt[audience]) markCatalogFresh();
+      if (hasCompleteWarmCatalog) {
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
     } else {
       setLoading(true);
     }
@@ -462,12 +468,15 @@ export function StreamingLearningPathsScreen({
 
     void hydrateStreamingLearningPathCatalog(audience).then(() => {
       const warm = peekStreamingLearningPathCatalog(audience);
+      const hydratedItems = Boolean(warm?.items.length);
+      const hydratedComplete = Boolean(warm?.products.length) && hydratedItems;
       if (warm?.products.length || warm?.items.length) {
         setProducts(warm.products);
         setItems(warm.items);
         setLicensedScope(warm.licensedScope ?? null);
-        setLoading(false);
-        if (!lastCatalogNetworkAt[audience]) markCatalogFresh();
+        if (hydratedComplete || hydratedItems) {
+          setLoading(false);
+        }
       }
     });
 
@@ -480,10 +489,11 @@ export function StreamingLearningPathsScreen({
       });
     }
 
-    // Warm + fresh: skip network entirely (home prefetch / prior visit).
-    if (hasPeekCatalog && catalogIsFresh()) {
+    // Only skip network when warm cache already has products plus content or folders.
+    if (hasCompleteWarmCatalog && catalogIsFresh()) {
       initialLoadDoneRef.current = true;
       setPathFoldersLoading(false);
+      setLoading(false);
       return;
     }
 
@@ -492,7 +502,6 @@ export function StreamingLearningPathsScreen({
       .then((prods) => {
         if (prods.length) {
           setProducts(prods);
-          setLoading(false);
         }
       })
       .catch(() => {});
@@ -595,12 +604,12 @@ export function StreamingLearningPathsScreen({
 
   const productGroups = useMemo(() => {
     const groups = groupLearningPathsByProduct(viswamItems, licensedProducts, {
-      keepEmpty: false,
+      keepEmpty: true,
     });
     const foldersReady = allPathFolders.length > 0 || !pathFoldersLoading;
+    const contentPending = loading || pathFoldersLoading;
 
-    return filterBrowseProductGroups(
-      groups.map((group) => {
+    const enriched = groups.map((group) => {
         const isAbacusGroup = isAbacusProductRef(group.code, group.label);
         const abacusRows = isAbacusGroup ? abacusPathBrowseRows(items, pathsOnlyBrowse) : [];
         const browseItems = isAbacusGroup
@@ -670,14 +679,19 @@ export function StreamingLearningPathsScreen({
           folderCount: productFolders.length,
           itemCount,
         };
-      }),
-    );
+      });
+
+    if (contentPending) {
+      return enriched;
+    }
+    return filterBrowseProductGroups(enriched);
   }, [
     viswamItems,
     items,
     licensedProducts,
     allPathFolders,
     pathFoldersLoading,
+    loading,
     audience,
     pathsOnlyBrowse,
     visibleProductCodes,

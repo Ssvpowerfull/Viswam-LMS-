@@ -1,5 +1,5 @@
 import type { LicensedPathTopicFolder } from '@/src/lib/path-topic-folders';
-import { readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
+import { clearScreenCache, readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
 
 type FolderRole = 'admin' | 'teacher' | 'student';
 
@@ -35,10 +35,16 @@ export function persistLicensedPathTopicFolders(
   void writeScreenCache(cacheKey(role), rows);
 }
 
-export function clearLicensedPathTopicFoldersCache(role?: FolderRole): void {
+export async function clearLicensedPathTopicFoldersCache(role?: FolderRole): Promise<void> {
   if (role) {
     memoryByRole.delete(role);
+    await clearScreenCache(cacheKey(role));
     return;
   }
   memoryByRole.clear();
+  await Promise.all([
+    clearScreenCache(cacheKey('admin')),
+    clearScreenCache(cacheKey('teacher')),
+    clearScreenCache(cacheKey('student')),
+  ]);
 }

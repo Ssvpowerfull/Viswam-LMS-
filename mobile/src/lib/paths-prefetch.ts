@@ -17,6 +17,10 @@ function pathsFolderRole(audience: PathsAudience): 'admin' | 'teacher' | 'studen
 
 const prefetchedAudiences = new Set<string>();
 
+export function resetPathsPrefetchState(): void {
+  prefetchedAudiences.clear();
+}
+
 function prefetchKey(audience: PathsAudience, includeAbacus?: boolean): string {
   return `${audience}:${includeAbacus ? '1' : '0'}`;
 }

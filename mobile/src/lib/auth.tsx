@@ -17,9 +17,7 @@ import {
   setStoredUser,
   setToken,
 } from './api';
-import { clearDashboardBootstrapCache } from './student';
-import { invalidateAdminContentCache } from './admin-api';
-import { invalidateTeacherContentCache } from './teacher-api';
+import { clearSessionContentCaches } from './session-content-cache';
 import {
   abacusHomePath,
   clearStoredProductChoice,
@@ -83,8 +81,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const u = {
         ...res.data.user,
         role: res.data.user.role || stored?.role,
-        availableProducts: res.data.user.availableProducts ?? stored?.availableProducts,
-        productCodes: res.data.user.productCodes ?? stored?.productCodes,
       } as AuthUser;
       if (!getAvailableProducts(u).abacus) {
         await clearStoredProductChoice();
@@ -108,8 +104,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const u = {
             ...res.data.user,
             role: res.data.user.role || stored?.role,
-            availableProducts: res.data.user.availableProducts ?? stored?.availableProducts,
-            productCodes: res.data.user.productCodes ?? stored?.productCodes,
           } as AuthUser;
           if (!getAvailableProducts(u).abacus) {
             await clearStoredProductChoice();
@@ -168,6 +162,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     onSessionSuperseded(async () => {
+      try {
+        await clearSessionContentCaches();
+      } catch {
+        /* ignore */
+      }
       setUserIfChanged(null);
       router.replace('/home');
       Alert.alert(
@@ -175,10 +174,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         'This account was used on another device or browser. Please sign in again.',
       );
     });
-  }, []);
+  }, [setUserIfChanged]);
 
   useEffect(() => {
     onAuthExpired(async () => {
+      try {
+        await clearSessionContentCaches();
+      } catch {
+        /* ignore */
+      }
       setUserIfChanged(null);
       router.replace('/home');
       Alert.alert(
@@ -186,7 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         'Please sign in again to continue watching and using your account.',
       );
     });
-  }, []);
+  }, [setUserIfChanged]);
 
   useEffect(() => {
     onProfileIncomplete(async () => {
@@ -242,6 +246,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       await clearAbacusSession();
       await clearStoredProductChoice();
+      await clearSessionContentCaches();
       await setToken(json.token);
       await setStaySignedIn(true);
       const u = json.user;
@@ -255,7 +260,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               void fetchTeacherLearningPaths().catch(() => {});
             });
             void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-              prefetchPathsBrowseData('teacher');
+              prefetchPathsBrowseData('teacher', { force: true });
             });
           }
           if (u.role === 'admin') {
@@ -264,7 +269,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               void fetchAdminLearningPaths().catch(() => {});
             });
             void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-              prefetchPathsBrowseData('admin');
+              prefetchPathsBrowseData('admin', { force: true });
             });
           }
           if (u.role === 'student') {
@@ -279,7 +284,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               },
             );
             void import('@/src/lib/paths-prefetch').then(({ prefetchPathsBrowseData }) => {
-              prefetchPathsBrowseData('student');
+              prefetchPathsBrowseData('student', { force: true });
             });
             void import('@/src/lib/exam-api').then(({ fetchStudentExamsBootstrap }) => {
               void fetchStudentExamsBootstrap().catch(() => {});
@@ -298,9 +303,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
-      await clearDashboardBootstrapCache();
-      invalidateTeacherContentCache();
-      invalidateAdminContentCache();
+      await clearSessionContentCaches();
     } catch {
       // Cache clear is best-effort; logout must still proceed.
     }

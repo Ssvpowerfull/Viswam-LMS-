@@ -81,6 +81,7 @@ function unwrapData<T>(payload: unknown): T | null {
 
 const TEACHER_CONTENT_CACHE_TTL_MS = 90_000;
 const TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY = 'teacher-learning-paths';
+const TEACHER_DASHBOARD_SCREEN_CACHE_KEY = 'teacher-dashboard';
 
 type CacheEntry<T> = { at: number; data: T };
 
@@ -99,6 +100,17 @@ export function invalidateTeacherContentCache(): void {
   dashboardInflight = null;
   learningPathsInflight.clear();
   void clearScreenCache(TEACHER_LEARNING_PATHS_SCREEN_CACHE_KEY);
+  void clearScreenCache(TEACHER_DASHBOARD_SCREEN_CACHE_KEY);
+}
+
+/** Restore last known dashboard so My Programs paints before the network responds. */
+export async function hydrateTeacherDashboardFromScreenCache(): Promise<TeacherDashboardData | null> {
+  const mem = getCachedTeacherDashboard();
+  if (mem !== undefined) return mem;
+  const persisted = await readScreenCache<TeacherDashboardData>(TEACHER_DASHBOARD_SCREEN_CACHE_KEY);
+  if (!persisted?.productScope) return null;
+  dashboardCache = { at: Date.now(), data: persisted };
+  return persisted;
 }
 
 export function getCachedTeacherDashboard(): TeacherDashboardData | null | undefined {
@@ -132,6 +144,9 @@ export async function fetchTeacherDashboard(opts?: { refresh?: boolean }): Promi
     if (!res.ok) return null;
     const data = unwrapData<TeacherDashboardData>(res.data);
     dashboardCache = { at: Date.now(), data };
+    if (data?.productScope) {
+      void writeScreenCache(TEACHER_DASHBOARD_SCREEN_CACHE_KEY, data);
+    }
     return data;
   };
 

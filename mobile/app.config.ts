@@ -77,7 +77,7 @@ export default ({ config }: ConfigContext) => ({
     [
       'expo-splash-screen',
       {
-        image: './assets/skillhour.jpeg',
+        image: './assets/skillhour.png',
         resizeMode: 'contain',
         backgroundColor: '#E8F4FC',
       },

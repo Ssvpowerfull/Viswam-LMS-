@@ -2,7 +2,7 @@ import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'r
 import { Colors } from '@/constants/Colors';
 import { PRODUCT_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 
-const LOGO_IMAGE = require('@/assets/skillhour.jpeg');
+const LOGO_IMAGE = require('@/assets/skillhour.png');
 
 type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 

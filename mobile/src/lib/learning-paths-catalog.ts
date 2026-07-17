@@ -231,7 +231,11 @@ export async function hydrateStreamingLearningPathCatalog(audience: PathsAudienc
     return;
   }
   if (audience === 'teacher') {
-    await hydrateTeacherLearningPathsFromScreenCache();
+    const { hydrateTeacherDashboardFromScreenCache } = await import('@/src/lib/teacher-api');
+    await Promise.all([
+      hydrateTeacherLearningPathsFromScreenCache(),
+      hydrateTeacherDashboardFromScreenCache(),
+    ]);
     return;
   }
   if (audience === 'student') {

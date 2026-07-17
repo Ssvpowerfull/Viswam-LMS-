@@ -38,6 +38,7 @@ import {
   fetchTeacherLearningPaths,
   getCachedTeacherDashboard,
   getCachedTeacherLearningPaths,
+  hydrateTeacherDashboardFromScreenCache,
   invalidateTeacherContentCache,
   normalizeTeacherProductCode,
   teacherClassOptionsFromScope,
@@ -392,6 +393,33 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       void refreshBanners();
     }, [isHome, refreshBanners]),
   );
+
+  // Paint My Programs from the last persisted dashboard while the network loads.
+  useEffect(() => {
+    if (getCachedTeacherDashboard() !== undefined) return;
+    let cancelled = false;
+    void hydrateTeacherDashboardFromScreenCache().then((persisted) => {
+      if (cancelled || !persisted) return;
+      setProductScope((prev) => prev ?? persisted.productScope ?? null);
+      setAssignedClasses((prev) => (prev.length ? prev : ((persisted.assignedClasses as never) || [])));
+      if (persisted.teacherEmail) setTeacherEmail((prev) => (prev === 'Teacher' ? persisted.teacherEmail! : prev));
+      if (persisted.stats) {
+        setStats((prev) =>
+          prev.totalStudents || prev.totalClasses
+            ? prev
+            : {
+                totalStudents: persisted.stats?.totalStudents ?? 0,
+                totalClasses: persisted.stats?.totalClasses ?? 0,
+                averagePerformance: persisted.stats?.averagePerformance ?? 0,
+              },
+        );
+      }
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     void loadDashboard();

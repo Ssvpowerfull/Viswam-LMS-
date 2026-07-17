@@ -51,6 +51,7 @@ import {
   cancelOttDownload,
   formatBytes,
   getOfflineFile,
+  isOttDownloadCancelledError,
   listOfflineFiles,
   removeOfflineOtt,
   toPlaybackUri,
@@ -685,6 +686,7 @@ export function OttNativeApp({
         Alert.alert('Downloaded', 'Saved on this device. Tap Play offline on the video card.');
       }
     } catch (e: unknown) {
+      if (isOttDownloadCancelledError(e)) return;
       Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
       setDownloadProgress((prev) => {

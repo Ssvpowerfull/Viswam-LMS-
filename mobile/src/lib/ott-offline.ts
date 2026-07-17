@@ -34,6 +34,8 @@ export type OfflineOttFile = {
   downloadedAt: string;
   /** Exact account scope that owns this device-local file. */
   ownerScope?: OttOfflineStorageScope;
+  /** Basename under viswam-ott-offline/ — survives documentDirectory changes after app updates. */
+  fileName?: string;
   /** Original download URL - used for Chromecast when still reachable on Wi‑Fi. */
   sourceUrl?: string;
   classNumber?: string;
@@ -99,6 +101,8 @@ type IndexListener = (scope: OttOfflineStorageScope) => void;
 
 const activeDownloadResumables = new Map<string, FileSystem.DownloadResumable>();
 const activeDownloadEntries = new Map<string, ActiveDownloadEntry>();
+/** Job keys the user explicitly cancelled — blocks soft-interrupt auto-resume. */
+const userCancelledDownloads = new Set<string>();
 const progressListeners = new Set<ProgressListener>();
 const indexListeners = new Set<IndexListener>();
 let downloadLifecycleInstalled = false;
@@ -183,16 +187,223 @@ function safeScopeKey(scope: OttOfflineStorageScope): string {
   return String(scope).replace(/[^a-zA-Z0-9:_-]/g, '_');
 }
 
-/** Legacy/polluted index rows are visible only when their file name proves exact ownership. */
+function fileNameFromUri(uri: string | null | undefined): string {
+  return String(uri || '').split(/[\\/]/).pop() || '';
+}
+
+function expectedOfflineFileName(scope: OttOfflineStorageScope, contentId: string): string {
+  const safeId = String(contentId).replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${safeScopeKey(scope)}_${safeId}.mp4`;
+}
+
+function legacyRoleOfflineFileName(role: OttOfflineScope, contentId: string): string {
+  const safeId = String(contentId).replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${role}_${safeId}.mp4`;
+}
+
+/**
+ * Rows already stored under this account's index are trusted.
+ * Reject only when the on-disk name clearly belongs to a different account scope.
+ */
 function rowBelongsToScope(row: OfflineOttFile, scope: OttOfflineStorageScope): boolean {
   if (!requireAccountScope(scope)) return false;
   if (row.ownerScope) return String(row.ownerScope) === String(scope);
-  const fileName = String(row.localUri || '').split(/[\\/]/).pop() || '';
-  return fileName.startsWith(`${safeScopeKey(scope)}_`);
+
+  const fileName = row.fileName || fileNameFromUri(row.localUri);
+  if (!fileName) return true;
+
+  const scopedPrefix = `${safeScopeKey(scope)}_`;
+  if (fileName.startsWith(scopedPrefix)) return true;
+
+  const { role } = splitStorageScope(scope);
+  // Pre-account-scope downloads used `teacher_<id>.mp4` (no colon).
+  if (fileName.startsWith(`${role}_`) && !fileName.startsWith(`${role}:`)) return true;
+
+  const otherAccount = /^(student|admin|teacher):[^_]+_/.exec(fileName);
+  if (otherAccount && !fileName.startsWith(scopedPrefix)) return false;
+
+  return true;
 }
 
 function downloadJobKey(scope: OttOfflineStorageScope, contentId: string): string {
   return `${scope}::${contentId}`;
+}
+
+function isUserCancelledDownload(scope: OttOfflineStorageScope, contentId: string): boolean {
+  return userCancelledDownloads.has(downloadJobKey(scope, contentId));
+}
+
+function markUserCancelledDownload(scope: OttOfflineStorageScope, contentId: string): void {
+  userCancelledDownloads.add(downloadJobKey(scope, contentId));
+}
+
+function clearUserCancelledDownload(scope: OttOfflineStorageScope, contentId: string): void {
+  userCancelledDownloads.delete(downloadJobKey(scope, contentId));
+}
+
+/** True when a downloadOttToDevice rejection is from the user tapping Cancel (not a real failure). */
+export function isOttDownloadCancelledError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err || '');
+  return /download cancelled|download canceled|cancelled by user|canceled by user/i.test(message);
+}
+
+async function uriExists(uri: string): Promise<boolean> {
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    return Boolean(info.exists);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Absolute file:// paths under documentDirectory often break after native app updates
+ * (Android/iOS install container path changes). Remount by basename under the current ott dir.
+ */
+async function resolveExistingLocalUri(
+  storedUri: string | null | undefined,
+  preferredFileName?: string | null,
+): Promise<string | null> {
+  const trimmed = String(storedUri || '').trim();
+  if (trimmed && (await uriExists(trimmed))) return trimmed;
+
+  const candidates = [preferredFileName, fileNameFromUri(trimmed)]
+    .map((name) => String(name || '').trim())
+    .filter(Boolean);
+
+  for (const fileName of candidates) {
+    try {
+      const remounted = `${await ensureOttOfflineDir()}${fileName}`;
+      if (await uriExists(remounted)) return remounted;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
+async function resolveRowLocalUri(
+  row: OfflineOttFile,
+  scope: OttOfflineStorageScope,
+): Promise<string | null> {
+  const preferred = row.fileName || fileNameFromUri(row.localUri);
+  const fromStored = await resolveExistingLocalUri(row.localUri, preferred);
+  if (fromStored) return fromStored;
+
+  const { role } = splitStorageScope(scope);
+  const names = [
+    preferred,
+    expectedOfflineFileName(scope, row.contentId),
+    legacyRoleOfflineFileName(role, row.contentId),
+  ].filter(Boolean) as string[];
+
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    try {
+      const uri = `${await ensureOttOfflineDir()}${name}`;
+      if (await uriExists(uri)) return uri;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
+/** Rewrite pending partial-download paths onto the current documentDirectory. */
+async function remountWritableUri(fileUri: string): Promise<string> {
+  const existing = await resolveExistingLocalUri(fileUri);
+  if (existing) return existing;
+  const fileName = fileNameFromUri(fileUri);
+  if (!fileName) return fileUri;
+  try {
+    return `${await ensureOttOfflineDir()}${fileName}`;
+  } catch {
+    return fileUri;
+  }
+}
+
+/** Move role-only downloads into the signed-in account index (upgrade from older app builds). */
+async function migrateLegacyOfflineToScoped(
+  role: OttOfflineScope,
+  accountId: string,
+): Promise<void> {
+  const scoped: OttOfflineStorageScope = `${role}:${accountId}`;
+  const legacyIndex = await readIndex(role);
+  if (!Object.keys(legacyIndex).length) return;
+
+  const scopedIndex = await readIndex(scoped);
+  let changed = false;
+  for (const [contentId, row] of Object.entries(legacyIndex)) {
+    if (!row || scopedIndex[contentId]) continue;
+    const localUri = await resolveRowLocalUri({ ...row, contentId }, scoped);
+    if (!localUri) continue;
+    scopedIndex[contentId] = {
+      ...row,
+      contentId,
+      localUri,
+      fileName: row.fileName || fileNameFromUri(localUri),
+      ownerScope: scoped,
+    };
+    changed = true;
+  }
+  if (changed) {
+    await writeIndex(scopedIndex, scoped);
+    emitOttOfflineIndexChanged(scoped);
+  }
+}
+
+/**
+ * Rebuild index rows for account-scoped files still on disk after an update pruned stale absolute URIs.
+ * Only claims files named for this exact account scope (never sibling accounts).
+ */
+async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promise<boolean> {
+  if (!requireAccountScope(scope)) return false;
+  let names: string[] = [];
+  try {
+    names = await FileSystem.readDirectoryAsync(await ensureOttOfflineDir());
+  } catch {
+    return false;
+  }
+
+  const prefix = `${safeScopeKey(scope)}_`;
+  const dir = await ensureOttOfflineDir();
+  const index = await readIndex(scope);
+  let changed = false;
+
+  for (const name of names) {
+    if (!name.toLowerCase().endsWith('.mp4') || !name.startsWith(prefix)) continue;
+    const contentId = name.slice(prefix.length).replace(/\.mp4$/i, '');
+    if (!contentId || index[contentId]) continue;
+
+    const localUri = `${dir}${name}`;
+    if (!(await uriExists(localUri))) continue;
+    let bytes = 0;
+    try {
+      const info = await FileSystem.getInfoAsync(localUri);
+      if (info.exists && 'size' in info && typeof info.size === 'number') bytes = info.size;
+    } catch {
+      /* ignore */
+    }
+
+    index[contentId] = {
+      contentId,
+      localUri,
+      fileName: name,
+      title: contentId,
+      bytes,
+      downloadedAt: new Date().toISOString(),
+      ownerScope: scope,
+    };
+    changed = true;
+  }
+
+  if (changed) {
+    await writeIndex(index, scope);
+    emitOttOfflineIndexChanged(scope);
+  }
+  return changed;
 }
 
 async function readIndex(scope: OttOfflineStorageScope = 'student'): Promise<Index> {
@@ -231,34 +442,76 @@ export async function getOfflineFile(
   scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile | null> {
   if (!requireAccountScope(scope)) return null;
+  const { role, accountId } = splitStorageScope(scope);
+  if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
+
   const index = await readIndex(scope);
   const row = index[contentId];
   if (!row?.localUri || !rowBelongsToScope(row, scope)) return null;
-  const info = await FileSystem.getInfoAsync(row.localUri);
-  return info.exists ? row : null;
+
+  const localUri = await resolveRowLocalUri(row, scope);
+  if (!localUri) return null;
+
+  if (
+    localUri !== row.localUri ||
+    !row.fileName ||
+    !row.ownerScope ||
+    String(row.ownerScope) !== String(scope)
+  ) {
+    index[contentId] = {
+      ...row,
+      localUri,
+      fileName: row.fileName || fileNameFromUri(localUri),
+      ownerScope: scope,
+    };
+    await writeIndex(index, scope);
+    return index[contentId];
+  }
+  return row;
 }
 
 export async function listOfflineFiles(
   scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile[]> {
   if (!requireAccountScope(scope)) return [];
+  const { role, accountId } = splitStorageScope(scope);
+  if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
+  await recoverAccountFilesFromDisk(scope);
+
   const index = await readIndex(scope);
   const valid: OfflineOttFile[] = [];
   let changed = false;
   for (const [contentId, row] of Object.entries(index)) {
     if (!row?.localUri || !rowBelongsToScope(row, scope)) {
-      // Remove only the bad index reference. The physical file may belong to another account.
+      // Drop only bad index refs — never delete another account's on-disk file.
       delete index[contentId];
       changed = true;
       continue;
     }
-    const info = await FileSystem.getInfoAsync(row.localUri);
-    if (info.exists) {
-      valid.push(row);
-    } else {
+
+    const localUri = await resolveRowLocalUri(row, scope);
+    if (!localUri) {
       delete index[contentId];
       changed = true;
+      continue;
     }
+
+    const next: OfflineOttFile = {
+      ...row,
+      contentId,
+      localUri,
+      fileName: row.fileName || fileNameFromUri(localUri),
+      ownerScope: scope,
+    };
+    if (
+      next.localUri !== row.localUri ||
+      next.fileName !== row.fileName ||
+      String(row.ownerScope || '') !== String(scope)
+    ) {
+      index[contentId] = next;
+      changed = true;
+    }
+    valid.push(next);
   }
   if (changed) await writeIndex(index, scope);
   return valid.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
@@ -270,35 +523,65 @@ export async function cancelOttDownload(
   scope: OttOfflineStorageScope,
 ): Promise<void> {
   const key = downloadJobKey(scope, contentId);
+  markUserCancelledDownload(scope, contentId);
+
   const entry = activeDownloadEntries.get(key);
   const resumable = activeDownloadResumables.get(key) || entry?.resumable;
   const title = entry?.title || 'Video';
   const last = entry?.lastProgress || { percent: 0, bytesWritten: 0, bytesExpected: 0 };
+  const partialUri = (() => {
+    try {
+      return resumable?.savable?.().fileUri;
+    } catch {
+      return undefined;
+    }
+  })();
+
   activeDownloadResumables.delete(key);
   activeDownloadEntries.delete(key);
   await removePendingDownload(contentId, scope);
-  if (entry) {
-    emitOttDownloadProgress({
-      contentId,
-      scope,
-      title,
-      percent: last.percent,
-      bytesWritten: last.bytesWritten,
-      bytesExpected: last.bytesExpected,
-      status: 'cancelled',
-    });
-  }
-  if (!resumable) return;
+
+  emitOttDownloadProgress({
+    contentId,
+    scope,
+    title,
+    percent: last.percent,
+    bytesWritten: last.bytesWritten,
+    bytesExpected: last.bytesExpected,
+    status: 'cancelled',
+  });
+
   try {
-    const cancel = (resumable as FileSystem.DownloadResumable & { cancelAsync?: () => Promise<void> })
-      .cancelAsync;
-    if (typeof cancel === 'function') {
-      await cancel.call(resumable);
-    } else {
-      await resumable.pauseAsync();
-    }
+    entry?.reject(new Error('Download cancelled'));
   } catch {
-    /* best effort */
+    /* already settled */
+  }
+
+  if (resumable) {
+    try {
+      const cancel = (resumable as FileSystem.DownloadResumable & { cancelAsync?: () => Promise<void> })
+        .cancelAsync;
+      if (typeof cancel === 'function') {
+        await cancel.call(resumable);
+      } else {
+        await resumable.pauseAsync();
+      }
+    } catch {
+      /* best effort — loop below must still honor userCancelledDownloads */
+    }
+  }
+
+  // Remove partial file so Cancel truly abandons the save.
+  const candidates = [
+    partialUri,
+    `${await ensureOttOfflineDir().catch(() => '')}${expectedOfflineFileName(scope, contentId)}`,
+  ].filter(Boolean) as string[];
+  for (const uri of candidates) {
+    try {
+      await FileSystem.deleteAsync(uri, { idempotent: true });
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -321,6 +604,10 @@ async function writePendingDownloads(map: Record<string, PendingOttDownload>): P
 }
 
 async function upsertPendingDownload(pending: PendingOttDownload): Promise<void> {
+  if (isUserCancelledDownload(pending.scope, pending.contentId)) {
+    await removePendingDownload(pending.contentId, pending.scope);
+    return;
+  }
   const map = await readPendingDownloads();
   map[downloadJobKey(pending.scope, pending.contentId)] = pending;
   await writePendingDownloads(map);
@@ -376,9 +663,30 @@ async function finalizeDownloadedFile(
     throw new Error('Downloaded file is empty - check network or storage permissions');
   }
 
+  const fileName = fileNameFromUri(resultUri) || expectedOfflineFileName(scope, contentId);
+  let stableUri = resultUri;
+  try {
+    const preferred = `${await ensureOttOfflineDir()}${fileName}`;
+    if (preferred !== resultUri) {
+      if (await uriExists(preferred)) {
+        stableUri = preferred;
+      } else if (await uriExists(resultUri)) {
+        try {
+          await FileSystem.moveAsync({ from: resultUri, to: preferred });
+          stableUri = preferred;
+        } catch {
+          stableUri = resultUri;
+        }
+      }
+    }
+  } catch {
+    stableUri = resultUri;
+  }
+
   const row: OfflineOttFile = {
     contentId,
-    localUri: resultUri,
+    localUri: stableUri,
+    fileName,
     title,
     bytes,
     downloadedAt: new Date().toISOString(),
@@ -474,16 +782,29 @@ async function runResumableUntilComplete(
   let mode = startMode;
   let attempts = 0;
 
+  const abortIfUserCancelled = async (): Promise<void> => {
+    if (!isUserCancelledDownload(scope, contentId)) return;
+    await removePendingDownload(contentId, scope);
+    activeDownloadResumables.delete(key);
+    activeDownloadEntries.delete(key);
+    throw new Error('Download cancelled');
+  };
+
   while (attempts < 12) {
     attempts += 1;
+    await abortIfUserCancelled();
     try {
       const result =
         mode === 'resume' ? await resumable.resumeAsync() : await resumable.downloadAsync();
 
+      await abortIfUserCancelled();
+
       if (!result) {
-        // Cancelled or parked while screen was off - wait for foreground and resume.
+        // User cancel or parked while screen was off.
+        await abortIfUserCancelled();
         if (AppState.currentState !== 'active') {
           await waitForAppActive();
+          await abortIfUserCancelled();
           mode = 'resume';
           continue;
         }
@@ -507,9 +828,20 @@ async function runResumableUntilComplete(
       );
       activeDownloadResumables.delete(key);
       activeDownloadEntries.delete(key);
+      clearUserCancelledDownload(scope, contentId);
       return file;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (
+        isUserCancelledDownload(scope, contentId) ||
+        /download cancelled|download canceled|cancelled by user|canceled by user/i.test(message)
+      ) {
+        await removePendingDownload(contentId, scope);
+        activeDownloadResumables.delete(key);
+        activeDownloadEntries.delete(key);
+        throw err instanceof Error ? err : new Error('Download cancelled');
+      }
+
       const softInterrupt =
         /interrupt|network|abort|timed out|timeout|paused|background|socket|connection/i.test(
           message,
@@ -523,6 +855,12 @@ async function runResumableUntilComplete(
 
       try {
         const pauseState = await resumable.pauseAsync();
+        if (isUserCancelledDownload(scope, contentId)) {
+          await removePendingDownload(contentId, scope);
+          activeDownloadResumables.delete(key);
+          activeDownloadEntries.delete(key);
+          throw new Error('Download cancelled');
+        }
         await upsertPendingDownload({
           contentId,
           scope,
@@ -533,7 +871,18 @@ async function runResumableUntilComplete(
           resumeData: pauseState.resumeData,
           meta,
         });
-      } catch {
+      } catch (pauseErr) {
+        if (
+          isUserCancelledDownload(scope, contentId) ||
+          /download cancelled|download canceled/i.test(
+            pauseErr instanceof Error ? pauseErr.message : String(pauseErr),
+          )
+        ) {
+          await removePendingDownload(contentId, scope);
+          activeDownloadResumables.delete(key);
+          activeDownloadEntries.delete(key);
+          throw new Error('Download cancelled');
+        }
         /* continue with restart */
       }
 
@@ -542,6 +891,7 @@ async function runResumableUntilComplete(
       } else {
         await new Promise((r) => setTimeout(r, 800));
       }
+      await abortIfUserCancelled();
       mode = 'resume';
     }
   }
@@ -590,6 +940,11 @@ export async function resumeParkedOttDownloads(
     if (activeDownloadEntries.has(key)) continue;
     const { contentId } = job;
 
+    if (isUserCancelledDownload(job.scope, contentId)) {
+      await removePendingDownload(contentId, job.scope);
+      continue;
+    }
+
     const existing = await getOfflineFile(contentId, job.scope);
     if (existing) {
       await removePendingDownload(contentId, job.scope);
@@ -618,9 +973,14 @@ export async function resumeParkedOttDownloads(
 
     void (async () => {
       try {
+        const remountedFileUri = await remountWritableUri(job.fileUri);
+        if (remountedFileUri !== job.fileUri) {
+          job.fileUri = remountedFileUri;
+          await upsertPendingDownload(job);
+        }
         const resumable = FileSystem.createDownloadResumable(
           job.url,
-          job.fileUri,
+          remountedFileUri,
           downloadOptions(job.headers || {}),
           (progress) => {
             onProgress(
@@ -650,7 +1010,15 @@ export async function resumeParkedOttDownloads(
             .then(resolve)
             .catch(reject);
         });
-      } catch {
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (
+          isUserCancelledDownload(job.scope, contentId) ||
+          /download cancelled|download canceled/i.test(message)
+        ) {
+          await removePendingDownload(contentId, job.scope);
+          return;
+        }
         /* leave pending for a later attempt */
       }
     })();
@@ -709,10 +1077,11 @@ export async function downloadOttToDevice(
   }
 
   const dir = await ensureOttOfflineDir();
-  const safeId = contentId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const scopeKey = safeScopeKey(scope);
-  const dest = `${dir}${scopeKey}_${safeId}.mp4`;
+  const dest = `${dir}${expectedOfflineFileName(scope, contentId)}`;
   const jobKey = downloadJobKey(scope, contentId);
+
+  // New user-started download — allow retries even if they cancelled this id earlier.
+  clearUserCancelledDownload(scope, contentId);
 
   const existing = await getOfflineFile(contentId, scope);
   if (existing) return existing;
@@ -729,7 +1098,7 @@ export async function downloadOttToDevice(
   const pendingMap = await readPendingDownloads();
   const parked = pendingMap[jobKey];
   const startUrl = parked?.url || trimmed;
-  const startDest = parked?.fileUri || dest;
+  const startDest = await remountWritableUri(parked?.fileUri || dest);
   const startHeaders: Record<string, string> =
     parked?.headers && Object.keys(parked.headers).length ? parked.headers : headers;
   const resumeData = parked?.resumeData;
@@ -743,6 +1112,7 @@ export async function downloadOttToDevice(
     : { percent: 0, bytesWritten: 0, bytesExpected: 0 };
 
   const trackProgress = (next: OttDownloadProgress) => {
+    if (isUserCancelledDownload(scope, contentId)) return;
     const live = activeDownloadEntries.get(jobKey);
     if (live) live.lastProgress = next;
     onProgress?.(next);
@@ -778,6 +1148,7 @@ export async function downloadOttToDevice(
     startDest,
     downloadOptions(startHeaders),
     (progress) => {
+      if (isUserCancelledDownload(scope, contentId)) return;
       const next = progressFromNative(
         progress.totalBytesWritten,
         progress.totalBytesExpectedToWrite,
@@ -813,8 +1184,23 @@ export async function downloadOttToDevice(
       reject,
     };
     void runResumableUntilComplete(entry, resumeData ? 'resume' : 'fresh')
-      .then(resolve)
+      .then((file) => {
+        clearUserCancelledDownload(scope, contentId);
+        resolve(file);
+      })
       .catch(async (err) => {
+        const message = err instanceof Error ? err.message : String(err);
+        const userCancelled =
+          isUserCancelledDownload(scope, contentId) ||
+          /download cancelled|download canceled/i.test(message);
+
+        if (userCancelled) {
+          await removePendingDownload(contentId, scope);
+          // cancelOttDownload already emitted 'cancelled' — don't re-emit as error.
+          reject(err instanceof Error ? err : new Error('Download cancelled'));
+          return;
+        }
+
         // Keep pending so the next foreground session can finish it.
         try {
           const savable = downloadResumable.savable();
@@ -864,9 +1250,10 @@ export async function removeOfflineOtt(
   if (!row) return false;
   if (row.localUri && rowBelongsToScope(row, scope)) {
     try {
-      const info = await FileSystem.getInfoAsync(row.localUri);
+      const localUri = (await resolveRowLocalUri(row, scope)) || row.localUri;
+      const info = await FileSystem.getInfoAsync(localUri);
       if (info.exists) {
-        await FileSystem.deleteAsync(row.localUri, { idempotent: true });
+        await FileSystem.deleteAsync(localUri, { idempotent: true });
       }
     } catch {
       /* ignore */

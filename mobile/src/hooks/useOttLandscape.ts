@@ -29,6 +29,7 @@ export function useOttLandscape(enabled: boolean) {
     void lockLandscapePlayback();
 
     let cancelled = false;
+    let interactionFinished = false;
     void (async () => {
       for (let attempt = 0; attempt < 8 && !cancelled; attempt += 1) {
         if (await isDeviceLandscape()) return;
@@ -38,6 +39,7 @@ export function useOttLandscape(enabled: boolean) {
     })();
 
     const interaction = InteractionManager.runAfterInteractions(() => {
+      interactionFinished = true;
       if (cancelled) return;
       void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
 
@@ -54,7 +56,9 @@ export function useOttLandscape(enabled: boolean) {
 
     return () => {
       cancelled = true;
-      interaction.cancel?.();
+      if (!interactionFinished) {
+        interaction.cancel?.();
+      }
 
       if (Platform.OS === 'android') {
         try {

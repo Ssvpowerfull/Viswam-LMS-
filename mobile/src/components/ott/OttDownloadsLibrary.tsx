@@ -450,6 +450,12 @@ export function OttDownloadsLibrary({ audience }: Props) {
                 items={activeDownloads}
                 onCancel={(contentId) => {
                   void cancelOttDownload(contentId, offlineScope);
+                  setDownloadProgress((prev) => {
+                    if (!prev[contentId]) return prev;
+                    const next = { ...prev };
+                    delete next[contentId];
+                    return next;
+                  });
                 }}
               />
             ) : null}

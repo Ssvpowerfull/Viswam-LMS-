@@ -30,6 +30,7 @@ import {
   downloadOttToDevice,
   formatBytes,
   getOfflineFile,
+  isOttDownloadCancelledError,
   removeOfflineOtt,
   toPlaybackUri,
   type OfflineOttFile,
@@ -237,6 +238,7 @@ export function PathsOttVideoDetail({
           : 'Download finished. Open the Downloads tab to play offline.',
       );
     } catch (e: unknown) {
+      if (isOttDownloadCancelledError(e)) return;
       Alert.alert('Download failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');
     } finally {
       setDownloading(false);

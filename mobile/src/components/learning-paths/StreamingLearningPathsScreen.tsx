@@ -731,10 +731,19 @@ export function StreamingLearningPathsScreen({
       if (!initialLoadDoneRef.current) return;
       if (catalogIsFresh()) return;
 
+      let finished = false;
+      let cancelled = false;
       const task = InteractionManager.runAfterInteractions(() => {
+        finished = true;
+        if (cancelled) return;
         void refreshPathsData({ background: true });
       });
-      return () => task.cancel();
+      return () => {
+        cancelled = true;
+        // Calling cancel() after the task already ran spam-warns:
+        // "This task was already canceled."
+        if (!finished) task.cancel();
+      };
     }, [catalogIsFresh, refreshPathsData]),
   );
 

@@ -135,7 +135,7 @@ function TeacherHero({
       </View>
       <Text style={styles.heroTitle}>Welcome back, {name}</Text>
       <Text style={styles.heroSub} numberOfLines={2}>
-        {email} — manage classes, content, and offline OTT for your students.
+        {email} - manage classes, content, and offline OTT for your students.
       </Text>
       <View style={styles.heroActions}>
         <Pressable style={styles.heroPrimaryBtn} onPress={onContent}>
@@ -192,7 +192,7 @@ function ProductCard({
             <Text style={styles.slotSubs} numberOfLines={3}>
               {slot.subjects.length
                 ? slot.subjects.join(' · ')
-                : 'No subjects assigned — ask admin to update your profile'}
+                : 'No subjects assigned - ask admin to update your profile'}
             </Text>
           </View>
         ))}
@@ -227,7 +227,7 @@ function ContentSubjectCard({
           {plainSubjectName(subject.name || '') || subject.name}
         </Text>
         <Text style={styles.contentMeta}>
-          Class {subject.classNumber || '—'}
+          Class {subject.classNumber || '-'}
           {subject.productCode ? ` · ${subject.productCode}` : ''}
         </Text>
         {items.map((item) => {
@@ -286,7 +286,7 @@ function ClassCard({
         <Text style={styles.className}>{cls.name}</Text>
         <Text style={styles.classMeta}>{cls.subject || 'General'}</Text>
         <Text style={styles.classMeta}>
-          {cls.studentCount ?? 0} students · {cls.schedule || 'Not scheduled'} · {cls.room || '—'}
+          {cls.studentCount ?? 0} students · {cls.schedule || 'Not scheduled'} · {cls.room || '-'}
         </Text>
       </View>
     </View>
@@ -490,7 +490,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   );
 
   const includeAbacus = hasAbacusAccess(user);
-  // Wait for product scope before injecting Abacus — avoids a ~1s flash of the
+  // Wait for product scope before injecting Abacus - avoids a ~1s flash of the
   // bundled static poster before the API posterUrl arrives.
   const showAbacus = includeAbacus && productScope != null;
 
@@ -554,7 +554,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     router.push(`/teacher/subject/${subjectId}`);
   };
 
-  // Never gate the whole screen on the dashboard fetch — paint the shell
+  // Never gate the whole screen on the dashboard fetch - paint the shell
   // (header, banner, tabs) instantly and let My Programs fill in as data lands.
   const programsLoading = loading && myPrograms.length === 0;
 
@@ -586,7 +586,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
           <StreamingDashboardShell
             logoSize="sm"
             welcomeName={displayName}
-            roleCaption={`${teacherEmail || user?.email || 'Teacher'} — classes, content & offline learning`}
+            roleCaption={`${teacherEmail || user?.email || 'Teacher'} - classes, content & offline learning`}
             slides={bannerSlides}
             myPrograms={myPrograms}
             programsLoading={programsLoading}

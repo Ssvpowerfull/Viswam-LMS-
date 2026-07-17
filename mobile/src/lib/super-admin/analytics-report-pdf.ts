@@ -69,7 +69,7 @@ export function buildSchoolsBreakdownPdfHtml(
 ): string {
   const monthLabel = formatMonthKey(analytics.monthKey);
   const lines: string[] = [
-    '<h1>Viswam LMS — OTT school breakdown</h1>',
+    '<h1>Viswam LMS - OTT school breakdown</h1>',
     `<div class="meta">Report period: ${esc(monthLabel)} (${esc(analytics.monthKey)})</div>`,
     `<div class="meta">Generated: ${esc(new Date().toLocaleString())}</div>`,
   ];
@@ -113,7 +113,7 @@ export function buildSchoolDetailReportPdfHtml(detail: SchoolOttUsageDetail): st
   const monthLabel = formatMonthKey(detail.monthKey);
   const { summary: s } = detail;
   const lines: string[] = [
-    '<h1>Viswam LMS — OTT school report</h1>',
+    '<h1>Viswam LMS - OTT school report</h1>',
     `<div class="meta"><strong>School:</strong> ${esc(detail.schoolName)}</div>`,
     `<div class="meta">Report period: ${esc(monthLabel)} (${esc(detail.monthKey)})</div>`,
     `<div class="meta">Generated: ${esc(new Date().toLocaleString())}</div>`,

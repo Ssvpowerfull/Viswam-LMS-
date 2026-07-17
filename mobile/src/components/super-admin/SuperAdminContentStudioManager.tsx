@@ -320,7 +320,7 @@ export function SuperAdminContentStudioManager() {
         title: opts.previewTitle || 'preview.pdf',
       });
       if (!url) {
-        setMsg('Could not load PDF preview — file is ready; tap Preview after save if needed.');
+        setMsg('Could not load PDF preview - file is ready; tap Preview after save if needed.');
         return;
       }
       let openExternalUrl = url;
@@ -335,7 +335,7 @@ export function SuperAdminContentStudioManager() {
         title: opts.previewTitle,
         mode: 'pdf',
         url,
-        // Draft: same URL — avoids "Open file" using direct /uploads (downloads on Android).
+        // Draft: same URL - avoids "Open file" using direct /uploads (downloads on Android).
         openExternalUrl,
       });
     } catch (err) {
@@ -544,7 +544,7 @@ export function SuperAdminContentStudioManager() {
       }
       setFileUrl(up.fileUrl);
       setLocalDraftPdfUri(asset.uri);
-      setMsg('File ready — save to subject or tap Preview');
+      setMsg('File ready - save to subject or tap Preview');
       if (isPdfContent(up.fileUrl, contentType)) {
         await setPdfPreview({
           previewTitle: title || 'Draft',

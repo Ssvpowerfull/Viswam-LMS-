@@ -8,7 +8,7 @@ import {
   parseClassNumberFromLabel,
 } from '@/src/lib/licensed-class-scope';
 
-/** Student My Programs — one slot per licensed product for the assigned class. */
+/** Student My Programs - one slot per licensed product for the assigned class. */
 export function buildStudentProductScope(
   bootstrap: DashboardBootstrap | null | undefined,
 ): TeacherProductScope | null {
@@ -93,7 +93,7 @@ function folderChainMatchesLicensedClasses<
   return folderChainMatchesLicensedClassesFromChain(folderChain(folder, folderById), licensed);
 }
 
-/** Mirrors backend subjectGroupKey — groups aliases like Maths/Mathematics. */
+/** Mirrors backend subjectGroupKey - groups aliases like Maths/Mathematics. */
 const SUBJECT_KEY_ALIASES: Record<string, string> = {
   bio: 'biology',
   bioiology: 'biology',
@@ -281,7 +281,7 @@ export function scopeFilterProductBrowse<
 
   const subjectKeysByClass = licensedSubjectKeysByClassForScope(scope, productCode, productName);
 
-  // Seed pass — when the class license restricts subjects, only branches that reach
+  // Seed pass - when the class license restricts subjects, only branches that reach
   // a folder named after a licensed subject are seeded (mirrors backend filtering).
   type ClassMatch = { folder: TFolder; chain: TFolder[]; classNumber: string; belowClass: TFolder[] };
   const classMatched: ClassMatch[] = [];
@@ -310,7 +310,7 @@ export function scopeFilterProductBrowse<
     }
   }
 
-  // Graceful fallback — restricted class with no subject-named folder keeps everything.
+  // Graceful fallback - restricted class with no subject-named folder keeps everything.
   for (const entry of classMatched) {
     if (
       entry.classNumber &&
@@ -338,7 +338,7 @@ export function scopeFilterProductBrowse<
   for (const id of itemSeedIds) {
     addFolderAncestors(id, folderById, allowedFolderIds);
   }
-  // Descendants expand from seeds only — not from structural ancestors like the
+  // Descendants expand from seeds only - not from structural ancestors like the
   // class folder, which would re-admit unlicensed subject branches.
   const seedsAndDescendants = new Set<string>([...seeds, ...itemSeedIds]);
   addFolderDescendants(seedsAndDescendants, folders);

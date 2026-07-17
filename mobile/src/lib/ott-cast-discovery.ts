@@ -28,7 +28,7 @@ export async function ensureOttCastDiscovery(): Promise<void> {
     await startCastDeviceDiscovery();
     discoveryStarted = true;
   } catch {
-    // Discovery may already be running from native init — safe to ignore.
+    // Discovery may already be running from native init - safe to ignore.
     discoveryStarted = true;
   }
 }

@@ -43,7 +43,7 @@ export function AbacusPracticeHubScreen({ role }: Props) {
           <Text style={[styles.lead, { color: c.textMuted }]}>
             {role === 'teacher'
               ? 'Open the teacher tool or try practice modes at your level.'
-              : 'Choose how you want to practice — on screen, with your physical abacus, or through assigned work.'}
+              : 'Choose how you want to practice - on screen, with your physical abacus, or through assigned work.'}
           </Text>
         </View>
 

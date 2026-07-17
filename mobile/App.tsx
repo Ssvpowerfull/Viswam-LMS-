@@ -1,5 +1,5 @@
 /**
- * Viswam OTT — global navigator defaults.
+ * Viswam OTT - global navigator defaults.
  * Expo Router applies these in `app/_layout.tsx` (entry: expo-router/entry).
  */
 import { Colors } from './constants/Colors';

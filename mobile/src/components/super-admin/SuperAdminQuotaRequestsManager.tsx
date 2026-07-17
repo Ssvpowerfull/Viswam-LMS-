@@ -13,11 +13,11 @@ import { colors, spacing } from '@/src/theme';
 type StatusFilter = 'pending' | 'approved' | 'rejected' | 'all';
 
 function formatWhen(iso?: string | null) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   try {
     return new Date(iso).toLocaleString();
   } catch {
-    return '—';
+    return '-';
   }
 }
 

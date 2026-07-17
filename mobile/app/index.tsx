@@ -23,7 +23,7 @@ export default function Index() {
 
     let cancelled = false;
 
-    // Navigate immediately — do not block cold start on offline probes.
+    // Navigate immediately - do not block cold start on offline probes.
     const href = resolvePostLoginPathSync(user) as Href;
     setDestination(href);
 

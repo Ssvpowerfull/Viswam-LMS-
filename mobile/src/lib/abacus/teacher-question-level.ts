@@ -507,7 +507,7 @@ export function validateTeacherQuestionForLevel(
 
   const parsed = parseQuestion(trimmed);
   if (!parsed) {
-    return { ok: false, message: 'Invalid question — use whole numbers with + − × ÷' };
+    return { ok: false, message: 'Invalid question - use whole numbers with + − × ÷' };
   }
 
   if (/[√%]/.test(parsed.normalized) && !allowsAdvancedSymbols(topics)) {

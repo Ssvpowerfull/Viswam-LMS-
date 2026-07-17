@@ -1,4 +1,4 @@
-/** Premium SaaS typography scale — Apple / Linear / Stripe inspired. */
+/** Premium SaaS typography scale - Apple / Linear / Stripe inspired. */
 
 export const fontFamily = {
   regular: 'System',

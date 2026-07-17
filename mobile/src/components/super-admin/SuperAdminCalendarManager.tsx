@@ -54,7 +54,7 @@ export function SuperAdminCalendarManager() {
     setEvents(await fetchCalendarEvents(month, schoolId || undefined));
   }, [month, schoolId]);
 
-  // Load school admins once — cached seed first, then background revalidate.
+  // Load school admins once - cached seed first, then background revalidate.
   useEffect(() => {
     let cancelled = false;
     const apply = (admins: SchoolAdmin[]) => {

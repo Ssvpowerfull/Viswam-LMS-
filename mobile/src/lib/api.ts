@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { isPrivateLanHost, resolveDevBaseUrl, resolveWebAppBaseUrl } from '@/src/lib/dev-host';
 
 // ---------------------------------------------------------------------------
-// API URLs (single source — override locally via mobile/.env EXPO_PUBLIC_*)
+// API URLs (single source - override locally via mobile/.env EXPO_PUBLIC_*)
 // ---------------------------------------------------------------------------
 
 export const PRODUCTION_URLS = {
@@ -15,7 +15,7 @@ export const PRODUCTION_URLS = {
 
 const DEV_PORTS = { API: 5000, WEB: 5173 } as const;
 
-/** Main LMS API — LAN host auto-detected in Expo Go; override port via .env */
+/** Main LMS API - LAN host auto-detected in Expo Go; override port via .env */
 export const API_BASE_URL = resolveDevBaseUrl(
   process.env.EXPO_PUBLIC_API_URL,
   PRODUCTION_URLS.API,
@@ -27,7 +27,7 @@ export const PRODUCTION_API_URL = PRODUCTION_URLS.API;
 
 /**
  * Web app base URL for WebView modules (super-admin, student web parity).
- * Defaults to production Vercel in Expo Go — set EXPO_PUBLIC_WEB_APP_URL to a LAN
+ * Defaults to production Vercel in Expo Go - set EXPO_PUBLIC_WEB_APP_URL to a LAN
  * Vite URL only when you intentionally run `cd client && npm run dev -- --host`.
  */
 export const WEB_APP_URL = resolveWebAppBaseUrl(
@@ -42,7 +42,7 @@ export function resolveUploadApiBaseUrl(): string {
   return API_BASE_URL;
 }
 
-/** Abacus API — same backend as main LMS. */
+/** Abacus API - same backend as main LMS. */
 export const ABACUS_API_BASE_URL = API_BASE_URL;
 
 export const INSECURE_HTTP_HOSTS = ['68.183.90.4', '206.189.179.75'] as const;
@@ -439,7 +439,7 @@ export async function apiFetch<T = unknown>(
         /192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\./.test(API_BASE_URL);
     }
     const hint = isLocal
-      ? `\n\nCannot reach ${API_BASE_URL}. Ensure the backend is running on your PC (cd backend && npm start), phone and PC are on the same Wi‑Fi, then reload the app (no .env IP edit needed — Expo uses your current LAN IP).`
+      ? `\n\nCannot reach ${API_BASE_URL}. Ensure the backend is running on your PC (cd backend && npm start), phone and PC are on the same Wi‑Fi, then reload the app (no .env IP edit needed - Expo uses your current LAN IP).`
       : `\n\nCannot reach ${API_BASE_URL}. Check your internet connection or try again later.`;
     return {
       ok: false,

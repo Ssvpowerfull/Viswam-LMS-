@@ -20,7 +20,7 @@ function releaseKeepAwake(tag: string) {
 
 /**
  * Landscape + keep-awake for inline previews (learning paths, period content).
- * OTT stream/offline playback uses OttPlaybackModal instead — do not double-lock there.
+ * OTT stream/offline playback uses OttPlaybackModal instead - do not double-lock there.
  */
 export function useOttLandscape(enabled: boolean) {
   useEffect(() => {

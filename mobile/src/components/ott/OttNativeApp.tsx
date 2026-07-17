@@ -19,6 +19,7 @@ import { OttPlaybackModal } from '@/src/components/ott/OttPlaybackModal';
 import { OttStreamPlayer } from '@/src/components/ott/OttStreamPlayer';
 import { OttActiveDownloadsBanner } from '@/src/components/ott/OttActiveDownloadsBanner';
 import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
+import { useTabPressReset } from '@/src/navigation/tab-reset';
 import { LoadingView } from '@/src/components/LoadingView';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
@@ -118,7 +119,7 @@ type OttDownloadPayload = {
 
 type OttListItem = OttCatalogItem | OfflineOttFile;
 
-/** Viswam OTT — browse catalog, Watch now (stream) and/or Download (offline) per school mode. */
+/** Viswam OTT - browse catalog, Watch now (stream) and/or Download (offline) per school mode. */
 export function OttNativeApp({
   audience = 'student',
   initialContentId,
@@ -198,6 +199,28 @@ export function OttNativeApp({
     setStreaming(null);
     void fetchOttUsage(audience).then(setUsage);
   }, [audience]);
+
+  // Tapping the OTT pill in the bottom nav returns to the browse catalog root.
+  useTabPressReset(
+    'ott',
+    useCallback(() => {
+      setTab('browse');
+      setQuery('');
+      setClassFilter('all');
+      setSubjectFilter('all');
+      setProductFilter('all');
+      setSearchFocused(false);
+      setShowAllVideos(true);
+      setPlaying((prev) => {
+        if (prev) void restorePortraitAfterPlayback();
+        return null;
+      });
+      setStreaming((prev) => {
+        if (prev) void restorePortraitAfterPlayback();
+        return null;
+      });
+    }, []),
+  );
 
   useAndroidTvRemote({
     enabled: isTv && (!!playing || !!streaming),
@@ -607,7 +630,7 @@ export function OttNativeApp({
       if (!res.ok || !downloadUrl) {
         Alert.alert(
           'Download blocked',
-          res.message || body?.message || 'Video file unavailable — re-upload in OTT Studio',
+          res.message || body?.message || 'Video file unavailable - re-upload in OTT Studio',
         );
         return;
       }
@@ -1199,7 +1222,7 @@ export function OttNativeApp({
                   {vid.title || 'Untitled'}
                 </Text>
                 <Text style={Typography.meta}>
-                  {vid.subjectName ? `${vid.subjectName} · ` : ''}Class {vid.classNumber || '—'}
+                  {vid.subjectName ? `${vid.subjectName} · ` : ''}Class {vid.classNumber || '-'}
                   {vid.size ? ` · ${formatBytes(vid.size)}` : ''}
                 </Text>
                 {(() => {

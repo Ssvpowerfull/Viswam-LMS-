@@ -29,7 +29,7 @@ export type TvFocusTextInputHandle = {
   getNativeHandle: () => number | null;
 };
 
-/** Focusable text field for TV login — light theme + 10-foot sizing. */
+/** Focusable text field for TV login - light theme + 10-foot sizing. */
 export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(function TvFocusTextInput(
   {
     label,

@@ -19,11 +19,11 @@ type Props = {
 };
 
 function formatDate(iso: string | null | undefined) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   try {
     return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   } catch {
-    return '—';
+    return '-';
   }
 }
 

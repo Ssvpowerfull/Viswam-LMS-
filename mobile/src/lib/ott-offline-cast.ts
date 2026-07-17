@@ -52,7 +52,7 @@ function fileNameFromPath(path: string): string {
   return parts[parts.length - 1] || '';
 }
 
-/** Signed URLs (Bunny token auth) go stale — the TV would get a silent 403. */
+/** Signed URLs (Bunny token auth) go stale - the TV would get a silent 403. */
 function isExpiredSignedUrl(url: string): boolean {
   const match = /[?&]expires=(\d+)/i.exec(url);
   if (!match) return false;

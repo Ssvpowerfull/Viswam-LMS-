@@ -17,7 +17,7 @@ export type OttCatalogPreviewRow = {
   fileUrls?: string[];
 };
 
-/** Super-admin OTT catalog preview — Bunny stream + file URLs via preview API. */
+/** Super-admin OTT catalog preview - Bunny stream + file URLs via preview API. */
 export function useOttCatalogPreview() {
   const [previewTitle, setPreviewTitle] = useState('');
   const [previewMode, setPreviewMode] = useState<'video' | 'youtube' | null>(null);

@@ -317,7 +317,7 @@ export function SuperAdminOttAccessManager() {
           ) : null}
 
           <SaField
-            label={`Per-user monthly download quota (GB) — default ${DEFAULT_GB}`}
+            label={`Per-user monthly download quota (GB) - default ${DEFAULT_GB}`}
             value={String(restrictions.limits?.schoolMonthlyDownloadGB ?? DEFAULT_GB)}
             onChangeText={(t) => {
               const v = Number(t);

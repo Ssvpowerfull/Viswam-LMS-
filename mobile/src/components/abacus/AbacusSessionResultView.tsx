@@ -95,13 +95,13 @@ export function AbacusSessionResultView({
               <View style={styles.cardHeader}>
                 <Text style={styles.cardLabel}>Question {i + 1}</Text>
                 <Text style={[styles.mark, ok ? styles.markOk : styles.markBad]}>
-                  {user == null ? '—' : ok ? '✔' : '✘'}
+                  {user == null ? '-' : ok ? '✔' : '✘'}
                 </Text>
               </View>
               <View style={styles.questionBody}>
                 <AbacusQuestionText question={q} variant="compact" />
               </View>
-              <Text style={styles.cardAnswer}>Your: {user ?? '—'}</Text>
+              <Text style={styles.cardAnswer}>Your: {user ?? '-'}</Text>
               <Text style={styles.cardAnswer}>Ans: {correct}</Text>
             </View>
           );

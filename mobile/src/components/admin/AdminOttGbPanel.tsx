@@ -6,7 +6,7 @@ import { Colors } from '@/constants/Colors';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 import { DsText } from '@/src/design-system';
 
-/** Read-only monthly quota — limits are set by super admin (default 10 GB). */
+/** Read-only monthly quota - limits are set by super admin (default 10 GB). */
 export function AdminOttGbPanel() {
   const [loading, setLoading] = useState(true);
   const [quota, setQuota] = useState<{
@@ -83,7 +83,7 @@ export function AdminOttGbPanel() {
       </View>
       <View style={styles.statRow}>
         <Text style={styles.statLabel}>Month</Text>
-        <Text style={styles.statValue}>{quota.monthKey || '—'}</Text>
+        <Text style={styles.statValue}>{quota.monthKey || '-'}</Text>
       </View>
       <View style={styles.statRow}>
         <Text style={styles.statLabel}>Downloads</Text>
@@ -97,7 +97,7 @@ export function AdminOttGbPanel() {
         </View>
       ) : null}
       {quota.canDownloadMore === false && quota.downloadsEnabled !== false ? (
-        <Text style={styles.warn}>Your quota is full — new downloads blocked until next month.</Text>
+        <Text style={styles.warn}>Your quota is full - new downloads blocked until next month.</Text>
       ) : null}
     </View>
   );

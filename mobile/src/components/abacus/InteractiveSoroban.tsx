@@ -41,7 +41,7 @@ function emptyRods(): RodState[] {
   return Array.from({ length: ROD_COUNT }, () => ({ heaven: false, earth: 0 }));
 }
 
-/** Real soroban bead — biconical (two cones joined at the waist). */
+/** Real soroban bead - biconical (two cones joined at the waist). */
 function BiconicalBead({
   width,
   height,

@@ -20,7 +20,7 @@ export type TeacherProductScope = {
     sortOrder?: number;
     slots: TeacherProductSlot[];
   }[];
-  /** Live active products — used to filter 21st Century Skills. */
+  /** Live active products - used to filter 21st Century Skills. */
   catalogProducts?: {
     productCode: string;
     productName: string;

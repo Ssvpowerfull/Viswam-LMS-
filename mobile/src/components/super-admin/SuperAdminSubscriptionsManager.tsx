@@ -27,7 +27,7 @@ function StatusPill({ status }: { status: string }) {
         good ? styles.pillGood : bad ? styles.pillBad : styles.pillMuted,
       ]}
     >
-      <Text style={styles.pillText}>{status || '—'}</Text>
+      <Text style={styles.pillText}>{status || '-'}</Text>
     </View>
   );
 }
@@ -65,7 +65,7 @@ function SubscriptionCard({ row }: { row: SubscriptionRow }) {
         {formatBillingDate(row.currentStart)} → {formatBillingDate(row.currentEnd)}
       </Text>
       <Text style={styles.rowSub}>
-        Paid {row.paidCount ?? '—'} · Remaining {row.remainingCount ?? '—'}
+        Paid {row.paidCount ?? '-'} · Remaining {row.remainingCount ?? '-'}
       </Text>
       <Text style={styles.rowMono} numberOfLines={1}>
         {row.id}

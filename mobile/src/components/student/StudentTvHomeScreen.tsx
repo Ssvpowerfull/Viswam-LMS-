@@ -39,7 +39,7 @@ function toRowItem(video: OttVideo, onPress: () => void): TvRowItem {
   };
 }
 
-/** Android TV home — horizontal rows readable from 10 feet. */
+/** Android TV home - horizontal rows readable from 10 feet. */
 export function StudentTvHomeScreen({
   welcomeName,
   roleCaption,

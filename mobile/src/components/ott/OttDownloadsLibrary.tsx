@@ -82,7 +82,7 @@ function sortDownloads(files: OfflineOttFile[], sortBy: DownloadsSortKey): Offli
   return rows;
 }
 
-/** Offline-only library — no API calls; works without internet. */
+/** Offline-only library - no API calls; works without internet. */
 export function OttDownloadsLibrary({ audience }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -442,7 +442,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
               <Text style={themed.title}>My downloads</Text>
             </View>
             <Text style={themed.subtitle}>
-              Saved on this device — play anytime without Wi‑Fi or mobile data.
+              Saved on this device - play anytime without Wi‑Fi or mobile data.
             </Text>
 
             {activeDownloads.length > 0 ? (

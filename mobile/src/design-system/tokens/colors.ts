@@ -1,4 +1,4 @@
-/** Viswam OTT — classical light palette (design-system + legacy bridge). */
+/** Viswam OTT - classical light palette (design-system + legacy bridge). */
 
 export const brand = {
   navy: '#1A3557',

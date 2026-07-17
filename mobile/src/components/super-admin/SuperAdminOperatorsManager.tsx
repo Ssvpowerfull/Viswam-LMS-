@@ -131,7 +131,7 @@ export function SuperAdminOperatorsManager() {
                   text={`Modules: ${
                     (op.superAdminModules || [])
                       .map((id) => moduleLabels.get(id) || id)
-                      .join(', ') || '—'
+                      .join(', ') || '-'
                   }`}
                   type="info"
                 />
@@ -155,7 +155,7 @@ export function SuperAdminOperatorsManager() {
 
       <ResetPasswordModalNative
         visible={!!resetTarget}
-        title={`Reset password — ${resetTarget?.username || ''}`}
+        title={`Reset password - ${resetTarget?.username || ''}`}
         subtitle="They will use this password on next login"
         onClose={() => setResetTarget(null)}
         onSubmit={(pw) =>

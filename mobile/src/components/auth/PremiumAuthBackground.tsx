@@ -9,7 +9,7 @@ type Props = {
 };
 
 /**
- * Premium light SkillHour auth canvas —
+ * Premium light SkillHour auth canvas -
  * warm ivory base, soft navy/orange ambient glow (streaming-style depth).
  */
 export function PremiumAuthBackground({ children }: Props) {

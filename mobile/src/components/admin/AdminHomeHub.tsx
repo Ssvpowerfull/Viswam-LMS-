@@ -102,7 +102,7 @@ export function AdminHomeHub() {
       setLoading(true);
     }
 
-    // Soft refresh when warm — keep coalesce; avoid racing paths prefetch with refresh:true.
+    // Soft refresh when warm - keep coalesce; avoid racing paths prefetch with refresh:true.
     const workspacePromise = fetchAdminProductWorkspace();
     const statsPromise = apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats');
 
@@ -187,7 +187,7 @@ export function AdminHomeHub() {
     >
       <StreamingDashboardShell
         welcomeName={welcomeName}
-        roleCaption="School admin — students, teachers & learning library"
+        roleCaption="School admin - students, teachers & learning library"
         slides={bannerSlides}
         myPrograms={myPrograms}
         programsLoading={programsLoading}

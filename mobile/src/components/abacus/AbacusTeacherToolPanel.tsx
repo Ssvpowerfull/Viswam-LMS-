@@ -133,7 +133,7 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
         setStepLines([]);
         setHighlightRod(null);
         setRods(emptyTeacherRods());
-        setTechnique('Answer only — step-by-step not available for this question');
+        setTechnique('Answer only - step-by-step not available for this question');
         setSessionReady(false);
         if (showAnswerNow && ans != null) setAnswer(String(ans));
         return [];

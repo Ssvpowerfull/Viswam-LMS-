@@ -335,7 +335,7 @@ export function buildTeacherSteps(question: string): {
 } {
   const q = parseQuestion(question);
   if (!q) {
-    return { steps: [], answer: null, error: 'Invalid question — use numbers with + − × ÷' };
+    return { steps: [], answer: null, error: 'Invalid question - use numbers with + − × ÷' };
   }
 
   const answer = calculateTeacherExpression(question);

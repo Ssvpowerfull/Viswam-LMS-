@@ -1,4 +1,4 @@
-/** Smooth, premium motion — instant theme switch has no animation. */
+/** Smooth, premium motion - instant theme switch has no animation. */
 
 export const duration = {
   instant: 0,

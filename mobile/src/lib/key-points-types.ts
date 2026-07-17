@@ -75,9 +75,9 @@ export function normalizeKeyPoint(p: KeyPoint, index: number): KeyPoint {
     importance: 'medium',
     examFrequency: 'important',
     difficulty: 'medium',
-    rememberTip: p.whyItMatters || '—',
-    example: '—',
-    relatedConcept: '—',
+    rememberTip: p.whyItMatters || '-',
+    example: '-',
+    relatedConcept: '-',
   };
 }
 
@@ -86,13 +86,13 @@ export function sortKeyPoints(points: KeyPoint[]): KeyPoint[] {
 }
 
 export function labelImportance(v?: string) {
-  return IMPORTANCE_LABELS[v as KeyPointImportance] || v || '—';
+  return IMPORTANCE_LABELS[v as KeyPointImportance] || v || '-';
 }
 
 export function labelExamFrequency(v?: string) {
-  return EXAM_FREQUENCY_LABELS[v as KeyPointExamFrequency] || v || '—';
+  return EXAM_FREQUENCY_LABELS[v as KeyPointExamFrequency] || v || '-';
 }
 
 export function labelDifficulty(v?: string) {
-  return DIFFICULTY_LABELS[v as KeyPointDifficulty] || v || '—';
+  return DIFFICULTY_LABELS[v as KeyPointDifficulty] || v || '-';
 }

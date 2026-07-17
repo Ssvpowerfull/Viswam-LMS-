@@ -24,7 +24,7 @@ type Props = {
   signOutRedirect?: Href;
 };
 
-/** Shared account hub — profile, settings menu, password sheet, sign out. */
+/** Shared account hub - profile, settings menu, password sheet, sign out. */
 export function StreamingAccountScreen({
   audience,
   fallbackName,

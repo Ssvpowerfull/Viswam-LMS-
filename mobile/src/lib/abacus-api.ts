@@ -41,7 +41,7 @@ export function isAbacusLogin(login: string): boolean {
   return ABACUS_STUDENT_LOGIN.test(bare) || ABACUS_TEACHER_LOGIN.test(bare);
 }
 
-/** Generated Abacus usernames or legacy @abacus.com — try Abacus API before LMS. */
+/** Generated Abacus usernames or legacy @abacus.com - try Abacus API before LMS. */
 export function shouldPreferAbacusLogin(login: string): boolean {
   const raw = String(login || '').trim();
   if (/@abacus\.com$/i.test(raw)) return true;
@@ -76,7 +76,7 @@ export async function abacusLogin(loginId: string, password: string) {
   }).catch((err) => {
     const msg = err instanceof Error ? err.message : 'Network request failed';
     throw new Error(
-      `${msg}. Cannot reach ${ABACUS_API_BASE_URL} — ensure backend is running on your PC, then reload the app.`,
+      `${msg}. Cannot reach ${ABACUS_API_BASE_URL} - ensure backend is running on your PC, then reload the app.`,
     );
   });
   const data = (await res.json().catch(() => ({}))) as {

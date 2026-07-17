@@ -22,7 +22,7 @@ type Props = {
   variant?: 'default' | 'landscape';
 };
 
-/** Question column — matches web generator.js layout. */
+/** Question column - matches web generator.js layout. */
 export function AbacusQuestionPanel({
   question,
   questionIndex,

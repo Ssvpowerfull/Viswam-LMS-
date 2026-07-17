@@ -3,7 +3,7 @@ import { Platform, type ViewStyle } from 'react-native';
 import { useNavigation } from 'expo-router';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 
-/** Hides bottom tabs — `display: none` alone is unreliable on Android. */
+/** Hides bottom tabs - `display: none` alone is unreliable on Android. */
 export function hiddenTabBarStyle(): ViewStyle {
   return {
     display: 'none',

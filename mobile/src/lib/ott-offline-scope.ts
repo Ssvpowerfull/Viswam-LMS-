@@ -60,7 +60,7 @@ export async function resolveOttAccountIdAsync(
   return getUserIdFromAuthTokenSync(token);
 }
 
-/** Per-account offline storage — teachers on the same device do not share downloads. */
+/** Per-account offline storage - teachers on the same device do not share downloads. */
 export function resolveOttOfflineScope(
   role: OttOfflineScope,
   userId?: string | null,

@@ -5,7 +5,7 @@ import { resolvePostLoginPath } from '@/src/lib/product-access';
 import { LoadingView } from '@/src/components/LoadingView';
 import { useEffect, useState } from 'react';
 
-/** Legacy route — always send users to their default dashboard. */
+/** Legacy route - always send users to their default dashboard. */
 export default function ChooseProductScreen() {
   const { user, loading } = useAuth();
   const [dest, setDest] = useState<string | null>(null);

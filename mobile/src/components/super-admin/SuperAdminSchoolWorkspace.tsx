@@ -72,7 +72,7 @@ import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 
 type TabId = 'classes' | 'students' | 'teachers';
 
-/** Rows rendered per window — mounting a whole school roster at once blocks the JS thread. */
+/** Rows rendered per window - mounting a whole school roster at once blocks the JS thread. */
 const ROSTER_BATCH = 30;
 
 const TABS: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -397,7 +397,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         <SaPageHeader
           eyebrow="Premium school hub"
           title={schoolTitle}
-          subtitle="Classes, students, teachers, and product assignments — native app (same as web)."
+          subtitle="Classes, students, teachers, and product assignments - native app (same as web)."
           badge={profile?.status || 'Active'}
         />
 
@@ -473,7 +473,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                     ? productNames.join(', ')
                     : c.productCode
                       ? productLabel(c.productCode, products)
-                      : '—';
+                      : '-';
                 return (
                 <View key={c.id} style={styles.rowCard}>
                   <Text style={styles.rowTitle}>{c.name || `Class ${c.classNumber}${c.section || ''}`}</Text>
@@ -492,7 +492,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
           <>
           <SaPanel
             title="Quick Student Login Generator"
-            subtitle="Generate logins instantly — no CSV upload needed"
+            subtitle="Generate logins instantly - no CSV upload needed"
           >
             <Text style={styles.bulkHint}>
               Pick the class number from the dropdown, then generate. Usernames use the school prefix
@@ -553,7 +553,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
             />
           </SaPanel>
 
-          <SaPanel title="Students" subtitle="Add students with class and login — same as web">
+          <SaPanel title="Students" subtitle="Add students with class and login - same as web">
             {!showBulkStudentUpload ? (
               <View style={styles.studentTopActions}>
                 <SaButton
@@ -583,7 +583,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                         setMsg(
                           Platform.OS === 'android'
                             ? 'Template saved to Downloads'
-                            : 'Template ready — save to Files',
+                            : 'Template ready - save to Files',
                         ),
                       )
                       .catch((err) =>
@@ -610,9 +610,9 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
               visibleStudents.map((s) => (
                 <View key={s.id} style={styles.rowCard}>
                   <Text style={styles.rowTitle}>{s.name || s.fullName}</Text>
-                  <Text style={styles.rowMeta}>{s.username || s.email || '—'}</Text>
+                  <Text style={styles.rowMeta}>{s.username || s.email || '-'}</Text>
                   <Text style={styles.rowMeta}>
-                    Class {s.classNumber || '—'} · {s.isActive === false ? 'Inactive' : 'Active'}
+                    Class {s.classNumber || '-'} · {s.isActive === false ? 'Inactive' : 'Active'}
                   </Text>
                   <View style={styles.rowActions}>
                     <Pressable style={styles.resetBtn} onPress={() => setEditStudent(s)}>
@@ -655,7 +655,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         ) : null}
 
         {tab === 'teachers' ? (
-          <SaPanel title="Teachers" subtitle="Add teachers with product assignments — same flow as web">
+          <SaPanel title="Teachers" subtitle="Add teachers with product assignments - same flow as web">
             {!showBulkTeacherUpload ? (
               <View style={styles.studentTopActions}>
                 <SaButton
@@ -685,7 +685,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                         setMsg(
                           Platform.OS === 'android'
                             ? 'Template saved to Downloads'
-                            : 'Template ready — save to Files',
+                            : 'Template ready - save to Files',
                         ),
                       )
                       .catch((err) =>
@@ -712,7 +712,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
               visibleTeachers.map((t) => (
                 <View key={t.id} style={styles.rowCard}>
                   <Text style={styles.rowTitle}>{t.fullName}</Text>
-                  <Text style={styles.rowMeta}>{t.username || t.email || '—'}</Text>
+                  <Text style={styles.rowMeta}>{t.username || t.email || '-'}</Text>
                   <View style={styles.rowActions}>
                     <Pressable style={styles.resetBtn} onPress={() => setEditTeacher(t)}>
                       <Ionicons name="create-outline" size={16} color={colors.navy} />
@@ -771,7 +771,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         onClose={() => setAddTeacherOpen(false)}
         onCreated={async () => {
           await load({ silent: true });
-          setMsg('Teacher added — classes are ready for students.');
+          setMsg('Teacher added - classes are ready for students.');
         }}
       />
 

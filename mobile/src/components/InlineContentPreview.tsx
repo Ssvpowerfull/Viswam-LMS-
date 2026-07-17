@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  /** Android WebView needs flex fill — height:% alone often collapses to blank. */
+  /** Android WebView needs flex fill - height:% alone often collapses to blank. */
   mediaFillPdf: {
     flex: 1,
     width: '100%',

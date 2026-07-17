@@ -20,7 +20,7 @@ type Props = {
   allowCasting?: boolean;
 };
 
-/** Full-screen offline player — landscape only while playing. */
+/** Full-screen offline player - landscape only while playing. */
 export function OttOfflineVideoPlayer({
   file,
   onClose,
@@ -85,7 +85,7 @@ export function OttOfflineVideoPlayer({
   }, []);
 
   const ensureLandscapePlayback = useCallback(async () => {
-    // Stay inside OttPlaybackModal — native enterFullscreen() hides our Back chrome.
+    // Stay inside OttPlaybackModal - native enterFullscreen() hides our Back chrome.
     if (await isDeviceLandscape()) {
       landscapeFallbackRef.current = true;
       return;

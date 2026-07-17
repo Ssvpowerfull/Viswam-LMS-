@@ -4,7 +4,7 @@ import type { AbacusQuestionItem, AbacusQuestionSet } from '@/src/lib/abacus/typ
 export function normalizeAbacusOp(op: string): string {
   const s = String(op ?? '').trim();
   if (!s) return s;
-  if (s === 'Ã—' || s === 'Ãƒ—' || s === 'x' || s === 'X' || s === '*') return '×';
+  if (s === 'Ã-' || s === 'Ãƒ-' || s === 'x' || s === 'X' || s === '*') return '×';
   if (s === 'Ã·' || s === 'Ãƒ·' || s === '/') return '÷';
   if (s === 'âˆš' || s === '√') return '√';
   return s;
@@ -20,7 +20,7 @@ function inferExpressionLine(q: AbacusQuestionItem): string | null {
   if (nums.length === 3 && ops.length === 2) {
     const op1 = normalizeAbacusOp(ops[0]);
     const op2 = normalizeAbacusOp(ops[1]);
-    // Bracket sums (BODMAS) multiply/divide after the bracket — not column add/sub chains.
+    // Bracket sums (BODMAS) multiply/divide after the bracket - not column add/sub chains.
     if (op2 === '×' || op2 === '÷') {
       return `(${nums[0]} ${op1} ${nums[1]}) ${op2} ${nums[2]}`;
     }
@@ -161,7 +161,7 @@ function seniorLevelNumber(levelName: string): number | null {
   return n ? Number(n[1]) : null;
 }
 
-/** Seniors S4+ — students type answers (physical kit or digital practice). */
+/** Seniors S4+ - students type answers (physical kit or digital practice). */
 export function requiresManualAnswerEntry(category: string, levelName: string): boolean {
   const cat = String(category || '').trim().toLowerCase();
   if (cat !== 'seniors') return false;
@@ -169,7 +169,7 @@ export function requiresManualAnswerEntry(category: string, levelName: string): 
   return n != null && n >= 4;
 }
 
-/** Seniors S6+ — decimal answers allowed in typed input. */
+/** Seniors S6+ - decimal answers allowed in typed input. */
 export function allowsDecimalAnswers(category: string, levelName: string): boolean {
   const cat = String(category || '').trim().toLowerCase();
   if (cat !== 'seniors') return false;
@@ -225,7 +225,7 @@ export function formatAbacusLevelLabel(category: string, levelName: string): str
 
 /** Category + level line for result screens. */
 export function formatAbacusResultMeta(category: string, levelName: string): string {
-  const cat = String(category || '').trim() || '—';
+  const cat = String(category || '').trim() || '-';
   const level = formatAbacusLevelLabel(category, levelName);
   if (!level) return `Category: ${cat}`;
   return `Category: ${cat} · Level: ${level}`;

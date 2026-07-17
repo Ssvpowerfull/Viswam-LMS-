@@ -64,7 +64,7 @@ export function LmsWebView({
   const goNativeLogin = useCallback(() => {
     if (authRedirectRef.current) return;
     authRedirectRef.current = true;
-    // Clear the native session too — otherwise the /login route sees a stale
+    // Clear the native session too - otherwise the /login route sees a stale
     // user and bounces straight back into the webview (the "stuck" logout bug).
     void signOut().finally(() => {
       router.replace('/login');

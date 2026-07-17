@@ -66,7 +66,7 @@ function fetchFoldersCoalesced(
   return request;
 }
 
-/** Cached load — returns warm folders instantly, refreshes in background when stale. */
+/** Cached load - returns warm folders instantly, refreshes in background when stale. */
 export async function loadLicensedPathTopicFolders(
   role: 'admin' | 'teacher' | 'student',
   opts?: { refresh?: boolean },

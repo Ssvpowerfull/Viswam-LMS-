@@ -7,7 +7,7 @@ import { PRODUCT_NAME } from '@/src/lib/brand';
 
 let introPlayedThisSession = false;
 
-/** Home — cinematic logo intro that opens into sign-in. */
+/** Home - cinematic logo intro that opens into sign-in. */
 export default function HomeScreen() {
   const router = useRouter();
   const { user, loading, signIn } = useAuth();

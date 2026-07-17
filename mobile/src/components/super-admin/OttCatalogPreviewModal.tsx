@@ -90,7 +90,7 @@ function isLocalPlaybackUri(url: string): boolean {
   return /^(file|content|ph|assets-library):/i.test(url.trim());
 }
 
-/** HTML5 video in WebView — reliable for JWT proxy URLs and Android catalog preview. */
+/** HTML5 video in WebView - reliable for JWT proxy URLs and Android catalog preview. */
 function shouldUseHtml5VideoPlayback(url: string): boolean {
   if (!url || isLocalPlaybackUri(url)) return false;
   if (shouldUseWebVideoFallback()) return true;

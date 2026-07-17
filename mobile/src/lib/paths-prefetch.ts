@@ -35,7 +35,7 @@ export function prefetchPathsBrowseData(
   if (!opts?.force && prefetchedAudiences.has(key)) return;
   prefetchedAudiences.add(key);
   void hydrateStreamingLearningPathCatalog(audience).then(() => {
-    // Soft load only — never refresh:true (that bypasses coalesce and duplicates layout+home prefetch).
+    // Soft load only - never refresh:true (that bypasses coalesce and duplicates layout+home prefetch).
     void loadStreamingLearningPathCatalog(audience, {
       includeAbacus: opts?.includeAbacus,
     })

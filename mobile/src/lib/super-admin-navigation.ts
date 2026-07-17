@@ -20,7 +20,7 @@ const VIEW_TITLES: Record<string, string> = Object.fromEntries(
   SUPER_ADMIN_MODULES.map((m) => [m.id, m.label]),
 );
 
-/** Native expo-router paths — no WebView. */
+/** Native expo-router paths - no WebView. */
 const NATIVE_MODULE_PATHS: Record<string, string> = Object.fromEntries(
   SUPER_ADMIN_MODULES.map((m) => [m.id, m.route]),
 );

@@ -154,7 +154,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
         </View>
         <Text style={styles.heroTitle}>Master the Soroban</Text>
         <Text style={styles.heroSub}>
-          Learn parts, finger technique, and mental math — all in one place.
+          Learn parts, finger technique, and mental math - all in one place.
         </Text>
         <Text style={styles.heroHint}>Tap a chapter arrow to open its content.</Text>
         <View style={styles.heroTags}>
@@ -188,7 +188,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
             </View>
             <View style={styles.featureText}>
               <Text style={styles.featureTitle}>How it works</Text>
-              <Text style={styles.p}>100% speed & accuracy — mental math without pen or paper.</Text>
+              <Text style={styles.p}>100% speed & accuracy - mental math without pen or paper.</Text>
             </View>
           </View>
 
@@ -209,7 +209,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
             <Ionicons name="bulb-outline" size={22} color={colors.emeraldDark} />
             <View style={{ flex: 1 }}>
               <Text style={styles.calloutTitle}>Why not calculators?</Text>
-              <Text style={styles.p}>The abacus teaches you how to find the answer — not just read it.</Text>
+              <Text style={styles.p}>The abacus teaches you how to find the answer - not just read it.</Text>
             </View>
           </View>
       </ChapterAccordion>
@@ -249,7 +249,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
       <ChapterAccordion
         chapter={ABACUS_ABOUT_CHAPTERS[2].label}
         title="Finger Movements"
-        subtitle="Thumb and index only — the pincer grip."
+        subtitle="Thumb and index only - the pincer grip."
         expanded={expandedChapter === 'fingers'}
         onToggle={() => toggleChapter('fingers')}
       >
@@ -293,7 +293,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
           <View style={styles.goldenRule}>
             <Text style={styles.goldenTitle}>⚠️ The Golden Rule</Text>
             <Text style={styles.p}>
-              Never use middle, ring, or pinky fingers. Tuck them in — often holding a pencil ready to write.
+              Never use middle, ring, or pinky fingers. Tuck them in - often holding a pencil ready to write.
             </Text>
           </View>
       </ChapterAccordion>

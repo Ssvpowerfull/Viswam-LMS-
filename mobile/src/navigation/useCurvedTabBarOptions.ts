@@ -46,7 +46,7 @@ export function useCurvedTabBarOptions(opts?: {
       enabled,
       barHeight,
       contentInset,
-      /** Disable RN safe-area padding on the tab bar — CustomTabBar handles insets. */
+      /** Disable RN safe-area padding on the tab bar - CustomTabBar handles insets. */
       safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
       screenOptions: {
         headerShown: false as const,

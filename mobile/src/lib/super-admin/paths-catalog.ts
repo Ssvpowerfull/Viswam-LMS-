@@ -125,7 +125,7 @@ function mapChannelRow(row: ChannelContent): AdminLearningPathRow {
 
 
 
-/** Super-admin paths catalog — Content Studio (YouTube + PDFs) and OTT channel content merged. */
+/** Super-admin paths catalog - Content Studio (YouTube + PDFs) and OTT channel content merged. */
 async function fetchSuperAdminPathsCatalogNetwork(): Promise<{
   rows: AdminLearningPathRow[];
   errors: string[];

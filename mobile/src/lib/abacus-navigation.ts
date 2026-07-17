@@ -18,7 +18,7 @@ export function navigateToAbacusHub(
   router.push(abacusHomePath(role, user) as Href);
 }
 
-/** Open licensed program — Abacus opens the program hub for teachers & students. */
+/** Open licensed program - Abacus opens the program hub for teachers & students. */
 export function navigateToLicensedProgram(
   router: Router,
   audience: PathsAudience | 'student',

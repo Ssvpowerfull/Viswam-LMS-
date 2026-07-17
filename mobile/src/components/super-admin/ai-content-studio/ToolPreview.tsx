@@ -21,7 +21,7 @@ function ValidationFailureBanner({ issues }: { issues?: string[] }) {
       <Ionicons name="warning-outline" size={20} color="#b45309" />
       <View style={{ flex: 1 }}>
         <DsText variant="label" style={{ color: '#92400e' }}>
-          Generation didn&apos;t match the expected format — try regenerating
+          Generation didn&apos;t match the expected format - try regenerating
         </DsText>
         {issues && issues.length > 0 ? (
           <View style={{ marginTop: 8, gap: 4 }}>

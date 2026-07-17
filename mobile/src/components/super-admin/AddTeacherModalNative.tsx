@@ -190,7 +190,7 @@ export function AddTeacherModalNative({
         <View style={styles.header}>
           <Text style={styles.title}>Add New Teacher</Text>
           <Text style={styles.sub}>
-            Assign book products — classes are created automatically for students.
+            Assign book products - classes are created automatically for students.
           </Text>
         </View>
 

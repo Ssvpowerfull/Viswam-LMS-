@@ -15,7 +15,7 @@ type Props = {
   showLogoTagline?: boolean;
 };
 
-/** Slim top bar with Viswam Edu Tech branding — use on dashboards and marketing screens. */
+/** Slim top bar with Viswam Edu Tech branding - use on dashboards and marketing screens. */
 export function ViswamNavBar({
   children,
   variant = 'dark',

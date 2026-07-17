@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { resolvePdfPreviewUrl } from '@/src/lib/media-url';
 
 /**
- * Preview a just-picked PDF from device cache (no server fetch — avoids Android download popup).
+ * Preview a just-picked PDF from device cache (no server fetch - avoids Android download popup).
  * Falls back to content-preview proxy when only server fileUrl is available.
  */
 export async function resolveDraftPdfPreviewUrl(opts: {
@@ -23,7 +23,7 @@ export async function resolveDraftPdfPreviewUrl(opts: {
     }
     try {
       const info = await FileSystem.getInfoAsync(uri);
-      // Very large local PDFs as data URLs can freeze / blank the WebView — prefer server proxy.
+      // Very large local PDFs as data URLs can freeze / blank the WebView - prefer server proxy.
       const size = 'size' in info && typeof info.size === 'number' ? info.size : 0;
       if (size > 1_200_000 && serverFileUrl?.trim()) {
         return resolvePdfPreviewUrl(serverFileUrl, title);

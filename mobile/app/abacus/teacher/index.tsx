@@ -77,7 +77,7 @@ export default function AbacusTeacherOverview() {
         />
         <SaStatCard
           label="School"
-          value={profile.school?.schoolCode || '—'}
+          value={profile.school?.schoolCode || '-'}
           hint={profile.school?.name}
           icon="business-outline"
           accent="gold"

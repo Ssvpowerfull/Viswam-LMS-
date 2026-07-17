@@ -32,7 +32,7 @@ export function useTvPointer(): TvPointerContextValue | null {
   return useContext(TvPointerContext);
 }
 
-/** TV-only — snap the on-screen pointer to a focusable element. */
+/** TV-only - snap the on-screen pointer to a focusable element. */
 export function useTvPointerOnFocus() {
   const tvPointer = useTvPointer();
   const ref = useRef<View>(null);
@@ -46,7 +46,7 @@ export function useTvPointerOnFocus() {
 
 type ProviderProps = {
   children: ReactNode;
-  /** Optional override — normally read from window inside the TV-only tree. */
+  /** Optional override - normally read from window inside the TV-only tree. */
   width?: number;
   height?: number;
 };

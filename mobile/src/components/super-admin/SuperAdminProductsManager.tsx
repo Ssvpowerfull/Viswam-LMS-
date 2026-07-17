@@ -361,7 +361,7 @@ export function SuperAdminProductsManager() {
         <SectionTitle>Product catalog ({products.length})</SectionTitle>
         <Text style={styles.desc}>
           Class-based: add class numbers and subjects. Level-based: add level numbers and optional
-          categories — same as web.
+          categories - same as web.
         </Text>
 
         {products.map((p) => {

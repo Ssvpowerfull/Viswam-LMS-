@@ -11,7 +11,7 @@ const OUR_HOSTS = new Set(['68.183.90.4', '206.189.179.75', 'localhost', '127.0.
 
 const OTT_VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv)$/i;
 
-/** Shared OTT video origin (production) — local Expo can play prod-uploaded videos. */
+/** Shared OTT video origin (production) - local Expo can play prod-uploaded videos. */
 const OTT_VIDEO_PUBLIC_BASE = (
   process.env.EXPO_PUBLIC_OTT_VIDEO_PUBLIC_BASE_URL || ''
 ).replace(/\/$/, '');
@@ -186,7 +186,7 @@ export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string):
     return appendPdfViewerHash(proxyUrl || directUrl);
   }
 
-  // Uploaded PDFs on our API — fetch directly (public static); avoids proxy 500s.
+  // Uploaded PDFs on our API - fetch directly (public static); avoids proxy 500s.
   if (isLmsUploadPdfUrl(trimmed) && directUrl) {
     try {
       return await downloadPdfToDataUrl(directUrl);
@@ -220,7 +220,7 @@ export async function fetchPdfPreviewAsDataUrl(fileUrl: string, title?: string):
 }
 
 /**
- * In-app PDF URL for WebView — authenticated fetch → base64 on native; proxy on web.
+ * In-app PDF URL for WebView - authenticated fetch → base64 on native; proxy on web.
  */
 export async function resolvePdfPreviewUrl(fileUrl: string, title?: string): Promise<string> {
   return fetchPdfPreviewAsDataUrl(fileUrl, title);
@@ -279,7 +279,7 @@ function isBunnyCdnDownloadUrl(url: string): boolean {
   }
 }
 
-/** Backend authenticated OTT file stream — use with Bearer token, not content-download proxy. */
+/** Backend authenticated OTT file stream - use with Bearer token, not content-download proxy. */
 function isAuthenticatedOttServePath(url: string): boolean {
   const raw = String(url || '').trim();
   if (!raw) return false;
@@ -294,7 +294,7 @@ export async function getOttContentDownloadProxyUrl(
   const raw = fileUrl?.trim() || '';
   if (!raw) return '';
 
-  // Serve endpoint from /ott/downloads/request — same as desktop normalizeOttDownloadUrl.
+  // Serve endpoint from /ott/downloads/request - same as desktop normalizeOttDownloadUrl.
   if (isAuthenticatedOttServePath(raw)) {
     return resolveMediaUrl(raw);
   }

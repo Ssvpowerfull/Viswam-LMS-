@@ -27,14 +27,14 @@ export function slugifyReportName(name: string): string {
   );
 }
 
-/** All schools summary — one row per school. */
+/** All schools summary - one row per school. */
 export function buildSchoolsBreakdownCsv(
   analytics: SchoolsOttUsageAnalytics,
   schools: SchoolOttUsageRow[],
 ): string {
   const monthLabel = formatMonthKey(analytics.monthKey);
   const lines: string[] = [
-    csvRow(['Viswam LMS — OTT school breakdown']),
+    csvRow(['Viswam LMS - OTT school breakdown']),
     csvRow(['Report period', monthLabel, analytics.monthKey]),
     csvRow(['Generated', new Date().toISOString()]),
     '',
@@ -103,12 +103,12 @@ function formatWhen(iso?: string | null): string {
   }
 }
 
-/** Full per-school report — summary plus video-level downloads and streams. */
+/** Full per-school report - summary plus video-level downloads and streams. */
 export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string {
   const monthLabel = formatMonthKey(detail.monthKey);
   const { summary: s } = detail;
   const lines: string[] = [
-    csvRow(['Viswam LMS — OTT school report']),
+    csvRow(['Viswam LMS - OTT school report']),
     csvRow(['School', detail.schoolName]),
     csvRow(['Report period', monthLabel, detail.monthKey]),
     csvRow(['Generated', new Date().toISOString()]),

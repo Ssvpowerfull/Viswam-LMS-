@@ -116,7 +116,7 @@ export default function AbacusStudentOverview() {
         <View style={styles.latest}>
           <Text style={styles.latestLabel}>Latest result</Text>
           <Text style={styles.latestValue}>
-            {formatPracticeMode(stats.latest.mode)} — {stats.latest.score}/{stats.latest.total}
+            {formatPracticeMode(stats.latest.mode)} - {stats.latest.score}/{stats.latest.total}
           </Text>
           <Text style={styles.latestDate}>{formatResultDate(stats.latest.created_at)}</Text>
         </View>

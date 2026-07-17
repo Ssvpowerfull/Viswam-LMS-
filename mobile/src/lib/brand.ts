@@ -10,4 +10,4 @@ export function pageTitle(segment?: string): string {
 }
 
 export const POWERED_BY = `Powered by ${COMPANY_NAME}`;
-export const DEFAULT_META_DESCRIPTION = `${APP_DISPLAY_NAME} — ${PRODUCT_TAGLINE}`;
+export const DEFAULT_META_DESCRIPTION = `${APP_DISPLAY_NAME} - ${PRODUCT_TAGLINE}`;

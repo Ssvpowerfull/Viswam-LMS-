@@ -80,7 +80,7 @@ import {
   type SchoolValidationIssue,
 } from '@/src/lib/school-form-validation';
 
-/** Cards rendered per window — mounting hundreds at once blocks the JS thread. */
+/** Cards rendered per window - mounting hundreds at once blocks the JS thread. */
 const SCHOOL_LIST_BATCH = 25;
 
 export function SuperAdminSchoolsManager({
@@ -165,7 +165,7 @@ export function SuperAdminSchoolsManager({
     [abacusEnabled, productAssignmentRows, products],
   );
 
-  // Deferred query keeps typing responsive — filtering happens off the urgent render.
+  // Deferred query keeps typing responsive - filtering happens off the urgent render.
   const deferredQuery = useDeferredValue(searchQuery);
   const filteredSchools = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
@@ -189,7 +189,7 @@ export function SuperAdminSchoolsManager({
     });
   }, [schools, deferredQuery]);
 
-  // Mounting hundreds of cards at once freezes the JS thread — render in windows.
+  // Mounting hundreds of cards at once freezes the JS thread - render in windows.
   const [visibleCount, setVisibleCount] = useState(SCHOOL_LIST_BATCH);
   useEffect(() => {
     setVisibleCount(SCHOOL_LIST_BATCH);
@@ -412,7 +412,7 @@ export function SuperAdminSchoolsManager({
         });
       } catch (abacusErr) {
         setMsg(
-          'School created — Abacus setup failed: ' +
+          'School created - Abacus setup failed: ' +
             (abacusErr instanceof Error ? abacusErr.message : 'try again from school menu'),
         );
         resetForm();
@@ -491,7 +491,7 @@ export function SuperAdminSchoolsManager({
               });
             } catch (abacusErr) {
               setMsg(
-                'School updated — Abacus setup failed: ' +
+                'School updated - Abacus setup failed: ' +
                   (abacusErr instanceof Error ? abacusErr.message : 'try again from school menu'),
               );
               resetForm();
@@ -568,7 +568,7 @@ export function SuperAdminSchoolsManager({
       }
       if (duplicateField === 'registrationnumber' || duplicateReg) {
         setMsg(
-          'Could not save school — server registration index conflict. Retry once; if it persists, update the API server.',
+          'Could not save school - server registration index conflict. Retry once; if it persists, update the API server.',
         );
         scrollToSection('admin');
         return;
@@ -629,7 +629,7 @@ export function SuperAdminSchoolsManager({
   const handleResetQuota = (s: SchoolAdmin) => {
     const schoolId = s.schoolId;
     if (!schoolId) {
-      setMsg('School id missing — cannot reset quota');
+      setMsg('School id missing - cannot reset quota');
       return;
     }
     Alert.alert(
@@ -712,7 +712,7 @@ export function SuperAdminSchoolsManager({
                   setMsg(
                     Platform.OS === 'android'
                       ? 'Template saved to Downloads'
-                      : 'Template ready — save to Files',
+                      : 'Template ready - save to Files',
                   ),
                 )
                 .catch((err) =>
@@ -852,7 +852,7 @@ export function SuperAdminSchoolsManager({
                 </Text>
               ) : (
                 <Text style={styles.abacusCatalogHint}>
-                  No Abacus product in catalog — create one in Products (name or code should include Abacus).
+                  No Abacus product in catalog - create one in Products (name or code should include Abacus).
                 </Text>
               )}
             </View>
@@ -910,7 +910,7 @@ export function SuperAdminSchoolsManager({
               {formHasAbacus &&
               !productAssignmentRowsIncludeAbacus(productAssignmentRows, products) ? (
                 <Text style={styles.hint}>
-                  Abacus portal is on — add IIT / EEL only if this school also uses those books.
+                  Abacus portal is on - add IIT / EEL only if this school also uses those books.
                 </Text>
               ) : (
                 <Text style={styles.hint}>
@@ -930,7 +930,7 @@ export function SuperAdminSchoolsManager({
                   }
                 }}
                 keyboardType="numeric"
-                placeholder="e.g. 40 — fills empty class slots"
+                placeholder="e.g. 40 - fills empty class slots"
               />
               <SaButton
                 label="Apply to all class slots"
@@ -943,7 +943,7 @@ export function SuperAdminSchoolsManager({
                 }
               />
               <Text style={styles.hint}>
-                Enter a default count, then pick products — or tap Apply to fill every class/level
+                Enter a default count, then pick products - or tap Apply to fill every class/level
                 slot at once.
               </Text>
               <SchoolProductAssignmentNative

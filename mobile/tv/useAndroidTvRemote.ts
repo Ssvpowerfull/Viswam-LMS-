@@ -41,7 +41,7 @@ function createTvEventHandler(): TVEventHandlerInstance | null {
 }
 
 /**
- * Android TV / Google TV remote — D-pad, center, back, and media keys.
+ * Android TV / Google TV remote - D-pad, center, back, and media keys.
  * Native Android dispatch still runs so focus movement remains backward compatible.
  */
 export function useAndroidTvRemote({

@@ -14,7 +14,7 @@ type Props = {
   footer?: React.ReactNode;
 };
 
-/** Chrome for LMS / OTT video pages — player slot + metadata. */
+/** Chrome for LMS / OTT video pages - player slot + metadata. */
 export function DsVideoPlayerShell({ title, subtitle, offline, onBack, children, footer }: Props) {
   const insets = useSafeAreaInsets();
   const styles = useThemedStyles((t) => ({

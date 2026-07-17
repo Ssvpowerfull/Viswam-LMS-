@@ -148,7 +148,7 @@ export function EditStudentModalNative({
           <SaField label="Full name *" value={fullName} onChangeText={setFullName} />
           <View style={styles.readOnlyField}>
             <Text style={styles.readOnlyLabel}>Username (login)</Text>
-            <Text style={styles.readOnlyValue}>{username || '—'}</Text>
+            <Text style={styles.readOnlyValue}>{username || '-'}</Text>
           </View>
           <SaField label="Class number" value={classNumber} onChangeText={setClassNumber} />
           <SaField label="Phone (10 digits)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
@@ -179,7 +179,7 @@ export function EditStudentModalNative({
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
             autoCapitalize="none"
-            placeholder="Min 6 chars — needed first time for Abacus"
+            placeholder="Min 6 chars - needed first time for Abacus"
           />
           <SaButton
             label={showPassword ? 'Hide password' : 'Show password'}

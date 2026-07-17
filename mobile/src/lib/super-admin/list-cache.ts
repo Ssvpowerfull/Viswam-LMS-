@@ -2,7 +2,7 @@ import { readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
 
 /**
  * Memory + disk stale-while-revalidate cache for super-admin list data.
- * Same pattern as paths-catalog-cache — seed screens instantly, refresh in background.
+ * Same pattern as paths-catalog-cache - seed screens instantly, refresh in background.
  */
 export function createListCache<T>(cacheKey: string) {
   let memory: T[] | null = null;

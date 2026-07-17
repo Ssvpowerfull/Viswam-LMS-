@@ -110,7 +110,7 @@ export function StudentDashboardOttSection({
           <Text style={styles.heroSub} numberOfLines={2}>
             {featured?.subjectName
               ? `${featured.subjectName}${featured.classLabel ? ` · ${featured.classLabel}` : ''}`
-              : 'Stream-free — save videos to your phone and watch anytime'}
+              : 'Stream-free - save videos to your phone and watch anytime'}
           </Text>
           <View style={styles.heroCta}>
             <Ionicons name="download-outline" size={16} color={colors.navy} />

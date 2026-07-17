@@ -17,7 +17,7 @@ function formatMs(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-/** Portrait-friendly audio playback — does not lock landscape. */
+/** Portrait-friendly audio playback - does not lock landscape. */
 export function ViswamAudioPlayer({ uri, title, style }: Props) {
   const soundRef = useRef<Audio.Sound | null>(null);
   const [loading, setLoading] = useState(true);

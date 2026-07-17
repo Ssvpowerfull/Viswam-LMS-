@@ -89,28 +89,28 @@ export function hasAbacusAccess(user?: AuthUser | null): boolean {
   return getAvailableProducts(user).abacus;
 }
 
-/** Center tab / home header Abacus — standalone Abacus portal logins only (not LMS My Programs). */
+/** Center tab / home header Abacus - standalone Abacus portal logins only (not LMS My Programs). */
 export function shouldShowAbacusPortalEntry(user?: AuthUser | null): boolean {
   if (!user || !['student', 'teacher'].includes(user.role)) return false;
   return isStandaloneAbacusPortal(user) && hasAbacusAccess(user);
 }
 
-/** Teacher LMS Classes — About Abacus + Abacus tab (super-admin per-teacher toggle). */
+/** Teacher LMS Classes - About Abacus + Abacus tab (super-admin per-teacher toggle). */
 export function showTeacherLmsAbacusFeatures(user?: AuthUser | null): boolean {
   return user?.role === 'teacher' && isLmsAbacusEmbed(user);
 }
 
-/** Student LMS Learn — About Abacus + Abacus tab. */
+/** Student LMS Learn - About Abacus + Abacus tab. */
 export function showStudentLmsAbacusFeatures(user?: AuthUser | null): boolean {
   return user?.role === 'student' && isLmsAbacusEmbed(user);
 }
 
-/** Logged in via Abacus credentials or ABACUS product line — full Abacus portal. */
+/** Logged in via Abacus credentials or ABACUS product line - full Abacus portal. */
 export function isStandaloneAbacusPortal(user?: AuthUser | null): boolean {
   return isAbacusUser(user);
 }
 
-/** Viswam LMS user with Abacus product — practice-only embed via center navbar button. */
+/** Viswam LMS user with Abacus product - practice-only embed via center navbar button. */
 export function isLmsAbacusEmbed(user?: AuthUser | null): boolean {
   if (!user || !['student', 'teacher'].includes(user.role)) return false;
   return hasAbacusAccess(user) && !isAbacusUser(user);
@@ -121,7 +121,7 @@ export function hasViswamAccess(user?: AuthUser | null): boolean {
   return getAvailableProducts(user).viswam;
 }
 
-/** @deprecated Use hasAbacusAccess — kept for older call sites. */
+/** @deprecated Use hasAbacusAccess - kept for older call sites. */
 export function needsProductChooser(user?: AuthUser | null): boolean {
   return hasAbacusAccess(user) && hasViswamAccess(user);
 }
@@ -151,7 +151,7 @@ export function needsProfileCompletion(user?: AuthUser | null): boolean {
   return user.firstLogin === true && user.profileCompleted !== true;
 }
 
-/** Sync post-login route — prefer this so login does not await a no-op Promise. */
+/** Sync post-login route - prefer this so login does not await a no-op Promise. */
 export function resolvePostLoginPathSync(user: AuthUser): string {
   const role = user.role;
   if (role === 'super-admin') return '/super-admin/(tabs)';

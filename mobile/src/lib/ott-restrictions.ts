@@ -1,4 +1,4 @@
-/** OTT school restrictions — hide lists + named rules (mirrors web client). */
+/** OTT school restrictions - hide lists + named rules (mirrors web client). */
 
 export type OttContentAccess = {
   mode?: 'all' | 'allowlist' | 'blocklist';

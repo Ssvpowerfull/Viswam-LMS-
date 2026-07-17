@@ -213,7 +213,7 @@ export function SuperAdminBannerManager() {
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <Text style={styles.lead}>
-        Every home carousel slide is listed below — welcome plus all program banners. Tap edit on any row to change title, subtitle, button, gradient, or hide it.
+        Every home carousel slide is listed below - welcome plus all program banners. Tap edit on any row to change title, subtitle, button, gradient, or hide it.
       </Text>
 
       <SaPanel title="Carousel banners">
@@ -408,7 +408,7 @@ export function SuperAdminBannerManager() {
           <View style={styles.switchCopy}>
             <Text style={styles.switchLabel}>Also append school program slides</Text>
             <Text style={styles.switchHint}>
-              Extra slides from each school's licensed products (usually leave off — all banners above are already editable).
+              Extra slides from each school's licensed products (usually leave off - all banners above are already editable).
             </Text>
           </View>
           <Switch

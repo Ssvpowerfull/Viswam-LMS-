@@ -53,14 +53,14 @@ export function filterOutAbacusProducts<T extends { productCode?: string; produc
   return products.filter((p) => !isAbacusProductRef(p.productCode, p.productName));
 }
 
-/** Strip Abacus rows from My Programs browse — those live under the Abacus hub. */
+/** Strip Abacus rows from My Programs browse - those live under the Abacus hub. */
 export function filterOutAbacusLearningPathRows<
   T extends { productCode?: string; subject?: { name?: string; productCode?: string } | string },
 >(rows: T[]): T[] {
   return rows.filter((row) => !isAbacusLearningPathRow(row));
 }
 
-/** Abacus folder browse rows — kept separate from other My Programs products. */
+/** Abacus folder browse rows - kept separate from other My Programs products. */
 export function abacusPathBrowseRows<
   T extends {
     productCode?: string;

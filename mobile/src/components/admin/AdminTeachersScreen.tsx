@@ -159,7 +159,7 @@ function TeacherDetailCard({
 }) {
   const detail = summarizeTeacherAssignments(teacher, productCatalog);
   const inactive = teacher.isActive === false;
-  const loginId = teacher.username || teacher.email || '—';
+  const loginId = teacher.username || teacher.email || '-';
 
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>

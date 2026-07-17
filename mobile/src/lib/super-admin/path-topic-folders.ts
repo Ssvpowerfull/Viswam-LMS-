@@ -73,7 +73,7 @@ export async function fetchPathTopicFolders(
   }
 }
 
-/** Cached load for Super Admin Paths — all products, including inactive folders. */
+/** Cached load for Super Admin Paths - all products, including inactive folders. */
 export async function loadAllPathTopicFolders(opts?: {
   refresh?: boolean;
   includeInactive?: boolean;
@@ -113,7 +113,7 @@ export async function createPathTopicFolder(payload: {
     const detail =
       res.message ||
       (res.status === 404
-        ? 'Paths folders API is not available on this server — restart or update the backend.'
+        ? 'Paths folders API is not available on this server - restart or update the backend.'
         : `Request failed (${res.status})`);
     return { ok: false, message: detail };
   }

@@ -46,7 +46,7 @@ function isIframeEmbed(url: string): boolean {
   return url.includes('iframe.mediadelivery.net');
 }
 
-/** Online OTT stream — native MP4/HLS first, Bunny embed WebView fallback on iOS. */
+/** Online OTT stream - native MP4/HLS first, Bunny embed WebView fallback on iOS. */
 export function OttStreamPlayer({
   title,
   playbackUrl,
@@ -124,7 +124,7 @@ export function OttStreamPlayer({
 
   const ensureLandscapePlayback = useCallback(async () => {
     if (Platform.OS === 'web') return;
-    // Stay inside OttPlaybackModal — native enterFullscreen() hides our Back chrome.
+    // Stay inside OttPlaybackModal - native enterFullscreen() hides our Back chrome.
     if (await isDeviceLandscape()) {
       landscapeFallbackRef.current = true;
       return;

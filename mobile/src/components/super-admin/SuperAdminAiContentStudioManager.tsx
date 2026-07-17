@@ -44,7 +44,7 @@ function isPdfLike(row: PdfCatalogRow) {
 function groupBy<T>(items: T[], keyFn: (item: T) => string): Map<string, T[]> {
   const map = new Map<string, T[]>();
   for (const item of items) {
-    const k = keyFn(item).trim() || '—';
+    const k = keyFn(item).trim() || '-';
     if (!map.has(k)) map.set(k, []);
     map.get(k)!.push(item);
   }
@@ -64,13 +64,13 @@ type TreeProps = {
 };
 
 function SavedRecordsTree({ records, expanded, onToggle, onView, onDelete }: TreeProps) {
-  const byTool = groupBy(records, (r) => r.toolName || r.tool || '—');
+  const byTool = groupBy(records, (r) => r.toolName || r.tool || '-');
 
   if (!records.length) {
     return (
       <SaPanel>
         <DsText variant="body" color="muted" style={{ textAlign: 'center' }}>
-          No saved content yet. Generate above — results appear here grouped by tool, class, subject, and topic.
+          No saved content yet. Generate above - results appear here grouped by tool, class, subject, and topic.
         </DsText>
       </SaPanel>
     );
@@ -117,7 +117,7 @@ function SavedRecordsTree({ records, expanded, onToggle, onView, onDelete }: Tre
     <SaPanel>
       {sortKeys([...byTool.keys()]).map((toolName) => {
         const toolRecords = byTool.get(toolName)!;
-        const byClass = groupBy(toolRecords, (r) => r.classNumber || '—');
+        const byClass = groupBy(toolRecords, (r) => r.classNumber || '-');
         const toolKey = `tool:${toolName}`;
         return renderBranch(
           toolKey,
@@ -125,15 +125,15 @@ function SavedRecordsTree({ records, expanded, onToggle, onView, onDelete }: Tre
           sortKeys([...byClass.keys()]).map((cls) => {
             const classRecords = byClass.get(cls)!;
             const classKey = `${toolKey}:class:${cls}`;
-            const bySubject = groupBy(classRecords, (r) => r.subject || '—');
-            const classLabel = cls === '—' ? 'Class —' : `Class ${cls}`;
+            const bySubject = groupBy(classRecords, (r) => r.subject || '-');
+            const classLabel = cls === '-' ? 'Class -' : `Class ${cls}`;
             return renderBranch(
               classKey,
               classLabel,
               sortKeys([...bySubject.keys()]).map((subj) => {
                 const subjectRecords = bySubject.get(subj)!;
                 const subjectKey = `${classKey}:sub:${subj}`;
-                const byTopic = groupBy(subjectRecords, (r) => r.topic || '—');
+                const byTopic = groupBy(subjectRecords, (r) => r.topic || '-');
                 return renderBranch(
                   subjectKey,
                   subj,
@@ -142,7 +142,7 @@ function SavedRecordsTree({ records, expanded, onToggle, onView, onDelete }: Tre
                     const topicKey = `${subjectKey}:topic:${topicName}`;
                     const withSub = topicRecords.filter((r) => r.subtopic?.trim());
                     const withoutSub = topicRecords.filter((r) => !r.subtopic?.trim());
-                    const bySub = groupBy(withSub, (r) => r.subtopic || '—');
+                    const bySub = groupBy(withSub, (r) => r.subtopic || '-');
                     return renderBranch(
                       topicKey,
                       topicName,
@@ -313,7 +313,7 @@ export function SuperAdminAiContentStudioManager() {
     setMsg('');
     try {
       await aiStudioApi.ingestBook(contentId);
-      setMsg('Import started — PDF is being indexed.');
+      setMsg('Import started - PDF is being indexed.');
       await refreshAll();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Import failed');
@@ -348,7 +348,7 @@ export function SuperAdminAiContentStudioManager() {
       setUploadSubject('');
       setUploadTopic('');
       setUploadFile(null);
-      setMsg('Upload started — indexing in progress.');
+      setMsg('Upload started - indexing in progress.');
       await refreshAll();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Upload failed');
@@ -495,7 +495,7 @@ export function SuperAdminAiContentStudioManager() {
         <ScrollView contentContainerStyle={styles.sectionGap} showsVerticalScrollIndicator={false}>
           <SectionTitle>Upload new PDF</SectionTitle>
           <DsText variant="caption" color="muted" style={{ marginBottom: 8 }}>
-            PDF, DOCX, or TXT — indexed automatically
+            PDF, DOCX, or TXT - indexed automatically
           </DsText>
           <SaPanel>
             <SaField label="Book title" value={uploadTitle} onChangeText={setUploadTitle} placeholder="e.g. Science Class 8" />
@@ -547,7 +547,7 @@ export function SuperAdminAiContentStudioManager() {
                 </DsText>
                 {existing ? (
                   <DsText variant="caption" style={{ color: Colors.success, marginTop: 4 }}>
-                    Indexed — {existing.chunkCount ?? 0} chunks · {existing.status}
+                    Indexed - {existing.chunkCount ?? 0} chunks · {existing.status}
                   </DsText>
                 ) : null}
                 <View style={styles.rowActions}>
@@ -712,7 +712,7 @@ export function SuperAdminAiContentStudioManager() {
 
           <SectionTitle>3. Curriculum inputs</SectionTitle>
           <DsText variant="caption" color="muted" style={{ marginBottom: 8 }}>
-            Set class, subject, topic — then generate
+            Set class, subject, topic - then generate
           </DsText>
           <SaPanel>
             <SaField label="Class *" value={classNumber} onChangeText={setClassNumber} placeholder="e.g. 6" />
@@ -750,7 +750,7 @@ export function SuperAdminAiContentStudioManager() {
 
           <SectionTitle>4. Generated content</SectionTitle>
           <DsText variant="caption" color="muted" style={{ marginBottom: 8 }}>
-            All saved content — expand by tool, class, subject, topic
+            All saved content - expand by tool, class, subject, topic
           </DsText>
           <SavedRecordsTree
             records={savedRecords}

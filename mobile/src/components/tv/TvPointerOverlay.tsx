@@ -25,7 +25,7 @@ type RootProps = ViewProps & {
   children: React.ReactNode;
 };
 
-/** Wraps app content on TV — tracks pointer movement without blocking touches. */
+/** Wraps app content on TV - tracks pointer movement without blocking touches. */
 export function TvPointerRoot({ children, style, ...props }: RootProps) {
   const tvPointer = useTvPointer();
 
@@ -85,7 +85,7 @@ export function TvPointerRoot({ children, style, ...props }: RootProps) {
   );
 }
 
-/** On-screen pointer — Android TV / Google TV only (Platform.isTV). */
+/** On-screen pointer - Android TV / Google TV only (Platform.isTV). */
 export function TvPointerOverlay() {
   const tvPointer = useTvPointer();
   if (!tvPointer?.visible || Platform.OS === 'web') return null;

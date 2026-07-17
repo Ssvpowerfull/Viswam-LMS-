@@ -46,7 +46,7 @@ export type SchoolAdmin = {
 
 const schoolAdminsCache = createListCache<SchoolAdmin>('super-admin:school-admins');
 
-/** Cached school admins — for instant screen seeds; revalidate with fetchSchoolAdmins. */
+/** Cached school admins - for instant screen seeds; revalidate with fetchSchoolAdmins. */
 export function peekSchoolAdminsCache(): SchoolAdmin[] | null {
   return schoolAdminsCache.peek();
 }

@@ -34,7 +34,7 @@ export type OfflineOttFile = {
   downloadedAt: string;
   /** Exact account scope that owns this device-local file. */
   ownerScope?: OttOfflineStorageScope;
-  /** Original download URL — used for Chromecast when still reachable on Wi‑Fi. */
+  /** Original download URL - used for Chromecast when still reachable on Wi‑Fi. */
   sourceUrl?: string;
   classNumber?: string;
   subjectName?: string;
@@ -124,7 +124,7 @@ function emitOttOfflineIndexChanged(scope: OttOfflineStorageScope) {
   }
 }
 
-/** Live progress for in-flight saves — Downloads tab + browse screens subscribe here. */
+/** Live progress for in-flight saves - Downloads tab + browse screens subscribe here. */
 export function subscribeOttDownloadProgress(listener: ProgressListener): () => void {
   progressListeners.add(listener);
   return () => {
@@ -212,7 +212,7 @@ async function writeIndex(index: Index, scope: OttOfflineStorageScope = 'student
 function ottDir(): string {
   const base = FileSystem.documentDirectory;
   if (!base) {
-    throw new Error('Device storage is not available — offline downloads require persistent app storage');
+    throw new Error('Device storage is not available - offline downloads require persistent app storage');
   }
   return `${base}viswam-ott-offline/`;
 }
@@ -373,7 +373,7 @@ async function finalizeDownloadedFile(
   const done: OttDownloadProgress = { percent: 100, bytesWritten: bytes, bytesExpected: bytes };
   onProgress?.(done);
   if (!bytes) {
-    throw new Error('Downloaded file is empty — check network or storage permissions');
+    throw new Error('Downloaded file is empty - check network or storage permissions');
   }
 
   const row: OfflineOttFile = {
@@ -409,7 +409,7 @@ async function finalizeDownloadedFile(
 function assertHttpResult(result: FileSystem.FileSystemDownloadResult): void {
   if (result.status < 200 || result.status >= 300) {
     if (result.status === 401) {
-      throw new Error('Session expired — please log in again and retry the download.');
+      throw new Error('Session expired - please log in again and retry the download.');
     }
     if (result.status === 404) {
       throw new Error(
@@ -481,7 +481,7 @@ async function runResumableUntilComplete(
         mode === 'resume' ? await resumable.resumeAsync() : await resumable.downloadAsync();
 
       if (!result) {
-        // Cancelled or parked while screen was off — wait for foreground and resume.
+        // Cancelled or parked while screen was off - wait for foreground and resume.
         if (AppState.currentState !== 'active') {
           await waitForAppActive();
           mode = 'resume';
@@ -548,7 +548,7 @@ async function runResumableUntilComplete(
 
   activeDownloadResumables.delete(key);
   activeDownloadEntries.delete(key);
-  throw new Error('Download was interrupted — open the app again to finish saving.');
+  throw new Error('Download was interrupted - open the app again to finish saving.');
 }
 
 function waitForAppActive(): Promise<void> {
@@ -679,7 +679,7 @@ export function ensureOttDownloadLifecycle(): void {
   void resumeParkedOttDownloads();
 }
 
-/** Save remote URL to app storage — use absolute http(s) URLs (often LMS content-download proxy). */
+/** Save remote URL to app storage - use absolute http(s) URLs (often LMS content-download proxy). */
 export async function downloadOttToDevice(
   contentId: string,
   remoteUrl: string,
@@ -695,11 +695,11 @@ export async function downloadOttToDevice(
 
   const trimmed = remoteUrl?.trim();
   if (!trimmed) {
-    throw new Error('Invalid download URL — video may need to be re-uploaded in OTT Studio');
+    throw new Error('Invalid download URL - video may need to be re-uploaded in OTT Studio');
   }
   if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
     throw new Error(
-      'Invalid download URL — video file is not reachable. Try again after re-uploading in OTT Studio.',
+      'Invalid download URL - video file is not reachable. Try again after re-uploading in OTT Studio.',
     );
   }
 

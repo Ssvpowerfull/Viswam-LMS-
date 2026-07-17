@@ -16,7 +16,7 @@ export function DeviceOrientationManager() {
     const aspectFlipped =
       (prev.width > prev.height) !== (width > height);
 
-    // Ignore keyboard / minor inset changes — they were re-syncing orientation and re-rendering the tree.
+    // Ignore keyboard / minor inset changes - they were re-syncing orientation and re-rendering the tree.
     if (!aspectFlipped && widthDelta < MIN_DIMENSION_DELTA && heightDelta < MIN_DIMENSION_DELTA) {
       return;
     }

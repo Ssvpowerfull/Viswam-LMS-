@@ -87,7 +87,7 @@ function ForceUpdateModal({
             </Text>
           </Pressable>
           <Text style={styles.footerHint}>
-            After updating, return here — the app will unlock automatically.
+            After updating, return here - the app will unlock automatically.
           </Text>
         </View>
       </View>

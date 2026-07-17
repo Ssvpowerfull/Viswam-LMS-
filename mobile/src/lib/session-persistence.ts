@@ -13,7 +13,7 @@ export function isNetworkAuthError(status: number): boolean {
   return status === 0;
 }
 
-/** Definitive auth rejection — session should end. */
+/** Definitive auth rejection - session should end. */
 export function isAuthRejection(status: number): boolean {
   return status === 401 || status === 403;
 }

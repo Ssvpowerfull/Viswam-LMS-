@@ -240,7 +240,7 @@ export function SuperAdminAnalyticsManager() {
   return (
     <SuperAdminPageShell
       title="Analytics"
-      subtitle="Per-school OTT data — downloads, quota & watch time"
+      subtitle="Per-school OTT data - downloads, quota & watch time"
       badge="Super Admin"
       showBack
     >

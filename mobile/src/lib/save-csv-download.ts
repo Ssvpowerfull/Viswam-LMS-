@@ -8,7 +8,7 @@ const ANDROID_DOWNLOADS_DIR_KEY = 'superAdminCsvDownloadsDir';
 /** `share` = system share sheet (best for templates). `downloads` = Android SAF → Downloads folder. */
 export type CsvSaveStrategy = 'downloads' | 'share';
 
-/** Save CSV on device — Android can write to Downloads or open share sheet; iOS uses share sheet. */
+/** Save CSV on device - Android can write to Downloads or open share sheet; iOS uses share sheet. */
 export async function saveCsvToDevice(
   filename: string,
   content: string,

@@ -1,5 +1,5 @@
 /**
- * VISWAM LMS — Enterprise Design System
+ * VISWAM LMS - Enterprise Design System
  * AmenityForge brand · Light / Dark · WCAG-oriented
  */
 

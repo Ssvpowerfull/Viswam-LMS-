@@ -117,7 +117,7 @@ function inferSegmentKeyFromTitle(
   return extractChapterNumber(title);
 }
 
-/** Row belongs in a chapter/unit folder — explicit field or Chapter-N in title (Period titles stay direct). */
+/** Row belongs in a chapter/unit folder - explicit field or Chapter-N in title (Period titles stay direct). */
 export function learningPathUsesChapterGrouping(
   row: AdminLearningPathRow,
   grouping: LearningPathSegmentGrouping = 'chapter',
@@ -140,7 +140,7 @@ function chapterKeyFromField(fromField: string, grouping: LearningPathSegmentGro
   return `custom::${fromField.toLowerCase()}`;
 }
 
-/** Stable chapter/unit key — chapter field first, else Chapter-N / Unit-N in title. */
+/** Stable chapter/unit key - chapter field first, else Chapter-N / Unit-N in title. */
 export function learningPathChapterKey(
   row: AdminLearningPathRow,
   grouping: LearningPathSegmentGrouping = 'chapter',
@@ -406,7 +406,7 @@ export async function fetchAdminLearningPaths(opts?: { refresh?: boolean }): Pro
   }
 
   const run = async () => {
-    // Read path — provisioning belongs in license/setup flows, not every My Programs open.
+    // Read path - provisioning belongs in license/setup flows, not every My Programs open.
     const res = await apiFetch('/api/admin/learning-paths/content');
     const rows = res.ok ? unwrapApiRows<AdminLearningPathRow>(res.data) : [];
     const data = sortLearningPathContentRows(
@@ -456,7 +456,7 @@ export type AdminProductWorkspace = {
     productCodes?: string[];
   };
   products?: { code: string; name?: string; structureType?: 'class_based' | 'level_based'; posterUrl?: string; updatedAt?: string; sortOrder?: number }[];
-  /** Live active products — used to filter 21st Century Skills. */
+  /** Live active products - used to filter 21st Century Skills. */
   catalogProducts?: {
     productCode: string;
     productName: string;
@@ -516,7 +516,7 @@ export async function fetchAdminProductWorkspace(opts?: { refresh?: boolean }): 
   return promise;
 }
 
-/** Licensed products/classes/subjects for school admin — same shape as teacher scope filters. */
+/** Licensed products/classes/subjects for school admin - same shape as teacher scope filters. */
 function findWorkspaceProduct(
   workspace: AdminProductWorkspace | null,
   assignmentCode?: string,

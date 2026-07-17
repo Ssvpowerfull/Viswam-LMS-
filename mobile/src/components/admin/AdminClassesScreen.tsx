@@ -55,7 +55,7 @@ export function AdminClassesScreen() {
                 </DsText>
               ) : null}
               <DsText variant="caption" color="muted" numberOfLines={1}>
-                Product: {item.productCode || '—'} ·{' '}
+                Product: {item.productCode || '-'} ·{' '}
                 {item.subject || 'No subjects'}
               </DsText>
               <DsText variant="caption" color="muted">

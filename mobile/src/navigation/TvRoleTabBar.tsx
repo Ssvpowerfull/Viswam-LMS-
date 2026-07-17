@@ -7,7 +7,7 @@ import { Colors } from '@/constants/Colors';
 
 const TV_FOCUS = '#34d399';
 
-/** Matches CustomTabBar — hide Expo Router stack screens marked with href: null. */
+/** Matches CustomTabBar - hide Expo Router stack screens marked with href: null. */
 function isVisibleTab(options: BottomTabBarProps['descriptors'][string]['options']): boolean {
   if ((options as { href?: string | null }).href === null) return false;
   if (options.tabBarButton === null) return false;
@@ -22,7 +22,7 @@ export function tvTabBarBottomInset(bottomInset = 0): number {
 }
 
 /**
- * Bottom tab bar for Android TV — shows a clear D-pad focus ring (not just the active route).
+ * Bottom tab bar for Android TV - shows a clear D-pad focus ring (not just the active route).
  */
 export function TvRoleTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();

@@ -106,7 +106,7 @@ async function uploadViaMultipartFormData(
       resolve(parseUploadResponse(xhr.responseText || '', xhr.status));
     };
     xhr.onerror = () => {
-      resolve({ message: 'Upload failed — network error' });
+      resolve({ message: 'Upload failed - network error' });
     };
     xhr.onabort = () => {
       resolve({ message: 'Upload cancelled' });
@@ -116,7 +116,7 @@ async function uploadViaMultipartFormData(
       xhr.send(fd);
     } catch (err) {
       resolve({
-        message: err instanceof Error ? err.message : 'Upload failed — could not send file',
+        message: err instanceof Error ? err.message : 'Upload failed - could not send file',
       });
     }
   });
@@ -145,7 +145,7 @@ function parseUploadResponse(body: string, status: number): { fileUrl?: string; 
     return { message: json.message || `Upload failed (${status})` };
   }
   if (!json.fileUrl) {
-    return { message: json.message || 'Upload failed — server did not return a file URL' };
+    return { message: json.message || 'Upload failed - server did not return a file URL' };
   }
   return { fileUrl: json.fileUrl, message: json.message };
 }
@@ -317,7 +317,7 @@ export async function uploadContentFile(
       }).uploadAsync();
 
       if (!result) {
-        return { message: 'Upload failed — no response from server' };
+        return { message: 'Upload failed - no response from server' };
       }
       return parseUploadResponse(result.body, result.status);
     } catch (err) {
@@ -345,7 +345,7 @@ export async function uploadContentFile(
             },
           ).uploadAsync();
           if (!result) {
-            return { message: 'Upload failed — no response from server' };
+            return { message: 'Upload failed - no response from server' };
           }
           return parseUploadResponse(result.body, result.status);
         } catch (copyErr) {

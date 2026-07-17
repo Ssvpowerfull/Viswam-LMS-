@@ -38,7 +38,7 @@ function buildHtmlVideoPage(uri: string, title: string) {
 </html>`;
 }
 
-/** HTML5 video in WebView — stable on iOS Expo Go. */
+/** HTML5 video in WebView - stable on iOS Expo Go. */
 export function ViswamWebVideo({ uri, title = 'Video', style, onReady, onError }: Props) {
   const source = useMemo(
     () => ({

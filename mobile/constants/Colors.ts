@@ -1,4 +1,4 @@
-/** Viswam OTT — classical light theme (ivory, navy, restrained gold). */
+/** Viswam OTT - classical light theme (ivory, navy, restrained gold). */
 export const Colors = {
   background: '#F8F6F1',
   surface: '#FFFFFF',

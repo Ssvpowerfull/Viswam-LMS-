@@ -144,7 +144,7 @@ export function PathsOttVideoDetail({
     if (downloading) return;
 
     if (!showDownload) {
-      Alert.alert('Downloads disabled', 'Streaming-only mode — watch online instead.');
+      Alert.alert('Downloads disabled', 'Streaming-only mode - watch online instead.');
       return;
     }
 
@@ -185,7 +185,7 @@ export function PathsOttVideoDetail({
       if (!res.ok || !downloadUrl) {
         Alert.alert(
           'Download blocked',
-          res.message || body?.message || 'Video file unavailable — contact your administrator.',
+          res.message || body?.message || 'Video file unavailable - contact your administrator.',
         );
         return;
       }

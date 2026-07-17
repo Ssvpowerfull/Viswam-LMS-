@@ -18,16 +18,16 @@ export function extractAnswerText(v: unknown): string {
 }
 
 export function formatUserAnswer(v: unknown): string {
-  if (Array.isArray(v)) return v.map(extractAnswerText).filter(Boolean).join(', ') || '—';
+  if (Array.isArray(v)) return v.map(extractAnswerText).filter(Boolean).join(', ') || '-';
   const text = extractAnswerText(v);
-  return text || '—';
+  return text || '-';
 }
 
 export function formatCorrectAnswer(q: ExamQuestion): string {
   if (q.questionType === 'multiple' && Array.isArray(q.correctAnswer)) {
     return q.correctAnswer.map(extractAnswerText).join(', ');
   }
-  return extractAnswerText(q.correctAnswer) || '—';
+  return extractAnswerText(q.correctAnswer) || '-';
 }
 
 export function isAnswerSelected(text: string, userAns: unknown): boolean {
@@ -61,7 +61,7 @@ export function getQuestionReviewMeta(
 
   const userAns = (result.answers as Record<string, unknown> | undefined)?.[qId];
   const userText = formatUserAnswer(userAns);
-  if (userText === '—') {
+  if (userText === '-') {
     return {
       status: 'not_answered',
       subject: q?.subject,

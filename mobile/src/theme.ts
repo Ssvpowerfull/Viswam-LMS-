@@ -1,5 +1,5 @@
 /**
- * Theme bridge — maps classical Viswam OTT tokens to legacy `colors` API.
+ * Theme bridge - maps classical Viswam OTT tokens to legacy `colors` API.
  */
 import { Colors } from '@/constants/Colors';
 import { spacing, layout } from '@/src/design-system/tokens/spacing';

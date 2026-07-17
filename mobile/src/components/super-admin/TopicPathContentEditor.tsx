@@ -74,7 +74,7 @@ function ImportCatalogPanel({
             placeholderTextColor={colors.textMuted}
           />
           {!filtered.length ? (
-            <Text style={styles.hint}>{candidates.length ? 'No matches — try another search.' : emptyMessage}</Text>
+            <Text style={styles.hint}>{candidates.length ? 'No matches - try another search.' : emptyMessage}</Text>
           ) : (
             filtered.slice(0, 40).map((row) => (
               <Pressable
@@ -95,7 +95,7 @@ function ImportCatalogPanel({
             ))
           )}
           {filtered.length > 40 ? (
-            <Text style={styles.hint}>Showing first 40 — refine search to find more.</Text>
+            <Text style={styles.hint}>Showing first 40 - refine search to find more.</Text>
           ) : null}
         </>
       ) : null}
@@ -143,7 +143,7 @@ export function TopicPathContentEditor({
       <ImportCatalogPanel
         title="Import from Viswam OTT"
         subtitle="Uploaded MP4 / streaming videos from OTT Studio"
-        emptyMessage="No OTT videos to import — upload in the OTT tab first, or all are already in this folder."
+        emptyMessage="No OTT videos to import - upload in the OTT tab first, or all are already in this folder."
         candidates={ottImportCandidates}
         importing={importing}
         onImport={onImport}
@@ -152,7 +152,7 @@ export function TopicPathContentEditor({
       <ImportCatalogPanel
         title="Import from Content Studio"
         subtitle="YouTube videos and uploaded PDFs from Content Studio"
-        emptyMessage="No Content Studio items to import — add YouTube links or PDFs in Content Studio first, or all are already in this folder. PDF import requires the latest backend — restart the backend server if imports are empty."
+        emptyMessage="No Content Studio items to import - add YouTube links or PDFs in Content Studio first, or all are already in this folder. PDF import requires the latest backend - restart the backend server if imports are empty."
         candidates={contentStudioImportCandidates}
         importing={importing}
         onImport={onImport}

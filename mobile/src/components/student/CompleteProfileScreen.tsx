@@ -142,7 +142,7 @@ export function CompleteProfileScreen() {
 
             <ProfileField label="Username" hint="This login username cannot be changed.">
               <View style={styles.readOnlyField}>
-                <Text style={styles.readOnlyText}>{username || '—'}</Text>
+                <Text style={styles.readOnlyText}>{username || '-'}</Text>
               </View>
             </ProfileField>
 

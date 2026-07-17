@@ -1,4 +1,4 @@
-/** Legacy streaming tokens — prefer useAppAppearance() for theme-aware UI. */
+/** Legacy streaming tokens - prefer useAppAppearance() for theme-aware UI. */
 import { darkAppearance, lightAppearance } from './app-appearance';
 
 export const STREAMING_BG = darkAppearance.bg;

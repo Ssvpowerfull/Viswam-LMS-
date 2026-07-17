@@ -71,9 +71,9 @@ type Props = {
   myPrograms: DashboardProgramTile[];
   /** Show skeleton posters in My Programs while the first fetch is in flight. */
   programsLoading?: boolean;
-  /** Admin home — catalog programs the school has not licensed yet. */
+  /** Admin home - catalog programs the school has not licensed yet. */
   centurySkillsPrograms?: DashboardProgramTile[];
-  /** @deprecated download-only mode — kept for cache compatibility */
+  /** @deprecated download-only mode - kept for cache compatibility */
   continueVideos?: OttCatalogItem[];
   continueVideosLoading?: boolean;
   progressById?: Record<string, number>;
@@ -153,7 +153,7 @@ function DashboardHeader({
   );
 }
 
-/** Shared Viswam LMS home top bar — compact logo, account, welcome line. */
+/** Shared Viswam LMS home top bar - compact logo, account, welcome line. */
 export function LmsHomeHeader({
   welcomeName,
   roleCaption,

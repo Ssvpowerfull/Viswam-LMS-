@@ -96,7 +96,7 @@ export async function fetchSchoolWorkspaceDetail(
   };
 }
 
-/** Licensed products — workspace first, then school-detail / admins list fallback. */
+/** Licensed products - workspace first, then school-detail / admins list fallback. */
 export async function fetchSchoolLicenseAssignments(
   schoolAdminId: string,
 ): Promise<SchoolProductAssignment[]> {

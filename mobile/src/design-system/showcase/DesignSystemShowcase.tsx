@@ -89,7 +89,7 @@ export function DesignSystemShowcase() {
 
       <View style={{ marginTop: 20 }}>
         <DsCourseCard
-          title="Mathematics — Class 10"
+          title="Mathematics - Class 10"
           subtitle="Algebra & geometry"
           progress={42}
           badge="LMS"

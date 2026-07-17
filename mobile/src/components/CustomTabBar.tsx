@@ -11,7 +11,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { BottomTabBarHeightCallbackContext } from '@react-navigation/bottom-tabs';
+import { StackActions } from '@react-navigation/native';
 import { useRouter, type Href } from 'expo-router';
+import { emitTabReset } from '@/src/navigation/tab-reset';
 import { useAuth } from '@/src/lib/auth';
 import {
   abacusHomePath,
@@ -30,7 +32,7 @@ const ACTIVE_CUBOID = 44;
 const GOLD = '#F5C96A';
 const GOLD_ICON = '#7A5300';
 
-// Real blur only on iOS — Android blur/compositing is expensive and hurts
+// Real blur only on iOS - Android blur/compositing is expensive and hurts
 // touch latency, so it gets a near-opaque solid fill instead.
 const USE_BLUR = Platform.OS === 'ios';
 
@@ -185,15 +187,28 @@ export function CustomTabBar({
             : route.name;
 
       const onPress = () => {
-        if (isFocused) return;
         const event = navigation.emit({
           type: 'tabPress',
           target: route.key,
           canPreventDefault: true,
         });
-        if (!event.defaultPrevented) {
+        if (event.defaultPrevented) return;
+
+        if (!isFocused) {
           navigation.navigate(route.name, route.params);
         }
+
+        // Always land on the tab's first page: pop any nested stack back to its
+        // root and let screens with internal drill-down state reset themselves.
+        const nested = route.state;
+        if (
+          nested?.key &&
+          typeof nested.index === 'number' &&
+          nested.index > 0
+        ) {
+          navigation.dispatch({ ...StackActions.popToTop(), target: nested.key });
+        }
+        emitTabReset(route.name);
       };
 
       const color = isFocused ? activeColor : inactiveColor;

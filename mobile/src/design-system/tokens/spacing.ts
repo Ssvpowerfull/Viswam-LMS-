@@ -1,4 +1,4 @@
-/** Large, breathable spacing — enterprise SaaS rhythm. */
+/** Large, breathable spacing - enterprise SaaS rhythm. */
 
 export const spacing = {
   '0': 0,

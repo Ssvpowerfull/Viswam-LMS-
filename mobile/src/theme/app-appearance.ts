@@ -1,4 +1,4 @@
-/** Premium app shell colors — readable light & soft dark (not pure black). */
+/** Premium app shell colors - readable light & soft dark (not pure black). */
 
 export type AppAppearanceColors = {
   bg: string;

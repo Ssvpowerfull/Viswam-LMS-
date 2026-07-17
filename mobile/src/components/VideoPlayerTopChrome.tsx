@@ -13,7 +13,7 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-/** Floating top bar — always below notch/status bar, above video WebViews. */
+/** Floating top bar - always below notch/status bar, above video WebViews. */
 export function VideoPlayerTopChrome({
   title,
   onClose,

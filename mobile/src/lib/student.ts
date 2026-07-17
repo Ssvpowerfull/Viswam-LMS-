@@ -39,7 +39,7 @@ export type DashboardBootstrap = {
       updatedAt?: string;
       sortOrder?: number;
     }>;
-    /** Live active products — used to filter 21st Century Skills. */
+    /** Live active products - used to filter 21st Century Skills. */
     catalogProducts?: Array<{
       productCode: string;
       productName: string;
@@ -252,7 +252,7 @@ function mapStudentLearningRow(row: StudentLearningPathRow) {
   };
 }
 
-/** Flat rows from student learning-paths API (web parity — includes path folders + catalog order). */
+/** Flat rows from student learning-paths API (web parity - includes path folders + catalog order). */
 export async function fetchStudentLearningPathRows(opts?: {
   refresh?: boolean;
 }): Promise<{ rows: StudentPathBrowseRow[]; ok: boolean }> {

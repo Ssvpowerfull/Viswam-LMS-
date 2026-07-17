@@ -71,7 +71,7 @@ function GoogleCastControl({
 
   const openCastPicker = async () => {
     if (castState == null || castState === CastState.NO_DEVICES_AVAILABLE) {
-      // Kick discovery again — it may have failed or been skipped on first mount.
+      // Kick discovery again - it may have failed or been skipped on first mount.
       resetOttCastDiscoveryFlag();
       void ensureOttCastDiscovery();
     }
@@ -101,7 +101,7 @@ function GoogleCastControl({
 }
 
 /**
- * Cast control — top-right, away from back.
+ * Cast control - top-right, away from back.
  * iOS: AirPlay + Chromecast when native build includes Google Cast.
  * Android: native Cast device picker (Chromecast / Cast TV).
  */

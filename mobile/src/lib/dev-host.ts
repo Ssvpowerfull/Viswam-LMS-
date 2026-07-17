@@ -60,7 +60,7 @@ export function resolveDevBaseUrl(
 
 /**
  * Web client URL for WebView screens (super-admin subscriptions, content studio, etc.).
- * Defaults to production Vercel even in Expo Go — local Vite (5173) is opt-in only.
+ * Defaults to production Vercel even in Expo Go - local Vite (5173) is opt-in only.
  */
 export function resolveWebAppBaseUrl(envValue: string | undefined, fallback: string): string {
   const trimmed = envValue?.trim().replace(/\/$/, '');

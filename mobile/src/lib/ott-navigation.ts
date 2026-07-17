@@ -9,7 +9,7 @@ export function ottScreenPath(audience: OttAudience): string {
   return '/student/ott';
 }
 
-/** Open OTT focused on one video — auto stream or download based on school mode. */
+/** Open OTT focused on one video - auto stream or download based on school mode. */
 export function navigateToOttContent(
   router: Router,
   audience: OttAudience,

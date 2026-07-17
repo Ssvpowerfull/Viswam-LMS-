@@ -121,7 +121,7 @@ export async function setProductPeriodSubtopicContents(
   if (!res.ok) throw new Error(res.message || 'Failed to save subtopic contents');
 }
 
-/** @deprecated Use subtopics — legacy flat period content */
+/** @deprecated Use subtopics - legacy flat period content */
 export async function setProductPeriodContents(
   periodId: string,
   productCode: string,

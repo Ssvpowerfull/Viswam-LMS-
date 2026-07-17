@@ -15,7 +15,7 @@ export const ABACUS_ABOUT_CHAPTERS = [
     id: 'fingers',
     label: 'Chapter 3',
     title: 'Finger Movements',
-    subtitle: 'Thumb and index only — the pincer grip.',
+    subtitle: 'Thumb and index only - the pincer grip.',
   },
 ] as const;
 
@@ -25,7 +25,7 @@ export const ABACUS_ABOUT_CHAPTER_NAV_ALL = 'all' as const;
 
 export type AbacusAboutChapterNavId = AbacusAboutChapterId | typeof ABACUS_ABOUT_CHAPTER_NAV_ALL;
 
-/** Single dropdown — all chapters plus jump-to-section navigation. */
+/** Single dropdown - all chapters plus jump-to-section navigation. */
 export const ABACUS_ABOUT_CHAPTER_NAV_OPTIONS = [
   {
     id: ABACUS_ABOUT_CHAPTER_NAV_ALL,

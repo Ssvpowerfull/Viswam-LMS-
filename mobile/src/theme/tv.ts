@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-/** 10-foot UI scaling — use when Platform.isTV is true. */
+/** 10-foot UI scaling - use when Platform.isTV is true. */
 export const TV = {
   focusColor: '#34d399',
   focusGlow: 'rgba(52, 211, 153, 0.55)',

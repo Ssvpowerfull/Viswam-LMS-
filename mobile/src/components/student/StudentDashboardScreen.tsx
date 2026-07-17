@@ -140,7 +140,7 @@ function HeroSection({
       style={styles.hero}
     >
       <Text style={styles.heroSub}>
-        {stream ? `${stream} journey` : 'Personalized journey'} — complete lessons, earn XP, and climb
+        {stream ? `${stream} journey` : 'Personalized journey'} - complete lessons, earn XP, and climb
         the leaderboard.
       </Text>
 
@@ -316,8 +316,8 @@ export function StudentDashboardScreen() {
 
   const displayName = getStudentFirstName(bootstrap?.user?.fullName || user?.fullName);
   const studentCaption = bootstrap?.user?.educationStream
-    ? `${bootstrap.user.educationStream} — learn, practice & earn rewards`
-    : 'Student — learn, practice & earn rewards';
+    ? `${bootstrap.user.educationStream} - learn, practice & earn rewards`
+    : 'Student - learn, practice & earn rewards';
   const subjects = bootstrap?.subjects ?? [];
   const overallProgress = bootstrap?.user?.overallProgress ?? 0;
 
@@ -351,7 +351,7 @@ export function StudentDashboardScreen() {
   );
 
   const includeAbacus = hasAbacusAccess(user);
-  // Wait for bootstrap before injecting Abacus — otherwise the bundled static
+  // Wait for bootstrap before injecting Abacus - otherwise the bundled static
   // poster flashes for ~1s until the API posterUrl arrives.
   const showAbacus = includeAbacus && bootstrap != null;
 
@@ -393,7 +393,7 @@ export function StudentDashboardScreen() {
     );
   }
 
-  // Phone/tablet: never block the whole screen on the network — paint the
+  // Phone/tablet: never block the whole screen on the network - paint the
   // header and layout instantly with placeholder stats, fill in as data lands.
   const gp = profile ?? PLACEHOLDER_PROFILE;
 
@@ -447,7 +447,7 @@ export function StudentDashboardScreen() {
           />
           <StatChip
             label="Rank"
-            value={gp.rank != null ? `#${gp.rank}` : '—'}
+            value={gp.rank != null ? `#${gp.rank}` : '-'}
             hint="Class leaderboard"
             icon="trophy-outline"
             iconColor={colors.navy}

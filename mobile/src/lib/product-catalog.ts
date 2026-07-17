@@ -16,7 +16,7 @@ export type PlatformProductCatalogEntry = {
   icon: keyof typeof Ionicons.glyphMap;
 };
 
-/** Canonical SkillHour product lineup — used for dashboard rails and banners. */
+/** Canonical SkillHour product lineup - used for dashboard rails and banners. */
 export const PLATFORM_PRODUCT_CATALOG: PlatformProductCatalogEntry[] = [
   {
     key: 'eel',
@@ -120,7 +120,7 @@ function normalizeAliasCode(alias: string): string {
     .replace(/[^A-Z0-9_]/g, '');
 }
 
-// Alias codes/phrases never change at runtime — precompute once instead of
+// Alias codes/phrases never change at runtime - precompute once instead of
 // re-running the regex pipeline for every row × entry × alias lookup.
 type PreparedAliases = {
   codes: string[];
@@ -169,7 +169,7 @@ function entryMatchesProduct(
   return false;
 }
 
-// Catalog matching is called for every content row during filtering/sorting —
+// Catalog matching is called for every content row during filtering/sorting -
 // memoize since the same (code, name) pairs repeat thousands of times per pass.
 const matchPlatformProductCache = new Map<string, PlatformProductCatalogEntry | null>();
 const MATCH_CACHE_MAX = 2000;
@@ -314,7 +314,7 @@ export function resolveProductGroupCatalogCode(
   return trimmed || null;
 }
 
-/** One rail tile per catalog program — safety net after tile mapping. */
+/** One rail tile per catalog program - safety net after tile mapping. */
 export function dedupeDashboardTilesByCatalog<
   T extends { key: string; name: string; image?: ImageSourcePropType; assigned?: boolean },
 >(tiles: T[]): T[] {
@@ -344,7 +344,7 @@ export function buildDashboardProgramTiles(
   }>,
   options?: {
     includeAbacus?: boolean;
-    /** Active products from API — required to hide deleted/inactive catalog tiles. */
+    /** Active products from API - required to hide deleted/inactive catalog tiles. */
     activeCatalogProducts?: Array<{ productCode: string; productName?: string }> | null;
   },
 ): { myPrograms: DashboardProgramTile[]; allPrograms: DashboardProgramTile[]; unsubscribedPrograms: DashboardProgramTile[] } {

@@ -9,7 +9,7 @@ export function teacherTabBarBottomInset(safeBottom: number): number {
 
 export type TeacherTabBarMode = 'default' | 'hidden';
 
-/** Hides tab bar on Tool — `display:none` alone fails on Android. */
+/** Hides tab bar on Tool - `display:none` alone fails on Android. */
 export function teacherTabBarStyle(
   tabBarBottom: number,
   mode: TeacherTabBarMode = 'default',

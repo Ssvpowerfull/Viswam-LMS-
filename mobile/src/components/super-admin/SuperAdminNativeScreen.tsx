@@ -11,7 +11,7 @@ type Props = {
   scrollRef?: RefObject<ScrollView | null>;
 };
 
-/** Native super-admin module — classical shell, no WebView. */
+/** Native super-admin module - classical shell, no WebView. */
 export function SuperAdminNativeScreen({ title, subtitle, badge, children, scrollRef }: Props) {
   return (
     <SuperAdminPageShell

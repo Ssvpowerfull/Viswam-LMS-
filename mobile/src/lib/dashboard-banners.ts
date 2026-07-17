@@ -293,7 +293,7 @@ export function buildWelcomeBannerSlides(
   const welcome: WelcomeBannerSlide = {
     id: 'welcome',
     title: 'Discover ideas to success everyday',
-    subtitle: 'Stream lessons, download offline, and learn smarter — built for schools.',
+    subtitle: 'Stream lessons, download offline, and learn smarter - built for schools.',
     gradient: ['#0B1F3A', '#153456', '#1e4a7a'],
     icon: 'school-outline',
     ctaLabel: `Open ${myClassesLabel}`,

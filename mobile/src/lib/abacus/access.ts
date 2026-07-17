@@ -1,7 +1,7 @@
 import type { AbacusPortalCatalogLevel } from './types';
 
 export function formatAbacusCeilingLabel(category: string, level: string): string {
-  if (!category && !level) return '—';
+  if (!category && !level) return '-';
   if (!level) return category;
   return `${category} · ${level}`;
 }

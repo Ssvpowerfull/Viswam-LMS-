@@ -30,7 +30,7 @@ type Props = {
 };
 
 function formatWhen(iso?: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   try {
     return new Date(iso).toLocaleString(undefined, {
       day: 'numeric',
@@ -40,7 +40,7 @@ function formatWhen(iso?: string | null): string {
       minute: '2-digit',
     });
   } catch {
-    return '—';
+    return '-';
   }
 }
 
@@ -348,7 +348,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
         </View>
       </View>
       <DsText variant="caption" color="muted" style={styles.resetHint}>
-        Clears counted downloads for {formatMonthKey(detail.monthKey)} only — streams are not affected.
+        Clears counted downloads for {formatMonthKey(detail.monthKey)} only - streams are not affected.
       </DsText>
 
       <View style={styles.quotaWrap}>

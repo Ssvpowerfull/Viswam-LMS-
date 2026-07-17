@@ -11,7 +11,7 @@ import { useTvPointerOnFocus } from './TvPointerContext';
 import { TV } from '@/src/theme/tv';
 
 type Props = PressableProps & {
-  /** Netflix-style focus ring — default true on TV. */
+  /** Netflix-style focus ring - default true on TV. */
   showFocusRing?: boolean;
   focusScale?: number;
   hasTVPreferredFocus?: boolean;
@@ -23,7 +23,7 @@ type Props = PressableProps & {
 
 /**
  * D-pad focusable pressable with scale animation, glow border, and shadow on TV.
- * No-op styling changes on phones — use instead of raw Pressable on TV layouts.
+ * No-op styling changes on phones - use instead of raw Pressable on TV layouts.
  */
 export const TvFocusablePressable = forwardRef<View, Props>(function TvFocusablePressable(
   {

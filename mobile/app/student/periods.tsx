@@ -31,7 +31,7 @@ export default function StudentPeriodsScreen() {
         subtitle="What to study in each period"
         badge="Timetable"
       />
-      <Text style={styles.caption}>TIMETABLE — TAP A PERIOD TO OPEN</Text>
+      <Text style={styles.caption}>TIMETABLE - TAP A PERIOD TO OPEN</Text>
 
       {sorted.length === 0 ? (
         <Text style={styles.empty}>No periods assigned yet.</Text>

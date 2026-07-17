@@ -11,7 +11,7 @@ function canProgrammaticallyRotate(): boolean {
   return Platform.OS !== 'web';
 }
 
-/** Android TV / Google TV (Platform.isTV) — never force portrait. */
+/** Android TV / Google TV (Platform.isTV) - never force portrait. */
 export function isTvDevice(
   width = Dimensions.get('window').width,
   height = Dimensions.get('window').height,
@@ -28,7 +28,7 @@ function isLandscapeOrientation(orientation: ScreenOrientation.Orientation): boo
   );
 }
 
-/** True while OTT / abacus video locks landscape — blocks portrait reset. */
+/** True while OTT / abacus video locks landscape - blocks portrait reset. */
 export function isPlaybackOrientationLocked(): boolean {
   return playbackLockCount > 0 || playbackOrientationDesired;
 }
@@ -37,7 +37,7 @@ export function markPlaybackOrientationDesired(active: boolean): void {
   playbackOrientationDesired = active;
 }
 
-/** Phones only — portrait dashboards, login, lists. TVs stay landscape. */
+/** Phones only - portrait dashboards, login, lists. TVs stay landscape. */
 export async function lockAppPortrait(): Promise<void> {
   if (Platform.OS === 'web' || isPlaybackOrientationLocked()) return;
   if (isTvDevice()) {
@@ -54,7 +54,7 @@ export async function lockAppPortrait(): Promise<void> {
 
 /**
  * Default orientation by device.
- * iOS: do not globally lock portrait — it fights Modal + react-native-screens during video.
+ * iOS: do not globally lock portrait - it fights Modal + react-native-screens during video.
  */
 export async function syncDefaultOrientation(
   width = Dimensions.get('window').width,
@@ -151,7 +151,7 @@ export async function ensureLandscapeOrientation(): Promise<boolean> {
   return forceLandscapeOrientation();
 }
 
-/** End landscape playback — phones return to portrait; TVs stay landscape. */
+/** End landscape playback - phones return to portrait; TVs stay landscape. */
 export async function releaseLandscapePlayback(): Promise<void> {
   if (Platform.OS === 'web') return;
   playbackLockCount = Math.max(0, playbackLockCount - 1);

@@ -84,7 +84,7 @@ function NavBack({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-/** Super Admin Paths — folders + import from Viswam OTT & Content Studio. */
+/** Super Admin Paths - folders + import from Viswam OTT & Content Studio. */
 export function SuperAdminPathsManager() {
   const ottPreview = useOttCatalogPreview();
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
@@ -489,7 +489,7 @@ export function SuperAdminPathsManager() {
         setMsg(res.message || 'Could not restore folder');
         return;
       }
-      setMsg('Folder restored — re-import videos if they were removed from this folder');
+      setMsg('Folder restored - re-import videos if they were removed from this folder');
       await reloadAllFolders();
     })();
   };
@@ -685,7 +685,7 @@ export function SuperAdminPathsManager() {
             {showNewFolder ? (
               <SaPanel
                 title={currentFolder ? 'New subfolder' : 'New folder'}
-                subtitle="Type any name you want — e.g. Unit 1, Week 2, Introduction"
+                subtitle="Type any name you want - e.g. Unit 1, Week 2, Introduction"
               >
                 <TextInput
                   style={styles.search}
@@ -714,7 +714,7 @@ export function SuperAdminPathsManager() {
               subtitle={
                 currentFolder
                   ? 'Open a subfolder or go back to add folders at another level'
-                  : 'Create folders with any names — teachers and students will see this structure'
+                  : 'Create folders with any names - teachers and students will see this structure'
               }
             >
               {selectedProductGroup && allFolders.length === 0 ? (
@@ -882,7 +882,7 @@ export function SuperAdminPathsManager() {
             />
             <SaPanel
               title="Products"
-              subtitle="Pick a product to design its folder structure — open a folder to import OTT & Content Studio videos"
+              subtitle="Pick a product to design its folder structure - open a folder to import OTT & Content Studio videos"
             >
               {!filteredProducts.length ? (
                 <SaEmptyState

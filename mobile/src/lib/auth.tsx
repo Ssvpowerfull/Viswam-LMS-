@@ -250,7 +250,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ).catch((err) => {
         const msg = err instanceof Error ? err.message : 'Network request failed';
         throw new Error(
-          `${msg}. Cannot reach ${API_BASE_URL} — ensure backend is running (cd backend && npm start), phone and PC on same Wi‑Fi, then reload the app.`,
+          `${msg}. Cannot reach ${API_BASE_URL} - ensure backend is running (cd backend && npm start), phone and PC on same Wi‑Fi, then reload the app.`,
         );
       });
       const json = (await res.json().catch(() => ({}))) as {

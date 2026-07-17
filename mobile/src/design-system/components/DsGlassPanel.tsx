@@ -9,7 +9,7 @@ type Props = ViewProps & {
   padding?: boolean;
 };
 
-/** Frosted glass panel — iOS/Android blur with themed fallback. */
+/** Frosted glass panel - iOS/Android blur with themed fallback. */
 export function DsGlassPanel({ children, intensity = 40, padding = true, style, ...rest }: Props) {
   const { theme } = useTheme();
   const styles = useThemedStyles((t) => ({

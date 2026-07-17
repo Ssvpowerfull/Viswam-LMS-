@@ -144,7 +144,7 @@ export function SuperAdminExamQuestionsScreen() {
 
   return (
     <SuperAdminPageShell
-      title={exam ? `Questions — ${exam.title}` : 'Questions'}
+      title={exam ? `Questions - ${exam.title}` : 'Questions'}
       subtitle="Add manually or upload CSV / XLSX"
       badge="Exams"
       showBack
@@ -154,7 +154,7 @@ export function SuperAdminExamQuestionsScreen() {
 
         {examSubjectList.length > 0 ? (
           <View style={styles.subjectBlock}>
-            <Text style={styles.subjectLabel}>Step 1 — select subject(s) for CSV import</Text>
+            <Text style={styles.subjectLabel}>Step 1 - select subject(s) for CSV import</Text>
             <View style={styles.subjectRow}>
               {examSubjectList.map((sub) => {
                 const active = csvImportSubjects.includes(sub);

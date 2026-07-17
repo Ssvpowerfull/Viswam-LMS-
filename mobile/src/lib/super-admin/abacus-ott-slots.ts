@@ -4,7 +4,7 @@ import { extractPlainSubjectName, resolveCatalogSubjectName } from '@/src/lib/su
 
 export type AbacusOttChip = { id: string; label: string; key: string };
 
-/** Internal curriculum slot — level subjects are stored per class; OTT uses slot 1. */
+/** Internal curriculum slot - level subjects are stored per class; OTT uses slot 1. */
 export const ABACUS_OTT_CURRICULUM_CLASS = '1';
 
 export function sortAbacusOttClassNumbers(classNums: string[]): string[] {

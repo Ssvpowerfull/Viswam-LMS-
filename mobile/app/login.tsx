@@ -5,7 +5,7 @@ import { PremiumAuthExperience } from '@/src/components/auth/PremiumAuthExperien
 import { resolvePostLoginPathSync, useAuth } from '@/src/lib/auth';
 import { PRODUCT_NAME } from '@/src/lib/brand';
 
-/** LoginScreen — premium sign-in (direct route / deep links). */
+/** LoginScreen - premium sign-in (direct route / deep links). */
 export default function LoginScreen() {
   const router = useRouter();
   const { user, loading, signIn } = useAuth();

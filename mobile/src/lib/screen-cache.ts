@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PREFIX = 'viswam:screen-cache:';
 
-/** Active account — disk entries from other users are ignored / overwritten. */
+/** Active account - disk entries from other users are ignored / overwritten. */
 let cacheOwnerId: string | null = null;
 
 type OwnedEnvelope<T> = { ownerId: string; data: T };
@@ -34,7 +34,7 @@ export async function readScreenCache<T>(key: string): Promise<T | null> {
       if (cacheOwnerId && parsed.ownerId !== cacheOwnerId) return null;
       return parsed.data as T;
     }
-    // Legacy unscoped entries — only reuse when no owner is set yet.
+    // Legacy unscoped entries - only reuse when no owner is set yet.
     if (cacheOwnerId) return null;
     return parsed as T;
   } catch {

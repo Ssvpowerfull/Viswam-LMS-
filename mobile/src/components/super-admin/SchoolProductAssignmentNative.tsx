@@ -15,7 +15,7 @@ type Props = {
   rows: ProductAssignmentRow[];
   onChange: (rows: ProductAssignmentRow[]) => void;
   catalogProducts: Product[];
-  /** Default max students — applied to new product slots when a product is selected. */
+  /** Default max students - applied to new product slots when a product is selected. */
   defaultMaxStrength?: string;
 };
 

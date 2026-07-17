@@ -66,6 +66,7 @@ import {
 } from '@/src/lib/product-catalog';
 import { getProductPoster } from '@/src/lib/product-posters';
 import { MY_CLASSES_LABEL, type PathsAudience } from '@/src/lib/paths-navigation';
+import { useTabPressReset } from '@/src/navigation/tab-reset';
 import {
   markPathsCatalogFresh,
   pathsCatalogIsFresh,
@@ -93,9 +94,9 @@ import {
 
 type Props = {
   audience?: PathsAudience;
-  /** My Classes tab — always reopen at programs list. */
+  /** My Classes tab - always reopen at programs list. */
   resetOnFocus?: boolean;
-  /** Opened from Home stack — back at root returns to dashboard. */
+  /** Opened from Home stack - back at root returns to dashboard. */
   fromHomeStack?: boolean;
 };
 
@@ -429,7 +430,7 @@ const PathsProductCard = memo(function PathsProductCard({
   pathsOnlyBrowse: boolean;
   pathFoldersLoading: boolean;
   allPathFoldersCount: number;
-  /** Content still fetching — never show a "0 items" count mid-load. */
+  /** Content still fetching - never show a "0 items" count mid-load. */
   countsPending: boolean;
   onPress: () => void;
 }) {
@@ -687,7 +688,7 @@ export function StreamingLearningPathsScreen({
       })
       .catch(() => {});
 
-    // Soft fetch — uses in-flight coalesce + memory cache (no refresh bypass).
+    // Soft fetch - uses in-flight coalesce + memory cache (no refresh bypass).
     const refreshNetwork = () =>
       Promise.all([
         loadStreamingLearningPathCatalog(audience, { includeAbacus: includeAbacusRef.current }),
@@ -758,6 +759,10 @@ export function StreamingLearningPathsScreen({
       resetBrowseState();
     }, [resetBrowseState, resetOnFocus, initialContentId, initialProductCode]),
   );
+
+  // Tapping the My Programs pill in the bottom nav always returns to the
+  // programs list, no matter how deep the user has drilled down.
+  useTabPressReset(['learning-paths', 'learn'], resetBrowseState);
 
   const licensedProducts = useMemo(() => {
     const source =

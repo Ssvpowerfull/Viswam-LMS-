@@ -277,7 +277,7 @@ export function SuperAdminPeriodsManager() {
           selectedClass: classes[0]?.classNumber || '',
         });
       }
-      setMsg(useSubtopics ? 'Period created — add subtopics inside it' : 'Period created — add content inside it');
+      setMsg(useSubtopics ? 'Period created - add subtopics inside it' : 'Period created - add content inside it');
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Failed');
     }
@@ -302,7 +302,7 @@ export function SuperAdminPeriodsManager() {
           selectedClass: e.selectedClass || classes[0]?.classNumber || '',
         }));
       }
-      setMsg('Subtopic created — add videos inside it');
+      setMsg('Subtopic created - add videos inside it');
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Failed');
     }
@@ -616,7 +616,7 @@ export function SuperAdminPeriodsManager() {
                         Classic layout: add content directly to this period.
                       </Text>
                       {period.contents.length === 0 ? (
-                        <Text style={styles.emptySub}>No content yet — add below.</Text>
+                        <Text style={styles.emptySub}>No content yet - add below.</Text>
                       ) : (
                         period.contents.map((c) => (
                           <View key={c.id} style={styles.contentRow}>
@@ -664,7 +664,7 @@ export function SuperAdminPeriodsManager() {
       )}
       {selectedProduct ? (
         <Text style={styles.hint}>
-          Periods for {productLabel(productCode, products)} — applies to all schools on this product.
+          Periods for {productLabel(productCode, products)} - applies to all schools on this product.
         </Text>
       ) : null}
     </View>

@@ -303,7 +303,7 @@ export function peekStreamingLearningPathCatalog(audience: PathsAudience): {
   return null;
 }
 
-/** Licensed product list only — fast path for My Programs tiles. */
+/** Licensed product list only - fast path for My Programs tiles. */
 export async function fetchStreamingLearningPathProducts(
   audience: PathsAudience,
   includeAbacus?: boolean,
@@ -473,7 +473,7 @@ export function recentVideosFromLearningPathRows(items: AdminLearningPathRow[]):
     .map(rowToRecentVideo);
 }
 
-/** Recent dashboard videos — same licensed catalog as My Classes so deep links resolve. */
+/** Recent dashboard videos - same licensed catalog as My Classes so deep links resolve. */
 export async function fetchRecentPathVideos(audience: OttAudience | 'super-admin'): Promise<OttCatalogItem[]> {
   if (audience === 'super-admin') {
     const ottRows = (await fetchChannelContent('ott')).rows;

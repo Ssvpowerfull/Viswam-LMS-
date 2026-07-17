@@ -9,7 +9,7 @@ type Props = {
   variant?: 'default' | 'compact' | 'landscape';
 };
 
-/** Renders abacus questions — one line for %, BODMAS, √, etc.; stacked lines for column addition. */
+/** Renders abacus questions - one line for %, BODMAS, √, etc.; stacked lines for column addition. */
 export function AbacusQuestionText({ question, align = 'right', variant = 'default' }: Props) {
   const lines = getAbacusQuestionLines(question);
   const singleLine = isAbacusExpressionQuestion(question);

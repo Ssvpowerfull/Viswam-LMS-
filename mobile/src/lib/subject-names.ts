@@ -1,4 +1,4 @@
-/** Subject name helpers — aligned with client/src/lib/subject-names.ts */
+/** Subject name helpers - aligned with client/src/lib/subject-names.ts */
 
 export function extractPlainSubjectName(name: string): string {
   const base = String(name || '').split('__deleted__')[0].trim();

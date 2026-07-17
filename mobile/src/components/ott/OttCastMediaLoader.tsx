@@ -18,7 +18,7 @@ export function OttCastMediaLoader({ mediaUrl, title, posterUrl }: Props) {
 
   useEffect(() => {
     if (!client) {
-      // Session ended — allow the next session (same or another TV) to reload media.
+      // Session ended - allow the next session (same or another TV) to reload media.
       loadedUrlRef.current = null;
       return;
     }

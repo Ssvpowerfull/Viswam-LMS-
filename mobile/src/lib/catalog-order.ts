@@ -56,7 +56,7 @@ function sequenceFromRow(row: CatalogOrderRow): number | null {
   );
 }
 
-/** Match backend compareContentCatalogOrder — lower catalogOrder first, then createdAt. */
+/** Match backend compareContentCatalogOrder - lower catalogOrder first, then createdAt. */
 export function compareCatalogOrder(a: CatalogOrderRow, b: CatalogOrderRow): number {
   const oa = typeof a?.catalogOrder === 'number' && a.catalogOrder > 0 ? a.catalogOrder : 0;
   const ob = typeof b?.catalogOrder === 'number' && b.catalogOrder > 0 ? b.catalogOrder : 0;
@@ -71,7 +71,7 @@ export function compareCatalogOrder(a: CatalogOrderRow, b: CatalogOrderRow): num
   });
 }
 
-/** Learning-path rows — super-admin catalogOrder first; title heuristics only for legacy rows. */
+/** Learning-path rows - super-admin catalogOrder first; title heuristics only for legacy rows. */
 export function compareLearningPathContentOrder(
   a: CatalogOrderRow,
   b: CatalogOrderRow,
@@ -99,7 +99,7 @@ export function compareLearningPathContentOrder(
 
 // Sorting runs over thousands of rows several times per screen. Comparators
 // that re-run regexes and `new Date()` per comparison (n·log n times) froze the
-// JS thread for seconds — so precompute each row's sort key once, then sort.
+// JS thread for seconds - so precompute each row's sort key once, then sort.
 type ContentSortKey = {
   order: number;
   period: number | null;

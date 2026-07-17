@@ -183,7 +183,7 @@ export function SuperAdminOttStudioManager() {
       const rows = (await fetchChannelContent('ott')).rows;
       setVideos((prev) => mergeListOnRefresh(prev, rows, silent));
     } catch {
-      setMsg('Could not refresh catalog — check connection and try again');
+      setMsg('Could not refresh catalog - check connection and try again');
     } finally {
       setRefreshingCatalog(false);
     }
@@ -379,7 +379,7 @@ export function SuperAdminOttStudioManager() {
     (v: ChannelContent) => {
       const subjectLabel = isAbacusProduct
         ? formatAbacusOttCatalogLabel(resolveCatalogSubjectName(v), abacusCatalog)
-        : extractPlainSubjectName(resolveCatalogSubjectName(v)) || '—';
+        : extractPlainSubjectName(resolveCatalogSubjectName(v)) || '-';
       const quality = (v as { maxStreamQuality?: string }).maxStreamQuality;
       const slot =
         v.classNumber != null && v.classNumber !== ''
@@ -480,7 +480,7 @@ export function SuperAdminOttStudioManager() {
       return;
     }
     if (file.includes('youtube') || file.includes('youtu.be')) {
-      const text = 'OTT catalog uses uploaded files — YouTube links cannot be previewed here';
+      const text = 'OTT catalog uses uploaded files - YouTube links cannot be previewed here';
       setMsg(text);
       setPreviewError(text);
       setPreviewLoading(false);
@@ -568,7 +568,7 @@ export function SuperAdminOttStudioManager() {
 
   const pickVideo = async () => {
     const pick = await DocumentPicker.getDocumentAsync({
-      // Android returns content:// URIs — upload uses FormData (no full cache copy).
+      // Android returns content:// URIs - upload uses FormData (no full cache copy).
       copyToCacheDirectory: Platform.OS === 'ios',
       type: 'video/*',
     });
@@ -603,7 +603,7 @@ export function SuperAdminOttStudioManager() {
         setFileSize(asset.size || 0);
         setLocalPreviewUri(asset.uri);
         closePreview();
-        setMsg('Video uploaded — tap View uploaded video to preview, then Save to catalog');
+        setMsg('Video uploaded - tap View uploaded video to preview, then Save to catalog');
       } else {
         setMsg(up.message || 'Upload failed');
       }
@@ -683,8 +683,8 @@ export function SuperAdminOttStudioManager() {
         : chipSubjects.find((s) => s.id === subjectId)?.label || '';
       setMsg(
         subjectLabel
-          ? `Added to OTT catalog (${subjectLabel}) — streaming setup continues in background`
-          : 'Added to OTT catalog — streaming setup continues in background',
+          ? `Added to OTT catalog (${subjectLabel}) - streaming setup continues in background`
+          : 'Added to OTT catalog - streaming setup continues in background',
       );
     } else {
       setMsg(res.message || 'Save failed');
@@ -815,7 +815,7 @@ export function SuperAdminOttStudioManager() {
           label="Chapter name"
           value={chapter}
           onChangeText={setChapter}
-          placeholder="e.g. Chapter 1 — Introduction"
+          placeholder="e.g. Chapter 1 - Introduction"
         />
         <SaField label="Video title" value={title} onChangeText={setTitle} />
         <OttFilterDropdown
@@ -880,7 +880,7 @@ export function SuperAdminOttStudioManager() {
               label="Chapter name"
               value={editingChapter}
               onChangeText={setEditingChapter}
-              placeholder="e.g. Chapter 1 — Introduction"
+              placeholder="e.g. Chapter 1 - Introduction"
             />
             <SaField label="Video title" value={editingTitle} onChangeText={setEditingTitle} />
             <View style={styles.rowActions}>

@@ -216,7 +216,7 @@ export function productLabelsForClassNumber(
 
 const productsCache = createListCache<Product>('super-admin:products');
 
-/** Cached products (default active list) — for instant screen seeds; revalidate with fetchProducts. */
+/** Cached products (default active list) - for instant screen seeds; revalidate with fetchProducts. */
 export function peekProductsCache(): Product[] | null {
   return productsCache.peek();
 }

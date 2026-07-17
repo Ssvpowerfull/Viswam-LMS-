@@ -31,7 +31,7 @@ export type SubjectCurriculumSlot = {
   key: string;
 };
 
-/** Catalog + provisioned subject slots — parity with web product-curriculum-panel. */
+/** Catalog + provisioned subject slots - parity with web product-curriculum-panel. */
 export function buildSubjectCurriculumSlots(
   product: Product | null,
   classNum: string,
@@ -80,7 +80,7 @@ export function buildSubjectCurriculumSlots(
   return slots;
 }
 
-/** @deprecated Use buildSubjectCurriculumSlots — returns provisioned-only chips for legacy callers. */
+/** @deprecated Use buildSubjectCurriculumSlots - returns provisioned-only chips for legacy callers. */
 export type SubjectSlot = { id: string; label: string; key: string };
 
 export function buildSubjectSlots(

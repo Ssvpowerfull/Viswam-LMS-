@@ -90,7 +90,7 @@ export type MultipartUploadResult = {
   message?: string;
 };
 
-/** Upload a local file as multipart form field `file` — uses FileSystem.uploadAsync on native. */
+/** Upload a local file as multipart form field `file` - uses FileSystem.uploadAsync on native. */
 export async function uploadMultipartFile(
   apiPath: string,
   file: PickedSpreadsheet,

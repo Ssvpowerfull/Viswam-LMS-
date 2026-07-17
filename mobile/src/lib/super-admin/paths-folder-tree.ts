@@ -61,14 +61,14 @@ export function folderSubtitle(
   return parts.join(' · ');
 }
 
-/** Super-admin Paths page — structure only, no video counts. */
+/** Super-admin Paths page - structure only, no video counts. */
 export function folderStructureSubtitle(folderId: string, folders: PathTopicFolder[]): string {
   const childCount = childFolders(folders, folderId).length;
   if (!childCount) return 'Topic folder';
   return `${childCount} subfolder${childCount === 1 ? '' : 's'}`;
 }
 
-/** Folders for a licensed product — matches catalog aliases (WINNERS ↔ IIT_WINNERS) and content assignments. */
+/** Folders for a licensed product - matches catalog aliases (WINNERS ↔ IIT_WINNERS) and content assignments. */
 export function foldersForCatalogProduct<T extends PathFolderRef>(
   allFolders: T[],
   productCode: string,
@@ -97,7 +97,7 @@ export function foldersForCatalogProduct<T extends PathFolderRef>(
   return out;
 }
 
-/** Super-admin Paths — strict product code match (no catalog alias bleed across products). */
+/** Super-admin Paths - strict product code match (no catalog alias bleed across products). */
 export function foldersForProductExact<T extends PathFolderRef>(
   folders: T[],
   productCode: string,
@@ -110,7 +110,7 @@ export function foldersForProductExact<T extends PathFolderRef>(
 }
 
 /**
- * My Programs / Super Admin Paths — one product tile at a time.
+ * My Programs / Super Admin Paths - one product tile at a time.
  * Exact code wins; catalog alias only when the folder code is not owned by another visible product.
  */
 export function foldersForBrowseProduct<T extends PathFolderRef>(
@@ -207,7 +207,7 @@ export function descendantFolderIds(
   return ids;
 }
 
-/** Items in this folder and every nested subfolder — used for folder list subtitles. */
+/** Items in this folder and every nested subfolder - used for folder list subtitles. */
 export function countItemsInFolderTree(
   items: Array<{ pathTopicFolderId?: unknown }>,
   folders: PathFolderRef[],
@@ -265,7 +265,7 @@ export function computeProductBrowseStats(
   };
 }
 
-/** Super Admin Paths — exact product code only (each Modules product is separate). */
+/** Super Admin Paths - exact product code only (each Modules product is separate). */
 export function computeExactProductBrowseStats(
   allFolders: PathTopicFolder[],
   items: Array<{ pathTopicFolderId?: unknown }>,
@@ -291,7 +291,7 @@ export function countFoldersForProduct(
   return foldersForCatalogProduct(folders, productCode, productName).length;
 }
 
-/** Top-level folders only — matches what Super Admin Paths shows when you open a product. */
+/** Top-level folders only - matches what Super Admin Paths shows when you open a product. */
 export function countRootFoldersForProduct(
   folders: PathTopicFolder[],
   productCode: string,

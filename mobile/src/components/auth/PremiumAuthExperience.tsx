@@ -27,7 +27,7 @@ import { COMPANY_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { TV, tvScale } from '@/src/theme/tv';
 
-/** Short premium reveal — Netflix-style polish without a long cinematic wait. */
+/** Short premium reveal - Netflix-style polish without a long cinematic wait. */
 const INTRO_MS = 720;
 
 const AUTH = {

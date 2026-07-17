@@ -16,7 +16,7 @@ type Props = {
   embedded?: boolean;
 };
 
-/** OTT data usage — shown on Account instead of OTT tab. */
+/** OTT data usage - shown on Account instead of OTT tab. */
 export function AccountOttUsagePanel({ audience, embedded = false }: Props) {
   const [usage, setUsage] = useState<OttUsageReport | null>(null);
   const [quota, setQuota] = useState<OttQuotaStatus | null>(null);

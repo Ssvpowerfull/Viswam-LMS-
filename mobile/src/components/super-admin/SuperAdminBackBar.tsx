@@ -9,7 +9,7 @@ type Props = {
   label?: string;
 };
 
-/** Native back control — pinned inside the top safe area (Android edge-to-edge). */
+/** Native back control - pinned inside the top safe area (Android edge-to-edge). */
 export function SuperAdminBackBar({ onPress, label = 'Back' }: Props) {
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>

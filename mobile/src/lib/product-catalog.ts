@@ -2,9 +2,7 @@ import type { ImageSourcePropType } from 'react-native';
 import type { Ionicons } from '@expo/vector-icons';
 import { getProductPoster, normalizePosterKey } from '@/src/lib/product-posters';
 import {
-  schoolHasAbacusProduct,
   withLmsAbacusProductAssignments,
-  isAbacusProductRef,
 } from '@/src/lib/school-abacus';
 
 export type PlatformProductCatalogEntry = {
@@ -448,9 +446,7 @@ export function buildDashboardProgramTiles(
     };
   });
 
-  const unsubscribedPrograms = allPrograms.filter(
-    (entry) => !entry.assigned && !isAbacusProductRef(entry.key, entry.name),
-  );
+  const unsubscribedPrograms = allPrograms.filter((entry) => !entry.assigned);
 
   return { myPrograms, allPrograms, unsubscribedPrograms };
 }

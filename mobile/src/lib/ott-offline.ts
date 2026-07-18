@@ -183,45 +183,69 @@ function requireAccountScope(scope: OttOfflineStorageScope): boolean {
   return Boolean(splitStorageScope(scope).accountId);
 }
 
+const OTT_OFFLINE_DIR_MARKER = 'viswam-ott-offline/';
+
 function safeScopeKey(scope: OttOfflineStorageScope): string {
   return String(scope).replace(/[^a-zA-Z0-9:_-]/g, '_');
 }
 
+function decodePathPart(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function fileNameFromUri(uri: string | null | undefined): string {
-  return String(uri || '').split(/[\\/]/).pop() || '';
+  const raw = String(uri || '').split(/[\\/]/).pop() || '';
+  const noQuery = raw.split('?')[0]?.split('#')[0] || '';
+  return decodePathPart(noQuery);
+}
+
+function safeContentId(contentId: string): string {
+  return String(contentId).replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
 function expectedOfflineFileName(scope: OttOfflineStorageScope, contentId: string): string {
-  const safeId = String(contentId).replace(/[^a-zA-Z0-9_-]/g, '_');
-  return `${safeScopeKey(scope)}_${safeId}.mp4`;
+  return `${safeScopeKey(scope)}_${safeContentId(contentId)}.mp4`;
 }
 
 function legacyRoleOfflineFileName(role: OttOfflineScope, contentId: string): string {
-  const safeId = String(contentId).replace(/[^a-zA-Z0-9_-]/g, '_');
-  return `${role}_${safeId}.mp4`;
+  return `${role}_${safeContentId(contentId)}.mp4`;
+}
+
+function isMp4Name(name: string): boolean {
+  return name.toLowerCase().endsWith('.mp4');
+}
+
+/** True when a disk filename is clearly owned by a *different* account scope. */
+function fileNameOwnedByOtherAccount(fileName: string, scope: OttOfflineStorageScope): boolean {
+  const scopedPrefix = `${safeScopeKey(scope)}_`;
+  if (fileName.startsWith(scopedPrefix)) return false;
+  return /^(student|admin|teacher):[^_/]+_/.test(fileName);
 }
 
 /**
  * Rows already stored under this account's index are trusted.
  * Reject only when the on-disk name clearly belongs to a different account scope.
+ * Prefer filename proof over a stale ownerScope after app updates.
  */
 function rowBelongsToScope(row: OfflineOttFile, scope: OttOfflineStorageScope): boolean {
   if (!requireAccountScope(scope)) return false;
-  if (row.ownerScope) return String(row.ownerScope) === String(scope);
 
   const fileName = row.fileName || fileNameFromUri(row.localUri);
-  if (!fileName) return true;
-
   const scopedPrefix = `${safeScopeKey(scope)}_`;
-  if (fileName.startsWith(scopedPrefix)) return true;
-
   const { role } = splitStorageScope(scope);
-  // Pre-account-scope downloads used `teacher_<id>.mp4` (no colon).
-  if (fileName.startsWith(`${role}_`) && !fileName.startsWith(`${role}:`)) return true;
 
-  const otherAccount = /^(student|admin|teacher):[^_]+_/.exec(fileName);
-  if (otherAccount && !fileName.startsWith(scopedPrefix)) return false;
+  if (fileName) {
+    if (fileName.startsWith(scopedPrefix)) return true;
+    // Pre-account-scope downloads used `teacher_<id>.mp4` (no colon).
+    if (fileName.startsWith(`${role}_`) && !fileName.startsWith(`${role}:`)) return true;
+    if (fileNameOwnedByOtherAccount(fileName, scope)) return false;
+  }
 
+  if (row.ownerScope) return String(row.ownerScope) === String(scope);
   return true;
 }
 
@@ -256,6 +280,35 @@ async function uriExists(uri: string): Promise<boolean> {
   }
 }
 
+async function bytesForUri(uri: string): Promise<number> {
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists && 'size' in info && typeof info.size === 'number') return info.size;
+  } catch {
+    /* ignore */
+  }
+  return 0;
+}
+
+/** Rewrite a stale absolute path onto the current documentDirectory using the ott folder marker. */
+async function remountByOttDirMarker(storedUri: string): Promise<string | null> {
+  const variants = [storedUri, decodePathPart(storedUri)];
+  for (const candidate of variants) {
+    const idx = candidate.indexOf(OTT_OFFLINE_DIR_MARKER);
+    if (idx === -1) continue;
+    const after = candidate.slice(idx + OTT_OFFLINE_DIR_MARKER.length);
+    const fileName = fileNameFromUri(after) || after.replace(/[\\/].*$/, '');
+    if (!fileName) continue;
+    try {
+      const remounted = `${await ensureOttOfflineDir()}${fileName}`;
+      if (await uriExists(remounted)) return remounted;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
 /**
  * Absolute file:// paths under documentDirectory often break after native app updates
  * (Android/iOS install container path changes). Remount by basename under the current ott dir.
@@ -267,18 +320,83 @@ async function resolveExistingLocalUri(
   const trimmed = String(storedUri || '').trim();
   if (trimmed && (await uriExists(trimmed))) return trimmed;
 
+  if (trimmed) {
+    const byMarker = await remountByOttDirMarker(trimmed);
+    if (byMarker) return byMarker;
+  }
+
   const candidates = [preferredFileName, fileNameFromUri(trimmed)]
     .map((name) => String(name || '').trim())
     .filter(Boolean);
 
+  const seen = new Set<string>();
   for (const fileName of candidates) {
-    try {
-      const remounted = `${await ensureOttOfflineDir()}${fileName}`;
-      if (await uriExists(remounted)) return remounted;
-    } catch {
-      /* ignore */
+    const decoded = decodePathPart(fileName);
+    for (const name of [fileName, decoded]) {
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      try {
+        const remounted = `${await ensureOttOfflineDir()}${name}`;
+        if (await uriExists(remounted)) return remounted;
+      } catch {
+        /* ignore */
+      }
     }
   }
+  return null;
+}
+
+/** Scan the ott folder for a file that belongs to this account and content id. */
+async function findOfflineFileOnDisk(
+  scope: OttOfflineStorageScope,
+  contentId: string,
+): Promise<string | null> {
+  const { role } = splitStorageScope(scope);
+  const safeId = safeContentId(contentId);
+  const dir = await ensureOttOfflineDir();
+  const preferred = [
+    expectedOfflineFileName(scope, contentId),
+    legacyRoleOfflineFileName(role, contentId),
+  ];
+
+  for (const name of preferred) {
+    const uri = `${dir}${name}`;
+    if (await uriExists(uri)) return uri;
+  }
+
+  let names: string[] = [];
+  try {
+    names = await FileSystem.readDirectoryAsync(dir);
+  } catch {
+    return null;
+  }
+
+  const scopedPrefix = `${safeScopeKey(scope)}_`;
+  const legacyPrefix = `${role}_`;
+  const suffix = `_${safeId}.mp4`;
+
+  for (const rawName of names) {
+    const name = decodePathPart(rawName);
+    if (!isMp4Name(name)) continue;
+    if (fileNameOwnedByOtherAccount(name, scope)) continue;
+
+    const matchesId =
+      name === `${safeId}.mp4` ||
+      name.endsWith(suffix) ||
+      name === expectedOfflineFileName(scope, contentId) ||
+      name === legacyRoleOfflineFileName(role, contentId);
+    if (!matchesId) continue;
+
+    if (
+      name.startsWith(scopedPrefix) ||
+      (name.startsWith(legacyPrefix) && !name.startsWith(`${role}:`)) ||
+      name === `${safeId}.mp4`
+    ) {
+      const uri = `${dir}${rawName}`;
+      if (await uriExists(uri)) return uri;
+    }
+  }
+
   return null;
 }
 
@@ -293,6 +411,7 @@ async function resolveRowLocalUri(
   const { role } = splitStorageScope(scope);
   const names = [
     preferred,
+    preferred ? decodePathPart(preferred) : '',
     expectedOfflineFileName(scope, row.contentId),
     legacyRoleOfflineFileName(role, row.contentId),
   ].filter(Boolean) as string[];
@@ -308,7 +427,8 @@ async function resolveRowLocalUri(
       /* ignore */
     }
   }
-  return null;
+
+  return findOfflineFileOnDisk(scope, row.contentId);
 }
 
 /** Rewrite pending partial-download paths onto the current documentDirectory. */
@@ -324,6 +444,29 @@ async function remountWritableUri(fileUri: string): Promise<string> {
   }
 }
 
+function indexRowFromDiskFile(
+  contentId: string,
+  localUri: string,
+  fileName: string,
+  scope: OttOfflineStorageScope,
+  bytes: number,
+  existing?: OfflineOttFile,
+): OfflineOttFile {
+  return {
+    contentId,
+    localUri,
+    fileName,
+    title: existing?.title || contentId,
+    bytes: bytes || existing?.bytes || 0,
+    downloadedAt: existing?.downloadedAt || new Date().toISOString(),
+    ownerScope: scope,
+    sourceUrl: existing?.sourceUrl,
+    classNumber: existing?.classNumber,
+    subjectName: existing?.subjectName,
+    productCode: existing?.productCode,
+  };
+}
+
 /** Move role-only downloads into the signed-in account index (upgrade from older app builds). */
 async function migrateLegacyOfflineToScoped(
   role: OttOfflineScope,
@@ -335,10 +478,20 @@ async function migrateLegacyOfflineToScoped(
 
   const scopedIndex = await readIndex(scoped);
   let changed = false;
+  const remaining: Index = {};
+
   for (const [contentId, row] of Object.entries(legacyIndex)) {
-    if (!row || scopedIndex[contentId]) continue;
+    if (!row) continue;
+    if (scopedIndex[contentId]) {
+      changed = true;
+      continue;
+    }
     const localUri = await resolveRowLocalUri({ ...row, contentId }, scoped);
-    if (!localUri) continue;
+    if (!localUri) {
+      // Keep legacy metadata until the file can be remounted after an update.
+      remaining[contentId] = row;
+      continue;
+    }
     scopedIndex[contentId] = {
       ...row,
       contentId,
@@ -348,8 +501,10 @@ async function migrateLegacyOfflineToScoped(
     };
     changed = true;
   }
+
   if (changed) {
     await writeIndex(scopedIndex, scoped);
+    await writeIndex(remaining, role);
     emitOttOfflineIndexChanged(scoped);
   }
 }
@@ -372,30 +527,17 @@ async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promi
   const index = await readIndex(scope);
   let changed = false;
 
-  for (const name of names) {
-    if (!name.toLowerCase().endsWith('.mp4') || !name.startsWith(prefix)) continue;
+  for (const rawName of names) {
+    const name = decodePathPart(rawName);
+    if (!isMp4Name(name) || !name.startsWith(prefix)) continue;
     const contentId = name.slice(prefix.length).replace(/\.mp4$/i, '');
     if (!contentId || index[contentId]) continue;
 
-    const localUri = `${dir}${name}`;
+    const localUri = `${dir}${rawName}`;
     if (!(await uriExists(localUri))) continue;
-    let bytes = 0;
-    try {
-      const info = await FileSystem.getInfoAsync(localUri);
-      if (info.exists && 'size' in info && typeof info.size === 'number') bytes = info.size;
-    } catch {
-      /* ignore */
-    }
+    const bytes = await bytesForUri(localUri);
 
-    index[contentId] = {
-      contentId,
-      localUri,
-      fileName: name,
-      title: contentId,
-      bytes,
-      downloadedAt: new Date().toISOString(),
-      ownerScope: scope,
-    };
+    index[contentId] = indexRowFromDiskFile(contentId, localUri, name, scope, bytes);
     changed = true;
   }
 
@@ -404,6 +546,82 @@ async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promi
     emitOttOfflineIndexChanged(scope);
   }
   return changed;
+}
+
+/**
+ * Claim pre-account-scope files (`teacher_<contentId>.mp4`) still on disk when the legacy
+ * AsyncStorage index was pruned by an older build after an app update.
+ */
+async function recoverLegacyRoleFilesFromDisk(scope: OttOfflineStorageScope): Promise<boolean> {
+  const { role, accountId } = splitStorageScope(scope);
+  if (!accountId) return false;
+
+  let names: string[] = [];
+  try {
+    names = await FileSystem.readDirectoryAsync(await ensureOttOfflineDir());
+  } catch {
+    return false;
+  }
+
+  const legacyPrefix = `${role}_`;
+  const dir = await ensureOttOfflineDir();
+  const index = await readIndex(scope);
+  let changed = false;
+
+  for (const rawName of names) {
+    const name = decodePathPart(rawName);
+    if (!isMp4Name(name)) continue;
+    if (!name.startsWith(legacyPrefix) || name.startsWith(`${role}:`)) continue;
+    if (fileNameOwnedByOtherAccount(name, scope)) continue;
+
+    const contentId = name.slice(legacyPrefix.length).replace(/\.mp4$/i, '');
+    if (!contentId || index[contentId]) continue;
+
+    const localUri = `${dir}${rawName}`;
+    if (!(await uriExists(localUri))) continue;
+    const bytes = await bytesForUri(localUri);
+
+    index[contentId] = indexRowFromDiskFile(contentId, localUri, name, scope, bytes);
+    changed = true;
+  }
+
+  if (changed) {
+    await writeIndex(index, scope);
+    emitOttOfflineIndexChanged(scope);
+  }
+  return changed;
+}
+
+/** Avoid re-scanning disk on every Downloads refresh / play tap in the same session. */
+const healOfflineInFlight = new Map<string, Promise<void>>();
+const healOfflineDoneAt = new Map<string, number>();
+const HEAL_OFFLINE_TTL_MS = 15_000;
+
+/** Heal indexes + remount paths after documentDirectory changes (native app updates). */
+async function healOfflineIndexForScope(scope: OttOfflineStorageScope): Promise<void> {
+  if (!requireAccountScope(scope)) return;
+  const key = String(scope);
+  const doneAt = healOfflineDoneAt.get(key) || 0;
+  if (Date.now() - doneAt < HEAL_OFFLINE_TTL_MS) return;
+
+  const existing = healOfflineInFlight.get(key);
+  if (existing) {
+    await existing;
+    return;
+  }
+
+  const run = (async () => {
+    const { role, accountId } = splitStorageScope(scope);
+    if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
+    await recoverAccountFilesFromDisk(scope);
+    await recoverLegacyRoleFilesFromDisk(scope);
+    healOfflineDoneAt.set(key, Date.now());
+  })().finally(() => {
+    healOfflineInFlight.delete(key);
+  });
+
+  healOfflineInFlight.set(key, run);
+  await run;
 }
 
 async function readIndex(scope: OttOfflineStorageScope = 'student'): Promise<Index> {
@@ -442,14 +660,26 @@ export async function getOfflineFile(
   scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile | null> {
   if (!requireAccountScope(scope)) return null;
-  const { role, accountId } = splitStorageScope(scope);
-  if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
+  await healOfflineIndexForScope(scope);
 
-  const index = await readIndex(scope);
-  const row = index[contentId];
-  if (!row?.localUri || !rowBelongsToScope(row, scope)) return null;
+  let index = await readIndex(scope);
+  let row = index[contentId];
 
-  const localUri = await resolveRowLocalUri(row, scope);
+  if (!row) {
+    const foundUri = await findOfflineFileOnDisk(scope, contentId);
+    if (!foundUri) return null;
+    const fileName = fileNameFromUri(foundUri);
+    const bytes = await bytesForUri(foundUri);
+    row = indexRowFromDiskFile(contentId, foundUri, fileName, scope, bytes);
+    index[contentId] = row;
+    await writeIndex(index, scope);
+    emitOttOfflineIndexChanged(scope);
+    return row;
+  }
+
+  if (!rowBelongsToScope(row, scope)) return null;
+
+  const localUri = await resolveRowLocalUri({ ...row, contentId }, scope);
   if (!localUri) return null;
 
   if (
@@ -460,6 +690,7 @@ export async function getOfflineFile(
   ) {
     index[contentId] = {
       ...row,
+      contentId,
       localUri,
       fileName: row.fileName || fileNameFromUri(localUri),
       ownerScope: scope,
@@ -467,32 +698,36 @@ export async function getOfflineFile(
     await writeIndex(index, scope);
     return index[contentId];
   }
-  return row;
+  return { ...row, contentId, localUri };
 }
 
 export async function listOfflineFiles(
   scope: OttOfflineStorageScope = 'student',
 ): Promise<OfflineOttFile[]> {
   if (!requireAccountScope(scope)) return [];
-  const { role, accountId } = splitStorageScope(scope);
-  if (accountId) await migrateLegacyOfflineToScoped(role, accountId);
-  await recoverAccountFilesFromDisk(scope);
+  await healOfflineIndexForScope(scope);
 
   const index = await readIndex(scope);
   const valid: OfflineOttFile[] = [];
   let changed = false;
+
   for (const [contentId, row] of Object.entries(index)) {
-    if (!row?.localUri || !rowBelongsToScope(row, scope)) {
+    if (!row) {
+      delete index[contentId];
+      changed = true;
+      continue;
+    }
+
+    if (!rowBelongsToScope(row, scope)) {
       // Drop only bad index refs — never delete another account's on-disk file.
       delete index[contentId];
       changed = true;
       continue;
     }
 
-    const localUri = await resolveRowLocalUri(row, scope);
+    const localUri = await resolveRowLocalUri({ ...row, contentId }, scope);
     if (!localUri) {
-      delete index[contentId];
-      changed = true;
+      // Keep metadata after app updates — do not permanently prune; next open can remount.
       continue;
     }
 
@@ -506,13 +741,15 @@ export async function listOfflineFiles(
     if (
       next.localUri !== row.localUri ||
       next.fileName !== row.fileName ||
-      String(row.ownerScope || '') !== String(scope)
+      String(row.ownerScope || '') !== String(scope) ||
+      !row.localUri
     ) {
       index[contentId] = next;
       changed = true;
     }
     valid.push(next);
   }
+
   if (changed) await writeIndex(index, scope);
   return valid.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
 }
@@ -1071,8 +1308,7 @@ export async function downloadOttToDevice(
     );
   }
 
-  const base = FileSystem.documentDirectory || FileSystem.cacheDirectory;
-  if (!base) {
+  if (!FileSystem.documentDirectory) {
     throw new Error('Device storage is not available');
   }
 

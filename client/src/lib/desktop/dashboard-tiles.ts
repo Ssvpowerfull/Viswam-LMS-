@@ -12,7 +12,6 @@ import {
 import type { DashTile } from "@/components/desktop/StreamingDashboardShell";
 import { resolveProductPosterUrl } from "@/lib/media-url";
 import {
-  isAbacusProductRef,
   withLmsAbacusAssignedProducts,
 } from "@/lib/abacus-product";
 import {
@@ -263,9 +262,7 @@ export function buildDashboardProgramTiles(
     };
   });
 
-  const unsubscribedPrograms = allPrograms.filter(
-    (entry) => entry.locked && !isAbacusProductRef(entry.key, entry.name),
-  );
+  const unsubscribedPrograms = allPrograms.filter((entry) => entry.locked);
 
   return { myPrograms, allPrograms, unsubscribedPrograms };
 }

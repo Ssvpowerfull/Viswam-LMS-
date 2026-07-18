@@ -111,6 +111,8 @@ async function tryStreamFromBunnyStream(content, res) {
         remoteUrl.split('?')[0],
         err?.status || err?.message || err,
       );
+      // Headers/body already started — retrying would crash with ERR_HTTP_HEADERS_SENT.
+      if (res.headersSent || err?.committed) throw err;
     }
   }
   return false;
@@ -136,26 +138,51 @@ function pipeRemoteDownload(url, res, extraHeaders = {}) {
           upstream.statusCode < 400 &&
           upstream.headers.location
         ) {
+          upstream.resume();
           pipeRemoteDownload(upstream.headers.location, res, extraHeaders).then(resolve).catch(reject);
           return;
         }
         if (upstream.statusCode !== 200 && upstream.statusCode !== 206) {
+          upstream.resume();
           reject(Object.assign(new Error(`HTTP ${upstream.statusCode}`), { status: upstream.statusCode }));
           return;
         }
 
-        const contentType = upstream.headers['content-type'] || 'video/mp4';
-        res.setHeader('Content-Type', contentType);
-        if (upstream.headers['content-length']) {
-          res.setHeader('Content-Length', upstream.headers['content-length']);
+        if (res.headersSent || res.writableEnded) {
+          upstream.destroy();
+          reject(Object.assign(new Error('Response already started'), { committed: true }));
+          return;
         }
-        res.setHeader('Accept-Ranges', 'bytes');
+
+        try {
+          const contentType = upstream.headers['content-type'] || 'video/mp4';
+          res.setHeader('Content-Type', contentType);
+          if (upstream.headers['content-length']) {
+            res.setHeader('Content-Length', upstream.headers['content-length']);
+          }
+          res.setHeader('Accept-Ranges', 'bytes');
+        } catch (err) {
+          upstream.destroy();
+          reject(Object.assign(err, { committed: true }));
+          return;
+        }
+
         upstream.pipe(res);
         upstream.on('end', resolve);
-        upstream.on('error', reject);
+        upstream.on('error', (err) => {
+          reject(Object.assign(err, { committed: true }));
+        });
+        res.on('error', (err) => {
+          upstream.destroy();
+          reject(Object.assign(err, { committed: true }));
+        });
       },
     );
     req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('Upstream timeout'));
+    });
   });
 }
 
@@ -271,6 +298,7 @@ async function streamMappedContent(content, mapped, res) {
       return;
     } catch (err) {
       lastStatus = err?.status || 502;
+      if (res.headersSent || err?.committed) throw err;
     }
   }
 

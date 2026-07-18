@@ -93,6 +93,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
   const [offlineScope, setOfflineScope] = useState<OttOfflineStorageScope>(() =>
     resolveOttOfflineScope(audience, normalizeOttAccountId(user)),
   );
+  const [scopeReady, setScopeReady] = useState(() => Boolean(normalizeOttAccountId(user)));
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -116,6 +117,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
       const accountId = await resolveOttAccountIdAsync(user);
       if (cancelled) return;
       setOfflineScope(resolveOttOfflineScope(audience, accountId));
+      setScopeReady(Boolean(accountId));
     })();
     return () => {
       cancelled = true;
@@ -123,6 +125,10 @@ export function OttDownloadsLibrary({ audience }: Props) {
   }, [audience, user]);
 
   const loadLocal = useCallback(async () => {
+    if (!String(offlineScope).includes(':')) {
+      setFiles([]);
+      return [];
+    }
     void resumeParkedOttDownloads(offlineScope);
     const rows = await listOfflineFiles(offlineScope);
     setFiles(rows);
@@ -154,6 +160,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
   }, [loadLocal]);
 
   useEffect(() => {
+    if (!scopeReady) return;
     void (async () => {
       setLoading(true);
       try {
@@ -163,12 +170,13 @@ export function OttDownloadsLibrary({ audience }: Props) {
         setLoading(false);
       }
     })();
-  }, [loadLocal]);
+  }, [loadLocal, scopeReady]);
 
   useFocusEffect(
     useCallback(() => {
+      if (!scopeReady) return;
       void loadLocal();
-    }, [loadLocal]),
+    }, [loadLocal, scopeReady]),
   );
 
   useEffect(() => {
@@ -176,15 +184,24 @@ export function OttDownloadsLibrary({ audience }: Props) {
       if (String(event.scope) !== String(offlineScope)) return;
 
       if (event.status === 'progress') {
-        setDownloadProgress((prev) => ({
-          ...prev,
-          [event.contentId]: {
-            title: event.title,
-            percent: event.percent,
-            bytesWritten: event.bytesWritten,
-            bytesExpected: event.bytesExpected,
-          },
-        }));
+        setDownloadProgress((prev) => {
+          const prior = prev[event.contentId];
+          const bytesWritten = Math.max(prior?.bytesWritten || 0, event.bytesWritten || 0);
+          const bytesExpected = Math.max(prior?.bytesExpected || 0, event.bytesExpected || 0);
+          const percent =
+            bytesExpected > 0
+              ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
+              : Math.max(prior?.percent || 0, event.percent || 0);
+          return {
+            ...prev,
+            [event.contentId]: {
+              title: event.title || prior?.title,
+              percent,
+              bytesWritten,
+              bytesExpected,
+            },
+          };
+        });
         return;
       }
 
@@ -406,7 +423,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
     [colors, isTv, listColumns],
   );
 
-  if (loading) {
+  if (loading || !scopeReady) {
     return <LoadingView label="Loading your downloads…" icon="download-outline" />;
   }
 

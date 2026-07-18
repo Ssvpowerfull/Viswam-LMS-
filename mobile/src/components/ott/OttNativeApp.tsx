@@ -644,14 +644,23 @@ export function OttNativeApp({
         title,
         offlineScope,
         (p) => {
-          setDownloadProgress((prev) => ({
-            ...prev,
-            [id]: {
-              percent: p.percent,
-              bytesWritten: p.bytesWritten,
-              bytesExpected: p.bytesExpected,
-            },
-          }));
+          setDownloadProgress((prev) => {
+            const prior = prev[id];
+            const bytesWritten = Math.max(prior?.bytesWritten || 0, p.bytesWritten || 0);
+            const bytesExpected = Math.max(prior?.bytesExpected || 0, p.bytesExpected || 0);
+            const percent =
+              bytesExpected > 0
+                ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
+                : Math.max(prior?.percent || 0, p.percent || 0);
+            return {
+              ...prev,
+              [id]: {
+                percent,
+                bytesWritten,
+                bytesExpected,
+              },
+            };
+          });
         },
         {
           classNumber: item.classNumber,

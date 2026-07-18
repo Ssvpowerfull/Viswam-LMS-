@@ -2,7 +2,6 @@ import * as FileSystem from 'expo-file-system/legacy';
 import {
   FileSystemSessionType,
   type DownloadOptions,
-  type DownloadPauseState,
 } from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
@@ -14,7 +13,7 @@ const LEGACY_INDEX_KEYS = {
   teacher: 'viswam_ott_offline_teacher_v1',
 } as const;
 
-/** In-flight downloads parked when the screen turns off / app backgrounds. */
+/** In-flight downloads checkpointed when the screen turns off / app backgrounds. */
 const PENDING_DOWNLOADS_KEY = 'viswam_ott_pending_downloads_v1';
 
 export type OttOfflineScope = keyof typeof LEGACY_INDEX_KEYS;
@@ -185,8 +184,18 @@ function requireAccountScope(scope: OttOfflineStorageScope): boolean {
 
 const OTT_OFFLINE_DIR_MARKER = 'viswam-ott-offline/';
 
+/** Filesystem-safe scope segment. Colon breaks some Android file:// parsers. */
 function safeScopeKey(scope: OttOfflineStorageScope): string {
-  return String(scope).replace(/[^a-zA-Z0-9:_-]/g, '_');
+  return String(scope)
+    .replace(/:/g, '-')
+    .replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+/** Prefixes used for this account's files (new dash form + legacy colon form). */
+function scopeFileNamePrefixes(scope: OttOfflineStorageScope): string[] {
+  const modern = `${safeScopeKey(scope)}_`;
+  const legacyColon = `${String(scope)}_`;
+  return modern === legacyColon ? [modern] : [modern, legacyColon];
 }
 
 function decodePathPart(value: string): string {
@@ -211,6 +220,10 @@ function expectedOfflineFileName(scope: OttOfflineStorageScope, contentId: strin
   return `${safeScopeKey(scope)}_${safeContentId(contentId)}.mp4`;
 }
 
+function legacyColonOfflineFileName(scope: OttOfflineStorageScope, contentId: string): string {
+  return `${String(scope)}_${safeContentId(contentId)}.mp4`;
+}
+
 function legacyRoleOfflineFileName(role: OttOfflineScope, contentId: string): string {
   return `${role}_${safeContentId(contentId)}.mp4`;
 }
@@ -221,32 +234,38 @@ function isMp4Name(name: string): boolean {
 
 /** True when a disk filename is clearly owned by a *different* account scope. */
 function fileNameOwnedByOtherAccount(fileName: string, scope: OttOfflineStorageScope): boolean {
-  const scopedPrefix = `${safeScopeKey(scope)}_`;
-  if (fileName.startsWith(scopedPrefix)) return false;
-  return /^(student|admin|teacher):[^_/]+_/.test(fileName);
+  for (const prefix of scopeFileNamePrefixes(scope)) {
+    if (fileName.startsWith(prefix)) return false;
+  }
+  return /^(student|admin|teacher)[:\-][^_/]+_/.test(fileName);
 }
 
 /**
  * Rows already stored under this account's index are trusted.
- * Reject only when the on-disk name clearly belongs to a different account scope.
- * Prefer filename proof over a stale ownerScope after app updates.
+ * Prefer ownerScope (set on every modern download) over filename heuristics.
  */
 function rowBelongsToScope(row: OfflineOttFile, scope: OttOfflineStorageScope): boolean {
   if (!requireAccountScope(scope)) return false;
 
+  // Exact account ownership always wins — never drop a just-finished download
+  // because of a quirky/encoded filename.
+  if (row.ownerScope && String(row.ownerScope) === String(scope)) return true;
+
   const fileName = row.fileName || fileNameFromUri(row.localUri);
-  const scopedPrefix = `${safeScopeKey(scope)}_`;
   const { role } = splitStorageScope(scope);
 
   if (fileName) {
-    if (fileName.startsWith(scopedPrefix)) return true;
-    // Pre-account-scope downloads used `teacher_<id>.mp4` (no colon).
-    if (fileName.startsWith(`${role}_`) && !fileName.startsWith(`${role}:`)) return true;
+    for (const prefix of scopeFileNamePrefixes(scope)) {
+      if (fileName.startsWith(prefix)) return true;
+    }
+    // Pre-account-scope downloads used `teacher_<id>.mp4` (no colon/dash account id).
+    if (fileName.startsWith(`${role}_`) && !/^(student|admin|teacher)[:\-]/.test(fileName)) {
+      return true;
+    }
     if (fileNameOwnedByOtherAccount(fileName, scope)) return false;
   }
 
-  if (row.ownerScope) return String(row.ownerScope) === String(scope);
-  return true;
+  return !row.ownerScope;
 }
 
 function downloadJobKey(scope: OttOfflineStorageScope, contentId: string): string {
@@ -272,12 +291,31 @@ export function isOttDownloadCancelledError(err: unknown): boolean {
 }
 
 async function uriExists(uri: string): Promise<boolean> {
-  try {
-    const info = await FileSystem.getInfoAsync(uri);
-    return Boolean(info.exists);
-  } catch {
-    return false;
+  const trimmed = String(uri || '').trim();
+  if (!trimmed) return false;
+
+  const variants = [trimmed, decodePathPart(trimmed)];
+  // file:// paths with ":" in the basename confuse some Android Uri parsers — try %3A form.
+  const markerIdx = trimmed.indexOf(OTT_OFFLINE_DIR_MARKER);
+  if (markerIdx !== -1) {
+    const dirPart = trimmed.slice(0, markerIdx + OTT_OFFLINE_DIR_MARKER.length);
+    const name = trimmed.slice(markerIdx + OTT_OFFLINE_DIR_MARKER.length);
+    if (name.includes(':')) variants.push(`${dirPart}${name.replace(/:/g, '%3A')}`);
+    if (/%3A/i.test(name)) variants.push(`${dirPart}${decodePathPart(name)}`);
   }
+
+  const seen = new Set<string>();
+  for (const candidate of variants) {
+    if (!candidate || seen.has(candidate)) continue;
+    seen.add(candidate);
+    try {
+      const info = await FileSystem.getInfoAsync(candidate);
+      if (info.exists) return true;
+    } catch {
+      /* try next */
+    }
+  }
+  return false;
 }
 
 async function bytesForUri(uri: string): Promise<number> {
@@ -356,6 +394,7 @@ async function findOfflineFileOnDisk(
   const dir = await ensureOttOfflineDir();
   const preferred = [
     expectedOfflineFileName(scope, contentId),
+    legacyColonOfflineFileName(scope, contentId),
     legacyRoleOfflineFileName(role, contentId),
   ];
 
@@ -371,7 +410,7 @@ async function findOfflineFileOnDisk(
     return null;
   }
 
-  const scopedPrefix = `${safeScopeKey(scope)}_`;
+  const prefixes = scopeFileNamePrefixes(scope);
   const legacyPrefix = `${role}_`;
   const suffix = `_${safeId}.mp4`;
 
@@ -383,18 +422,17 @@ async function findOfflineFileOnDisk(
     const matchesId =
       name === `${safeId}.mp4` ||
       name.endsWith(suffix) ||
-      name === expectedOfflineFileName(scope, contentId) ||
-      name === legacyRoleOfflineFileName(role, contentId);
+      preferred.includes(name);
     if (!matchesId) continue;
 
-    if (
-      name.startsWith(scopedPrefix) ||
-      (name.startsWith(legacyPrefix) && !name.startsWith(`${role}:`)) ||
-      name === `${safeId}.mp4`
-    ) {
-      const uri = `${dir}${rawName}`;
-      if (await uriExists(uri)) return uri;
-    }
+    const ownedHere =
+      prefixes.some((p) => name.startsWith(p)) ||
+      (name.startsWith(legacyPrefix) && !/^(student|admin|teacher)[:\-]/.test(name)) ||
+      name === `${safeId}.mp4`;
+    if (!ownedHere) continue;
+
+    const uri = `${dir}${rawName}`;
+    if (await uriExists(uri)) return uri;
   }
 
   return null;
@@ -412,7 +450,10 @@ async function resolveRowLocalUri(
   const names = [
     preferred,
     preferred ? decodePathPart(preferred) : '',
+    preferred ? preferred.replace(/:/g, '-') : '',
+    preferred ? preferred.replace(/-/g, ':') : '',
     expectedOfflineFileName(scope, row.contentId),
+    legacyColonOfflineFileName(scope, row.contentId),
     legacyRoleOfflineFileName(role, row.contentId),
   ].filter(Boolean) as string[];
 
@@ -522,15 +563,17 @@ async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promi
     return false;
   }
 
-  const prefix = `${safeScopeKey(scope)}_`;
+  const prefixes = scopeFileNamePrefixes(scope);
   const dir = await ensureOttOfflineDir();
   const index = await readIndex(scope);
   let changed = false;
 
   for (const rawName of names) {
     const name = decodePathPart(rawName);
-    if (!isMp4Name(name) || !name.startsWith(prefix)) continue;
-    const contentId = name.slice(prefix.length).replace(/\.mp4$/i, '');
+    if (!isMp4Name(name)) continue;
+    const matchedPrefix = prefixes.find((prefix) => name.startsWith(prefix));
+    if (!matchedPrefix) continue;
+    const contentId = name.slice(matchedPrefix.length).replace(/\.mp4$/i, '');
     if (!contentId || index[contentId]) continue;
 
     const localUri = `${dir}${rawName}`;
@@ -571,7 +614,7 @@ async function recoverLegacyRoleFilesFromDisk(scope: OttOfflineStorageScope): Pr
   for (const rawName of names) {
     const name = decodePathPart(rawName);
     if (!isMp4Name(name)) continue;
-    if (!name.startsWith(legacyPrefix) || name.startsWith(`${role}:`)) continue;
+    if (!name.startsWith(legacyPrefix) || /^(student|admin|teacher)[:\-]/.test(name)) continue;
     if (fileNameOwnedByOtherAccount(name, scope)) continue;
 
     const contentId = name.slice(legacyPrefix.length).replace(/\.mp4$/i, '');
@@ -596,6 +639,17 @@ async function recoverLegacyRoleFilesFromDisk(scope: OttOfflineStorageScope): Pr
 const healOfflineInFlight = new Map<string, Promise<void>>();
 const healOfflineDoneAt = new Map<string, number>();
 const HEAL_OFFLINE_TTL_MS = 15_000;
+
+function invalidateOttOfflineHealCache(scope?: OttOfflineStorageScope): void {
+  if (!scope) {
+    healOfflineDoneAt.clear();
+    healOfflineInFlight.clear();
+    return;
+  }
+  const key = String(scope);
+  healOfflineDoneAt.delete(key);
+  healOfflineInFlight.delete(key);
+}
 
 /** Heal indexes + remount paths after documentDirectory changes (native app updates). */
 async function healOfflineIndexForScope(scope: OttOfflineStorageScope): Promise<void> {
@@ -719,13 +773,30 @@ export async function listOfflineFiles(
     }
 
     if (!rowBelongsToScope(row, scope)) {
-      // Drop only bad index refs — never delete another account's on-disk file.
+      // Drop only foreign index refs — never delete this account's owned rows.
       delete index[contentId];
       changed = true;
       continue;
     }
 
-    const localUri = await resolveRowLocalUri({ ...row, contentId }, scope);
+    let localUri = await resolveRowLocalUri({ ...row, contentId }, scope);
+    if (!localUri) {
+      // Owner-scoped rows should still surface: rebuild the expected path so Downloads
+      // does not stay empty after a successful save with a quirky absolute URI.
+      try {
+        const expected = `${await ensureOttOfflineDir()}${expectedOfflineFileName(scope, contentId)}`;
+        const legacyColon = `${await ensureOttOfflineDir()}${legacyColonOfflineFileName(scope, contentId)}`;
+        if (await uriExists(expected)) localUri = expected;
+        else if (await uriExists(legacyColon)) localUri = legacyColon;
+        else if (row.localUri) {
+          const remounted = await remountWritableUri(row.localUri);
+          if (await uriExists(remounted)) localUri = remounted;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
     if (!localUri) {
       // Keep metadata after app updates — do not permanently prune; next open can remount.
       continue;
@@ -883,6 +954,62 @@ function progressFromNative(
   return { percent, bytesWritten, bytesExpected };
 }
 
+function parseResumeBytes(resumeData?: string | null): number {
+  const n = Number(resumeData);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/**
+ * Android resumeData is "bytes already on disk". savable().resumeData stays stale until pause,
+ * so always prefer the real partial file size (and live progress) over the stored string.
+ */
+async function resolveBestResumeData(
+  fileUri: string,
+  storedResumeData?: string | null,
+  progressBytes?: number,
+): Promise<string | undefined> {
+  const fromDisk = await bytesForUri(fileUri);
+  const fromStored = parseResumeBytes(storedResumeData);
+  const fromProgress =
+    typeof progressBytes === 'number' && Number.isFinite(progressBytes) && progressBytes > 0
+      ? Math.floor(progressBytes)
+      : 0;
+  const best = Math.max(fromDisk, fromStored, fromProgress);
+  return best > 0 ? String(best) : undefined;
+}
+
+/** Keep UI/resume watermarks from jumping backwards (e.g. 50% → 20% after screen unlock). */
+function coalesceProgress(
+  prev: OttDownloadProgress | undefined,
+  next: OttDownloadProgress,
+): OttDownloadProgress {
+  if (!prev) return next;
+  const bytesWritten = Math.max(prev.bytesWritten || 0, next.bytesWritten || 0);
+  const bytesExpected = Math.max(prev.bytesExpected || 0, next.bytesExpected || 0);
+  if (bytesExpected > 0) {
+    return {
+      percent: Math.min(100, Math.round((bytesWritten / bytesExpected) * 100)),
+      bytesWritten,
+      bytesExpected,
+    };
+  }
+  return {
+    percent: Math.max(prev.percent || 0, next.percent || 0),
+    bytesWritten,
+    bytesExpected,
+  };
+}
+
+function applyMonotonicProgress(
+  key: string,
+  next: OttDownloadProgress,
+): OttDownloadProgress {
+  const live = activeDownloadEntries.get(key);
+  const merged = coalesceProgress(live?.lastProgress, next);
+  if (live) live.lastProgress = merged;
+  return merged;
+}
+
 async function finalizeDownloadedFile(
   contentId: string,
   resultUri: string,
@@ -900,21 +1027,23 @@ async function finalizeDownloadedFile(
     throw new Error('Downloaded file is empty - check network or storage permissions');
   }
 
-  const fileName = fileNameFromUri(resultUri) || expectedOfflineFileName(scope, contentId);
+  const fileName = expectedOfflineFileName(scope, contentId);
   let stableUri = resultUri;
   try {
     const preferred = `${await ensureOttOfflineDir()}${fileName}`;
     if (preferred !== resultUri) {
-      if (await uriExists(preferred)) {
-        stableUri = preferred;
-      } else if (await uriExists(resultUri)) {
+      if (await uriExists(resultUri)) {
         try {
           await FileSystem.moveAsync({ from: resultUri, to: preferred });
           stableUri = preferred;
         } catch {
           stableUri = resultUri;
         }
+      } else if (await uriExists(preferred)) {
+        stableUri = preferred;
       }
+    } else if (await uriExists(preferred)) {
+      stableUri = preferred;
     }
   } catch {
     stableUri = resultUri;
@@ -938,6 +1067,7 @@ async function finalizeDownloadedFile(
   index[contentId] = row;
   await writeIndex(index, scope);
   await removePendingDownload(contentId, scope);
+  invalidateOttOfflineHealCache(scope);
   emitOttDownloadProgress({
     contentId,
     scope,
@@ -965,46 +1095,56 @@ function assertHttpResult(result: FileSystem.FileSystemDownloadResult): void {
   }
 }
 
-async function parkActiveDownloadsForBackground(): Promise<void> {
+/**
+ * Persist in-flight download state for crash recovery — do NOT pause the native transfer.
+ * Pausing on screen-off was stopping downloads until the user unlocked the phone.
+ */
+async function checkpointActiveDownloadsForBackground(): Promise<void> {
   if (parkingDownloads || activeDownloadEntries.size === 0) return;
   parkingDownloads = true;
   try {
     const entries = [...activeDownloadEntries.values()];
     for (const entry of entries) {
       try {
-        const pauseState: DownloadPauseState = await entry.resumable.pauseAsync();
+        const savable = entry.resumable.savable();
+        const fileUri = await remountWritableUri(savable.fileUri);
+        const last = entry.lastProgress;
+        const resumeData = await resolveBestResumeData(
+          fileUri,
+          savable.resumeData,
+          last.bytesWritten,
+        );
+        const bytesWritten = Math.max(last.bytesWritten || 0, parseResumeBytes(resumeData));
+        const bytesExpected = last.bytesExpected || 0;
+        const percent =
+          bytesExpected > 0
+            ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
+            : last.percent || 0;
+        entry.lastProgress = { percent, bytesWritten, bytesExpected };
         await upsertPendingDownload({
           contentId: entry.contentId,
           scope: entry.scope,
           title: entry.title,
-          url: pauseState.url,
-          fileUri: pauseState.fileUri,
-          headers: (pauseState.options?.headers as Record<string, string>) || {},
-          resumeData: pauseState.resumeData,
+          url: savable.url,
+          fileUri,
+          headers: (savable.options?.headers as Record<string, string>) || {},
+          resumeData,
           meta: entry.meta,
+          percent,
+          bytesWritten,
+          bytesExpected,
         });
       } catch {
-        /* If pause fails, keep pending URL so we can restart on resume. */
-        try {
-          const savable = entry.resumable.savable();
-          await upsertPendingDownload({
-            contentId: entry.contentId,
-            scope: entry.scope,
-            title: entry.title,
-            url: savable.url,
-            fileUri: savable.fileUri,
-            headers: (savable.options?.headers as Record<string, string>) || {},
-            resumeData: savable.resumeData,
-            meta: entry.meta,
-          });
-        } catch {
-          /* ignore */
-        }
+        /* ignore — transfer keeps running */
       }
     }
   } finally {
     parkingDownloads = false;
   }
+}
+
+async function delayMs(ms: number): Promise<void> {
+  await new Promise((r) => setTimeout(r, ms));
 }
 
 async function runResumableUntilComplete(
@@ -1037,20 +1177,61 @@ async function runResumableUntilComplete(
       await abortIfUserCancelled();
 
       if (!result) {
-        // User cancel or parked while screen was off.
+        // Cancel, OS interrupt, or bridge blip — sync resume offset from disk, then retry.
         await abortIfUserCancelled();
-        if (AppState.currentState !== 'active') {
-          await waitForAppActive();
-          await abortIfUserCancelled();
-          mode = 'resume';
-          continue;
+        try {
+          const pauseState = await resumable.pauseAsync();
+          if (isUserCancelledDownload(scope, contentId)) {
+            await removePendingDownload(contentId, scope);
+            activeDownloadResumables.delete(key);
+            activeDownloadEntries.delete(key);
+            throw new Error('Download cancelled');
+          }
+          const fileUri = await remountWritableUri(pauseState.fileUri);
+          const resumeData = await resolveBestResumeData(
+            fileUri,
+            pauseState.resumeData,
+            entry.lastProgress.bytesWritten,
+          );
+          const bytesWritten = Math.max(
+            entry.lastProgress.bytesWritten || 0,
+            parseResumeBytes(resumeData),
+          );
+          entry.lastProgress = coalesceProgress(entry.lastProgress, {
+            percent: entry.lastProgress.percent,
+            bytesWritten,
+            bytesExpected: entry.lastProgress.bytesExpected,
+          });
+          await upsertPendingDownload({
+            contentId,
+            scope,
+            title,
+            url: pauseState.url,
+            fileUri,
+            headers: (pauseState.options?.headers as Record<string, string>) || {},
+            resumeData,
+            meta,
+            percent: entry.lastProgress.percent,
+            bytesWritten: entry.lastProgress.bytesWritten,
+            bytesExpected: entry.lastProgress.bytesExpected,
+          });
+        } catch (syncErr) {
+          if (
+            isUserCancelledDownload(scope, contentId) ||
+            /download cancelled|download canceled/i.test(
+              syncErr instanceof Error ? syncErr.message : String(syncErr),
+            )
+          ) {
+            await removePendingDownload(contentId, scope);
+            activeDownloadResumables.delete(key);
+            activeDownloadEntries.delete(key);
+            throw new Error('Download cancelled');
+          }
         }
-        const pending = (await readPendingDownloads())[key];
-        if (pending?.resumeData || pending?.fileUri) {
-          mode = 'resume';
-          continue;
-        }
-        throw new Error('Download was interrupted');
+        await delayMs(AppState.currentState === 'active' ? 400 : 1200);
+        await abortIfUserCancelled();
+        mode = 'resume';
+        continue;
       }
 
       assertHttpResult(result);
@@ -1082,7 +1263,7 @@ async function runResumableUntilComplete(
       const softInterrupt =
         /interrupt|network|abort|timed out|timeout|paused|background|socket|connection/i.test(
           message,
-        ) || AppState.currentState !== 'active';
+        );
 
       if (!softInterrupt || attempts >= 12) {
         activeDownloadResumables.delete(key);
@@ -1098,15 +1279,33 @@ async function runResumableUntilComplete(
           activeDownloadEntries.delete(key);
           throw new Error('Download cancelled');
         }
+        const fileUri = await remountWritableUri(pauseState.fileUri);
+        const resumeData = await resolveBestResumeData(
+          fileUri,
+          pauseState.resumeData,
+          entry.lastProgress.bytesWritten,
+        );
+        const bytesWritten = Math.max(
+          entry.lastProgress.bytesWritten || 0,
+          parseResumeBytes(resumeData),
+        );
+        entry.lastProgress = coalesceProgress(entry.lastProgress, {
+          percent: entry.lastProgress.percent,
+          bytesWritten,
+          bytesExpected: entry.lastProgress.bytesExpected,
+        });
         await upsertPendingDownload({
           contentId,
           scope,
           title,
           url: pauseState.url,
-          fileUri: pauseState.fileUri,
+          fileUri,
           headers: (pauseState.options?.headers as Record<string, string>) || {},
-          resumeData: pauseState.resumeData,
+          resumeData,
           meta,
+          percent: entry.lastProgress.percent,
+          bytesWritten: entry.lastProgress.bytesWritten,
+          bytesExpected: entry.lastProgress.bytesExpected,
         });
       } catch (pauseErr) {
         if (
@@ -1120,14 +1319,34 @@ async function runResumableUntilComplete(
           activeDownloadEntries.delete(key);
           throw new Error('Download cancelled');
         }
-        /* continue with restart */
+        try {
+          const savable = resumable.savable();
+          const fileUri = await remountWritableUri(savable.fileUri);
+          const resumeData = await resolveBestResumeData(
+            fileUri,
+            savable.resumeData,
+            entry.lastProgress.bytesWritten,
+          );
+          await upsertPendingDownload({
+            contentId,
+            scope,
+            title,
+            url: savable.url,
+            fileUri,
+            headers: (savable.options?.headers as Record<string, string>) || {},
+            resumeData,
+            meta,
+            percent: entry.lastProgress.percent,
+            bytesWritten: entry.lastProgress.bytesWritten,
+            bytesExpected: entry.lastProgress.bytesExpected,
+          });
+        } catch {
+          /* continue with restart */
+        }
       }
 
-      if (AppState.currentState !== 'active') {
-        await waitForAppActive();
-      } else {
-        await new Promise((r) => setTimeout(r, 800));
-      }
+      // Retry while screen is off — do not block until the user unlocks the phone.
+      await delayMs(AppState.currentState === 'active' ? 800 : 1500);
       await abortIfUserCancelled();
       mode = 'resume';
     }
@@ -1138,20 +1357,8 @@ async function runResumableUntilComplete(
   throw new Error('Download was interrupted - open the app again to finish saving.');
 }
 
-function waitForAppActive(): Promise<void> {
-  if (AppState.currentState === 'active') return Promise.resolve();
-  return new Promise((resolve) => {
-    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
-      if (next === 'active') {
-        sub.remove();
-        resolve();
-      }
-    });
-  });
-}
-
 /**
- * Resume any OTT downloads that were parked when the screen turned off.
+ * Resume any OTT downloads that were interrupted (process kill, network blip, etc.).
  * Safe to call on app start and whenever the app returns to the foreground.
  */
 export async function resumeParkedOttDownloads(
@@ -1188,33 +1395,60 @@ export async function resumeParkedOttDownloads(
       continue;
     }
 
-    const onProgress = (next: OttDownloadProgress) => {
-      const live = activeDownloadEntries.get(key);
-      if (live) live.lastProgress = next;
-      emitOttDownloadProgress({
-        contentId,
-        scope: job.scope,
-        title: job.title,
-        percent: next.percent,
-        bytesWritten: next.bytesWritten,
-        bytesExpected: next.bytesExpected,
-        status: 'progress',
-      });
-      void upsertPendingDownload({
-        ...job,
-        percent: next.percent,
-        bytesWritten: next.bytesWritten,
-        bytesExpected: next.bytesExpected,
-      });
-    };
-
     void (async () => {
       try {
         const remountedFileUri = await remountWritableUri(job.fileUri);
-        if (remountedFileUri !== job.fileUri) {
+        const resumeData = await resolveBestResumeData(
+          remountedFileUri,
+          job.resumeData,
+          job.bytesWritten,
+        );
+        const bytesWritten = Math.max(job.bytesWritten || 0, parseResumeBytes(resumeData));
+        const bytesExpected = job.bytesExpected || 0;
+        const initialProgress =
+          bytesExpected > 0
+            ? progressFromNative(bytesWritten, bytesExpected)
+            : {
+                percent: Math.max(job.percent || 0, bytesWritten > 0 ? 1 : 0),
+                bytesWritten,
+                bytesExpected,
+              };
+        if (remountedFileUri !== job.fileUri || resumeData !== job.resumeData) {
           job.fileUri = remountedFileUri;
+          job.resumeData = resumeData;
+          job.bytesWritten = bytesWritten;
+          job.percent = initialProgress.percent;
           await upsertPendingDownload(job);
         }
+
+        const onProgress = (next: OttDownloadProgress) => {
+          const merged = applyMonotonicProgress(key, next);
+          emitOttDownloadProgress({
+            contentId,
+            scope: job.scope,
+            title: job.title,
+            percent: merged.percent,
+            bytesWritten: merged.bytesWritten,
+            bytesExpected: merged.bytesExpected,
+            status: 'progress',
+          });
+          void (async () => {
+            const nextResume = await resolveBestResumeData(
+              remountedFileUri,
+              undefined,
+              merged.bytesWritten,
+            );
+            await upsertPendingDownload({
+              ...job,
+              fileUri: remountedFileUri,
+              resumeData: nextResume,
+              percent: merged.percent,
+              bytesWritten: merged.bytesWritten,
+              bytesExpected: merged.bytesExpected,
+            });
+          })();
+        };
+
         const resumable = FileSystem.createDownloadResumable(
           job.url,
           remountedFileUri,
@@ -1224,7 +1458,7 @@ export async function resumeParkedOttDownloads(
               progressFromNative(progress.totalBytesWritten, progress.totalBytesExpectedToWrite),
             );
           },
-          job.resumeData,
+          resumeData,
         );
 
         await new Promise<OfflineOttFile>((resolve, reject) => {
@@ -1235,15 +1469,11 @@ export async function resumeParkedOttDownloads(
             meta: job.meta,
             resumable,
             onProgress,
-            lastProgress: {
-              percent: job.percent || 0,
-              bytesWritten: job.bytesWritten || 0,
-              bytesExpected: job.bytesExpected || 0,
-            },
+            lastProgress: initialProgress,
             resolve,
             reject,
           };
-          void runResumableUntilComplete(entry, job.resumeData ? 'resume' : 'fresh')
+          void runResumableUntilComplete(entry, resumeData ? 'resume' : 'fresh')
             .then(resolve)
             .catch(reject);
         });
@@ -1264,16 +1494,17 @@ export async function resumeParkedOttDownloads(
 
 /**
  * Install AppState hooks so downloads survive screen-off:
- * - iOS: BACKGROUND session keeps the native transfer alive; we only resume parked jobs.
- * - Android: pause + persist on background, auto-resume when the app is active again.
+ * - Keep the native transfer running (do not pause when the screen locks).
+ * - Checkpoint progress for crash recovery while backgrounded.
+ * - Resume any interrupted/pending jobs when the app becomes active again.
  */
 export function ensureOttDownloadLifecycle(): void {
   if (downloadLifecycleInstalled || Platform.OS === 'web') return;
   downloadLifecycleInstalled = true;
 
   AppState.addEventListener('change', (next: AppStateStatus) => {
-    if (Platform.OS === 'android' && (next === 'background' || next === 'inactive')) {
-      void parkActiveDownloadsForBackground();
+    if (next === 'background' || next === 'inactive') {
+      void checkpointActiveDownloadsForBackground();
       return;
     }
     if (next === 'active') {
@@ -1337,28 +1568,34 @@ export async function downloadOttToDevice(
   const startDest = await remountWritableUri(parked?.fileUri || dest);
   const startHeaders: Record<string, string> =
     parked?.headers && Object.keys(parked.headers).length ? parked.headers : headers;
-  const resumeData = parked?.resumeData;
-
-  const initialProgress: OttDownloadProgress = parked
-    ? {
-        percent: parked.percent || 0,
-        bytesWritten: parked.bytesWritten || 0,
-        bytesExpected: parked.bytesExpected || 0,
-      }
-    : { percent: 0, bytesWritten: 0, bytesExpected: 0 };
+  const resumeData = await resolveBestResumeData(
+    startDest,
+    parked?.resumeData,
+    parked?.bytesWritten,
+  );
+  const diskBytes = parseResumeBytes(resumeData);
+  const bytesWritten = Math.max(diskBytes, parked?.bytesWritten || 0);
+  const bytesExpected = parked?.bytesExpected || 0;
+  const initialProgress =
+    bytesExpected > 0
+      ? progressFromNative(bytesWritten, bytesExpected)
+      : {
+          percent: Math.max(parked?.percent || 0, bytesWritten > 0 ? 1 : 0),
+          bytesWritten,
+          bytesExpected,
+        };
 
   const trackProgress = (next: OttDownloadProgress) => {
     if (isUserCancelledDownload(scope, contentId)) return;
-    const live = activeDownloadEntries.get(jobKey);
-    if (live) live.lastProgress = next;
-    onProgress?.(next);
+    const merged = applyMonotonicProgress(jobKey, next);
+    onProgress?.(merged);
     emitOttDownloadProgress({
       contentId,
       scope,
       title,
-      percent: next.percent,
-      bytesWritten: next.bytesWritten,
-      bytesExpected: next.bytesExpected,
+      percent: merged.percent,
+      bytesWritten: merged.bytesWritten,
+      bytesExpected: merged.bytesExpected,
       status: 'progress',
     });
   };
@@ -1374,9 +1611,9 @@ export async function downloadOttToDevice(
     headers: startHeaders,
     resumeData,
     meta,
-    percent: parked?.percent,
-    bytesWritten: parked?.bytesWritten,
-    bytesExpected: parked?.bytesExpected,
+    percent: initialProgress.percent,
+    bytesWritten: initialProgress.bytesWritten,
+    bytesExpected: initialProgress.bytesExpected,
   });
 
   const downloadResumable = FileSystem.createDownloadResumable(
@@ -1390,19 +1627,27 @@ export async function downloadOttToDevice(
         progress.totalBytesExpectedToWrite,
       );
       trackProgress(next);
-      void upsertPendingDownload({
-        contentId,
-        scope,
-        title,
-        url: startUrl,
-        fileUri: startDest,
-        headers: startHeaders,
-        resumeData: downloadResumable.savable().resumeData,
-        meta,
-        percent: next.percent,
-        bytesWritten: next.bytesWritten,
-        bytesExpected: next.bytesExpected,
-      });
+      const live = activeDownloadEntries.get(jobKey)?.lastProgress;
+      void (async () => {
+        const nextResume = await resolveBestResumeData(
+          startDest,
+          undefined,
+          live?.bytesWritten ?? next.bytesWritten,
+        );
+        await upsertPendingDownload({
+          contentId,
+          scope,
+          title,
+          url: startUrl,
+          fileUri: startDest,
+          headers: startHeaders,
+          resumeData: nextResume,
+          meta,
+          percent: live?.percent ?? next.percent,
+          bytesWritten: live?.bytesWritten ?? next.bytesWritten,
+          bytesExpected: live?.bytesExpected ?? next.bytesExpected,
+        });
+      })();
     },
     resumeData,
   );
@@ -1440,15 +1685,24 @@ export async function downloadOttToDevice(
         // Keep pending so the next foreground session can finish it.
         try {
           const savable = downloadResumable.savable();
+          const fileUri = await remountWritableUri(savable.fileUri);
+          const nextResume = await resolveBestResumeData(
+            fileUri,
+            savable.resumeData,
+            entry.lastProgress.bytesWritten,
+          );
           await upsertPendingDownload({
             contentId,
             scope,
             title,
             url: savable.url,
-            fileUri: savable.fileUri,
+            fileUri,
             headers: (savable.options?.headers as Record<string, string>) || startHeaders,
-            resumeData: savable.resumeData,
+            resumeData: nextResume,
             meta,
+            percent: entry.lastProgress.percent,
+            bytesWritten: entry.lastProgress.bytesWritten,
+            bytesExpected: entry.lastProgress.bytesExpected,
           });
         } catch {
           /* ignore */

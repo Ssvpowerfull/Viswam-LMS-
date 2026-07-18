@@ -584,14 +584,13 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       >
         {tab === 'home' ? (
           <StreamingDashboardShell
-            logoSize="sm"
+            logoSize="xl"
             welcomeName={displayName}
             roleCaption={`${teacherEmail || user?.email || 'Teacher'} - classes, content & offline learning`}
             slides={bannerSlides}
             myPrograms={myPrograms}
             programsLoading={programsLoading}
             centurySkillsPrograms={unsubscribedPrograms}
-            onOpenAccount={() => router.navigate('/teacher/profile' as never)}
             onOpenPaths={goPaths}
             onOpenVideo={(contentId, productCode) =>
               navigateToPathsContent(router, 'teacher', contentId, productCode)

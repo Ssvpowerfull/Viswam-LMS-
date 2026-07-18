@@ -1,5 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Dimensions,
   FlatList,
   NativeScrollEvent,
@@ -12,11 +13,13 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useIsFocused } from '@react-navigation/native';
+import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
+import { ViswamLogo, viswamLogoImageSize } from '@/src/components/brand/ViswamLogo';
 import { PortalNavButton } from '@/src/components/portal/PortalNavButton';
 import { PathsVideoRow } from '@/src/components/learning-paths/PathsVideoRow';
+import { useAuth } from '@/src/lib/auth';
 import type { OttCatalogItem } from '@/src/lib/ott-api';
 import type { DashboardProgramTile } from '@/src/lib/product-catalog';
 import { CENTURY_SKILLS_LABEL, CENTURY_SKILLS_SUBTITLE } from '@/src/lib/product-catalog';
@@ -54,15 +57,6 @@ export type WelcomeBannerSlide = {
 
 type LogoSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
-const logoMaxWidth: Record<LogoSize, number> = {
-  xs: 96,
-  sm: 168,
-  md: 228,
-  lg: 280,
-  xl: 320,
-  '2xl': 400,
-};
-
 type Props = {
   welcomeName: string;
   roleCaption: string;
@@ -77,8 +71,6 @@ type Props = {
   continueVideos?: OttCatalogItem[];
   continueVideosLoading?: boolean;
   progressById?: Record<string, number>;
-  /** Open Account / Profile tab (sign-out lives on the account screen). */
-  onOpenAccount: () => void;
   onOpenAbacus?: () => void;
   onOpenPaths?: () => void;
   onOpenVideo?: (contentId: string, productCode?: string) => void;
@@ -92,28 +84,49 @@ type Props = {
 function DashboardHeader({
   welcomeName,
   roleCaption,
-  logoSize = 'sm',
-  onOpenAccount,
+  logoSize = 'xl',
   onOpenAbacus,
 }: {
   welcomeName: string;
   roleCaption: string;
   logoSize?: LogoSize;
-  onOpenAccount: () => void;
   onOpenAbacus?: () => void;
 }) {
   const c = useShellColors();
   const isDark = c.statusBar === 'light';
+  const router = useRouter();
+  const { signOut } = useAuth();
+  const logoBox = viswamLogoImageSize(logoSize);
+  /** Crop vertical padding in the asset so the chip hugs the logo mark. */
+  const logoChipHeight = Math.round(logoBox.height * 0.72);
+
+  const confirmSignOut = () => {
+    Alert.alert('Sign out?', 'You can sign back in anytime on this device.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign out',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            await signOut();
+            router.replace('/home');
+          })();
+        },
+      },
+    ]);
+  };
+
   return (
     <View style={[styles.header, { backgroundColor: c.bg }]}>
       <View style={styles.headerTopRow}>
-        <View style={[styles.logoChip, isDark && styles.logoChipDark]}>
-          <ViswamLogo
-            size={logoSize}
-            variant="dark"
-            showCompany={false}
-            style={[styles.headerLogo, { maxWidth: logoMaxWidth[logoSize] }]}
-          />
+        <View
+          style={[
+            styles.logoChip,
+            isDark && styles.logoChipDark,
+            { width: logoBox.width, height: logoChipHeight },
+          ]}
+        >
+          <ViswamLogo size={logoSize} variant="dark" showCompany={false} />
         </View>
         {onOpenAbacus ? (
           <View style={styles.headerCenter} pointerEvents="box-none">
@@ -123,23 +136,19 @@ function DashboardHeader({
         <View style={styles.headerActions}>
           <Pressable
             style={({ pressed }) => [
-              styles.accountBtn,
+              styles.logoutBtn,
               {
                 backgroundColor: c.surface,
                 borderColor: c.border,
               },
               pressed && styles.pressedControl,
             ]}
-            onPress={onOpenAccount}
-            delayPressIn={0}
-            accessibilityLabel="Account"
+            onPress={confirmSignOut}
+            accessibilityLabel="Sign out"
             accessibilityRole="button"
             hitSlop={8}
           >
-            <View style={[styles.accountAvatar, { backgroundColor: c.accentMuted }]}>
-              <Ionicons name="person" size={14} color={c.accent} />
-            </View>
-            <Text style={[styles.accountLabel, { color: c.text }]}>Account</Text>
+            <Ionicons name="log-out-outline" size={20} color={c.danger} />
           </Pressable>
         </View>
       </View>
@@ -153,18 +162,16 @@ function DashboardHeader({
   );
 }
 
-/** Shared Viswam LMS home top bar - compact logo, account, welcome line. */
+/** Shared Viswam LMS home top bar - compact logo, logout, welcome line. */
 export function LmsHomeHeader({
   welcomeName,
   roleCaption,
-  logoSize = 'sm',
-  onOpenAccount,
+  logoSize = 'xl',
   onOpenAbacus,
 }: {
   welcomeName: string;
   roleCaption: string;
   logoSize?: LogoSize;
-  onOpenAccount: () => void;
   onOpenAbacus?: () => void;
 }) {
   const { colors } = useAppAppearance();
@@ -174,7 +181,6 @@ export function LmsHomeHeader({
         welcomeName={welcomeName}
         roleCaption={roleCaption}
         logoSize={logoSize}
-        onOpenAccount={onOpenAccount}
         onOpenAbacus={onOpenAbacus}
       />
     </ShellColorsCtx.Provider>
@@ -217,7 +223,6 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
       style={({ pressed }) => [styles.bannerSlide, pressed && item.onCta && styles.pressedControl]}
       onPress={item.onCta}
       disabled={!item.onCta}
-      delayPressIn={0}
     >
       <LinearGradient
         colors={item.gradient}
@@ -299,6 +304,15 @@ const ProgramPoster = memo(function ProgramPoster({
 }) {
   const c = useShellColors();
   const [posterFailed, setPosterFailed] = useState(false);
+  const posterUri =
+    tile.image && typeof tile.image === 'object' && 'uri' in tile.image
+      ? String(tile.image.uri || '')
+      : '';
+
+  useEffect(() => {
+    setPosterFailed(false);
+  }, [posterUri, tile.key]);
+
   const showPoster = Boolean(tile.image) && !posterFailed;
 
   return (
@@ -310,7 +324,6 @@ const ProgramPoster = memo(function ProgramPoster({
       ]}
       onPress={onPress}
       disabled={locked || !onPress}
-      delayPressIn={0}
     >
       <View style={[styles.posterGradient, showPoster && styles.posterArtboard]}>
         {!showPoster ? (
@@ -449,7 +462,7 @@ export { buildWelcomeBannerSlides } from '@/src/lib/dashboard-banners';
 export function StreamingDashboardShell({
   welcomeName,
   roleCaption,
-  logoSize = 'sm',
+  logoSize = 'xl',
   slides,
   myPrograms,
   programsLoading,
@@ -457,7 +470,6 @@ export function StreamingDashboardShell({
   continueVideos = [],
   continueVideosLoading,
   progressById,
-  onOpenAccount,
   onOpenAbacus,
   onOpenPaths,
   onOpenOtt,
@@ -483,7 +495,6 @@ export function StreamingDashboardShell({
           welcomeName={welcomeName}
           roleCaption={roleCaption}
           logoSize={logoSize}
-          onOpenAccount={onOpenAccount}
           onOpenAbacus={onOpenAbacus}
         />
 
@@ -544,7 +555,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 12,
-    minHeight: 54,
+    minHeight: 68,
   },
   headerCenter: {
     position: 'absolute',
@@ -554,23 +565,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 1,
   },
-  headerLogo: {
-    flexShrink: 1,
-    maxWidth: 110,
-  },
   logoChip: {
-    flexShrink: 1,
-    borderRadius: 14,
+    alignSelf: 'flex-start',
+    overflow: 'hidden',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   logoChipDark: {
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
   },
   headerActions: {
     flexDirection: 'row',
@@ -590,32 +593,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  accountBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingLeft: 4,
-    paddingRight: 12,
-    paddingVertical: 4,
-    borderRadius: 999,
+  logoutBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: '#0B1F3A',
     shadowOpacity: 0.06,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
-  },
-  accountAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  accountLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: -0.1,
   },
   bannerWrap: {
     height: BANNER_HEIGHT,

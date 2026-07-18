@@ -26,7 +26,6 @@ type Props = {
   bootstrap: DashboardBootstrap;
   subjects: DashboardSubject[];
   ottVideos: OttVideo[];
-  onOpenAccount: () => void;
 };
 
 function toRowItem(video: OttVideo, onPress: () => void): TvRowItem {
@@ -46,7 +45,6 @@ export function StudentTvHomeScreen({
   bootstrap,
   subjects,
   ottVideos,
-  onOpenAccount,
 }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -112,7 +110,6 @@ export function StudentTvHomeScreen({
         <LmsHomeHeader
           welcomeName={welcomeName}
           roleCaption={roleCaption}
-          onOpenAccount={onOpenAccount}
         />
 
         {featured ? (

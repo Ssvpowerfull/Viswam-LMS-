@@ -344,8 +344,14 @@ export function buildDashboardProgramTiles(
   }>,
   options?: {
     includeAbacus?: boolean;
-    /** Active products from API - required to hide deleted/inactive catalog tiles. */
-    activeCatalogProducts?: Array<{ productCode: string; productName?: string }> | null;
+    /** Active products from API — required to hide deleted/inactive catalog tiles. */
+    activeCatalogProducts?: Array<{
+      productCode: string;
+      productName?: string;
+      posterUrl?: string;
+      posterCacheKey?: string;
+      updatedAt?: string;
+    }> | null;
   },
 ): { myPrograms: DashboardProgramTile[]; allPrograms: DashboardProgramTile[]; unsubscribedPrograms: DashboardProgramTile[] } {
   const uniqueAssigned = dedupeLicensedProductsByCatalog(
@@ -396,10 +402,25 @@ export function buildDashboardProgramTiles(
     return { myPrograms, allPrograms: [], unsubscribedPrograms: [] };
   }
 
+  const activeByCatalogKey = new Map<
+    string,
+    { productCode: string; productName?: string; posterUrl?: string; posterCacheKey?: string }
+  >();
   const activeKeys = new Set<string>();
   for (const product of activeCatalog) {
     const catalog = matchPlatformProduct(product.productCode, product.productName);
-    if (catalog) activeKeys.add(catalog.key);
+    if (!catalog) continue;
+    activeKeys.add(catalog.key);
+    const prev = activeByCatalogKey.get(catalog.key);
+    // Prefer the row that actually has a Super Admin poster upload.
+    if (!prev || (!prev.posterUrl && product.posterUrl)) {
+      activeByCatalogKey.set(catalog.key, {
+        productCode: product.productCode,
+        productName: product.productName,
+        posterUrl: product.posterUrl,
+        posterCacheKey: product.posterCacheKey || product.updatedAt || product.posterUrl,
+      });
+    }
   }
 
   const allPrograms: DashboardProgramTile[] = PLATFORM_PRODUCT_CATALOG.filter((entry) =>
@@ -408,13 +429,22 @@ export function buildDashboardProgramTiles(
     const match = uniqueAssigned.find(
       (p) => matchPlatformProduct(p.productCode, p.productName)?.key === entry.key,
     );
+    const catalogProduct = activeByCatalogKey.get(entry.key);
+    const posterFromDb = getProductPoster(
+      undefined,
+      match?.posterUrl || catalogProduct?.posterUrl,
+      match?.posterCacheKey ||
+        catalogProduct?.posterCacheKey ||
+        match?.posterUrl ||
+        catalogProduct?.posterUrl,
+    );
     return {
       ...entry,
-      productCode: match?.productCode,
-      productName: match?.productName,
+      productCode: match?.productCode || catalogProduct?.productCode,
+      productName: match?.productName || catalogProduct?.productName,
       assigned: assignedKeys.has(entry.key),
       structureType: match?.structureType,
-      image: getProductPoster(entry.key),
+      image: posterFromDb ?? getProductPoster(entry.key),
     };
   });
 

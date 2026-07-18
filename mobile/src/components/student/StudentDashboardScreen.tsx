@@ -388,7 +388,6 @@ export function StudentDashboardScreen() {
         bootstrap={bootstrap}
         subjects={subjects}
         ottVideos={ottVideos}
-        onOpenAccount={() => router.navigate('/student/profile' as never)}
       />
     );
   }
@@ -411,7 +410,6 @@ export function StudentDashboardScreen() {
         <LmsHomeHeader
           welcomeName={displayName}
           roleCaption={studentCaption}
-          onOpenAccount={() => router.navigate('/student/profile' as never)}
         />
 
         <HeroSection

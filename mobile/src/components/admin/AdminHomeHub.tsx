@@ -192,7 +192,6 @@ export function AdminHomeHub() {
         myPrograms={myPrograms}
         programsLoading={programsLoading}
         centurySkillsPrograms={unsubscribedPrograms}
-        onOpenAccount={() => router.navigate('/admin/profile' as never)}
         onOpenPaths={() => openPathsBrowse(router, 'admin')}
         onOpenVideo={(contentId, productCode) =>
           navigateToPathsContent(router, 'admin', contentId, productCode)

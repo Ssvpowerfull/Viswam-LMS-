@@ -151,7 +151,13 @@ export function buildDashboardProgramTiles(
     includeCatalog?: boolean;
     includeAbacus?: boolean;
     /** Active products from API — required to hide deleted/inactive catalog tiles. */
-    activeCatalogProducts?: Array<{ productCode: string; productName?: string }> | null;
+    activeCatalogProducts?: Array<{
+      productCode: string;
+      productName?: string;
+      posterUrl?: string;
+      posterCacheKey?: string;
+      updatedAt?: string;
+    }> | null;
   },
 ): { myPrograms: DashTile[]; allPrograms: DashTile[]; unsubscribedPrograms: DashTile[] } {
   const uniqueAssigned = dedupeLicensedProductsByCatalog(
@@ -209,9 +215,23 @@ export function buildDashboardProgramTiles(
   );
 
   const activeKeys = new Set<string>();
+  const activeByCatalogKey = new Map<
+    string,
+    { productCode: string; productName?: string; posterUrl?: string; posterCacheKey?: string }
+  >();
   for (const product of activeCatalog) {
     const catalog = matchPlatformProduct(product.productCode, product.productName);
-    if (catalog) activeKeys.add(catalog.key);
+    if (!catalog) continue;
+    activeKeys.add(catalog.key);
+    const prev = activeByCatalogKey.get(catalog.key);
+    if (!prev || (!prev.posterUrl && product.posterUrl)) {
+      activeByCatalogKey.set(catalog.key, {
+        productCode: product.productCode,
+        productName: product.productName,
+        posterUrl: product.posterUrl,
+        posterCacheKey: product.posterCacheKey || product.updatedAt || product.posterUrl,
+      });
+    }
   }
 
   const allPrograms: DashTile[] = PLATFORM_PRODUCT_CATALOG.filter((entry) =>
@@ -221,20 +241,23 @@ export function buildDashboardProgramTiles(
       (p) => matchPlatformProduct(p.productCode, p.productName)?.key === entry.key,
     );
     const isAssigned = assignedKeys.has(entry.key);
-    const posterFromAssigned = match
-      ? resolveProductPosterUrl(
-          match.posterUrl,
-          match.posterCacheKey || match.posterUrl,
-        )
-      : undefined;
+    const catalogProduct = activeByCatalogKey.get(entry.key);
+    const posterFromDb = resolveProductPosterUrl(
+      match?.posterUrl || catalogProduct?.posterUrl,
+      match?.posterCacheKey ||
+        catalogProduct?.posterCacheKey ||
+        match?.posterUrl ||
+        catalogProduct?.posterUrl,
+    );
+    const staticPoster = entry.image || staticPosterForProduct(entry.key, entry.name);
     return {
       key: entry.key,
       name: entry.name,
       subtitle: entry.subtitle,
       gradient: entry.gradient,
       icon: entry.icon,
-      image: posterFromAssigned || entry.image,
-      fallbackImage: posterFromAssigned ? entry.image : undefined,
+      image: posterFromDb || staticPoster,
+      fallbackImage: posterFromDb && staticPoster ? staticPoster : undefined,
       locked: !isAssigned,
       onPress: isAssigned ? () => onPress?.(match?.productCode) : undefined,
     };

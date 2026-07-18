@@ -3,6 +3,10 @@ import { Colors } from '@/constants/Colors';
 import { PRODUCT_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 
 const LOGO_IMAGE = require('@/assets/skillhour.png');
+/** Native asset pixel size - keep box aspect locked to the file. */
+const LOGO_ASSET_WIDTH = 791;
+const LOGO_ASSET_HEIGHT = 315;
+const LOGO_ASPECT = LOGO_ASSET_WIDTH / LOGO_ASSET_HEIGHT;
 
 type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
@@ -15,14 +19,20 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const sizeMap: Record<Size, { height: number; sub: number; widthFactor: number }> = {
-  xs: { height: 28, sub: 10, widthFactor: 2.6 },
-  sm: { height: 52, sub: 11, widthFactor: 3.2 },
-  md: { height: 72, sub: 12, widthFactor: 3.2 },
-  lg: { height: 104, sub: 13, widthFactor: 3.2 },
-  xl: { height: 120, sub: 14, widthFactor: 3.2 },
-  '2xl': { height: 152, sub: 15, widthFactor: 3.2 },
+const sizeMap: Record<Size, { height: number; sub: number }> = {
+  xs: { height: 28, sub: 10 },
+  sm: { height: 40, sub: 11 },
+  md: { height: 52, sub: 12 },
+  lg: { height: 72, sub: 13 },
+  xl: { height: 88, sub: 14 },
+  '2xl': { height: 112, sub: 15 },
 };
+
+/** Exact rendered logo image size for a given `ViswamLogo` size token. */
+export function viswamLogoImageSize(size: Size = 'md'): { width: number; height: number } {
+  const height = sizeMap[size].height;
+  return { width: Math.round(height * LOGO_ASPECT), height };
+}
 
 export function ViswamLogo({
   size = 'md',
@@ -33,6 +43,7 @@ export function ViswamLogo({
   style,
 }: Props) {
   const s = sizeMap[size];
+  const { width, height } = viswamLogoImageSize(size);
   const subColor = variant === 'light' ? 'rgba(255,255,255,0.78)' : Colors.textSecondary;
   const subLine = subtitle ?? (showCompany ? PRODUCT_TAGLINE : undefined);
 
@@ -40,7 +51,7 @@ export function ViswamLogo({
     <View style={[styles.wrap, style]} accessibilityRole="image" accessibilityLabel={PRODUCT_NAME}>
       <Image
         source={LOGO_IMAGE}
-        style={{ height: s.height, width: s.height * s.widthFactor, maxWidth: size === 'xs' ? 96 : '100%' }}
+        style={{ height, width }}
         resizeMode="contain"
         accessibilityIgnoresInvertColors
       />
@@ -56,8 +67,7 @@ export function ViswamLogo({
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'flex-start',
-    minWidth: 0,
-    maxWidth: '100%',
+    alignSelf: 'flex-start',
   },
   sub: {
     marginTop: 4,

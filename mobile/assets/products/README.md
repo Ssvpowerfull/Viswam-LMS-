@@ -15,8 +15,9 @@ gradient + icon automatically.
 | IIT Winners                          | `iit_winners.jpg`          |
 | Abacus                               | `abacus.jpg`               |
 | Vedic Math                           | `vedic_math.jpg`           |
-| Financial Literacy & Entrepreneurship| `financial_literacy.png`   |
-| Reasoning & Aptitude                 | `reasoning_aptitude.png`   |
+| Brain Bytes                          | `brain_bytes.jpg`          |
+| Financial Literacy & Entrepreneurship| `financial_literacy.jpg`   |
+| Reasoning & Aptitude                 | `reasoning_aptitude.jpg`   |
 
 ## Image spec (poster tiles)
 

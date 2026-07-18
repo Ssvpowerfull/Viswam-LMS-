@@ -98,11 +98,7 @@ export default function StudentLayout() {
       <Tabs.Screen
         name="search"
         options={{
-          title: 'Search',
-          tabBarLabel: 'Search',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'search' : 'search-outline'} size={20} color={color} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen name="abacus" options={{ href: null }} />
@@ -120,8 +116,11 @@ export default function StudentLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
-          href: null,
+          title: 'Account',
+          tabBarLabel: 'Account',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={20} color={color} />
+          ),
         }}
       />
       <Tabs.Screen name="complete-profile" options={{ href: null }} />

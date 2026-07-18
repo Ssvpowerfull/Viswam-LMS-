@@ -95,11 +95,7 @@ export default function TeacherLayout() {
         <Tabs.Screen
           name="search"
           options={{
-            title: 'Search',
-            tabBarLabel: 'Search',
-            tabBarIcon: ({ color, focused }) => (
-              <Ionicons name={focused ? 'search' : 'search-outline'} size={20} color={color} />
-            ),
+            href: null,
           }}
         />
         <Tabs.Screen
@@ -122,7 +118,10 @@ export default function TeacherLayout() {
           name="profile"
           options={{
             title: 'Account',
-            href: null,
+            tabBarLabel: 'Account',
+            tabBarIcon: ({ color, focused }) => (
+              <Ionicons name={focused ? 'person' : 'person-outline'} size={20} color={color} />
+            ),
           }}
         />
         <Tabs.Screen name="period/[id]" options={{ href: null }} />

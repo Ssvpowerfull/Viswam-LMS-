@@ -1,4 +1,4 @@
-import { useMemo, useContext, memo, useCallback } from 'react';
+import { useMemo, useContext, memo, useCallback, useRef } from 'react';
 import {
   Platform,
   Pressable,
@@ -135,6 +135,7 @@ export function CustomTabBar({
 }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
   const onHeightChange = useContext(BottomTabBarHeightCallbackContext);
+  const lastReportedHeightRef = useRef<number | null>(null);
   const router = useRouter();
   const { user } = useAuth();
   const { colors, isDark } = useAppAppearance();
@@ -278,7 +279,12 @@ export function CustomTabBar({
     <View
       style={[styles.root, { height: barHeight, paddingBottom: bottomPad }]}
       pointerEvents="box-none"
-      onLayout={(e) => onHeightChange?.(e.nativeEvent.layout.height)}
+      onLayout={(e) => {
+        const height = e.nativeEvent.layout.height;
+        if (lastReportedHeightRef.current === height) return;
+        lastReportedHeightRef.current = height;
+        onHeightChange?.(height);
+      }}
     >
       <View
         style={[

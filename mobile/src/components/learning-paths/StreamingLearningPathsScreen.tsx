@@ -520,9 +520,12 @@ export function StreamingLearningPathsScreen({
   const initialProductCode = String(params.productCode || '').trim();
 
   const clearPathParams = useCallback(() => {
-    if (params.contentId || params.productCode) {
-      router.setParams({ contentId: '', productCode: '' });
-    }
+    const contentId = Array.isArray(params.contentId) ? params.contentId[0] : params.contentId;
+    const productCode = Array.isArray(params.productCode) ? params.productCode[0] : params.productCode;
+    const hasContent = Boolean(String(contentId || '').trim());
+    const hasProduct = Boolean(String(productCode || '').trim());
+    if (!hasContent && !hasProduct) return;
+    router.setParams({ contentId: '', productCode: '' });
   }, [params.contentId, params.productCode, router]);
 
   const cachedCatalog = useMemo(

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { ComponentProps } from 'react';
 import { Tabs, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +25,16 @@ export default function AdminLayout() {
     [center, tvTabBar, useGlassBar],
   );
 
+  const tabsScreenOptions = useMemo(
+    () => ({
+      ...screenOptions,
+      lazy: true,
+      // freezeOnBlur + nested home Stack can infinite-loop navigation state updates on React 19.
+      freezeOnBlur: false,
+    }),
+    [screenOptions],
+  );
+
   if (loading && !user) {
     return <LoadingView label="Checking session…" />;
   }
@@ -37,11 +47,7 @@ export default function AdminLayout() {
     <>
       <AppStatusBar />
       <Tabs
-        screenOptions={{
-          ...screenOptions,
-          lazy: true,
-          freezeOnBlur: true,
-        }}
+        screenOptions={tabsScreenOptions}
         safeAreaInsets={useGlassBar ? safeAreaInsets : undefined}
         tabBar={tvTabBar || useGlassBar ? renderTabBar : undefined}
       >

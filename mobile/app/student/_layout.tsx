@@ -1,6 +1,6 @@
 import { Redirect, Tabs, usePathname } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { videoPlayerScreenOptions } from '../../App';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -30,6 +30,15 @@ export default function StudentLayout() {
     [center, onCompleteProfile, tvTabBar, useGlassBar],
   );
 
+  const tabsScreenOptions = useMemo(
+    () => ({
+      ...screenOptions,
+      lazy: true,
+      freezeOnBlur: false,
+    }),
+    [screenOptions],
+  );
+
   if (loading && !user) {
     return <LoadingView label="Checking session…" />;
   }
@@ -44,11 +53,7 @@ export default function StudentLayout() {
 
   return (
     <Tabs
-      screenOptions={{
-        ...screenOptions,
-        lazy: true,
-        freezeOnBlur: true,
-      }}
+      screenOptions={tabsScreenOptions}
       safeAreaInsets={useGlassBar && !onCompleteProfile ? safeAreaInsets : undefined}
       tabBar={onCompleteProfile ? () => null : tvTabBar || useGlassBar ? renderTabBar : undefined}
     >

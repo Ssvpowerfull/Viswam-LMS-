@@ -236,7 +236,8 @@ export function toAbsoluteMediaUrlForProxy(fileUrl: string): string {
   const raw = fileUrl?.trim() || "";
   if (!raw) return "";
   if (raw.startsWith("http://") || raw.startsWith("https://")) return raw;
-  const base = MEDIA_BASE_URL.replace(/\/$/, "");
+  // Desktop uses Electron apiDirectUrl at runtime — not the baked VITE_MEDIA_BASE_URL.
+  const base = getMediaBaseUrl().replace(/\/$/, "");
   return raw.startsWith("/") ? `${base}${raw}` : `${base}/${raw}`;
 }
 

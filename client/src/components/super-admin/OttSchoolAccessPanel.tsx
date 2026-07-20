@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -16,6 +16,7 @@ import {
   fetchSchoolOttAccessVideos,
   fetchSchoolOttRestrictions,
   saveSchoolOttRestrictions,
+  type OttSchoolRow,
 } from "@/lib/super-admin/ott-access";
 import {
   buildSchoolDetailReportCsv,
@@ -58,6 +59,16 @@ const VIEW_LIMITS = [
 
 function schoolLabel(s: { schoolName?: string; name?: string; email?: string }) {
   return s.schoolName || s.name || s.email || "School";
+}
+
+function schoolMatchesQuery(school: OttSchoolRow, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const hay = [school.schoolName, school.name, school.email, school._id]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return hay.includes(q);
 }
 
 function switchRow(
@@ -114,6 +125,8 @@ export function OttSchoolAccessPanel({
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [downloadingReport, setDownloadingReport] = useState(false);
+  const [schoolQuery, setSchoolQuery] = useState("");
+  const isDesktop = editorVariant === "desktop";
 
   const loadBase = useCallback(async () => {
     setBootLoading(true);
@@ -171,6 +184,13 @@ export function OttSchoolAccessPanel({
     () => schools.map((s) => ({ id: s._id, label: schoolLabel(s) })),
     [schools],
   );
+
+  const filteredSchoolChips = useMemo(() => {
+    if (!isDesktop || !schoolQuery.trim()) return schoolChips;
+    return schools
+      .filter((s) => schoolMatchesQuery(s, schoolQuery))
+      .map((s) => ({ id: s._id, label: schoolLabel(s) }));
+  }, [isDesktop, schoolChips, schoolQuery, schools]);
 
   const selectedSchoolLabel = useMemo(
     () => schoolChips.find((s) => s.id === schoolId)?.label || "Select school",
@@ -331,7 +351,44 @@ export function OttSchoolAccessPanel({
       ) : null}
 
       <div>
-        <SaSectionTitle>School</SaSectionTitle>
+        <SaSectionTitle>
+          School
+          {isDesktop && schoolQuery.trim()
+            ? ` (${filteredSchoolChips.length} of ${schools.length})`
+            : isDesktop
+              ? ` (${schools.length})`
+              : ""}
+        </SaSectionTitle>
+        {isDesktop ? (
+          <div className="relative mb-2">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+              style={{ color: "var(--m-text-muted)" }}
+            />
+            <input
+              value={schoolQuery}
+              onChange={(e) => setSchoolQuery(e.target.value)}
+              placeholder="Search schools by name or email"
+              className="w-full rounded-2xl border py-3 pl-9 pr-10 text-sm outline-none"
+              style={{
+                background: "var(--m-surface)",
+                borderColor: "var(--m-border)",
+                color: "var(--m-text)",
+              }}
+              aria-label="Search schools"
+            />
+            {schoolQuery ? (
+              <button
+                type="button"
+                onClick={() => setSchoolQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <Select value={schoolId} onValueChange={setSchoolId}>
           <SelectTrigger
             className="w-full rounded-xl border"
@@ -344,11 +401,20 @@ export function OttSchoolAccessPanel({
             <SelectValue placeholder="Select school">{selectedSchoolLabel}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {schoolChips.map((school) => (
-              <SelectItem key={school.id} value={school.id}>
-                {school.label}
-              </SelectItem>
-            ))}
+            {filteredSchoolChips.length ? (
+              filteredSchoolChips.map((school) => (
+                <SelectItem key={school.id} value={school.id}>
+                  {school.label}
+                </SelectItem>
+              ))
+            ) : (
+              <div
+                className="px-3 py-6 text-center text-sm"
+                style={{ color: "var(--m-text-muted)" }}
+              >
+                No schools match your search.
+              </div>
+            )}
           </SelectContent>
         </Select>
       </div>

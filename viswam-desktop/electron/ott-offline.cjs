@@ -38,33 +38,20 @@ function splitStorageScope(scope) {
   return { role: raw.slice(0, colon), accountId: accountId || null };
 }
 
-function allRoleStorageScopes(userDataPath, role) {
-  const roleSeg = safeScopeSegment(role);
-  const scopes = new Set([role]);
-  const base = path.join(userDataPath, 'ott-offline');
-  if (!fs.existsSync(base)) return [...scopes];
-
-  for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const name = entry.name;
-    if (name === roleSeg) {
-      scopes.add(role);
-      continue;
-    }
-    if (name.startsWith(`${roleSeg}_`)) {
-      const accountId = name.slice(roleSeg.length + 1);
-      if (accountId) scopes.add(`${role}:${accountId}`);
-    }
-  }
-  return [...scopes];
+/** True when the file lives in this account's offline folder (not another login's). */
+function rowOwnedByScope(userDataPath, scope, localPath) {
+  const ownedDir = normalizePath(scopeDir(userDataPath, scope)).toLowerCase();
+  const filePath = normalizePath(localPath).toLowerCase();
+  if (!ownedDir || !filePath) return false;
+  const prefix = ownedDir.endsWith(path.sep) ? ownedDir : `${ownedDir}${path.sep}`;
+  return filePath.startsWith(prefix);
 }
 
-function scopesForLookup(userDataPath, scope) {
+/** Scopes to read for a list/get. Account scopes never include other users. */
+function scopesForLookup(_userDataPath, scope) {
   const { role, accountId } = splitStorageScope(scope);
-  const scopes = new Set(allRoleStorageScopes(userDataPath, role));
-  if (accountId) scopes.add(`${role}:${accountId}`);
-  scopes.add(role);
-  return [...scopes];
+  if (accountId) return [`${role}:${accountId}`];
+  return [role];
 }
 
 function recoverOrphanedFiles(userDataPath, scope) {
@@ -108,20 +95,51 @@ function recoverOrphanedFiles(userDataPath, scope) {
   if (changed) writeIndex(userDataPath, scope, index);
 }
 
+/**
+ * One-time: move shared legacy role downloads into this account folder, then clear
+ * the legacy index so later logins on the same PC do not inherit them.
+ */
 function migrateLegacyOfflineToScoped(userDataPath, role, accountId) {
   const scoped = `${role}:${accountId}`;
   const legacyIndex = readIndex(userDataPath, role);
-  if (!Object.keys(legacyIndex).length) return;
+  const legacyIds = Object.keys(legacyIndex);
+  if (!legacyIds.length) return;
 
   const scopedIndex = readIndex(userDataPath, scoped);
+  const scopedFolder = scopeDir(userDataPath, scoped);
   let changed = false;
+
   for (const [contentId, row] of Object.entries(legacyIndex)) {
-    if (!row?.localPath || scopedIndex[contentId]) continue;
-    if (!pathExists(row.localPath)) continue;
-    scopedIndex[contentId] = row;
+    if (!row?.localPath || !pathExists(row.localPath)) continue;
+    if (scopedIndex[contentId] && pathExists(scopedIndex[contentId].localPath)) continue;
+
+    let localPath = normalizePath(row.localPath);
+    const destPath = path.join(scopedFolder, path.basename(localPath));
+    if (!samePath(localPath, destPath)) {
+      try {
+        if (!pathExists(destPath)) {
+          fs.renameSync(localPath, destPath);
+          localPath = destPath;
+        } else {
+          try {
+            fs.unlinkSync(localPath);
+          } catch {
+            /* keep dest */
+          }
+          localPath = destPath;
+        }
+      } catch {
+        /* keep original path if move fails */
+      }
+    }
+
+    scopedIndex[contentId] = { ...row, localPath };
     changed = true;
   }
+
   if (changed) writeIndex(userDataPath, scoped, scopedIndex);
+  // Clear shared legacy bucket so other accounts never see these downloads.
+  writeIndex(userDataPath, role, {});
 }
 
 function scopeDir(userDataPath, scope) {
@@ -195,15 +213,14 @@ function listOffline(userDataPath, scope) {
       pruneByScope.set(sourceScope, index);
       continue;
     }
-    valid.push(row);
-    if (accountId && sourceScope === role) {
-      const scoped = `${role}:${accountId}`;
-      const scopedIndex = pruneByScope.get(scoped) ?? readIndex(userDataPath, scoped);
-      if (!scopedIndex[contentId]) {
-        scopedIndex[contentId] = row;
-        pruneByScope.set(scoped, scopedIndex);
-      }
+    // Drop stale index rows that point at another account's files (legacy merge leak).
+    if (accountId && !rowOwnedByScope(userDataPath, `${role}:${accountId}`, row.localPath)) {
+      const index = pruneByScope.get(sourceScope) ?? readIndex(userDataPath, sourceScope);
+      delete index[contentId];
+      pruneByScope.set(sourceScope, index);
+      continue;
     }
+    valid.push(row);
   }
 
   for (const [pruneScope, index] of pruneByScope) {
@@ -223,14 +240,8 @@ function getOfflineWithScope(userDataPath, scope, contentId) {
     const index = readIndex(userDataPath, lookupScope);
     const row = findRowInIndex(index, id);
     if (!row?.localPath || !pathExists(row.localPath)) continue;
-
-    if (accountId && lookupScope === role) {
-      const scoped = `${role}:${accountId}`;
-      const scopedIndex = readIndex(userDataPath, scoped);
-      if (!scopedIndex[id]) {
-        scopedIndex[id] = row;
-        writeIndex(userDataPath, scoped, scopedIndex);
-      }
+    if (accountId && !rowOwnedByScope(userDataPath, `${role}:${accountId}`, row.localPath)) {
+      continue;
     }
     return { row, scope: lookupScope };
   }
@@ -241,10 +252,15 @@ function getOffline(userDataPath, scope, contentId) {
   return getOfflineWithScope(userDataPath, scope, contentId)?.row ?? null;
 }
 
-/** Last-resort lookup when scope in the playback URL does not match storage. */
-function getOfflineByContentId(userDataPath, contentId) {
+/** Lookup within one storage scope only — never scan other accounts. */
+function getOfflineByContentId(userDataPath, contentId, preferredScope) {
   const id = String(contentId || '').trim();
   if (!id) return null;
+
+  if (preferredScope) {
+    return getOfflineWithScope(userDataPath, preferredScope, id);
+  }
+
   const base = path.join(userDataPath, 'ott-offline');
   if (!fs.existsSync(base)) return null;
 

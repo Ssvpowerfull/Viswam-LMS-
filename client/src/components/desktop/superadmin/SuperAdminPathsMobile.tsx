@@ -368,6 +368,8 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
         title: item.title,
         fileUrl: item.fileUrl,
         fileUrls: item.fileUrls,
+        downloadUrl: item.downloadUrl,
+        streamVideoId: item.streamVideoId,
       });
       return;
     }

@@ -7,6 +7,8 @@ import PdfPreviewPanel from '@/components/shared/PdfPreviewPanel';
 import SpreadsheetPreviewPanel from '@/components/shared/SpreadsheetPreviewPanel';
 import { fetchStudentPeriods, type PeriodContentItem, type SchoolPeriod } from '@/lib/periods';
 import { getContentDownloadProxyUrl, normalizeContentFileUrl } from '@/lib/api-config';
+import { downloadDocumentFile } from '@/lib/download-document-file';
+import { isDesktopApp } from '@/lib/is-desktop-app';
 import {
   contentPlaybackUrl,
   getYouTubeEmbedUrl,
@@ -75,7 +77,12 @@ export function StudentPeriodsPanel() {
 
     if (isOfficeDocumentUrl(url)) {
       const downloadUrl = getContentDownloadProxyUrl(url, item.title || 'document');
-      if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+      if (!downloadUrl) return;
+      if (isDesktopApp()) {
+        void downloadDocumentFile(url, item.title || 'document');
+        return;
+      }
+      window.open(downloadUrl, '_blank', 'noopener,noreferrer');
       return;
     }
 

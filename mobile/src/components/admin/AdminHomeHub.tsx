@@ -159,7 +159,10 @@ export function AdminHomeHub() {
     });
     return {
       myPrograms: tiles.myPrograms,
-      unsubscribedPrograms: tiles.unsubscribedPrograms,
+      // Abacus is not part of school-admin LMS — keep it out of 21st Century Skills too.
+      unsubscribedPrograms: tiles.unsubscribedPrograms.filter(
+        (tile) => !isAbacusProductRef(tile.key, tile.name),
+      ),
     };
   }, [assignedProducts, productScope?.catalogProducts]);
 

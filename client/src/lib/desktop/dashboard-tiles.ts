@@ -107,6 +107,15 @@ export const PLATFORM_PRODUCT_CATALOG: CatalogEntry[] = [
     image: poster("vedic_math"),
   },
   {
+    key: "brain_bytes",
+    aliases: ["brain bytes", "brain_bytes", "brainbytes", "ab"],
+    name: "Brain Bytes",
+    subtitle: "Short learning bytes & activities",
+    gradient: grad("#1e3a5f", "#7c3aed"),
+    icon: BookOpen,
+    image: poster("brain_bytes"),
+  },
+  {
     key: "financial_literacy",
     aliases: ["fle", "financial literacy", "entrepreneurship", "financial_literacy"],
     name: "Financial Literacy & Entrepreneurship",
@@ -261,6 +270,38 @@ export function buildDashboardProgramTiles(
       onPress: isAssigned ? () => onPress?.(match?.productCode) : undefined,
     };
   });
+
+  // Active catalog products that aren't in the static visual lineup still appear as locked tiles.
+  const coveredKeys = new Set(allPrograms.map((tile) => tile.key));
+  for (const product of activeCatalog) {
+    const catalog = matchPlatformProduct(product.productCode, product.productName);
+    if (catalog) continue;
+    const key = String(product.productCode || "").trim();
+    if (!key || coveredKeys.has(key)) continue;
+    const isAssigned = uniqueAssigned.some(
+      (p) =>
+        String(p.productCode || "").trim().toLowerCase() === key.toLowerCase() ||
+        String(p.productCode || "").trim() === key,
+    );
+    if (isAssigned) continue;
+    coveredKeys.add(key);
+    const posterFromDb = resolveProductPosterUrl(
+      product.posterUrl,
+      product.posterCacheKey || product.updatedAt || product.posterUrl,
+    );
+    const staticPoster = staticPosterForProduct(product.productCode, product.productName);
+    allPrograms.push({
+      key,
+      name: product.productName || key,
+      subtitle: "Program available for licensing",
+      gradient: grad("#0B1F3A", "#153456"),
+      icon: BookOpen,
+      image: posterFromDb || staticPoster,
+      fallbackImage: posterFromDb && staticPoster ? staticPoster : undefined,
+      locked: true,
+      onPress: undefined,
+    });
+  }
 
   const unsubscribedPrograms = allPrograms.filter((entry) => entry.locked);
 

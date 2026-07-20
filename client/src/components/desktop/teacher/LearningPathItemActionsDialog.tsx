@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, ExternalLink, FileSpreadsheet, FileText, Loader2, Play, Tv } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink, FileSpreadsheet, FileText, Loader2, Play, Tv } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { extractPlainSubjectName } from "@/lib/subject-names";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@/lib/learning-path-content";
 import { getPdfOpenInNewTabUrl } from "@/lib/api-config";
 import { downloadDocumentFile } from "@/lib/download-document-file";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 import PdfPreviewPanel from "@/components/shared/PdfPreviewPanel";
 import SpreadsheetPreviewPanel from "@/components/shared/SpreadsheetPreviewPanel";
 import {
@@ -88,7 +90,11 @@ export function LearningPathItemActionsDialog({
   const isPdfDoc = item ? isPdfPreviewableDocument(item) : false;
   const docFileUrl = item ? contentPlaybackUrl(item) : "";
   const showPlayOverlay = isVideo || isOtt;
-  const showDocumentPreview = isDocument && (isPdfDoc || isSpreadsheetDoc);
+  // Desktop EXE: Electron sends window.open to the system browser — always preview
+  // PDFs/docs in-app. Spreadsheets already preview; Word/PPT still download.
+  const showDocumentPreview =
+    isDocument &&
+    (isPdfDoc || isSpreadsheetDoc || (isDesktopApp() && !isOfficeDoc));
   const HeroIcon = isSpreadsheetDoc ? FileSpreadsheet : isDocument ? FileText : Tv;
   const [ottBridgeReady, setOttBridgeReady] = useState(() => isDesktopOttAvailable());
 
@@ -99,6 +105,7 @@ export function LearningPathItemActionsDialog({
   const [streamBusy, setStreamBusy] = useState(false);
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [localPlayer, setLocalPlayer] = useState<{ title: string; url: string } | null>(null);
+  const [offlinePlayer, setOfflinePlayer] = useState<{ title: string; url: string } | null>(null);
   const [youtubeEmbed, setYoutubeEmbed] = useState<string | null>(null);
 
   const contentId = row?._id ? String(row._id) : "";
@@ -299,7 +306,8 @@ export function LearningPathItemActionsDialog({
       await refreshLocal();
       return;
     }
-    setLocalPlayer({ title: row.title || "Video", url });
+    // Use the offline player (same as Downloads tab) — stream modal rejects /ott/play URLs.
+    setOfflinePlayer({ title: row.title || "Video", url });
   };
 
   const watchYoutubeOrFile = () => {
@@ -331,7 +339,8 @@ export function LearningPathItemActionsDialog({
       return;
     }
     const title = row?.title || "Document";
-    if (isOfficeDoc) {
+    // Desktop: never window.open — Electron opens those URLs in the system browser.
+    if (isDesktopApp() || isOfficeDoc) {
       void downloadDocumentFile(fileUrl, title).then((res) => {
         if (!res.ok && !res.cancelled) {
           toast({
@@ -380,14 +389,14 @@ export function LearningPathItemActionsDialog({
                   .join(" · ")}
               </p>
               <div className="min-h-0 flex-1 overflow-hidden">
-                {isPdfDoc && docFileUrl ? (
-                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full" />
-                ) : isSpreadsheetDoc && docFileUrl ? (
+                {isSpreadsheetDoc && docFileUrl ? (
                   <SpreadsheetPreviewPanel
                     fileUrl={docFileUrl}
                     title={row.title}
                     className="h-full"
                   />
+                ) : docFileUrl ? (
+                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full" />
                 ) : null}
               </div>
               <div className="mt-3 flex flex-wrap gap-2 shrink-0">
@@ -537,8 +546,29 @@ export function LearningPathItemActionsDialog({
         onClose={() => setLocalPlayer(null)}
       />
 
+      <OttOfflinePlayerModal
+        open={!!offlinePlayer}
+        title={offlinePlayer?.title || "Video"}
+        playbackUrl={offlinePlayer?.url || null}
+        onClose={() => setOfflinePlayer(null)}
+      />
+
       <Dialog open={!!youtubeEmbed} onOpenChange={(o) => !o && setYoutubeEmbed(null)}>
-        <DialogContent className="max-w-4xl gap-0 overflow-hidden p-0">
+        <DialogContent className="max-w-4xl gap-0 overflow-hidden p-0 [&>button]:hidden">
+          <div className="flex items-center gap-3 border-b bg-black px-4 py-3">
+            <button
+              type="button"
+              onClick={() => setYoutubeEmbed(null)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-sm font-bold text-white hover:bg-white/25"
+              aria-label="Go back"
+            >
+              <ArrowLeft className="h-5 w-5" />
+              Back
+            </button>
+            <p className="min-w-0 flex-1 truncate text-sm font-medium text-white/90">
+              {row.title || "Video"}
+            </p>
+          </div>
           {youtubeEmbed ? (
             <iframe
               title={row.title || "Video"}

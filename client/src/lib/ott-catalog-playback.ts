@@ -53,6 +53,8 @@ export function isProgressiveVideoPlaybackUrl(url: string): boolean {
   if (raw.startsWith("viswam-ott://") || raw.startsWith("blob:") || raw.startsWith("data:")) {
     return true;
   }
+  // Desktop EXE local offline server (http://127.0.0.1:port/ott/play?…)
+  if (/\/ott\/play(\?|$)/i.test(raw)) return true;
   if (/\.(mp4|webm|mov|m4v|mkv)(\?|$)/i.test(raw)) return true;
   if (
     raw.includes("/uploads/") ||

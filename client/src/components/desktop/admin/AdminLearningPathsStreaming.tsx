@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useSearch } from "wouter";
+import { useSearch } from "wouter";
 import {
   filterOutAbacusLearningPathRows,
-  isAbacusProductRef,
+  filterOutAbacusProducts,
 } from "@/lib/abacus-product";
 import type { Product } from "@/lib/products";
 import {
@@ -15,7 +15,6 @@ import type { TeacherProductScope } from "@/lib/teacher-api";
 import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
-import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 
 const CACHE_KEY = "admin-my-programs";
 const STALE_MS = 90_000;
@@ -40,13 +39,13 @@ function writeCache(rows: LearningPathContentRow[]) {
 }
 
 export default function AdminLearningPathsStreaming() {
-  const [, setLocation] = useLocation();
   const search = useSearch();
   const q = search.startsWith("?") ? search.slice(1) : search;
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
 
   const cachedRows = readCache();
-  const warmProducts = peekStreamingLearningPathProducts("admin");
+  // School admin never browses Abacus from LMS My Programs.
+  const warmProducts = peekStreamingLearningPathProducts("admin", false);
   const initialProducts = toBrowseProducts(warmProducts);
   const hasWarmData = Boolean(initialProducts.length || cachedRows?.length);
 
@@ -76,14 +75,16 @@ export default function AdminLearningPathsStreaming() {
   const load = useCallback(async () => {
     if (warmProductCount || cachedRowCount) {
       if (warmProductCount) {
-        setProducts(toBrowseProducts(peekStreamingLearningPathProducts("admin")));
+        setProducts(toBrowseProducts(peekStreamingLearningPathProducts("admin", false)));
       }
       setLoading(false);
     } else {
       setLoading(true);
     }
 
-    const catalog = await loadStreamingLearningPathCatalog("admin").catch(() => null);
+    const catalog = await loadStreamingLearningPathCatalog("admin", {
+      includeAbacus: false,
+    }).catch(() => null);
     applyCatalog(catalog);
     setLoading(false);
   }, [applyCatalog, cachedRowCount, warmProductCount]);
@@ -97,7 +98,7 @@ export default function AdminLearningPathsStreaming() {
       if (refreshInFlightRef.current) return;
       if (Date.now() - lastLoadedAtRef.current < STALE_MS) return;
       refreshInFlightRef.current = true;
-      void loadStreamingLearningPathCatalog("admin")
+      void loadStreamingLearningPathCatalog("admin", { includeAbacus: false })
         .then((catalog) => applyCatalog(catalog))
         .finally(() => {
           refreshInFlightRef.current = false;
@@ -114,17 +115,8 @@ export default function AdminLearningPathsStreaming() {
     };
   }, [applyCatalog]);
 
-  const browseProducts = useMemo(() => products, [products]);
+  const browseProducts = useMemo(() => filterOutAbacusProducts(products), [products]);
   const viswamRows = useMemo(() => filterOutAbacusLearningPathRows(rows), [rows]);
-
-  const onSelectProduct = useCallback(
-    (productCode: string) => {
-      if (!isAbacusProductRef(productCode)) return false;
-      openLicensedProgram("admin", productCode, setLocation);
-      return true;
-    },
-    [setLocation],
-  );
 
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
@@ -141,7 +133,6 @@ export default function AdminLearningPathsStreaming() {
         loading={loading}
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
         onOpen={(row) => setPreview(row)}
-        onSelectProduct={onSelectProduct}
         pathsAudience="admin"
         licensedScope={licensedScope}
         folderReferenceItems={rows}

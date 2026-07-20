@@ -714,8 +714,17 @@ function findWorkspaceProduct(
 export function buildSchoolAdminProductScope(
   workspace: ProductWorkspace | null,
 ): TeacherProductScope | null {
-  const assignments = workspace?.admin?.productAssignments || [];
-  if (!assignments.length) return null;
+  if (!workspace) return null;
+
+  const assignments = workspace.admin?.productAssignments || [];
+  // Even with zero licenses, keep catalogProducts so “21st Century Skills” can show locked tiles.
+  if (!assignments.length) {
+    return {
+      teacherId: "school-admin",
+      products: [],
+      catalogProducts: workspace.catalogProducts,
+    };
+  }
 
   const products = sortLicensedProductsByCatalogOrder(
     dedupeLicensedProductsByCatalog(

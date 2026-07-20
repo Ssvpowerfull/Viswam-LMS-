@@ -3,6 +3,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { EduOTTVideoCardItem } from "@/components/eduott/EduOTTVideoCard";
 import { isYoutubeContent } from "@/lib/learning-path-content";
 import { resolveMediaUrl } from "@/lib/media-url";
+import { releaseRadixDialogLock } from "@/lib/radix-dialog-lock";
 import {
   fetchOttCatalogPreview,
   getOttCatalogMediaSource,
@@ -35,12 +36,14 @@ function pickStreamPlaybackUrl(data: {
 
 function rowToPlayerItem(row: OttCatalogPreviewRow, source: string): EduOTTVideoCardItem {
   const title = row.title || "Video";
+  // Keep same-origin /api proxy paths as-is — resolveMediaUrl must not rewrite them to the VPS.
+  const playback = resolveMediaUrl(source) || source;
   return {
     _id: row._id,
     id: row._id,
     title,
-    fileUrl: source,
-    videoUrl: resolveMediaUrl(source),
+    fileUrl: playback,
+    videoUrl: playback,
   };
 }
 
@@ -55,6 +58,7 @@ export function useOttCatalogPreview() {
     setPreviewVideo(null);
     setStreamPlayer(null);
     setPreviewLoading(false);
+    releaseRadixDialogLock();
   }, []);
 
   const openPreview = useCallback(
@@ -73,6 +77,7 @@ export function useOttCatalogPreview() {
       setPreviewLoading(true);
       setPreviewVideo(null);
       setStreamPlayer(null);
+      releaseRadixDialogLock();
 
       try {
         const api = await fetchOttCatalogPreview(row._id);
@@ -123,6 +128,7 @@ export function useOttCatalogPreview() {
         });
       } finally {
         setPreviewLoading(false);
+        releaseRadixDialogLock();
       }
     },
     [toast],

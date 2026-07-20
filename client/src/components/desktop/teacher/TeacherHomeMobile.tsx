@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchTeacherDashboard, prefetchTeacherLearningPathRows, type TeacherProductScope } from "@/lib/teacher-api";
 import {
   buildDashboardProgramTiles,
+  CENTURY_SKILLS_SUBTITLE,
   type AssignedProduct,
 } from "@/lib/desktop/dashboard-tiles";
 import { buildWelcomeBannerSlides, fetchDashboardBanners, type DashboardBannerFeed } from "@/lib/dashboard-banners";
@@ -156,9 +157,13 @@ export default function TeacherHomeMobile({
     [openContent, setLocation],
   );
 
-  const { myPrograms } = useMemo(
-    () => buildDashboardProgramTiles(assignedProducts, openProduct, { includeAbacus: showAbacus }),
-    [assignedProducts, showAbacus, openProduct],
+  const { myPrograms, unsubscribedPrograms } = useMemo(
+    () =>
+      buildDashboardProgramTiles(assignedProducts, openProduct, {
+        includeAbacus: showAbacus,
+        activeCatalogProducts: scope?.catalogProducts ?? null,
+      }),
+    [assignedProducts, showAbacus, openProduct, scope?.catalogProducts],
   );
 
   const slides = useMemo(
@@ -188,6 +193,8 @@ export default function TeacherHomeMobile({
       roleCaption={`${email || "Teacher"} — classes, content & offline learning`}
       slides={slides}
       myPrograms={myPrograms}
+      centurySkillsPrograms={unsubscribedPrograms}
+      centurySkillsSubtitle={CENTURY_SKILLS_SUBTITLE}
       onLogout={onLogout}
       onOpenPaths={openContent}
     />

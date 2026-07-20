@@ -121,6 +121,19 @@ export function resolveMediaUrl(url?: string | null): string {
     return mediaOrigin ? `${mediaOrigin}${raw}` : raw;
   }
 
+  // Same-origin API / local offline paths — keep relative so Electron proxy + JWT query work.
+  if (
+    raw.startsWith("/api/") ||
+    raw.startsWith("/ott/") ||
+    raw.startsWith("/abacus-api/")
+  ) {
+    if (typeof window !== "undefined" && (isDesktopApp() || !API_BASE_URL)) {
+      return raw;
+    }
+    const apiOrigin = (API_BASE_URL || getMediaBaseUrl() || "").replace(/\/$/, "");
+    return apiOrigin ? `${apiOrigin}${raw}` : raw;
+  }
+
   const fileOrigin = (getMediaBaseUrl() || API_BASE_URL || MEDIA_BASE_URL || "").replace(/\/$/, "");
   if (raw.startsWith("/")) return `${fileOrigin}${raw}`;
   return `${fileOrigin}/${raw}`;

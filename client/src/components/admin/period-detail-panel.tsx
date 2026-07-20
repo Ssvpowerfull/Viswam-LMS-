@@ -9,6 +9,8 @@ import {
 } from '@/components/admin/admin-ui';
 import { extractPlainSubjectName } from '@/lib/subject-names';
 import { getContentDownloadProxyUrl, normalizeContentFileUrl } from '@/lib/api-config';
+import { downloadDocumentFile } from '@/lib/download-document-file';
+import { isDesktopApp } from '@/lib/is-desktop-app';
 import { cn } from '@/lib/utils';
 import {
   contentPlaybackUrl,
@@ -98,7 +100,12 @@ export function PeriodDetailPanel({
     }
     if (isOfficeDocumentUrl(url) && !isPdfPreviewableDocument(item)) {
       const downloadUrl = getContentDownloadProxyUrl(url, c.title || 'document');
-      if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+      if (!downloadUrl) return;
+      if (isDesktopApp()) {
+        void downloadDocumentFile(url, c.title || 'document');
+        return;
+      }
+      window.open(downloadUrl, '_blank', 'noopener,noreferrer');
       return;
     }
     if (!isPdfPreviewableDocument(item)) return;

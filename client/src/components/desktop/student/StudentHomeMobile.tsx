@@ -8,12 +8,12 @@ import {
   Trophy,
   RefreshCw,
   CloudOff,
+  Lock,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { GamificationStrip } from "@/components/learning-ecosystem/GamificationStrip";
 import { StudentDashboardOttSection } from "@/components/desktop/student/StudentDashboardOttSection";
-import type { DashTile } from "@/components/desktop/StreamingDashboardShell";
 import {
   assignedProductsFromScope,
   buildStudentProductScope,
@@ -34,7 +34,11 @@ import { hasAbacusAccess } from "@/lib/product-access";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 import { withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
-import { buildDashboardProgramTiles } from "@/lib/desktop/dashboard-tiles";
+import {
+  buildDashboardProgramTiles,
+  CENTURY_SKILLS_LABEL,
+  CENTURY_SKILLS_SUBTITLE,
+} from "@/lib/desktop/dashboard-tiles";
 import { sortLicensedProductsByCatalogOrder, type AssignedProduct } from "@/lib/products";
 import { subjectTheme } from "@/lib/gamification/constants";
 import { cn } from "@/lib/utils";
@@ -184,7 +188,7 @@ export default function StudentHomeMobile() {
     [subjects, overallProgress],
   );
 
-  const myPrograms = useMemo<DashTile[]>(() => {
+  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
     const studentScope = buildStudentProductScope(bootstrap);
     const fromScope = assignedProductsFromScope(studentScope);
     // Wait for bootstrap before injecting Abacus — otherwise the bundled static
@@ -195,14 +199,14 @@ export default function StudentHomeMobile() {
       withLmsAbacusAssignedProducts(fromScope, showAbacus),
     );
 
-    if (!assigned.length) return [];
-
-    const { myPrograms: tiles } = buildDashboardProgramTiles(
+    return buildDashboardProgramTiles(
       assigned,
       (productCode) => openLicensedProgram("student", productCode, setLocation),
-      { includeAbacus: showAbacus },
+      {
+        includeAbacus: showAbacus,
+        activeCatalogProducts: bootstrap?.productScope?.catalogProducts ?? null,
+      },
     );
-    return tiles;
   }, [bootstrap, includeAbacus, setLocation]);
 
   const handleLogout = () => {
@@ -377,6 +381,51 @@ export default function StudentHomeMobile() {
                   {tile.subtitle}
                 </div>
               </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {unsubscribedPrograms.length > 0 ? (
+        <section className="mt-6">
+          <div className="mb-2.5 px-1">
+            <h2 className="text-lg font-extrabold" style={{ color: "var(--m-text)" }}>
+              {CENTURY_SKILLS_LABEL}
+            </h2>
+            <p className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+              {CENTURY_SKILLS_SUBTITLE}
+            </p>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-4 scroll-pb-4">
+            {unsubscribedPrograms.map((tile) => (
+              <div
+                key={tile.key}
+                className="w-[132px] shrink-0 text-left"
+                style={{ opacity: 0.45 }}
+              >
+                <div
+                  className="relative flex h-[168px] items-center justify-center overflow-hidden rounded-xl"
+                  style={{ background: tile.gradient }}
+                >
+                  {tile.image ? (
+                    <img src={tile.image} alt="" className="h-full w-full object-contain p-2" />
+                  ) : (
+                    <tile.icon className="h-8 w-8 text-white/90" />
+                  )}
+                  <div
+                    className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full"
+                    style={{ background: "rgba(0,0,0,0.45)" }}
+                  >
+                    <Lock className="h-3 w-3 text-white" />
+                  </div>
+                </div>
+                <div className="mt-2 line-clamp-2 text-[13px] font-bold" style={{ color: "var(--m-text)" }}>
+                  {tile.name}
+                </div>
+                <div className="line-clamp-2 text-[11px]" style={{ color: "var(--m-text-muted)" }}>
+                  {tile.subtitle}
+                </div>
+              </div>
             ))}
           </div>
         </section>

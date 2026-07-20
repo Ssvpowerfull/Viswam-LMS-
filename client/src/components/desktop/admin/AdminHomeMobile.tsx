@@ -187,13 +187,18 @@ export default function AdminHomeMobile({
 
   const { myPrograms, unsubscribedPrograms } = useMemo(() => {
     const tiles = buildDashboardProgramTiles(assignedProducts, openProduct, {
-      activeCatalogProducts: productScope?.catalogProducts ?? null,
+      // Prefer live workspace catalog so Century Skills still works with zero licenses.
+      activeCatalogProducts:
+        workspace?.catalogProducts ?? productScope?.catalogProducts ?? null,
     });
     return {
       myPrograms: tiles.myPrograms,
-      unsubscribedPrograms: tiles.unsubscribedPrograms,
+      // Abacus is not part of school-admin LMS — keep it out of 21st Century Skills too.
+      unsubscribedPrograms: tiles.unsubscribedPrograms.filter(
+        (tile) => !isAbacusProductRef(tile.key, tile.name),
+      ),
     };
-  }, [assignedProducts, openProduct, productScope?.catalogProducts]);
+  }, [assignedProducts, openProduct, workspace?.catalogProducts, productScope?.catalogProducts]);
 
   const slides = useMemo(
     () => buildWelcomeBannerSlides(myPrograms, openPaths, "My Programs", { feed: bannerFeed, onOpenProduct: openProduct }),

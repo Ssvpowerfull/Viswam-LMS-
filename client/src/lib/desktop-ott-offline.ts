@@ -91,16 +91,7 @@ export async function listDesktopOfflineOtt(
 ): Promise<DesktopOfflineOttFile[]> {
   if (!isDesktopOttAvailable()) return [];
   const resolved = normalizeDesktopOfflineScope(scope);
-  const rows = await window.viswamDesktop!.ottOffline!.list(resolved);
-  if (rows.length > 0) return rows;
-  // Fallback: merge all role buckets when scoped lookup is empty (legacy / mismatched id).
-  if (resolved.includes(':')) {
-    const role = String(resolved).split(':')[0] as OttOfflineRole;
-    if (role === 'teacher' || role === 'admin' || role === 'student') {
-      return window.viswamDesktop!.ottOffline!.list(role);
-    }
-  }
-  return rows;
+  return window.viswamDesktop!.ottOffline!.list(resolved);
 }
 
 export async function getDesktopOfflineOtt(

@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Upload, FileText, Plus, ExternalLink, Pencil, Trash2 } from "lucide-react";
 import { API_BASE_URL, getPdfContentPreviewProxyUrl } from "@/lib/api-config";
+import { downloadDocumentFile } from "@/lib/download-document-file";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 import PdfPreviewPanel from "@/components/shared/PdfPreviewPanel";
 import {
   fetchProducts,
@@ -1115,12 +1117,17 @@ export default function ProductCurriculumPanel() {
                           onClick={() => {
                             const url = previewContent?.fileUrl || draftPreviewUrl;
                             const title = previewContent?.title || contentForm.title;
+                            // Electron denies window.open — keep preview in-app / download instead.
+                            if (isDesktopApp()) {
+                              if (url) void downloadDocumentFile(url, title || "document.pdf");
+                              return;
+                            }
                             const target = getPdfContentPreviewProxyUrl(url, title);
                             if (target) window.open(target, "_blank", "noopener,noreferrer");
                           }}
                         >
                           <ExternalLink className="h-4 w-4 mr-1.5" />
-                          Full screen
+                          {isDesktopApp() ? "Download" : "Full screen"}
                         </Button>
                         {previewContent ? (
                           <>
@@ -1178,10 +1185,12 @@ export default function ProductCurriculumPanel() {
                       size="sm"
                       onClick={() => {
                         const url = previewContent?.fileUrl || draftPreviewUrl;
-                        const target = getPdfContentPreviewProxyUrl(
-                          url,
-                          previewContent?.title || contentForm.title,
-                        );
+                        const title = previewContent?.title || contentForm.title;
+                        if (isDesktopApp()) {
+                          if (url) void downloadDocumentFile(url, title || "document.pdf");
+                          return;
+                        }
+                        const target = getPdfContentPreviewProxyUrl(url, title);
                         if (target) window.open(target, "_blank");
                       }}
                     >

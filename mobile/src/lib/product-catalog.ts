@@ -446,6 +446,37 @@ export function buildDashboardProgramTiles(
     };
   });
 
+  // Active catalog products outside the static lineup still appear as locked tiles.
+  const coveredKeys = new Set(allPrograms.map((tile) => tile.key));
+  for (const product of activeCatalog) {
+    const catalog = matchPlatformProduct(product.productCode, product.productName);
+    if (catalog) continue;
+    const key = String(product.productCode || '').trim();
+    if (!key || coveredKeys.has(key)) continue;
+    const isAssigned = uniqueAssigned.some(
+      (p) => String(p.productCode || '').trim().toLowerCase() === key.toLowerCase(),
+    );
+    if (isAssigned) continue;
+    coveredKeys.add(key);
+    const posterFromDb = getProductPoster(
+      undefined,
+      product.posterUrl,
+      product.posterCacheKey || product.updatedAt || product.posterUrl,
+    );
+    allPrograms.push({
+      key,
+      aliases: [],
+      name: product.productName || key,
+      subtitle: 'Program available for licensing',
+      gradient: ['#0B1F3A', '#153456'],
+      icon: 'book-outline',
+      productCode: product.productCode,
+      productName: product.productName,
+      assigned: false,
+      image: posterFromDb ?? getProductPoster(key),
+    });
+  }
+
   const unsubscribedPrograms = allPrograms.filter((entry) => !entry.assigned);
 
   return { myPrograms, allPrograms, unsubscribedPrograms };

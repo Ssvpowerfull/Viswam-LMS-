@@ -494,7 +494,25 @@ function registerOttOfflineIpc() {
     const name = String(defaultFilename || 'document.xlsx');
     const ext = path.extname(name).replace(/^\./, '') || 'xlsx';
     try {
-      const res = await fetch(String(downloadUrl || ''));
+      const raw = String(downloadUrl || '').trim();
+      if (!raw) return { ok: false, message: 'Missing URL' };
+
+      let fetchUrl = raw;
+      if (raw.startsWith('/')) {
+        const base = apiProxyBaseUrl || staticServerUrl || 'http://127.0.0.1';
+        fetchUrl = `${base.replace(/\/$/, '')}${raw}`;
+      }
+
+      const headers = {};
+      try {
+        const parsed = new URL(fetchUrl);
+        const token = parsed.searchParams.get('token');
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        /* ignore */
+      }
+
+      const res = await fetch(fetchUrl, { headers });
       if (!res.ok) {
         return { ok: false, message: `Download failed (${res.status})` };
       }
@@ -503,7 +521,7 @@ function registerOttOfflineIpc() {
         title: 'Save file',
         defaultPath: name,
         filters: [
-          { name: 'Spreadsheet', extensions: ['xlsx', 'xls', 'csv', 'ods'] },
+          { name: 'Documents', extensions: ['pdf', 'xlsx', 'xls', 'csv', 'ods', 'doc', 'docx'] },
           { name: 'All files', extensions: ['*'] },
         ],
       });
@@ -535,9 +553,7 @@ function registerOttOfflineIpc() {
   );
 
   ipcMain.handle('viswam-ott:playback-url', async (_event, scope, contentId) => {
-    const found =
-      ottOffline.getOfflineWithScope(userData(), scope || 'teacher', contentId) ||
-      ottOffline.getOfflineByContentId(userData(), contentId);
+    const found = ottOffline.getOfflineWithScope(userData(), scope || 'teacher', contentId);
     if (!found?.row) return null;
     await ensureOttPlaybackServer();
     return buildOttPlaybackHttpUrl(found.scope, contentId);
@@ -591,9 +607,8 @@ function mimeForPlaybackPath(filePath) {
 
 function resolveOttPlaybackFile(scope, contentId) {
   const userDataPath = app.getPath('userData');
-  let found =
-    ottOffline.getOfflineWithScope(userDataPath, scope || 'teacher', contentId) ||
-    ottOffline.getOfflineByContentId(userDataPath, contentId);
+  // Stay inside the requested account scope — never fall back across logins.
+  const found = ottOffline.getOfflineWithScope(userDataPath, scope || 'teacher', contentId);
   if (!found?.row?.localPath) return null;
   const localPath = path.normalize(found.row.localPath);
   if (!fs.existsSync(localPath)) return null;

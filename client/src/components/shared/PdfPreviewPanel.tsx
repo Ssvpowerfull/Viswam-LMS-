@@ -1,14 +1,18 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { Download, ExternalLink, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
+  getContentAuthToken,
+  getContentDownloadProxyUrl,
   getPdfContentPreviewProxyUrl,
   getPdfOpenInNewTabUrl,
-  mustProxyPdfOnClient,
   normalizeContentFileUrl,
 } from '@/lib/api-config';
+import { downloadDocumentFile } from '@/lib/download-document-file';
+import { isDesktopApp } from '@/lib/is-desktop-app';
+import { toSameOriginUploadPath } from '@/lib/media-url';
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -41,7 +45,75 @@ function copyArrayBuffer(source: ArrayBuffer): ArrayBuffer {
   return copy;
 }
 
-/** Same fetch strategy as working PDF thumbnails in subject-content-management. */
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function resolveFetchUrl(url: string): string {
+  if (!url.startsWith('/') || typeof window === 'undefined') return url;
+  return `${window.location.origin}${url}`;
+}
+
+/** Same authenticated / Electron strategy as spreadsheet preview (works in the desktop EXE). */
+function pdfFetchCandidates(fileUrl: string, title?: string): string[] {
+  const absolute = normalizeContentFileUrl(fileUrl);
+  const downloadProxy = getContentDownloadProxyUrl(fileUrl, title);
+  const previewProxy = getPdfContentPreviewProxyUrl(fileUrl, title);
+
+  const sameOrigin: string[] = [];
+  const sameOriginPath = toSameOriginUploadPath(absolute);
+  if (sameOriginPath.startsWith('/uploads/')) sameOrigin.push(sameOriginPath);
+  if (absolute.startsWith('/uploads/') && !sameOrigin.includes(absolute)) {
+    sameOrigin.push(absolute);
+  }
+
+  const remote: string[] = [downloadProxy, previewProxy].filter(Boolean);
+  if (
+    absolute &&
+    !absolute.startsWith('/uploads/') &&
+    !sameOrigin.includes(absolute) &&
+    !remote.includes(absolute)
+  ) {
+    remote.push(absolute);
+  }
+
+  return [...remote, ...sameOrigin];
+}
+
+async function fetchUrlAsArrayBuffer(url: string, token: string): Promise<ArrayBuffer | null> {
+  const fetchUrl = resolveFetchUrl(url);
+
+  if (isDesktopApp() && window.viswamDesktop?.fetchBinaryFromUrl) {
+    try {
+      const res = await window.viswamDesktop.fetchBinaryFromUrl(fetchUrl);
+      if (res.ok && res.base64) return base64ToArrayBuffer(res.base64);
+    } catch {
+      /* fall through to renderer fetch */
+    }
+  }
+
+  const isApiProxy = /\/api\/student\/content-(download|preview)/i.test(url);
+  const isStaticUpload =
+    !isApiProxy &&
+    (url.startsWith('/uploads/') || /^https?:\/\/[^/]+\/uploads\//i.test(fetchUrl));
+
+  try {
+    const res = await fetch(fetchUrl, {
+      method: 'GET',
+      credentials: isStaticUpload ? 'omit' : 'include',
+      headers: !isStaticUpload && token ? { Authorization: `Bearer ${token}` } : undefined,
+      redirect: 'follow',
+    });
+    if (!res.ok) return null;
+    return await res.arrayBuffer();
+  } catch {
+    return null;
+  }
+}
+
 async function fetchPdfBytes(fileUrl: string, title?: string): Promise<ArrayBuffer> {
   if (isLocalPdfUrl(fileUrl)) {
     const res = await fetch(fileUrl);
@@ -51,45 +123,24 @@ async function fetchPdfBytes(fileUrl: string, title?: string): Promise<ArrayBuff
     throw new Error('PDF_FETCH_FAILED');
   }
 
-  const absolute = normalizeContentFileUrl(fileUrl);
-  const proxy = getPdfContentPreviewProxyUrl(fileUrl, title);
-  const sameOriginUploads = absolute.startsWith('/uploads/');
-  const candidates = (
-    mustProxyPdfOnClient(fileUrl) || !sameOriginUploads
-      ? [proxy, absolute]
-      : [absolute, proxy]
-  ).filter(Boolean);
+  const candidates = pdfFetchCandidates(fileUrl, title);
+  const token = getContentAuthToken();
   const seen = new Set<string>();
-  const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') || '' : '';
 
   for (const url of candidates) {
-    if (seen.has(url)) continue;
+    if (!url || seen.has(url)) continue;
     seen.add(url);
 
-    const isProxyPreview = /\/api\/student\/content-preview/i.test(url);
-    const isStaticUpload =
-      !isProxyPreview &&
-      (/^https?:\/\/[^/]+\/uploads\//i.test(url) || url.startsWith('/uploads/'));
-    try {
-      const res = await fetch(url, {
-        method: 'GET',
-        credentials: isStaticUpload ? 'omit' : 'include',
-        headers:
-          !isStaticUpload && token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (!res.ok) continue;
-      const buf = await res.arrayBuffer();
-      if (isPdfBuffer(buf)) return buf;
-    } catch {
-      /* try next URL */
-    }
+    const buf = await fetchUrlAsArrayBuffer(url, token);
+    if (!buf) continue;
+    if (isPdfBuffer(buf)) return buf;
   }
 
   throw new Error('PDF_FETCH_FAILED');
 }
 
 class PdfPreviewErrorBoundary extends Component<
-  { children: ReactNode; onRetryOpen?: () => void },
+  { children: ReactNode; onRetryOpen?: () => void; desktopApp?: boolean },
   { hasError: boolean }
 > {
   state = { hasError: false };
@@ -113,11 +164,13 @@ class PdfPreviewErrorBoundary extends Component<
       return (
         <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
           <p className="text-sm text-muted-foreground">
-            Preview crashed while loading this PDF. You can still open it in a new tab.
+            {this.props.desktopApp
+              ? 'Preview crashed while loading this PDF. You can still download the file.'
+              : 'Preview crashed while loading this PDF. You can still open it in a new tab.'}
           </p>
           {this.props.onRetryOpen ? (
             <Button type="button" onClick={this.props.onRetryOpen}>
-              Open PDF in new tab
+              {this.props.desktopApp ? 'Download PDF' : 'Open PDF in new tab'}
             </Button>
           ) : null}
         </div>
@@ -134,14 +187,19 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(false);
+  const desktopApp = isDesktopApp();
 
   const localPdf = isLocalPdfUrl(fileUrl);
   const absoluteUrl = localPdf ? fileUrl : normalizeContentFileUrl(fileUrl);
 
-  const openInNewTab = useCallback(() => {
+  const openFallback = useCallback(() => {
+    if (desktopApp) {
+      void downloadDocumentFile(fileUrl, title || 'document.pdf');
+      return;
+    }
     const target = getPdfOpenInNewTabUrl(fileUrl, title);
     if (target) window.open(target, '_blank', 'noopener,noreferrer');
-  }, [fileUrl, title]);
+  }, [desktopApp, fileUrl, title]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -170,7 +228,9 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
       .catch(() => {
         if (!cancelled) {
           setPdfError(
-            'Could not download this PDF on the display. Check network or use Open in new tab.',
+            desktopApp
+              ? 'Could not load this PDF in the app. Try downloading the file.'
+              : 'Could not download this PDF on the display. Check network or use Open in new tab.',
           );
         }
       })
@@ -181,7 +241,7 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
     return () => {
       cancelled = true;
     };
-  }, [fileUrl, title]);
+  }, [desktopApp, fileUrl, title]);
 
   useEffect(() => {
     if (!pdfData || pdfError || !canvasHostRef.current) return;
@@ -237,9 +297,18 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
   return (
     <div className={`flex min-h-0 flex-1 flex-col gap-3 ${className}`}>
       <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-        <Button type="button" variant="outline" size="sm" onClick={openInNewTab}>
-          <ExternalLink className="mr-2 h-4 w-4" />
-          Open in new tab
+        <Button type="button" variant="outline" size="sm" onClick={openFallback}>
+          {desktopApp ? (
+            <>
+              <Download className="mr-2 h-4 w-4" />
+              Download
+            </>
+          ) : (
+            <>
+              <ExternalLink className="mr-2 h-4 w-4" />
+              Open in new tab
+            </>
+          )}
         </Button>
       </div>
 
@@ -255,8 +324,8 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
         ) : pdfError ? (
           <div className="flex flex-col items-center justify-center gap-3 py-12 text-center px-4">
             <p className="text-sm text-muted-foreground">{pdfError}</p>
-            <Button type="button" onClick={openInNewTab}>
-              Open PDF in new tab
+            <Button type="button" onClick={openFallback}>
+              {desktopApp ? 'Download PDF' : 'Open PDF in new tab'}
             </Button>
           </div>
         ) : (
@@ -268,13 +337,22 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
 }
 
 export default function PdfPreviewPanel(props: PdfPreviewPanelProps) {
-  const openInNewTab = useCallback(() => {
+  const desktopApp = isDesktopApp();
+  const openFallback = useCallback(() => {
+    if (desktopApp) {
+      void downloadDocumentFile(props.fileUrl, props.title || 'document.pdf');
+      return;
+    }
     const target = getPdfOpenInNewTabUrl(props.fileUrl, props.title);
     if (target) window.open(target, '_blank', 'noopener,noreferrer');
-  }, [props.fileUrl, props.title]);
+  }, [desktopApp, props.fileUrl, props.title]);
 
   return (
-    <PdfPreviewErrorBoundary key={`${props.fileUrl}|${props.title || ''}`} onRetryOpen={openInNewTab}>
+    <PdfPreviewErrorBoundary
+      key={`${props.fileUrl}|${props.title || ''}`}
+      onRetryOpen={openFallback}
+      desktopApp={desktopApp}
+    >
       <PdfPreviewInner {...props} />
     </PdfPreviewErrorBoundary>
   );

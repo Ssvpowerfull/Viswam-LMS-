@@ -122,6 +122,8 @@ export function isSpreadsheetDocument(item: LearningPathItem): boolean {
   if (isSpreadsheetDocumentUrl(url)) return true;
   const title = String(item.title || '').trim();
   if (/\.(xls|xlsx|ods|csv)(\s|$)/i.test(title)) return true;
+  // Curriculum uploads often omit the extension in fileUrl (Spaces keys).
+  if (/\bmicro[\s_-]*schedule\b/i.test(title)) return true;
   return false;
 }
 

@@ -6,9 +6,10 @@ export type DesktopAppearance = "light" | "dark" | "system";
 const APPEARANCE_KEY = "viswamDesktopAppearance";
 
 export function getDesktopAppearance(): DesktopAppearance {
-  if (typeof localStorage === "undefined") return "light";
+  if (typeof localStorage === "undefined") return "dark";
   const raw = localStorage.getItem(APPEARANCE_KEY);
-  return raw === "dark" || raw === "system" ? raw : "light";
+  if (raw === "light" || raw === "dark" || raw === "system") return raw;
+  return "dark";
 }
 
 export function resolveDesktopDark(pref: DesktopAppearance = getDesktopAppearance()): boolean {

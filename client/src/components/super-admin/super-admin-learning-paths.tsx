@@ -40,6 +40,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api-config";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 import {
   fetchProducts,
   fetchProductCurriculum,
@@ -1038,12 +1039,14 @@ export default function SuperAdminLearningPaths({
                   )}
                 </div>
                 <div className="flex gap-2 pt-2">
-                  <Button variant="outline" asChild>
-                    <a href={preview.fileUrl} target="_blank" rel="noreferrer">
-                      <ExternalLink className="h-4 w-4 mr-2" />
-                      Open on YouTube
-                    </a>
-                  </Button>
+                  {!isDesktopApp() ? (
+                    <Button variant="outline" asChild>
+                      <a href={preview.fileUrl} target="_blank" rel="noreferrer">
+                        <ExternalLink className="h-4 w-4 mr-2" />
+                        Open on YouTube
+                      </a>
+                    </Button>
+                  ) : null}
                   {!readOnly && (
                     <>
                       <Button variant="outline" onClick={() => openEdit(preview)}>

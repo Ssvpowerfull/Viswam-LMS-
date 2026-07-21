@@ -1,10 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'wouter';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Eye, EyeOff, Mail, Lock, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { clearAbacusPortalStorage } from '@/lib/abacus-auth';
 import { setAuthToken, setUser, getAuthToken } from '@/lib/auth-utils';
@@ -14,10 +10,12 @@ import { invalidateDashboardBootstrapCache, fetchDashboardBootstrap } from '@/li
 import { restorePersistedSession } from '@/lib/session-restore';
 import { AuthSplitLayout } from '@/components/layout/AuthSplitLayout';
 import { AuthDesktopLayout } from '@/components/layout/AuthDesktopLayout';
+import { AuthLoginForm } from '@/components/auth/AuthLoginForm';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { PRODUCT_NAME } from '@/lib/brand';
 import { isViswamNativeShell } from '@/lib/native-shell';
 import { isDesktopApp } from '@/lib/is-desktop-app';
+import { applyDesktopAppShellClass } from '@/lib/desktop-app-shell';
 
 const Login = () => {
   usePageTitle('Login');
@@ -77,18 +75,22 @@ const Login = () => {
 
   if (nativeShell) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--background)] px-6">
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)] mb-3" />
-        <p className="text-sm text-[var(--text-secondary)]">Opening app login…</p>
+      <div className="vd-auth-shell vd-auth-shell--desktop">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin" style={{ color: 'var(--m-accent, #b8973a)' }} />
+          <p className="text-sm" style={{ color: 'var(--m-text-muted, #6b7280)' }}>Opening app login…</p>
+        </div>
       </div>
     );
   }
 
   if (restoringSession) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--background)] px-6">
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)] mb-3" />
-        <p className="text-sm text-[var(--text-secondary)]">Restoring your session…</p>
+      <div className="vd-auth-shell vd-auth-shell--desktop">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin" style={{ color: 'var(--m-accent, #b8973a)' }} />
+          <p className="text-sm" style={{ color: 'var(--m-text-muted, #6b7280)' }}>Restoring your session…</p>
+        </div>
       </div>
     );
   }
@@ -147,6 +149,7 @@ const Login = () => {
       localStorage.setItem('userRole', data.user.role);
       const displayId = String((data.user as { username?: string }).username || data.user.email || '');
       if (displayId) localStorage.setItem('userEmail', displayId);
+      applyDesktopAppShellClass();
 
       if (data.user.role === 'student') {
         void fetchDashboardBootstrap({ force: true });
@@ -161,129 +164,23 @@ const Login = () => {
   };
 
   const loginForm = (
-    <>
-      {error && (
-        <Alert variant="destructive" className="mb-4 border-red-200 bg-red-50">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="space-y-2">
-          <Label
-            htmlFor="username"
-            className={desktopApp ? "text-sm font-medium" : "text-sm font-medium text-[var(--text-primary)]"}
-          >
-            Username
-          </Label>
-          <div className="relative">
-            <Mail
-              className={
-                desktopApp
-                  ? "desktop-auth-icon absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 pointer-events-none"
-                  : "absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none"
-              }
-            />
-            <Input
-              id="username"
-              name="username"
-              type="text"
-              autoComplete="username"
-              value={formData.username}
-              onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-              placeholder="Enter username"
-              className="pl-10"
-              required
-            />
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label
-            htmlFor="password"
-            className={desktopApp ? "text-sm font-medium" : "text-sm font-medium text-[var(--text-primary)]"}
-          >
-            Password
-          </Label>
-          <div className="relative">
-            <Lock
-              className={
-                desktopApp
-                  ? "desktop-auth-icon absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 pointer-events-none"
-                  : "absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none"
-              }
-            />
-            <Input
-              id="password"
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              placeholder="Enter your password"
-              className="pl-10 pr-10"
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className={
-                desktopApp
-                  ? "desktop-auth-icon absolute right-3 top-1/2 -translate-y-1/2 hover:opacity-80"
-                  : "absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--brand-navy)]"
-              }
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <label
-            className={
-              desktopApp
-                ? "desktop-auth-remember flex cursor-pointer items-center gap-2"
-                : "flex items-center gap-2 text-[var(--text-secondary)] cursor-pointer"
-            }
-          >
-            <input type="checkbox" className="rounded border-[var(--border)]" />
-            Remember me
-          </label>
-          <button
-            type="button"
-            className={
-              desktopApp
-                ? "desktop-auth-forgot font-medium"
-                : "font-medium text-[var(--brand-emerald)] hover:text-[var(--brand-emerald-hover)]"
-            }
-            onClick={() => setError('Please contact your school administrator to reset your password.')}
-          >
-            Forgot password?
-          </button>
-        </div>
-
-        <Button
-          type="submit"
-          className={desktopApp ? "desktop-auth-submit h-11 w-full" : "w-full h-11"}
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Signing in…
-            </>
-          ) : (
-            'Sign in'
-          )}
-        </Button>
-      </form>
-
-    </>
+    <AuthLoginForm
+      formData={formData}
+      onChange={setFormData}
+      showPassword={showPassword}
+      onTogglePassword={() => setShowPassword((v) => !v)}
+      isLoading={isLoading}
+      error={error}
+      onSubmit={handleSubmit}
+      onForgotPassword={() =>
+        setError('Please contact your school administrator to reset your password.')
+      }
+    />
   );
 
   const loginShellProps = {
-    title: 'Sign in',
-    description: `Welcome to ${PRODUCT_NAME}. Sign in with your institutional credentials.`,
+    title: 'Welcome back',
+    description: `Sign in to ${PRODUCT_NAME} with your institutional credentials.`,
   };
 
   if (desktopApp) {

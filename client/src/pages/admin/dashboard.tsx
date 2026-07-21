@@ -31,18 +31,20 @@ const PeriodsListMobile = lazy(() => import('@/components/desktop/PeriodsListMob
 import { ChangePasswordCard } from '@/components/auth/ChangePasswordCard';
 import { AccountScreenMobile } from '@/components/desktop/AccountScreenMobile';
 import { isDesktopApp } from '@/lib/is-desktop-app';
+import { applyDesktopAppShellClass } from '@/lib/desktop-app-shell';
 import { fetchAuthUser, peekCachedAuthUser } from '@/lib/auth-session';
 import { getUser } from '@/lib/auth-utils';
 import { useUrlTabParam } from '@/lib/desktop/use-url-tab';
 import { ProgramsBrowseLoading } from '@/components/super-admin/StreamingLearningPathsBrowse';
 import { Loader2 } from 'lucide-react';
+import { VdLoading, VdPage, VdPageHeader, VdSurface } from '@/components/desktop/ui/premium';
 
 const DESKTOP_APP = isDesktopApp();
 
 const lazySectionFallback = (
-  <div className="rounded-xl border border-sky-100 bg-white p-3 sm:p-4 lg:p-6 text-xs sm:text-sm text-slate-600 shadow-sm">
-    Loading section...
-  </div>
+  <VdSurface className="text-xs sm:text-sm" variant="glass">
+    <span style={{ color: 'var(--m-text-muted)' }}>Loading section...</span>
+  </VdSurface>
 );
 
 const desktopProgramsFallback = (
@@ -90,6 +92,9 @@ const AdminDashboard = () => {
   });
   const [webTab, setWebTab] = useState('overview');
   const activeTab = DESKTOP_APP ? desktopTab : webTab;
+  useEffect(() => {
+    applyDesktopAppShellClass();
+  }, []);
   const initialAdmin = cachedAdminUser();
   const hasAuthToken =
     typeof window !== 'undefined' && Boolean(localStorage.getItem('authToken'));
@@ -241,11 +246,7 @@ const AdminDashboard = () => {
 
   // Show loading state while checking authentication
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="h-8 w-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
-      </div>
-    );
+    return <VdLoading className="min-h-screen items-center" />;
   }
 
   // Redirect if not authenticated
@@ -291,13 +292,14 @@ const AdminDashboard = () => {
         </Suspense>
       )}
       {activeTab === 'account' && (
-        <div className="space-y-4">
-          <h2 className="text-xl font-bold text-slate-900">Account</h2>
-          <p className="text-sm text-slate-600">
-            {userData?.schoolName || userData?.fullName || 'School admin'}
-          </p>
+        <VdPage className="pb-8 pt-4">
+          <VdPageHeader
+            title="Account"
+            subtitle={userData?.schoolName || userData?.fullName || 'School admin'}
+            size="md"
+          />
           <ChangePasswordCard />
-        </div>
+        </VdPage>
       )}
     </>
   );
@@ -356,6 +358,7 @@ const AdminDashboard = () => {
       userEmail={userData?.email}
       sidebarPosition="right"
       hideMobileNav
+      className="sa-premium-shell"
       contentMaxWidth={activeTab === 'periods' || activeTab === 'eduott' ? 'wide' : 'centered'}
       mainClassName={
         activeTab === 'eduott'

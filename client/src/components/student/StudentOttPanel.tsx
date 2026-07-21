@@ -371,18 +371,18 @@ export function StudentOttPanel() {
       <OttMonthlyQuotaCard quota={quota} loading={quotaLoading} variant="teacher" />
       <OttUsagePanel audience="student" refreshKey={usageRefreshKey} />
 
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="ott-storage rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <HardDrive className="h-5 w-5 text-emerald-700" />
+          <HardDrive className="ott-storage__icon h-5 w-5" />
           <div>
-            <p className="font-semibold text-emerald-900">App storage (this device)</p>
-            <p className="text-sm text-emerald-800">
+            <p className="ott-storage__title font-semibold">App storage (this device)</p>
+            <p className="ott-storage__muted text-sm">
               {appStorage.count} video{appStorage.count === 1 ? "" : "s"} ·{" "}
               {formatOttBytes(appStorage.bytes)} saved
             </p>
           </div>
         </div>
-        <Badge className="bg-emerald-600 text-white">{appStorage.count} in library</Badge>
+        <Badge className="ott-storage__badge">{appStorage.count} in library</Badge>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -406,9 +406,9 @@ export function StudentOttPanel() {
       ) : null}
 
       {filteredBrowse.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
-          <Tv className="mx-auto mb-4 h-12 w-12 text-slate-300" />
-          <h3 className="text-lg font-semibold text-slate-700">No OTT videos in your library</h3>
+        <div className="ott-panel rounded-xl border p-12 text-center">
+          <Tv className="ott-panel__muted mx-auto mb-4 h-12 w-12" />
+          <h3 className="ott-panel__title text-lg font-semibold">No OTT videos in your library</h3>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -426,7 +426,7 @@ export function StudentOttPanel() {
             return (
               <div
                 key={video._id}
-                className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm flex flex-col"
+                className="ott-panel rounded-xl border overflow-hidden shadow-sm flex flex-col"
               >
                 <div className="aspect-video bg-gradient-to-br from-[#1A3557] to-emerald-800 flex items-center justify-center relative">
                   <Tv className="h-10 w-10 text-white/40" />
@@ -445,8 +445,8 @@ export function StudentOttPanel() {
                         {video.chapter.trim()}
                       </p>
                     ) : null}
-                    <p className="font-semibold text-slate-900 line-clamp-2">{video.title}</p>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="ott-panel__title font-semibold line-clamp-2">{video.title}</p>
+                    <p className="ott-panel__muted text-xs mt-1">
                       {video.subjectName}
                       {video.classNumber ? ` · Class ${video.classNumber}` : ""}
                     </p>

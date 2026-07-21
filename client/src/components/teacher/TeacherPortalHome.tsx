@@ -33,6 +33,7 @@ import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { getUser } from "@/lib/auth-utils";
 import { shouldShowAbacusPortalEntry, switchToAbacusPortal } from "@/lib/product-access";
 import { isDesktopApp } from "@/lib/is-desktop-app";
+import { applyDesktopAppShellClass } from "@/lib/desktop-app-shell";
 import { useUrlTabParam } from "@/lib/desktop/use-url-tab";
 import { writeUiCache } from "@/lib/desktop/ui-cache";
 import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
@@ -93,6 +94,9 @@ export function TeacherPortalHome() {
   );
   const [webTab, setWebTab] = useState("overview");
   const tab = desktopApp ? desktopTab : webTab;
+  useEffect(() => {
+    applyDesktopAppShellClass();
+  }, []);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);

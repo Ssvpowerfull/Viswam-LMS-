@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AlertCircle, ArrowLeft } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { isDesktopApp } from "@/lib/is-desktop-app";
@@ -9,6 +9,11 @@ type Props = {
   playbackUrl: string | null;
   onClose: () => void;
 };
+
+const PLAYER_DIALOG_CLASS =
+  "fixed inset-0 left-0 top-0 z-50 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none " +
+  "translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 " +
+  "bg-black p-0 shadow-none sm:rounded-none [&>button]:hidden";
 
 function PlayerBackBar({ title, onClose }: { title: string; onClose: () => void }) {
   return (
@@ -23,6 +28,15 @@ function PlayerBackBar({ title, onClose }: { title: string; onClose: () => void 
         Back
       </button>
       <p className="min-w-0 flex-1 truncate text-sm font-medium text-white/90">{title}</p>
+    </div>
+  );
+}
+
+/** Full-bleed player stage — fills the window under the back bar. */
+function ContainedPlayerStage({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative min-h-0 w-full flex-1 overflow-hidden bg-black">
+      {children}
     </div>
   );
 }
@@ -42,9 +56,8 @@ export function OttOfflinePlayerModal({ open, title, playbackUrl, onClose }: Pro
         }
       }}
     >
-      <DialogContent className="max-w-[100vw] w-screen h-screen p-0 border-0 rounded-none bg-black [&>button]:hidden">
-        <div className="relative flex h-full w-full flex-col bg-black">
-          {/* Desktop: reserved top bar so the video surface cannot cover Back. */}
+      <DialogContent className={PLAYER_DIALOG_CLASS}>
+        <div className="relative flex h-full min-h-0 w-full flex-col bg-black">
           {desktop ? (
             <PlayerBackBar title={title} onClose={onClose} />
           ) : (
@@ -63,7 +76,7 @@ export function OttOfflinePlayerModal({ open, title, playbackUrl, onClose }: Pro
               </p>
             </div>
           )}
-          <div className="relative min-h-0 flex-1">
+          <div className="relative flex min-h-0 flex-1 flex-col">
             {playbackUrl ? (
               <OfflineVideo playbackUrl={playbackUrl} title={title} />
             ) : (
@@ -81,29 +94,31 @@ export function OttOfflinePlayerModal({ open, title, playbackUrl, onClose }: Pro
 function OfflineVideo({ playbackUrl, title }: { playbackUrl: string; title: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  if (loadError) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-white/80">
+        <AlertCircle className="h-10 w-10 text-red-400" aria-hidden />
+        <p className="text-sm">{loadError}</p>
+        <p className="text-xs text-white/50">{title}</p>
+      </div>
+    );
+  }
+
   return (
-    <>
-      {!loadError ? (
-        <video
-          key={playbackUrl}
-          controls
-          autoPlay
-          playsInline
-          preload="auto"
-          className="h-full w-full object-contain bg-black"
-          onError={() =>
-            setLoadError("Could not play this file. Try downloading again when online.")
-          }
-        >
-          <source src={playbackUrl} type="video/mp4" />
-        </video>
-      ) : (
-        <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-white/80">
-          <AlertCircle className="h-10 w-10 text-red-400" aria-hidden />
-          <p className="text-sm">{loadError}</p>
-          <p className="text-xs text-white/50">{title}</p>
-        </div>
-      )}
-    </>
+    <ContainedPlayerStage>
+      <video
+        key={playbackUrl}
+        controls
+        autoPlay
+        playsInline
+        preload="auto"
+        className="absolute inset-0 h-full w-full bg-black object-contain"
+        onError={() =>
+          setLoadError("Could not play this file. Try downloading again when online.")
+        }
+      >
+        <source src={playbackUrl} type="video/mp4" />
+      </video>
+    </ContainedPlayerStage>
   );
 }

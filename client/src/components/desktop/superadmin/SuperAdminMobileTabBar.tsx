@@ -84,7 +84,7 @@ export function SuperAdminMobileTabBar({
   );
 
   return (
-    <nav className="viswam-desktop-tabbar" aria-label="Super admin navigation">
+    <nav className="viswam-desktop-tabbar viswam-desktop-tabbar--superadmin" aria-label="Super admin navigation">
       <div className="viswam-desktop-tabbar-row">
         {tabs.map((tab) => {
           const active = tab.match.includes(currentView);

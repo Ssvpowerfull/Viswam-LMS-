@@ -119,11 +119,11 @@ export function isSpreadsheetDocumentUrl(url?: string): boolean {
 
 export function isSpreadsheetDocument(item: LearningPathItem): boolean {
   const url = contentPlaybackUrl(item);
-  if (isSpreadsheetDocumentUrl(url)) return true;
   const title = String(item.title || '').trim();
+  // PDF always wins — microschedule curriculum files are often uploaded as PDFs.
+  if (isPdfDocumentUrl(url) || /\.pdf(\s|$)/i.test(title)) return false;
+  if (isSpreadsheetDocumentUrl(url)) return true;
   if (/\.(xls|xlsx|ods|csv)(\s|$)/i.test(title)) return true;
-  // Curriculum uploads often omit the extension in fileUrl (Spaces keys).
-  if (/\bmicro[\s_-]*schedule\b/i.test(title)) return true;
   return false;
 }
 
@@ -144,13 +144,17 @@ export function isDocumentContent(item: LearningPathItem): boolean {
   return false;
 }
 
-/** PDF iframe preview — not Word/Excel/PowerPoint (those should download/open externally). */
+/** In-app PDF preview — not Word/Excel/PowerPoint (those should download/open externally). */
 export function isPdfPreviewableDocument(item: LearningPathItem): boolean {
   if (!isDocumentContent(item)) return false;
   if (isSpreadsheetDocument(item)) return false;
   const url = contentPlaybackUrl(item);
-  if (isOfficeDocumentUrl(url)) return false;
+  if (isOfficeDocumentUrl(url) && !isPdfDocumentUrl(url)) return false;
   if (isPdfDocumentUrl(url)) return true;
+  const title = String(item.title || '').trim();
+  if (/\.pdf(\s|$)/i.test(title)) return true;
+  // Microschedule uploads are PDFs; Spaces keys sometimes omit the extension.
+  if (/\bmicro[\s_-]*schedule\b/i.test(title)) return true;
   const t = String(item.type || '').toLowerCase();
   return ['textbook', 'workbook', 'material', 'homework'].includes(t);
 }

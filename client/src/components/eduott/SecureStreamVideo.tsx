@@ -27,7 +27,6 @@ export const SecureStreamVideo = forwardRef<HTMLVideoElement, SecureStreamVideoP
           controls={props.controls ?? true}
           className={cn(
             "mx-auto block w-full max-w-full bg-black object-contain",
-            "max-h-[min(68vh,76dvh)]",
             className,
           )}
         />

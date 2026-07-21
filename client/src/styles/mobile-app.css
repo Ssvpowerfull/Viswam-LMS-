@@ -31,11 +31,28 @@
   --m-chip-active-text: #8a6d1f;
   --m-stats-strip-bg: rgba(26, 53, 87, 0.06);
 
-  /* Desktop exe fills the whole window; content is laid out responsively. */
+  /* Premium design tokens */
+  --m-shadow-sm: 0 1px 3px rgba(26, 53, 87, 0.06), 0 1px 2px rgba(26, 53, 87, 0.04);
+  --m-shadow-md: 0 4px 16px rgba(26, 53, 87, 0.08), 0 2px 6px rgba(26, 53, 87, 0.04);
+  --m-shadow-lg: 0 12px 40px rgba(26, 53, 87, 0.12), 0 4px 12px rgba(26, 53, 87, 0.06);
+  --m-shadow-glow: 0 0 0 1px rgba(184, 151, 58, 0.15), 0 8px 24px rgba(184, 151, 58, 0.12);
+  --m-glass-bg: rgba(255, 255, 255, 0.72);
+  --m-glass-border: rgba(255, 255, 255, 0.55);
+  --m-radius-sm: 10px;
+  --m-radius-md: 14px;
+  --m-radius-lg: 18px;
+  --m-radius-xl: 24px;
+  --m-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --m-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --m-transition: 0.2s var(--m-ease);
+
+  /* Desktop exe fills the whole window edge-to-edge. */
   --m-frame-width: 100%;
-  --m-content-max: 1280px;
+  --m-content-max: none;
 
   background: var(--m-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* ── Dark — matches darkAppearance (#1E2433 soft navy, not pure black) ── */
@@ -61,23 +78,27 @@
   --m-chip-active-border: rgba(212, 175, 90, 0.45);
   --m-chip-active-text: #d4af5a;
   --m-stats-strip-bg: rgba(255, 255, 255, 0.06);
+
+  --m-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.12);
+  --m-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.16);
+  --m-shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.36), 0 4px 12px rgba(0, 0, 0, 0.2);
+  --m-shadow-glow: 0 0 0 1px rgba(212, 175, 90, 0.2), 0 8px 24px rgba(212, 175, 90, 0.1);
+  --m-glass-bg: rgba(42, 49, 66, 0.78);
+  --m-glass-border: rgba(255, 255, 255, 0.1);
 }
 
-/* The exe window background sits behind the centered phone column. */
+/* The exe window background fills the frame. */
 .viswam-desktop-app,
 .viswam-desktop-app body {
   background: var(--m-bg);
 }
 
-/* Subtle gutter backdrop so the centered app reads like a device on a desk. */
 .viswam-desktop-app body {
-  background-image:
-    radial-gradient(120% 60% at 50% 0%, rgba(26, 53, 87, 0.06), transparent 70%);
+  background-image: none;
 }
 
 .viswam-desktop-dark body {
-  background-image:
-    radial-gradient(120% 60% at 50% 0%, rgba(0, 0, 0, 0.35), transparent 70%);
+  background-image: none;
 }
 
 /* ── App frame: fills the whole desktop window ── */
@@ -88,12 +109,12 @@
   position: relative;
 }
 
-/* Optional helper to keep wide screens readable (centered content column). */
+/* Full-width content — no centered phone-column gutters. */
 .viswam-desktop-app .vd-content {
   width: 100%;
-  max-width: var(--m-content-max);
-  margin-left: auto;
-  margin-right: auto;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 /* ── Bottom tab bar — pill style matching mobile SuperAdminSwiggyTabBar ── */
@@ -113,8 +134,9 @@
   align-items: stretch;
   justify-content: center;
   gap: 2px;
-  max-width: var(--m-content-max);
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   background: var(--m-surface);
   border: 1px solid var(--m-border);
   border-radius: 14px;
@@ -201,13 +223,18 @@
 }
 
 /* ===================================================================
- * Super Admin mobile skin (.exe only)
- * Mobile super-admin forces LIGHT mode (navy / gold / ivory), so we
- * pin the light palette here and recolour the existing web screens.
+ * Super Admin desktop skin (.exe only)
+ * Follows the app dark/light tokens. Dark is the default desktop look —
+ * navy surfaces + SkillHour orange accent (matches logo “Hour” / curve).
  * =================================================================== */
 
-/* Force the mobile light palette for the whole super-admin area. */
+.viswam-desktop-app .viswam-sa-desktop,
 .viswam-desktop-app .viswam-sa-light {
+  color: var(--m-text);
+}
+
+/* Light: keep the classic ivory / navy / gold module skin for nested panels. */
+.viswam-desktop-app:not(.viswam-desktop-dark) .viswam-sa-light {
   --m-bg: #f5f3ee;
   --m-surface: #ffffff;
   --m-surface-elevated: #fafaf8;
@@ -222,8 +249,41 @@
   --m-tabbar-border: rgba(26, 53, 87, 0.1);
 }
 
-/* Re-map the web brand tokens to the mobile palette inside the exe. */
-.viswam-desktop-app .sa-premium-shell {
+/* Dark Super Admin — full-screen dark (not only the bottom nav). */
+.viswam-desktop-dark .viswam-sa-desktop,
+.viswam-desktop-dark .viswam-sa-light,
+.viswam-desktop-dark .sa-premium-shell,
+.viswam-desktop-app .viswam-sa-desktop--dark,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light {
+  --m-bg: #1e2433;
+  --m-surface: #2a3142;
+  --m-surface-elevated: #323a4d;
+  --m-border: rgba(255, 255, 255, 0.14);
+  --m-text: #f4f5f7;
+  --m-text-secondary: #d1d5de;
+  --m-text-muted: #a8b0c0;
+  --m-accent: #f18a1f;
+  --m-accent-muted: rgba(241, 138, 31, 0.16);
+  --m-accent-on-accent: #1a2332;
+  --m-primary: #5b8fd4;
+  --m-chip-bg: rgba(255, 255, 255, 0.08);
+  --m-chip-active-bg: rgba(241, 138, 31, 0.16);
+  --m-chip-active-border: rgba(241, 138, 31, 0.5);
+  --m-chip-active-text: #f18a1f;
+  --m-input-bg: rgba(255, 255, 255, 0.08);
+  --m-input-border: rgba(255, 255, 255, 0.14);
+  --brand-navy: #5b8fd4;
+  --brand-navy-hover: #7aa7e0;
+  --brand-emerald: #34d399;
+  --brand-emerald-hover: #6ee7b7;
+  --brand-gold: #f18a1f;
+  --primary: #5b8fd4;
+  --accent: #f18a1f;
+  --ring: #f18a1f;
+  color: var(--m-text);
+}
+
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-shell:not(.viswam-sa-desktop--dark) {
   --brand-navy: #1a3557;
   --brand-navy-hover: #254a73;
   --brand-emerald: #1e7b52;
@@ -232,60 +292,109 @@
   --primary: #1a3557;
   --accent: #b8973a;
   --ring: #b8973a;
-  background-color: #f5f3ee;
+  background-color: var(--m-bg);
   background-image: radial-gradient(120% 55% at 50% -8%, rgba(184, 151, 58, 0.1), transparent 60%);
 }
 
-/* Cards / panels → mobile surfaces with hairline navy borders. */
-.viswam-desktop-app .sa-premium-panel,
-.viswam-desktop-app .sa-premium-loading,
-.viswam-desktop-app .sa-premium-inner .sa-inner-card,
-.viswam-desktop-app .sa-premium-inner .sa-school-card,
-.viswam-desktop-app .sa-premium-scope .rounded-2xl.border,
-.viswam-desktop-app .sa-premium-scope .rounded-xl.border,
-.viswam-desktop-app .sa-premium-scope .rounded-lg.border {
+.viswam-desktop-app .sa-premium-shell {
+  background-color: var(--m-bg);
+}
+
+.viswam-desktop-dark .sa-premium-shell,
+.viswam-desktop-app .viswam-sa-desktop--dark.sa-premium-shell {
+  background-color: var(--m-bg);
+  background-image:
+    radial-gradient(120% 55% at 50% -8%, rgba(241, 138, 31, 0.1), transparent 60%),
+    radial-gradient(80% 40% at 100% 100%, rgba(11, 31, 58, 0.45), transparent 55%);
+}
+
+/* Cards / panels */
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-panel,
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-loading,
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-inner .sa-inner-card,
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-inner .sa-school-card,
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-scope .rounded-2xl.border,
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-scope .rounded-xl.border,
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-scope .rounded-lg.border {
   background: #ffffff !important;
   border-color: rgba(26, 53, 87, 0.12) !important;
   box-shadow: 0 2px 14px rgba(26, 53, 87, 0.05) !important;
   backdrop-filter: none;
 }
 
-/* Gold icon rings (mobile accent). */
+.viswam-desktop-dark .sa-premium-panel,
+.viswam-desktop-dark .sa-premium-loading,
+.viswam-desktop-dark .sa-premium-inner .sa-inner-card,
+.viswam-desktop-dark .sa-premium-inner .sa-school-card,
+.viswam-desktop-dark .sa-premium-scope .rounded-2xl.border,
+.viswam-desktop-dark .sa-premium-scope .rounded-xl.border,
+.viswam-desktop-dark .sa-premium-scope .rounded-lg.border,
+.viswam-desktop-dark .viswam-sa-light.rounded-2xl,
+.viswam-desktop-dark .viswam-sa-light .rounded-2xl.border,
+.viswam-desktop-dark .viswam-sa-light .rounded-xl.border,
+.viswam-desktop-app .viswam-sa-desktop--dark .sa-premium-panel,
+.viswam-desktop-app .viswam-sa-desktop--dark .sa-premium-loading,
+.viswam-desktop-app .viswam-sa-desktop--dark .sa-premium-scope .rounded-2xl.border,
+.viswam-desktop-app .viswam-sa-desktop--dark .sa-premium-scope .rounded-xl.border,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light.rounded-2xl,
+.viswam-desktop-app .viswam-sa-desktop--dark .vd-surface,
+.viswam-desktop-app .viswam-sa-desktop--dark .vd-list-row,
+.viswam-desktop-app .viswam-sa-desktop--dark .vd-action-tile {
+  background: var(--m-surface) !important;
+  border-color: var(--m-border) !important;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28) !important;
+  color: var(--m-text);
+  backdrop-filter: none;
+}
+
+/* Accent icon rings */
 .viswam-desktop-app .sa-premium-icon-ring {
+  background: var(--m-accent-muted);
+  border-color: rgba(241, 138, 31, 0.4);
+}
+.viswam-desktop-app:not(.viswam-desktop-dark) .sa-premium-icon-ring {
   background: rgba(184, 151, 58, 0.14);
   border-color: rgba(184, 151, 58, 0.4);
 }
 .viswam-desktop-app .sa-premium-icon-ring svg {
-  color: #b8973a !important;
+  color: var(--m-accent) !important;
 }
 
-/* Headings → navy ink. */
-.viswam-desktop-app .sa-premium-scope :where(h1, h2, h3) {
-  color: #1a2332;
+/* Headings */
+.viswam-desktop-app .sa-premium-scope :where(h1, h2, h3),
+.viswam-desktop-app .viswam-sa-desktop :where(h1, h2, h3) {
+  color: var(--m-text);
 }
 
-/* Progress + tab indicators → gold/navy. */
+/* Progress + tab indicators */
 .viswam-desktop-app .sa-premium-progress > div {
-  background: linear-gradient(90deg, #b8973a, #d4af5a);
+  background: linear-gradient(90deg, var(--m-accent), #ffb04a);
 }
 .viswam-desktop-app .sa-premium-inner [role="tab"][data-state="active"] {
-  color: #1a3557 !important;
+  color: var(--m-accent) !important;
 }
 
-/* Primary action buttons → navy with gold focus. */
+/* Primary action buttons */
 .viswam-desktop-app .sa-premium-scope .bg-\[var\(--brand-navy\)\],
 .viswam-desktop-app .sa-premium-inner .bg-blue-600 {
-  background: #1a3557 !important;
+  background: var(--brand-navy) !important;
 }
 
-/* Table header → mobile navy. */
+/* Table header */
 .viswam-desktop-app .sa-premium-inner table thead tr {
   background: linear-gradient(90deg, #1a3557, #254a73);
 }
+.viswam-desktop-dark .sa-premium-inner table thead tr {
+  background: linear-gradient(90deg, #252b3a, #323a4d);
+  color: #f4f5f7;
+}
 
-/* OTT studio (web "cinema" view) inside the exe → light, framed. */
-.viswam-desktop-app .viswam-ott-admin-cinema {
+/* OTT studio inside the exe */
+.viswam-desktop-app:not(.viswam-desktop-dark) .viswam-ott-admin-cinema {
   background: #f5f3ee;
+}
+.viswam-desktop-dark .viswam-ott-admin-cinema {
+  background: var(--m-bg);
 }
 
 /* ── Desktop login (.exe) — use mobile tokens so dark mode text is readable ── */
@@ -326,11 +435,22 @@
   opacity: 1;
 }
 
-.viswam-desktop-app .viswam-sa-light input,
-.viswam-desktop-app .viswam-sa-light textarea,
-.viswam-desktop-app .viswam-sa-light select {
+.viswam-desktop-app:not(.viswam-desktop-dark) .viswam-sa-light input,
+.viswam-desktop-app:not(.viswam-desktop-dark) .viswam-sa-light textarea,
+.viswam-desktop-app:not(.viswam-desktop-dark) .viswam-sa-light select {
   color: #1a2332 !important;
   background: #ffffff !important;
+}
+
+.viswam-desktop-dark .viswam-sa-light input,
+.viswam-desktop-dark .viswam-sa-light textarea,
+.viswam-desktop-dark .viswam-sa-light select,
+.viswam-desktop-dark .viswam-sa-desktop input,
+.viswam-desktop-dark .viswam-sa-desktop textarea,
+.viswam-desktop-dark .viswam-sa-desktop select {
+  color: var(--m-text) !important;
+  background: var(--m-input-bg) !important;
+  border-color: var(--m-input-border) !important;
 }
 
 .viswam-desktop-app .viswam-desktop-auth input:-webkit-autofill,
@@ -368,4 +488,1154 @@
 
 .viswam-desktop-app .viswam-desktop-auth .desktop-auth-footer {
   color: var(--m-text-muted) !important;
+}
+
+/* ===================================================================
+ * Premium Design System — shared desktop UI primitives (.vd-*)
+ * =================================================================== */
+
+@keyframes vd-fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vd-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes vd-spin {
+  to { transform: rotate(360deg); }
+}
+
+.viswam-desktop-app .vd-page {
+  animation: vd-fade-in-up 0.35s var(--m-ease) both;
+}
+
+/* ── Typography ── */
+.viswam-desktop-app .vd-page-header {
+  margin-bottom: 1.25rem;
+}
+
+.viswam-desktop-app .vd-page-header--md .vd-page-title {
+  font-size: 1.375rem;
+}
+
+.viswam-desktop-app .vd-page-title {
+  margin-top: 0.5rem;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .vd-page-subtitle {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .vd-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.625rem;
+  padding: 0 0.25rem;
+}
+
+.viswam-desktop-app .vd-section-title {
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .vd-section-subtitle {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .vd-welcome-title {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .vd-welcome-caption {
+  font-size: 0.8125rem;
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .vd-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.viswam-desktop-app .vd-badge--accent {
+  background: var(--m-accent-muted);
+  color: var(--m-accent);
+}
+
+.viswam-desktop-app .vd-badge--primary {
+  background: rgba(26, 53, 87, 0.08);
+  color: var(--m-primary);
+}
+
+.viswam-desktop-app .vd-badge--muted {
+  background: var(--m-chip-bg);
+  color: var(--m-text-muted);
+}
+
+/* ── Top bar ── */
+.viswam-desktop-app .vd-topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Mobile-parity logo chip: white curved plate so SkillHour orange curve reads on dark UI */
+.viswam-desktop-app .vd-logo-chip,
+.viswam-desktop-dark .vd-logo-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.viswam-desktop-app .vd-logo-chip__img {
+  display: block;
+  /* Crop vertical padding in the PNG so the chip hugs the mark + orange curve */
+  transform: scale(1.08);
+  transform-origin: center;
+}
+
+/* ── Surfaces ── */
+.viswam-desktop-app .vd-surface {
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  box-shadow: var(--m-shadow-sm);
+  transition: box-shadow var(--m-transition), border-color var(--m-transition), transform var(--m-transition);
+}
+
+.viswam-desktop-app .vd-surface--padded {
+  padding: 1rem;
+}
+
+.viswam-desktop-app .vd-surface--glass {
+  background: var(--m-glass-bg);
+  border-color: var(--m-glass-border);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+}
+
+.viswam-desktop-app .vd-surface--elevated {
+  background: var(--m-surface-elevated);
+  box-shadow: var(--m-shadow-md);
+}
+
+/* ── Hero banners ── */
+.viswam-desktop-app .vd-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--m-radius-xl);
+  padding: 1.25rem;
+}
+
+.viswam-desktop-app .vd-hero--navy {
+  background: linear-gradient(135deg, #0b1f3a 0%, #153456 50%, #1e4a7a 100%);
+}
+
+.viswam-desktop-app .vd-hero--purple {
+  background: linear-gradient(135deg, #5b21b6 0%, #7c3aed 50%, #4f46e5 100%);
+  box-shadow: 0 12px 32px rgba(91, 33, 182, 0.25);
+}
+
+.viswam-desktop-app .vd-hero--emerald {
+  background: linear-gradient(135deg, #1a3557 0%, #254a73 55%, #2e5a85 100%);
+}
+
+.viswam-desktop-app .vd-hero-glow {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 80% 60% at 80% 0%, rgba(255, 255, 255, 0.12), transparent 60%);
+}
+
+/* ── Interactive ── */
+.viswam-desktop-app .vd-pressable {
+  transition: transform var(--m-transition), box-shadow var(--m-transition), border-color var(--m-transition);
+  cursor: pointer;
+}
+
+.viswam-desktop-app .vd-pressable:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--m-shadow-md);
+}
+
+.viswam-desktop-app .vd-pressable:active:not(:disabled) {
+  transform: translateY(0);
+  transition-duration: 0.08s;
+}
+
+.viswam-desktop-app .vd-icon-btn {
+  display: flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  color: var(--m-text);
+  box-shadow: var(--m-shadow-sm);
+  transition: background var(--m-transition), border-color var(--m-transition), transform var(--m-transition), box-shadow var(--m-transition);
+}
+
+.viswam-desktop-app .vd-icon-btn:hover:not(:disabled) {
+  background: var(--m-surface-elevated);
+  border-color: var(--m-accent);
+  box-shadow: var(--m-shadow-md);
+  transform: scale(1.04);
+}
+
+.viswam-desktop-app .vd-btn {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--m-radius-md);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: background var(--m-transition), transform var(--m-transition), box-shadow var(--m-transition);
+  margin-bottom: 0.5rem;
+}
+
+.viswam-desktop-app .vd-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.viswam-desktop-app .vd-btn--primary {
+  background: var(--m-primary);
+  color: #fff;
+  border: none;
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .vd-btn--primary:hover:not(:disabled) {
+  box-shadow: var(--m-shadow-md);
+  transform: translateY(-1px);
+}
+
+.viswam-desktop-app .vd-btn--accent {
+  background: var(--m-accent);
+  color: var(--m-accent-on-accent);
+  border: none;
+}
+
+.viswam-desktop-app .vd-btn--outline {
+  background: transparent;
+  border: 1px solid var(--m-border);
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .vd-btn--danger {
+  background: var(--m-danger);
+  color: #fff;
+  border: none;
+}
+
+.viswam-desktop-app .vd-btn--ghost {
+  background: transparent;
+  border: none;
+  color: var(--m-accent);
+}
+
+/* ── Chips ── */
+.viswam-desktop-app .vd-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.viswam-desktop-app .vd-chip {
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  padding: 0.375rem 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: var(--m-chip-bg);
+  color: var(--m-text-secondary);
+  transition: background var(--m-transition), border-color var(--m-transition), color var(--m-transition), transform var(--m-transition);
+}
+
+.viswam-desktop-app .vd-chip:hover {
+  transform: scale(1.02);
+}
+
+.viswam-desktop-app .vd-chip--active {
+  background: var(--m-chip-active-bg);
+  border-color: var(--m-chip-active-border);
+  color: var(--m-chip-active-text);
+}
+
+/* ── List rows ── */
+.viswam-desktop-app .vd-list-row,
+.viswam-desktop-app .vd-catalog-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  padding: 0.875rem;
+  margin-bottom: 0.5rem;
+  text-align: left;
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .vd-list-row--active,
+.viswam-desktop-app .vd-catalog-row.vd-list-row--active {
+  border-color: var(--m-chip-active-border);
+}
+
+.viswam-desktop-app .vd-list-row-icon {
+  display: flex;
+  height: 2.75rem;
+  width: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--m-radius-md);
+  background: var(--m-accent-muted);
+  color: var(--m-accent);
+}
+
+.viswam-desktop-app .vd-list-row-overline {
+  display: block;
+  margin-bottom: 0.125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .vd-list-row-chevron {
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .vd-link-tile {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  padding: 0.875rem;
+  margin-bottom: 0.75rem;
+  text-align: left;
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .vd-link-tile-icon {
+  display: flex;
+  height: 2.75rem;
+  width: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--m-radius-md);
+  background: var(--m-accent-muted);
+  color: var(--m-accent);
+}
+
+/* ── Action tiles ── */
+.viswam-desktop-app .vd-action-tile {
+  display: flex;
+  min-height: 7rem;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  padding: 1rem;
+  text-align: left;
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .vd-action-tile--ai {
+  border-color: rgba(124, 58, 237, 0.35);
+}
+
+.viswam-desktop-app .vd-action-tile--ott {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.viswam-desktop-app .vd-action-tile--emerald {
+  border-color: rgba(30, 123, 82, 0.25);
+}
+
+.viswam-desktop-app .vd-action-tile-icon {
+  display: flex;
+  height: 2.75rem;
+  width: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--m-radius-md);
+  margin-bottom: 0.625rem;
+  background: rgba(30, 123, 82, 0.12);
+  color: #1e7b52;
+}
+
+.viswam-desktop-app .vd-action-tile-icon--ai {
+  background: rgba(124, 58, 237, 0.14);
+  color: #7c3aed;
+}
+
+.viswam-desktop-app .vd-action-tile-icon--ott {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b8973a;
+}
+
+.viswam-desktop-app .vd-action-tile-icon--emerald {
+  background: rgba(30, 123, 82, 0.12);
+  color: #1e7b52;
+}
+
+/* ── Stats ── */
+.viswam-desktop-app .vd-stat-card {
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  padding: 1rem;
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .vd-stats-strip {
+  display: flex;
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  padding: 1rem 0;
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .vd-stats-strip-item {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+}
+
+.viswam-desktop-app .vd-stats-strip-value {
+  font-size: 1.375rem;
+  font-weight: 800;
+  color: var(--m-primary);
+}
+
+.viswam-desktop-app .vd-stats-strip-label {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .vd-stats-strip-divider {
+  width: 1px;
+  align-self: stretch;
+  background: var(--m-border);
+}
+
+/* ── Forms ── */
+.viswam-desktop-app .vd-field-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .vd-field-input {
+  width: 100%;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-input-bg);
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--m-text);
+  transition: border-color var(--m-transition), box-shadow var(--m-transition);
+}
+
+.viswam-desktop-app .vd-field-input:focus {
+  outline: none;
+  border-color: var(--m-accent);
+  box-shadow: 0 0 0 3px var(--m-accent-muted);
+}
+
+.viswam-desktop-app .vd-segment-tabs {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  padding: 0.25rem;
+  margin-bottom: 1rem;
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .vd-segment-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: var(--m-radius-md);
+  border: none;
+  background: transparent;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--m-text-muted);
+  transition: background var(--m-transition), color var(--m-transition);
+}
+
+.viswam-desktop-app .vd-segment-tab--active {
+  background: var(--m-chip-active-bg);
+  color: var(--m-chip-active-text);
+}
+
+/* ── Row actions ── */
+.viswam-desktop-app .vd-row-action {
+  display: flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--m-radius-sm);
+  border: none;
+  background: var(--m-accent-muted);
+  color: var(--m-accent);
+  transition: transform var(--m-transition);
+}
+
+.viswam-desktop-app .vd-row-action:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+
+.viswam-desktop-app .vd-row-action--danger {
+  background: rgba(192, 57, 43, 0.1);
+  color: #c0392b;
+}
+
+.viswam-desktop-app .vd-back-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  border: none;
+  background: transparent;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--m-accent);
+  transition: opacity var(--m-transition);
+}
+
+.viswam-desktop-app .vd-back-bar:hover {
+  opacity: 0.8;
+}
+
+/* ── Feedback ── */
+.viswam-desktop-app .vd-spinner {
+  height: 2rem;
+  width: 2rem;
+  border-radius: 9999px;
+  border: 2px solid var(--m-border);
+  border-top-color: var(--m-accent);
+  animation: vd-spin 0.7s linear infinite;
+}
+
+.viswam-desktop-app .vd-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  padding: 2rem;
+  text-align: center;
+  color: var(--m-text-muted);
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .vd-empty-state p {
+  font-size: 0.875rem;
+}
+
+/* ── Premium tab bar ── */
+.viswam-desktop-app .viswam-desktop-tabbar-row {
+  background: var(--m-glass-bg);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  border-color: var(--m-glass-border);
+  box-shadow: var(--m-shadow-lg);
+}
+
+.viswam-desktop-app .viswam-desktop-tab--active {
+  background: var(--m-chip-active-bg);
+  color: var(--m-chip-active-text);
+  box-shadow: var(--m-shadow-sm);
+}
+
+.viswam-desktop-app .viswam-desktop-tab:hover:not(.viswam-desktop-tab--active) {
+  background: var(--m-chip-bg);
+}
+
+/* Super Admin tab bar — SkillHour logo orange (Hour / curve) instead of gold */
+.viswam-desktop-app .viswam-desktop-tabbar--superadmin {
+  --sa-orange: #f18a1f;
+  --sa-orange-muted: rgba(241, 138, 31, 0.16);
+  --sa-orange-border: rgba(241, 138, 31, 0.5);
+}
+
+.viswam-desktop-app .viswam-desktop-tabbar--superadmin .viswam-desktop-tab--active {
+  color: var(--sa-orange);
+  background: var(--sa-orange-muted);
+  box-shadow: inset 0 0 0 1px var(--sa-orange-border);
+}
+
+.viswam-desktop-app .viswam-desktop-tabbar--superadmin .viswam-desktop-tab:hover:not(.viswam-desktop-tab--active) {
+  color: #ffb04a;
+}
+
+/* ── Premium auth shell ── */
+.viswam-desktop-app .viswam-desktop-auth {
+  box-shadow: var(--m-shadow-lg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.viswam-desktop-app .viswam-desktop-auth-shell {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(184, 151, 58, 0.08), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(26, 53, 87, 0.06), transparent 50%);
+}
+
+.viswam-desktop-dark .viswam-desktop-auth-shell {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(212, 175, 90, 0.06), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(0, 0, 0, 0.2), transparent 50%);
+}
+
+/* ── Program rail cards — equal size, top-aligned ── */
+.viswam-desktop-app .vd-program-rail {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 1rem;
+  scroll-padding-bottom: 1rem;
+}
+
+.viswam-desktop-app .vd-program-tile {
+  display: flex;
+  width: 8.25rem;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  vertical-align: top;
+  outline: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.viswam-desktop-app .vd-program-poster {
+  position: relative;
+  display: flex;
+  width: 8.25rem;
+  height: 11.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--m-radius-md);
+  box-shadow: var(--m-shadow-sm);
+  transition: box-shadow var(--m-transition);
+}
+
+.viswam-desktop-app .vd-program-poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 0.5rem;
+  margin: auto;
+}
+
+.viswam-desktop-app .vd-program-tile:hover .vd-program-poster {
+  transform: none;
+  box-shadow: var(--m-shadow-md);
+}
+
+.viswam-desktop-app .vd-program-tile:focus-visible .vd-program-poster {
+  outline: 2px solid var(--m-accent);
+  outline-offset: 2px;
+}
+
+.viswam-desktop-app .vd-program-tile-title {
+  margin-top: 0.5rem;
+  min-height: 2.5rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .vd-program-tile-sub {
+  min-height: 2rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--m-text-muted);
+}
+
+/* ── Banner carousel premium ── */
+.viswam-desktop-app .vd-banner-carousel {
+  position: relative;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  border-radius: var(--m-radius-xl);
+  height: 13.75rem;
+  box-shadow: var(--m-shadow-md);
+}
+
+/* ── Downloads page ── */
+.viswam-desktop-app .vd-downloads-page {
+  max-width: min(90rem, calc(100vw - 4rem));
+}
+
+.viswam-desktop-app .vd-downloads-hero-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 1rem;
+}
+
+.viswam-desktop-app .vd-downloads-hero {
+  min-height: 15rem;
+}
+
+.viswam-desktop-app .vd-downloads-refresh {
+  margin-top: 0.25rem;
+}
+
+.viswam-desktop-app .vd-downloads-page .vd-hero .vd-stats-strip-value {
+  color: #ffffff;
+}
+
+.viswam-desktop-app .vd-downloads-page .vd-hero .vd-stats-strip-label {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.viswam-desktop-app .vd-downloads-refine {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(212, 175, 90, 0.08), transparent 28%),
+    linear-gradient(180deg, rgba(42, 49, 66, 0.92), rgba(26, 36, 51, 0.96));
+}
+
+.viswam-desktop-app .vd-downloads-refine__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--m-border);
+}
+
+.viswam-desktop-app .vd-downloads-refine__icon {
+  display: flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--m-radius-md);
+  background: linear-gradient(135deg, #1a3557, #254a73);
+  color: #fff;
+}
+
+.viswam-desktop-app .vd-downloads-refine__filters {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .viswam-desktop-app .vd-downloads-refine__filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.viswam-desktop-app .vd-downloads-refine__filters .mb-3 {
+  margin-bottom: 0;
+}
+
+.viswam-desktop-app .vd-downloads-refine__sort .vd-chip-row {
+  margin-bottom: 0;
+}
+
+.viswam-desktop-app .vd-downloads-search {
+  position: relative;
+}
+
+.viswam-desktop-app .vd-downloads-search__icon {
+  position: absolute;
+  left: 0.875rem;
+  top: 50%;
+  height: 1rem;
+  width: 1rem;
+  transform: translateY(-50%);
+  color: var(--m-text-muted);
+  pointer-events: none;
+}
+
+.viswam-desktop-app .vd-downloads-search__input {
+  padding-left: 2.5rem;
+}
+
+.viswam-desktop-app .vd-downloads-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.viswam-desktop-app .vd-download-card {
+  display: flex;
+  gap: 0.875rem;
+  align-items: stretch;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(212, 175, 90, 0.06), transparent 24%),
+    var(--m-surface);
+}
+
+.viswam-desktop-app .vd-download-card__thumb {
+  display: flex;
+  height: 5.5rem;
+  width: 5.5rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin: 0.875rem 0 0.875rem 0.875rem;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-accent-muted);
+  color: var(--m-accent);
+}
+
+.viswam-desktop-app .vd-download-card__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.875rem 0.875rem 0.875rem 0;
+}
+
+.viswam-desktop-app .vd-download-card__title {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .vd-download-card__meta {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--m-text-muted);
+}
+
+.viswam-desktop-app .vd-download-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.viswam-desktop-app .vd-download-card__actions .vd-btn {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0;
+  flex: 0 0 auto;
+}
+
+.viswam-desktop-app .vd-downloads-active [role="progressbar"] > div {
+  background: var(--m-accent);
+}
+
+@media (max-width: 900px) {
+  .viswam-desktop-app .vd-downloads-page {
+    max-width: 100%;
+  }
+
+  .viswam-desktop-app .vd-downloads-hero-row {
+    grid-template-columns: 1fr;
+  }
+
+  .viswam-desktop-app .vd-downloads-refresh {
+    margin-top: 0;
+    justify-self: end;
+  }
+}
+
+/* ── OTT quota / usage panels (light defaults + dark desktop) ── */
+.ott-panel {
+  --ott-panel-bg: #ffffff;
+  --ott-panel-border: #e0d9ce;
+  --ott-panel-title: #1a3557;
+  --ott-panel-muted: #64748b;
+  --ott-panel-subtitle: #1e293b;
+  --ott-stat-bg: #f8f6f1;
+  --ott-stat-border: #e0d9ce;
+  --ott-stat-value: #1a3557;
+  --ott-stat-ok-bg: #edf7f2;
+  --ott-stat-ok-border: #a7f3d0;
+  --ott-stat-ok-value: #1e7b52;
+  --ott-stat-sky-bg: #f0f9ff;
+  --ott-stat-sky-border: #bae6fd;
+  --ott-stat-sky-value: #0c4a6e;
+  --ott-icon-bg: #f5edda;
+  --ott-icon-fg: #b8973a;
+  --ott-progress-track: #f2efe8;
+  --ott-progress-bar: #1a3557;
+  --ott-table-head: #f8fafc;
+  --ott-table-border: #e2e8f0;
+  --ott-warn-bg: #fffbeb;
+  --ott-warn-border: #fde68a;
+  --ott-warn-text: #78350f;
+  --ott-danger-bg: #fef2f2;
+  --ott-danger-border: #fecaca;
+  --ott-danger-text: #991b1b;
+
+  background: var(--ott-panel-bg);
+  border-color: var(--ott-panel-border);
+  color: var(--ott-panel-muted);
+}
+
+.ott-panel__title {
+  color: var(--ott-panel-title);
+}
+
+.ott-panel__subtitle {
+  color: var(--ott-panel-subtitle);
+}
+
+.ott-panel__muted {
+  color: var(--ott-panel-muted);
+}
+
+.ott-panel__icon {
+  background: var(--ott-icon-bg);
+  color: var(--ott-icon-fg);
+}
+
+.ott-panel--warn {
+  background: var(--ott-warn-bg);
+  border-color: var(--ott-warn-border);
+  color: var(--ott-warn-text);
+}
+
+.ott-panel--danger {
+  background: var(--ott-danger-bg);
+  border-color: var(--ott-danger-border);
+  color: var(--ott-danger-text);
+}
+
+.ott-stat {
+  background: var(--ott-stat-bg);
+  border-color: var(--ott-stat-border);
+}
+
+.ott-stat__label,
+.ott-stat__hint {
+  color: var(--ott-panel-muted);
+}
+
+.ott-stat__value {
+  color: var(--ott-stat-value);
+}
+
+.ott-stat--ok {
+  background: var(--ott-stat-ok-bg);
+  border-color: var(--ott-stat-ok-border);
+}
+.ott-stat--ok .ott-stat__value {
+  color: var(--ott-stat-ok-value);
+}
+
+.ott-stat--sky {
+  background: var(--ott-stat-sky-bg);
+  border-color: var(--ott-stat-sky-border);
+}
+.ott-stat--sky .ott-stat__value {
+  color: var(--ott-stat-sky-value);
+}
+
+.ott-progress {
+  background: var(--ott-progress-track);
+}
+.ott-progress__bar {
+  background: var(--ott-progress-bar);
+}
+
+.ott-table-wrap {
+  border-color: var(--ott-table-border);
+}
+.ott-table-wrap thead {
+  background: var(--ott-table-head);
+  color: var(--ott-panel-muted);
+}
+.ott-table-wrap tbody tr {
+  border-top: 1px solid var(--ott-table-border);
+}
+.ott-table-wrap td {
+  color: var(--ott-panel-title);
+}
+
+.ott-storage {
+  --ott-storage-bg: rgba(236, 253, 245, 0.7);
+  --ott-storage-border: #a7f3d0;
+  --ott-storage-title: #064e3b;
+  --ott-storage-muted: #065f46;
+  --ott-storage-icon: #047857;
+  --ott-storage-badge-bg: #059669;
+  --ott-storage-badge-fg: #ffffff;
+
+  background: var(--ott-storage-bg);
+  border-color: var(--ott-storage-border);
+}
+.ott-storage__title {
+  color: var(--ott-storage-title);
+}
+.ott-storage__muted {
+  color: var(--ott-storage-muted);
+}
+.ott-storage__icon {
+  color: var(--ott-storage-icon);
+}
+.ott-storage__badge {
+  background: var(--ott-storage-badge-bg) !important;
+  color: var(--ott-storage-badge-fg) !important;
+  border: none !important;
+}
+
+.viswam-desktop-dark .ott-panel,
+.viswam-desktop-app.viswam-desktop-dark .ott-panel {
+  --ott-panel-bg: var(--m-surface);
+  --ott-panel-border: var(--m-border);
+  --ott-panel-title: var(--m-text);
+  --ott-panel-muted: var(--m-text-muted);
+  --ott-panel-subtitle: var(--m-text-secondary);
+  --ott-stat-bg: rgba(255, 255, 255, 0.06);
+  --ott-stat-border: rgba(255, 255, 255, 0.12);
+  --ott-stat-value: var(--m-text);
+  --ott-stat-ok-bg: rgba(52, 211, 153, 0.12);
+  --ott-stat-ok-border: rgba(52, 211, 153, 0.28);
+  --ott-stat-ok-value: #34d399;
+  --ott-stat-sky-bg: rgba(56, 189, 248, 0.1);
+  --ott-stat-sky-border: rgba(56, 189, 248, 0.28);
+  --ott-stat-sky-value: #7dd3fc;
+  --ott-icon-bg: rgba(241, 138, 31, 0.16);
+  --ott-icon-fg: #f18a1f;
+  --ott-progress-track: rgba(255, 255, 255, 0.1);
+  --ott-progress-bar: #f18a1f;
+  --ott-table-head: rgba(255, 255, 255, 0.06);
+  --ott-table-border: rgba(255, 255, 255, 0.12);
+  --ott-warn-bg: rgba(251, 191, 36, 0.12);
+  --ott-warn-border: rgba(251, 191, 36, 0.35);
+  --ott-warn-text: #fbbf24;
+  --ott-danger-bg: rgba(248, 113, 113, 0.12);
+  --ott-danger-border: rgba(248, 113, 113, 0.35);
+  --ott-danger-text: #f87171;
+}
+
+.viswam-desktop-dark .ott-storage,
+.viswam-desktop-app.viswam-desktop-dark .ott-storage {
+  --ott-storage-bg: rgba(52, 211, 153, 0.1);
+  --ott-storage-border: rgba(52, 211, 153, 0.28);
+  --ott-storage-title: #6ee7b7;
+  --ott-storage-muted: rgba(167, 243, 208, 0.85);
+  --ott-storage-icon: #34d399;
+  --ott-storage-badge-bg: #059669;
+  --ott-storage-badge-fg: #ffffff;
+}
+
+.viswam-desktop-dark .ott-panel input,
+.viswam-desktop-app.viswam-desktop-dark input.pl-9 {
+  background: var(--m-input-bg) !important;
+  border-color: var(--m-input-border) !important;
+  color: var(--m-text) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viswam-desktop-app .vd-page,
+  .viswam-desktop-app .vd-pressable,
+  .viswam-desktop-app .vd-icon-btn,
+  .viswam-desktop-app .vd-btn,
+  .viswam-desktop-app .vd-chip,
+  .viswam-desktop-app .vd-program-tile .vd-program-poster {
+    animation: none;
+    transition: none;
+  }
+
+  .viswam-desktop-app .vd-pressable:hover:not(:disabled),
+  .viswam-desktop-app .vd-program-tile:hover .vd-program-poster {
+    transform: none;
+  }
 }

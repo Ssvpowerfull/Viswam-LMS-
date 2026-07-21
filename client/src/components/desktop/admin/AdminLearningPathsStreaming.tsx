@@ -15,6 +15,7 @@ import type { TeacherProductScope } from "@/lib/teacher-api";
 import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
+import { VdHero, VdSectionTitle } from "@/components/desktop/ui/premium";
 
 const CACHE_KEY = "admin-my-programs";
 const STALE_MS = 90_000;
@@ -120,6 +121,43 @@ export default function AdminLearningPathsStreaming() {
 
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
+      <VdHero gradient="navy" className="mb-6 !bg-gradient-to-br !from-[#080d1a] !via-[#0e1a30] !to-[#131f3a]">
+        <div className="relative z-[1]">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#f3d27c]">
+            <span className="h-2 w-2 rounded-full bg-[#f3d27c]" />
+            SkillHour Learning
+          </div>
+          <h1 className="mt-4 text-[40px] font-extrabold leading-none tracking-[-0.03em] text-[#f3d27c]">
+            {MY_PROGRAMS_LABEL}
+          </h1>
+          <p className="mt-3 max-w-[34rem] text-lg leading-relaxed text-white">
+            Your licensed learning universe, organised and ready to explore.
+          </p>
+          <div className="mt-6 h-px w-full bg-white/12" />
+          <div className="mt-5 grid grid-cols-2 gap-4 md:max-w-[28rem]">
+            <div>
+              <div className="text-4xl font-extrabold text-white">{browseProducts.length}</div>
+              <div className="mt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-white/70">
+                Programs
+              </div>
+            </div>
+            <div className="border-l border-white/12 pl-5">
+              <div className="text-4xl font-extrabold text-white">Ready</div>
+              <div className="mt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-white/70">
+                Your learning space
+              </div>
+            </div>
+          </div>
+        </div>
+      </VdHero>
+
+      <VdSectionTitle
+        className="mb-4"
+        subtitle="Tap a program to continue your learning journey"
+      >
+        Your collection
+      </VdSectionTitle>
+
       <StreamingLearningPathsBrowse
         className="my-programs-desktop-browse min-h-[calc(100dvh-7.5rem)]"
         items={viswamRows}
@@ -128,8 +166,8 @@ export default function AdminLearningPathsStreaming() {
         mobileLayout
         keepEmptyProducts={false}
         initialProductCode={initialProductCode}
-        productsPanelTitle={MY_PROGRAMS_LABEL}
-        productsPanelSubtitle="Choose a program, then pick a folder"
+        productsPanelTitle="Your collection"
+        productsPanelSubtitle="Tap a program to continue your learning journey"
         loading={loading}
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
         onOpen={(row) => setPreview(row)}

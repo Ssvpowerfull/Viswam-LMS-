@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { Clock, ChevronRight } from "lucide-react";
-import { SaChipRow } from "@/components/desktop/superadmin/ui";
+import { Clock } from "lucide-react";
+import {
+  VdPage,
+  VdPageHeader,
+  VdChipRow,
+  VdListRow,
+  VdLoading,
+} from "@/components/desktop/ui/premium";
 import { fetchAdminPeriods } from "@/lib/periods";
 import { fetchTeacherPeriods } from "@/lib/teacher-api";
 
@@ -99,28 +105,22 @@ export default function PeriodsListMobile({
   }, [periods, classFilter]);
 
   return (
-    <div className="vd-content px-4 pb-24 pt-4 sm:px-6">
-      <h1 className="text-[22px] font-extrabold" style={{ color: "var(--m-text)" }}>
-        Learning periods
-      </h1>
-      <p className="mb-3 text-[13px]" style={{ color: "var(--m-text-muted)" }}>
-        Tap a period to open assigned content
-      </p>
+    <VdPage className="pt-4">
+      <VdPageHeader
+        title="Learning periods"
+        subtitle="Tap a period to open assigned content"
+        size="md"
+      />
 
       {productChips.length ? (
-        <SaChipRow items={productChips} selected={productCode} onSelect={setProductCode} />
+        <VdChipRow items={productChips} selected={productCode} onSelect={setProductCode} />
       ) : null}
       {classChips.length ? (
-        <SaChipRow items={classChips} selected={classFilter} onSelect={setClassFilter} />
+        <VdChipRow items={classChips} selected={classFilter} onSelect={setClassFilter} />
       ) : null}
 
       {loading ? (
-        <div className="flex justify-center py-24">
-          <div
-            className="h-8 w-8 animate-spin rounded-full border-2"
-            style={{ borderColor: "var(--m-border)", borderTopColor: "var(--m-accent)" }}
-          />
-        </div>
+        <VdLoading />
       ) : filtered.length === 0 ? (
         <p className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
           {periods.length
@@ -134,34 +134,17 @@ export default function PeriodsListMobile({
               new Set((p.contents || []).map((c) => plainSubject(c.subjectName)).filter(Boolean)),
             ).slice(0, 3);
             return (
-              <button
+              <VdListRow
                 key={p.id}
-                type="button"
+                title={p.label}
+                subtitle={`${p.contents?.length ?? 0} items · ${p.completedCount ?? 0} done${subjects.length ? ` · ${subjects.join(" · ")}` : ""}`}
+                icon={Clock}
                 onClick={() => setLocation(`/${role}/period/${p.id}`)}
-                className="flex w-full items-center gap-3 rounded-2xl border p-3.5 text-left transition-transform hover:-translate-y-0.5"
-                style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-              >
-                <span
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
-                  style={{ background: "var(--m-accent-muted)", color: "var(--m-accent)" }}
-                >
-                  <Clock className="h-5 w-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold" style={{ color: "var(--m-text)" }}>
-                    {p.label}
-                  </span>
-                  <span className="block truncate text-xs" style={{ color: "var(--m-text-muted)" }}>
-                    {(p.contents?.length ?? 0)} items · {p.completedCount ?? 0} done
-                    {subjects.length ? ` · ${subjects.join(" · ")}` : ""}
-                  </span>
-                </span>
-                <ChevronRight className="h-5 w-5 shrink-0" style={{ color: "var(--m-text-muted)" }} />
-              </button>
+              />
             );
           })}
         </div>
       )}
-    </div>
+    </VdPage>
   );
 }

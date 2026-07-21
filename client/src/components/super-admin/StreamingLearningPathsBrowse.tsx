@@ -326,10 +326,10 @@ function ItemList({
               <Icon className="h-4 w-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="streaming-card-title block truncate">
+              <span className="streaming-card-title streaming-item-title block">
                 {row.title || "Untitled"}
               </span>
-              <span className="streaming-card-sub block truncate">{meta.label}</span>
+              <span className="streaming-card-sub block">{meta.label}</span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-[var(--streaming-muted)]" />
           </button>

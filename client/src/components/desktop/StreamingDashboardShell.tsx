@@ -5,24 +5,19 @@ import { toSameOriginUploadPath } from "@/lib/media-url";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronRight,
-  LogOut,
   Play,
   Lock,
   type LucideIcon,
 } from "lucide-react";
-import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
-import { formatWelcomeGreeting } from "@/lib/time-greeting";
+import {
+  VdPage,
+  VdTopBar,
+  VdWelcomeHeader,
+  VdSectionTitle,
+} from "@/components/desktop/ui/premium";
 
 type DashboardLogoSize = "sm" | "md" | "lg" | "xl" | "2xl";
-
-const logoWidthClass: Record<DashboardLogoSize, string> = {
-  sm: "max-w-[168px]",
-  md: "max-w-[228px]",
-  lg: "max-w-[280px]",
-  xl: "max-w-[320px]",
-  "2xl": "max-w-[400px]",
-};
 
 export type DashSlide = {
   id: string;
@@ -175,19 +170,15 @@ function ProgramTileCard({
       type="button"
       onClick={locked ? undefined : onPress || tile.onPress}
       disabled={locked || !(onPress || tile.onPress)}
-      className="w-[130px] shrink-0 text-left"
+      className="vd-program-tile"
       style={{ opacity: locked ? 0.45 : 1 }}
     >
       <div
-        className="relative flex flex-col items-center justify-center overflow-hidden rounded-xl p-3"
-        style={{
-          width: 130,
-          height: 188,
-          background: tile.gradient,
-        }}
+        className="vd-program-poster"
+        style={{ background: tile.gradient }}
       >
         {!showPoster ? (
-          <Icon className="h-6 w-6" style={{ color: "rgba(255,255,255,0.9)" }} />
+          <Icon className="relative z-[1] h-7 w-7" style={{ color: "rgba(255,255,255,0.9)" }} />
         ) : null}
         {posterSrc ? (
           <PosterImage src={posterSrc} alt={tile.name} onFailed={handlePosterFailed} />
@@ -201,12 +192,8 @@ function ProgramTileCard({
           </div>
         ) : null}
       </div>
-      <div className="mt-2 line-clamp-2 text-[13px] font-bold" style={{ color: "var(--m-text)" }}>
-        {tile.name}
-      </div>
-      <div className="line-clamp-2 text-[11px]" style={{ color: "var(--m-text-muted)" }}>
-        {tile.subtitle}
-      </div>
+      <div className="vd-program-tile-title">{tile.name}</div>
+      <div className="vd-program-tile-sub">{tile.subtitle}</div>
     </button>
   );
 }
@@ -243,7 +230,7 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
   if (!slides.length) return null;
 
   return (
-    <div className="relative mt-3 overflow-hidden rounded-2xl" style={{ height: 220 }}>
+    <div className="vd-banner-carousel">
       <div
         className="flex h-full transition-transform duration-500 ease-out"
         style={{ width: `${slides.length * 100}%`, transform: `translateX(-${active * (100 / slides.length)}%)` }}
@@ -318,10 +305,14 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
 
 function ProgramTileSkeleton() {
   return (
-    <div className="min-w-[132px] max-w-[132px] shrink-0 animate-pulse">
-      <div className="h-[156px] rounded-xl" style={{ background: "var(--m-border)" }} />
-      <div className="mt-2 h-3 rounded" style={{ background: "var(--m-border)" }} />
-      <div className="mt-1 h-2 w-3/4 rounded" style={{ background: "var(--m-border)" }} />
+    <div className="vd-program-tile animate-pulse">
+      <div className="vd-program-poster" style={{ background: "var(--m-border)" }} />
+      <div className="vd-program-tile-title">
+        <span className="mt-1 block h-3 rounded" style={{ background: "var(--m-border)" }} />
+      </div>
+      <div className="vd-program-tile-sub">
+        <span className="mt-1 block h-2 w-3/4 rounded" style={{ background: "var(--m-border)" }} />
+      </div>
     </div>
   );
 }
@@ -345,19 +336,6 @@ function ProgramRail({
 }) {
   if (!tiles.length && !loading) return null;
 
-  const headerText = (
-    <div>
-      <div className="text-lg font-extrabold" style={{ color: "var(--m-text)" }}>
-        {title}
-      </div>
-      {subtitle ? (
-        <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-          {subtitle}
-        </div>
-      ) : null}
-    </div>
-  );
-
   return (
     <section className="mt-6">
       <div className="mb-2.5 px-1">
@@ -367,14 +345,14 @@ function ProgramRail({
             onClick={onPressHeader}
             className="flex w-full items-center justify-between text-left"
           >
-            {headerText}
+            <VdSectionTitle subtitle={subtitle}>{title}</VdSectionTitle>
             <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--m-text-muted)" }} />
           </button>
         ) : (
-          <div>{headerText}</div>
+          <VdSectionTitle subtitle={subtitle}>{title}</VdSectionTitle>
         )}
       </div>
-      <div className="flex gap-3 overflow-x-auto pb-4 scroll-pb-4">
+      <div className="vd-program-rail">
         {loading && !tiles.length
           ? Array.from({ length: 4 }, (_, i) => <ProgramTileSkeleton key={`sk-${i}`} />)
           : tiles.map((tile) => (
@@ -432,44 +410,22 @@ export function StreamingDashboardShell({
   };
 
   return (
-    <div
-      className={embedded ? "px-0 pb-8 pt-0" : "vd-content scroll-pb-32 px-4 pb-32 pt-3 sm:px-6"}
+    <VdPage
+      noPad={embedded}
+      className={embedded ? "pb-8 pt-0" : undefined}
     >
       {!embedded ? (
-        <div className="relative flex items-center justify-between">
-          <ViswamLogo
-            size={logoSize}
-            showCompany={false}
-            variant="dark"
-            className={`${logoWidthClass[logoSize]} z-[2]`}
-          />
-          {onOpenAbacus ? (
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center px-20">
-              <div className="pointer-events-auto">
-                <PortalNavButton portal="abacus" onClick={onOpenAbacus} />
-              </div>
-            </div>
-          ) : null}
-          <button
-            type="button"
-            onClick={onLogout}
-            aria-label="Sign out"
-            className="z-[2] flex h-9 w-9 items-center justify-center rounded-full border"
-            style={{ background: "var(--m-surface)", borderColor: "var(--m-border)", color: "var(--m-text)" }}
-          >
-            <LogOut className="h-5 w-5" />
-          </button>
-        </div>
+        <VdTopBar
+          logoSize={logoSize}
+          onLogout={onLogout}
+          center={onOpenAbacus ? <PortalNavButton portal="abacus" onClick={onOpenAbacus} /> : undefined}
+        />
       ) : null}
-      <h1
-        className={embedded ? "text-[22px] font-extrabold leading-tight" : "mt-2 text-[22px] font-extrabold leading-tight"}
-        style={{ color: "var(--m-text)" }}
-      >
-        {formatWelcomeGreeting(welcomeName)}
-      </h1>
-      <p className="text-[13px]" style={{ color: "var(--m-text-muted)" }}>
-        {roleCaption}
-      </p>
+      <VdWelcomeHeader
+        name={welcomeName}
+        caption={roleCaption}
+        className={embedded ? "" : "mt-2"}
+      />
 
       <BannerCarousel slides={slides} />
 
@@ -490,6 +446,6 @@ export function StreamingDashboardShell({
           showLocked
         />
       ) : null}
-    </div>
+    </VdPage>
   );
 }

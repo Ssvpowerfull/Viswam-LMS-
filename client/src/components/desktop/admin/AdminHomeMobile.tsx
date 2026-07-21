@@ -21,6 +21,22 @@ import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboard
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { assignedProductsFromScope } from "@/lib/paths-browse-scope";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
+import {
+  VdActionTile,
+  VdHero,
+  VdListRow,
+  VdPanel,
+  VdStatCard,
+  VdStatsStrip,
+} from "@/components/desktop/ui/premium";
+import {
+  BookOpen,
+  CalendarDays,
+  GraduationCap,
+  PlayCircle,
+  School,
+  Users,
+} from "lucide-react";
 
 type Stats = { students: number; teachers: number; classes: number };
 
@@ -205,6 +221,67 @@ export default function AdminHomeMobile({
     [myPrograms, openPaths, openProduct, bannerFeed],
   );
 
+  const quickActions = useMemo(
+    () => [
+      {
+        title: "Manage teachers",
+        subtitle: "Assignments, access, and coverage",
+        icon: Users,
+        accent: "emerald" as const,
+        onClick: () => onNavigate("teachers"),
+      },
+      {
+        title: "Learning periods",
+        subtitle: "Open schedules and content windows",
+        icon: CalendarDays,
+        accent: "default" as const,
+        onClick: () => onNavigate("periods"),
+      },
+      {
+        title: "My Programs",
+        subtitle: "Browse licensed learning products",
+        icon: GraduationCap,
+        accent: "default" as const,
+        onClick: () => onNavigate("learning-paths"),
+      },
+      {
+        title: "Viswam OTT",
+        subtitle: "Streaming access and media usage",
+        icon: PlayCircle,
+        accent: "ott" as const,
+        onClick: () => onNavigate("eduott"),
+      },
+    ],
+    [onNavigate],
+  );
+
+  const statCards = useMemo(
+    () => [
+      {
+        label: "Students",
+        value: stats.students,
+        hint: "Active learners in your institution",
+        icon: School,
+        accent: "navy" as const,
+      },
+      {
+        label: "Teachers",
+        value: stats.teachers,
+        hint: "Faculty members with assigned access",
+        icon: Users,
+        accent: "emerald" as const,
+      },
+      {
+        label: "Classes",
+        value: stats.classes,
+        hint: "Sections currently mapped to programs",
+        icon: BookOpen,
+        accent: "gold" as const,
+      },
+    ],
+    [stats.classes, stats.students, stats.teachers],
+  );
+
   return (
     <StreamingDashboardShell
       welcomeName={adminWelcomeName(schoolName, fullName)}
@@ -218,6 +295,104 @@ export default function AdminHomeMobile({
       logoSize="md"
       embedded={embedded}
       loadingPrograms={loading && myPrograms.length === 0}
-    />
+    >
+      <VdHero gradient="emerald" className="mt-4">
+        <div className="relative z-[1]">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-[42rem]">
+              <div className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white/90">
+                School Command Center
+              </div>
+              <h2 className="mt-3 text-[28px] font-extrabold leading-tight text-white">
+                Run academics, people, and programs from one premium dashboard
+              </h2>
+              <p className="mt-2 max-w-[36rem] text-sm leading-relaxed text-white/80">
+                Review institution health, open key workflows faster, and keep teaching operations
+                moving without losing context.
+              </p>
+            </div>
+            <div className="min-w-[220px] rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
+              <div className="text-xs font-semibold uppercase tracking-wide text-white/75">
+                Library footprint
+              </div>
+              <div className="mt-2 text-3xl font-extrabold text-white">{myPrograms.length}</div>
+              <div className="text-xs text-white/75">
+                licensed program{myPrograms.length === 1 ? "" : "s"} available now
+              </div>
+            </div>
+          </div>
+
+          <VdStatsStrip
+            className="mt-5 !border-white/15 !bg-white/10 [&_.vd-stats-strip-label]:!text-white/75 [&_.vd-stats-strip-value]:!text-white"
+            items={[
+              { label: "Students", value: stats.students },
+              { label: "Teachers", value: stats.teachers },
+              { label: "Classes", value: stats.classes },
+            ]}
+          />
+        </div>
+      </VdHero>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-[1.35fr_0.95fr]">
+        <VdPanel
+          title="Key Operations"
+          subtitle="Jump directly into the most-used school admin workflows"
+          className="mb-0"
+        >
+          <div className="grid grid-cols-2 gap-3">
+            {quickActions.map((action) => (
+              <VdActionTile
+                key={action.title}
+                title={action.title}
+                subtitle={action.subtitle}
+                icon={action.icon}
+                accent={action.accent}
+                onClick={action.onClick}
+              />
+            ))}
+          </div>
+        </VdPanel>
+
+        <VdPanel
+          title="Today at a glance"
+          subtitle="A concise operational snapshot for your institution"
+          className="mb-0"
+        >
+          <div className="space-y-3">
+            <VdListRow
+              title="Teacher operations"
+              subtitle={`${stats.teachers} teachers ready for class and content assignment review`}
+              icon={Users}
+              onClick={() => onNavigate("teachers")}
+            />
+            <VdListRow
+              title="Academic structure"
+              subtitle={`${stats.classes} class${stats.classes === 1 ? "" : "es"} aligned to current schedules`}
+              icon={CalendarDays}
+              onClick={() => onNavigate("periods")}
+            />
+            <VdListRow
+              title="Program distribution"
+              subtitle={`${myPrograms.length} licensed programs, plus ${unsubscribedPrograms.length} discoverable catalog options`}
+              icon={GraduationCap}
+              onClick={() => onNavigate("learning-paths")}
+            />
+          </div>
+        </VdPanel>
+      </div>
+
+      <div className="mt-6 grid gap-3 md:grid-cols-3">
+        {statCards.map((card) => (
+          <VdStatCard
+            key={card.label}
+            label={card.label}
+            value={card.value}
+            hint={card.hint}
+            icon={card.icon}
+            accent={card.accent}
+          />
+        ))}
+      </div>
+    </StreamingDashboardShell>
   );
 }

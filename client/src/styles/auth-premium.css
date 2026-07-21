@@ -1,0 +1,510 @@
+/* ===================================================================
+ * Premium Auth — login / sign-in (desktop .exe + web)
+ * =================================================================== */
+
+@keyframes vd-auth-float {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(2%, -3%) scale(1.04); }
+  66% { transform: translate(-2%, 2%) scale(0.97); }
+}
+
+@keyframes vd-auth-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vd-auth-shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+/* SkillHour mark on dark surfaces — white curved chip (mobile logoChip parity) */
+.vd-logo-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.vd-logo-chip__img {
+  display: block;
+  transform: scale(1.08);
+  transform-origin: center;
+}
+
+/* ── Shell ── */
+.vd-auth-shell {
+  position: relative;
+  display: flex;
+  min-height: 100vh;
+  overflow: hidden;
+  background: var(--m-bg, #f5f3ee);
+  color: var(--m-text, #1a2332);
+}
+
+.vd-auth-shell--desktop {
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem;
+}
+
+.vd-auth-ambient {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.vd-auth-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+  animation: vd-auth-float 18s ease-in-out infinite;
+}
+
+.vd-auth-orb--gold {
+  top: -8%;
+  right: 10%;
+  width: 420px;
+  height: 420px;
+  background: rgba(184, 151, 58, 0.18);
+}
+
+.vd-auth-orb--navy {
+  bottom: -12%;
+  left: -5%;
+  width: 480px;
+  height: 480px;
+  background: rgba(26, 53, 87, 0.12);
+  animation-delay: -6s;
+}
+
+.vd-auth-orb--emerald {
+  top: 40%;
+  left: 35%;
+  width: 280px;
+  height: 280px;
+  background: rgba(30, 123, 82, 0.08);
+  animation-delay: -12s;
+}
+
+.vd-auth-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  max-width: 1080px;
+  gap: 2.5rem;
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .vd-auth-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 3.5rem;
+  }
+}
+
+/* ── Brand panel ── */
+.vd-auth-brand {
+  display: none;
+  flex-direction: column;
+  gap: 2rem;
+  animation: vd-auth-fade-up 0.5s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@media (min-width: 900px) {
+  .vd-auth-brand {
+    display: flex;
+  }
+}
+
+.vd-auth-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  border-radius: 9999px;
+  border: 1px solid rgba(184, 151, 58, 0.35);
+  background: rgba(184, 151, 58, 0.1);
+  padding: 0.375rem 0.875rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8a6d1f;
+}
+
+.vd-auth-brand-title {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--m-text, #1a2332);
+}
+
+.vd-auth-brand-subtitle {
+  margin-top: 0.75rem;
+  max-width: 28rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--m-text-muted, #6b7280);
+}
+
+.vd-auth-features {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin-top: 0.5rem;
+}
+
+.vd-auth-feature {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.vd-auth-feature-icon {
+  display: flex;
+  height: 2.5rem;
+  width: 2.5rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  background: rgba(26, 53, 87, 0.07);
+  color: #1a3557;
+}
+
+.vd-auth-feature-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--m-text-secondary, #3d4659);
+}
+
+/* ── Form panel ── */
+.vd-auth-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  animation: vd-auth-fade-up 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.08s both;
+}
+
+.vd-auth-logo-mobile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 1.75rem;
+  text-align: center;
+}
+
+@media (min-width: 900px) {
+  .vd-auth-logo-mobile {
+    display: none;
+  }
+}
+
+.vd-auth-card {
+  width: 100%;
+  max-width: 28rem;
+  border-radius: 1.5rem;
+  border: 1px solid var(--m-border, rgba(26, 53, 87, 0.12));
+  background: var(--m-glass-bg, rgba(255, 255, 255, 0.82));
+  padding: 1.75rem;
+  box-shadow:
+    0 4px 24px rgba(26, 53, 87, 0.08),
+    0 1px 3px rgba(26, 53, 87, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+}
+
+@media (min-width: 640px) {
+  .vd-auth-card {
+    padding: 2rem 2.25rem;
+  }
+}
+
+.vd-auth-card-header {
+  margin-bottom: 1.75rem;
+  text-align: center;
+}
+
+.vd-auth-card-title {
+  font-size: 1.625rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--m-text, #1a2332);
+}
+
+.vd-auth-card-desc {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--m-text-muted, #6b7280);
+}
+
+.vd-auth-footer {
+  margin-top: 1.5rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--m-text-muted, #6b7280);
+}
+
+.vd-auth-copyright {
+  margin-top: 2rem;
+  text-align: center;
+  font-size: 0.6875rem;
+  color: var(--m-text-muted, #6b7280);
+  opacity: 0.8;
+}
+
+/* ── Form fields ── */
+.vd-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.vd-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.vd-auth-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--m-text-secondary, #3d4659);
+}
+
+.vd-auth-input-wrap {
+  position: relative;
+}
+
+.vd-auth-input-icon {
+  pointer-events: none;
+  position: absolute;
+  left: 0.875rem;
+  top: 50%;
+  height: 1rem;
+  width: 1rem;
+  transform: translateY(-50%);
+  color: var(--m-text-muted, #6b7280);
+  transition: color 0.2s ease;
+}
+
+.vd-auth-input-wrap:focus-within .vd-auth-input-icon {
+  color: var(--m-accent, #b8973a);
+}
+
+.vd-auth-input {
+  width: 100%;
+  border-radius: 0.875rem;
+  border: 1px solid var(--m-input-border, rgba(26, 53, 87, 0.14));
+  background: var(--m-input-bg, #ffffff);
+  padding: 0.75rem 0.875rem 0.75rem 2.5rem;
+  font-size: 0.9375rem;
+  color: var(--m-text, #1a2332);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease;
+}
+
+.vd-auth-input--password {
+  padding-right: 2.75rem;
+}
+
+.vd-auth-input::placeholder {
+  color: var(--m-text-muted, #6b7280);
+  opacity: 0.85;
+}
+
+.vd-auth-input:hover {
+  border-color: rgba(26, 53, 87, 0.22);
+}
+
+.vd-auth-input:focus {
+  outline: none;
+  border-color: var(--m-accent, #b8973a);
+  box-shadow: 0 0 0 3px var(--m-accent-muted, rgba(184, 151, 58, 0.12));
+}
+
+.vd-auth-toggle-pw {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  padding: 0.25rem;
+  color: var(--m-text-muted, #6b7280);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.vd-auth-toggle-pw:hover {
+  color: var(--m-accent, #b8973a);
+}
+
+.vd-auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.vd-auth-remember {
+  display: flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--m-text-secondary, #3d4659);
+}
+
+.vd-auth-remember input[type="checkbox"] {
+  height: 1rem;
+  width: 1rem;
+  accent-color: var(--m-accent, #b8973a);
+  border-radius: 0.25rem;
+}
+
+.vd-auth-forgot {
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  color: var(--m-accent, #b8973a);
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.vd-auth-forgot:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+.vd-auth-submit {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: none;
+  border-radius: 0.875rem;
+  padding: 0.8125rem 1.25rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(135deg, #1a3557 0%, #254a73 55%, #1e4a7a 100%);
+  box-shadow:
+    0 4px 14px rgba(26, 53, 87, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.vd-auth-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 8px 24px rgba(26, 53, 87, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.vd-auth-submit:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.vd-auth-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.vd-auth-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  border-radius: 0.875rem;
+  border: 1px solid rgba(192, 57, 43, 0.25);
+  background: rgba(192, 57, 43, 0.06);
+  padding: 0.75rem 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #a93226;
+  margin-bottom: 0.25rem;
+}
+
+.vd-auth-tagline {
+  margin-top: 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--m-accent, #b8973a);
+}
+
+/* ── Dark mode (desktop) ── */
+.viswam-desktop-dark .vd-auth-shell,
+.viswam-desktop-dark.vd-auth-shell {
+  background: var(--m-bg);
+  color: var(--m-text);
+}
+
+.viswam-desktop-dark .vd-auth-brand-badge {
+  border-color: rgba(212, 175, 90, 0.35);
+  background: rgba(212, 175, 90, 0.12);
+  color: #d4af5a;
+}
+
+.viswam-desktop-dark .vd-auth-feature-icon {
+  background: rgba(255, 255, 255, 0.08);
+  color: #5b8fd4;
+}
+
+.viswam-desktop-dark .vd-auth-orb--gold {
+  background: rgba(212, 175, 90, 0.12);
+}
+
+.viswam-desktop-dark .vd-auth-orb--navy {
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.viswam-desktop-dark .vd-auth-error {
+  background: rgba(248, 113, 113, 0.1);
+  border-color: rgba(248, 113, 113, 0.25);
+  color: #fca5a5;
+}
+
+/* ── Web split layout — form uses same card on all breakpoints ── */
+.vd-auth-split-form {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-auth-orb,
+  .vd-auth-brand,
+  .vd-auth-main {
+    animation: none;
+  }
+
+  .vd-auth-submit:hover:not(:disabled) {
+    transform: none;
+  }
+}

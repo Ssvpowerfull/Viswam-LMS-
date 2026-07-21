@@ -1,16 +1,14 @@
-import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { Download, ExternalLink, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   getContentAuthToken,
   getContentDownloadProxyUrl,
   getPdfContentPreviewProxyUrl,
-  getPdfOpenInNewTabUrl,
   normalizeContentFileUrl,
 } from '@/lib/api-config';
-import { downloadDocumentFile } from '@/lib/download-document-file';
 import { isDesktopApp } from '@/lib/is-desktop-app';
 import { toSameOriginUploadPath } from '@/lib/media-url';
 
@@ -24,14 +22,19 @@ interface PdfPreviewPanelProps {
 
 function isPdfBuffer(buffer: ArrayBuffer): boolean {
   if (buffer.byteLength < 5) return false;
-  const h = new Uint8Array(buffer, 0, 5);
-  return (
-    h[0] === 0x25 &&
-    h[1] === 0x50 &&
-    h[2] === 0x44 &&
-    h[3] === 0x46 &&
-    h[4] === 0x2d
-  );
+  const bytes = new Uint8Array(buffer);
+  const limit = Math.min(bytes.length - 4, 1024);
+  for (let i = 0; i <= limit; i += 1) {
+    if (
+      bytes[i] === 0x25 &&
+      bytes[i + 1] === 0x50 &&
+      bytes[i + 2] === 0x44 &&
+      bytes[i + 3] === 0x46
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function isLocalPdfUrl(fileUrl: string): boolean {
@@ -57,7 +60,6 @@ function resolveFetchUrl(url: string): string {
   return `${window.location.origin}${url}`;
 }
 
-/** Same authenticated / Electron strategy as spreadsheet preview (works in the desktop EXE). */
 function pdfFetchCandidates(fileUrl: string, title?: string): string[] {
   const absolute = normalizeContentFileUrl(fileUrl);
   const downloadProxy = getContentDownloadProxyUrl(fileUrl, title);
@@ -91,7 +93,7 @@ async function fetchUrlAsArrayBuffer(url: string, token: string): Promise<ArrayB
       const res = await window.viswamDesktop.fetchBinaryFromUrl(fetchUrl);
       if (res.ok && res.base64) return base64ToArrayBuffer(res.base64);
     } catch {
-      /* fall through to renderer fetch */
+      /* fall through */
     }
   }
 
@@ -130,7 +132,6 @@ async function fetchPdfBytes(fileUrl: string, title?: string): Promise<ArrayBuff
   for (const url of candidates) {
     if (!url || seen.has(url)) continue;
     seen.add(url);
-
     const buf = await fetchUrlAsArrayBuffer(url, token);
     if (!buf) continue;
     if (isPdfBuffer(buf)) return buf;
@@ -140,7 +141,7 @@ async function fetchPdfBytes(fileUrl: string, title?: string): Promise<ArrayBuff
 }
 
 class PdfPreviewErrorBoundary extends Component<
-  { children: ReactNode; onRetryOpen?: () => void; desktopApp?: boolean },
+  { children: ReactNode; onRetry?: () => void },
   { hasError: boolean }
 > {
   state = { hasError: false };
@@ -163,14 +164,10 @@ class PdfPreviewErrorBoundary extends Component<
     if (this.state.hasError) {
       return (
         <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
-          <p className="text-sm text-muted-foreground">
-            {this.props.desktopApp
-              ? 'Preview crashed while loading this PDF. You can still download the file.'
-              : 'Preview crashed while loading this PDF. You can still open it in a new tab.'}
-          </p>
-          {this.props.onRetryOpen ? (
-            <Button type="button" onClick={this.props.onRetryOpen}>
-              {this.props.desktopApp ? 'Download PDF' : 'Open PDF in new tab'}
+          <p className="text-sm text-muted-foreground">Preview crashed while loading this PDF.</p>
+          {this.props.onRetry ? (
+            <Button type="button" variant="outline" onClick={this.props.onRetry}>
+              Retry preview
             </Button>
           ) : null}
         </div>
@@ -180,46 +177,157 @@ class PdfPreviewErrorBoundary extends Component<
   }
 }
 
+/** Prefer Chromium's native PDF viewer (reliable in the desktop EXE). */
+function NativePdfFrame({ blobUrl, title }: { blobUrl: string; title?: string }) {
+  const src = `${blobUrl}#toolbar=1&navpanes=0&scrollbar=1`;
+  return (
+    <object
+      data={src}
+      type="application/pdf"
+      aria-label={title || 'PDF preview'}
+      className="h-full min-h-[min(60dvh,720px)] w-full rounded-lg bg-white"
+    >
+      <iframe
+        title={title || 'PDF preview'}
+        src={src}
+        className="h-full min-h-[min(60dvh,720px)] w-full rounded-lg border-0 bg-white"
+      />
+    </object>
+  );
+}
+
+function CanvasPdfPages({
+  pdfData,
+  pageWidth,
+  onFailed,
+}: {
+  pdfData: ArrayBuffer;
+  pageWidth: number;
+  onFailed: () => void;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(true);
+
+  useEffect(() => {
+    if (pageWidth < 80) return;
+    let cancelled = false;
+    const host = hostRef.current;
+    if (!host) return;
+    host.innerHTML = '';
+    setBusy(true);
+
+    (async () => {
+      let pdf: pdfjs.PDFDocumentProxy | null = null;
+      try {
+        pdf = await pdfjs.getDocument({
+          data: copyArrayBuffer(pdfData),
+          useSystemFonts: true,
+          isEvalSupported: false,
+        }).promise;
+        if (cancelled) return;
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
+          if (cancelled) break;
+          const page = await pdf.getPage(pageNum);
+          const base = page.getViewport({ scale: 1 });
+          const viewport = page.getViewport({ scale: pageWidth / base.width });
+          const canvas = document.createElement('canvas');
+          canvas.className = 'mb-4 max-w-full shadow-md bg-white';
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          const ctx = canvas.getContext('2d', { alpha: false });
+          if (!ctx) continue;
+          await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+          if (!cancelled) host.appendChild(canvas);
+        }
+        if (!cancelled && host.childElementCount === 0) onFailed();
+      } catch (err) {
+        console.error('PDF canvas render failed:', err);
+        if (!cancelled) onFailed();
+      } finally {
+        try {
+          await pdf?.destroy();
+        } catch {
+          /* ignore */
+        }
+        if (!cancelled) setBusy(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      host.innerHTML = '';
+    };
+  }, [pdfData, pageWidth, onFailed]);
+
+  return (
+    <div className="relative min-h-[min(60dvh,720px)]">
+      {busy ? (
+        <div className="flex items-center justify-center gap-2 py-16 text-slate-500">
+          <Loader2 className="h-6 w-6 animate-spin" />
+          <span className="text-sm">Rendering pages…</span>
+        </div>
+      ) : null}
+      <div ref={hostRef} className={`flex flex-col items-center ${busy ? 'hidden' : ''}`} />
+    </div>
+  );
+}
+
 function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const canvasHostRef = useRef<HTMLDivElement>(null);
-  const [pageWidth, setPageWidth] = useState(720);
+  const desktopApp = isDesktopApp();
+  const [pageWidth, setPageWidth] = useState(0);
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
-  const [loadingPdf, setLoadingPdf] = useState(false);
-  const desktopApp = isDesktopApp();
+  const [loadingPdf, setLoadingPdf] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  /** Desktop EXE: native iframe. Web: canvas first, iframe fallback. */
+  const [useNativeViewer, setUseNativeViewer] = useState(() => desktopApp);
 
   const localPdf = isLocalPdfUrl(fileUrl);
   const absoluteUrl = localPdf ? fileUrl : normalizeContentFileUrl(fileUrl);
 
-  const openFallback = useCallback(() => {
-    if (desktopApp) {
-      void downloadDocumentFile(fileUrl, title || 'document.pdf');
-      return;
-    }
-    const target = getPdfOpenInNewTabUrl(fileUrl, title);
-    if (target) window.open(target, '_blank', 'noopener,noreferrer');
-  }, [desktopApp, fileUrl, title]);
+  const retry = useCallback(() => {
+    setUseNativeViewer(desktopApp);
+    setReloadKey((k) => k + 1);
+  }, [desktopApp]);
+
+  const onCanvasFailed = useCallback(() => {
+    setUseNativeViewer(true);
+  }, []);
+
+  const blobUrl = useMemo(() => {
+    if (!pdfData || !useNativeViewer) return null;
+    const blob = new Blob([copyArrayBuffer(pdfData)], { type: 'application/pdf' });
+    return URL.createObjectURL(blob);
+  }, [pdfData, useNativeViewer]);
+
+  useEffect(() => {
+    if (!blobUrl) return;
+    return () => URL.revokeObjectURL(blobUrl);
+  }, [blobUrl]);
 
   useEffect(() => {
     if (!containerRef.current) return;
     const el = containerRef.current;
     const update = () => {
       const w = el.clientWidth;
-      if (w > 0) setPageWidth(Math.min(w - 24, 1400));
+      if (w > 80) setPageWidth(Math.min(w - 24, 1400));
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [fileUrl, title]);
+    const t = window.setTimeout(update, 50);
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(t);
+    };
+  }, [fileUrl, title, reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
     setLoadingPdf(true);
     setPdfError(null);
     setPdfData(null);
-    if (canvasHostRef.current) canvasHostRef.current.innerHTML = '';
 
     fetchPdfBytes(fileUrl, title)
       .then((buf) => {
@@ -227,11 +335,7 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
       })
       .catch(() => {
         if (!cancelled) {
-          setPdfError(
-            desktopApp
-              ? 'Could not load this PDF in the app. Try downloading the file.'
-              : 'Could not download this PDF on the display. Check network or use Open in new tab.',
-          );
+          setPdfError('Could not load this PDF in the app. Check your connection and try again.');
         }
       })
       .finally(() => {
@@ -241,52 +345,7 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
     return () => {
       cancelled = true;
     };
-  }, [desktopApp, fileUrl, title]);
-
-  useEffect(() => {
-    if (!pdfData || pdfError || !canvasHostRef.current) return;
-    if (pageWidth < 80) return;
-
-    let cancelled = false;
-    const host = canvasHostRef.current;
-    host.innerHTML = '';
-
-    (async () => {
-      if (cancelled) return;
-
-      // Always pass a fresh copy — pdf.js may detach the ArrayBuffer.
-      const pdf = await pdfjs.getDocument({ data: copyArrayBuffer(pdfData) }).promise;
-      try {
-        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
-          if (cancelled) break;
-          const page = await pdf.getPage(pageNum);
-          const base = page.getViewport({ scale: 1 });
-          const scale = pageWidth / base.width;
-          const viewport = page.getViewport({ scale });
-          const canvas = document.createElement('canvas');
-          canvas.className = 'mb-4 max-w-full shadow-md bg-white';
-          canvas.width = Math.floor(viewport.width);
-          canvas.height = Math.floor(viewport.height);
-          const ctx = canvas.getContext('2d');
-          if (!ctx) continue;
-          await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-          if (!cancelled) host.appendChild(canvas);
-        }
-      } finally {
-        await pdf.destroy();
-      }
-    })().catch((err) => {
-      console.error('PDF render failed:', err);
-      if (!cancelled) {
-        setPdfError('Could not render this PDF. The file may be damaged or unsupported on this display.');
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      host.innerHTML = '';
-    };
-  }, [pdfData, pdfError, pageWidth]);
+  }, [fileUrl, title, reloadKey]);
 
   if (!absoluteUrl) {
     return (
@@ -295,63 +354,50 @@ function PdfPreviewInner({ fileUrl, title, className = '' }: PdfPreviewPanelProp
   }
 
   return (
-    <div className={`flex min-h-0 flex-1 flex-col gap-3 ${className}`}>
-      <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-        <Button type="button" variant="outline" size="sm" onClick={openFallback}>
-          {desktopApp ? (
-            <>
-              <Download className="mr-2 h-4 w-4" />
-              Download
-            </>
-          ) : (
-            <>
-              <ExternalLink className="mr-2 h-4 w-4" />
-              Open in new tab
-            </>
-          )}
-        </Button>
-      </div>
-
+    <div className={`flex min-h-0 flex-1 flex-col ${className}`}>
       <div
         ref={containerRef}
-        className="min-h-[min(55dvh,720px)] flex-1 overflow-y-auto overflow-x-hidden rounded-lg border bg-white p-2 sm:p-3"
+        className="relative min-h-[min(60dvh,720px)] flex-1 overflow-hidden rounded-lg border bg-white"
       >
         {loadingPdf ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
+          <div className="flex items-center justify-center gap-2 py-16 text-slate-500">
             <Loader2 className="h-6 w-6 animate-spin" />
             <span className="text-sm">Loading document…</span>
           </div>
         ) : pdfError ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-12 text-center px-4">
-            <p className="text-sm text-muted-foreground">{pdfError}</p>
-            <Button type="button" onClick={openFallback}>
-              {desktopApp ? 'Download PDF' : 'Open PDF in new tab'}
+          <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+            <p className="text-sm text-slate-600">{pdfError}</p>
+            <Button type="button" variant="outline" onClick={retry}>
+              Retry preview
             </Button>
           </div>
-        ) : (
-          <div ref={canvasHostRef} className="flex flex-col items-center" />
-        )}
+        ) : pdfData && useNativeViewer && blobUrl ? (
+          <NativePdfFrame blobUrl={blobUrl} title={title} />
+        ) : pdfData && pageWidth >= 80 ? (
+          <div className="h-full overflow-y-auto p-2 sm:p-3">
+            <CanvasPdfPages pdfData={pdfData} pageWidth={pageWidth} onFailed={onCanvasFailed} />
+          </div>
+        ) : pdfData ? (
+          <div className="flex items-center justify-center gap-2 py-16 text-slate-500">
+            <Loader2 className="h-6 w-6 animate-spin" />
+            <span className="text-sm">Preparing preview…</span>
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
 export default function PdfPreviewPanel(props: PdfPreviewPanelProps) {
-  const desktopApp = isDesktopApp();
-  const openFallback = useCallback(() => {
-    if (desktopApp) {
-      void downloadDocumentFile(props.fileUrl, props.title || 'document.pdf');
-      return;
-    }
-    const target = getPdfOpenInNewTabUrl(props.fileUrl, props.title);
-    if (target) window.open(target, '_blank', 'noopener,noreferrer');
-  }, [desktopApp, props.fileUrl, props.title]);
+  const [boundaryKey, setBoundaryKey] = useState(0);
+  const retry = useCallback(() => {
+    setBoundaryKey((k) => k + 1);
+  }, []);
 
   return (
     <PdfPreviewErrorBoundary
-      key={`${props.fileUrl}|${props.title || ''}`}
-      onRetryOpen={openFallback}
-      desktopApp={desktopApp}
+      key={`${props.fileUrl}|${props.title || ''}|${boundaryKey}`}
+      onRetry={retry}
     >
       <PdfPreviewInner {...props} />
     </PdfPreviewErrorBoundary>

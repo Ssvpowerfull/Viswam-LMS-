@@ -1,12 +1,19 @@
 import { useState } from "react";
-import { LogOut, Moon, Sun, Monitor, KeyRound, User, ChevronDown } from "lucide-react";
+import { Moon, Sun, Monitor, KeyRound, User, ChevronDown } from "lucide-react";
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
 import {
   getDesktopAppearance,
+  isSuperAdminDesktopRole,
   setDesktopAppearance,
   type DesktopAppearance,
 } from "@/lib/desktop-app-shell";
+import {
+  VdPage,
+  VdPageHeader,
+  VdSurface,
+  VdButton,
+} from "@/components/desktop/ui/premium";
 
 function initials(name?: string): string {
   const n = String(name || "").trim();
@@ -37,20 +44,16 @@ export function AccountScreenMobile({
   showUsage?: boolean;
   ottAudience?: "admin" | "teacher";
 }) {
+  const showAppearance = !isSuperAdminDesktopRole();
   const [appearance, setAppearance] = useState<DesktopAppearance>(getDesktopAppearance());
   const [showPassword, setShowPassword] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
 
   return (
-    <div className="vd-content px-4 pb-24 pt-4 sm:px-6">
-      <h1 className="mb-4 text-[22px] font-extrabold" style={{ color: "var(--m-text)" }}>
-        Account
-      </h1>
+    <VdPage className="pt-4">
+      <VdPageHeader title="Account" size="md" />
 
-      <div
-        className="mb-4 flex items-center gap-3 rounded-2xl border p-4"
-        style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-      >
+      <VdSurface className="mb-4 flex items-center gap-3">
         <div
           className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-extrabold"
           style={{ background: "var(--m-accent-muted)", color: "var(--m-accent)" }}
@@ -74,13 +77,10 @@ export function AccountScreenMobile({
             {roleLabel}
           </div>
         </div>
-      </div>
+      </VdSurface>
 
       {showUsage && ottAudience ? (
-        <div
-          className="mb-4 overflow-hidden rounded-2xl border"
-          style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-        >
+        <VdSurface className="mb-4 overflow-hidden" padding={false}>
           <button
             type="button"
             onClick={() => setUsageOpen((s) => !s)}
@@ -111,86 +111,83 @@ export function AccountScreenMobile({
               />
             </div>
           ) : null}
-        </div>
+        </VdSurface>
       ) : null}
 
-      <div
-        className="mb-4 rounded-2xl border p-4"
-        style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-      >
-        <div className="mb-3 text-sm font-bold" style={{ color: "var(--m-text)" }}>
-          Appearance
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {APPEARANCE_OPTIONS.map((opt) => {
-            const Icon = opt.icon;
-            const active = appearance === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  setAppearance(opt.id);
-                  setDesktopAppearance(opt.id);
-                }}
-                className="flex flex-col items-center gap-1.5 rounded-xl border py-3 text-xs font-bold transition-colors"
-                style={{
-                  background: active ? "var(--m-accent-muted)" : "transparent",
-                  borderColor: active ? "var(--m-accent)" : "var(--m-border)",
-                  color: active ? "var(--m-accent)" : "var(--m-text-muted)",
-                }}
-              >
-                <Icon className="h-5 w-5" />
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {showAppearance ? (
+        <VdSurface className="mb-4">
+          <div className="mb-3 text-sm font-bold" style={{ color: "var(--m-text)" }}>
+            Appearance
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {APPEARANCE_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = appearance === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setAppearance(opt.id);
+                    setDesktopAppearance(opt.id);
+                  }}
+                  className="vd-pressable flex flex-col items-center gap-1.5 rounded-xl border py-3 text-xs font-bold transition-colors"
+                  style={{
+                    background: active ? "var(--m-accent-muted)" : "transparent",
+                    borderColor: active ? "var(--m-accent)" : "var(--m-border)",
+                    color: active ? "var(--m-accent)" : "var(--m-text-muted)",
+                  }}
+                >
+                  <Icon className="h-5 w-5" />
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </VdSurface>
+      ) : null}
 
-      <div
-        className="mb-4 overflow-hidden rounded-2xl border"
-        style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-      >
+      <VdSurface className="mb-4 overflow-hidden" padding={false}>
         <button
           type="button"
           onClick={() => setShowPassword((s) => !s)}
           className="flex w-full items-center gap-3 p-4 text-left"
         >
           <div
-            className="flex h-9 w-9 items-center justify-center rounded-lg"
-            style={{ background: "var(--m-accent-muted)", color: "var(--m-accent)" }}
+            className="flex h-10 w-10 items-center justify-center rounded-xl"
+            style={{ background: "var(--m-accent-muted)" }}
           >
-            <KeyRound className="h-4 w-4" />
+            <KeyRound className="h-5 w-5" style={{ color: "var(--m-accent)" }} />
           </div>
           <div className="flex-1">
             <div className="text-sm font-bold" style={{ color: "var(--m-text)" }}>
               Change password
             </div>
             <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-              Update your sign-in credentials
+              Update your account credentials
             </div>
           </div>
-          <span className="text-xs font-bold" style={{ color: "var(--m-accent)" }}>
-            {showPassword ? "Close" : "Open"}
-          </span>
+          <ChevronDown
+            className="h-4 w-4 transition-transform"
+            style={{
+              color: "var(--m-accent)",
+              transform: showPassword ? "rotate(180deg)" : undefined,
+            }}
+          />
         </button>
         {showPassword ? (
           <div className="border-t p-4" style={{ borderColor: "var(--m-border)" }}>
             <ChangePasswordCard />
           </div>
         ) : null}
-      </div>
+      </VdSurface>
 
-      <button
-        type="button"
+      <VdButton
+        label="Sign out"
+        variant="danger"
         onClick={onLogout}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-extrabold text-white"
-        style={{ background: "#C0392B" }}
-      >
-        <LogOut className="h-4 w-4" />
-        Sign out
-      </button>
-    </div>
+        className="flex items-center justify-center gap-2"
+      />
+    </VdPage>
   );
 }

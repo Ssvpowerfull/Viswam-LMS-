@@ -100,7 +100,7 @@
 
 .viswam-streaming-scope .streaming-item-card {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.75rem;
   padding: 0.875rem;
   border-radius: 0.875rem;
@@ -118,6 +118,7 @@
   background: rgba(212, 175, 90, 0.12);
   color: var(--streaming-gold);
   flex-shrink: 0;
+  margin-top: 0.125rem;
 }
 
 .viswam-streaming-scope .streaming-order-badge {
@@ -128,6 +129,30 @@
   border-radius: 999px;
   padding: 0.125rem 0.5rem;
   flex-shrink: 0;
+  margin-top: 0.25rem;
+}
+
+.viswam-streaming-scope .streaming-item-title {
+  max-width: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-item-card .streaming-item-title {
+  max-width: none;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.viswam-streaming-scope .streaming-item-card > svg {
+  margin-top: 0.35rem;
 }
 
 .viswam-streaming-scope .streaming-empty {
@@ -211,46 +236,27 @@
   color: var(--streaming-muted);
 }
 
-/* Desktop My Programs redesign: admin, teacher, and student dashboards. */
+/* Desktop My Programs aligned with the mobile-app card stack. */
 .viswam-streaming-scope.my-programs-desktop-browse {
-  position: relative;
-  isolation: isolate;
-  border-radius: 1.75rem;
-  border-color: rgba(255, 255, 255, 0.1);
-  background:
-    radial-gradient(circle at 8% 0%, rgba(212, 175, 90, 0.16), transparent 28rem),
-    radial-gradient(circle at 100% 10%, rgba(91, 143, 212, 0.15), transparent 30rem),
-    linear-gradient(180deg, rgba(18, 18, 24, 0.98), #09090d 72%);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent 70%);
+  display: none;
 }
 
-.viswam-streaming-scope.my-programs-desktop-browse .streaming-page-title {
-  font-size: clamp(2rem, 3vw, 3rem);
-  line-height: 1;
-}
-
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-page-title,
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-page-sub {
-  max-width: 38rem;
-  font-size: 0.95rem;
+  display: none;
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-grid > :not([hidden]) ~ :not([hidden]) {
@@ -259,104 +265,112 @@
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card {
   position: relative;
-  min-height: 9.5rem;
-  align-items: flex-start;
+  min-height: 10.75rem;
+  align-items: center;
   gap: 1rem;
   overflow: hidden;
-  padding: 1.15rem;
-  border-radius: 1.35rem;
-  border-color: rgba(255, 255, 255, 0.1);
+  padding: 1.35rem 1.2rem;
+  border-radius: 1.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025)),
-    rgba(18, 18, 24, 0.92);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 42px rgba(0, 0, 0, 0.18);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    radial-gradient(circle at 88% 20%, rgba(255, 245, 190, 0.14), transparent 20%),
+    linear-gradient(180deg, rgba(11, 31, 58, 0.96), rgba(10, 24, 46, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 34px rgba(2, 6, 23, 0.22);
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card::after {
   content: "";
   position: absolute;
-  inset: auto -25% -55% 25%;
-  height: 7rem;
+  top: -2rem;
+  right: -2rem;
+  width: 9rem;
+  height: 9rem;
   border-radius: 999px;
-  background: rgba(212, 175, 90, 0.1);
-  filter: blur(28px);
-  opacity: 0;
-  transition: opacity 0.18s ease;
+  background: rgba(255, 245, 190, 0.11);
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:hover,
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:focus-visible {
-  border-color: rgba(212, 175, 90, 0.46);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 24px 54px rgba(0, 0, 0, 0.26);
-  transform: translateY(-3px);
-}
-
-.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:hover::after,
-.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:focus-visible::after {
-  opacity: 1;
+  border-color: rgba(212, 175, 90, 0.34);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 22px 40px rgba(2, 6, 23, 0.28);
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-mobile-product-icon {
-  width: 4rem;
-  height: 4rem;
-  border-radius: 1.1rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 14px 24px rgba(0, 0, 0, 0.22);
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 1.2rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 22px rgba(0, 0, 0, 0.22);
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-kicker {
-  display: block;
-  margin-bottom: 0.35rem;
-  font-size: 0.68rem;
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-bottom: 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 90, 0.24);
+  background: rgba(20, 29, 48, 0.75);
+  padding: 0.35rem 0.75rem;
+  font-size: 0.73rem;
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--streaming-gold);
 }
 
-.viswam-streaming-scope.my-programs-desktop-browse .streaming-card-title {
-  font-size: 1.05rem;
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card .streaming-card-title {
+  font-size: clamp(1.55rem, 2vw, 2.1rem);
+  line-height: 1.05;
+  max-width: 30rem;
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-sub {
-  display: none !important;
+  display: block !important;
+  margin-top: 0.45rem;
+  font-size: 1rem;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-top: 0.85rem;
-}
-
-.viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-meta span {
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.07);
-  padding: 0.28rem 0.58rem;
-  font-size: 0.73rem;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.72);
+  display: none;
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-arrow {
-  width: 2.25rem;
-  height: 2.25rem;
+  position: absolute;
+  top: 1.15rem;
+  right: 1.15rem;
+  width: 3rem;
+  height: 3rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.66);
-  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:hover .streaming-program-card-arrow,
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card:focus-visible .streaming-program-card-arrow {
-  background: rgba(212, 175, 90, 0.17);
-  color: var(--streaming-gold);
-  transform: translateX(2px);
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  transform: none;
 }
 
-@media (max-width: 720px) {
-  .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 900px) {
+  .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card {
+    min-height: 9.75rem;
+    padding: 1.1rem 1rem;
+    border-radius: 1.4rem;
+  }
+
+  .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card .streaming-card-title {
+    font-size: 1.35rem;
+  }
+
+  .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-card-sub {
+    font-size: 0.92rem;
   }
 }

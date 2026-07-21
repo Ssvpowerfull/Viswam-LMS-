@@ -402,18 +402,18 @@ export function TeacherOttPanel({
       <OttUsagePanel audience="teacher" refreshKey={usageRefreshKey} />
 
       {desktopApp ? (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="ott-storage rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <HardDrive className="h-5 w-5 text-emerald-700" />
+            <HardDrive className="ott-storage__icon h-5 w-5" />
             <div>
-              <p className="font-semibold text-emerald-900">App storage (this device)</p>
-              <p className="text-sm text-emerald-800">
+              <p className="ott-storage__title font-semibold">App storage (this device)</p>
+              <p className="ott-storage__muted text-sm">
                 {appStorage.count} video{appStorage.count === 1 ? "" : "s"} ·{" "}
                 {formatOttBytes(appStorage.bytes)} saved · unlimited replays
               </p>
             </div>
           </div>
-          <Badge className="bg-emerald-600 text-white">{appStorage.count} in library</Badge>
+          <Badge className="ott-storage__badge">{appStorage.count} in library</Badge>
         </div>
       ) : null}
 

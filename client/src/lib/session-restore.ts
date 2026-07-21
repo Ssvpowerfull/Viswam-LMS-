@@ -6,6 +6,7 @@ import {
   getUser,
   setUser,
 } from '@/lib/auth-utils';
+import { applyDesktopAppShellClass } from '@/lib/desktop-app-shell';
 
 export type RestoredSessionUser = {
   role: string;
@@ -48,6 +49,7 @@ export async function restorePersistedSession(): Promise<RestoredSessionUser | n
       if (data.user) {
         setUser(data.user);
         if (data.user.role) localStorage.setItem('userRole', data.user.role);
+        applyDesktopAppShellClass();
         return data.user;
       }
     }

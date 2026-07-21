@@ -21,11 +21,11 @@ export function SuperAdminPageShell({
   onBack,
 }: Props) {
   return (
-    <div className="vd-content mx-auto w-full max-w-[1280px] px-4 pb-24 pt-2 sm:px-6">
+    <div className="vd-content mx-auto w-full px-4 pb-24 pt-2 sm:px-6">
       {showBack && onBack ? <SuperAdminBackBar onBack={onBack} /> : null}
 
       <div className="mb-4">
-        <ViswamLogo variant="dark" size="md" showCompany={false} className="mb-3" />
+        <ViswamLogo variant="dark" size="md" showCompany={false} chip className="mb-3" />
         {badge ? (
           <span
             className="inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide"

@@ -64,6 +64,7 @@ import {
 } from "lucide-react";
 import { getUser } from "@/lib/auth-utils";
 import { isDesktopApp } from "@/lib/is-desktop-app";
+import { applyDesktopAppShellClass } from "@/lib/desktop-app-shell";
 import { SuperAdminMobileHome } from "@/components/desktop/superadmin/SuperAdminMobileHome";
 import { SuperAdminMobileTabBar } from "@/components/desktop/superadmin/SuperAdminMobileTabBar";
 import { SuperAdminAnalyticsMobile } from "@/components/desktop/superadmin/SuperAdminAnalyticsMobile";
@@ -123,6 +124,12 @@ export default function SuperAdminDashboard() {
         : stored?.superAdminModules ?? null,
     };
   });
+  useEffect(() => {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("userRole", "super-admin");
+    }
+    applyDesktopAppShellClass();
+  }, []);
   const [stats, setStats] = useState({
     totalUsers: 0,
     totalStudents: 0,
@@ -1212,7 +1219,10 @@ export default function SuperAdminDashboard() {
 
   if (DESKTOP_APP) {
     return (
-      <div className="sa-premium-shell viswam-sa-light min-h-screen" style={{ background: "var(--m-bg)" }}>
+      <div
+        className="sa-premium-shell viswam-sa-desktop min-h-screen"
+        style={{ background: "var(--m-bg)", color: "var(--m-text)" }}
+      >
         <div className="flex min-h-screen flex-col overflow-x-hidden pb-20">
           {renderContent()}
         </div>

@@ -6,6 +6,14 @@ import {
   summarizeTeacherAssignments,
   type AdminTeacherRow,
 } from "@/lib/admin-teachers";
+import {
+  VdPage,
+  VdPageHeader,
+  VdSurface,
+  VdLoading,
+  VdEmptyState,
+  VdButton,
+} from "@/components/desktop/ui/premium";
 
 function SummaryChip({
   label,
@@ -17,10 +25,7 @@ function SummaryChip({
   icon: typeof Users;
 }) {
   return (
-    <div
-      className="flex flex-1 flex-col items-center gap-0.5 rounded-xl border px-1.5 py-2.5"
-      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-    >
+    <VdSurface padding={false} className="flex flex-1 flex-col items-center gap-0.5 px-1.5 py-2.5">
       <Icon className="h-3.5 w-3.5" style={{ color: "var(--m-accent)" }} />
       <span className="text-lg font-extrabold" style={{ color: "var(--m-text)" }}>
         {value}
@@ -28,7 +33,7 @@ function SummaryChip({
       <span className="text-center text-[10px] font-semibold" style={{ color: "var(--m-text-muted)" }}>
         {label}
       </span>
-    </div>
+    </VdSurface>
   );
 }
 
@@ -44,10 +49,7 @@ function TeacherDetailCard({
   const loginId = teacher.username || teacher.email || "—";
 
   return (
-    <div
-      className="rounded-[14px] border p-3.5"
-      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-    >
+    <VdSurface padding={false} className="rounded-[14px] p-3.5">
       <div className="flex items-center gap-2.5">
         <div
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
@@ -124,7 +126,7 @@ function TeacherDetailCard({
           No products assigned yet
         </p>
       )}
-    </div>
+    </VdSurface>
   );
 }
 
@@ -173,44 +175,28 @@ export default function AdminTeachersMobile() {
   }, [productCatalog, teachers]);
 
   if (loading) {
-    return (
-      <div className="flex justify-center py-24">
-        <div
-          className="h-8 w-8 animate-spin rounded-full border-2"
-          style={{ borderColor: "var(--m-border)", borderTopColor: "var(--m-accent)" }}
-        />
-      </div>
-    );
+    return <VdLoading />;
   }
 
   return (
-    <div className="vd-content scroll-pb-32 px-4 pb-32 pt-4 sm:px-6">
-      <div className="mb-4">
-        <h1 className="text-2xl font-extrabold tracking-tight" style={{ color: "var(--m-text)" }}>
-          Teachers
-        </h1>
-        <p className="mt-1 text-[13px] font-medium" style={{ color: "var(--m-text-muted)" }}>
-          {summary.assigned} assigned · {summary.withProducts} with products ·{" "}
-          {summary.totalTeachingClasses} classes teaching
-        </p>
-        <div className="mt-2 flex gap-2">
-          <SummaryChip label="Assigned" value={summary.assigned} icon={Users} />
-          <SummaryChip label="With products" value={summary.withProducts} icon={Layers} />
-          <SummaryChip label="Classes" value={summary.totalTeachingClasses} icon={School} />
-        </div>
+    <VdPage className="pt-4">
+      <VdPageHeader
+        title="Teachers"
+        subtitle={`${summary.assigned} assigned · ${summary.withProducts} with products · ${summary.totalTeachingClasses} classes teaching`}
+        size="md"
+      />
+      <div className="mb-4 flex gap-2">
+        <SummaryChip label="Assigned" value={summary.assigned} icon={Users} />
+        <SummaryChip label="With products" value={summary.withProducts} icon={Layers} />
+        <SummaryChip label="Classes" value={summary.totalTeachingClasses} icon={School} />
       </div>
 
       <div className="space-y-2.5">
         {teachers.length === 0 ? (
-          <div
-            className="flex flex-col items-center gap-2 rounded-xl border p-6 text-center"
-            style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
-          >
-            <Users className="h-6 w-6" style={{ color: "var(--m-text-muted)" }} />
-            <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
-              No teachers yet. Ask your platform administrator to add teacher accounts.
-            </p>
-          </div>
+          <VdEmptyState
+            icon={Users}
+            message="No teachers yet. Ask your platform administrator to add teacher accounts."
+          />
         ) : (
           teachers.map((teacher) => (
             <TeacherDetailCard key={teacher.id} teacher={teacher} productCatalog={productCatalog} />
@@ -220,17 +206,15 @@ export default function AdminTeachersMobile() {
 
       {teachers.length > 0 ? (
         <div className="mt-4 flex justify-center">
-          <button
-            type="button"
+          <VdButton
+            label={refreshing ? "Refreshing…" : "Refresh"}
+            variant="ghost"
             onClick={() => void load(true)}
             disabled={refreshing}
-            className="text-xs font-semibold"
-            style={{ color: "var(--m-accent)" }}
-          >
-            {refreshing ? "Refreshing…" : "Refresh"}
-          </button>
+            className="!w-auto text-xs"
+          />
         </div>
       ) : null}
-    </div>
+    </VdPage>
   );
 }

@@ -95,7 +95,7 @@ export function LearningPathItemActionsDialog({
   const showDocumentPreview =
     isDocument &&
     (isPdfDoc || isSpreadsheetDoc || (isDesktopApp() && !isOfficeDoc));
-  const HeroIcon = isSpreadsheetDoc ? FileSpreadsheet : isDocument ? FileText : Tv;
+  const HeroIcon = isPdfDoc ? FileText : isSpreadsheetDoc ? FileSpreadsheet : isDocument ? FileText : Tv;
   const [ottBridgeReady, setOttBridgeReady] = useState(() => isDesktopOttAvailable());
 
   const [quota, setQuota] = useState<SchoolOttQuota | null>(null);
@@ -372,7 +372,7 @@ export function LearningPathItemActionsDialog({
         <DialogContent
           className={
             showDocumentPreview
-              ? "flex max-h-[92dvh] max-w-4xl flex-col gap-0 overflow-hidden p-0"
+              ? "flex h-[min(92dvh,900px)] max-h-[92dvh] max-w-4xl flex-col gap-0 overflow-hidden p-0"
               : "max-w-md gap-0 overflow-hidden p-0"
           }
         >
@@ -389,14 +389,16 @@ export function LearningPathItemActionsDialog({
                   .join(" · ")}
               </p>
               <div className="min-h-0 flex-1 overflow-hidden">
-                {isSpreadsheetDoc && docFileUrl ? (
+                {isPdfDoc && docFileUrl ? (
+                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full min-h-[min(60dvh,640px)]" />
+                ) : isSpreadsheetDoc && docFileUrl ? (
                   <SpreadsheetPreviewPanel
                     fileUrl={docFileUrl}
                     title={row.title}
-                    className="h-full"
+                    className="h-full min-h-[min(60dvh,640px)]"
                   />
                 ) : docFileUrl ? (
-                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full" />
+                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full min-h-[min(60dvh,640px)]" />
                 ) : null}
               </div>
               <div className="mt-3 flex flex-wrap gap-2 shrink-0">

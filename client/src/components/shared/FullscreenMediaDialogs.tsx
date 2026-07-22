@@ -87,8 +87,11 @@ export function FullscreenVideoDialog({
                 src={playbackUrl}
                 className="absolute inset-0 h-full w-full bg-black object-contain"
                 controls
+                controlsList="nodownload noplaybackrate"
+                disablePictureInPicture
                 autoPlay
                 playsInline
+                onContextMenu={(e) => e.preventDefault()}
               />
             )
           ) : (

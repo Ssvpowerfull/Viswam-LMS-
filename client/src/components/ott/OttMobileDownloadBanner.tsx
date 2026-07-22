@@ -14,11 +14,13 @@ export function OttMobileDownloadBanner({ mode = "download", streamingEnabled = 
 
   if (showStream && !showDownload) {
     return (
-      <div className="flex gap-3 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-3 text-left">
-        <Monitor className="h-5 w-5 shrink-0 text-sky-800 mt-0.5" />
+      <div className="ott-panel ott-stat--sky flex gap-3 rounded-xl border px-4 py-3 text-left">
+        <Monitor className="mt-0.5 h-5 w-5 shrink-0" style={{ color: "var(--ott-stat-sky-value)" }} />
         <div>
-          <p className="text-sm font-semibold text-sky-900">Streaming enabled</p>
-          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+          <p className="text-sm font-semibold" style={{ color: "var(--ott-stat-sky-value)" }}>
+            Streaming enabled
+          </p>
+          <p className="ott-panel__muted mt-1 text-xs leading-relaxed">
             Watch lessons online with <strong>Watch now</strong>. Downloads are disabled for your school.
           </p>
         </div>
@@ -28,11 +30,13 @@ export function OttMobileDownloadBanner({ mode = "download", streamingEnabled = 
 
   if (showStream && showDownload) {
     return (
-      <div className="flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-left">
-        <Smartphone className="h-5 w-5 shrink-0 text-emerald-800 mt-0.5" />
+      <div className="ott-panel ott-stat--ok flex gap-3 rounded-xl border px-4 py-3 text-left">
+        <Smartphone className="mt-0.5 h-5 w-5 shrink-0" style={{ color: "var(--ott-stat-ok-value)" }} />
         <div>
-          <p className="text-sm font-semibold text-emerald-900">Hybrid delivery</p>
-          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+          <p className="text-sm font-semibold" style={{ color: "var(--ott-stat-ok-value)" }}>
+            Hybrid delivery
+          </p>
+          <p className="ott-panel__muted mt-1 text-xs leading-relaxed">
             <strong>Watch now</strong> streams online. <strong>Save &amp; watch</strong> stores videos inside the
             mobile or desktop app only — not as browser file downloads.
           </p>
@@ -42,11 +46,11 @@ export function OttMobileDownloadBanner({ mode = "download", streamingEnabled = 
   }
 
   return (
-    <div className="flex gap-3 rounded-xl border border-[#E0D9CE] bg-[#F5EDDA]/60 px-4 py-3 text-left">
-      <Smartphone className="h-5 w-5 shrink-0 text-[#1A3557] mt-0.5" />
+    <div className="ott-panel flex gap-3 rounded-xl border px-4 py-3 text-left">
+      <Smartphone className="mt-0.5 h-5 w-5 shrink-0" style={{ color: "var(--ott-panel-title)" }} />
       <div>
-        <p className="text-sm font-semibold text-[#1A3557]">In-app download only</p>
-        <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+        <p className="ott-panel__title text-sm font-semibold">In-app download only</p>
+        <p className="ott-panel__muted mt-1 text-xs leading-relaxed">
           Videos save and play inside the {PRODUCT_NAME} mobile or desktop app only — like Netflix downloads.
           No files saved outside the app on the website.
         </p>

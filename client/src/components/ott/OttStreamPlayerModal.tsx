@@ -82,8 +82,11 @@ export function OttStreamPlayerModal({
                   src={playbackUrl}
                   className="absolute inset-0 h-full w-full bg-black object-contain"
                   controls
+                  controlsList="nodownload noplaybackrate"
+                  disablePictureInPicture
                   autoPlay
                   playsInline
+                  onContextMenu={(e) => e.preventDefault()}
                   onPlay={notifyStart}
                   onError={() =>
                     setLoadError(

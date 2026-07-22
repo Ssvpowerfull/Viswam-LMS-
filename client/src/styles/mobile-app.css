@@ -1551,6 +1551,15 @@
   color: var(--ott-panel-muted);
 }
 
+/* Compact embed inside Account / other surfaces — keep tokens, skip card chrome. */
+.ott-panel.ott-panel--compact {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  color: var(--ott-panel-muted);
+}
+
 .ott-panel__title {
   color: var(--ott-panel-title);
 }
@@ -1686,6 +1695,79 @@
   --ott-danger-bg: rgba(248, 113, 113, 0.12);
   --ott-danger-border: rgba(248, 113, 113, 0.35);
   --ott-danger-text: #f87171;
+}
+
+/*
+ * Dark-theme text safety net: many legacy panels still use Tailwind slate/gray /
+ * navy text meant for light cards. Remap them so Account, OTT, admin tabs, etc.
+ * stay readable on dark surfaces.
+ */
+.viswam-desktop-dark .text-slate-950,
+.viswam-desktop-dark .text-slate-900,
+.viswam-desktop-dark .text-slate-800,
+.viswam-desktop-dark .text-gray-950,
+.viswam-desktop-dark .text-gray-900,
+.viswam-desktop-dark .text-gray-800,
+.viswam-desktop-app.viswam-desktop-dark .text-slate-950,
+.viswam-desktop-app.viswam-desktop-dark .text-slate-900,
+.viswam-desktop-app.viswam-desktop-dark .text-slate-800,
+.viswam-desktop-app.viswam-desktop-dark .text-gray-950,
+.viswam-desktop-app.viswam-desktop-dark .text-gray-900,
+.viswam-desktop-app.viswam-desktop-dark .text-gray-800,
+.viswam-desktop-dark .text-\[\#1A3557\],
+.viswam-desktop-dark .text-\[\#1a3557\],
+.viswam-desktop-dark .text-\[\#0B1F3A\],
+.viswam-desktop-dark .text-\[\#0b1f3a\],
+.viswam-desktop-app.viswam-desktop-dark .text-\[\#1A3557\],
+.viswam-desktop-app.viswam-desktop-dark .text-\[\#1a3557\],
+.viswam-desktop-app.viswam-desktop-dark .text-\[\#0B1F3A\],
+.viswam-desktop-app.viswam-desktop-dark .text-\[\#0b1f3a\] {
+  color: var(--m-text) !important;
+}
+
+.viswam-desktop-dark .text-slate-700,
+.viswam-desktop-dark .text-slate-600,
+.viswam-desktop-dark .text-gray-700,
+.viswam-desktop-dark .text-gray-600,
+.viswam-desktop-app.viswam-desktop-dark .text-slate-700,
+.viswam-desktop-app.viswam-desktop-dark .text-slate-600,
+.viswam-desktop-app.viswam-desktop-dark .text-gray-700,
+.viswam-desktop-app.viswam-desktop-dark .text-gray-600 {
+  color: var(--m-text-secondary) !important;
+}
+
+.viswam-desktop-dark .text-slate-500,
+.viswam-desktop-dark .text-slate-400,
+.viswam-desktop-dark .text-gray-500,
+.viswam-desktop-dark .text-gray-400,
+.viswam-desktop-app.viswam-desktop-dark .text-slate-500,
+.viswam-desktop-app.viswam-desktop-dark .text-slate-400,
+.viswam-desktop-app.viswam-desktop-dark .text-gray-500,
+.viswam-desktop-app.viswam-desktop-dark .text-gray-400 {
+  color: var(--m-text-muted) !important;
+}
+
+/* Light card fills that become muddy on dark shell — lift to surface tokens. */
+.viswam-desktop-dark .bg-slate-50,
+.viswam-desktop-dark .bg-gray-50,
+.viswam-desktop-dark .bg-slate-100,
+.viswam-desktop-dark .bg-gray-100,
+.viswam-desktop-app.viswam-desktop-dark .bg-slate-50,
+.viswam-desktop-app.viswam-desktop-dark .bg-gray-50,
+.viswam-desktop-app.viswam-desktop-dark .bg-slate-100,
+.viswam-desktop-app.viswam-desktop-dark .bg-gray-100 {
+  background-color: var(--m-surface-elevated) !important;
+}
+
+.viswam-desktop-dark .border-slate-200,
+.viswam-desktop-dark .border-gray-200,
+.viswam-desktop-dark .border-slate-100,
+.viswam-desktop-dark .border-gray-100,
+.viswam-desktop-app.viswam-desktop-dark .border-slate-200,
+.viswam-desktop-app.viswam-desktop-dark .border-gray-200,
+.viswam-desktop-app.viswam-desktop-dark .border-slate-100,
+.viswam-desktop-app.viswam-desktop-dark .border-gray-100 {
+  border-color: var(--m-border) !important;
 }
 
 .viswam-desktop-dark .ott-storage,

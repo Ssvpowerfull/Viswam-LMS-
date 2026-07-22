@@ -10,12 +10,14 @@ import {
   sortLicensedProductsByCatalogOrder,
   type ProductWorkspace,
 } from "@/lib/products";
-import { isAbacusProductRef } from "@/lib/abacus-product";
+import { isAbacusProductRef, LMS_ABACUS_ASSIGNED_PRODUCT } from "@/lib/abacus-product";
 import {
   buildDashboardProgramTiles,
+  PLATFORM_PRODUCT_CATALOG,
   type AssignedProduct,
   CENTURY_SKILLS_SUBTITLE,
 } from "@/lib/desktop/dashboard-tiles";
+import type { DashTile } from "@/components/desktop/StreamingDashboardShell";
 import { buildWelcomeBannerSlides, fetchDashboardBanners, type DashboardBannerFeed } from "@/lib/dashboard-banners";
 import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboardShell";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
@@ -40,6 +42,25 @@ type AdminHomeCache = {
 };
 
 const CACHE_KEY = ADMIN_HOME_UI_CACHE_KEY;
+
+function abacusCenturyTile(options?: {
+  locked?: boolean;
+  onPress?: () => void;
+}): DashTile | null {
+  const entry = PLATFORM_PRODUCT_CATALOG.find((item) => item.key === "abacus");
+  if (!entry) return null;
+  const locked = options?.locked !== false;
+  return {
+    key: entry.key,
+    name: entry.name,
+    subtitle: entry.subtitle,
+    gradient: entry.gradient,
+    icon: entry.icon,
+    image: entry.image,
+    locked,
+    onPress: locked ? undefined : options?.onPress,
+  };
+}
 
 function adminWelcomeName(schoolName?: string, fullName?: string): string {
   const full = String(fullName || "").trim();
@@ -168,18 +189,24 @@ export default function AdminHomeMobile({
   const assignedProducts = useMemo<AssignedProduct[]>(
     () =>
       sortLicensedProductsByCatalogOrder(
-        assignedProductsFromScope(productScope)
-          .filter((product) => !isAbacusProductRef(product.productCode, product.productName))
-          .map((product) => ({
-            productCode: product.productCode,
-            productName: product.productName,
-            structureType: product.structureType,
-            posterUrl: product.posterUrl,
-            posterCacheKey: product.posterUrl || product.updatedAt,
-            sortOrder: product.sortOrder,
-          })),
+        assignedProductsFromScope(productScope).map((product) => ({
+          productCode: product.productCode,
+          productName: product.productName,
+          structureType: product.structureType,
+          posterUrl: product.posterUrl,
+          posterCacheKey: product.posterUrl || product.updatedAt,
+          sortOrder: product.sortOrder,
+        })),
       ),
     [productScope],
+  );
+
+  const schoolHasAbacus = useMemo(
+    () =>
+      assignedProducts.some((product) =>
+        isAbacusProductRef(product.productCode, product.productName),
+      ),
+    [assignedProducts],
   );
 
   const openPaths = useCallback(() => onNavigate("learning-paths"), [onNavigate]);
@@ -196,19 +223,53 @@ export default function AdminHomeMobile({
   );
 
   const { myPrograms, unsubscribedPrograms } = useMemo(() => {
+    const catalog =
+      workspace?.catalogProducts ?? productScope?.catalogProducts ?? null;
+
     const tiles = buildDashboardProgramTiles(assignedProducts, openProduct, {
-      // Prefer live workspace catalog so Century Skills still works with zero licenses.
-      activeCatalogProducts:
-        workspace?.catalogProducts ?? productScope?.catalogProducts ?? null,
+      // School-admin My Programs is curriculum-only — Abacus is forced under
+      // 21st Century Skills below (locked or unlocked).
+      includeAbacus: false,
+      activeCatalogProducts: catalog,
     });
+
+    const myPrograms = tiles.myPrograms.filter(
+      (tile) => !isAbacusProductRef(tile.key, tile.name),
+    );
+
+    // Strip any catalog-derived Abacus, then always inject one so it shows even
+    // while the live catalog is still null / omits ABACUS.
+    const centuryWithoutAbacus = tiles.unsubscribedPrograms.filter(
+      (tile) => !isAbacusProductRef(tile.key, tile.name),
+    );
+    const abacusProduct = assignedProducts.find((product) =>
+      isAbacusProductRef(product.productCode, product.productName),
+    );
+    const abacusTile = abacusCenturyTile(
+      schoolHasAbacus
+        ? {
+            locked: false,
+            onPress: () =>
+              openProduct(
+                abacusProduct?.productCode || LMS_ABACUS_ASSIGNED_PRODUCT.productCode,
+              ),
+          }
+        : { locked: true },
+    );
+
     return {
-      myPrograms: tiles.myPrograms,
-      // Abacus is not part of school-admin LMS — keep it out of 21st Century Skills too.
-      unsubscribedPrograms: tiles.unsubscribedPrograms.filter(
-        (tile) => !isAbacusProductRef(tile.key, tile.name),
-      ),
+      myPrograms,
+      unsubscribedPrograms: abacusTile
+        ? [...centuryWithoutAbacus, abacusTile]
+        : centuryWithoutAbacus,
     };
-  }, [assignedProducts, openProduct, workspace?.catalogProducts, productScope?.catalogProducts]);
+  }, [
+    assignedProducts,
+    openProduct,
+    schoolHasAbacus,
+    workspace?.catalogProducts,
+    productScope?.catalogProducts,
+  ]);
 
   const slides = useMemo(
     () => buildWelcomeBannerSlides(myPrograms, openPaths, "My Programs", { feed: bannerFeed, onOpenProduct: openProduct }),

@@ -64,10 +64,13 @@ function OfflineVideo({ playbackUrl, title }: { playbackUrl: string; title: stri
       <video
         key={playbackUrl}
         controls
+        controlsList="nodownload noplaybackrate"
+        disablePictureInPicture
         autoPlay
         playsInline
         preload="auto"
         className="absolute inset-0 h-full w-full bg-black object-contain"
+        onContextMenu={(e) => e.preventDefault()}
         onError={() =>
           setLoadError("Could not play this file. Try downloading again when online.")
         }

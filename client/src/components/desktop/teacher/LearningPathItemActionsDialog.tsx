@@ -484,7 +484,7 @@ export function LearningPathItemActionsDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full border-[#1A3557] text-[#1A3557] hover:bg-slate-50"
+                    className="w-full border-[var(--m-primary)] text-[var(--m-primary)] hover:bg-[var(--m-accent-muted)]"
                     disabled={downloadPercent !== null || streamBusy}
                     onClick={() => void startDownload()}
                   >

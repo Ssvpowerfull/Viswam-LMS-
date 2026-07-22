@@ -96,7 +96,9 @@ export function OttUsagePanel({
   const perUserGB = usage.quota?.userMonthlyDownloadGB ?? usage.quota?.schoolMonthlyDownloadGB ?? 0;
 
   return (
-    <div className={`space-y-4 ${compact ? "" : "ott-panel rounded-xl border p-4 shadow-sm"}`}>
+    <div
+      className={`ott-panel space-y-4 ${compact ? "ott-panel--compact" : "rounded-xl border p-4 shadow-sm"}`}
+    >
       <div>
         <h3 className="ott-panel__title text-base font-bold">Your data usage</h3>
         <p className="ott-panel__muted text-xs mt-0.5">

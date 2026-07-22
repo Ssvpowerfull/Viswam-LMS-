@@ -4,7 +4,7 @@ import { DesktopDownloadsLibrary } from "@/components/desktop/DesktopDownloadsLi
 export default function AdminDownloadsPage() {
   return (
     <DesktopAppPageShell>
-      <DesktopDownloadsLibrary role="admin" browseOttHref="/admin/dashboard?tab=eduott" />
+      <DesktopDownloadsLibrary role="admin" browseOttHref="/admin/dashboard?tab=learning-paths" />
     </DesktopAppPageShell>
   );
 }

@@ -29,8 +29,10 @@ import SpreadsheetPreviewPanel from "@/components/shared/SpreadsheetPreviewPanel
 import {
   confirmAdminOttDownload,
   confirmTeacherOttDownload,
+  fetchAdminSchoolOttQuota,
   fetchTeacherOttQuota,
   normalizeOttDownloadUrl,
+  normalizeOttQuota,
   ottShowDownload,
   ottShowStream,
   requestAdminOttDownload,
@@ -147,16 +149,15 @@ export function LearningPathItemActionsDialog({
 
   useEffect(() => {
     if (!open || !isOtt) return;
-    if (ottAudience === "admin") {
-      void refreshLocal();
-      return;
-    }
     let cancelled = false;
     void (async () => {
       setQuotaLoading(true);
-      const q = await fetchTeacherOttQuota();
+      const q =
+        ottAudience === "admin"
+          ? await fetchAdminSchoolOttQuota()
+          : await fetchTeacherOttQuota();
       if (!cancelled) {
-        setQuota(q);
+        setQuota(normalizeOttQuota(q));
         setQuotaLoading(false);
       }
       await refreshLocal();
@@ -181,14 +182,13 @@ export function LearningPathItemActionsDialog({
       setStreaming(null);
       setLocalPlayer(null);
       setOfflinePlayer(null);
+      setQuota(null);
+      setQuotaLoading(false);
     }
   }, [open]);
 
-  const showDownload =
-    canDownloadOffline &&
-    (ottAudience === "admin" || ottShowDownload(quota));
-  const showStream =
-    ottAudience === "admin" ? true : ottShowStream(quota);
+  const showDownload = canDownloadOffline && ottShowDownload(quota);
+  const showStream = ottShowStream(quota);
 
   const subjectLabel =
     typeof row?.subject === "object" && row.subject?.name
@@ -201,7 +201,7 @@ export function LearningPathItemActionsDialog({
   const playerOpen = !!streaming || !!localPlayer || !!offlinePlayer || !!youtubeEmbed;
 
   const startStream = async () => {
-    if (!row || !contentId) return;
+    if (!row || !contentId || !showStream) return;
     setStreamBusy(true);
     try {
       const res =
@@ -237,7 +237,7 @@ export function LearningPathItemActionsDialog({
       promptOttInAppOnly(toast);
       return;
     }
-    if (ottAudience !== "admin" && quota?.downloadsEnabled === false) {
+    if (!showDownload) {
       toast({
         title: "Downloads disabled",
         description: "Contact your administrator to enable downloads.",
@@ -245,7 +245,7 @@ export function LearningPathItemActionsDialog({
       });
       return;
     }
-    if (ottAudience !== "admin" && quota?.canDownloadMore === false && !onDevice) {
+    if (quota?.canDownloadMore === false && !onDevice) {
       toast({
         title: "Quota reached",
         description: `Monthly limit of ${quota.schoolMonthlyDownloadGB} GB used.`,
@@ -447,13 +447,12 @@ export function LearningPathItemActionsDialog({
                 .join(" · ")}
             </p>
 
-            {isOtt && quotaLoading ? (
-              <div className="flex justify-center py-4">
-                <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
-              </div>
-            ) : null}
-
             {isOtt ? (
+              quotaLoading ? (
+                <div className="flex justify-center py-4">
+                  <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+                </div>
+              ) : (
               <div className="flex flex-col gap-2">
                 {onDevice ? (
                   <Button
@@ -501,6 +500,11 @@ export function LearningPathItemActionsDialog({
                     )}
                   </Button>
                 ) : null}
+                {!showStream && !showDownload && !onDevice ? (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    Online viewing and downloads are not enabled for your school.
+                  </p>
+                ) : null}
                 {downloadPercent !== null && downloadPercent > 0 ? (
                   <Progress value={downloadPercent} className="h-2" />
                 ) : null}
@@ -511,6 +515,7 @@ export function LearningPathItemActionsDialog({
                   </p>
                 ) : null}
               </div>
+              )
             ) : isVideo ? (
               <Button
                 type="button"

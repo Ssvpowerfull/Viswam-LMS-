@@ -76,7 +76,7 @@ function formatDownloadedAt(iso: string): string {
 /** Offline OTT library — parity with mobile `OttDownloadsLibrary`. */
 export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const { toast } = useToast();
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [files, setFiles] = useState<DesktopOfflineOttFile[]>([]);
@@ -367,9 +367,13 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
           }
           action={
             files.length === 0 ? (
-              <a href={browseOttHref} className="vd-btn vd-btn--accent">
+              <button
+                type="button"
+                className="vd-btn vd-btn--accent"
+                onClick={() => setLocation(browseOttHref)}
+              >
                 Browse classes
-              </a>
+              </button>
             ) : undefined
           }
         />

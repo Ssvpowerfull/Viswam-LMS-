@@ -4,6 +4,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
+  appendPdfViewerChromelessHash,
   getContentAuthToken,
   getContentDownloadProxyUrl,
   getPdfContentPreviewProxyUrl,
@@ -179,7 +180,8 @@ class PdfPreviewErrorBoundary extends Component<
 
 /** Prefer Chromium's native PDF viewer (reliable in the desktop EXE). */
 function NativePdfFrame({ blobUrl, title }: { blobUrl: string; title?: string }) {
-  const src = `${blobUrl}#toolbar=1&navpanes=0&scrollbar=1`;
+  // toolbar=0 hides download / print / menu in Chromium's built-in PDF viewer.
+  const src = appendPdfViewerChromelessHash(blobUrl);
   return (
     <object
       data={src}

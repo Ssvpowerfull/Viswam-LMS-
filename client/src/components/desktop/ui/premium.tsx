@@ -3,6 +3,13 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { formatWelcomeGreeting } from "@/lib/time-greeting";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 /* ── Layout ─────────────────────────────────────────────────────────── */
 
@@ -344,11 +351,12 @@ export function VdBackBar({
 
 type VdStatAccent = "emerald" | "navy" | "gold" | "sky";
 
+/** Theme tokens from mobile-app.css — brighten automatically in dark mode. */
 const STAT_ACCENT: Record<VdStatAccent, { value: string; iconBg: string }> = {
-  emerald: { value: "#1E7B52", iconBg: "rgba(0,168,107,0.12)" },
-  navy: { value: "#1A3557", iconBg: "rgba(11,31,58,0.08)" },
-  gold: { value: "#b45309", iconBg: "rgba(212,175,55,0.15)" },
-  sky: { value: "#0369a1", iconBg: "rgba(14,165,233,0.12)" },
+  emerald: { value: "var(--m-stat-emerald)", iconBg: "var(--m-stat-emerald-bg)" },
+  navy: { value: "var(--m-stat-navy)", iconBg: "var(--m-stat-navy-bg)" },
+  gold: { value: "var(--m-stat-gold)", iconBg: "var(--m-stat-gold-bg)" },
+  sky: { value: "var(--m-stat-sky)", iconBg: "var(--m-stat-sky-bg)" },
 };
 
 export function VdStatCard({
@@ -618,16 +626,33 @@ export function VdFilterDropdown({
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
 }) {
+  const selectedLabel = options.find((o) => o.value === value)?.label ?? value;
+
   return (
     <div className="mb-3">
       <label className="vd-field-label">{label}</label>
-      <select className="vd-field-input font-semibold" value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger
+          className="vd-field-input h-auto min-h-0 font-semibold shadow-none focus:ring-0 focus:ring-offset-0 [&>span]:line-clamp-1"
+          aria-label={label}
+        >
+          <SelectValue placeholder={selectedLabel}>{selectedLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent
+          className="z-[80] border-[var(--m-border)] bg-[var(--m-surface)] text-[var(--m-text)] shadow-lg"
+          position="popper"
+        >
+          {options.map((o) => (
+            <SelectItem
+              key={o.value}
+              value={o.value}
+              className="cursor-pointer text-[var(--m-text)] focus:bg-[var(--m-primary)] focus:text-white data-[highlighted]:bg-[var(--m-primary)] data-[highlighted]:text-white"
+            >
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

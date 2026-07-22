@@ -25,11 +25,22 @@
   --m-input-border: rgba(26, 53, 87, 0.14);
   --m-tabbar: #ffffff;
   --m-tabbar-border: rgba(26, 53, 87, 0.1);
-  --m-chip-bg: #f0ede6;
-  --m-chip-active-bg: rgba(184, 151, 58, 0.14);
-  --m-chip-active-border: rgba(184, 151, 58, 0.45);
-  --m-chip-active-text: #8a6d1f;
+  --m-chip-bg: #ebe7df;
+  --m-chip-border: rgba(26, 53, 87, 0.12);
+  --m-chip-active-bg: #b8973a;
+  --m-chip-active-border: #a6852e;
+  --m-chip-active-text: #1a2332;
   --m-stats-strip-bg: rgba(26, 53, 87, 0.06);
+
+  /* Stat card accents — deep tones for light surfaces */
+  --m-stat-navy: #1a3557;
+  --m-stat-navy-bg: rgba(26, 53, 87, 0.1);
+  --m-stat-emerald: #1e7b52;
+  --m-stat-emerald-bg: rgba(30, 123, 82, 0.12);
+  --m-stat-gold: #b45309;
+  --m-stat-gold-bg: rgba(180, 83, 9, 0.12);
+  --m-stat-sky: #0369a1;
+  --m-stat-sky-bg: rgba(3, 105, 161, 0.12);
 
   /* Premium design tokens */
   --m-shadow-sm: 0 1px 3px rgba(26, 53, 87, 0.06), 0 1px 2px rgba(26, 53, 87, 0.04);
@@ -57,6 +68,8 @@
 
 /* ── Dark — matches darkAppearance (#1E2433 soft navy, not pure black) ── */
 .viswam-desktop-app.viswam-desktop-dark {
+  /* So native <select> popups use dark chrome (not white + light text). */
+  color-scheme: dark;
   --m-bg: #1e2433;
   --m-surface: #2a3142;
   --m-surface-elevated: #323a4d;
@@ -74,10 +87,21 @@
   --m-tabbar: #252b3a;
   --m-tabbar-border: rgba(255, 255, 255, 0.1);
   --m-chip-bg: rgba(255, 255, 255, 0.08);
-  --m-chip-active-bg: rgba(212, 175, 90, 0.14);
-  --m-chip-active-border: rgba(212, 175, 90, 0.45);
-  --m-chip-active-text: #d4af5a;
+  --m-chip-border: rgba(255, 255, 255, 0.14);
+  --m-chip-active-bg: #d4af5a;
+  --m-chip-active-border: #e0c06e;
+  --m-chip-active-text: #1a2332;
   --m-stats-strip-bg: rgba(255, 255, 255, 0.06);
+
+  /* Stat card accents — bright tones readable on dark surfaces */
+  --m-stat-navy: #7aa7e0;
+  --m-stat-navy-bg: rgba(122, 167, 224, 0.18);
+  --m-stat-emerald: #34d399;
+  --m-stat-emerald-bg: rgba(52, 211, 153, 0.18);
+  --m-stat-gold: #f0c35a;
+  --m-stat-gold-bg: rgba(240, 195, 90, 0.18);
+  --m-stat-sky: #38bdf8;
+  --m-stat-sky-bg: rgba(56, 189, 248, 0.18);
 
   --m-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.12);
   --m-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.16);
@@ -267,11 +291,20 @@
   --m-accent-on-accent: #1a2332;
   --m-primary: #5b8fd4;
   --m-chip-bg: rgba(255, 255, 255, 0.08);
-  --m-chip-active-bg: rgba(241, 138, 31, 0.16);
-  --m-chip-active-border: rgba(241, 138, 31, 0.5);
-  --m-chip-active-text: #f18a1f;
+  --m-chip-border: rgba(255, 255, 255, 0.14);
+  --m-chip-active-bg: #f18a1f;
+  --m-chip-active-border: #f5a04a;
+  --m-chip-active-text: #1a2332;
   --m-input-bg: rgba(255, 255, 255, 0.08);
   --m-input-border: rgba(255, 255, 255, 0.14);
+  --m-stat-navy: #7aa7e0;
+  --m-stat-navy-bg: rgba(122, 167, 224, 0.18);
+  --m-stat-emerald: #34d399;
+  --m-stat-emerald-bg: rgba(52, 211, 153, 0.18);
+  --m-stat-gold: #f18a1f;
+  --m-stat-gold-bg: rgba(241, 138, 31, 0.18);
+  --m-stat-sky: #38bdf8;
+  --m-stat-sky-bg: rgba(56, 189, 248, 0.18);
   --brand-navy: #5b8fd4;
   --brand-navy-hover: #7aa7e0;
   --brand-emerald: #34d399;
@@ -784,7 +817,7 @@
 
 .viswam-desktop-app .vd-chip {
   border-radius: 9999px;
-  border: 1px solid transparent;
+  border: 1px solid var(--m-chip-border);
   padding: 0.375rem 0.875rem;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -795,11 +828,18 @@
 
 .viswam-desktop-app .vd-chip:hover {
   transform: scale(1.02);
+  border-color: var(--m-accent);
+  color: var(--m-text);
 }
 
 .viswam-desktop-app .vd-chip--active {
   background: var(--m-chip-active-bg);
   border-color: var(--m-chip-active-border);
+  color: var(--m-chip-active-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.viswam-desktop-app .vd-chip--active:hover {
   color: var(--m-chip-active-text);
 }
 
@@ -999,6 +1039,26 @@
   outline: none;
   border-color: var(--m-accent);
   box-shadow: 0 0 0 3px var(--m-accent-muted);
+}
+
+/* Native <select> option list — keep labels readable in both themes. */
+.viswam-desktop-app .vd-field-input option,
+.viswam-desktop-app select.vd-field-input option {
+  background-color: var(--m-surface);
+  color: var(--m-text);
+}
+
+.viswam-desktop-app.viswam-desktop-dark .vd-field-input option,
+.viswam-desktop-app.viswam-desktop-dark select option,
+.viswam-desktop-dark .viswam-sa-desktop select option,
+.viswam-desktop-dark .viswam-sa-light select option {
+  background-color: #2a3142;
+  color: #f4f5f7;
+}
+
+.viswam-desktop-app.viswam-desktop-dark select.vd-field-input,
+.viswam-desktop-app.viswam-desktop-dark .vd-field-input {
+  color-scheme: dark;
 }
 
 .viswam-desktop-app .vd-segment-tabs {
@@ -1270,12 +1330,23 @@
   margin-top: 0.25rem;
 }
 
+.viswam-desktop-app .vd-downloads-page .vd-hero .vd-stats-strip {
+  /* Hero is always navy — keep a translucent glass strip in light and dark. */
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: none;
+}
+
 .viswam-desktop-app .vd-downloads-page .vd-hero .vd-stats-strip-value {
   color: #ffffff;
 }
 
 .viswam-desktop-app .vd-downloads-page .vd-hero .vd-stats-strip-label {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.viswam-desktop-app .vd-downloads-page .vd-hero .vd-stats-strip-divider {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .viswam-desktop-app .vd-downloads-refine {
@@ -1283,8 +1354,16 @@
   flex-direction: column;
   gap: 1.25rem;
   background:
-    radial-gradient(circle at 100% 0%, rgba(212, 175, 90, 0.08), transparent 28%),
-    linear-gradient(180deg, rgba(42, 49, 66, 0.92), rgba(26, 36, 51, 0.96));
+    radial-gradient(circle at 100% 0%, var(--m-accent-muted), transparent 32%),
+    var(--m-surface);
+  border-color: var(--m-border);
+  color: var(--m-text);
+}
+
+.viswam-desktop-app.viswam-desktop-dark .vd-downloads-refine {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(212, 175, 90, 0.12), transparent 30%),
+    linear-gradient(180deg, var(--m-surface-elevated), var(--m-surface));
 }
 
 .viswam-desktop-app .vd-downloads-refine__header {
@@ -1305,6 +1384,10 @@
   border-radius: var(--m-radius-md);
   background: linear-gradient(135deg, #1a3557, #254a73);
   color: #fff;
+}
+
+.viswam-desktop-app.viswam-desktop-dark .vd-downloads-refine__icon {
+  background: linear-gradient(135deg, #3d6aa8, #5b8fd4);
 }
 
 .viswam-desktop-app .vd-downloads-refine__filters {

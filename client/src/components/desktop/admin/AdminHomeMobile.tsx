@@ -22,18 +22,12 @@ import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { assignedProductsFromScope } from "@/lib/paths-browse-scope";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 import {
-  VdActionTile,
   VdHero,
-  VdListRow,
-  VdPanel,
   VdStatCard,
   VdStatsStrip,
 } from "@/components/desktop/ui/premium";
 import {
   BookOpen,
-  CalendarDays,
-  GraduationCap,
-  PlayCircle,
   School,
   Users,
 } from "lucide-react";
@@ -221,40 +215,6 @@ export default function AdminHomeMobile({
     [myPrograms, openPaths, openProduct, bannerFeed],
   );
 
-  const quickActions = useMemo(
-    () => [
-      {
-        title: "Manage teachers",
-        subtitle: "Assignments, access, and coverage",
-        icon: Users,
-        accent: "emerald" as const,
-        onClick: () => onNavigate("teachers"),
-      },
-      {
-        title: "Learning periods",
-        subtitle: "Open schedules and content windows",
-        icon: CalendarDays,
-        accent: "default" as const,
-        onClick: () => onNavigate("periods"),
-      },
-      {
-        title: "My Programs",
-        subtitle: "Browse licensed learning products",
-        icon: GraduationCap,
-        accent: "default" as const,
-        onClick: () => onNavigate("learning-paths"),
-      },
-      {
-        title: "Viswam OTT",
-        subtitle: "Streaming access and media usage",
-        icon: PlayCircle,
-        accent: "ott" as const,
-        onClick: () => onNavigate("eduott"),
-      },
-    ],
-    [onNavigate],
-  );
-
   const statCards = useMemo(
     () => [
       {
@@ -332,54 +292,6 @@ export default function AdminHomeMobile({
           />
         </div>
       </VdHero>
-
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1.35fr_0.95fr]">
-        <VdPanel
-          title="Key Operations"
-          subtitle="Jump directly into the most-used school admin workflows"
-          className="mb-0"
-        >
-          <div className="grid grid-cols-2 gap-3">
-            {quickActions.map((action) => (
-              <VdActionTile
-                key={action.title}
-                title={action.title}
-                subtitle={action.subtitle}
-                icon={action.icon}
-                accent={action.accent}
-                onClick={action.onClick}
-              />
-            ))}
-          </div>
-        </VdPanel>
-
-        <VdPanel
-          title="Today at a glance"
-          subtitle="A concise operational snapshot for your institution"
-          className="mb-0"
-        >
-          <div className="space-y-3">
-            <VdListRow
-              title="Teacher operations"
-              subtitle={`${stats.teachers} teachers ready for class and content assignment review`}
-              icon={Users}
-              onClick={() => onNavigate("teachers")}
-            />
-            <VdListRow
-              title="Academic structure"
-              subtitle={`${stats.classes} class${stats.classes === 1 ? "" : "es"} aligned to current schedules`}
-              icon={CalendarDays}
-              onClick={() => onNavigate("periods")}
-            />
-            <VdListRow
-              title="Program distribution"
-              subtitle={`${myPrograms.length} licensed programs, plus ${unsubscribedPrograms.length} discoverable catalog options`}
-              icon={GraduationCap}
-              onClick={() => onNavigate("learning-paths")}
-            />
-          </div>
-        </VdPanel>
-      </div>
 
       <div className="mt-6 grid gap-3 md:grid-cols-3">
         {statCards.map((card) => (

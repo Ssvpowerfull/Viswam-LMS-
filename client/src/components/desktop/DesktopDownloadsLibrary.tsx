@@ -298,7 +298,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
             </p>
             <div className="mt-6">
               <VdStatsStrip
-                className="!border-white/12 !bg-white/6"
+                className="vd-downloads-stats"
                 items={[
                   { label: "Videos", value: files.length },
                   {

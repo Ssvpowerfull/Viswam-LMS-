@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import PdfPreviewPanel from '@/components/shared/PdfPreviewPanel';
-import SpreadsheetPreviewPanel from '@/components/shared/SpreadsheetPreviewPanel';
+import {
+  FullscreenDocumentDialog,
+  FullscreenVideoDialog,
+} from '@/components/shared/FullscreenMediaDialogs';
 import {
   adminPremiumAccentBtn,
   adminPremiumOutlineBtn,
@@ -193,7 +195,7 @@ export function PeriodDetailPanel({
                 icon={BookOpen}
                 iconClass="text-emerald-600"
                 count={documents.length}
-                hint="Textbooks open below on this page."
+                hint="Textbooks open full screen."
               >
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {documents.map((c) => (
@@ -210,33 +212,6 @@ export function PeriodDetailPanel({
                     />
                   ))}
                 </div>
-                {previewUrl && previewKind ? (
-                  <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-                    <div className="px-4 py-2 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-slate-800 truncate">{previewTitle}</p>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setPreviewUrl(null);
-                          setPreviewKind(null);
-                        }}
-                      >
-                        Close preview
-                      </Button>
-                    </div>
-                    {previewKind === 'pdf' ? (
-                      <PdfPreviewPanel fileUrl={previewUrl} title={previewTitle} className="min-h-[480px]" />
-                    ) : (
-                      <SpreadsheetPreviewPanel
-                        fileUrl={previewUrl}
-                        title={previewTitle}
-                        className="min-h-[480px]"
-                      />
-                    )}
-                  </div>
-                ) : null}
               </MaterialsSection>
             ) : null}
 
@@ -246,7 +221,7 @@ export function PeriodDetailPanel({
                 icon={Play}
                 iconClass="text-violet-600"
                 count={pathVideos.length + ottVideos.length}
-                hint="Learning path videos play below. Viswam OTT opens in the Viswam OTT player."
+                hint="Learning path videos open full screen. Viswam OTT opens in the Viswam OTT player."
               >
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {pathVideos.map((c) => (
@@ -276,38 +251,28 @@ export function PeriodDetailPanel({
                     />
                   ))}
                 </div>
-                {videoEmbedUrl ? (
-                  <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-900">
-                    <div className="px-4 py-2 border-b border-slate-700 bg-slate-800 flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-white truncate">{videoTitle}</p>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-slate-200 hover:text-white"
-                        onClick={() => setVideoEmbedUrl(null)}
-                      >
-                        Close
-                      </Button>
-                    </div>
-                    {videoEmbedUrl.includes('youtube.com/embed') ? (
-                      <iframe
-                        title={videoTitle}
-                        src={videoEmbedUrl}
-                        className="w-full aspect-video min-h-[360px]"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
-                    ) : (
-                      <video src={videoEmbedUrl} controls className="w-full max-h-[480px]" />
-                    )}
-                  </div>
-                ) : null}
               </MaterialsSection>
             ) : null}
           </>
         )}
       </div>
+
+      <FullscreenDocumentDialog
+        open={!!previewUrl && !!previewKind}
+        title={previewTitle}
+        fileUrl={previewUrl}
+        kind={previewKind}
+        onClose={() => {
+          setPreviewUrl(null);
+          setPreviewKind(null);
+        }}
+      />
+      <FullscreenVideoDialog
+        open={!!videoEmbedUrl}
+        title={videoTitle}
+        playbackUrl={videoEmbedUrl}
+        onClose={() => setVideoEmbedUrl(null)}
+      />
     </div>
   );
 }

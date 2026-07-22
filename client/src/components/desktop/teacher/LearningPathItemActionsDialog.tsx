@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Download, ExternalLink, FileSpreadsheet, FileText, Loader2, Play, Tv } from "lucide-react";
+import { Download, ExternalLink, FileSpreadsheet, FileText, Loader2, Play, Tv } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
+import { FullscreenVideoDialog } from "@/components/shared/FullscreenMediaDialogs";
+import { FULLSCREEN_DOCUMENT_DIALOG } from "@/lib/fullscreen-dialog-class";
 import { extractPlainSubjectName } from "@/lib/subject-names";
 import type { LearningPathContentRow } from "@/lib/learning-path-groups";
 import {
@@ -176,6 +178,9 @@ export function LearningPathItemActionsDialog({
       setDownloadPercent(null);
       setStreamBusy(false);
       setYoutubeEmbed(null);
+      setStreaming(null);
+      setLocalPlayer(null);
+      setOfflinePlayer(null);
     }
   }, [open]);
 
@@ -191,6 +196,9 @@ export function LearningPathItemActionsDialog({
       : typeof row?.subject === "string"
         ? extractPlainSubjectName(row.subject)
         : "";
+
+  // Hide the actions card while a player is open so it does not sit beside the video.
+  const playerOpen = !!streaming || !!localPlayer || !!offlinePlayer || !!youtubeEmbed;
 
   const startStream = async () => {
     if (!row || !contentId) return;
@@ -368,18 +376,24 @@ export function LearningPathItemActionsDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <Dialog
+        open={open && !playerOpen}
+        onOpenChange={(o) => {
+          // Ignore dismiss while swapping to the player; Back restores this dialog.
+          if (!o && !playerOpen) onClose();
+        }}
+      >
         <DialogContent
           className={
             showDocumentPreview
-              ? "flex h-[min(92dvh,900px)] max-h-[92dvh] max-w-4xl flex-col gap-0 overflow-hidden p-0"
+              ? FULLSCREEN_DOCUMENT_DIALOG
               : "max-w-md gap-0 overflow-hidden p-0"
           }
         >
           {showDocumentPreview ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-5">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4 pt-5 sm:px-6">
               <DialogHeader className="shrink-0">
-                <DialogTitle className="pr-6 text-left text-lg leading-snug">
+                <DialogTitle className="pr-8 text-left text-lg leading-snug">
                   {row.title || "Untitled"}
                 </DialogTitle>
               </DialogHeader>
@@ -390,15 +404,15 @@ export function LearningPathItemActionsDialog({
               </p>
               <div className="min-h-0 flex-1 overflow-hidden">
                 {isPdfDoc && docFileUrl ? (
-                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full min-h-[min(60dvh,640px)]" />
+                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full min-h-0" />
                 ) : isSpreadsheetDoc && docFileUrl ? (
                   <SpreadsheetPreviewPanel
                     fileUrl={docFileUrl}
                     title={row.title}
-                    className="h-full min-h-[min(60dvh,640px)]"
+                    className="h-full min-h-0"
                   />
                 ) : docFileUrl ? (
-                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full min-h-[min(60dvh,640px)]" />
+                  <PdfPreviewPanel fileUrl={docFileUrl} title={row.title} className="h-full min-h-0" />
                 ) : null}
               </div>
               <div className="mt-3 flex flex-wrap gap-2 shrink-0">
@@ -555,33 +569,12 @@ export function LearningPathItemActionsDialog({
         onClose={() => setOfflinePlayer(null)}
       />
 
-      <Dialog open={!!youtubeEmbed} onOpenChange={(o) => !o && setYoutubeEmbed(null)}>
-        <DialogContent className="max-w-4xl gap-0 overflow-hidden p-0 [&>button]:hidden">
-          <div className="flex items-center gap-3 border-b bg-black px-4 py-3">
-            <button
-              type="button"
-              onClick={() => setYoutubeEmbed(null)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-sm font-bold text-white hover:bg-white/25"
-              aria-label="Go back"
-            >
-              <ArrowLeft className="h-5 w-5" />
-              Back
-            </button>
-            <p className="min-w-0 flex-1 truncate text-sm font-medium text-white/90">
-              {row.title || "Video"}
-            </p>
-          </div>
-          {youtubeEmbed ? (
-            <iframe
-              title={row.title || "Video"}
-              src={`${youtubeEmbed}?rel=0`}
-              className="aspect-video w-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <FullscreenVideoDialog
+        open={!!youtubeEmbed}
+        title={row.title || "Video"}
+        playbackUrl={youtubeEmbed ? `${youtubeEmbed}?rel=0` : null}
+        onClose={() => setYoutubeEmbed(null)}
+      />
     </>
   );
 }

@@ -35,7 +35,7 @@ import {
   scoreAbacusAnswer,
   type PracticeMode,
 } from '@/src/lib/abacus/practice-utils';
-import { formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
+import { formatAbacusAccessDisplay, formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
 import {
   generateAbacusQuestionSet,
   saveAbacusPracticeResult,
@@ -153,6 +153,15 @@ export function AbacusPracticeFlow({
   const ceilingLabel = useMemo(
     () => formatAbacusCeilingLabel(profile.user.category, profile.user.level),
     [profile.user.category, profile.user.level],
+  );
+  const unlockedLabel = useMemo(
+    () =>
+      formatAbacusAccessDisplay(
+        profile.user.accessSummary,
+        profile.user.category,
+        profile.user.level,
+      ),
+    [profile.user.accessSummary, profile.user.category, profile.user.level],
   );
 
   const limit = assessmentTimeLimitSec(mode);
@@ -359,6 +368,9 @@ export function AbacusPracticeFlow({
         />
         <View style={styles.setupBar}>
           <Text style={styles.accessHint}>Assigned up to {ceilingLabel}</Text>
+          {unlockedLabel && unlockedLabel !== ceilingLabel ? (
+            <Text style={styles.accessHint}>Unlocked: {unlockedLabel}</Text>
+          ) : null}
           <AbacusPortalCatalogDropdowns
             catalog={catalog}
             category={category}

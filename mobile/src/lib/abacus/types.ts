@@ -78,6 +78,8 @@ export type AbacusTeacherStudentCandidate = {
   assigned: boolean;
   teacherId?: string | null;
   teacherName?: string;
+  eligible?: boolean;
+  ineligibleReason?: string;
 };
 
 export type AbacusPortalCatalogLevel = {
@@ -126,9 +128,22 @@ export type AbacusPortalProfile = {
     id: string;
     fullName: string;
     email: string;
+    username?: string;
     className: string;
     category: string;
     level: string;
+    teacherId?: string | null;
+    assigned?: boolean;
+    practice?: {
+      totalAttempts: number;
+      assessments: number;
+      avgScore: number;
+      latestScore: number | null;
+      latestTotal: number | null;
+      latestMode: string | null;
+      latestAt: string | null;
+      results?: AbacusPracticeResult[];
+    };
   }>;
   teachers?: Array<{
     id: string;
@@ -138,11 +153,14 @@ export type AbacusPortalProfile = {
     category: string;
     level: string;
   }>;
-  stats?: { students: number; teachers?: number };
+  stats?: { students: number; teachers?: number; assignedStudents?: number };
 };
 
 export type AbacusPracticeResult = {
   id: string;
+  username?: string;
+  studentId?: string;
+  studentName?: string;
   mode: string;
   category: string;
   level_name: string;

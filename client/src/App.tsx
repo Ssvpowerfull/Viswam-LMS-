@@ -73,6 +73,8 @@ const TeacherLmsAbacusPhysicalPage = lazy(() => import("./pages/teacher/lms-abac
 const TeacherLmsAbacusToolPage = lazy(() => import("./pages/teacher/lms-abacus-teacher-tool"));
 const TeacherLmsAbacusAboutPage = lazy(() => import("./pages/teacher/lms-abacus-about"));
 const TeacherLmsAbacusVideosPage = lazy(() => import("./pages/teacher/lms-abacus-videos"));
+const TeacherLmsAbacusStudentsPage = lazy(() => import("./pages/teacher/lms-abacus-students"));
+const TeacherLmsAbacusReportsPage = lazy(() => import("./pages/teacher/lms-abacus-reports"));
 const StudentLmsAbacusIndexPage = lazy(() => import("./pages/student/lms-abacus-index"));
 const StudentLmsAbacusPracticeHubPage = lazy(() => import("./pages/student/lms-abacus-practice-hub"));
 const StudentLmsAbacusPracticePage = lazy(() => import("./pages/student/lms-abacus-practice"));
@@ -151,6 +153,8 @@ function Router() {
       <Route path="/admin/timetable" component={TimetableManagementPage} />
       <Route path="/teacher/dashboard" component={TeacherDashboard} />
       <Route path="/teacher/abacus" component={TeacherLmsAbacusIndexPage} />
+      <Route path="/teacher/abacus/students" component={TeacherLmsAbacusStudentsPage} />
+      <Route path="/teacher/abacus/reports" component={TeacherLmsAbacusReportsPage} />
       <Route path="/teacher/abacus/practice/digital" component={TeacherLmsAbacusPracticePage} />
       <Route path="/teacher/abacus/practice/physical" component={TeacherLmsAbacusPhysicalPage} />
       <Route path="/teacher/abacus/practice/teacher-tool" component={TeacherLmsAbacusToolPage} />

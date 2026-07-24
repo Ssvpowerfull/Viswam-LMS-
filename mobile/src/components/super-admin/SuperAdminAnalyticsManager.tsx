@@ -115,22 +115,22 @@ function SchoolUsageCard({
               Streamed
             </DsText>
             <DsText variant="h3" style={styles.metricValue}>
-              {row.totalStreams.toLocaleString()}
+              {(row.videosStreamed ?? row.totalStreams).toLocaleString()}
             </DsText>
             <DsText variant="body" color="muted" style={styles.metricSub}>
-              total views
+              videos / views
             </DsText>
           </View>
           <View style={[styles.metricDivider, { backgroundColor: theme.colors.border }]} />
           <View style={styles.metricCell}>
             <DsText variant="body" color="muted" style={styles.metricLabel}>
-              Watch time
+              MAU / WAU / DAU
             </DsText>
             <DsText variant="h3" style={styles.metricValue}>
-              {formatWatch(row.watchMinutes)}
+              {row.mau ?? 0} / {row.wau ?? 0} / {row.dau ?? 0}
             </DsText>
             <DsText variant="body" color="muted" style={styles.metricSub}>
-              all time
+              {row.daysActiveOver10Min ?? 0} active days
             </DsText>
           </View>
         </View>
@@ -284,6 +284,38 @@ export function SuperAdminAnalyticsManager() {
               hint="Combined streaming minutes"
               icon="time-outline"
               accent="emerald"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="MAU"
+              value={(platform.mau ?? 0).toLocaleString()}
+              hint="Active users · 30 days"
+              icon="people-outline"
+              accent="navy"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="WAU"
+              value={(platform.wau ?? 0).toLocaleString()}
+              hint="Active users · 7 days"
+              icon="people-outline"
+              accent="sky"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="DAU"
+              value={(platform.dau ?? 0).toLocaleString()}
+              hint="Active users · today"
+              icon="people-outline"
+              accent="emerald"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="Days active (>10 min)"
+              value={(platform.daysActiveOver10Min ?? 0).toLocaleString()}
+              hint="Platform calendar days"
+              icon="calendar-outline"
+              accent="gold"
               valueSingleLine
             />
           </View>

@@ -1,5 +1,11 @@
 import { saFetch } from './fetch';
 
+export type OttLastVideoRef = {
+  contentId: string;
+  title: string;
+  at: string;
+};
+
 export type SchoolOttUsageRow = {
   schoolId: string;
   schoolName: string;
@@ -10,8 +16,14 @@ export type SchoolOttUsageRow = {
   totalGB: number;
   monthDownloads: number;
   totalDownloads: number;
+  videosDownloaded?: number;
+  videosStreamed?: number;
   totalStreams: number;
   watchMinutes: number;
+  daysActiveOver10Min?: number;
+  dau?: number;
+  wau?: number;
+  mau?: number;
   downloadQuotaGB?: number;
   downloadsEnabled?: boolean;
   quotaUsedPercent?: number;
@@ -28,6 +40,10 @@ export type SchoolsOttUsageAnalytics = {
     monthDownloads: number;
     totalStreams: number;
     totalWatchMinutes: number;
+    daysActiveOver10Min?: number;
+    dau?: number;
+    wau?: number;
+    mau?: number;
   };
   schools: SchoolOttUsageRow[];
 };
@@ -82,6 +98,12 @@ export type SchoolOttUsageDetail = {
     watchMinutes: number;
     uniqueDownloadedVideos: number;
     uniqueStreamedVideos: number;
+    daysActiveOver10Min?: number;
+    dau?: number;
+    wau?: number;
+    mau?: number;
+    lastVideoDownloaded?: OttLastVideoRef | null;
+    lastVideoStreamed?: OttLastVideoRef | null;
   };
   quota?: {
     monthKey?: string;

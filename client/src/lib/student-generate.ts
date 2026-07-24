@@ -33,6 +33,9 @@ export async function generateStudentLogins(params: {
   classId: string;
   generationMode: GenerationMode;
   count?: number;
+  category?: string;
+  level?: string;
+  abacusEnabled?: boolean;
 }): Promise<{ ok: boolean; message?: string; data?: GenerateStudentsResult }> {
   const token = localStorage.getItem('authToken');
   const url = schoolAdminApiUrl('/students/generate', params.schoolAdminId);
@@ -47,6 +50,15 @@ export async function generateStudentLogins(params: {
       classId: params.classId,
       generationMode: params.generationMode,
       count: params.count,
+      ...(params.abacusEnabled
+        ? {
+            abacusEnabled: true,
+            category: params.category,
+            level: params.level,
+          }
+        : params.category && params.level
+          ? { abacusEnabled: true, category: params.category, level: params.level }
+          : {}),
     }),
   });
 

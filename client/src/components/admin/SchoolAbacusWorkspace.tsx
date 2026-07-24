@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,14 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { ArrowLeft, Calculator, Loader2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Calculator, Loader2, Pencil, Plus, Trash2, Upload, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { SA_BTN_PRIMARY, SA_BTN_OUTLINE, SA_INPUT } from '@/components/super-admin/premium';
 import {
@@ -47,6 +40,8 @@ import {
   uploadAbacusStudentsCsv,
   uploadAbacusTeachersCsv,
 } from '@/lib/abacus-api';
+import { AbacusCategoryLevelFields } from '@/components/admin/AbacusCategoryLevelFields';
+import { AbacusAssignStudentsDialog } from '@/components/admin/AbacusAssignStudentsDialog';
 
 const FIELD = `${SA_INPUT} border-slate-300 bg-white`;
 
@@ -75,50 +70,16 @@ function CategoryLevelPick({
   onCategoryChange: (v: string) => void;
   onLevelChange: (v: string) => void;
 }) {
-  const levels = useMemo(() => {
-    const cat = catalog.find((c) => c.name === category);
-    return cat?.levels || [];
-  }, [catalog, category]);
-
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div className="space-y-2">
-        <Label>Category</Label>
-        <Select
-          value={category}
-          onValueChange={(v) => {
-            onCategoryChange(v);
-            onLevelChange('');
-          }}
-        >
-          <SelectTrigger className={FIELD}>
-            <SelectValue placeholder="Select category" />
-          </SelectTrigger>
-          <SelectContent>
-            {catalog.map((c) => (
-              <SelectItem key={c.name} value={c.name}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
-        <Label>Level (ceiling)</Label>
-        <Select value={level} onValueChange={onLevelChange} disabled={!category}>
-          <SelectTrigger className={FIELD}>
-            <SelectValue placeholder={category ? 'Select level' : 'Pick category first'} />
-          </SelectTrigger>
-          <SelectContent>
-            {levels.map((l) => (
-              <SelectItem key={l} value={l}>
-                {l}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
+    <AbacusCategoryLevelFields
+      catalog={catalog}
+      category={category}
+      level={level}
+      onCategoryChange={onCategoryChange}
+      onLevelChange={onLevelChange}
+      fieldClass={FIELD}
+      levelLabel="Level (ceiling)"
+    />
   );
 }
 
@@ -146,6 +107,9 @@ export function SchoolAbacusWorkspace({ open, onOpenChange, lmsAdmin }: Props) {
     level: '',
     suggestedUsername: '',
   });
+
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignTeacher, setAssignTeacher] = useState<AbacusTeacher | null>(null);
 
   const loadSchool = useCallback(async () => {
     if (!lmsAdmin?.id) return;
@@ -342,6 +306,11 @@ export function SchoolAbacusWorkspace({ open, onOpenChange, lmsAdmin }: Props) {
     }
   };
 
+  const openAssignStudents = (teacher: AbacusTeacher) => {
+    setAssignTeacher(teacher);
+    setAssignOpen(true);
+  };
+
   if (!lmsAdmin) return null;
 
   return (
@@ -448,6 +417,17 @@ export function SchoolAbacusWorkspace({ open, onOpenChange, lmsAdmin }: Props) {
                                 </Badge>
                               </td>
                               <td className="px-3 py-2 text-right">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="mr-1 h-8 border-emerald-200 text-xs text-emerald-800 hover:bg-emerald-50"
+                                  title="Assign students"
+                                  onClick={() => openAssignStudents(t)}
+                                >
+                                  <Users className="mr-1 h-3.5 w-3.5" />
+                                  Students
+                                </Button>
                                 <Button type="button" size="icon" variant="ghost" onClick={() => openEditPerson('teacher', t)}>
                                   <Pencil className="h-4 w-4" />
                                 </Button>
@@ -501,6 +481,7 @@ export function SchoolAbacusWorkspace({ open, onOpenChange, lmsAdmin }: Props) {
                             <th className="px-3 py-2">Login</th>
                             <th className="px-3 py-2">Class</th>
                             <th className="px-3 py-2">Level</th>
+                            <th className="px-3 py-2">Teacher</th>
                             <th className="px-3 py-2" />
                           </tr>
                         </thead>
@@ -515,6 +496,9 @@ export function SchoolAbacusWorkspace({ open, onOpenChange, lmsAdmin }: Props) {
                                   {s.category} · {s.level}
                                 </Badge>
                               </td>
+                              <td className="px-3 py-2 text-slate-600">
+                                {s.teacherName || (s.teacherId ? 'Assigned' : '—')}
+                              </td>
                               <td className="px-3 py-2 text-right">
                                 <Button type="button" size="icon" variant="ghost" onClick={() => openEditPerson('student', s)}>
                                   <Pencil className="h-4 w-4" />
@@ -527,7 +511,7 @@ export function SchoolAbacusWorkspace({ open, onOpenChange, lmsAdmin }: Props) {
                           ))}
                           {!students.length ? (
                             <tr>
-                              <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
+                              <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
                                 No Abacus students yet.
                               </td>
                             </tr>
@@ -615,6 +599,20 @@ export function SchoolAbacusWorkspace({ open, onOpenChange, lmsAdmin }: Props) {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        <AbacusAssignStudentsDialog
+          open={assignOpen}
+          onOpenChange={(next) => {
+            setAssignOpen(next);
+            if (!next) setAssignTeacher(null);
+          }}
+          abacusTeacherId={assignTeacher?.id || null}
+          teacherName={assignTeacher?.fullName}
+          teacherCeilingLabel={
+            assignTeacher ? `${assignTeacher.category} · ${assignTeacher.level}` : undefined
+          }
+          onSaved={() => void loadSchool()}
+        />
       </DialogContent>
     </Dialog>
   );

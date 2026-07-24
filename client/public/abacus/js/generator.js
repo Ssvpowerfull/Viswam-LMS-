@@ -939,8 +939,9 @@ let category = document.getElementById("category").value;
 let selectedOption = document.getElementById("level").selectedOptions[0];
 
 localStorage.setItem("category", category);
-localStorage.setItem("levelName", selectedOption.text);
-localStorage.setItem("levelRank", selectedOption.dataset.rank || selectedOption.value);
+localStorage.setItem("level", selectedOption?.value || "");
+localStorage.setItem("levelName", selectedOption?.value || selectedOption?.text || "");
+localStorage.setItem("levelRank", selectedOption?.dataset?.rank || selectedOption?.value || "");
 
 localStorage.setItem("mode", "practice");
 
@@ -976,8 +977,9 @@ let category = document.getElementById("category").value;
 let selectedOption = document.getElementById("level").selectedOptions[0];
 
 localStorage.setItem("category", category);
-localStorage.setItem("levelName", selectedOption.text);
-localStorage.setItem("levelRank", selectedOption.dataset.rank || selectedOption.value);
+localStorage.setItem("level", selectedOption?.value || "");
+localStorage.setItem("levelName", selectedOption?.value || selectedOption?.text || "");
+localStorage.setItem("levelRank", selectedOption?.dataset?.rank || selectedOption?.value || "");
 
 localStorage.setItem("mode", "assessment");
 

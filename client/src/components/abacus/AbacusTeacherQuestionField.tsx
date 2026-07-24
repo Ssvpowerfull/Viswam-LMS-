@@ -22,7 +22,7 @@ type Props = {
 export function AbacusTeacherQuestionField({
   value,
   onChange,
-  placeholder = 'e.g. 125 + 47',
+  placeholder = 'e.g. (12.5 + 3) × 2',
   legacyTextareaId = 'question_box',
   className,
   keypadOpen,
@@ -113,7 +113,12 @@ export function AbacusTeacherQuestionField({
                     className={cn(
                       'att-question-key',
                       (key === '⌫' || key === 'C') && 'att-question-key--action',
-                      (key === '+' || key === '-' || key === '×' || key === '÷') &&
+                      (key === '+' ||
+                        key === '-' ||
+                        key === '×' ||
+                        key === '÷' ||
+                        key === '(' ||
+                        key === ')') &&
                         'att-question-key--op',
                       key === TEACHER_QUESTION_ENTER_KEY && 'att-question-key--enter',
                     )}

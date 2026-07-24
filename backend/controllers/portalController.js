@@ -11,7 +11,9 @@ import {
   getPortalAccessMeta,
   listStudentsForPortal,
   listTeachersForPortal,
+  listAssignedStudentsForTeacher,
   resolveIsSchoolLoginTeacher,
+  summarizeStudentPracticeResults,
 } from '../services/abacusService.js';
 import {
   loadLmsSchoolForPortal,
@@ -103,15 +105,44 @@ export async function portalMeHandler(req, res) {
         ? await resolveIsSchoolLoginTeacher(user)
         : false;
     if (role === 'teacher' && identity.source === 'abacus') {
+      const teacherIdStr = user._id.toString();
       const rows = await listStudentsForPortal(user);
-      students = rows.map((s) => ({
-        id: s._id.toString(),
-        fullName: s.fullName,
-        email: normalizeAbacusLogin(s.email),
-        className: s.className || '',
-        category: s.category,
-        level: s.level,
-      }));
+      const resultMap = await summarizeStudentPracticeResults(rows);
+      students = rows.map((s) => {
+        const studentTeacherId = s.teacherId?.toString?.() || null;
+        const id = s._id.toString();
+        const statsRow = resultMap[id] || {
+          totalAttempts: 0,
+          assessments: 0,
+          avgScore: 0,
+          latestScore: null,
+          latestTotal: null,
+          latestMode: null,
+          latestAt: null,
+          results: [],
+        };
+        return {
+          id,
+          fullName: s.fullName,
+          email: normalizeAbacusLogin(s.email),
+          username: s.username || emailToUsername(s.email),
+          className: s.className || '',
+          category: s.category,
+          level: s.level,
+          teacherId: studentTeacherId,
+          assigned: isSchoolLogin ? true : studentTeacherId === teacherIdStr,
+          practice: {
+            totalAttempts: statsRow.totalAttempts,
+            assessments: statsRow.assessments,
+            avgScore: statsRow.avgScore,
+            latestScore: statsRow.latestScore,
+            latestTotal: statsRow.latestTotal,
+            latestMode: statsRow.latestMode,
+            latestAt: statsRow.latestAt,
+            results: statsRow.results,
+          },
+        };
+      });
       if (isSchoolLogin) {
         const teacherRows = await listTeachersForPortal(user);
         teachers = teacherRows.map((t) => ({
@@ -123,7 +154,12 @@ export async function portalMeHandler(req, res) {
           level: t.level,
         }));
       }
-      stats = { students: students.length, teachers: teachers.length };
+      const assignedCount = students.filter((s) => s.assigned).length;
+      stats = {
+        students: students.length,
+        assignedStudents: assignedCount,
+        teachers: teachers.length,
+      };
     }
 
     res.json({
@@ -181,8 +217,42 @@ export async function portalCatalogHandler(req, res) {
 
 export async function listPracticeResultsHandler(req, res) {
   try {
-    const user = await findPortalUser(req.userId, req.user?.role);
+    const role = req.user?.role;
+    const identity = await findPortalIdentity(req.userId, role);
+    const user = identity?.doc;
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+
+    const roster = String(req.query?.roster || '') === '1' || String(req.query?.roster || '') === 'true';
+    const studentId = String(req.query?.studentId || '').trim();
+
+    if (role === 'teacher' && identity.source === 'abacus' && (roster || studentId)) {
+      const isSchoolLogin = await resolveIsSchoolLoginTeacher(user);
+      const rosterRows = isSchoolLogin
+        ? await listStudentsForPortal(user)
+        : await listAssignedStudentsForTeacher(user);
+      const allowed = studentId
+        ? rosterRows.filter((s) => String(s._id) === studentId)
+        : rosterRows;
+      if (studentId && !allowed.length) {
+        return res.status(404).json({ success: false, message: 'Student not found in your roster' });
+      }
+      const resultMap = await summarizeStudentPracticeResults(allowed);
+      const flat = [];
+      for (const s of allowed) {
+        const sid = s._id.toString();
+        const bucket = resultMap[sid];
+        for (const r of bucket?.results || []) {
+          flat.push({
+            ...r,
+            studentId: sid,
+            studentName: s.fullName,
+            username: s.username || emailToUsername(s.email),
+          });
+        }
+      }
+      flat.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      return res.json({ success: true, data: flat.slice(0, 200) });
+    }
 
     const rows = await AbacusPracticeResult.find(practiceEmailFilter(user))
       .sort({ createdAt: -1 })

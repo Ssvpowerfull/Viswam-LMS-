@@ -31,6 +31,7 @@ import {
   formatBytes,
   getOfflineFile,
   isOttDownloadCancelledError,
+  OTT_OFFLINE_UNINSTALL_WARNING_SHORT,
   removeOfflineOtt,
   toPlaybackUri,
   type OfflineOttFile,
@@ -231,11 +232,13 @@ export function PathsOttVideoDetail({
       await refreshOffline();
       Alert.alert(
         'Downloaded',
-        saved
-          ? audience === 'student'
-            ? 'Saved on this device. Tap Play offline to watch.'
-            : 'Saved on this device. Open the Downloads tab anytime to play offline.'
-          : 'Download finished. Open the Downloads tab to play offline.',
+        `${
+          saved
+            ? audience === 'student'
+              ? 'Saved on this device. Tap Play offline to watch.'
+              : 'Saved on this device. Open the Downloads tab anytime to play offline.'
+            : 'Download finished. Open the Downloads tab to play offline.'
+        }\n\n${OTT_OFFLINE_UNINSTALL_WARNING_SHORT}`,
       );
     } catch (e: unknown) {
       if (isOttDownloadCancelledError(e)) return;
@@ -456,8 +459,10 @@ export function PathsOttVideoDetail({
                     <Ionicons name="checkmark" size={18} color="#fff" />
                   </View>
                   <View style={styles.actionText}>
-                    <Text style={styles.offlineTitle}>Available offline</Text>
-                    <Text style={styles.offlineSub}>Saved securely on this device</Text>
+                    <Text style={styles.offlineTitle}>Download video</Text>
+                    <Text style={styles.offlineSub}>
+                      Saved securely on this device · {OTT_OFFLINE_UNINSTALL_WARNING_SHORT}
+                    </Text>
                   </View>
                 </View>
                 <View style={styles.offlineActions}>
@@ -497,9 +502,11 @@ export function PathsOttVideoDetail({
                   <Text style={styles.downloadText}>
                     {downloading
                       ? `Downloading${downloadPercent > 0 ? ` · ${Math.round(downloadPercent)}%` : '…'}`
-                      : 'Save for offline'}
+                      : 'Download for offline'}
                   </Text>
-                  <Text style={styles.downloadSub}>Watch later without internet</Text>
+                  <Text style={styles.downloadSub}>
+                    Watch later without internet · {OTT_OFFLINE_UNINSTALL_WARNING_SHORT}
+                  </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={19} color="rgba(255,255,255,0.65)" />
               </Pressable>
@@ -515,10 +522,10 @@ export function PathsOttVideoDetail({
             <Text style={styles.infoTitle}>Your protected learning space</Text>
             <Text style={styles.infoText}>
               {hybridMode
-                ? 'Watch online now or save this lesson securely for later.'
+                ? 'Watch online now or save this lesson securely for later. Uninstalling the app deletes offline downloads.'
                 : showStream
                   ? 'This lesson is ready to stream while you are connected.'
-                  : 'Save this lesson securely and watch it from Downloads.'}
+                  : 'Save this lesson securely and watch it from Downloads. Uninstalling the app deletes offline downloads.'}
             </Text>
           </View>
         </View>

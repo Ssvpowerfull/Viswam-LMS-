@@ -469,8 +469,16 @@ function applyStepToBoard(step) {
 
   if (result > 9) {
     setRodValue(step.rod, result - 10);
-    const left = Math.max(0, step.rod - 1);
-    if (left >= 0) setRodValue(left, getRodValue(left) + 1);
+    let left = step.rod - 1;
+    while (left >= 0) {
+      const carried = getRodValue(left) + 1;
+      if (carried <= 9) {
+        setRodValue(left, carried);
+        break;
+      }
+      setRodValue(left, 0);
+      left--;
+    }
   } else if (result < 0) {
     let left = Math.max(0, step.rod - 1);
     while (left >= 0 && getRodValue(left) === 0) {
@@ -704,28 +712,72 @@ setRodValue(rodIndex, parseInt(digits[i]))
 function calculateExpression(){
 
 let text = normalizeInput(questionBox.value);
+if(!text || !/^[\d+\-*/().]+$/.test(text)) return null;
 
-let tokens = text.match(/(\d+(\.\d+)?|[\+\-\*\/])/g);
+let pos = 0;
+const peek = () => text[pos];
+const consume = () => text[pos++];
 
-if(!tokens) return null;
-
-let result = parseFloat(tokens.shift());
-
-while(tokens.length >= 2){
-
-let op = tokens.shift();
-let num = parseFloat(tokens.shift());
-
-if(op === "+") result += num;
-else if(op === "-") result -= num;
-else if(op === "*") result *= num;
-else if(op === "/"){
-if(num === 0) return null;
-result /= num;
+function parseNumber(){
+const start = pos;
+while(peek() >= "0" && peek() <= "9") pos++;
+if(peek() === "."){
+pos++;
+while(peek() >= "0" && peek() <= "9") pos++;
+}
+if(pos === start) return null;
+const num = parseFloat(text.slice(start, pos));
+return Number.isNaN(num) ? null : num;
 }
 
+function parseFactor(){
+if(peek() === "+"){ consume(); return parseFactor(); }
+if(peek() === "-"){
+consume();
+const value = parseFactor();
+return value == null ? null : -value;
+}
+if(peek() === "("){
+consume();
+const value = parseExpression();
+if(value == null || peek() !== ")") return null;
+consume();
+return value;
+}
+return parseNumber();
 }
 
+function parseTerm(){
+let left = parseFactor();
+if(left == null) return null;
+while(peek() === "*" || peek() === "/"){
+const op = consume();
+const right = parseFactor();
+if(right == null) return null;
+if(op === "/"){
+if(right === 0) return null;
+left /= right;
+}else{
+left *= right;
+}
+}
+return left;
+}
+
+function parseExpression(){
+let left = parseTerm();
+if(left == null) return null;
+while(peek() === "+" || peek() === "-"){
+const op = consume();
+const right = parseTerm();
+if(right == null) return null;
+left = op === "+" ? left + right : left - right;
+}
+return left;
+}
+
+const result = parseExpression();
+if(result == null || pos !== text.length) return null;
 if(Number.isInteger(result)) return result;
 return parseFloat(result.toFixed(4));
 
@@ -733,49 +785,53 @@ return parseFloat(result.toFixed(4));
 
 function generateMultiplicationSteps(multiplicand, multiplier, tempStates){
 
-let mc = parseInt(multiplicand, 10);
-let ml = parseInt(multiplier, 10);
+let originalMc = parseInt(multiplicand, 10);
+let originalMl = parseInt(multiplier, 10);
 
-if(Number.isNaN(mc) || Number.isNaN(ml) || mc < 0 || ml < 0){
+if(Number.isNaN(originalMc) || Number.isNaN(originalMl) || originalMc < 0 || originalMl < 0){
 showError("Multiplication requires non-negative whole numbers");
 return;
 }
 
-if(ml === 0 || mc === 0){
+if(originalMl === 0 || originalMc === 0){
 steps.push({
 rod:-1,
 type:"info",
 value:0,
 tech:"Multiplication",
-text:`${mc} × ${ml} = 0`
+text:`${originalMc} × ${originalMl} = 0`
 });
 tempStates.fill(0);
 return;
 }
 
+// Fewer repeated additions: 3×25 → add 25 three times.
+const addend = originalMl < originalMc ? originalMc : originalMl;
+const repetitions = originalMl < originalMc ? originalMl : originalMc;
+
 steps.push({
 rod:-1,
 type:"info",
 value:0,
 tech:"Multiplication",
-text:`Multiply ${mc} × ${ml}: add ${mc}, ${ml} time(s)`
+text:`Multiply ${originalMc} × ${originalMl}: add ${addend}, ${repetitions} time(s)`
 });
 
 tempStates.fill(0);
 
-for(let i=0;i<ml;i++){
+for(let i=0;i<repetitions;i++){
 
 steps.push({
 rod:-1,
 type:"info",
 value:0,
 tech:"Multiplication",
-text:`--- Addition ${i + 1} of ${ml}: + ${mc} ---`
+text:`--- Addition ${i + 1} of ${repetitions}: + ${addend} ---`
 });
 
 generateStepsForPair({
 a:tempStates.slice().reverse().join("").replace(/^0+/,"") || "0",
-b:String(mc),
+b:String(addend),
 op:"+"
 }, tempStates);
 
@@ -804,6 +860,7 @@ return;
 }
 
 let remainder = dv % ds;
+let quotient = Math.floor(dv / ds);
 
 steps.push({
 rod:-1,
@@ -840,18 +897,25 @@ running -= ds;
 
 }
 
+if(remainder === 0){
 steps.push({
 rod:-1,
 type:"info",
 value:0,
 tech:"Division",
-text:remainder === 0
-? `Quotient = ${count} (board shows 0)`
-: `Quotient = ${count}, remainder ${remainder} (board shows ${running})`
+text:`Quotient = ${count} — placing result on the board`
 });
-
-if(remainder !== 0){
-showError(`${dv} ÷ ${ds} leaves remainder ${remainder}. Steps show repeated subtraction; exact quotient is ${Math.floor(dv / ds)} R${remainder}.`);
+tempStates.fill(0);
+generateLoadSteps(String(count), tempStates);
+}else{
+steps.push({
+rod:-1,
+type:"info",
+value:0,
+tech:"Division",
+text:`Quotient = ${count}, remainder ${remainder} (board shows ${running})`
+});
+showError(`${dv} ÷ ${ds} leaves remainder ${remainder}. Steps show repeated subtraction; exact quotient is ${quotient} R${remainder}.`);
 }
 
 }
@@ -887,7 +951,12 @@ if(result > 9){
 tempStates[rodIndex] = result - 10
 
 let left = rodIndex - 1
-if(left >= 0) tempStates[left] += 1
+while(left >= 0){
+tempStates[left] = (tempStates[left] || 0) + 1
+if(tempStates[left] <= 9) break
+tempStates[left] = 0
+left--
+}
 
 }
 else if(result < 0){

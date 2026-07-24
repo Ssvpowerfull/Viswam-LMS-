@@ -33,6 +33,9 @@ export async function generateStudentLogins(
     classId: string;
     generationMode: GenerationMode;
     count?: number;
+    category?: string;
+    level?: string;
+    abacusEnabled?: boolean;
   },
 ): Promise<{ ok: boolean; message?: string; data?: GenerateStudentsResult }> {
   const res = await saFetch<GenerateStudentsResult>(
@@ -43,6 +46,13 @@ export async function generateStudentLogins(
         classId: params.classId,
         generationMode: params.generationMode,
         count: params.count,
+        ...(params.abacusEnabled || (params.category && params.level)
+          ? {
+              abacusEnabled: true,
+              category: params.category,
+              level: params.level,
+            }
+          : {}),
       }),
     },
   );

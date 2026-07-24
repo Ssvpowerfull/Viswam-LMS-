@@ -131,19 +131,12 @@ export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
           </section>
 
           <section className="att-card att-question-card" aria-label="Question workspace">
-            <div className="att-card-head">
-              <h2>Write your question</h2>
-              <span>
-                Level: {profile.user.category} · {profile.user.level}
-              </span>
-            </div>
-
             <div id="errorBox" className="att-error" role="alert" />
 
             <AbacusTeacherQuestionField
               value={question}
               onChange={setQuestion}
-              placeholder="e.g. 125 + 47"
+              placeholder="Type question"
               keypadOpen={keypadOpen}
               onKeypadOpenChange={setKeypadOpen}
             />

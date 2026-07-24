@@ -24,8 +24,9 @@ export function AbacusAccessPanel({
   onCategoryChange,
   onLevelChange,
   fieldClass,
-  levelLabel = 'Level',
-  hint = 'Optional. When on, this person can sign in to the Abacus portal with their LMS username.',
+  levelLabel = 'Level (ceiling)',
+  hint =
+    'Optional. When on, this person can sign in to the Abacus portal. Category and level set their ceiling; all prior levels in the flow unlock automatically.',
 }: Props) {
   return (
     <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-4">

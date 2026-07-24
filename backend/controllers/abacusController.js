@@ -282,22 +282,32 @@ export async function listTeacherStudentsHandler(req, res) {
       : [];
     const teacherMap = Object.fromEntries(teachers.map((t) => [t._id.toString(), t]));
 
+    const data = rows.map((s) => {
+      const tid = s.teacherId?.toString?.() || null;
+      return {
+        id: s._id.toString(),
+        fullName: s.fullName,
+        email: s.email,
+        username: s.username || '',
+        className: s.className || '',
+        category: s.category,
+        level: s.level,
+        assigned: tid === String(teacher._id),
+        teacherId: tid,
+        teacherName: tid ? teacherMap[tid]?.fullName || '' : '',
+        eligible: s.eligible !== false,
+        ineligibleReason: s.ineligibleReason || '',
+      };
+    });
+
     res.json({
       success: true,
-      data: rows.map((s) => {
-        const tid = s.teacherId?.toString?.() || null;
-        return {
-          id: s._id.toString(),
-          fullName: s.fullName,
-          email: s.email,
-          className: s.className || '',
-          category: s.category,
-          level: s.level,
-          assigned: tid === String(teacher._id),
-          teacherId: tid,
-          teacherName: tid ? teacherMap[tid]?.fullName || '' : '',
-        };
-      }),
+      data,
+      meta: {
+        totalAbacusStudents: data.length,
+        eligibleCount: data.filter((s) => s.eligible).length,
+        teacherCeiling: `${teacher.category} · ${teacher.level}`,
+      },
     });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });

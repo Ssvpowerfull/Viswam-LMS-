@@ -13,6 +13,7 @@ type Props = {
   onLevelChange: (value: string) => void;
   /** Shown under the switch label (e.g. teacher vs student). */
   hint?: string;
+  levelLabel?: string;
 };
 
 export function AbacusAccessPanelNative({
@@ -23,7 +24,9 @@ export function AbacusAccessPanelNative({
   level,
   onCategoryChange,
   onLevelChange,
-  hint = 'Optional. When on, this person can sign in to the Abacus portal with their LMS username.',
+  hint =
+    'Optional. When on, this person can sign in to the Abacus portal. Category and level set their ceiling; all prior levels in the flow unlock automatically.',
+  levelLabel = 'Level (ceiling)',
 }: Props) {
   return (
     <View style={styles.panel}>
@@ -52,6 +55,7 @@ export function AbacusAccessPanelNative({
           level={level}
           onCategoryChange={onCategoryChange}
           onLevelChange={onLevelChange}
+          levelLabel={levelLabel}
         />
       ) : null}
     </View>

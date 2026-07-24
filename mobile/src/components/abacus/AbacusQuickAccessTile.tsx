@@ -7,10 +7,11 @@ type Props = {
   title: string;
   subtitle: string;
   onPress: () => void;
+  icon?: keyof typeof Ionicons.glyphMap;
 };
 
-export function AbacusQuickAccessTile({ title, subtitle, onPress }: Props) {
-  const { colors: c } = useAppAppearance();
+export function AbacusQuickAccessTile({ title, subtitle, onPress, icon }: Props) {
+  const { colors: c, isDark } = useAppAppearance();
   return (
     <Pressable
       style={({ pressed }) => [
@@ -21,6 +22,16 @@ export function AbacusQuickAccessTile({ title, subtitle, onPress }: Props) {
       onPress={onPress}
       accessibilityRole="button"
     >
+      {icon ? (
+        <View
+          style={[
+            styles.iconWrap,
+            { backgroundColor: isDark ? c.accentMuted : '#fef3c7' },
+          ]}
+        >
+          <Ionicons name={icon} size={20} color={isDark ? c.accent : '#b45309'} />
+        </View>
+      ) : null}
       <View style={styles.textWrap}>
         <Text style={[styles.tileTitle, { color: c.text }]}>{title}</Text>
         <Text style={[styles.tileSub, { color: c.textMuted }]}>{subtitle}</Text>
@@ -42,6 +53,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  iconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   textWrap: { flex: 1, minWidth: 0 },
   tileTitle: { fontWeight: '700', fontSize: 16 },

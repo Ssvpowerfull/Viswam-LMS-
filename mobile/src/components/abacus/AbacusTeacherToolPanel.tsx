@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
   Modal,
   Pressable,
   ScrollView,
@@ -8,7 +9,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native';
-import { useFocusEffect, useNavigation } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { InteractiveSoroban } from '@/src/components/abacus/InteractiveSoroban';
@@ -34,10 +35,13 @@ import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
   profile: AbacusPortalProfile;
+  /** Leave Tutorial (X / Android system back). Prefer explicit nav like about.tsx. */
+  onLeave?: () => void;
 };
 
-export function AbacusTeacherToolPanel({ profile }: Props) {
+export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
   const navigation = useNavigation();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabBarBottom = teacherTabBarBottomInset(insets.bottom);
 
@@ -67,11 +71,21 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
   );
 
   const leaveClassroom = useCallback(() => {
+    setKeypadOpen(false);
+    setClassroomOpen(false);
+    if (onLeave) {
+      onLeave();
+      return;
+    }
     const parent = navigation.getParent();
     if (parent && 'navigate' in parent) {
       (parent as { navigate: (name: string) => void }).navigate('index');
+      return;
     }
-  }, [navigation]);
+    if (router.canGoBack()) {
+      router.back();
+    }
+  }, [navigation, onLeave, router]);
 
   useFocusEffect(
     useCallback(() => {
@@ -85,12 +99,27 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
     }, [navigation, tabBarBottom, tabBarVisibleStyle]),
   );
 
+  // Android system back (nav bar <): close keypad first, else leave Tutorial.
+  // Modal onRequestClose alone is unreliable with expo-router + translucent nav.
+  useEffect(() => {
+    if (!classroomOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (keypadOpen) {
+        setKeypadOpen(false);
+        return true;
+      }
+      leaveClassroom();
+      return true;
+    });
+    return () => sub.remove();
+  }, [classroomOpen, keypadOpen, leaveClassroom]);
+
   useAbacusLandscape(classroomOpen);
 
   const controlsMaxHeight = useMemo(() => {
     if (sideColumnHeight <= 0) return undefined;
-    const stepsMin = Math.max(112, Math.floor(sideColumnHeight * 0.38));
-    return Math.max(96, sideColumnHeight - stepsMin - spacing.xs);
+    // Ceiling only — controls stay content-sized; steps take the leftover space.
+    return Math.max(140, Math.floor(sideColumnHeight * 0.55));
   }, [sideColumnHeight]);
 
   useEffect(() => {
@@ -309,27 +338,27 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
               style={styles.sideColumn}
               onLayout={(e) => setSideColumnHeight(e.nativeEvent.layout.height)}
             >
-              <ScrollView
+              <View
                 style={[
                   styles.controlsCard,
                   controlsMaxHeight != null ? { maxHeight: controlsMaxHeight } : null,
                 ]}
-                contentContainerStyle={styles.controlsCardContent}
-                keyboardShouldPersistTaps="handled"
-                nestedScrollEnabled
-                showsVerticalScrollIndicator={false}
               >
-                <Text style={styles.questionFieldLabel}>Type question</Text>
-                <Text style={styles.levelHint}>
-                  Level: {profile.user.category} · {profile.user.level}
-                </Text>
+                <ScrollView
+                  style={styles.controlsScroll}
+                  contentContainerStyle={styles.controlsCardContent}
+                  keyboardShouldPersistTaps="handled"
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                >
                 {error ? <Text style={styles.errorCompact}>{error}</Text> : null}
                 {notice ? <Text style={styles.noticeCompact}>{notice}</Text> : null}
 
                 <AbacusTeacherQuestionField
                   value={question}
                   onChange={setQuestion}
-                  placeholder="e.g. 125 + 47"
+                  placeholder="Type question"
                   compact
                   keypadOpen={keypadOpen}
                   onKeypadOpenChange={setKeypadOpen}
@@ -363,7 +392,8 @@ export function AbacusTeacherToolPanel({ profile }: Props) {
                     </Text>
                   </View>
                 </View>
-              </ScrollView>
+                </ScrollView>
+              </View>
 
               <View style={styles.stepsCard}>
                 <View style={styles.stepsGridHead}>
@@ -491,21 +521,28 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   controlsCard: {
+    flexGrow: 0,
     flexShrink: 1,
     minHeight: 0,
-  },
-  controlsCardContent: {
+    alignSelf: 'stretch',
     backgroundColor: colors.abacus.panelQuestion,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.abacus.border,
+    overflow: 'hidden',
+  },
+  controlsScroll: {
+    flexGrow: 0,
+  },
+  controlsCardContent: {
+    flexGrow: 0,
     paddingHorizontal: spacing.sm,
     paddingTop: spacing.xs,
     paddingBottom: spacing.sm,
   },
   stepsCard: {
     flex: 1,
-    minHeight: 132,
+    minHeight: 0,
     backgroundColor: '#fafbfc',
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -533,17 +570,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: colors.textMuted,
     marginTop: 2,
-  },
-  questionFieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.navy,
-    marginBottom: 6,
-  },
-  levelHint: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginBottom: 6,
   },
   errorCompact: { color: colors.danger, fontSize: 11, marginBottom: 4 },
   noticeCompact: { color: '#b45309', fontSize: 11, marginBottom: 4, lineHeight: 15 },

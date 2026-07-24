@@ -14,6 +14,7 @@ import {
 } from '@/src/lib/abacus/practice-utils';
 import {
   formatAbacusAccessDisplay,
+  formatAbacusCeilingLabel,
 } from '@/src/lib/abacus/access';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { useAuth } from '@/src/lib/auth';
@@ -83,15 +84,24 @@ export default function AbacusStudentOverview() {
         <SaStatCard label="Assessments" value={stats.assessments} icon="clipboard-outline" accent="navy" />
         <SaStatCard label="Average" value={`${stats.avg}%`} icon="trending-up-outline" accent="sky" />
         <SaStatCard
-          label="Up to"
+          label="Assigned up to"
+          value={formatAbacusCeilingLabel(profile.user.category, profile.user.level)}
+          hint="Category & level ceiling"
+          icon="flag-outline"
+          accent="gold"
+        />
+        <SaStatCard
+          label="Unlocked"
           value={formatAbacusAccessDisplay(
             profile.user.accessSummary,
             profile.user.category,
             profile.user.level,
           )}
-          hint="Maximum category & level"
+          hint="All prior levels in the Abacus flow"
           icon="layers-outline"
-          accent="gold"
+          accent="navy"
+          valueSingleLine
+          fullWidth
         />
       </View>
 

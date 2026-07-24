@@ -10,7 +10,7 @@ import type { AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav'
 import { LoadingView } from '@/src/components/LoadingView';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { useAbacusPortalNav } from '@/src/hooks/useSwitchProduct';
-import { formatAbacusAccessDisplay } from '@/src/lib/abacus/access';
+import { formatAbacusAccessDisplay, formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
 import { useAuth } from '@/src/lib/auth';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
@@ -168,6 +168,7 @@ export function AbacusProfileScreen({ portalRole }: Props) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
+  const ceilingLabel = formatAbacusCeilingLabel(profile.user.category, profile.user.level);
   const accessLabel = formatAbacusAccessDisplay(
     profile.user.accessSummary,
     profile.user.category,
@@ -196,7 +197,10 @@ export function AbacusProfileScreen({ portalRole }: Props) {
   };
 
   const infoRows: { label: string; value: string }[] = [
-    { label: 'Abacus access', value: accessLabel },
+    { label: 'Assigned up to', value: ceilingLabel },
+    ...(accessLabel && accessLabel !== ceilingLabel
+      ? [{ label: 'Unlocked', value: accessLabel }]
+      : []),
     ...(profile.user.className
       ? [{ label: 'Class', value: String(profile.user.className) }]
       : []),

@@ -3904,6 +3904,13 @@ export const generateStudents = async (req, res) => {
     }
 
     const { classId, generationMode = 'count', count } = req.body || {};
+    const abacusCategory = String(req.body.category || req.body.abacusCategory || '').trim();
+    const abacusLevel = String(req.body.level || req.body.abacusLevel || '').trim();
+    const abacusEnabled =
+      req.body.abacusEnabled === true ||
+      req.body.abacusEnabled === 'true' ||
+      Boolean(abacusCategory && abacusLevel);
+
     const { generateStudentAccounts, resolveActorObjectId } = await import(
       '../services/studentLoginGenerator.js'
     );
@@ -3920,6 +3927,9 @@ export const generateStudents = async (req, res) => {
       createdBySuperAdminId: actorId,
       createdBySuperAdminUsername:
         req.user?.username || req.user?.fullName || (rawActorId ? 'Super Admin' : ''),
+      abacusEnabled,
+      category: abacusCategory,
+      level: abacusLevel,
     });
 
     res.json({

@@ -230,6 +230,7 @@ function StreamVideoRow({ row }: { row: SchoolOttVideoStream }) {
 }
 
 export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }: Props) {
+  const { theme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -357,27 +358,59 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
 
       <View style={styles.statsGrid}>
         <SaStatCard
-          label="Downloaded this month"
-          value={formatDataSize(summary.monthBytes)}
-          hint={`${summary.monthDownloads} files · ${summary.uniqueDownloadedVideos} videos`}
+          label="Downloaded GB"
+          value={`${summary.monthGB ?? Number((summary.monthBytes / 1024 ** 3).toFixed(2))} GB`}
+          hint={`${summary.monthDownloads} files this month`}
           icon="cloud-download-outline"
           accent="navy"
           valueSingleLine
         />
         <SaStatCard
-          label="Stream views"
-          value={summary.totalStreams.toLocaleString()}
-          hint={`${summary.uniqueStreamedVideos} unique videos`}
+          label="Days active (>10 min)"
+          value={(summary.daysActiveOver10Min ?? 0).toLocaleString()}
+          hint="Calendar days with ≥10 min watch"
+          icon="calendar-outline"
+          accent="emerald"
+          valueSingleLine
+        />
+        <SaStatCard
+          label="Videos downloaded"
+          value={summary.uniqueDownloadedVideos.toLocaleString()}
+          hint={`${summary.totalDownloads} total downloads`}
+          icon="archive-outline"
+          accent="gold"
+          valueSingleLine
+        />
+        <SaStatCard
+          label="Videos streamed"
+          value={summary.uniqueStreamedVideos.toLocaleString()}
+          hint={`${summary.totalStreams} stream views`}
           icon="play-circle-outline"
           accent="sky"
           valueSingleLine
         />
         <SaStatCard
-          label="All-time downloads"
-          value={formatDataSize(summary.totalBytes)}
-          hint={`${summary.totalDownloads} files total`}
-          icon="archive-outline"
-          accent="gold"
+          label="MAU"
+          value={(summary.mau ?? 0).toLocaleString()}
+          hint="Active users · 30 days"
+          icon="people-outline"
+          accent="navy"
+          valueSingleLine
+        />
+        <SaStatCard
+          label="WAU"
+          value={(summary.wau ?? 0).toLocaleString()}
+          hint="Active users · 7 days"
+          icon="people-outline"
+          accent="sky"
+          valueSingleLine
+        />
+        <SaStatCard
+          label="DAU"
+          value={(summary.dau ?? 0).toLocaleString()}
+          hint="Active users · today"
+          icon="people-outline"
+          accent="emerald"
           valueSingleLine
         />
         <SaStatCard
@@ -385,10 +418,26 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
           value={formatWatch(summary.watchMinutes)}
           hint="Combined streaming"
           icon="time-outline"
-          accent="emerald"
+          accent="gold"
           valueSingleLine
         />
       </View>
+
+      {(summary.lastVideoStreamed || summary.lastVideoDownloaded) ? (
+        <View style={[styles.lastVideosCard, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
+          <DsText variant="label" style={styles.lastVideosTitle}>
+            Last activity
+          </DsText>
+          <DsText variant="caption" color="muted">
+            Last streamed: {summary.lastVideoStreamed?.title || '—'}
+            {summary.lastVideoStreamed?.at ? ` · ${formatWhen(summary.lastVideoStreamed.at)}` : ''}
+          </DsText>
+          <DsText variant="caption" color="muted" style={styles.lastVideosGap}>
+            Last downloaded: {summary.lastVideoDownloaded?.title || '—'}
+            {summary.lastVideoDownloaded?.at ? ` · ${formatWhen(summary.lastVideoDownloaded.at)}` : ''}
+          </DsText>
+        </View>
+      ) : null}
 
       <VideoListSection
         title="User download usage"
@@ -500,6 +549,16 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: spacing['2'],
   },
+  lastVideosCard: {
+    marginHorizontal: layout.screenPadding,
+    marginBottom: spacing['3'],
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    gap: 6,
+  },
+  lastVideosTitle: { fontWeight: '800', marginBottom: 2 },
+  lastVideosGap: { marginTop: 4 },
   section: {
     marginTop: spacing['5'],
     paddingHorizontal: layout.screenPadding,

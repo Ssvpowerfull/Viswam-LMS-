@@ -1,4 +1,4 @@
-import { formatAbacusCeilingLabel } from '@/lib/abacus-access';
+import { formatAbacusCeilingLabel, getGlobalRank, DEFAULT_ABACUS_LEVEL_FLOW } from '@/lib/abacus-access';
 import { normalizeTeacherInput } from '@/lib/abacus-teacher-tool-normalize';
 
 const OPERATIONS = {
@@ -154,35 +154,9 @@ export type TeacherQuestionLevelResult =
   | { ok: true; stepsAllowed: false; warning: string }
   | { ok: false; message: string };
 
-/** Matches backend `DEFAULT_ABACUS_LEVEL_FLOW` (interleaved Star Juniors / Juniors / Seniors). */
-const ABACUS_LEVEL_ORDER: Array<{ category: string; level: string; rank: number }> = [
-  { category: 'Star Juniors', level: 'SJ1', rank: 1 },
-  { category: 'Star Juniors', level: 'SJ2', rank: 2 },
-  { category: 'Star Juniors', level: 'SJ3', rank: 3 },
-  { category: 'Juniors', level: 'J1', rank: 4 },
-  { category: 'Star Juniors', level: 'SJ4', rank: 4 },
-  { category: 'Seniors', level: 'S1', rank: 5 },
-  { category: 'Juniors', level: 'J2', rank: 5 },
-  { category: 'Juniors', level: 'J3', rank: 6 },
-  { category: 'Seniors', level: 'S2', rank: 6 },
-  { category: 'Juniors', level: 'J4', rank: 7 },
-  { category: 'Seniors', level: 'S3', rank: 7 },
-  { category: 'Seniors', level: 'S4', rank: 8 },
-  { category: 'Seniors', level: 'S5', rank: 9 },
-  { category: 'Seniors', level: 'S6', rank: 10 },
-  { category: 'Seniors', level: 'S7', rank: 11 },
-  { category: 'Seniors', level: 'S8', rank: 12 },
-  { category: 'Seniors', level: 'S9', rank: 13 },
-  { category: 'Seniors', level: 'S10', rank: 14 },
-];
-
+/** Matches backend `DEFAULT_ABACUS_LEVEL_FLOW` (via abacus-access). */
 function levelRank(category: string, levelName: string): number {
-  const cat = category.trim().toLowerCase();
-  const lvl = levelName.trim().toLowerCase();
-  const row = ABACUS_LEVEL_ORDER.find(
-    (entry) => entry.category.toLowerCase() === cat && entry.level.toLowerCase() === lvl,
-  );
-  return row?.rank || 0;
+  return getGlobalRank(category, levelName);
 }
 
 function levelTopics(category: string, levelName: string): OpTopic[] {
@@ -266,7 +240,7 @@ function cumulativeLevelTopics(category: string, levelName: string): OpTopic[] {
 
   const seen = new Set<OpTopic>();
   const topics: OpTopic[] = [];
-  for (const row of ABACUS_LEVEL_ORDER) {
+  for (const row of DEFAULT_ABACUS_LEVEL_FLOW) {
     if (row.rank > targetRank) continue;
     for (const topic of levelTopics(row.category, row.level)) {
       if (seen.has(topic)) continue;
@@ -370,9 +344,15 @@ function applyDigitStep(states: number[], rodIndex: number, digit: number, op: '
 
   if (result > 9) {
     states[rodIndex] = result - 10;
-    const left = rodIndex - 1;
+    let left = rodIndex - 1;
     if (left < 0) return false;
-    states[left] = (states[left] ?? 0) + 1;
+    while (left >= 0) {
+      states[left] = (states[left] ?? 0) + 1;
+      if (states[left] <= 9) return true;
+      states[left] = 0;
+      left--;
+    }
+    return false;
   } else if (result < 0) {
     let left = rodIndex - 1;
     while (left >= 0 && (states[left] ?? 0) === 0) {
@@ -505,12 +485,9 @@ export function validateTeacherQuestionForLevel(
   const relaxedDigitSteps =
     topics.includes(OPERATIONS.MASTERING) || topics.includes(OPERATIONS.RANDOM);
 
-  const parsed = parseQuestion(trimmed);
-  if (!parsed) {
-    return { ok: false, message: 'Invalid question — use whole numbers with + − × ÷' };
-  }
+  const normalized = normalizeTeacherInput(trimmed);
 
-  if (/[√%]/.test(parsed.normalized) && !allowsAdvancedSymbols(topics)) {
+  if (/[√%]/.test(normalized) && !allowsAdvancedSymbols(topics)) {
     return {
       ok: true,
       stepsAllowed: false,
@@ -522,11 +499,53 @@ export function validateTeacherQuestionForLevel(
     };
   }
 
-  if (parsed.normalized.includes('.') && !allowsDecimals(topics)) {
+  // Brackets / decimals: calculator answer is available; abacus step-by-step is not.
+  if (/[()]/.test(normalized)) {
     return {
       ok: true,
       stepsAllowed: false,
-      warning: stepsUnavailableWarning(category, level, 'Decimal numbers are above your assigned level.'),
+      warning: stepsUnavailableWarning(
+        category,
+        level,
+        allowsAdvancedSymbols(topics)
+          ? 'Bracket expressions show the answer only.'
+          : 'BODMAS / brackets are above your assigned level.',
+      ),
+    };
+  }
+
+  if (normalized.includes('.')) {
+    return {
+      ok: true,
+      stepsAllowed: false,
+      warning: stepsUnavailableWarning(
+        category,
+        level,
+        allowsDecimals(topics)
+          ? 'Decimal expressions show the answer only.'
+          : 'Decimal numbers are above your assigned level.',
+      ),
+    };
+  }
+
+  const parsed = parseQuestion(trimmed);
+  if (!parsed) {
+    return { ok: false, message: 'Invalid question — use whole numbers with + − × ÷' };
+  }
+
+  // Step engine is left-to-right; calculator uses BODMAS — mixed precedence = answer only.
+  const ops = parsed.operations.map((o) => o.op);
+  const hasAddSub = ops.some((o) => o === '+' || o === '-');
+  const hasMulDiv = ops.some((o) => o === '*' || o === '/');
+  if (hasAddSub && hasMulDiv) {
+    return {
+      ok: true,
+      stepsAllowed: false,
+      warning: stepsUnavailableWarning(
+        category,
+        level,
+        'Mixed +/− with ×/÷ shows the answer only (order of operations).',
+      ),
     };
   }
 

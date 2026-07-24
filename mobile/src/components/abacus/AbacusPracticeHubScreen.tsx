@@ -29,7 +29,7 @@ export function AbacusPracticeHubScreen({ role }: Props) {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Pressable
           style={styles.backRow}
-          onPress={() => router.push(lmsAbacusHubPath(role))}
+          onPress={() => router.replace(lmsAbacusHubPath(role) as Href)}
           accessibilityRole="button"
           accessibilityLabel="Back to Abacus"
         >

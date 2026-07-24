@@ -3,7 +3,7 @@ import { PremiumDashboardShell, type PremiumNavItem } from '@/components/layout/
 import { Skeleton } from '@/components/ui/skeleton';
 import { InteractiveBackground, FloatingParticles } from '@/components/background/InteractiveBackground';
 import type { AbacusPortalProfile } from '@/lib/abacus-api';
-import { formatAbacusCeilingLabel } from '@/lib/abacus-access';
+import { formatAbacusAccessDisplay, formatAbacusCeilingLabel } from '@/lib/abacus-access';
 import { abacusLogout } from '@/lib/abacus-logout';
 
 type AbacusPortalShellProps = {
@@ -79,6 +79,11 @@ export function AbacusWelcomeBanner({
   roleLabel: string;
 }) {
   const ceiling = formatAbacusCeilingLabel(profile.user.category, profile.user.level);
+  const unlocked = formatAbacusAccessDisplay(
+    profile.user.accessSummary,
+    profile.user.category,
+    profile.user.level,
+  );
 
   return (
     <div className="abacus-hero-banner relative overflow-hidden rounded-2xl border border-emerald-200/60 bg-gradient-to-br from-[#0B1F3A] via-[#123456] to-emerald-900 p-6 sm:p-8 text-white shadow-lg">
@@ -100,6 +105,11 @@ export function AbacusWelcomeBanner({
           <span className="rounded-full border border-amber-300/30 bg-amber-400/15 px-3 py-1 text-xs font-medium text-amber-100">
             Up to {ceiling}
           </span>
+          {unlocked && unlocked !== ceiling ? (
+            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white/90">
+              Unlocked: {unlocked}
+            </span>
+          ) : null}
           {profile.user.className ? (
             <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium">
               Class {profile.user.className}

@@ -29,29 +29,85 @@ export function normalizeTeacherInput(input: string): string {
     .replace(/\s+/g, '');
 }
 
+/** Evaluate with decimals, brackets, and ×÷ before +− (BODMAS). */
 export function calculateTeacherExpression(raw: string): number | null {
   const text = normalizeTeacherInput(raw);
-  const tokens = text.match(/(\d+(\.\d+)?|[+\-*/])/g);
-  if (!tokens?.length) return null;
+  if (!text || !/^[\d+\-*/().]+$/.test(text)) return null;
 
-  let result = parseFloat(tokens.shift()!);
-  while (tokens.length >= 2) {
-    const op = tokens.shift()!;
-    const num = parseFloat(tokens.shift()!);
-    if (op === '+') result += num;
-    else if (op === '-') result -= num;
-    else if (op === '*') result *= num;
-    else if (op === '/') {
-      if (num === 0) return null;
-      result /= num;
+  let pos = 0;
+  const peek = () => text[pos];
+  const consume = () => text[pos++];
+
+  const parseNumber = (): number | null => {
+    const start = pos;
+    while (peek() >= '0' && peek() <= '9') pos++;
+    if (peek() === '.') {
+      pos++;
+      while (peek() >= '0' && peek() <= '9') pos++;
     }
-  }
+    if (pos === start) return null;
+    const num = parseFloat(text.slice(start, pos));
+    return Number.isNaN(num) ? null : num;
+  };
+
+  const parseExpression = (): number | null => {
+    let left = parseTerm();
+    if (left == null) return null;
+    while (peek() === '+' || peek() === '-') {
+      const op = consume();
+      const right = parseTerm();
+      if (right == null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  };
+
+  const parseTerm = (): number | null => {
+    let left = parseFactor();
+    if (left == null) return null;
+    while (peek() === '*' || peek() === '/') {
+      const op = consume();
+      const right = parseFactor();
+      if (right == null) return null;
+      if (op === '/') {
+        if (right === 0) return null;
+        left /= right;
+      } else {
+        left *= right;
+      }
+    }
+    return left;
+  };
+
+  const parseFactor = (): number | null => {
+    if (peek() === '+') {
+      consume();
+      return parseFactor();
+    }
+    if (peek() === '-') {
+      consume();
+      const value = parseFactor();
+      return value == null ? null : -value;
+    }
+    if (peek() === '(') {
+      consume();
+      const value = parseExpression();
+      if (value == null || peek() !== ')') return null;
+      consume();
+      return value;
+    }
+    return parseNumber();
+  };
+
+  const result = parseExpression();
+  if (result == null || pos !== text.length) return null;
   if (Number.isInteger(result)) return result;
   return parseFloat(result.toFixed(4));
 }
 
 function parseQuestion(text: string) {
   const normalized = normalizeTeacherInput(text);
+  // Step engine: whole-number chains only (decimals/brackets handled as answer-only).
   const tokens = normalized.match(/(\d+|[+\-*/])/g);
   if (!tokens?.length) return null;
 
@@ -179,6 +235,17 @@ function generateLoadSteps(num: string, tempStates: number[], steps: TeacherSolv
   }
 }
 
+/** Carry must cascade — a single +1 into a 9 must roll into the next rod (mul/div demos). */
+function carryLeft(tempStates: number[], fromRod: number) {
+  let left = fromRod;
+  while (left >= 0) {
+    tempStates[left] = (tempStates[left] ?? 0) + 1;
+    if (tempStates[left] <= 9) return;
+    tempStates[left] = 0;
+    left--;
+  }
+}
+
 function generateStepsForPair(
   temp: { a: string; b: string; op: string },
   tempStates: number[],
@@ -198,8 +265,7 @@ function generateStepsForPair(
 
     if (result > 9) {
       tempStates[rodIndex] = result - 10;
-      const left = rodIndex - 1;
-      if (left >= 0) tempStates[left] += 1;
+      carryLeft(tempStates, rodIndex - 1);
     } else if (result < 0) {
       let left = rodIndex - 1;
       while (left >= 0 && tempStates[left] === 0) {
@@ -228,43 +294,49 @@ function generateMultiplicationSteps(
   tempStates: number[],
   steps: TeacherSolveStep[],
 ) {
-  const mc = parseInt(multiplicand, 10);
-  const ml = parseInt(multiplier, 10);
-  if (Number.isNaN(mc) || Number.isNaN(ml) || mc < 0 || ml < 0) return;
+  const originalMc = parseInt(multiplicand, 10);
+  const originalMl = parseInt(multiplier, 10);
+  if (Number.isNaN(originalMc) || Number.isNaN(originalMl) || originalMc < 0 || originalMl < 0) {
+    return;
+  }
 
-  if (ml === 0 || mc === 0) {
+  if (originalMl === 0 || originalMc === 0) {
     steps.push({
       rod: -1,
       type: 'info',
       value: 0,
       tech: 'Multiplication',
-      text: `${mc} × ${ml} = 0`,
+      text: `${originalMc} × ${originalMl} = 0`,
     });
     tempStates.fill(0);
     return;
   }
+
+  // Fewer repeated additions: 3×25 → add 25 three times (not 3 twenty-five times).
+  const addend = originalMl < originalMc ? originalMc : originalMl;
+  const repetitions = originalMl < originalMc ? originalMl : originalMc;
 
   steps.push({
     rod: -1,
     type: 'info',
     value: 0,
     tech: 'Multiplication',
-    text: `Multiply ${mc} × ${ml}: add ${mc}, ${ml} time(s)`,
+    text: `Multiply ${originalMc} × ${originalMl}: add ${addend}, ${repetitions} time(s)`,
   });
   tempStates.fill(0);
 
-  for (let i = 0; i < ml; i++) {
+  for (let i = 0; i < repetitions; i++) {
     steps.push({
       rod: -1,
       type: 'info',
       value: 0,
       tech: 'Multiplication',
-      text: `--- Addition ${i + 1} of ${ml}: + ${mc} ---`,
+      text: `--- Addition ${i + 1} of ${repetitions}: + ${addend} ---`,
     });
     generateStepsForPair(
       {
         a: tempStates.slice().reverse().join('').replace(/^0+/, '') || '0',
-        b: String(mc),
+        b: String(addend),
         op: '+',
       },
       tempStates,
@@ -286,6 +358,7 @@ function generateDivisionSteps(
   if (dv < 0 || ds < 0) return 'Use positive whole numbers for the division demo';
 
   const remainder = dv % ds;
+  const quotient = Math.floor(dv / ds);
   steps.push({
     rod: -1,
     type: 'info',
@@ -310,19 +383,28 @@ function generateDivisionSteps(
     running -= ds;
   }
 
-  steps.push({
-    rod: -1,
-    type: 'info',
-    value: 0,
-    tech: 'Division',
-    text:
-      remainder === 0
-        ? `Quotient = ${count} (board shows 0)`
-        : `Quotient = ${count}, remainder ${remainder} (board shows ${running})`,
-  });
+  if (remainder === 0) {
+    steps.push({
+      rod: -1,
+      type: 'info',
+      value: 0,
+      tech: 'Division',
+      text: `Quotient = ${count} — placing result on the board`,
+    });
+    tempStates.fill(0);
+    generateLoadSteps(String(count), tempStates, steps);
+  } else {
+    steps.push({
+      rod: -1,
+      type: 'info',
+      value: 0,
+      tech: 'Division',
+      text: `Quotient = ${count}, remainder ${remainder} (board shows ${running})`,
+    });
+  }
 
   if (remainder !== 0) {
-    return `${dv} ÷ ${ds} leaves remainder ${remainder}. Quotient is ${Math.floor(dv / ds)} R${remainder}.`;
+    return `${dv} ÷ ${ds} leaves remainder ${remainder}. Quotient is ${quotient} R${remainder}.`;
   }
   return null;
 }
@@ -408,8 +490,16 @@ export function applyTeacherStep(rods: RodState[], step: TeacherSolveStep): RodS
 
   if (result > 9) {
     next = setRodDigit(next, step.rod, result - 10);
-    const left = Math.max(0, step.rod - 1);
-    if (left >= 0) next = setRodDigit(next, left, getRodDigit(next, left) + 1);
+    let left = step.rod - 1;
+    while (left >= 0) {
+      const carried = getRodDigit(next, left) + 1;
+      if (carried <= 9) {
+        next = setRodDigit(next, left, carried);
+        break;
+      }
+      next = setRodDigit(next, left, 0);
+      left--;
+    }
   } else if (result < 0) {
     let left = Math.max(0, step.rod - 1);
     while (left >= 0 && getRodDigit(next, left) === 0) {

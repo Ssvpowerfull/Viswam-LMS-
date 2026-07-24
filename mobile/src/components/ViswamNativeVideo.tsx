@@ -201,5 +201,5 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
 );
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, width: '100%', height: '100%' },
+  fill: { flex: 1, width: '100%', height: '100%', minHeight: 0, backgroundColor: '#000' },
 });

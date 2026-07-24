@@ -26,6 +26,38 @@ export function slugifyReportName(name: string): string {
   );
 }
 
+function formatWhen(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString();
+}
+
+function formatLastVideo(
+  ref?: { title?: string; at?: string } | null,
+): string {
+  if (!ref?.title) return "";
+  const when = formatWhen(ref.at);
+  return when ? `${ref.title} (${when})` : ref.title;
+}
+
+/** Column order matches the super-admin OTT report format. */
+const SCHOOL_BREAKDOWN_HEADERS = [
+  "School",
+  "Month",
+  "Downloaded GB",
+  "No. of days active (>10 min)",
+  "No. of videos downloaded",
+  "No. of videos streamed",
+  "Total downloads",
+  "Total stream views",
+  "Watch time (minutes)",
+  "MAU",
+  "WAU",
+  "DAU",
+  "All-time download GB",
+];
+
 export function buildSchoolsBreakdownCsv(
   analytics: SchoolsOttUsageAnalytics,
   schools: SchoolOttUsageRow[],
@@ -36,16 +68,7 @@ export function buildSchoolsBreakdownCsv(
     csvRow(["Report period", monthLabel, analytics.monthKey]),
     csvRow(["Generated", new Date().toISOString()]),
     "",
-    csvRow([
-      "School",
-      "Month",
-      "Downloaded this month",
-      "Month downloads (files)",
-      "Total streams",
-      "Watch time (minutes)",
-      "All-time downloads",
-      "All-time download count",
-    ]),
+    csvRow(SCHOOL_BREAKDOWN_HEADERS),
   ];
 
   for (const row of schools) {
@@ -53,12 +76,17 @@ export function buildSchoolsBreakdownCsv(
       csvRow([
         row.schoolName,
         monthLabel,
-        formatDataSize(row.monthBytes),
-        row.monthDownloads,
+        row.monthGB ?? Number((row.monthBytes / 1024 ** 3).toFixed(2)),
+        row.daysActiveOver10Min ?? 0,
+        row.videosDownloaded ?? 0,
+        row.videosStreamed ?? 0,
+        row.totalDownloads,
         row.totalStreams,
         row.watchMinutes,
-        formatDataSize(row.totalBytes),
-        row.totalDownloads,
+        row.mau ?? 0,
+        row.wau ?? 0,
+        row.dau ?? 0,
+        row.totalGB ?? Number((row.totalBytes / 1024 ** 3).toFixed(2)),
       ]),
     );
   }
@@ -71,24 +99,22 @@ export function buildSchoolsBreakdownCsv(
       csvRow([
         "All schools",
         monthLabel,
-        formatDataSize(platform.monthBytes),
-        platform.monthDownloads,
+        platform.monthGB,
+        platform.daysActiveOver10Min ?? 0,
+        "",
+        "",
+        platform.totalDownloads,
         platform.totalStreams,
         platform.totalWatchMinutes,
-        formatDataSize(platform.totalBytes),
-        platform.totalDownloads,
+        platform.mau ?? 0,
+        platform.wau ?? 0,
+        platform.dau ?? 0,
+        platform.totalGB,
       ]),
     );
   }
 
   return `${lines.join("\n")}\n`;
-}
-
-function formatWhen(iso?: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString();
 }
 
 export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string {
@@ -102,14 +128,20 @@ export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string
     "",
     csvRow(["Summary"]),
     csvRow(["Metric", "Value"]),
-    csvRow(["Downloaded this month", formatDataSize(s.monthBytes)]),
-    csvRow(["Month downloads (files)", s.monthDownloads]),
-    csvRow(["Unique downloaded videos", s.uniqueDownloadedVideos]),
+    csvRow(["Downloaded GB", s.monthGB ?? Number((s.monthBytes / 1024 ** 3).toFixed(2))]),
+    csvRow(["No. of days active (>10 min)", s.daysActiveOver10Min ?? 0]),
+    csvRow(["No. of videos downloaded", s.uniqueDownloadedVideos]),
+    csvRow(["No. of videos streamed", s.uniqueStreamedVideos]),
+    csvRow(["Last video streamed", formatLastVideo(s.lastVideoStreamed)]),
+    csvRow(["Last video downloaded", formatLastVideo(s.lastVideoDownloaded)]),
+    csvRow(["Total downloads", s.totalDownloads]),
+    csvRow(["MAU", s.mau ?? 0]),
+    csvRow(["WAU", s.wau ?? 0]),
+    csvRow(["DAU", s.dau ?? 0]),
     csvRow(["Total stream views", s.totalStreams]),
-    csvRow(["Unique streamed videos", s.uniqueStreamedVideos]),
     csvRow(["Watch time (minutes)", s.watchMinutes]),
-    csvRow(["All-time downloads", formatDataSize(s.totalBytes)]),
-    csvRow(["All-time download count", s.totalDownloads]),
+    csvRow(["All-time download GB", s.totalGB ?? Number((s.totalBytes / 1024 ** 3).toFixed(2))]),
+    csvRow(["Month downloads (files)", s.monthDownloads]),
     "",
     csvRow(["Downloaded videos"]),
     csvRow([

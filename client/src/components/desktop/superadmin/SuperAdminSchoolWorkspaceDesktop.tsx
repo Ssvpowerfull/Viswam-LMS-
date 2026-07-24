@@ -40,6 +40,7 @@ import {
   type TeacherProductRow,
 } from '@/components/admin/TeacherProductAssignmentEditor';
 import { AbacusAccessPanel } from '@/components/admin/AbacusAccessPanel';
+import { AbacusAssignStudentsDialog } from '@/components/admin/AbacusAssignStudentsDialog';
 import {
   fetchSchoolClasses,
   fetchSchoolLicenseAssignments,
@@ -84,8 +85,14 @@ import {
   TEACHER_CSV_HEADERS,
   uploadTeachersCsv,
 } from '@/lib/teacher-csv';
-import { fetchAbacusCatalog, fetchAbacusSchoolByLmsAdmin } from '@/lib/abacus-api';
+import {
+  fetchAbacusCatalog,
+  fetchAbacusSchoolByLmsAdmin,
+  fetchAbacusTeachers,
+  matchAbacusTeacherByLmsLogin,
+} from '@/lib/abacus-api';
 import type { AbacusCategory } from '@/lib/abacus-types';
+import { useToast } from '@/hooks/use-toast';
 
 type TabId = 'classes' | 'students' | 'teachers';
 
@@ -236,6 +243,7 @@ type Props = { schoolAdminId: string };
 
 export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Props) {
   const [, setLocation] = useLocation();
+  const { toast } = useToast();
   const [tab, setTab] = useState<TabId>('classes');
   const [bootLoading, setBootLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -280,6 +288,11 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
   const [assignOpen, setAssignOpen] = useState(false);
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
   const [abacusDefaults, setAbacusDefaults] = useState({ category: '', level: '' });
+  const [abacusSchoolId, setAbacusSchoolId] = useState('');
+  const [abacusStudentsOpen, setAbacusStudentsOpen] = useState(false);
+  const [abacusStudentsTeacherId, setAbacusStudentsTeacherId] = useState<string | null>(null);
+  const [abacusStudentsTeacherName, setAbacusStudentsTeacherName] = useState('');
+  const [abacusStudentsCeiling, setAbacusStudentsCeiling] = useState('');
   const [resetPassword, setResetPassword] = useState('');
   const [teacherSearchQuery, setTeacherSearchQuery] = useState('');
 
@@ -340,6 +353,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
           category: linkedAbacus?.category || '',
           level: linkedAbacus?.level || '',
         });
+        setAbacusSchoolId(linkedAbacus?.id || '');
       } finally {
         setBootLoading(false);
         setRefreshing(false);
@@ -473,6 +487,40 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
     setAssignRows(teacherRowsFromApi(teacher.productAssignments, schoolAssignments, products));
     setAssignOpen(true);
     setMsg('');
+  };
+
+  const openAbacusStudents = async (teacher: SchoolTeacher) => {
+    if (!abacusSchoolId) {
+      toast({
+        title: 'Abacus profile missing',
+        description: 'Create the school Abacus profile first (category & level).',
+        variant: 'destructive',
+      });
+      return;
+    }
+    try {
+      const abacusTeachers = await fetchAbacusTeachers(abacusSchoolId);
+      const match = matchAbacusTeacherByLmsLogin(abacusTeachers, teacher);
+      if (!match) {
+        toast({
+          title: 'No Abacus teacher profile',
+          description:
+            'Enable Abacus on this teacher (Edit → Abacus portal) and save, then try again.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      setAbacusStudentsTeacherId(match.id);
+      setAbacusStudentsTeacherName(match.fullName || teacher.fullName);
+      setAbacusStudentsCeiling(`${match.category} · ${match.level}`);
+      setAbacusStudentsOpen(true);
+    } catch (e: unknown) {
+      toast({
+        title: 'Could not open students',
+        description: e instanceof Error ? e.message : 'Error',
+        variant: 'destructive',
+      });
+    }
   };
 
   const saveAssign = async () => {
@@ -951,6 +999,14 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
                       accent
                       onClick={() => openAssign(t)}
                     />
+                    {schoolHasAbacus ? (
+                      <ActionBtn
+                        label="Students"
+                        icon={Users}
+                        accent
+                        onClick={() => void openAbacusStudents(t)}
+                      />
+                    ) : null}
                     <ActionBtn
                       label="Delete"
                       icon={Trash2}
@@ -1098,6 +1154,21 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AbacusAssignStudentsDialog
+        open={abacusStudentsOpen}
+        onOpenChange={(next) => {
+          setAbacusStudentsOpen(next);
+          if (!next) {
+            setAbacusStudentsTeacherId(null);
+            setAbacusStudentsTeacherName('');
+            setAbacusStudentsCeiling('');
+          }
+        }}
+        abacusTeacherId={abacusStudentsTeacherId}
+        teacherName={abacusStudentsTeacherName}
+        teacherCeilingLabel={abacusStudentsCeiling || undefined}
+      />
 
       <Dialog open={confirmDeleteSchool} onOpenChange={setConfirmDeleteSchool}>
         <DialogContent>

@@ -3,6 +3,7 @@ import AbacusSchool from '../models/AbacusSchool.js';
 import AbacusTeacher from '../models/AbacusTeacher.js';
 import AbacusStudent from '../models/AbacusStudent.js';
 import AbacusCatalog from '../models/AbacusCatalog.js';
+import AbacusPracticeResult from '../models/AbacusPracticeResult.js';
 import {
   DEFAULT_ABACUS_CATEGORIES,
   formatAllowedAccessSummary,
@@ -664,10 +665,16 @@ export async function updateStudent(id, body) {
 
   if (categoryOrLevelChanged && student.teacherId) {
     const assignedTeacher = await AbacusTeacher.findById(student.teacherId).lean();
+    const categories = await getCatalogCategories();
     if (
       !assignedTeacher
-      || assignedTeacher.category !== fields.category
-      || assignedTeacher.level !== fields.level
+      || !isWithinRankCeiling(
+        fields.category,
+        fields.level,
+        assignedTeacher.category,
+        assignedTeacher.level,
+        categories,
+      )
     ) {
       student.teacherId = null;
     }
@@ -694,20 +701,33 @@ export async function deleteStudent(id) {
   return { success: true };
 }
 
-/** Students assignable to a teacher: same school, rank at or below teacher's ceiling. */
+/** Students in school for teacher assign UI (eligible + above-ceiling, with flags). */
 export async function listStudentCandidatesForTeacher(teacher) {
   const categories = await getCatalogCategories();
   const rows = await AbacusStudent.find({
     schoolId: teacher.schoolId,
     isActive: { $ne: false },
   })
-    .select('fullName email className category level teacherId')
+    .select('fullName email username className category level teacherId')
     .sort({ fullName: 1 })
     .lean();
 
-  return rows.filter((s) =>
-    isWithinRankCeiling(s.category, s.level, teacher.category, teacher.level, categories),
-  );
+  return rows.map((s) => {
+    const eligible = isWithinRankCeiling(
+      s.category,
+      s.level,
+      teacher.category,
+      teacher.level,
+      categories,
+    );
+    return {
+      ...s,
+      eligible,
+      ineligibleReason: eligible
+        ? ''
+        : `Above teacher ceiling (${teacher.category} · ${teacher.level})`,
+    };
+  });
 }
 
 /** True only for the dedicated school portal login (explicit flag on the teacher row). */
@@ -737,34 +757,165 @@ export async function listStudentsForPortal(teacher) {
       schoolId: teacher.schoolId,
       isActive: { $ne: false },
     })
-      .select('fullName email className category level teacherId')
+      .select('fullName email username className category level teacherId')
       .sort({ fullName: 1 })
       .lean();
   }
-  return listStudentsForTeacher(teacher);
+  // Regular teachers: only explicitly assigned students (full roster of their class).
+  return listAssignedStudentsForTeacher(teacher);
 }
 
-/** Students visible to a teacher: explicitly assigned, or unassigned within rank ceiling. */
-export async function listStudentsForTeacher(teacher) {
-  const categories = await getCatalogCategories();
-  const teacherId = teacher._id.toString();
-  const rows = await AbacusStudent.find({
+/** Explicitly assigned students only (what the teacher “owns”). */
+export async function listAssignedStudentsForTeacher(teacher) {
+  return AbacusStudent.find({
     schoolId: teacher.schoolId,
     isActive: { $ne: false },
-    $or: [
-      { teacherId: teacher._id },
-      { $or: [{ teacherId: null }, { teacherId: { $exists: false } }] },
-    ],
+    teacherId: teacher._id,
   })
-    .select('fullName email className category level teacherId')
+    .select('fullName email username className category level teacherId')
     .sort({ fullName: 1 })
     .lean();
+}
 
-  return rows.filter((s) => {
-    if (s.teacherId?.toString() === teacherId) return true;
-    if (s.teacherId) return false;
-    return isWithinRankCeiling(s.category, s.level, teacher.category, teacher.level, categories);
-  });
+/** Students visible to a teacher for tools that still include unassigned-in-ceiling. */
+export async function listStudentsForTeacher(teacher) {
+  const categories = await getCatalogCategories();
+  const teacherOid = teacher._id;
+  const select = 'fullName email username className category level teacherId';
+
+  const [assigned, unassigned] = await Promise.all([
+    AbacusStudent.find({
+      schoolId: teacher.schoolId,
+      isActive: { $ne: false },
+      teacherId: teacherOid,
+    })
+      .select(select)
+      .sort({ fullName: 1 })
+      .lean(),
+    AbacusStudent.find({
+      schoolId: teacher.schoolId,
+      isActive: { $ne: false },
+      $or: [{ teacherId: null }, { teacherId: { $exists: false } }],
+    })
+      .select(select)
+      .sort({ fullName: 1 })
+      .lean(),
+  ]);
+
+  const unassignedInCeiling = unassigned.filter((s) =>
+    isWithinRankCeiling(s.category, s.level, teacher.category, teacher.level, categories),
+  );
+
+  const seen = new Set();
+  const out = [];
+  for (const row of [...assigned, ...unassignedInCeiling]) {
+    const id = row._id.toString();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(row);
+  }
+  return out;
+}
+
+/**
+ * Practice result summaries keyed by student id for teacher roster views.
+ * @param {Array<{ _id: any, email?: string }>} students
+ */
+export async function summarizeStudentPracticeResults(students = []) {
+  const list = Array.isArray(students) ? students : [];
+  if (!list.length) return {};
+
+  const idSet = new Set(list.map((s) => String(s._id)));
+  const emailKeys = new Set();
+  const emailToIds = new Map();
+
+  for (const s of list) {
+    const id = String(s._id);
+    const login = normalizeAbacusLogin(s.email);
+    const legacy = login ? `${login}@abacus.com` : '';
+    for (const key of [login, legacy, String(s.email || '').toLowerCase()].filter(Boolean)) {
+      emailKeys.add(key);
+      if (!emailToIds.has(key)) emailToIds.set(key, new Set());
+      emailToIds.get(key).add(id);
+    }
+  }
+
+  const rows = await AbacusPracticeResult.find({
+    userRole: 'student',
+    $or: [
+      { userId: { $in: [...idSet] } },
+      { email: { $in: [...emailKeys] } },
+    ],
+  })
+    .sort({ createdAt: -1 })
+    .limit(2000)
+    .lean();
+
+  const byStudent = Object.fromEntries(
+    [...idSet].map((id) => [
+      id,
+      {
+        totalAttempts: 0,
+        assessments: 0,
+        avgScore: 0,
+        latestScore: null,
+        latestTotal: null,
+        latestMode: null,
+        latestAt: null,
+        results: [],
+      },
+    ]),
+  );
+
+  const scoreSums = Object.fromEntries([...idSet].map((id) => [id, { sum: 0, n: 0 }]));
+
+  for (const r of rows) {
+    const byUserId = r.userId ? String(r.userId) : '';
+    let studentIds = [];
+    if (byUserId && idSet.has(byUserId)) {
+      studentIds = [byUserId];
+    } else {
+      const email = String(r.email || '').toLowerCase();
+      studentIds = [...(emailToIds.get(email) || [])];
+    }
+    for (const sid of studentIds) {
+      const bucket = byStudent[sid];
+      if (!bucket) continue;
+      bucket.totalAttempts += 1;
+      if (String(r.mode || '').toLowerCase() === 'assessment') bucket.assessments += 1;
+      const total = Number(r.total) || 0;
+      const score = Number(r.score) || 0;
+      if (total > 0) {
+        scoreSums[sid].sum += (score / total) * 100;
+        scoreSums[sid].n += 1;
+      }
+      const entry = {
+        id: r._id.toString(),
+        mode: r.mode,
+        category: r.category,
+        level_name: r.levelName,
+        level_rank: r.levelRank,
+        score,
+        total,
+        time_taken: r.timeTaken,
+        created_at: r.createdAt,
+      };
+      if (bucket.results.length < 20) bucket.results.push(entry);
+      if (!bucket.latestAt) {
+        bucket.latestScore = score;
+        bucket.latestTotal = total;
+        bucket.latestMode = r.mode;
+        bucket.latestAt = r.createdAt;
+      }
+    }
+  }
+
+  for (const sid of idSet) {
+    const { sum, n } = scoreSums[sid];
+    byStudent[sid].avgScore = n ? Math.round(sum / n) : 0;
+  }
+
+  return byStudent;
 }
 
 export async function getPortalAccessMeta(category, level) {

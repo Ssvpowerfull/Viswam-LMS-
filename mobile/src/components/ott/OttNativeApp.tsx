@@ -53,6 +53,7 @@ import {
   getOfflineFile,
   isOttDownloadCancelledError,
   listOfflineFiles,
+  OTT_OFFLINE_UNINSTALL_WARNING_SHORT,
   removeOfflineOtt,
   toPlaybackUri,
   type OfflineOttFile,
@@ -690,9 +691,15 @@ export function OttNativeApp({
 
       await load();
       if (audience === 'student') {
-        Alert.alert('Downloaded', 'Saved for offline viewing. Tap Play offline on the video card.');
+        Alert.alert(
+          'Downloaded',
+          `Saved for offline viewing. Tap Play offline on the video card.\n\n${OTT_OFFLINE_UNINSTALL_WARNING_SHORT}`,
+        );
       } else {
-        Alert.alert('Downloaded', 'Saved on this device. Tap Play offline on the video card.');
+        Alert.alert(
+          'Downloaded',
+          `Saved on this device. Tap Play offline on the video card.\n\n${OTT_OFFLINE_UNINSTALL_WARNING_SHORT}`,
+        );
       }
     } catch (e: unknown) {
       if (isOttDownloadCancelledError(e)) return;
@@ -867,7 +874,7 @@ export function OttNativeApp({
                 ? 'Watch online or download videos for offline viewing on this device'
                 : showStream
                   ? 'Stream videos on this device'
-                  : 'Download videos to watch offline on this device'}
+                  : 'Download videos to watch offline on this device. Uninstalling the app deletes them.'}
             </Text>
           </View>
         )}

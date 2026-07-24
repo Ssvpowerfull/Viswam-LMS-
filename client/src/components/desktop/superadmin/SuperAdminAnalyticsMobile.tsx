@@ -11,6 +11,7 @@ import {
   PlayCircle,
   RotateCcw,
   Search,
+  Users,
 } from "lucide-react";
 import {
   buildSchoolDetailReportCsv,
@@ -94,9 +95,13 @@ function SchoolUsageCard({
         <div className="flex items-start">
           <Metric label="Downloaded" value={formatDataSize(row.monthBytes)} sub={`${row.monthDownloads} this month`} />
           <Divider />
-          <Metric label="Streamed" value={row.totalStreams.toLocaleString()} sub="total views" />
+          <Metric label="Streamed" value={(row.videosStreamed ?? row.totalStreams).toLocaleString()} sub="videos / views" />
           <Divider />
-          <Metric label="Watch time" value={formatWatch(row.watchMinutes)} sub="all time" />
+          <Metric
+            label="MAU / WAU / DAU"
+            value={`${row.mau ?? 0} / ${row.wau ?? 0} / ${row.dau ?? 0}`}
+            sub={`${row.daysActiveOver10Min ?? 0} active days`}
+          />
         </div>
       </button>
 
@@ -278,27 +283,59 @@ function SchoolDetail({
         <>
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <SaStatCard
-              label="Downloaded (month)"
-              value={formatDataSize(s?.monthBytes ?? 0)}
-              hint={`${s?.monthDownloads ?? 0} files`}
+              label="Downloaded GB"
+              value={`${s?.monthGB ?? Number(((s?.monthBytes ?? 0) / 1024 ** 3).toFixed(2))} GB`}
+              hint={`${s?.monthDownloads ?? 0} files this month`}
               icon={CloudDownload}
               accent="navy"
               valueSingleLine
             />
             <SaStatCard
-              label="All-time downloads"
-              value={formatDataSize(s?.totalBytes ?? 0)}
-              hint={`${s?.totalDownloads ?? 0} files`}
+              label="Days active (>10 min)"
+              value={(s?.daysActiveOver10Min ?? 0).toLocaleString()}
+              hint="Calendar days with ≥10 min watch"
+              icon={CalendarDays}
+              accent="emerald"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="Videos downloaded"
+              value={(s?.uniqueDownloadedVideos ?? 0).toLocaleString()}
+              hint={`${s?.totalDownloads ?? 0} total downloads`}
               icon={Archive}
               accent="gold"
               valueSingleLine
             />
             <SaStatCard
-              label="Total streams"
-              value={(s?.totalStreams ?? 0).toLocaleString()}
-              hint={`${s?.uniqueStreamedVideos ?? 0} videos`}
+              label="Videos streamed"
+              value={(s?.uniqueStreamedVideos ?? 0).toLocaleString()}
+              hint={`${s?.totalStreams ?? 0} stream views`}
               icon={PlayCircle}
               accent="sky"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="MAU"
+              value={(s?.mau ?? 0).toLocaleString()}
+              hint="Active users · 30 days"
+              icon={Users}
+              accent="navy"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="WAU"
+              value={(s?.wau ?? 0).toLocaleString()}
+              hint="Active users · 7 days"
+              icon={Users}
+              accent="sky"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="DAU"
+              value={(s?.dau ?? 0).toLocaleString()}
+              hint="Active users · today"
+              icon={Users}
+              accent="emerald"
               valueSingleLine
             />
             <SaStatCard
@@ -306,10 +343,40 @@ function SchoolDetail({
               value={formatWatch(s?.watchMinutes ?? 0)}
               hint="all time"
               icon={Clock}
-              accent="emerald"
+              accent="gold"
               valueSingleLine
             />
           </div>
+
+          {(s?.lastVideoStreamed || s?.lastVideoDownloaded) && (
+            <div
+              className="mb-5 grid gap-3 rounded-2xl border p-4 sm:grid-cols-2"
+              style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+            >
+              <div>
+                <div className="text-xs font-semibold" style={{ color: "var(--m-text-muted)" }}>
+                  Last video streamed
+                </div>
+                <div className="mt-1 font-bold" style={{ color: "var(--m-text)" }}>
+                  {s?.lastVideoStreamed?.title || "—"}
+                </div>
+                <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                  {formatWhen(s?.lastVideoStreamed?.at)}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs font-semibold" style={{ color: "var(--m-text-muted)" }}>
+                  Last video downloaded
+                </div>
+                <div className="mt-1 font-bold" style={{ color: "var(--m-text)" }}>
+                  {s?.lastVideoDownloaded?.title || "—"}
+                </div>
+                <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                  {formatWhen(s?.lastVideoDownloaded?.at)}
+                </div>
+              </div>
+            </div>
+          )}
 
           <SectionTitle title="Downloaded videos" count={detail.downloadedVideos.length} />
           {detail.downloadedVideos.length === 0 ? (
@@ -529,7 +596,7 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
       {onBack ? <SuperAdminBackBar onBack={onBack} /> : null}
       <SaPageHeader
         title="Analytics"
-        subtitle="Per-school OTT data — downloads, streams & watch time"
+        subtitle="Super-admin OTT reports — downloads, streams & engagement (MAU/WAU/DAU)"
       />
 
       {platform ? (
@@ -566,6 +633,38 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
               hint="Combined streaming minutes"
               icon={Clock}
               accent="emerald"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="MAU"
+              value={(platform.mau ?? 0).toLocaleString()}
+              hint="Active users · 30 days"
+              icon={Users}
+              accent="navy"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="WAU"
+              value={(platform.wau ?? 0).toLocaleString()}
+              hint="Active users · 7 days"
+              icon={Users}
+              accent="sky"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="DAU"
+              value={(platform.dau ?? 0).toLocaleString()}
+              hint="Active users · today"
+              icon={Users}
+              accent="emerald"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="Days active (>10 min)"
+              value={(platform.daysActiveOver10Min ?? 0).toLocaleString()}
+              hint="Platform calendar days"
+              icon={CalendarDays}
+              accent="gold"
               valueSingleLine
             />
           </div>

@@ -5,7 +5,8 @@ export const TEACHER_QUESTION_KEYPAD_ROWS = [
   ['7', '8', '9', '÷'],
   ['4', '5', '6', '×'],
   ['1', '2', '3', '-'],
-  ['0', '+', '⌫', 'C'],
+  ['0', '.', '+', '⌫'],
+  ['(', ')', 'C'],
   [TEACHER_QUESTION_ENTER_KEY],
 ] as const;
 

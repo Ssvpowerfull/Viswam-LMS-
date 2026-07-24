@@ -38,6 +38,7 @@ import {
 } from '@/components/admin/school-workspace-styles';
 import { SuperAdminEmptyState } from '@/components/super-admin/premium';
 import {
+  AbacusCategoryLevelFields,
   schoolProductCodesIncludeAbacus,
   isAbacusProductRef,
 } from '@/components/admin/AbacusCategoryLevelFields';
@@ -175,6 +176,8 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
   const [genClassNumber, setGenClassNumber] = useState('');
   const [genMode, setGenMode] = useState<GenerationMode>('count');
   const [genCount, setGenCount] = useState(15);
+  const [genAbacusCategory, setGenAbacusCategory] = useState('');
+  const [genAbacusLevel, setGenAbacusLevel] = useState('');
   const [genCapacityRemaining, setGenCapacityRemaining] = useState<number | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
@@ -201,6 +204,12 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
       .then(([catalog, linked]) => {
         setAbacusCatalog(catalog);
         setAbacusSchool(linked);
+        if (linked?.category) {
+          setGenAbacusCategory((prev) => prev || linked.category || '');
+        }
+        if (linked?.level) {
+          setGenAbacusLevel((prev) => prev || linked.level || '');
+        }
       })
       .catch(() => {
         setAbacusCatalog([]);
@@ -583,6 +592,14 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
       toast({ title: 'Invalid count', description: 'Enter at least 1 student.', variant: 'destructive' });
       return;
     }
+    if (schoolHasAbacus && (!genAbacusCategory || !genAbacusLevel)) {
+      toast({
+        title: 'Abacus level required',
+        description: 'Select Abacus category and level for generated students.',
+        variant: 'destructive',
+      });
+      return;
+    }
     setIsGenerating(true);
     try {
       const result = await generateStudentLogins({
@@ -590,6 +607,13 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
         classId: genClassId,
         generationMode: genMode,
         count: genMode === 'count' ? genCount : undefined,
+        ...(schoolHasAbacus
+          ? {
+              abacusEnabled: true,
+              category: genAbacusCategory,
+              level: genAbacusLevel,
+            }
+          : {}),
       });
       if (!result.ok || !result.data) {
         throw new Error(result.message || 'Generation failed');
@@ -1328,10 +1352,30 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
                     Licensed capacity: {genCapacityRemaining} slot(s) remaining for this class.
                   </p>
                 ) : null}
+                {schoolHasAbacus ? (
+                  <div className="rounded-lg border border-emerald-100 bg-white/70 p-3 space-y-3">
+                    <p className="text-sm font-medium text-slate-700">
+                      Abacus level for all generated students
+                    </p>
+                    <AbacusCategoryLevelFields
+                      catalog={abacusCatalog}
+                      category={genAbacusCategory}
+                      level={genAbacusLevel}
+                      onCategoryChange={setGenAbacusCategory}
+                      onLevelChange={setGenAbacusLevel}
+                      fieldClass={cn(SWS_FIELD, 'h-10')}
+                      levelLabel="Level (ceiling)"
+                    />
+                  </div>
+                ) : null}
                 <Button
                   type="button"
                   className={cn(adminPremiumAccentBtn, 'h-10')}
-                  disabled={isGenerating || !genClassId}
+                  disabled={
+                    isGenerating ||
+                    !genClassId ||
+                    (schoolHasAbacus && (!genAbacusCategory || !genAbacusLevel))
+                  }
                   onClick={handleGenerateStudentLogins}
                 >
                   {isGenerating ? (
@@ -1703,7 +1747,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
                           setNewStudent((prev) => ({ ...prev, abacusLevel: value }))
                         }
                         fieldClass={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}
-                        levelLabel="Level"
+                        levelLabel="Level (ceiling)"
                       />
                     ) : null}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2140,7 +2184,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
                     setEditStudent((prev) => ({ ...prev, abacusLevel: value }))
                   }
                   fieldClass={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}
-                  levelLabel="Level"
+                        levelLabel="Level (ceiling)"
                 />
                 <div className="space-y-2">
                   <Label htmlFor="edit-abacus-password" className="text-[var(--brand-navy)]">

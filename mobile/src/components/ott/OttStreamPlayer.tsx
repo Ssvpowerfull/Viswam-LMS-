@@ -345,7 +345,21 @@ export function OttStreamPlayer({
 
   return (
     <View style={styles.root}>
-      <View style={styles.stage}>{media}</View>
+      <View style={styles.stage}>
+        <View
+          style={[
+            styles.mediaFrame,
+            {
+              marginTop: Math.max(insets.top, 0),
+              marginBottom: Math.max(insets.bottom, 0),
+              marginLeft: Math.max(insets.left, 0),
+              marginRight: Math.max(insets.right, 0),
+            },
+          ]}
+        >
+          {media}
+        </View>
+      </View>
 
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
 
@@ -405,8 +419,9 @@ export function OttStreamPlayer({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1, backgroundColor: '#000', minHeight: 0 },
   stage: { flex: 1, minHeight: 0, backgroundColor: '#000' },
+  mediaFrame: { flex: 1, minHeight: 0, backgroundColor: '#000', position: 'relative' },
   tvBackBtn: {
     position: 'absolute',
     zIndex: 210,
@@ -415,7 +430,13 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
-  media: { flex: 1, width: '100%', height: '100%', backgroundColor: '#000' },
+  media: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    minHeight: 0,
+    backgroundColor: '#000',
+  },
   unavailable: {
     flex: 1,
     alignItems: 'center',

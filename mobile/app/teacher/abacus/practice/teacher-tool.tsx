@@ -8,6 +8,14 @@ import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { TEACHER_TOOL_LABEL } from '@/src/lib/abacus/practice-utils';
 import { colors, spacing } from '@/src/theme';
 
+const PRACTICE_HUB = '/teacher/abacus/practice';
+
+function leaveToPractice(router: ReturnType<typeof useRouter>) {
+  // Replace (not push/back): clears Tutorial from the stack so Android back
+  // cannot reopen it from Practice.
+  router.replace(PRACTICE_HUB);
+}
+
 export default function TeacherLmsAbacusTool() {
   const router = useRouter();
   const { loading, profile, error } = useAbacusPortal();
@@ -33,7 +41,7 @@ export default function TeacherLmsAbacusTool() {
           marginBottom: spacing.xs,
           alignSelf: 'flex-start',
         }}
-        onPress={() => router.push('/teacher/abacus/practice')}
+        onPress={() => leaveToPractice(router)}
         accessibilityRole="button"
       >
         <Ionicons name="chevron-back" size={22} color={colors.emeraldDark} />
@@ -49,7 +57,10 @@ export default function TeacherLmsAbacusTool() {
           {TEACHER_TOOL_LABEL}
         </Text>
       </View>
-      <AbacusTeacherToolPanel profile={profile} />
+      <AbacusTeacherToolPanel
+        profile={profile}
+        onLeave={() => leaveToPractice(router)}
+      />
     </SafeAreaView>
   );
 }

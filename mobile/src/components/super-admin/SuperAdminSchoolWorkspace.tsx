@@ -50,7 +50,10 @@ import { deleteSchoolAdmin } from '@/src/lib/super-admin/admins';
 import {
   fetchAbacusCatalog,
   fetchAbacusSchoolByLmsAdmin,
+  fetchAbacusTeachers,
+  matchAbacusTeacherByLmsLogin,
 } from '@/src/lib/abacus/admin';
+import { AbacusAssignStudentsModalNative } from '@/src/components/super-admin/AbacusAssignStudentsModalNative';
 import { schoolHasAbacusProduct } from '@/src/lib/school-abacus';
 import {
   downloadStudentCsvTemplate,
@@ -68,6 +71,7 @@ import {
   generateStudentLogins,
   type GenerationMode,
 } from '@/src/lib/student-generate';
+import { AbacusCategoryLevelFieldsNative } from '@/src/components/super-admin/AbacusCategoryLevelFieldsNative';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 
 type TabId = 'classes' | 'students' | 'teachers';
@@ -98,6 +102,10 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [assignTeacher, setAssignTeacher] = useState<SchoolTeacher | null>(null);
   const [assignRows, setAssignRows] = useState<TeacherProductRow[]>([]);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [abacusStudentsOpen, setAbacusStudentsOpen] = useState(false);
+  const [abacusStudentsTeacherId, setAbacusStudentsTeacherId] = useState<string | null>(null);
+  const [abacusStudentsTeacherName, setAbacusStudentsTeacherName] = useState('');
+  const [abacusStudentsCeiling, setAbacusStudentsCeiling] = useState('');
   const [addTeacherOpen, setAddTeacherOpen] = useState(false);
   const [editTeacher, setEditTeacher] = useState<SchoolTeacher | null>(null);
   const [editStudent, setEditStudent] = useState<SchoolStudent | null>(null);
@@ -120,6 +128,8 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const [genClassNumber, setGenClassNumber] = useState('');
   const [genMode, setGenMode] = useState<GenerationMode>('count');
   const [genCount, setGenCount] = useState('15');
+  const [genAbacusCategory, setGenAbacusCategory] = useState('');
+  const [genAbacusLevel, setGenAbacusLevel] = useState('');
   const [genCapacityRemaining, setGenCapacityRemaining] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
   const [studentLimit, setStudentLimit] = useState(ROSTER_BATCH);
@@ -167,6 +177,12 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         category: linkedAbacus?.category || '',
         level: linkedAbacus?.level || '',
       });
+      if (linkedAbacus?.category) {
+        setGenAbacusCategory((prev) => prev || linkedAbacus.category || '');
+      }
+      if (linkedAbacus?.level) {
+        setGenAbacusLevel((prev) => prev || linkedAbacus.level || '');
+      }
       // Some API responses use raw Mongo `_id` instead of the normalized `id`.
       const rawAbacusId = (linkedAbacus as { _id?: string } | null)?._id;
       setAbacusSchoolId(String(linkedAbacus?.id || rawAbacusId || ''));
@@ -236,6 +252,10 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       setMsg('Select a class first.');
       return;
     }
+    if (schoolHasAbacus && (!genAbacusCategory || !genAbacusLevel)) {
+      setMsg('Select Abacus category and level for generated students.');
+      return;
+    }
     const countNum = Math.max(1, parseInt(genCount, 10) || 1);
     setGenerating(true);
     setMsg('');
@@ -244,6 +264,13 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         classId: genClassId,
         generationMode: genMode,
         count: genMode === 'count' ? countNum : undefined,
+        ...(schoolHasAbacus
+          ? {
+              abacusEnabled: true,
+              category: genAbacusCategory,
+              level: genAbacusLevel,
+            }
+          : {}),
       });
       if (!res.ok || !res.data?.csv) {
         throw new Error(res.message || 'Generation failed');
@@ -275,6 +302,28 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
     );
     setAssignOpen(true);
     setMsg('');
+  };
+
+  const openAbacusStudents = async (teacher: SchoolTeacher) => {
+    if (!abacusSchoolId) {
+      setMsg('Create the school Abacus profile first (category & level).');
+      return;
+    }
+    try {
+      const abacusTeachers = await fetchAbacusTeachers(abacusSchoolId);
+      const match = matchAbacusTeacherByLmsLogin(abacusTeachers, teacher);
+      if (!match) {
+        setMsg('Enable Abacus on this teacher (Edit → Abacus portal), then try again.');
+        return;
+      }
+      setAbacusStudentsTeacherId(match.id);
+      setAbacusStudentsTeacherName(match.fullName || teacher.fullName);
+      setAbacusStudentsCeiling(`${match.category} · ${match.level}`);
+      setAbacusStudentsOpen(true);
+      setMsg('');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Could not open students');
+    }
   };
 
   const saveAssign = async () => {
@@ -545,11 +594,27 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
             {genCapacityRemaining != null ? (
               <Text style={styles.rowMeta}>Licensed capacity: {genCapacityRemaining} slot(s) left</Text>
             ) : null}
+            {schoolHasAbacus ? (
+              <>
+                <Text style={styles.genLabel}>Abacus level for all generated students</Text>
+                <AbacusCategoryLevelFieldsNative
+                  catalog={abacusCatalog}
+                  category={genAbacusCategory}
+                  level={genAbacusLevel}
+                  onCategoryChange={setGenAbacusCategory}
+                  onLevelChange={setGenAbacusLevel}
+                />
+              </>
+            ) : null}
             <SaButton
               label={generating ? 'Generating…' : 'Generate Student Logins'}
               onPress={() => void runQuickGenerate()}
               loading={generating}
-              disabled={!genClassId || generating}
+              disabled={
+                !genClassId ||
+                generating ||
+                (schoolHasAbacus && (!genAbacusCategory || !genAbacusLevel))
+              }
             />
           </SaPanel>
 
@@ -726,6 +791,12 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                       <Ionicons name="layers-outline" size={18} color={colors.emerald} />
                       <Text style={styles.assignBtnText}>Products</Text>
                     </Pressable>
+                    {schoolHasAbacus ? (
+                      <Pressable style={styles.assignBtn} onPress={() => void openAbacusStudents(t)}>
+                        <Ionicons name="people-outline" size={18} color={colors.emerald} />
+                        <Text style={styles.assignBtnText}>Students</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                   <View style={styles.productChips}>
                     {(t.productAssignments || []).map((row) => (
@@ -858,6 +929,23 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
           </View>
         </SafeAreaView>
       </Modal>
+
+      <AbacusAssignStudentsModalNative
+        visible={abacusStudentsOpen}
+        abacusTeacherId={abacusStudentsTeacherId}
+        teacherName={abacusStudentsTeacherName}
+        teacherCeilingLabel={abacusStudentsCeiling || undefined}
+        onClose={() => {
+          setAbacusStudentsOpen(false);
+          setAbacusStudentsTeacherId(null);
+          setAbacusStudentsTeacherName('');
+          setAbacusStudentsCeiling('');
+        }}
+        onSaved={() => {
+          setMsg('Abacus students assigned');
+          void load({ silent: true });
+        }}
+      />
 
       <Modal
         visible={confirmDeleteOpen}

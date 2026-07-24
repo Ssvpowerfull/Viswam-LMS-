@@ -5,6 +5,7 @@ import { SaButton } from '@/src/components/super-admin/form-ui';
 import { AbacusQuestionText } from '@/src/components/abacus/AbacusQuestionText';
 import {
   PHYSICAL_PRACTICE_LABEL,
+  formatAbacusLevelLabel,
   formatAbacusResultMeta,
   practiceModeLabel,
   scoreAbacusAnswer,
@@ -58,8 +59,9 @@ export function AbacusSessionResultView({
     ? 'Assessment Results'
     : isPhysical
       ? `${PHYSICAL_PRACTICE_LABEL} Results`
-      : 'Practice Results';
+      : 'Result Sheet';
   const subtitle = saveError ? 'Could not save to server' : 'Result saved';
+  const levelLabel = formatAbacusLevelLabel(category, levelName) || String(levelName || '').trim();
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
@@ -78,6 +80,7 @@ export function AbacusSessionResultView({
           Total marks: {score} / {total}
         </Text>
         <Text style={styles.meta}>{formatAbacusResultMeta(category, levelName)}</Text>
+        {levelLabel ? <Text style={styles.levelLine}>Level: {levelLabel}</Text> : null}
         {timeTakenSec > 0 ? (
           <Text style={styles.meta}>Time taken: {formatTime(timeTakenSec)}</Text>
         ) : null}
@@ -150,6 +153,7 @@ const styles = StyleSheet.create({
   modeAssessment: { color: colors.danger },
   scoreLine: { fontSize: 22, fontWeight: '800', color: colors.navy },
   meta: { fontSize: 14, color: colors.textMuted, marginTop: 4 },
+  levelLine: { fontSize: 16, fontWeight: '700', color: colors.navy, marginTop: 6 },
   saved: { fontSize: 12, color: colors.emerald, fontWeight: '600', marginTop: 8 },
   saveError: { fontSize: 12, color: colors.danger, marginTop: 8, textAlign: 'center' },
   grid: {

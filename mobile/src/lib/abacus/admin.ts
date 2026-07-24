@@ -36,6 +36,25 @@ export function abacusDisplayUsername(person: { username?: string; email?: strin
   return normalizeAbacusLoginId(String(person.email || '')) || String(person.email || '').trim();
 }
 
+export function matchAbacusTeacherByLmsLogin(
+  abacusTeachers: AbacusTeacher[],
+  lmsTeacher: { username?: string; email?: string },
+): AbacusTeacher | null {
+  const keys = new Set(
+    [lmsTeacher.username, lmsTeacher.email]
+      .map((v) => normalizeAbacusLoginId(String(v || '')))
+      .filter(Boolean),
+  );
+  if (!keys.size) return null;
+  return (
+    abacusTeachers.find((t) => {
+      const u = normalizeAbacusLoginId(String(t.username || ''));
+      const e = normalizeAbacusLoginId(String(t.email || ''));
+      return (u && keys.has(u)) || (e && keys.has(e));
+    }) || null
+  );
+}
+
 export function getSchoolLetterPrefix(school?: {
   name?: string;
   schoolCode?: string;

@@ -102,6 +102,9 @@ export type AbacusTeacherStudentCandidate = {
   assigned: boolean;
   teacherId?: string | null;
   teacherName?: string;
+  /** False when student level is above the teacher ceiling. */
+  eligible?: boolean;
+  ineligibleReason?: string;
 };
 
 function authHeaders(): HeadersInit {
@@ -179,6 +182,9 @@ export type AbacusStudentDashboard = {
 
 export type AbacusPracticeResult = {
   id: string;
+  username?: string;
+  studentId?: string;
+  studentName?: string;
   mode: string;
   category: string;
   level_name: string;
@@ -238,9 +244,22 @@ export type AbacusPortalProfile = {
     id: string;
     fullName: string;
     email: string;
+    username?: string;
     className: string;
     category: string;
     level: string;
+    teacherId?: string | null;
+    assigned?: boolean;
+    practice?: {
+      totalAttempts: number;
+      assessments: number;
+      avgScore: number;
+      latestScore: number | null;
+      latestTotal: number | null;
+      latestMode: string | null;
+      latestAt: string | null;
+      results?: AbacusPracticeResult[];
+    };
   }>;
   teachers?: Array<{
     id: string;
@@ -250,7 +269,7 @@ export type AbacusPortalProfile = {
     category: string;
     level: string;
   }>;
-  stats?: { students: number; teachers?: number };
+  stats?: { students: number; teachers?: number; assignedStudents?: number };
 };
 
 export type AbacusPortalCatalogLevel = {
@@ -278,8 +297,17 @@ export async function fetchAbacusPortalCatalog(): Promise<AbacusPortalCatalog> {
   return json.data;
 }
 
-export async function fetchAbacusPracticeResults(): Promise<AbacusPracticeResult[]> {
-  const json = await abacusPortalFetch<{ data: AbacusPracticeResult[] }>('/portal/results');
+export async function fetchAbacusPracticeResults(options?: {
+  roster?: boolean;
+  studentId?: string;
+}): Promise<AbacusPracticeResult[]> {
+  const params = new URLSearchParams();
+  if (options?.roster) params.set('roster', '1');
+  if (options?.studentId) params.set('studentId', options.studentId);
+  const qs = params.toString();
+  const json = await abacusPortalFetch<{ data: AbacusPracticeResult[] }>(
+    `/portal/results${qs ? `?${qs}` : ''}`,
+  );
   return json.data || [];
 }
 
@@ -627,6 +655,26 @@ export async function deleteAbacusStudent(id: string): Promise<void> {
 export function abacusDisplayUsername(person: { username?: string; email?: string }): string {
   if (person.username) return person.username;
   return normalizeAbacusLoginId(String(person.email || '')) || String(person.email || '').trim();
+}
+
+/** Match LMS teacher login to an Abacus teacher roster row. */
+export function matchAbacusTeacherByLmsLogin(
+  abacusTeachers: AbacusTeacher[],
+  lmsTeacher: { username?: string; email?: string },
+): AbacusTeacher | null {
+  const keys = new Set(
+    [lmsTeacher.username, lmsTeacher.email]
+      .map((v) => normalizeAbacusLoginId(String(v || '')))
+      .filter(Boolean),
+  );
+  if (!keys.size) return null;
+  return (
+    abacusTeachers.find((t) => {
+      const u = normalizeAbacusLoginId(String(t.username || ''));
+      const e = normalizeAbacusLoginId(String(t.email || ''));
+      return (u && keys.has(u)) || (e && keys.has(e));
+    }) || null
+  );
 }
 
 /** First 4 letters of school name (uppercase). */

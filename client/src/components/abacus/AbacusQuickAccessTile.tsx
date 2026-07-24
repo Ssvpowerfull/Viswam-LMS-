@@ -1,15 +1,16 @@
 import { Link } from 'wouter';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type Props = {
   href: string;
   title: string;
   subtitle: string;
+  icon?: LucideIcon;
   className?: string;
 };
 
-export function AbacusQuickAccessTile({ href, title, subtitle, className }: Props) {
+export function AbacusQuickAccessTile({ href, title, subtitle, icon: Icon, className }: Props) {
   return (
     <Link
       href={href}
@@ -18,6 +19,11 @@ export function AbacusQuickAccessTile({ href, title, subtitle, className }: Prop
         className,
       )}
     >
+      {Icon ? (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800">
+          <Icon className="h-5 w-5" aria-hidden />
+        </span>
+      ) : null}
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-slate-900">{title}</p>
         <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>

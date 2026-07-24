@@ -2,6 +2,8 @@
 export const LMS_ABACUS_ROUTES = {
   teacher: {
     hub: '/teacher/abacus',
+    students: '/teacher/abacus/students',
+    reports: '/teacher/abacus/reports',
     about: '/teacher/abacus/about',
     practice: '/teacher/abacus/practice',
     practiceDigital: '/teacher/abacus/practice/digital',

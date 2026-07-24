@@ -5,7 +5,7 @@ import { AbacusQuickAccessTile } from '@/src/components/abacus/AbacusQuickAccess
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaStatCard } from '@/src/components/super-admin/premium-ui';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
-import { formatAbacusAccessDisplay } from '@/src/lib/abacus/access';
+import { formatAbacusAccessDisplay, formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
 import { useAuth } from '@/src/lib/auth';
 import { isLmsAbacusEmbed } from '@/src/lib/product-access';
 import { colors, radius, spacing } from '@/src/theme';
@@ -32,6 +32,7 @@ export default function AbacusTeacherOverview() {
   const teachers = profile.teachers ?? [];
   const isSchoolLogin = profile.user.isSchoolLogin === true;
   const studentCount = profile.stats?.students ?? students.length;
+  const assignedCount = profile.stats?.assignedStudents ?? students.filter((s) => s.assigned).length;
   const teacherCount = profile.stats?.teachers ?? teachers.length;
   const displayName = isSchoolLogin
     ? profile.school?.name || profile.user.fullName
@@ -71,7 +72,7 @@ export default function AbacusTeacherOverview() {
         <SaStatCard
           label={isSchoolLogin ? 'Students' : 'My students'}
           value={studentCount}
-          hint={isSchoolLogin ? 'Entire school' : 'At or below your level'}
+          hint={isSchoolLogin ? 'Entire school' : 'Assigned to you'}
           icon="people-outline"
           accent="emerald"
         />
@@ -86,13 +87,20 @@ export default function AbacusTeacherOverview() {
 
       <View style={styles.grid}>
         <SaStatCard
-          label="Up to"
+          label="Assigned up to"
+          value={formatAbacusCeilingLabel(profile.user.category, profile.user.level)}
+          hint="Category & level ceiling"
+          icon="flag-outline"
+          accent="gold"
+        />
+        <SaStatCard
+          label="Unlocked"
           value={formatAbacusAccessDisplay(
             profile.user.accessSummary,
             profile.user.category,
             profile.user.level,
           )}
-          hint="Max assigned level"
+          hint="All prior levels in the Abacus flow"
           icon="layers-outline"
           accent="navy"
           valueSingleLine
@@ -109,8 +117,23 @@ export default function AbacusTeacherOverview() {
         />
       ) : null}
       <AbacusQuickAccessTile
+        title="Student reports"
+        subtitle={
+          isSchoolLogin
+            ? `${studentCount} students — tap report for scores`
+            : `${studentCount} assigned — open practice reports`
+        }
+        icon="clipboard-outline"
+        onPress={() => router.push('/abacus/teacher/students')}
+      />
+      <AbacusQuickAccessTile
         title={isSchoolLogin ? 'School students' : 'My students'}
-        subtitle={`${studentCount} students`}
+        subtitle={
+          isSchoolLogin
+            ? `${studentCount} students`
+            : `${studentCount} assigned`
+        }
+        icon="people-outline"
         onPress={() => router.push('/abacus/teacher/students')}
       />
       <AbacusQuickAccessTile

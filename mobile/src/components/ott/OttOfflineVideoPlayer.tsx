@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
@@ -27,6 +28,7 @@ export function OttOfflineVideoPlayer({
   screenProtectionEnabled = false,
   allowCasting = false,
 }: Props) {
+  const insets = useSafeAreaInsets();
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [shouldPlay, setShouldPlay] = useState(true);
@@ -103,64 +105,76 @@ export function OttOfflineVideoPlayer({
   return (
     <View style={styles.root}>
       <View style={styles.stage}>
-        <ViswamVideoPlayer
-          ref={videoRef}
-          key={`${file.contentId}-${replayKey}`}
-          uri={playbackUri}
-          title={file.title}
-          style={styles.media}
-          contentFit="contain"
-          nativeControls
-          allowsFullscreen={false}
-          castingAllowed={castingAllowed}
-          shouldPlay={shouldPlay}
-          onReady={() => {
-            void ensureLandscapePlayback();
-          }}
-          onPlayingChange={(playing) => {
-            if (playing) void ensureLandscapePlayback();
-          }}
-          onPlayToEnd={() => setEnded(true)}
-          onError={() =>
-            setLoadError('Could not play this file. Try downloading again when online.')
-          }
-        />
+        <View
+          style={[
+            styles.mediaFrame,
+            {
+              marginTop: Math.max(insets.top, 0),
+              marginBottom: Math.max(insets.bottom, 0),
+              marginLeft: Math.max(insets.left, 0),
+              marginRight: Math.max(insets.right, 0),
+            },
+          ]}
+        >
+          <ViswamVideoPlayer
+            ref={videoRef}
+            key={`${file.contentId}-${replayKey}`}
+            uri={playbackUri}
+            title={file.title}
+            style={styles.media}
+            contentFit="contain"
+            nativeControls
+            allowsFullscreen={false}
+            castingAllowed={castingAllowed}
+            shouldPlay={shouldPlay}
+            onReady={() => {
+              void ensureLandscapePlayback();
+            }}
+            onPlayingChange={(playing) => {
+              if (playing) void ensureLandscapePlayback();
+            }}
+            onPlayToEnd={() => setEnded(true)}
+            onError={() =>
+              setLoadError('Could not play this file. Try downloading again when online.')
+            }
+          />
 
-        {loadError ? (
-          <View style={styles.endOverlay}>
-            <Text style={styles.endTitle}>{loadError}</Text>
-            <Pressable style={styles.replayBtn} onPress={replay}>
-              <Ionicons name="play" size={28} color={Colors.primaryForeground} />
-              <Text style={styles.replayBtnText}>Try again</Text>
-            </Pressable>
-            <Pressable style={styles.backListBtn} onPress={onClose}>
-              <Text style={styles.backListBtnText}>Back to list</Text>
-            </Pressable>
-          </View>
-        ) : null}
+          {loadError ? (
+            <View style={styles.endOverlay}>
+              <Text style={styles.endTitle}>{loadError}</Text>
+              <Pressable style={styles.replayBtn} onPress={replay}>
+                <Ionicons name="play" size={28} color={Colors.primaryForeground} />
+                <Text style={styles.replayBtnText}>Try again</Text>
+              </Pressable>
+              <Pressable style={styles.backListBtn} onPress={onClose}>
+                <Text style={styles.backListBtnText}>Back to list</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
-        {ended && !loadError ? (
-          <View style={styles.endOverlay} accessibilityViewIsModal>
-            <Text style={styles.endTitle}>Finished watching</Text>
-            <Pressable
-              style={styles.replayBtn}
-              onPress={replay}
-              accessibilityRole="button"
-              accessibilityLabel="Replay video"
-            >
-              <Ionicons name="refresh" size={28} color={Colors.primaryForeground} />
-              <Text style={styles.replayBtnText}>Replay</Text>
-            </Pressable>
-            <Pressable
-              style={styles.backListBtn}
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Back to downloads"
-            >
-              <Text style={styles.backListBtnText}>Back to list</Text>
-            </Pressable>
-          </View>
-        ) : null}
+          {ended && !loadError ? (
+            <View style={styles.endOverlay} accessibilityViewIsModal>
+              <Text style={styles.endTitle}>Finished watching</Text>
+              <Pressable
+                style={styles.replayBtn}
+                onPress={replay}
+                accessibilityRole="button"
+                accessibilityLabel="Replay video"
+              >
+                <Ionicons name="refresh" size={28} color={Colors.primaryForeground} />
+                <Text style={styles.replayBtnText}>Replay</Text>
+              </Pressable>
+              <Pressable
+                style={styles.backListBtn}
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Back to downloads"
+              >
+                <Text style={styles.backListBtnText}>Back to list</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
       </View>
 
       <VideoPlayerTopChrome title={file.title} onClose={onClose} compact />
@@ -187,11 +201,20 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 0,
     backgroundColor: '#000',
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
   },
-  media: { flex: 1, width: '100%', height: '100%', backgroundColor: '#000' },
+  mediaFrame: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: '#000',
+    position: 'relative',
+  },
+  media: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    minHeight: 0,
+    backgroundColor: '#000',
+  },
   endOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.72)',

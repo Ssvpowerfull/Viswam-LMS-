@@ -142,6 +142,7 @@ async function allocateRegistrationNumber(adminId, admin) {
 }
 
 export function buildGeneratedStudentsCsv(rows) {
+  const includeAbacus = rows.some((row) => row.category || row.level);
   const headers = [
     'RegistrationNo',
     'StudentID',
@@ -152,6 +153,7 @@ export function buildGeneratedStudentsCsv(rows) {
     'TemporaryPassword',
     'Status',
     'CreatedDate',
+    ...(includeAbacus ? ['AbacusCategory', 'AbacusLevel'] : []),
   ];
   const lines = [headers.join(',')];
   for (const row of rows) {
@@ -167,6 +169,9 @@ export function buildGeneratedStudentsCsv(rows) {
         row.password,
         row.status || 'Active',
         row.createdDate || '',
+        ...(includeAbacus
+          ? [csvEscape(row.category || ''), csvEscape(row.level || '')]
+          : []),
       ].join(','),
     );
   }
@@ -238,6 +243,9 @@ export async function generateStudentAccounts({
   generatedByRole = 'super-admin',
   createdBySuperAdminId,
   createdBySuperAdminUsername,
+  abacusEnabled = false,
+  category = '',
+  level = '',
 }) {
   if (!mongoose.Types.ObjectId.isValid(adminId)) {
     throw new Error('Invalid school admin id');
@@ -266,6 +274,19 @@ export async function generateStudentAccounts({
     throw new Error('School has no licensed product for student enrollment');
   }
 
+  const adminHasAbacus = (admin.productCodes || []).some((c) =>
+    /abacus/i.test(String(c || '').trim()),
+  );
+  const wantsAbacus = Boolean(abacusEnabled) || /abacus/i.test(String(productCode || ''));
+  const abacusCategory = String(category || '').trim();
+  const abacusLevel = String(level || '').trim();
+
+  if (adminHasAbacus && wantsAbacus) {
+    if (!abacusCategory || !abacusLevel) {
+      throw new Error('Abacus category and level are required when generating students with Abacus access');
+    }
+  }
+
   const resolvedGeneratedBy = resolveActorObjectId(generatedBy);
   const resolvedCreatedBySuperAdminId =
     resolveActorObjectId(createdBySuperAdminId) ?? resolvedGeneratedBy;
@@ -277,6 +298,11 @@ export async function generateStudentAccounts({
     count,
     productCode,
   });
+
+  const syncAbacus =
+    adminHasAbacus && wantsAbacus && abacusCategory && abacusLevel
+      ? (await import('./abacusService.js')).syncLmsPersonToAbacus
+      : null;
 
   const created = [];
   const now = new Date();
@@ -324,6 +350,25 @@ export async function generateStudentAccounts({
 
     await student.save();
 
+    if (syncAbacus) {
+      try {
+        await syncAbacus(validAdminId, 'student', {
+          fullName: placeholderName,
+          username,
+          password: plainPassword,
+          className: String(classDoc.classNumber || '').trim(),
+          category: abacusCategory,
+          level: abacusLevel,
+        });
+      } catch (abacusErr) {
+        await User.findByIdAndDelete(student._id);
+        throw new Error(
+          abacusErr?.message ||
+            'Failed to assign Abacus category/level for a generated student',
+        );
+      }
+    }
+
     const row = {
       studentId: String(student._id),
       registrationNumber,
@@ -334,6 +379,9 @@ export async function generateStudentAccounts({
       school: admin.schoolName || '',
       status: 'Active',
       createdDate: now.toISOString().slice(0, 10),
+      ...(syncAbacus
+        ? { category: abacusCategory, level: abacusLevel }
+        : {}),
     };
     created.push(row);
 
@@ -348,6 +396,9 @@ export async function generateStudentAccounts({
         username: displayUsername,
         classId: String(classId),
         generationMode,
+        ...(syncAbacus
+          ? { abacusCategory, abacusLevel }
+          : {}),
       },
     });
   }

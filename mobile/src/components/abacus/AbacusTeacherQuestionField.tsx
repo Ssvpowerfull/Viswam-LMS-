@@ -21,7 +21,7 @@ type Props = {
 export function AbacusTeacherQuestionField({
   value,
   onChange,
-  placeholder = 'e.g. 125 + 47',
+  placeholder = 'e.g. (12.5 + 3) × 2',
   compact = false,
   keypadOpen,
   onKeypadOpenChange,
@@ -53,7 +53,13 @@ export function AbacusTeacherQuestionField({
           >
             {row.map((key) => {
               const isAction = key === '⌫' || key === 'C';
-              const isOp = key === '+' || key === '-' || key === '×' || key === '÷';
+              const isOp =
+                key === '+' ||
+                key === '-' ||
+                key === '×' ||
+                key === '÷' ||
+                key === '(' ||
+                key === ')';
               const isEnter = key === TEACHER_QUESTION_ENTER_KEY;
               return (
                 <Pressable

@@ -119,14 +119,27 @@ export function buildSchoolDetailReportPdfHtml(detail: SchoolOttUsageDetail): st
     `<div class="meta">Generated: ${esc(new Date().toLocaleString())}</div>`,
     '<h2>Summary</h2>',
     '<table><tbody>',
-    `<tr><th>Downloaded this month</th><td>${esc(formatDataSize(s.monthBytes))}</td></tr>`,
-    `<tr><th>Month downloads (files)</th><td>${s.monthDownloads}</td></tr>`,
-    `<tr><th>Unique downloaded videos</th><td>${s.uniqueDownloadedVideos}</td></tr>`,
+    `<tr><th>Downloaded GB</th><td>${s.monthGB ?? Number((s.monthBytes / 1024 ** 3).toFixed(2))}</td></tr>`,
+    `<tr><th>No. of days active (&gt;10 min)</th><td>${s.daysActiveOver10Min ?? 0}</td></tr>`,
+    `<tr><th>No. of videos downloaded</th><td>${s.uniqueDownloadedVideos}</td></tr>`,
+    `<tr><th>No. of videos streamed</th><td>${s.uniqueStreamedVideos}</td></tr>`,
+    `<tr><th>Last video streamed</th><td>${esc(
+      s.lastVideoStreamed?.title
+        ? `${s.lastVideoStreamed.title}${s.lastVideoStreamed.at ? ` (${new Date(s.lastVideoStreamed.at).toLocaleString()})` : ''}`
+        : '—',
+    )}</td></tr>`,
+    `<tr><th>Last video downloaded</th><td>${esc(
+      s.lastVideoDownloaded?.title
+        ? `${s.lastVideoDownloaded.title}${s.lastVideoDownloaded.at ? ` (${new Date(s.lastVideoDownloaded.at).toLocaleString()})` : ''}`
+        : '—',
+    )}</td></tr>`,
+    `<tr><th>Total downloads</th><td>${s.totalDownloads}</td></tr>`,
+    `<tr><th>MAU</th><td>${s.mau ?? 0}</td></tr>`,
+    `<tr><th>WAU</th><td>${s.wau ?? 0}</td></tr>`,
+    `<tr><th>DAU</th><td>${s.dau ?? 0}</td></tr>`,
     `<tr><th>Total stream views</th><td>${s.totalStreams}</td></tr>`,
-    `<tr><th>Unique streamed videos</th><td>${s.uniqueStreamedVideos}</td></tr>`,
     `<tr><th>Watch time (minutes)</th><td>${s.watchMinutes}</td></tr>`,
-    `<tr><th>All-time downloads</th><td>${esc(formatDataSize(s.totalBytes))}</td></tr>`,
-    `<tr><th>All-time download count</th><td>${s.totalDownloads}</td></tr>`,
+    `<tr><th>All-time download GB</th><td>${s.totalGB ?? Number((s.totalBytes / 1024 ** 3).toFixed(2))}</td></tr>`,
     '</tbody></table>',
   ];
 

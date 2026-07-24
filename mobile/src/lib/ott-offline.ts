@@ -16,6 +16,26 @@ const LEGACY_INDEX_KEYS = {
 /** In-flight downloads checkpointed when the screen turns off / app backgrounds. */
 const PENDING_DOWNLOADS_KEY = 'viswam_ott_pending_downloads_v1';
 
+/**
+ * Offline videos live under the app sandbox (`FileSystem.documentDirectory`).
+ * Android/iOS delete that tree on uninstall — shared/public storage would survive
+ * but would expose protected lesson files outside the app. We keep sandbox + warn.
+ */
+export const OTT_OFFLINE_STORAGE_POLICY = {
+  survivesAppUpdate: true,
+  survivesUninstall: false,
+  reason:
+    'Downloads are stored in private app storage so lessons stay inside Viswam. Uninstalling the app removes them.',
+} as const;
+
+/** Short copy for download CTAs and success alerts. */
+export const OTT_OFFLINE_UNINSTALL_WARNING_SHORT =
+  'Uninstalling the app deletes offline downloads.';
+
+/** Longer copy for Downloads tab / info panels. */
+export const OTT_OFFLINE_UNINSTALL_WARNING =
+  'Offline videos are saved on this device inside the app. They stay after updates, but uninstalling Viswam removes them — download again after you reinstall.';
+
 export type OttOfflineScope = keyof typeof LEGACY_INDEX_KEYS;
 
 export type OttOfflineStorageScope = OttOfflineScope | `${OttOfflineScope}:${string}`;
@@ -697,6 +717,7 @@ function ottDir(): string {
   if (!base) {
     throw new Error('Device storage is not available - offline downloads require persistent app storage');
   }
+  // App-private sandbox: survives updates, wiped by OS on uninstall (see OTT_OFFLINE_STORAGE_POLICY).
   return `${base}viswam-ott-offline/`;
 }
 

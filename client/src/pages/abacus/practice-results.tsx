@@ -3,7 +3,11 @@ import { Link } from 'wouter';
 import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { PHYSICAL_PRACTICE_LABEL, formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
+import {
+  PHYSICAL_PRACTICE_LABEL,
+  formatAbacusLevelLabel,
+  formatAbacusResultMeta,
+} from '@/lib/abacus-practice-labels';
 import { formatAbacusQuestion } from '@/lib/abacus-practice-utils';
 import type { AbacusQuestionItem } from '@/lib/abacus-api';
 import { ABACUS_ROUTES, abacusPortalHomePath } from '@/lib/abacus-routes';
@@ -18,8 +22,20 @@ function clearResultStorage() {
   );
 }
 
+function readStoredLevelName(): string {
+  const fromName = String(localStorage.getItem('levelName') || '').trim();
+  const fromCode = String(localStorage.getItem('level') || '').trim();
+  const pick = (v: string) => (v && !/^n\/?a$/i.test(v) ? v : '');
+  return pick(fromName) || pick(fromCode);
+}
+
+function readStoredCategory(): string {
+  const raw = String(localStorage.getItem('category') || '').trim();
+  return raw && !/^n\/?a$/i.test(raw) ? raw : '';
+}
+
 export default function AbacusPracticeResultsPage() {
-  usePageTitle('Practice Results');
+  usePageTitle('Result Sheet');
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -28,9 +44,23 @@ export default function AbacusPracticeResultsPage() {
   const userAnswers = useMemo(() => JSON.parse(localStorage.getItem('userAnswers') || '[]') as number[], []);
   const score = localStorage.getItem('score') || '0';
   const mode = localStorage.getItem('mode') || 'practice';
-  const category = localStorage.getItem('category') || 'N/A';
-  const levelName = localStorage.getItem('levelName') || 'N/A';
   const timeTaken = Number(localStorage.getItem('timeTaken')) || 0;
+
+  const student = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('student') || 'null') as {
+        category?: string;
+        level?: string;
+      } | null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const category = readStoredCategory() || String(student?.category || '').trim() || '—';
+  const levelName =
+    readStoredLevelName() || String(student?.level || '').trim() || '';
+  const levelLabel = formatAbacusLevelLabel(category, levelName) || levelName;
 
   useEffect(() => {
     installAbacusBrowserApi();
@@ -40,18 +70,20 @@ export default function AbacusPracticeResultsPage() {
     void (async () => {
       try {
         await window.AbacusAPI?.ensureSession();
-        const student = JSON.parse(localStorage.getItem('student') || 'null');
-        if (!student) {
+        const sessionStudent = JSON.parse(localStorage.getItem('student') || 'null');
+        if (!sessionStudent) {
           setSaveError('Sign in again to save this result.');
           return;
         }
+        const resolvedLevel =
+          levelName || String(sessionStudent.level || '').trim() || '';
         await window.AbacusAPI?.fetch('/portal/results', {
           method: 'POST',
           body: JSON.stringify({
             mode,
-            category: category || student.category,
+            category: category !== '—' ? category : sessionStudent.category,
             level_rank: Number(localStorage.getItem('levelRank')) || 0,
-            level_name: levelName !== 'N/A' ? levelName : student.level,
+            level_name: resolvedLevel,
             score: Number(score),
             total: answers.length,
             time_taken: timeTaken || null,
@@ -70,9 +102,18 @@ export default function AbacusPracticeResultsPage() {
   return (
     <AbacusModuleLayout page="results" title="Result Sheet" wide>
       <div className="text-center">
-        <p className="text-sm font-semibold uppercase text-emerald-700">{mode === 'physical-practice' ? PHYSICAL_PRACTICE_LABEL : 'Practice Session'}</p>
-        <h1 className="text-2xl font-bold text-[#0b1f3a]">Total Marks: {score} / {answers.length}</h1>
+        <p className="text-sm font-semibold uppercase text-emerald-700">
+          {mode === 'physical-practice' ? PHYSICAL_PRACTICE_LABEL : 'Practice Session'}
+        </p>
+        <h1 className="text-2xl font-bold text-[#0b1f3a]">
+          Total Marks: {score} / {answers.length}
+        </h1>
         <p className="text-slate-600">{formatAbacusResultMeta(category, levelName)}</p>
+        {levelLabel ? (
+          <p className="mt-1 text-base font-semibold text-[#0b1f3a]">Level: {levelLabel}</p>
+        ) : (
+          <p className="mt-1 text-sm text-amber-700">Level: not recorded for this session</p>
+        )}
         {saved ? <p className="mt-1 text-xs text-green-700">Result saved to My Results</p> : null}
         {saveError ? <p className="mt-1 text-xs text-red-600">{saveError}</p> : null}
       </div>

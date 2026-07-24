@@ -41,14 +41,19 @@ export function buildSchoolsBreakdownCsv(
     csvRow([
       'School',
       'Month',
-      'Downloaded this month',
-      'Month downloads (files)',
+      'Downloaded GB',
+      'No. of days active (>10 min)',
+      'No. of videos downloaded',
+      'No. of videos streamed',
+      'Total downloads',
+      'Total stream views',
+      'Watch time (minutes)',
+      'MAU',
+      'WAU',
+      'DAU',
+      'All-time download GB',
       'Download quota used',
       'Quota cap (GB)',
-      'Total streams',
-      'Watch time (minutes)',
-      'All-time downloads',
-      'All-time download count',
     ]),
   ];
 
@@ -61,14 +66,19 @@ export function buildSchoolsBreakdownCsv(
       csvRow([
         row.schoolName,
         monthLabel,
-        formatDataSize(row.monthBytes),
-        row.monthDownloads,
-        quotaLabel,
-        row.downloadQuotaGB && row.downloadQuotaGB > 0 ? row.downloadQuotaGB : '',
+        row.monthGB ?? Number((row.monthBytes / 1024 ** 3).toFixed(2)),
+        row.daysActiveOver10Min ?? 0,
+        row.videosDownloaded ?? 0,
+        row.videosStreamed ?? 0,
+        row.totalDownloads,
         row.totalStreams,
         row.watchMinutes,
-        formatDataSize(row.totalBytes),
-        row.totalDownloads,
+        row.mau ?? 0,
+        row.wau ?? 0,
+        row.dau ?? 0,
+        row.totalGB ?? Number((row.totalBytes / 1024 ** 3).toFixed(2)),
+        quotaLabel,
+        row.downloadQuotaGB && row.downloadQuotaGB > 0 ? row.downloadQuotaGB : '',
       ]),
     );
   }
@@ -81,12 +91,19 @@ export function buildSchoolsBreakdownCsv(
       csvRow([
         'All schools',
         monthLabel,
-        formatDataSize(platform.monthBytes),
-        platform.monthDownloads,
+        platform.monthGB,
+        platform.daysActiveOver10Min ?? 0,
+        '',
+        '',
+        platform.totalDownloads,
         platform.totalStreams,
         platform.totalWatchMinutes,
-        formatDataSize(platform.totalBytes),
-        platform.totalDownloads,
+        platform.mau ?? 0,
+        platform.wau ?? 0,
+        platform.dau ?? 0,
+        platform.totalGB,
+        '',
+        '',
       ]),
     );
   }
@@ -103,6 +120,12 @@ function formatWhen(iso?: string | null): string {
   }
 }
 
+function formatLastVideo(ref?: { title?: string; at?: string } | null): string {
+  if (!ref?.title) return '';
+  const when = formatWhen(ref.at);
+  return when ? `${ref.title} (${when})` : ref.title;
+}
+
 /** Full per-school report - summary plus video-level downloads and streams. */
 export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string {
   const monthLabel = formatMonthKey(detail.monthKey);
@@ -115,14 +138,20 @@ export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string
     '',
     csvRow(['Summary']),
     csvRow(['Metric', 'Value']),
-    csvRow(['Downloaded this month', formatDataSize(s.monthBytes)]),
-    csvRow(['Month downloads (files)', s.monthDownloads]),
-    csvRow(['Unique downloaded videos', s.uniqueDownloadedVideos]),
+    csvRow(['Downloaded GB', s.monthGB ?? Number((s.monthBytes / 1024 ** 3).toFixed(2))]),
+    csvRow(['No. of days active (>10 min)', s.daysActiveOver10Min ?? 0]),
+    csvRow(['No. of videos downloaded', s.uniqueDownloadedVideos]),
+    csvRow(['No. of videos streamed', s.uniqueStreamedVideos]),
+    csvRow(['Last video streamed', formatLastVideo(s.lastVideoStreamed)]),
+    csvRow(['Last video downloaded', formatLastVideo(s.lastVideoDownloaded)]),
+    csvRow(['Total downloads', s.totalDownloads]),
+    csvRow(['MAU', s.mau ?? 0]),
+    csvRow(['WAU', s.wau ?? 0]),
+    csvRow(['DAU', s.dau ?? 0]),
     csvRow(['Total stream views', s.totalStreams]),
-    csvRow(['Unique streamed videos', s.uniqueStreamedVideos]),
     csvRow(['Watch time (minutes)', s.watchMinutes]),
-    csvRow(['All-time downloads', formatDataSize(s.totalBytes)]),
-    csvRow(['All-time download count', s.totalDownloads]),
+    csvRow(['All-time download GB', s.totalGB ?? Number((s.totalBytes / 1024 ** 3).toFixed(2))]),
+    csvRow(['Month downloads (files)', s.monthDownloads]),
     '',
   ];
 

@@ -26,7 +26,10 @@ export default function AbacusAssessmentResultsPage() {
   const userAnswers = useMemo(() => JSON.parse(localStorage.getItem('userAnswers') || '[]') as number[], []);
   const score = localStorage.getItem('score') || '0';
   const category = localStorage.getItem('category') || 'N/A';
-  const levelName = localStorage.getItem('levelName') || 'N/A';
+  const levelName =
+    String(localStorage.getItem('levelName') || '').trim() ||
+    String(localStorage.getItem('level') || '').trim() ||
+    'N/A';
   const timeTaken = Number(localStorage.getItem('timeTaken')) || 0;
 
   useEffect(() => {

@@ -223,18 +223,14 @@ export function showStudentLmsAbacusFeatures(
   return role === 'student' && isLmsAbacusEmbed(resolved);
 }
 
-/** Center tab / home header Abacus — standalone Abacus portal logins only (not LMS My Programs). */
+/**
+ * Center tab / home header Abacus — hidden for LMS; Abacus opens from My Programs.
+ * Standalone Abacus portal logins still use Abacus chrome, not this Viswam navbar entry.
+ */
 export function shouldShowAbacusPortalEntry(
-  user?: Parameters<typeof hasAbacusAccess>[0],
+  _user?: Parameters<typeof hasAbacusAccess>[0],
 ): boolean {
-  const resolved = user ?? resolvePortalUser();
-  const role =
-    resolved?.role ||
-    (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
-    '';
-  if (!['student', 'teacher'].includes(role)) return false;
-  const withRole = resolved ? { ...resolved, role } : { role };
-  return isStandaloneAbacusPortal(withRole) && hasAbacusAccess(withRole);
+  return false;
 }
 
 export function hasViswamAccess(
@@ -302,8 +298,14 @@ export function enterViswamPortal(): void {
 
 /** Switch to Abacus and return the dashboard path for the role. */
 export function switchToAbacusPortal(role?: string): string {
-  enterAbacusPortal();
-  return abacusDashboardPath(role, resolvePortalUser());
+  const resolved = resolvePortalUser();
+  // Resolve path before mutating session — enterAbacusPortal() sets productLine=ABACUS,
+  // which would make LMS embed users look like standalone and send them to /abacus/*.
+  const path = abacusDashboardPath(role ?? resolved?.role, resolved);
+  if (!isLmsAbacusEmbed(resolved)) {
+    enterAbacusPortal();
+  }
+  return path;
 }
 
 /** Switch to Viswam LMS and return the dashboard path for the role. */

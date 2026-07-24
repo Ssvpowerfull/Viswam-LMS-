@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { AbacusQuestionText } from '@/components/abacus/AbacusQuestionText';
 import {
   PHYSICAL_PRACTICE_LABEL,
+  formatAbacusLevelLabel,
   formatAbacusResultMeta,
   practiceModeLabel,
   scoreAbacusAnswer,
@@ -50,7 +51,9 @@ export function AbacusSessionResultView({
     ? 'Assignment Results'
     : isPhysical
       ? `${PHYSICAL_PRACTICE_LABEL} Results`
-      : 'Practice Results';
+      : 'Result Sheet';
+
+  const levelLabel = formatAbacusLevelLabel(category, levelName) || String(levelName || '').trim();
 
   return (
     <div className="space-y-6 pb-10">
@@ -69,6 +72,9 @@ export function AbacusSessionResultView({
           Total marks: {score} / {total}
         </p>
         <p className="mt-1 text-sm text-slate-600">{formatAbacusResultMeta(category, levelName)}</p>
+        {levelLabel ? (
+          <p className="mt-1 text-base font-semibold text-[#0b1f3a]">Level: {levelLabel}</p>
+        ) : null}
         {timeTakenSec > 0 ? (
           <p className="mt-1 text-sm text-slate-600">Time taken: {formatTime(timeTakenSec)}</p>
         ) : null}

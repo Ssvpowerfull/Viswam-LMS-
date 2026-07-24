@@ -24,6 +24,7 @@ import {
   getOfflineFile,
   listActiveOttDownloads,
   listOfflineFiles,
+  OTT_OFFLINE_UNINSTALL_WARNING,
   removeOfflineOtt,
   resumeParkedOttDownloads,
   subscribeOttDownloadProgress,
@@ -350,6 +351,23 @@ export function OttDownloadsLibrary({ audience }: Props) {
         root: { flex: 1, backgroundColor: colors.bg },
         title: { fontSize: 22, fontWeight: '800', color: colors.text },
         subtitle: { fontSize: 14, lineHeight: 20, color: colors.textMuted },
+        uninstallNote: {
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          gap: 8,
+          padding: 12,
+          borderRadius: 12,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.border,
+        },
+        uninstallNoteText: {
+          flex: 1,
+          fontSize: 12,
+          lineHeight: 17,
+          color: colors.textMuted,
+          fontWeight: '500',
+        },
         meta: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
         offlineBanner: {
           flexDirection: 'row',
@@ -459,8 +477,12 @@ export function OttDownloadsLibrary({ audience }: Props) {
               <Text style={themed.title}>My downloads</Text>
             </View>
             <Text style={themed.subtitle}>
-              Saved on this device - play anytime without Wi‑Fi or mobile data.
+              Saved on this device — play anytime without Wi‑Fi or mobile data.
             </Text>
+            <View style={themed.uninstallNote}>
+              <Ionicons name="information-circle-outline" size={18} color={colors.accent} />
+              <Text style={themed.uninstallNoteText}>{OTT_OFFLINE_UNINSTALL_WARNING}</Text>
+            </View>
 
             {activeDownloads.length > 0 ? (
               <OttActiveDownloadsBanner

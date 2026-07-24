@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { useAbacusPortal } from '@/hooks/use-abacus-portal';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
-import { formatAbacusCeilingLabel } from '@/lib/abacus-access';
+import { formatAbacusAccessDisplay, formatAbacusCeilingLabel } from '@/lib/abacus-access';
 import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
 import { hasViswamAccess, viswamDashboardPath } from '@/lib/product-access';
@@ -50,8 +50,15 @@ export default function AbacusProfilePage() {
   const displayName = profile?.user.fullName || 'User';
   const loginId = profile?.user.email || '';
   const schoolName = profile?.school?.name;
-  const access = profile
+  const ceiling = profile
     ? formatAbacusCeilingLabel(profile.user.category, profile.user.level)
+    : '—';
+  const access = profile
+    ? formatAbacusAccessDisplay(
+        profile.user.accessSummary,
+        profile.user.category,
+        profile.user.level,
+      )
     : '—';
 
   return (
@@ -78,9 +85,15 @@ export default function AbacusProfilePage() {
           {profile ? (
             <dl className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Abacus access</dt>
-                <dd className="font-semibold text-slate-900">{access}</dd>
+                <dt className="text-slate-500">Assigned up to</dt>
+                <dd className="font-semibold text-slate-900 text-right">{ceiling}</dd>
               </div>
+              {access && access !== ceiling ? (
+                <div className="flex justify-between gap-3">
+                  <dt className="shrink-0 text-slate-500">Unlocked</dt>
+                  <dd className="font-semibold text-slate-900 text-right">{access}</dd>
+                </div>
+              ) : null}
               {profile.user.className ? (
                 <div className="flex justify-between gap-3">
                   <dt className="text-slate-500">Class</dt>

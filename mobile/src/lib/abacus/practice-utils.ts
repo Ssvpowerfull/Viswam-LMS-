@@ -207,23 +207,25 @@ export function scoreAbacusAnswer(userValue: number, correct: number): boolean {
 /** Human-readable level label for results (e.g. S8 → Level 8). */
 export function formatAbacusLevelLabel(category: string, levelName: string): string {
   const raw = String(levelName || '').trim();
-  if (!raw) return '';
+  if (!raw || /^n\/?a$/i.test(raw) || raw === '-' || raw === '—') return '';
   if (/^level\s+\d+/i.test(raw)) return raw;
-
-  const cat = String(category || '').trim().toLowerCase();
-  const senior = /^S(\d{1,2})$/i.exec(raw);
-  if (senior && (cat === 'seniors' || !cat)) return `Level ${senior[1]}`;
 
   const starJunior = /^SJ(\d)$/i.exec(raw);
   if (starJunior) return `Level ${starJunior[1]}`;
 
   const junior = /^J(\d)$/i.exec(raw);
-  if (junior && (cat === 'juniors' || !cat)) return `Level ${junior[1]}`;
+  if (junior) return `Level ${junior[1]}`;
+
+  const senior = /^S(\d{1,2})$/i.exec(raw);
+  if (senior) return `Level ${senior[1]}`;
+
+  const cat = String(category || '').trim().toLowerCase();
+  if (cat === 'volumes' && /^volume\s+/i.test(raw)) return raw;
 
   return raw;
 }
 
-/** Category + level line for result screens. */
+/** Category + level line for result screens. Always includes Level when known. */
 export function formatAbacusResultMeta(category: string, levelName: string): string {
   const cat = String(category || '').trim() || '-';
   const level = formatAbacusLevelLabel(category, levelName);

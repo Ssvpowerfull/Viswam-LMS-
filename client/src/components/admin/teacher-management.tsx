@@ -78,10 +78,12 @@ import {
   schoolProductCodesIncludeAbacus,
 } from '@/components/admin/AbacusCategoryLevelFields';
 import { AbacusAccessPanel } from '@/components/admin/AbacusAccessPanel';
+import { AbacusAssignStudentsDialog } from '@/components/admin/AbacusAssignStudentsDialog';
 import {
   fetchAbacusCatalog,
   fetchAbacusSchoolByLmsAdmin,
   fetchAbacusTeachers,
+  matchAbacusTeacherByLmsLogin,
   type AbacusCategory,
   type AbacusSchool,
 } from '@/lib/abacus-api';
@@ -365,6 +367,10 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
   const [assigningProductsTeacher, setAssigningProductsTeacher] = useState<Teacher | null>(null);
+  const [abacusStudentsOpen, setAbacusStudentsOpen] = useState(false);
+  const [abacusStudentsTeacherId, setAbacusStudentsTeacherId] = useState<string | null>(null);
+  const [abacusStudentsTeacherName, setAbacusStudentsTeacherName] = useState('');
+  const [abacusStudentsCeiling, setAbacusStudentsCeiling] = useState('');
   const [dailyDialogTeacher, setDailyDialogTeacher] = useState<Teacher | null>(null);
   const [newTeacher, setNewTeacher] = useState({
     fullName: '',
@@ -490,6 +496,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
         {
           id: '1',
           fullName: 'Dr. Sarah Johnson',
+          username: 'sarah.johnson',
           email: 'sarah.johnson@school.edu',
           phone: '+1234567890',
           department: 'Mathematics',
@@ -504,6 +511,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
         {
           id: '2',
           fullName: 'Prof. Michael Brown',
+          username: 'michael.brown',
           email: 'michael.brown@school.edu',
           phone: '+1234567891',
           department: 'Physics',
@@ -727,7 +735,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
       
       if (response.ok && (responseData.success === true || responseData.success === undefined)) {
         const addedName = newTeacher.fullName.trim();
-        setNewTeacher({ fullName: '', username: '', password: '', phone: '', department: '', qualifications: '' });
+        setNewTeacher({ fullName: '', username: '', email: '', password: '', phone: '', department: '', qualifications: '' });
         setNewTeacherAbacus({
           category: abacusSchool?.category || '',
           level: abacusSchool?.level || '',
@@ -1138,6 +1146,39 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
           : [],
     );
     setIsProductAssignOpen(true);
+  };
+
+  const openAbacusStudentsAssign = async (teacher: Teacher) => {
+    if (!abacusSchool?.id) {
+      toast({
+        title: 'Abacus profile missing',
+        description: 'Create the school Abacus profile first.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    try {
+      const abacusTeachers = await fetchAbacusTeachers(abacusSchool.id);
+      const match = matchAbacusTeacherByLmsLogin(abacusTeachers, teacher);
+      if (!match) {
+        toast({
+          title: 'No Abacus teacher profile',
+          description: 'Enable Abacus on this teacher (Edit → Abacus portal), then try again.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      setAbacusStudentsTeacherId(match.id);
+      setAbacusStudentsTeacherName(match.fullName || teacher.fullName);
+      setAbacusStudentsCeiling(`${match.category} · ${match.level}`);
+      setAbacusStudentsOpen(true);
+    } catch (e: unknown) {
+      toast({
+        title: 'Could not open students',
+        description: e instanceof Error ? e.message : 'Error',
+        variant: 'destructive',
+      });
+    }
   };
 
   const handleSaveProductAssignments = async (e: React.FormEvent) => {
@@ -1663,6 +1704,18 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
                       <Layers className="h-3.5 w-3.5 mr-1" />
                       Products
                     </Button>
+                    {schoolHasAbacus ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 rounded-lg text-xs border-amber-200 text-amber-900 hover:bg-amber-50"
+                        onClick={() => void openAbacusStudentsAssign(teacher)}
+                      >
+                        <Users className="h-3.5 w-3.5 mr-1" />
+                        Students
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               );
@@ -1795,6 +1848,18 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
                       <Layers className="w-4 h-4 mr-2" />
                       Edit subjects &amp; products
                     </Button>
+                    {schoolHasAbacus ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full sm:w-auto border-amber-200 text-amber-900 hover:bg-amber-50 rounded-xl"
+                        onClick={() => void openAbacusStudentsAssign(teacher)}
+                        title="Assign Abacus students to this teacher"
+                      >
+                        <Users className="w-4 h-4 mr-2" />
+                        Assign Abacus students
+                      </Button>
+                    ) : null}
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         size="sm"
@@ -1897,6 +1962,21 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
             </form>
           </DialogContent>
         </Dialog>
+
+        <AbacusAssignStudentsDialog
+          open={abacusStudentsOpen}
+          onOpenChange={(next) => {
+            setAbacusStudentsOpen(next);
+            if (!next) {
+              setAbacusStudentsTeacherId(null);
+              setAbacusStudentsTeacherName('');
+              setAbacusStudentsCeiling('');
+            }
+          }}
+          abacusTeacherId={abacusStudentsTeacherId}
+          teacherName={abacusStudentsTeacherName}
+          teacherCeilingLabel={abacusStudentsCeiling || undefined}
+        />
 
         <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
           <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-gradient-to-b from-white to-slate-50/80 border-slate-200 rounded-2xl">

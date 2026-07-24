@@ -6,7 +6,7 @@ import { AbacusQuestionPanel } from '@/components/abacus/AbacusQuestionPanel';
 import { AbacusSessionResultView } from '@/components/abacus/AbacusSessionResultView';
 import { LegacySorobanPanel } from '@/components/abacus/LegacySorobanPanel';
 import { Button } from '@/components/ui/button';
-import { formatAbacusCeilingLabel } from '@/lib/abacus-access';
+import { formatAbacusAccessDisplay, formatAbacusCeilingLabel } from '@/lib/abacus-access';
 import {
   fetchAbacusPortalCatalog,
   generateAbacusQuestionSet,
@@ -64,6 +64,15 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
   const ceilingLabel = useMemo(
     () => formatAbacusCeilingLabel(profile.user.category, profile.user.level),
     [profile.user.category, profile.user.level],
+  );
+  const unlockedLabel = useMemo(
+    () =>
+      formatAbacusAccessDisplay(
+        profile.user.accessSummary,
+        profile.user.category,
+        profile.user.level,
+      ),
+    [profile.user.accessSummary, profile.user.category, profile.user.level],
   );
 
   const limit = assessmentTimeLimitSec(mode);
@@ -283,7 +292,12 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="mb-3 text-xs text-slate-500">Assigned up to {ceilingLabel}</p>
+          <div className="mb-3 space-y-1">
+            <p className="text-xs text-slate-500">Assigned up to {ceilingLabel}</p>
+            {unlockedLabel && unlockedLabel !== ceilingLabel ? (
+              <p className="text-xs text-slate-500">Unlocked: {unlockedLabel}</p>
+            ) : null}
+          </div>
           <AbacusPortalCatalogDropdowns
             catalog={catalog}
             category={category}

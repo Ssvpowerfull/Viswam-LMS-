@@ -680,7 +680,6 @@ function startSolve(showAnswer = true){
 
         if(opObj.op === "+"){
             generateStepsForPair({
-                a: runningValue.toString(),
                 b: opObj.num,
                 op: "+"
             }, tempStates)
@@ -688,7 +687,6 @@ function startSolve(showAnswer = true){
         }
         else if(opObj.op === "-"){
             generateStepsForPair({
-                a: runningValue.toString(),
                 b: opObj.num,
                 op: "-"
             }, tempStates)
@@ -835,35 +833,40 @@ tempStates.fill(0);
 return;
 }
 
-// Fewer repeated additions: 3×25 → add 25 three times.
-const addend = originalMl < originalMc ? originalMc : originalMl;
-const repetitions = originalMl < originalMc ? originalMl : originalMc;
-
+// Standard technique: one partial product per multiplier digit, placed at its
+// own rod position (like long multiplication) — not one addition per unit of value.
 steps.push({
 rod:-1,
 type:"info",
 value:0,
 tech:"Multiplication",
-text:`Multiply ${originalMc} × ${originalMl}: add ${addend}, ${repetitions} time(s)`
+text:`Multiply ${originalMc} × ${originalMl}: one partial product per multiplier digit, placed by value`
 });
 
 tempStates.fill(0);
 
-for(let i=0;i<repetitions;i++){
+const multiplierDigits = multiplier.split("");
+const n = multiplierDigits.length;
+
+for(let i=0;i<n;i++){
+
+const digit = parseInt(multiplierDigits[i], 10);
+if(digit === 0) continue;
+const place = n - 1 - i;
+const partial = originalMc * digit;
 
 steps.push({
 rod:-1,
 type:"info",
 value:0,
 tech:"Multiplication",
-text:`--- Addition ${i + 1} of ${repetitions}: + ${addend} ---`
+text:`--- ${originalMc} × ${digit} at ${getPlaceName(RODS-1-place)} = ${partial}, add shifted ---`
 });
 
 generateStepsForPair({
-a:tempStates.slice().reverse().join("").replace(/^0+/,"") || "0",
-b:String(addend),
+b:String(partial),
 op:"+"
-}, tempStates);
+}, tempStates, place);
 
 }
 
@@ -897,35 +900,46 @@ rod:-1,
 type:"info",
 value:0,
 tech:"Division",
-text:`Divide ${dv} ÷ ${ds}: subtract ${ds} repeatedly`
+text:`Divide ${dv} ÷ ${ds}: one quotient digit at a time, by place value`
 });
 
 generateLoadSteps(String(dv), tempStates);
 
-let running = dv;
-let count = 0;
+// Standard long-division technique: walk the dividend's digits left to right,
+// finding one quotient digit per place and subtracting (digit × divisor) shifted
+// to that place — not subtracting the divisor over and over.
+const digits = String(dv).split("").map(d => parseInt(d, 10));
+const n = digits.length;
+let runningRemainder = 0;
+const quotientDigits = [];
 
-while(running >= ds){
+for(let i=0;i<n;i++){
 
-count++;
+const place = n - 1 - i;
+runningRemainder = runningRemainder * 10 + digits[i];
+const q = Math.floor(runningRemainder / ds);
+quotientDigits.push(q);
 
+if(q > 0){
 steps.push({
 rod:-1,
 type:"info",
 value:0,
 tech:"Division",
-text:`--- Subtraction ${count}: ${running} − ${ds} ---`
+text:`--- ${getPlaceName(RODS-1-place)} : quotient digit ${q} (${q} × ${ds} = ${q*ds}), subtract shifted ---`
 });
 
 generateStepsForPair({
-a:String(running),
-b:String(ds),
+b:String(q*ds),
 op:"-"
-}, tempStates);
+}, tempStates, place);
+}
 
-running -= ds;
+runningRemainder -= q * ds;
 
 }
+
+const quotientDigitsStr = quotientDigits.join("").replace(/^0+(?=\d)/,"") || "0";
 
 if(remainder === 0){
 steps.push({
@@ -933,24 +947,26 @@ rod:-1,
 type:"info",
 value:0,
 tech:"Division",
-text:`Quotient = ${count} — placing result on the board`
+text:`Quotient = ${quotientDigitsStr} — placing result on the board`
 });
 tempStates.fill(0);
-generateLoadSteps(String(count), tempStates);
+generateLoadSteps(quotientDigitsStr, tempStates);
 }else{
 steps.push({
 rod:-1,
 type:"info",
 value:0,
 tech:"Division",
-text:`Quotient = ${count}, remainder ${remainder} (board shows ${running})`
+text:`Quotient = ${quotient}, remainder ${remainder} (board shows the remainder)`
 });
-showError(`${dv} ÷ ${ds} leaves remainder ${remainder}. Steps show repeated subtraction; exact quotient is ${quotient} R${remainder}.`);
+showError(`${dv} ÷ ${ds} leaves remainder ${remainder}. Quotient is ${quotient} R${remainder}.`);
 }
 
 }
 
-function generateStepsForPair(temp, tempStates){
+function generateStepsForPair(temp, tempStates, shift){
+
+shift = shift || 0;
 
 if(temp.op !== "+" && temp.op !== "-"){
 showError(`Cannot build bead steps for "${temp.op}". Use Show answer first.`);
@@ -962,7 +978,8 @@ let max=B.length
 
 for(let i=max-1;i>=0;i--){
 
-let rodIndex = RODS-1-i
+let rodIndex = RODS-1-i-shift
+if(rodIndex < 0) continue
 let d2=parseInt(B[max-1-i])
 
 /* ✅ USE TEMP STATE */

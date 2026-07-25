@@ -41,6 +41,7 @@ import {
 } from '@/components/admin/TeacherProductAssignmentEditor';
 import { AbacusAccessPanel } from '@/components/admin/AbacusAccessPanel';
 import { AbacusAssignStudentsDialog } from '@/components/admin/AbacusAssignStudentsDialog';
+import { AbacusCategoryLevelFields } from '@/components/admin/AbacusCategoryLevelFields';
 import {
   fetchSchoolClasses,
   fetchSchoolLicenseAssignments,
@@ -270,6 +271,8 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
   const [genClassNumber, setGenClassNumber] = useState('');
   const [genMode, setGenMode] = useState<GenerationMode>('count');
   const [genCount, setGenCount] = useState('15');
+  const [genAbacusCategory, setGenAbacusCategory] = useState('');
+  const [genAbacusLevel, setGenAbacusLevel] = useState('');
   const [genCapacityRemaining, setGenCapacityRemaining] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
   const [showBulkStudentUpload, setShowBulkStudentUpload] = useState(false);
@@ -353,6 +356,8 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
           category: linkedAbacus?.category || '',
           level: linkedAbacus?.level || '',
         });
+        setGenAbacusCategory((prev) => prev || linkedAbacus?.category || '');
+        setGenAbacusLevel((prev) => prev || linkedAbacus?.level || '');
         setAbacusSchoolId(linkedAbacus?.id || '');
       } finally {
         setBootLoading(false);
@@ -413,6 +418,10 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
       setMsg('Select a class first.');
       return;
     }
+    if (schoolHasAbacus && (!genAbacusCategory || !genAbacusLevel)) {
+      setMsg('Select Abacus category and level for generated students.');
+      return;
+    }
     const countNum = Math.max(1, parseInt(genCount, 10) || 1);
     setGenerating(true);
     setMsg('');
@@ -422,6 +431,13 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
         classId: genClassId,
         generationMode: genMode,
         count: genMode === 'count' ? countNum : undefined,
+        ...(schoolHasAbacus
+          ? {
+              abacusEnabled: true,
+              category: genAbacusCategory,
+              level: genAbacusLevel,
+            }
+          : {}),
       });
       if (!res.ok || !res.data?.csv) throw new Error(res.message || 'Generation failed');
       downloadGeneratedStudentsCsv(res.data.csv);
@@ -747,10 +763,29 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
                 Licensed capacity: {genCapacityRemaining} slot(s) left
               </p>
             ) : null}
+            {schoolHasAbacus ? (
+              <div className="mb-3 space-y-2">
+                <p className="text-xs font-bold" style={{ color: 'var(--m-text)' }}>
+                  Abacus level for all generated students
+                </p>
+                <AbacusCategoryLevelFields
+                  catalog={abacusCatalog}
+                  category={genAbacusCategory}
+                  level={genAbacusLevel}
+                  onCategoryChange={setGenAbacusCategory}
+                  onLevelChange={setGenAbacusLevel}
+                  levelLabel="Level (ceiling)"
+                />
+              </div>
+            ) : null}
             <SaButton
               label={generating ? 'Generating…' : 'Generate Student Logins'}
               loading={generating}
-              disabled={!genClassId || generating}
+              disabled={
+                !genClassId ||
+                generating ||
+                (schoolHasAbacus && (!genAbacusCategory || !genAbacusLevel))
+              }
               onClick={() => void runQuickGenerate()}
             />
           </SaPanel>

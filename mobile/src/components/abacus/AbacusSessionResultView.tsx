@@ -12,6 +12,7 @@ import {
   type PracticeMode,
 } from '@/src/lib/abacus/practice-utils';
 import type { AbacusQuestionItem } from '@/src/lib/abacus/types';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -53,6 +54,7 @@ export function AbacusSessionResultView({
   onRetry,
   onViewAllResults,
 }: Props) {
+  const tabBarInset = useTabBarBottomInset();
   const isAssessment = mode === 'assessment';
   const isPhysical = mode === 'physical-practice';
   const title = isAssessment
@@ -64,7 +66,10 @@ export function AbacusSessionResultView({
   const levelLabel = formatAbacusLevelLabel(category, levelName) || String(levelName || '').trim();
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={[styles.content, { paddingBottom: Math.max(40, tabBarInset + 24) }]}
+    >
       <AbacusPortalHeader
         portalRole={portalRole}
         title={title}
@@ -92,19 +97,22 @@ export function AbacusSessionResultView({
         {questions.map((q, i) => {
           const correct = Number(q.total);
           const user = userAnswers[i];
-          const ok = user != null && !Number.isNaN(user) && scoreAbacusAnswer(user, correct);
+          const answered = user != null && !Number.isNaN(user);
+          const ok = answered && scoreAbacusAnswer(user, correct);
           return (
             <View key={`${q.index}-${i}`} style={styles.card}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardLabel}>Question {i + 1}</Text>
                 <Text style={[styles.mark, ok ? styles.markOk : styles.markBad]}>
-                  {user == null ? '-' : ok ? '✔' : '✘'}
+                  {!answered ? '·' : ok ? '✔' : '✘'}
                 </Text>
               </View>
               <View style={styles.questionBody}>
                 <AbacusQuestionText question={q} variant="compact" />
               </View>
-              <Text style={styles.cardAnswer}>Your: {user ?? '-'}</Text>
+              <Text style={styles.cardAnswer}>
+                Your: {answered ? String(user) : 'Not answered'}
+              </Text>
               <Text style={styles.cardAnswer}>Ans: {correct}</Text>
             </View>
           );
@@ -132,7 +140,7 @@ export function AbacusSessionResultView({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingBottom: 40 },
+  content: { flexGrow: 1 },
   summary: {
     marginHorizontal: spacing.md,
     marginTop: spacing.md,

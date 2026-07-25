@@ -196,7 +196,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
           return {
             ...prev,
             [event.contentId]: {
-              title: event.title || prior?.title,
+              title: event.title || prior?.title || 'Video',
               percent,
               bytesWritten,
               bytesExpected,

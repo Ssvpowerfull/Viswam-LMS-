@@ -398,7 +398,7 @@ function levelMismatchMessage(category: string, level: string, topics: OpTopic[]
 
 function parseQuestion(text: string) {
   const normalized = normalizeTeacherInput(text);
-  const tokens = normalized.match(/(\d+|[+\-*/])/g);
+  const tokens = normalized.match(/(\d+(\.\d+)?|[+\-*/])/g);
   if (!tokens?.length) return null;
 
   const start = tokens.shift()!;
@@ -572,15 +572,15 @@ export function validateTeacherQuestionForLevel(
   }
 
   const states = new Array(ROD_COUNT).fill(0);
-  let runningValue = parseInt(parsed.start, 10);
+  let runningValue = parseFloat(parsed.start);
   if (Number.isNaN(runningValue) || runningValue < 0) {
-    return { ok: false, message: 'Use positive whole numbers only.' };
+    return { ok: false, message: 'Use positive numbers only.' };
   }
 
   const needsInitialLoad =
     parsed.operations.length === 0 ||
     (parsed.operations[0].op !== '*' && parsed.operations[0].op !== '/');
-  if (needsInitialLoad) loadNumberOnStates(parsed.start, states, ROD_COUNT);
+  if (needsInitialLoad) loadNumberOnStates(parsed.start.replace(/\./g, ''), states, ROD_COUNT);
 
   const isSj1 = category === 'Star Juniors' && level === 'SJ1';
   let stepsBlocked = false;
@@ -588,18 +588,26 @@ export function validateTeacherQuestionForLevel(
 
   for (const opObj of parsed.operations) {
     if (opObj.op === '*' || opObj.op === '/') {
-      const num = parseInt(opObj.num, 10);
+      const num = parseFloat(opObj.num);
       if (Number.isNaN(num) || num < 0) {
-        return { ok: false, message: 'Use positive whole numbers for multiplication and division.' };
+        return { ok: false, message: 'Use positive numbers for multiplication and division.' };
       }
       if (opObj.op === '*') runningValue *= num;
-      else runningValue = num === 0 ? runningValue : Math.floor(runningValue / num);
+      else runningValue = num === 0 ? runningValue : runningValue / num;
       continue;
     }
 
     const operand = opObj.num;
-    if (!/^\d+$/.test(operand)) {
-      return { ok: false, message: 'Use whole numbers only for addition and subtraction.' };
+    if (!/^\d+(\.\d+)?$/.test(operand)) {
+      return { ok: false, message: 'Use numbers only for addition and subtraction.' };
+    }
+
+    if (operand.includes('.') && !allowsDecimals(topics)) {
+      return {
+        ok: true,
+        stepsAllowed: false,
+        warning: stepsUnavailableWarning(category, level, 'Decimal numbers are above your assigned level.'),
+      };
     }
 
     if (isSj1) {
@@ -609,7 +617,7 @@ export function validateTeacherQuestionForLevel(
         break;
       }
       const value = parseInt(operand, 10);
-      if (value < 1 || value > 9) {
+      if (value < 1 || value > 9 || operand.includes('.')) {
         stepsBlocked = true;
         blockDetail = 'At SJ1, add one digit at a time (1–9).';
         break;

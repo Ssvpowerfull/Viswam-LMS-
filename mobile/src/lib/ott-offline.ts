@@ -518,12 +518,14 @@ function indexRowFromDiskFile(
   scope: OttOfflineStorageScope,
   bytes: number,
   existing?: OfflineOttFile,
+  preferredTitle?: string,
 ): OfflineOttFile {
+  const titleCandidate = String(preferredTitle || existing?.title || '').trim();
   return {
     contentId,
     localUri,
     fileName,
-    title: existing?.title || contentId,
+    title: titleCandidate && titleCandidate !== contentId ? titleCandidate : contentId,
     bytes: bytes || existing?.bytes || 0,
     downloadedAt: existing?.downloadedAt || new Date().toISOString(),
     ownerScope: scope,
@@ -592,6 +594,7 @@ async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promi
   const prefixes = scopeFileNamePrefixes(scope);
   const dir = await ensureOttOfflineDir();
   const index = await readIndex(scope);
+  const pending = await readPendingDownloads();
   let changed = false;
 
   for (const rawName of names) {
@@ -602,11 +605,25 @@ async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promi
     const contentId = name.slice(matchedPrefix.length).replace(/\.mp4$/i, '');
     if (!contentId || index[contentId]) continue;
 
+    const jobKey = downloadJobKey(scope, contentId);
+    // Still downloading / parked — do not invent a finished row with a hash title.
+    if (activeDownloadEntries.has(jobKey) || pending[jobKey]) continue;
+
     const localUri = `${dir}${rawName}`;
     if (!(await uriExists(localUri))) continue;
     const bytes = await bytesForUri(localUri);
+    if (bytes < 64_000) continue;
 
-    index[contentId] = indexRowFromDiskFile(contentId, localUri, name, scope, bytes);
+    const pendingTitle = String(pending[jobKey]?.title || '').trim();
+    index[contentId] = indexRowFromDiskFile(
+      contentId,
+      localUri,
+      name,
+      scope,
+      bytes,
+      undefined,
+      pendingTitle,
+    );
     changed = true;
   }
 
@@ -1490,6 +1507,20 @@ export async function resumeParkedOttDownloads(
 
     const existing = await getOfflineFile(contentId, job.scope);
     if (existing) {
+      // Recovery may have indexed with a hash title while pending still had the real name.
+      const pendingTitle = String(job.title || '').trim();
+      if (
+        pendingTitle &&
+        pendingTitle !== contentId &&
+        (!existing.title || existing.title === contentId)
+      ) {
+        const index = await readIndex(job.scope);
+        if (index[contentId]) {
+          index[contentId] = { ...index[contentId], title: pendingTitle };
+          await writeIndex(index, job.scope);
+          emitOttOfflineIndexChanged(job.scope);
+        }
+      }
       await removePendingDownload(contentId, job.scope);
       continue;
     }

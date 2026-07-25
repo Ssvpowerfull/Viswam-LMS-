@@ -58,12 +58,13 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
   const [stepsAllowed, setStepsAllowed] = useState(true);
   const [stepLines, setStepLines] = useState<string[]>([]);
   const [highlightRod, setHighlightRod] = useState<number | null>(null);
+  const [decimalPlaces, setDecimalPlaces] = useState(0);
   const [classroomOpen, setClassroomOpen] = useState(false);
   const [keypadOpen, setKeypadOpen] = useState(false);
   const [sideColumnHeight, setSideColumnHeight] = useState(0);
   const stepsScrollRef = useRef<ScrollView>(null);
 
-  const boardValue = useMemo(() => formatBoardValue(rods), [rods]);
+  const boardValue = useMemo(() => formatBoardValue(rods, decimalPlaces), [rods, decimalPlaces]);
 
   const tabBarVisibleStyle = useMemo(
     () => teacherTabBarStyle(tabBarBottom, 'default'),
@@ -161,6 +162,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
         setStepIndex(0);
         setStepLines([]);
         setHighlightRod(null);
+        setDecimalPlaces(0);
         setRods(emptyTeacherRods());
         setTechnique('Answer only - step-by-step not available for this question');
         setSessionReady(false);
@@ -171,7 +173,8 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
       setNotice('');
       setStepsAllowed(true);
 
-      const { steps: built, answer: computed, error: buildError, warning } = buildTeacherSteps(trimmed);
+      const { steps: built, answer: computed, error: buildError, warning, decimalPlaces: places } =
+        buildTeacherSteps(trimmed);
       if (buildError) {
         setError(buildError);
         return null;
@@ -182,6 +185,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
       setStepIndex(0);
       setStepLines([]);
       setHighlightRod(null);
+      setDecimalPlaces(places || 0);
       setRods(emptyTeacherRods());
       setTechnique('Ready');
       setSessionReady(true);
@@ -323,6 +327,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
                     rods={rods}
                     onRodsChange={setRods}
                     highlightRodIndex={highlightRod}
+                    decimalPlaces={decimalPlaces}
                     hideFooter
                     hideTitle
                   />

@@ -414,6 +414,8 @@ export function buildTeacherSteps(question: string): {
   answer: number | null;
   error?: string;
   warning?: string;
+  /** Fractional rods used when the question includes decimals. */
+  decimalPlaces?: number;
 } {
   const q = parseQuestion(question);
   if (!q) {
@@ -448,7 +450,7 @@ export function buildTeacherSteps(question: string): {
     }
   }
 
-  return { steps, answer, warning };
+  return { steps, answer, warning, decimalPlaces: 0 };
 }
 
 export function replayTeacherSteps(
@@ -515,6 +517,12 @@ export function applyTeacherStep(rods: RodState[], step: TeacherSolveStep): RodS
   return next;
 }
 
-export function formatBoardValue(rods: RodState[]): string {
-  return String(getSorobanNumeric(rods));
+export function formatBoardValue(rods: RodState[], decimalPlaces = 0): string {
+  if (decimalPlaces <= 0) return String(getSorobanNumeric(rods));
+  const raw = rods.map((r) => (r.heaven ? 5 : 0) + r.earth).join('');
+  const padded = raw.padStart(decimalPlaces + 1, '0');
+  const split = padded.length - decimalPlaces;
+  const whole = padded.slice(0, split).replace(/^0+(?=\d)/, '') || '0';
+  const frac = padded.slice(split);
+  return `${whole}.${frac}`;
 }

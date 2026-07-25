@@ -29,12 +29,19 @@ function rodValue(rod: RodState): number {
   return (rod.heaven ? 5 : 0) + rod.earth;
 }
 
-export function getSorobanTotal(rods: RodState[]): string {
-  return rods.map(rodValue).join('').replace(/^0+/, '') || '0';
+export function getSorobanTotal(rods: RodState[], decimalPlaces = 0): string {
+  const raw = rods.map(rodValue).join('');
+  if (decimalPlaces <= 0) return raw.replace(/^0+/, '') || '0';
+  const padded = raw.padStart(decimalPlaces + 1, '0');
+  const split = padded.length - decimalPlaces;
+  const whole = padded.slice(0, split).replace(/^0+(?=\d)/, '') || '0';
+  const frac = padded.slice(split);
+  return `${whole}.${frac}`;
 }
 
-export function getSorobanNumeric(rods: RodState[]): number {
-  return parseInt(getSorobanTotal(rods), 10) || 0;
+export function getSorobanNumeric(rods: RodState[], decimalPlaces = 0): number {
+  if (decimalPlaces <= 0) return parseInt(getSorobanTotal(rods), 10) || 0;
+  return parseFloat(getSorobanTotal(rods, decimalPlaces)) || 0;
 }
 
 function emptyRods(): RodState[] {
@@ -136,6 +143,8 @@ type Props = {
   hideTitle?: boolean;
   /** Flat layout when nested inside another card (teacher tool). */
   embedded?: boolean;
+  /** Fractional rods on the right (shows a decimal point marker). */
+  decimalPlaces?: number;
 };
 
 /** Web soroban frame ratio (rod height / rod width). */
@@ -153,6 +162,7 @@ export function InteractiveSoroban({
   hideFooter = false,
   hideTitle = false,
   embedded = false,
+  decimalPlaces = 0,
 }: Props) {
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [internalRods, setInternalRods] = useState<RodState[]>(emptyRods);
@@ -203,9 +213,9 @@ export function InteractiveSoroban({
   }, [resetKey, isControlled]);
 
   useEffect(() => {
-    const display = getSorobanTotal(rods);
-    onValueChangeRef.current?.(parseInt(display, 10) || 0, display);
-  }, [rods]);
+    const display = getSorobanTotal(rods, decimalPlaces);
+    onValueChangeRef.current?.(getSorobanNumeric(rods, decimalPlaces), display);
+  }, [rods, decimalPlaces]);
 
   const toggleHeaven = (index: number) => {
     setRods((prev) => prev.map((r, i) => (i === index ? { ...r, heaven: !r.heaven } : r)));
@@ -244,7 +254,10 @@ export function InteractiveSoroban({
     setRods(emptyRods());
   };
 
-  const totalDisplay = useMemo(() => getSorobanTotal(rods), [rods]);
+  const totalDisplay = useMemo(
+    () => getSorobanTotal(rods, decimalPlaces),
+    [rods, decimalPlaces],
+  );
 
   const onWrapLayout = (e: { nativeEvent: { layout: { width: number } } }) => {
     const w = e.nativeEvent.layout.width;
@@ -351,6 +364,15 @@ export function InteractiveSoroban({
               highlightRodIndex === rodIndex && styles.rodHighlight,
             ]}
           >
+            {decimalPlaces > 0 && rodIndex === ROD_COUNT - decimalPlaces ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.decimalMark,
+                  { top: barTop - 6, left: -3 },
+                ]}
+              />
+            ) : null}
             <View
               style={[
                 styles.rodLine,
@@ -582,6 +604,14 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: '#fff',
     zIndex: 3,
+  },
+  decimalMark: {
+    position: 'absolute',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#F5C96A',
+    zIndex: 6,
   },
   unitDotEmbedded: {
     marginLeft: -5,

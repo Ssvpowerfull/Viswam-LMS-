@@ -50,7 +50,11 @@ export type SchoolsOttUsageAnalytics = {
 
 export async function fetchSchoolsOttUsageAnalytics(): Promise<SchoolsOttUsageAnalytics | null> {
   const res = await saFetch<SchoolsOttUsageAnalytics>('/api/super-admin/ott/schools/usage-analytics');
-  return res.ok && res.data ? res.data : null;
+  if (!res.ok) {
+    console.warn('[fetchSchoolsOttUsageAnalytics]', res.status, res.message);
+    return null;
+  }
+  return res.data || null;
 }
 
 export type SchoolOttVideoDownload = {

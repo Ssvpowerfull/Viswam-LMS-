@@ -50,6 +50,7 @@ import dashboardRoutes from './routes/dashboards.js';
 import timetableRoutes from './routes/timetable.js';
 import abacusRoutes from './routes/abacus.js';
 import abacusPortalRoutes from './routes/abacusPortal.js';
+import pushRoutes from './routes/push.js';
 import { verifyToken, verifySuperAdmin, canAccessAdminData } from './middleware/auth.js';
 import { noStoreJson } from './middleware/noCache.js';
 import { getCalendarEvents, createCalendarEvent } from './controllers/calendarController.js';
@@ -1157,6 +1158,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/teacher', teacherRoutes);
 // Student routes before generic /api mount so other routers cannot shadow /api/student/*
 app.use('/api/student', studentRoutes);
+app.use('/api/push', pushRoutes);
 app.use('/api', streamRoutes);
 app.use('/api', practiceProgressRoutes);
 app.use('/api', dashboardRoutes);

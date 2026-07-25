@@ -317,6 +317,10 @@ export async function createChannelContentHandler(req, res) {
         status: 'processing',
         warnings: ['Cloud streaming setup is running in the background. Video is saved to catalog.'],
       };
+      // System push on the phone (Expo) for students/teachers who can see this video.
+      void import('../services/pushNotificationService.js')
+        .then(({ notifyNewOttVideo }) => notifyNewOttVideo(doc))
+        .catch((pushErr) => console.error('[PUSH] create notify failed:', pushErr));
       void (async () => {
         try {
           const { provisionOttVideoAssets, applyOttProvisionToContent } = await import(

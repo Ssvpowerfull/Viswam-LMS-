@@ -23,6 +23,8 @@ import {
   saveCsvReportFile,
   slugifyReportName,
 } from "@/lib/super-admin/analytics-report-csv";
+import { buildSchoolDetailReportWorkbook, workbookToArray } from "@/lib/super-admin/analytics-report-xlsx";
+import { saveXlsxReportFile } from "@/lib/desktop/save-report-file";
 import { fetchSchoolOttUsageDetail } from "@/lib/super-admin/school-ott-analytics";
 import {
   DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
@@ -125,6 +127,7 @@ export function OttSchoolAccessPanel({
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [downloadingReport, setDownloadingReport] = useState(false);
+  const [downloadingReportXlsx, setDownloadingReportXlsx] = useState(false);
   const [schoolQuery, setSchoolQuery] = useState("");
   const isDesktop = editorVariant === "desktop";
 
@@ -259,6 +262,32 @@ export function OttSchoolAccessPanel({
       setMsg("Could not save report");
     } finally {
       setDownloadingReport(false);
+    }
+  };
+
+  const downloadSchoolReportXlsx = async () => {
+    if (!schoolId) return;
+    setDownloadingReportXlsx(true);
+    setMsg("");
+    try {
+      const detail = await fetchSchoolOttUsageDetail(schoolId);
+      if (!detail) {
+        setMsg("Could not load school report data");
+        return;
+      }
+      const wb = buildSchoolDetailReportWorkbook(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
+      const res = await saveXlsxReportFile(filename, workbookToArray(wb));
+      if (res.cancelled) return;
+      if (!res.ok) {
+        setMsg(res.message || "Could not save report");
+        return;
+      }
+      setMsg(`Excel report saved for ${detail.schoolName}`);
+    } catch {
+      setMsg("Could not save report");
+    } finally {
+      setDownloadingReportXlsx(false);
     }
   };
 
@@ -568,12 +597,20 @@ export function OttSchoolAccessPanel({
           />
 
           {editorVariant === "desktop" ? (
-            <SaButton
-              label={downloadingReport ? "Preparing report…" : "Download school report (CSV)"}
-              onClick={() => void downloadSchoolReport()}
-              loading={downloadingReport}
-              variant="outline"
-            />
+            <>
+              <SaButton
+                label={downloadingReport ? "Preparing report…" : "Download school report (CSV)"}
+                onClick={() => void downloadSchoolReport()}
+                loading={downloadingReport}
+                variant="outline"
+              />
+              <SaButton
+                label={downloadingReportXlsx ? "Preparing report…" : "Download school report (Excel)"}
+                onClick={() => void downloadSchoolReportXlsx()}
+                loading={downloadingReportXlsx}
+                variant="outline"
+              />
+            </>
           ) : null}
 
           <SaButton

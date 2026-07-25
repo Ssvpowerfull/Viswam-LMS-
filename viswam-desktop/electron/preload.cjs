@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld('viswamDesktop', {
     ipcRenderer.invoke('viswam:save-text-file', defaultFilename, content),
   saveBinaryFromUrl: (downloadUrl, defaultFilename) =>
     ipcRenderer.invoke('viswam:save-binary-from-url', downloadUrl, defaultFilename),
+  saveBinaryFile: (defaultFilename, base64Content, mimeType) =>
+    ipcRenderer.invoke('viswam:save-binary-file', defaultFilename, base64Content, mimeType),
   fetchBinaryFromUrl: (downloadUrl) =>
     ipcRenderer.invoke('viswam:fetch-binary-from-url', downloadUrl),
   ottOffline: {

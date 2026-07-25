@@ -57,34 +57,56 @@ export const superAdminLogin = async (req, res) => {
 // Get Dashboard Stats (Global view for Super Admin)
 export const getDashboardStats = async (req, res) => {
   try {
-    const totalUsers = await User.countDocuments();
-    const totalTeachers = await Teacher.countDocuments();
-    const totalVideos = await Video.countDocuments();
-    const totalContentItems = await Content.countDocuments();
-    const totalAssessments = await Assessment.countDocuments();
-    const totalExams = await Exam.countDocuments();
-    const totalAdmins = await School.countDocuments({});
-    
-    // Calculate meaningful metrics instead of mock revenue
-    const totalStudents = await User.countDocuments({ role: 'student' });
-    const totalExamResults = await ExamResult.countDocuments();
-    const activeVideos = await Video.countDocuments({ isActive: true });
-    const activeAssessments = await Assessment.countDocuments({ isActive: true });
-    
+    const [
+      totalUsers,
+      totalTeachers,
+      totalVideos,
+      totalContentItems,
+      totalAssessments,
+      totalExams,
+      totalAdmins,
+      totalStudents,
+      totalExamResults,
+      activeVideos,
+      activeAssessments,
+      examResultFacets,
+    ] = await Promise.all([
+      User.countDocuments(),
+      Teacher.countDocuments(),
+      Video.countDocuments(),
+      Content.countDocuments(),
+      Assessment.countDocuments(),
+      Exam.countDocuments(),
+      School.countDocuments({}),
+      User.countDocuments({ role: 'student' }),
+      ExamResult.countDocuments(),
+      Video.countDocuments({ isActive: true }),
+      Assessment.countDocuments({ isActive: true }),
+      // Compute pass rate and active-student count inside Mongo instead of
+      // pulling every ExamResult into Node and filtering in JS.
+      ExamResult.aggregate([
+        {
+          $facet: {
+            passing: [{ $match: { percentage: { $gte: 40 } } }, { $count: 'count' }],
+            activeStudents: [{ $group: { _id: '$userId' } }, { $count: 'count' }],
+          },
+        },
+      ]),
+    ]);
+
+    const passingCount = examResultFacets[0]?.passing[0]?.count || 0;
+    const activeStudents = examResultFacets[0]?.activeStudents[0]?.count || 0;
+
     // Calculate engagement metrics
     const avgExamsPerStudent = totalStudents > 0 ? (totalExamResults / totalStudents).toFixed(1) : 0;
     const contentEngagement = totalContentItems + totalAssessments + totalExams;
-    
+
     // Calculate pass rate from real exam results (assuming passing is >= 40%)
-    const allExamResults = await ExamResult.find().select('percentage');
-    const passingResults = allExamResults.filter(result => (result.percentage || 0) >= 40);
-    const passRate = allExamResults.length > 0 ? ((passingResults.length / allExamResults.length) * 100).toFixed(1) : 0;
-    
+    const passRate = totalExamResults > 0 ? ((passingCount / totalExamResults) * 100).toFixed(1) : 0;
+
     // Calculate active students (students who have taken at least one exam)
-    const studentsWithExams = await ExamResult.distinct('userId');
-    const activeStudents = studentsWithExams.length;
     const activeStudentsPercentage = totalStudents > 0 ? ((activeStudents / totalStudents) * 100).toFixed(0) : 0;
-    
+
     res.json({
       success: true,
       data: {
@@ -158,7 +180,7 @@ export const getAllAdmins = async (req, res) => {
       videosByAdminAgg,
       assessmentsByAdminAgg,
       examsByAdminAgg,
-      examResultsByAdminAgg,
+      examStatsByAdminAgg,
     ] = await Promise.all([
       User.aggregate([
         { $match: { role: 'student', assignedAdmin: { $in: adminIds } } },
@@ -185,10 +207,22 @@ export const getAllAdmins = async (req, res) => {
         { $match: { adminId: { $in: adminIds } } },
         { $group: { _id: '$adminId', count: { $sum: 1 } } },
       ]),
-      ExamResult.find({ adminId: { $in: adminIds } })
-        .populate('userId', 'fullName email')
-        .lean()
-        .catch(() => []),
+      // Per-admin exam performance totals computed in Mongo — topStudents/recentResults/
+      // subjectPerformance used to be built by pulling every ExamResult doc into Node;
+      // no frontend consumer reads those fields, so only the summary totals are kept.
+      ExamResult.aggregate([
+        { $match: { adminId: { $in: adminIds } } },
+        {
+          $group: {
+            _id: '$adminId',
+            totalExamsTaken: { $sum: 1 },
+            totalQuestionsAnswered: { $sum: { $ifNull: ['$totalQuestions', 0] } },
+            totalCorrectAnswers: { $sum: { $ifNull: ['$correctAnswers', 0] } },
+            totalMarksObtained: { $sum: { $ifNull: ['$obtainedMarks', 0] } },
+            totalMarksPossible: { $sum: { $ifNull: ['$totalMarks', 0] } },
+          },
+        },
+      ]),
     ]);
 
     const mergeStudentCount = (adminIdStr) => {
@@ -210,13 +244,7 @@ export const getAllAdmins = async (req, res) => {
     const assessmentCountMap = countMap(assessmentsByAdminAgg);
     const examCountMap = countMap(examsByAdminAgg);
 
-    const examResultsByAdmin = examResultsByAdminAgg.reduce((acc, result) => {
-      const key = result.adminId?.toString();
-      if (!key) return acc;
-      if (!acc[key]) acc[key] = [];
-      acc[key].push(result);
-      return acc;
-    }, {});
+    const examStatsMap = new Map(examStatsByAdminAgg.map((r) => [r._id?.toString(), r]));
 
     const adminsWithAnalytics = schools.map((school) => {
         const admin = adminById.get(school.adminUserId?.toString());
@@ -247,92 +275,18 @@ export const getAllAdmins = async (req, res) => {
         const videoCount = videoCountMap.get(adminKey) || 0;
         const assessmentCount = assessmentCountMap.get(adminKey) || 0;
         const examCount = examCountMap.get(adminKey) || 0;
-        const examResults = examResultsByAdmin[adminKey] || [];
-        
-        // Calculate exam performance analytics
-        const totalExamsTaken = examResults.length;
-        const totalQuestionsAnswered = examResults.reduce((sum, result) => sum + (result.totalQuestions || 0), 0);
-        const totalCorrectAnswers = examResults.reduce((sum, result) => sum + (result.correctAnswers || 0), 0);
-        const totalMarksObtained = examResults.reduce((sum, result) => sum + (result.obtainedMarks || 0), 0);
-        const totalMarksPossible = examResults.reduce((sum, result) => sum + (result.totalMarks || 0), 0);
-        
+        const examStats = examStatsMap.get(adminKey);
+
+        // Exam performance totals — computed in Mongo via aggregation (see examStatsByAdminAgg above).
+        const totalExamsTaken = examStats?.totalExamsTaken || 0;
+        const totalQuestionsAnswered = examStats?.totalQuestionsAnswered || 0;
+        const totalCorrectAnswers = examStats?.totalCorrectAnswers || 0;
+        const totalMarksObtained = examStats?.totalMarksObtained || 0;
+        const totalMarksPossible = examStats?.totalMarksPossible || 0;
+
         const averageScore = totalMarksPossible > 0 ? (totalMarksObtained / totalMarksPossible * 100).toFixed(1) : 0;
         const averageAccuracy = totalQuestionsAnswered > 0 ? (totalCorrectAnswers / totalQuestionsAnswered * 100).toFixed(1) : 0;
-        
-        // Get top performing students
-        const studentPerformance = examResults.reduce((acc, result) => {
-          if (!result.userId || !result.userId._id) return acc;
-          const studentId = result.userId._id.toString();
-          if (!acc[studentId]) {
-            acc[studentId] = {
-              studentName: result.userId.fullName || 'Unknown',
-              studentEmail: result.userId.email || 'unknown@email.com',
-              totalExams: 0,
-              totalMarks: 0,
-              totalPossibleMarks: 0,
-              averageScore: 0
-            };
-          }
-          acc[studentId].totalExams += 1;
-          acc[studentId].totalMarks += (result.obtainedMarks || 0);
-          acc[studentId].totalPossibleMarks += (result.totalMarks || 0);
-          return acc;
-        }, {});
-        
-        // Calculate average scores for each student
-        Object.values(studentPerformance).forEach(student => {
-          student.averageScore = student.totalPossibleMarks > 0 
-            ? (student.totalMarks / student.totalPossibleMarks * 100).toFixed(1)
-            : 0;
-        });
-        
-        // Sort students by performance
-        const topStudents = Object.values(studentPerformance)
-          .sort((a, b) => parseFloat(b.averageScore) - parseFloat(a.averageScore))
-          .slice(0, 5);
-        
-        // Get recent exam results
-        const recentResults = examResults
-          .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt))
-          .slice(0, 10)
-          .map(result => ({
-            examTitle: result.examTitle || 'Unknown Exam',
-            studentName: result.userId?.fullName || 'Unknown Student',
-            score: result.percentage || 0,
-            marks: `${result.obtainedMarks || 0}/${result.totalMarks || 0}`,
-            completedAt: result.completedAt || new Date()
-          }));
-        
-        // Calculate subject-wise performance
-        const subjectPerformance = {};
-        examResults.forEach(result => {
-          if (result.subjectWiseScore) {
-            Object.entries(result.subjectWiseScore).forEach(([subject, data]) => {
-              if (!subjectPerformance[subject]) {
-                subjectPerformance[subject] = {
-                  totalQuestions: 0,
-                  correctAnswers: 0,
-                  totalMarks: 0,
-                  obtainedMarks: 0
-                };
-              }
-              subjectPerformance[subject].totalQuestions += data.total;
-              subjectPerformance[subject].correctAnswers += data.correct;
-              subjectPerformance[subject].totalMarks += data.marks;
-              subjectPerformance[subject].obtainedMarks += data.marks;
-            });
-          }
-        });
-        
-        // Calculate subject-wise averages
-        const subjectAnalytics = Object.entries(subjectPerformance).map(([subject, data]) => ({
-          subject,
-          accuracy: data.totalQuestions > 0 ? (data.correctAnswers / data.totalQuestions * 100).toFixed(1) : 0,
-          averageScore: data.totalMarks > 0 ? (data.obtainedMarks / data.totalMarks * 100).toFixed(1) : 0,
-          totalQuestions: data.totalQuestions,
-          correctAnswers: data.correctAnswers
-        }));
-        
+
         return formatSchoolListItem(school, admin, {
           students: studentCount,
           teachers: teacherCount,
@@ -343,9 +297,12 @@ export const getAllAdmins = async (req, res) => {
           averageScore,
           averageAccuracy,
           analytics: {
-            topStudents,
-            recentResults,
-            subjectPerformance: subjectAnalytics,
+            // topStudents/recentResults/subjectPerformance previously required pulling every
+            // ExamResult doc for every school into Node; no frontend consumer reads them, so
+            // the shape is kept for API compatibility but the values are no longer computed.
+            topStudents: [],
+            recentResults: [],
+            subjectPerformance: [],
             totalQuestionsAnswered,
             totalCorrectAnswers,
             totalMarksObtained,
@@ -2029,14 +1986,20 @@ export const createCourse = async (req, res) => {
 // Get Real-time Analytics with Top Scorers and Low-performing Admins
 export const getRealTimeAnalytics = async (req, res) => {
   try {
-    // Get all exam results with populated user and exam data
-    const allResults = await ExamResult.find({})
-      .populate('userId', 'fullName email')
-      .populate('examId', 'title examType')
-      .populate('adminId', 'fullName email')
-      .sort({ completedAt: -1 })
-      .limit(1000); // Limit for performance
-    
+    // Get all exam results with populated user and exam data, plus the two
+    // trailing count queries, all in parallel instead of sequentially.
+    const [allResults, totalStudents, totalExams] = await Promise.all([
+      ExamResult.find({})
+        .populate('userId', 'fullName email')
+        .populate('examId', 'title examType')
+        .populate('adminId', 'fullName email')
+        .sort({ completedAt: -1 })
+        .limit(1000) // Limit for performance
+        .lean(),
+      User.countDocuments({ role: 'student' }),
+      Exam.countDocuments(),
+    ]);
+
     // Get top scorers per exam
     const examTopScorers = {};
     allResults.forEach(result => {
@@ -2133,8 +2096,6 @@ export const getRealTimeAnalytics = async (req, res) => {
       .sort((a, b) => parseFloat(a.averageScore) - parseFloat(b.averageScore));
     
     // Get overall analytics
-    const totalStudents = await User.countDocuments({ role: 'student' });
-    const totalExams = await Exam.countDocuments();
     const overallAverage = allResults.length > 0
       ? allResults.reduce((sum, r) => sum + r.percentage, 0) / allResults.length
       : 0;

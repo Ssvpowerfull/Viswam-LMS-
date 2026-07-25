@@ -455,6 +455,35 @@ function registerOttOfflineIpc() {
     return { ok: true, filePath };
   });
 
+  ipcMain.handle('viswam:save-binary-file', async (_event, defaultFilename, base64Content, mimeType) => {
+    const win = BrowserWindow.getFocusedWindow();
+    const name = String(defaultFilename || 'report.xlsx');
+    const ext = path.extname(name).replace(/^\./, '') || 'xlsx';
+    try {
+      const buffer = Buffer.from(String(base64Content || ''), 'base64');
+      const { canceled, filePath } = await dialog.showSaveDialog(win || undefined, {
+        title: 'Save file',
+        defaultPath: name,
+        filters: [
+          { name: 'Excel', extensions: ['xlsx', 'xls'] },
+          { name: 'All files', extensions: ['*'] },
+        ],
+      });
+      if (canceled || !filePath) {
+        return { ok: false, cancelled: true };
+      }
+      const outPath = path.extname(filePath) ? filePath : `${filePath}.${ext}`;
+      await fs.promises.writeFile(outPath, buffer);
+      void shell.openPath(outPath);
+      return { ok: true, filePath: outPath };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Could not save file',
+      };
+    }
+  });
+
   ipcMain.handle('viswam:fetch-binary-from-url', async (_event, downloadUrl) => {
     try {
       const raw = String(downloadUrl || '').trim();

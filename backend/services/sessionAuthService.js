@@ -32,6 +32,9 @@ export async function isActiveSession(decoded) {
   const userId = decoded?.userId || decoded?.id;
   if (!role || !userId) return false;
 
+  // Super-admins often use mobile + desktop together; do not kick older sessions.
+  if (role === 'super-admin') return true;
+
   const accountKey = accountKeyForRole(role, userId, decoded?.productLine);
   const row = await AuthSession.findOne({ accountKey }).select('sessionId').lean();
   if (!row?.sessionId) return true;

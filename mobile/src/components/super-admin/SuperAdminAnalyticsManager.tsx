@@ -16,6 +16,12 @@ import {
 import { slugifyReportName } from '@/src/lib/super-admin/analytics-report-csv';
 import { savePdfToDevice } from '@/src/lib/save-pdf-download';
 import {
+  buildSchoolDetailReportWorkbook,
+  buildSchoolsBreakdownWorkbook,
+  workbookToBase64,
+} from '@/src/lib/super-admin/analytics-report-xlsx';
+import { saveXlsxToDevice } from '@/src/lib/save-xlsx-download';
+import {
   fetchSchoolOttUsageDetail,
   fetchSchoolsOttUsageAnalytics,
   formatDataSize,
@@ -40,6 +46,8 @@ function SchoolUsageCard({
   onPress,
   onDownload,
   downloading,
+  onDownloadXlsx,
+  downloadingXlsx,
 }: {
   row: SchoolOttUsageRow;
   rank: number;
@@ -47,6 +55,8 @@ function SchoolUsageCard({
   onPress: () => void;
   onDownload: () => void;
   downloading?: boolean;
+  onDownloadXlsx: () => void;
+  downloadingXlsx?: boolean;
 }) {
   const { theme } = useTheme();
   const share = maxMonthBytes > 0 ? Math.min(1, row.monthBytes / maxMonthBytes) : 0;
@@ -155,6 +165,20 @@ function SchoolUsageCard({
             <Ionicons name="download-outline" size={18} color={Colors.primary} />
           )}
         </Pressable>
+        <Pressable
+          onPress={onDownloadXlsx}
+          disabled={downloadingXlsx}
+          hitSlop={8}
+          style={styles.downloadBtn}
+          accessibilityRole="button"
+          accessibilityLabel={`Download Excel report for ${row.schoolName}`}
+        >
+          {downloadingXlsx ? (
+            <ActivityIndicator size="small" color={Colors.primary} />
+          ) : (
+            <Ionicons name="grid-outline" size={18} color={Colors.primary} />
+          )}
+        </Pressable>
       </View>
     </View>
   );
@@ -167,7 +191,9 @@ export function SuperAdminAnalyticsManager() {
   const [data, setData] = useState<SchoolsOttUsageAnalytics | null>(null);
   const [query, setQuery] = useState('');
   const [downloadingSchoolId, setDownloadingSchoolId] = useState<string | null>(null);
+  const [downloadingSchoolIdXlsx, setDownloadingSchoolIdXlsx] = useState<string | null>(null);
   const [exportingAll, setExportingAll] = useState(false);
+  const [exportingAllXlsx, setExportingAllXlsx] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -214,6 +240,27 @@ export function SuperAdminAnalyticsManager() {
     }
   };
 
+  const downloadSchoolReportXlsx = async (row: SchoolOttUsageRow) => {
+    setDownloadingSchoolIdXlsx(row.schoolId);
+    try {
+      const detail = await fetchSchoolOttUsageDetail(row.schoolId);
+      if (!detail) {
+        Alert.alert('Download failed', 'Could not load school report data.');
+        return;
+      }
+      const wb = buildSchoolDetailReportWorkbook(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
+      await saveXlsxToDevice(filename, workbookToBase64(wb), `Save ${detail.schoolName} report`);
+    } catch (err) {
+      Alert.alert(
+        'Download failed',
+        err instanceof Error ? err.message : 'Could not save the report.',
+      );
+    } finally {
+      setDownloadingSchoolIdXlsx(null);
+    }
+  };
+
   const downloadAllSchoolsReport = async () => {
     if (!data || !filteredSchools.length) return;
     setExportingAll(true);
@@ -228,6 +275,23 @@ export function SuperAdminAnalyticsManager() {
       );
     } finally {
       setExportingAll(false);
+    }
+  };
+
+  const downloadAllSchoolsReportXlsx = async () => {
+    if (!data || !filteredSchools.length) return;
+    setExportingAllXlsx(true);
+    try {
+      const wb = buildSchoolsBreakdownWorkbook(data, filteredSchools);
+      const filename = `ott-schools-${data.monthKey}.xlsx`;
+      await saveXlsxToDevice(filename, workbookToBase64(wb), 'Save schools analytics report');
+    } catch (err) {
+      Alert.alert(
+        'Download failed',
+        err instanceof Error ? err.message : 'Could not save the report.',
+      );
+    } finally {
+      setExportingAllXlsx(false);
     }
   };
 
@@ -330,22 +394,40 @@ export function SuperAdminAnalyticsManager() {
           </DsText>
         </View>
         {filteredSchools.length > 0 ? (
-          <Pressable
-            onPress={() => void downloadAllSchoolsReport()}
-            disabled={exportingAll}
-            style={styles.exportAllBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Download all schools PDF report"
-          >
-            {exportingAll ? (
-              <ActivityIndicator size="small" color={Colors.primary} />
-            ) : (
-              <Ionicons name="download-outline" size={16} color={Colors.primary} />
-            )}
-            <DsText variant="body" color="primary" style={styles.exportAllText}>
-              Export PDF
-            </DsText>
-          </Pressable>
+          <View style={styles.exportAllRow}>
+            <Pressable
+              onPress={() => void downloadAllSchoolsReport()}
+              disabled={exportingAll}
+              style={styles.exportAllBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Download all schools PDF report"
+            >
+              {exportingAll ? (
+                <ActivityIndicator size="small" color={Colors.primary} />
+              ) : (
+                <Ionicons name="download-outline" size={16} color={Colors.primary} />
+              )}
+              <DsText variant="body" color="primary" style={styles.exportAllText}>
+                Export PDF
+              </DsText>
+            </Pressable>
+            <Pressable
+              onPress={() => void downloadAllSchoolsReportXlsx()}
+              disabled={exportingAllXlsx}
+              style={styles.exportAllBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Download all schools Excel report"
+            >
+              {exportingAllXlsx ? (
+                <ActivityIndicator size="small" color={Colors.primary} />
+              ) : (
+                <Ionicons name="grid-outline" size={16} color={Colors.primary} />
+              )}
+              <DsText variant="body" color="primary" style={styles.exportAllText}>
+                Export Excel
+              </DsText>
+            </Pressable>
+          </View>
         ) : null}
       </View>
 
@@ -370,8 +452,16 @@ export function SuperAdminAnalyticsManager() {
         <View style={styles.emptyWrap}>
           <Ionicons name="analytics-outline" size={40} color={theme.colors.textMuted} />
           <DsText variant="body" color="muted" style={styles.emptyText}>
-            Could not load analytics. Try again later.
+            Could not load analytics. Pull to refresh or try again.
           </DsText>
+          <Pressable
+            onPress={() => void load()}
+            style={[styles.retryBtn, { borderColor: theme.colors.border }]}
+          >
+            <DsText variant="label" color="primary">
+              Retry
+            </DsText>
+          </Pressable>
         </View>
       ) : filteredSchools.length === 0 ? (
         <View style={styles.emptyWrap}>
@@ -394,6 +484,8 @@ export function SuperAdminAnalyticsManager() {
             }
             onDownload={() => void downloadSchoolReport(row)}
             downloading={downloadingSchoolId === row.schoolId}
+            onDownloadXlsx={() => void downloadSchoolReportXlsx(row)}
+            downloadingXlsx={downloadingSchoolIdXlsx === row.schoolId}
           />
         ))
       )}
@@ -439,6 +531,11 @@ const styles = StyleSheet.create({
   schoolCount: {
     fontSize: 14,
     lineHeight: 18,
+  },
+  exportAllRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   exportAllBtn: {
     flexDirection: 'row',
@@ -530,4 +627,11 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   emptyText: { textAlign: 'center', lineHeight: 22 },
+  retryBtn: {
+    marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
 });

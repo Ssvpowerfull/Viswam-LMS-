@@ -12,6 +12,8 @@ import { Colors } from '@/constants/Colors';
 import { buildSchoolDetailReportPdfHtml } from '@/src/lib/super-admin/analytics-report-pdf';
 import { slugifyReportName } from '@/src/lib/super-admin/analytics-report-csv';
 import { savePdfToDevice } from '@/src/lib/save-pdf-download';
+import { buildSchoolDetailReportWorkbook, workbookToBase64 } from '@/src/lib/super-admin/analytics-report-xlsx';
+import { saveXlsxToDevice } from '@/src/lib/save-xlsx-download';
 import {
   fetchSchoolOttUsageDetail,
   formatDataSize,
@@ -234,6 +236,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingXlsx, setDownloadingXlsx] = useState(false);
   const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
 
   const load = useCallback(async () => {
@@ -296,6 +299,23 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
     }
   };
 
+  const handleDownloadReportXlsx = async () => {
+    if (!detail) return;
+    setDownloadingXlsx(true);
+    try {
+      const wb = buildSchoolDetailReportWorkbook(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
+      await saveXlsxToDevice(filename, workbookToBase64(wb), `Save ${detail.schoolName} report`);
+    } catch (err) {
+      Alert.alert(
+        'Download failed',
+        err instanceof Error ? err.message : 'Could not save the report.',
+      );
+    } finally {
+      setDownloadingXlsx(false);
+    }
+  };
+
   if (loading) {
     return <LoadingView label="Loading school analytics…" variant="light" />;
   }
@@ -337,14 +357,21 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
             onPress={() => void handleDownloadReport()}
             variant="outline"
             loading={downloading}
-            disabled={downloading || resetting}
+            disabled={downloading || downloadingXlsx || resetting}
+          />
+          <SaButton
+            label="Download Excel"
+            onPress={() => void handleDownloadReportXlsx()}
+            variant="outline"
+            loading={downloadingXlsx}
+            disabled={downloading || downloadingXlsx || resetting}
           />
           <SaButton
             label="Reset quota"
             onPress={handleResetQuota}
             variant="danger"
             loading={resetting}
-            disabled={resetting || downloading}
+            disabled={resetting || downloading || downloadingXlsx}
           />
         </View>
       </View>

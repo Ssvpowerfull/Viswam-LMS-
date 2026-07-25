@@ -7,6 +7,7 @@ import {
   CloudDownload,
   Clock,
   Download,
+  FileSpreadsheet,
   Loader2,
   PlayCircle,
   RotateCcw,
@@ -19,6 +20,12 @@ import {
   saveCsvReportFile,
   slugifyReportName,
 } from "@/lib/super-admin/analytics-report-csv";
+import {
+  buildSchoolDetailReportWorkbook,
+  buildSchoolsBreakdownWorkbook,
+  workbookToArray,
+} from "@/lib/super-admin/analytics-report-xlsx";
+import { saveXlsxReportFile } from "@/lib/desktop/save-report-file";
 import {
   fetchSchoolOttUsageDetail,
   fetchSchoolsOttUsageAnalytics,
@@ -40,6 +47,8 @@ function SchoolUsageCard({
   onPress,
   onDownload,
   downloading,
+  onDownloadXlsx,
+  downloadingXlsx,
 }: {
   row: SchoolOttUsageRow;
   rank: number;
@@ -47,6 +56,8 @@ function SchoolUsageCard({
   onPress: () => void;
   onDownload: () => void;
   downloading?: boolean;
+  onDownloadXlsx: () => void;
+  downloadingXlsx?: boolean;
 }) {
   const share = maxMonthBytes > 0 ? Math.min(1, row.monthBytes / maxMonthBytes) : 0;
   const hasActivity = row.monthBytes > 0 || row.totalStreams > 0 || row.totalDownloads > 0;
@@ -119,9 +130,21 @@ function SchoolUsageCard({
           disabled={downloading}
           className="inline-flex h-8 w-8 items-center justify-center rounded-lg disabled:opacity-60"
           style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
-          aria-label={`Download report for ${row.schoolName}`}
+          aria-label={`Download CSV report for ${row.schoolName}`}
+          title="Download CSV"
         >
           <Download className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={onDownloadXlsx}
+          disabled={downloadingXlsx}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg disabled:opacity-60"
+          style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
+          aria-label={`Download Excel report for ${row.schoolName}`}
+          title="Download Excel"
+        >
+          <FileSpreadsheet className="h-4 w-4" />
         </button>
       </div>
     </div>
@@ -183,6 +206,7 @@ function SchoolDetail({
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [downloadingXlsx, setDownloadingXlsx] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -224,6 +248,28 @@ function SchoolDetail({
     toast({ title: "Report saved", description: `${detail.schoolName} CSV saved.` });
   };
 
+  const handleDownloadReportXlsx = async () => {
+    if (!detail) return;
+    setDownloadingXlsx(true);
+    try {
+      const wb = buildSchoolDetailReportWorkbook(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
+      const res = await saveXlsxReportFile(filename, workbookToArray(wb));
+      if (res.cancelled) return;
+      if (!res.ok) {
+        toast({
+          title: "Download failed",
+          description: res.message || "Could not save the report.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Report saved", description: `${detail.schoolName} Excel report saved.` });
+    } finally {
+      setDownloadingXlsx(false);
+    }
+  };
+
   const s = detail?.summary;
 
   return (
@@ -254,7 +300,16 @@ function SchoolDetail({
             className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-bold disabled:opacity-60"
             style={{ borderColor: "var(--m-border)", color: "var(--m-text)" }}
           >
-            <Download className="h-4 w-4" /> Download report
+            <Download className="h-4 w-4" /> Download CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDownloadReportXlsx()}
+            disabled={!detail || downloadingXlsx}
+            className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-bold disabled:opacity-60"
+            style={{ borderColor: "var(--m-border)", color: "var(--m-text)" }}
+          >
+            <FileSpreadsheet className="h-4 w-4" /> Download Excel
           </button>
           <button
             type="button"
@@ -471,7 +526,9 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   const [data, setData] = useState<SchoolsOttUsageAnalytics | null>(null);
   const [query, setQuery] = useState("");
   const [downloadingSchoolId, setDownloadingSchoolId] = useState<string | null>(null);
+  const [downloadingSchoolIdXlsx, setDownloadingSchoolIdXlsx] = useState<string | null>(null);
   const [exportingAll, setExportingAll] = useState(false);
+  const [exportingAllXlsx, setExportingAllXlsx] = useState(false);
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(() => {
     try {
       const raw = sessionStorage.getItem("saAnalyticsSchool");
@@ -544,6 +601,42 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     }
   };
 
+  const downloadSchoolReportXlsx = async (row: SchoolOttUsageRow) => {
+    setDownloadingSchoolIdXlsx(row.schoolId);
+    try {
+      const detail = await fetchSchoolOttUsageDetail(row.schoolId);
+      if (!detail) {
+        toast({
+          title: "Download failed",
+          description: "Could not load school report data.",
+          variant: "destructive",
+        });
+        return;
+      }
+      const wb = buildSchoolDetailReportWorkbook(detail);
+      const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
+      const res = await saveXlsxReportFile(filename, workbookToArray(wb));
+      if (res.cancelled) return;
+      if (!res.ok) {
+        toast({
+          title: "Download failed",
+          description: res.message || "Could not save the report.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Report saved", description: `${detail.schoolName} Excel report saved.` });
+    } catch {
+      toast({
+        title: "Download failed",
+        description: "Could not save the report.",
+        variant: "destructive",
+      });
+    } finally {
+      setDownloadingSchoolIdXlsx(null);
+    }
+  };
+
   const downloadAllSchoolsReport = async () => {
     if (!data || !filtered.length || exportingAll) return;
     setExportingAll(true);
@@ -568,6 +661,33 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
       });
     } finally {
       setExportingAll(false);
+    }
+  };
+
+  const downloadAllSchoolsReportXlsx = async () => {
+    if (!data || !filtered.length || exportingAllXlsx) return;
+    setExportingAllXlsx(true);
+    try {
+      const wb = buildSchoolsBreakdownWorkbook(data, filtered);
+      const res = await saveXlsxReportFile(`ott-schools-${data.monthKey}.xlsx`, workbookToArray(wb));
+      if (res.cancelled) return;
+      if (!res.ok) {
+        toast({
+          title: "Download failed",
+          description: res.message || "Could not save the report.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Report saved", description: "School breakdown Excel report saved." });
+    } catch {
+      toast({
+        title: "Download failed",
+        description: "Could not save the report.",
+        variant: "destructive",
+      });
+    } finally {
+      setExportingAllXlsx(false);
     }
   };
 
@@ -681,20 +801,36 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
           </p>
         </div>
         {filtered.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => void downloadAllSchoolsReport()}
-            disabled={exportingAll}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold disabled:opacity-60"
-            style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
-          >
-            {exportingAll ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            Export all
-          </button>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void downloadAllSchoolsReport()}
+              disabled={exportingAll}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold disabled:opacity-60"
+              style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
+            >
+              {exportingAll ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => void downloadAllSchoolsReportXlsx()}
+              disabled={exportingAllXlsx}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold disabled:opacity-60"
+              style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
+            >
+              {exportingAllXlsx ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4" />
+              )}
+              Export Excel
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -730,6 +866,8 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
             onPress={() => setSelected({ id: row.schoolId, name: row.schoolName })}
             onDownload={() => void downloadSchoolReport(row)}
             downloading={downloadingSchoolId === row.schoolId}
+            onDownloadXlsx={() => void downloadSchoolReportXlsx(row)}
+            downloadingXlsx={downloadingSchoolIdXlsx === row.schoolId}
           />
         ))
       )}

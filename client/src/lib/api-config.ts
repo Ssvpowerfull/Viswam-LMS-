@@ -28,6 +28,11 @@ declare global {
         downloadUrl: string,
         defaultFilename: string,
       ) => Promise<{ ok: boolean; cancelled?: boolean; filePath?: string; message?: string }>;
+      saveBinaryFile?: (
+        defaultFilename: string,
+        base64Content: string,
+        mimeType?: string,
+      ) => Promise<{ ok: boolean; cancelled?: boolean; filePath?: string; message?: string }>;
       fetchBinaryFromUrl?: (
         downloadUrl: string,
       ) => Promise<{ ok: boolean; base64?: string; status?: number; message?: string }>;

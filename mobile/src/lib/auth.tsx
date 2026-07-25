@@ -328,6 +328,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      const { unregisterPushTokenFromBackend } = await import('@/src/lib/push-notifications');
+      await unregisterPushTokenFromBackend();
+    } catch {
+      // Push unregister is best-effort.
+    }
+    try {
       await clearSessionContentCaches();
     } catch {
       // Cache clear is best-effort; logout must still proceed.

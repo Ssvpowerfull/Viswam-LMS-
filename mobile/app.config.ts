@@ -49,7 +49,7 @@ export default ({ config }: ConfigContext) => ({
         NSAllowsLocalNetworking: true,
         NSExceptionDomains: atsExceptionDomains(),
       },
-      UIBackgroundModes: ['fetch', 'processing'],
+      UIBackgroundModes: ['fetch', 'processing', 'remote-notification'],
     },
   },
   android: {
@@ -84,6 +84,14 @@ export default ({ config }: ConfigContext) => ({
       },
     ],
     'expo-secure-store',
+    [
+      'expo-notifications',
+      {
+        icon: './assets/images/icon.png',
+        color: '#0B1F3A',
+        defaultChannel: 'videos',
+      },
+    ],
     [
       'expo-screen-orientation',
       {

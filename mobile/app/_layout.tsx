@@ -1,4 +1,5 @@
 import { AppUpdateGate } from '@/src/components/AppUpdateGate';
+import { PushNotificationsBootstrap } from '@/src/components/PushNotificationsBootstrap';
 import '@/src/lib/suppress-expo-go-noise';
 import 'react-native-gesture-handler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -67,6 +68,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider>
           <AuthProvider>
+            <PushNotificationsBootstrap />
             <MobilePendingProvider>
               <TvPointerProvider>
                 <TvPointerRoot>

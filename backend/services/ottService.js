@@ -115,38 +115,76 @@ async function countDaysActiveOver10Min(schoolId = null) {
   return rows[0]?.days || 0;
 }
 
+const EMPTY_ENGAGEMENT = { dau: 0, wau: 0, mau: 0, daysActiveOver10Min: 0 };
+
 async function getEngagementMetrics(schoolId = null) {
-  const [dau, wau, mau, daysActiveOver10Min] = await Promise.all([
-    countActiveUsersInWindow({ schoolId, since: daysAgoUtc(0) }),
-    countActiveUsersInWindow({ schoolId, since: daysAgoUtc(6) }),
-    countActiveUsersInWindow({ schoolId, since: daysAgoUtc(29) }),
-    countDaysActiveOver10Min(schoolId),
-  ]);
-  return { dau, wau, mau, daysActiveOver10Min };
+  try {
+    const [dau, wau, mau, daysActiveOver10Min] = await Promise.all([
+      countActiveUsersInWindow({ schoolId, since: daysAgoUtc(0) }),
+      countActiveUsersInWindow({ schoolId, since: daysAgoUtc(6) }),
+      countActiveUsersInWindow({ schoolId, since: daysAgoUtc(29) }),
+      countDaysActiveOver10Min(schoolId),
+    ]);
+    return { dau, wau, mau, daysActiveOver10Min };
+  } catch (err) {
+    console.warn('OTT engagement metrics failed:', err?.message || err);
+    return { ...EMPTY_ENGAGEMENT };
+  }
 }
 
-/** Batch per-school engagement for the schools analytics list. */
-async function getEngagementMetricsBySchool() {
-  const OttDownload = (await import('../models/OttDownload.js')).default;
-  const OttVideoView = (await import('../models/OttVideoView.js')).default;
-  const windows = {
-    dau: daysAgoUtc(0),
-    wau: daysAgoUtc(6),
-    mau: daysAgoUtc(29),
+/**
+ * Batch engagement for school list + platform totals.
+ * One 30-day scan per source, then bucket into DAU/WAU/MAU in memory.
+ */
+async function getEngagementMetricsBundle() {
+  const bySchool = new Map();
+  const platform = {
+    dauUsers: new Set(),
+    wauUsers: new Set(),
+    mauUsers: new Set(),
+    activeDays: new Set(),
+  };
+  const ensure = (schoolId) => {
+    const key = String(schoolId);
+    if (!bySchool.has(key)) {
+      bySchool.set(key, {
+        dauUsers: new Set(),
+        wauUsers: new Set(),
+        mauUsers: new Set(),
+        activeDays: new Set(),
+      });
+    }
+    return bySchool.get(key);
   };
 
-  async function activeUsersBySchool(since) {
-    const map = new Map();
-    const add = (schoolId, userId) => {
-      if (!schoolId || !userId) return;
-      const key = String(schoolId);
-      if (!map.has(key)) map.set(key, new Set());
-      map.get(key).add(String(userId));
+  try {
+    const OttDownload = (await import('../models/OttDownload.js')).default;
+    const OttVideoView = (await import('../models/OttVideoView.js')).default;
+    const sinceMau = daysAgoUtc(29);
+    const sinceWau = daysAgoUtc(6);
+    const sinceDau = daysAgoUtc(0);
+
+    const mark = (schoolId, userId, at) => {
+      if (!schoolId || !userId || !at) return;
+      const t = at instanceof Date ? at : new Date(at);
+      if (Number.isNaN(t.getTime()) || t < sinceMau) return;
+      const row = ensure(schoolId);
+      const uid = String(userId);
+      row.mauUsers.add(uid);
+      platform.mauUsers.add(uid);
+      if (t >= sinceWau) {
+        row.wauUsers.add(uid);
+        platform.wauUsers.add(uid);
+      }
+      if (t >= sinceDau) {
+        row.dauUsers.add(uid);
+        platform.dauUsers.add(uid);
+      }
     };
 
-    const [watchRows, streamRows, downloadRows, dailyRows] = await Promise.all([
+    const [watchRows, streamRows, downloadRows] = await Promise.all([
       OttWatchProgress.aggregate([
-        { $match: { lastWatchedAt: { $gte: since } } },
+        { $match: { lastWatchedAt: { $gte: sinceMau } } },
         {
           $lookup: {
             from: 'users',
@@ -157,57 +195,88 @@ async function getEngagementMetricsBySchool() {
         },
         { $unwind: '$user' },
         { $match: { 'user.schoolId': { $ne: null } } },
-        { $group: { _id: { schoolId: '$user.schoolId', userId: '$userId' } } },
+        {
+          $group: {
+            _id: { schoolId: '$user.schoolId', userId: '$userId' },
+            at: { $max: '$lastWatchedAt' },
+          },
+        },
       ]),
       OttVideoView.aggregate([
-        { $match: { lastViewedAt: { $gte: since } } },
-        { $group: { _id: { schoolId: '$schoolId', userId: '$userId' } } },
+        { $match: { lastViewedAt: { $gte: sinceMau } } },
+        {
+          $group: {
+            _id: { schoolId: '$schoolId', userId: '$userId' },
+            at: { $max: '$lastViewedAt' },
+          },
+        },
       ]),
       OttDownload.aggregate([
-        { $match: { createdAt: { $gte: since } } },
-        { $group: { _id: { schoolId: '$schoolId', userId: '$userId' } } },
-      ]),
-      OttDailyActivity.aggregate([
-        { $match: { dayKey: { $gte: utcDayKey(since) }, watchSeconds: { $gt: 0 } } },
-        { $group: { _id: { schoolId: '$schoolId', userId: '$userId' } } },
+        { $match: { createdAt: { $gte: sinceMau } } },
+        {
+          $group: {
+            _id: { schoolId: '$schoolId', userId: '$userId' },
+            at: { $max: '$createdAt' },
+          },
+        },
       ]),
     ]);
 
-    for (const row of [...watchRows, ...streamRows, ...downloadRows, ...dailyRows]) {
-      add(row?._id?.schoolId, row?._id?.userId);
+    let dailyRows = [];
+    try {
+      dailyRows = await OttDailyActivity.aggregate([
+        { $match: { dayKey: { $gte: utcDayKey(sinceMau) }, watchSeconds: { $gt: 0 } } },
+        {
+          $group: {
+            _id: { schoolId: '$schoolId', userId: '$userId', dayKey: '$dayKey' },
+            watchSeconds: { $sum: '$watchSeconds' },
+          },
+        },
+      ]);
+    } catch (dailyErr) {
+      console.warn('OTT daily activity aggregate skipped:', dailyErr?.message || dailyErr);
     }
-    return map;
+
+    for (const row of watchRows) mark(row?._id?.schoolId, row?._id?.userId, row.at);
+    for (const row of streamRows) mark(row?._id?.schoolId, row?._id?.userId, row.at);
+    for (const row of downloadRows) mark(row?._id?.schoolId, row?._id?.userId, row.at);
+
+    for (const row of dailyRows) {
+      const schoolId = row?._id?.schoolId;
+      const userId = row?._id?.userId;
+      const dayKey = row?._id?.dayKey;
+      if (!schoolId || !userId || !dayKey) continue;
+      const dayDate = new Date(`${dayKey}T00:00:00.000Z`);
+      mark(schoolId, userId, dayDate);
+      if ((row.watchSeconds || 0) >= ACTIVE_DAY_SECONDS) {
+        ensure(schoolId).activeDays.add(String(dayKey));
+        platform.activeDays.add(String(dayKey));
+      }
+    }
+
+    const schools = new Map();
+    for (const [id, row] of bySchool) {
+      schools.set(id, {
+        dau: row.dauUsers.size,
+        wau: row.wauUsers.size,
+        mau: row.mauUsers.size,
+        daysActiveOver10Min: row.activeDays.size,
+      });
+    }
+
+    return {
+      schools,
+      platform: {
+        dau: platform.dauUsers.size,
+        wau: platform.wauUsers.size,
+        mau: platform.mauUsers.size,
+        daysActiveOver10Min: platform.activeDays.size,
+      },
+    };
+  } catch (err) {
+    console.warn('OTT engagement metrics failed:', err?.message || err);
+    return { schools: new Map(), platform: { ...EMPTY_ENGAGEMENT } };
   }
-
-  const [dauMap, wauMap, mauMap, daysActiveRows] = await Promise.all([
-    activeUsersBySchool(windows.dau),
-    activeUsersBySchool(windows.wau),
-    activeUsersBySchool(windows.mau),
-    OttDailyActivity.aggregate([
-      { $match: { watchSeconds: { $gte: ACTIVE_DAY_SECONDS } } },
-      { $group: { _id: { schoolId: '$schoolId', dayKey: '$dayKey' } } },
-      { $group: { _id: '$_id.schoolId', days: { $sum: 1 } } },
-    ]),
-  ]);
-
-  const daysMap = new Map(daysActiveRows.map((r) => [String(r._id), r.days || 0]));
-  const schoolIds = new Set([
-    ...dauMap.keys(),
-    ...wauMap.keys(),
-    ...mauMap.keys(),
-    ...daysMap.keys(),
-  ]);
-
-  const bySchool = new Map();
-  for (const id of schoolIds) {
-    bySchool.set(id, {
-      dau: dauMap.get(id)?.size || 0,
-      wau: wauMap.get(id)?.size || 0,
-      mau: mauMap.get(id)?.size || 0,
-      daysActiveOver10Min: daysMap.get(id) || 0,
-    });
-  }
-  return bySchool;
 }
 
 function pickLatestVideo(rows, atField) {
@@ -564,7 +633,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
 
   const monthKey = String(opts.monthKey || currentMonthKey()).trim();
 
-  const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg, uniqueDlAgg, uniqueStreamAgg, platformEngagement, engagementBySchool] =
+  const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg, uniqueDlAgg, uniqueStreamAgg] =
     await Promise.all([
     School.find({ isActive: { $ne: false } })
       .select('name ottRestrictions')
@@ -620,9 +689,12 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
     OttVideoView.aggregate([
       { $group: { _id: '$schoolId', videos: { $addToSet: '$contentId' } } },
     ]),
-    getEngagementMetrics(null),
-    getEngagementMetricsBySchool(),
   ]);
+
+  // Engagement is best-effort — never block the school download/stream report.
+  const engagementBundle = await getEngagementMetricsBundle();
+  const engagementBySchool = engagementBundle.schools;
+  const platformEngagement = engagementBundle.platform;
 
   const monthBySchool = new Map(monthDownloadAgg.map((r) => [String(r._id), r]));
   const totalDlBySchool = new Map(totalDownloadAgg.map((r) => [String(r._id), r]));

@@ -122,6 +122,8 @@ const activeDownloadResumables = new Map<string, FileSystem.DownloadResumable>()
 const activeDownloadEntries = new Map<string, ActiveDownloadEntry>();
 /** Job keys the user explicitly cancelled — blocks soft-interrupt auto-resume. */
 const userCancelledDownloads = new Set<string>();
+/** Prevents duplicate resumeParked workers for the same job. */
+const resumeSpawnInFlight = new Set<string>();
 const progressListeners = new Set<ProgressListener>();
 const indexListeners = new Set<IndexListener>();
 let downloadLifecycleInstalled = false;
@@ -499,7 +501,11 @@ async function remountWritableUri(fileUri: string): Promise<string> {
   const fileName = fileNameFromUri(fileUri);
   if (!fileName) return fileUri;
   try {
-    return `${await ensureOttOfflineDir()}${fileName}`;
+    const remounted = `${await ensureOttOfflineDir()}${fileName}`;
+    // Only switch paths when the remounted file already has bytes — otherwise keep the
+    // original URI so we do not invent an empty sibling and restart from 0%.
+    if ((await bytesForUri(remounted)) > 0) return remounted;
+    return fileUri;
   } catch {
     return fileUri;
   }
@@ -1168,17 +1174,43 @@ async function delayMs(ms: number): Promise<void> {
   await new Promise((r) => setTimeout(r, ms));
 }
 
+function buildDownloadResumable(
+  url: string,
+  fileUri: string,
+  headers: Record<string, string>,
+  resumeData: string | undefined,
+  onNativeProgress: (progress: {
+    totalBytesWritten: number;
+    totalBytesExpectedToWrite: number;
+  }) => void,
+): FileSystem.DownloadResumable {
+  return FileSystem.createDownloadResumable(
+    url,
+    fileUri,
+    downloadOptions(headers),
+    onNativeProgress,
+    resumeData,
+  );
+}
+
+/**
+ * Drive one DownloadResumable to completion.
+ * - `fresh`: call downloadAsync() — use for new instances (constructor may already hold resumeData).
+ * - `resume`: call resumeAsync() — only after pauseAsync() on THIS same instance.
+ * Never call resumeAsync() on a freshly constructed resumable; that restarts from 0% on Android.
+ */
 async function runResumableUntilComplete(
   entry: ActiveDownloadEntry,
   startMode: 'fresh' | 'resume',
 ): Promise<OfflineOttFile> {
-  const { contentId, scope, title, meta, resumable, onProgress } = entry;
+  const { contentId, scope, title, meta, onProgress } = entry;
   const key = downloadJobKey(scope, contentId);
-  activeDownloadResumables.set(key, resumable);
+  activeDownloadResumables.set(key, entry.resumable);
   activeDownloadEntries.set(key, entry);
 
   let mode = startMode;
   let attempts = 0;
+  let pausedThisInstance = startMode === 'resume';
 
   const abortIfUserCancelled = async (): Promise<void> => {
     if (!isUserCancelledDownload(scope, contentId)) return;
@@ -1188,12 +1220,124 @@ async function runResumableUntilComplete(
     throw new Error('Download cancelled');
   };
 
+  const attachResumable = (
+    resumable: FileSystem.DownloadResumable,
+    nextMode: 'fresh' | 'resume',
+  ) => {
+    entry.resumable = resumable;
+    activeDownloadResumables.set(key, resumable);
+    mode = nextMode;
+    pausedThisInstance = nextMode === 'resume';
+  };
+
+  const checkpointFromSavable = async (
+    savable: {
+      url: string;
+      fileUri: string;
+      resumeData?: string;
+      options?: { headers?: Record<string, string> };
+    },
+    hintBytes?: number,
+  ) => {
+    const fileUri = await remountWritableUri(savable.fileUri);
+    const resumeData = await resolveBestResumeData(
+      fileUri,
+      savable.resumeData,
+      hintBytes ?? entry.lastProgress.bytesWritten,
+    );
+    const bytesWritten = Math.max(
+      entry.lastProgress.bytesWritten || 0,
+      parseResumeBytes(resumeData),
+    );
+    entry.lastProgress = coalesceProgress(entry.lastProgress, {
+      percent: entry.lastProgress.percent,
+      bytesWritten,
+      bytesExpected: entry.lastProgress.bytesExpected,
+    });
+    await upsertPendingDownload({
+      contentId,
+      scope,
+      title,
+      url: savable.url,
+      fileUri,
+      headers: (savable.options?.headers as Record<string, string>) || {},
+      resumeData,
+      meta,
+      percent: entry.lastProgress.percent,
+      bytesWritten: entry.lastProgress.bytesWritten,
+      bytesExpected: entry.lastProgress.bytesExpected,
+    });
+    return { fileUri, resumeData, url: savable.url, headers: (savable.options?.headers as Record<string, string>) || {} };
+  };
+
+  const recreateFromCheckpoint = async (): Promise<void> => {
+    const pending = (await readPendingDownloads())[key];
+    const savable = (() => {
+      try {
+        return entry.resumable.savable();
+      } catch {
+        return null;
+      }
+    })();
+    const url = pending?.url || savable?.url;
+    const headers =
+      (pending?.headers && Object.keys(pending.headers).length
+        ? pending.headers
+        : (savable?.options?.headers as Record<string, string>) || {}) || {};
+    if (!url) return;
+
+    const preferredUri =
+      pending?.fileUri ||
+      savable?.fileUri ||
+      `${await ensureOttOfflineDir()}${expectedOfflineFileName(scope, contentId)}`;
+    const fileUri = await remountWritableUri(preferredUri);
+    const resumeData = await resolveBestResumeData(
+      fileUri,
+      pending?.resumeData || savable?.resumeData,
+      entry.lastProgress.bytesWritten,
+    );
+    const bytesWritten = Math.max(
+      entry.lastProgress.bytesWritten || 0,
+      parseResumeBytes(resumeData),
+      pending?.bytesWritten || 0,
+    );
+    entry.lastProgress = coalesceProgress(entry.lastProgress, {
+      percent: entry.lastProgress.percent,
+      bytesWritten,
+      bytesExpected: Math.max(entry.lastProgress.bytesExpected || 0, pending?.bytesExpected || 0),
+    });
+    await upsertPendingDownload({
+      contentId,
+      scope,
+      title,
+      url,
+      fileUri,
+      headers,
+      resumeData,
+      meta,
+      percent: entry.lastProgress.percent,
+      bytesWritten: entry.lastProgress.bytesWritten,
+      bytesExpected: entry.lastProgress.bytesExpected,
+    });
+
+    const resumable = buildDownloadResumable(url, fileUri, headers, resumeData, (progress) => {
+      if (isUserCancelledDownload(scope, contentId)) return;
+      onProgress?.(
+        progressFromNative(progress.totalBytesWritten, progress.totalBytesExpectedToWrite),
+      );
+    });
+    // New instance already carries resumeData — must use downloadAsync, not resumeAsync.
+    attachResumable(resumable, 'fresh');
+  };
+
   while (attempts < 12) {
     attempts += 1;
     await abortIfUserCancelled();
     try {
       const result =
-        mode === 'resume' ? await resumable.resumeAsync() : await resumable.downloadAsync();
+        mode === 'resume' && pausedThisInstance
+          ? await entry.resumable.resumeAsync()
+          : await entry.resumable.downloadAsync();
 
       await abortIfUserCancelled();
 
@@ -1201,41 +1345,16 @@ async function runResumableUntilComplete(
         // Cancel, OS interrupt, or bridge blip — sync resume offset from disk, then retry.
         await abortIfUserCancelled();
         try {
-          const pauseState = await resumable.pauseAsync();
+          const pauseState = await entry.resumable.pauseAsync();
           if (isUserCancelledDownload(scope, contentId)) {
             await removePendingDownload(contentId, scope);
             activeDownloadResumables.delete(key);
             activeDownloadEntries.delete(key);
             throw new Error('Download cancelled');
           }
-          const fileUri = await remountWritableUri(pauseState.fileUri);
-          const resumeData = await resolveBestResumeData(
-            fileUri,
-            pauseState.resumeData,
-            entry.lastProgress.bytesWritten,
-          );
-          const bytesWritten = Math.max(
-            entry.lastProgress.bytesWritten || 0,
-            parseResumeBytes(resumeData),
-          );
-          entry.lastProgress = coalesceProgress(entry.lastProgress, {
-            percent: entry.lastProgress.percent,
-            bytesWritten,
-            bytesExpected: entry.lastProgress.bytesExpected,
-          });
-          await upsertPendingDownload({
-            contentId,
-            scope,
-            title,
-            url: pauseState.url,
-            fileUri,
-            headers: (pauseState.options?.headers as Record<string, string>) || {},
-            resumeData,
-            meta,
-            percent: entry.lastProgress.percent,
-            bytesWritten: entry.lastProgress.bytesWritten,
-            bytesExpected: entry.lastProgress.bytesExpected,
-          });
+          await checkpointFromSavable(pauseState, entry.lastProgress.bytesWritten);
+          pausedThisInstance = true;
+          mode = 'resume';
         } catch (syncErr) {
           if (
             isUserCancelledDownload(scope, contentId) ||
@@ -1248,10 +1367,11 @@ async function runResumableUntilComplete(
             activeDownloadEntries.delete(key);
             throw new Error('Download cancelled');
           }
+          // pause failed (transfer already dead) — rebuild from checkpoint + downloadAsync
+          await recreateFromCheckpoint();
         }
         await delayMs(AppState.currentState === 'active' ? 400 : 1200);
         await abortIfUserCancelled();
-        mode = 'resume';
         continue;
       }
 
@@ -1260,7 +1380,7 @@ async function runResumableUntilComplete(
         contentId,
         result.uri,
         title,
-        resumable.savable().url,
+        entry.resumable.savable().url,
         scope,
         meta,
         onProgress,
@@ -1293,41 +1413,16 @@ async function runResumableUntilComplete(
       }
 
       try {
-        const pauseState = await resumable.pauseAsync();
+        const pauseState = await entry.resumable.pauseAsync();
         if (isUserCancelledDownload(scope, contentId)) {
           await removePendingDownload(contentId, scope);
           activeDownloadResumables.delete(key);
           activeDownloadEntries.delete(key);
           throw new Error('Download cancelled');
         }
-        const fileUri = await remountWritableUri(pauseState.fileUri);
-        const resumeData = await resolveBestResumeData(
-          fileUri,
-          pauseState.resumeData,
-          entry.lastProgress.bytesWritten,
-        );
-        const bytesWritten = Math.max(
-          entry.lastProgress.bytesWritten || 0,
-          parseResumeBytes(resumeData),
-        );
-        entry.lastProgress = coalesceProgress(entry.lastProgress, {
-          percent: entry.lastProgress.percent,
-          bytesWritten,
-          bytesExpected: entry.lastProgress.bytesExpected,
-        });
-        await upsertPendingDownload({
-          contentId,
-          scope,
-          title,
-          url: pauseState.url,
-          fileUri,
-          headers: (pauseState.options?.headers as Record<string, string>) || {},
-          resumeData,
-          meta,
-          percent: entry.lastProgress.percent,
-          bytesWritten: entry.lastProgress.bytesWritten,
-          bytesExpected: entry.lastProgress.bytesExpected,
-        });
+        await checkpointFromSavable(pauseState, entry.lastProgress.bytesWritten);
+        pausedThisInstance = true;
+        mode = 'resume';
       } catch (pauseErr) {
         if (
           isUserCancelledDownload(scope, contentId) ||
@@ -1341,35 +1436,15 @@ async function runResumableUntilComplete(
           throw new Error('Download cancelled');
         }
         try {
-          const savable = resumable.savable();
-          const fileUri = await remountWritableUri(savable.fileUri);
-          const resumeData = await resolveBestResumeData(
-            fileUri,
-            savable.resumeData,
-            entry.lastProgress.bytesWritten,
-          );
-          await upsertPendingDownload({
-            contentId,
-            scope,
-            title,
-            url: savable.url,
-            fileUri,
-            headers: (savable.options?.headers as Record<string, string>) || {},
-            resumeData,
-            meta,
-            percent: entry.lastProgress.percent,
-            bytesWritten: entry.lastProgress.bytesWritten,
-            bytesExpected: entry.lastProgress.bytesExpected,
-          });
+          await recreateFromCheckpoint();
         } catch {
-          /* continue with restart */
+          /* continue — next loop may still recover */
         }
       }
 
       // Retry while screen is off — do not block until the user unlocks the phone.
       await delayMs(AppState.currentState === 'active' ? 800 : 1500);
       await abortIfUserCancelled();
-      mode = 'resume';
     }
   }
 
@@ -1381,12 +1456,14 @@ async function runResumableUntilComplete(
 /**
  * Resume any OTT downloads that were interrupted (process kill, network blip, etc.).
  * Safe to call on app start and whenever the app returns to the foreground.
+ * Pass `scope` to limit to one account; omit to resume every parked account-scoped job.
  */
 export async function resumeParkedOttDownloads(
   scope?: OttOfflineStorageScope,
 ): Promise<void> {
   ensureOttDownloadLifecycle();
-  if (!scope || !requireAccountScope(scope)) return;
+  if (scope && !requireAccountScope(scope)) return;
+
   const pending = await readPendingDownloads();
   const jobKeys = Object.keys(pending);
   if (!jobKeys.length) return;
@@ -1395,14 +1472,15 @@ export async function resumeParkedOttDownloads(
     const job = pending[storedKey];
     if (!job) continue;
     if (!requireAccountScope(job.scope)) continue;
-    if (String(job.scope) !== String(scope)) continue;
+    if (scope && String(job.scope) !== String(scope)) continue;
     const key = downloadJobKey(job.scope, job.contentId);
     if (storedKey !== key) {
       delete pending[storedKey];
       pending[key] = job;
       await writePendingDownloads(pending);
     }
-    if (activeDownloadEntries.has(key)) continue;
+    // Already downloading in this JS session — do not spawn a second transfer.
+    if (activeDownloadEntries.has(key) || resumeSpawnInFlight.has(key)) continue;
     const { contentId } = job;
 
     if (isUserCancelledDownload(job.scope, contentId)) {
@@ -1416,8 +1494,12 @@ export async function resumeParkedOttDownloads(
       continue;
     }
 
+    resumeSpawnInFlight.add(key);
     void (async () => {
       try {
+        // Re-check after the async gap — foreground can race with an in-flight download.
+        if (activeDownloadEntries.has(key)) return;
+
         const remountedFileUri = await remountWritableUri(job.fileUri);
         const resumeData = await resolveBestResumeData(
           remountedFileUri,
@@ -1470,16 +1552,16 @@ export async function resumeParkedOttDownloads(
           })();
         };
 
-        const resumable = FileSystem.createDownloadResumable(
+        const resumable = buildDownloadResumable(
           job.url,
           remountedFileUri,
-          downloadOptions(job.headers || {}),
+          job.headers || {},
+          resumeData,
           (progress) => {
             onProgress(
               progressFromNative(progress.totalBytesWritten, progress.totalBytesExpectedToWrite),
             );
           },
-          resumeData,
         );
 
         await new Promise<OfflineOttFile>((resolve, reject) => {
@@ -1494,9 +1576,8 @@ export async function resumeParkedOttDownloads(
             resolve,
             reject,
           };
-          void runResumableUntilComplete(entry, resumeData ? 'resume' : 'fresh')
-            .then(resolve)
-            .catch(reject);
+          // Constructor already has resumeData — always downloadAsync ('fresh'), never resumeAsync.
+          void runResumableUntilComplete(entry, 'fresh').then(resolve).catch(reject);
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -1508,6 +1589,8 @@ export async function resumeParkedOttDownloads(
           return;
         }
         /* leave pending for a later attempt */
+      } finally {
+        resumeSpawnInFlight.delete(key);
       }
     })();
   }
@@ -1529,6 +1612,7 @@ export function ensureOttDownloadLifecycle(): void {
       return;
     }
     if (next === 'active') {
+      // Resume every parked account-scoped job (no scope filter).
       void resumeParkedOttDownloads();
     }
   });
@@ -1637,10 +1721,11 @@ export async function downloadOttToDevice(
     bytesExpected: initialProgress.bytesExpected,
   });
 
-  const downloadResumable = FileSystem.createDownloadResumable(
+  const downloadResumable = buildDownloadResumable(
     startUrl,
     startDest,
-    downloadOptions(startHeaders),
+    startHeaders,
+    resumeData,
     (progress) => {
       if (isUserCancelledDownload(scope, contentId)) return;
       const next = progressFromNative(
@@ -1670,7 +1755,6 @@ export async function downloadOttToDevice(
         });
       })();
     },
-    resumeData,
   );
 
   return new Promise<OfflineOttFile>((resolve, reject) => {
@@ -1685,7 +1769,8 @@ export async function downloadOttToDevice(
       resolve,
       reject,
     };
-    void runResumableUntilComplete(entry, resumeData ? 'resume' : 'fresh')
+    // Always downloadAsync for a newly constructed resumable (resumeData is in the constructor).
+    void runResumableUntilComplete(entry, 'fresh')
       .then((file) => {
         clearUserCancelledDownload(scope, contentId);
         resolve(file);

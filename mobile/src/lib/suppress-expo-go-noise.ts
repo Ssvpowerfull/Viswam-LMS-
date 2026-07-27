@@ -1,10 +1,22 @@
-import { LogBox } from 'react-native';
+import { LogBox, Platform } from 'react-native';
 
 const KEEP_AWAKE_RE = /Unable to activate keep awake/i;
 const EXPO_AV_DEPRECATION = /\[expo-av\]: Expo AV has been deprecated/i;
 const ALLOWS_FULLSCREEN_DEPRECATION = /allowsFullscreen.*deprecated/i;
 const EXPO_GO_PUSH_REMOVED =
   /Android Push notifications \(remote notifications\).*removed from Expo Go/i;
+/** Android ExoPlayer teardown during Metro reload / host destroy (expo-video). */
+const EXOPLAYER_WRONG_THREAD =
+  /Player is accessed on the wrong thread|player-accessed-on-wrong-thread/i;
+
+function isIgnorableDevNoise(text: string): boolean {
+  return (
+    KEEP_AWAKE_RE.test(text) ||
+    EXPO_AV_DEPRECATION.test(text) ||
+    EXPO_GO_PUSH_REMOVED.test(text) ||
+    EXOPLAYER_WRONG_THREAD.test(text)
+  );
+}
 
 /** Dev-only: expo-av / Expo Go may reject keep-awake - harmless for playback. */
 export function installExpoGoNoiseFilters() {
@@ -13,6 +25,7 @@ export function installExpoGoNoiseFilters() {
     KEEP_AWAKE_RE,
     ALLOWS_FULLSCREEN_DEPRECATION,
     EXPO_GO_PUSH_REMOVED,
+    EXOPLAYER_WRONG_THREAD,
   ]);
 
   if (!__DEV__) return;
@@ -20,15 +33,29 @@ export function installExpoGoNoiseFilters() {
   const origConsoleError = console.error.bind(console);
   console.error = (...args: unknown[]) => {
     const text = args.map((a) => String(a)).join(' ');
-    if (
-      KEEP_AWAKE_RE.test(text) ||
-      EXPO_AV_DEPRECATION.test(text) ||
-      EXPO_GO_PUSH_REMOVED.test(text)
-    ) {
-      return;
-    }
+    if (isIgnorableDevNoise(text)) return;
     origConsoleError(...args);
   };
+
+  // Reload/destroy can surface ExoPlayer thread errors as a RedBox HostFunction exception.
+  const errorUtils = (
+    globalThis as {
+      ErrorUtils?: {
+        getGlobalHandler?: () => ((error: Error, isFatal?: boolean) => void) | undefined;
+        setGlobalHandler?: (handler: (error: Error, isFatal?: boolean) => void) => void;
+      };
+    }
+  ).ErrorUtils;
+  if (!errorUtils?.getGlobalHandler || !errorUtils.setGlobalHandler) return;
+
+  const previous = errorUtils.getGlobalHandler();
+  errorUtils.setGlobalHandler((error, isFatal) => {
+    const message = String(error?.message || error || '');
+    if (Platform.OS === 'android' && EXOPLAYER_WRONG_THREAD.test(message)) {
+      return;
+    }
+    previous?.(error, isFatal);
+  });
 }
 
 installExpoGoNoiseFilters();

@@ -524,7 +524,15 @@ export function AbacusPracticeFlow({
       >
         <SafeAreaView style={[styles.landscapeRoot, { backgroundColor: appearance.bg }]} edges={['top', 'bottom', 'left', 'right']}>
           <View style={styles.landscapeRow}>
-            <View style={styles.mainPanel}>
+            <View
+              style={[
+                styles.mainPanel,
+                {
+                  backgroundColor: appearance.surfaceElevated,
+                  borderColor: appearance.border,
+                },
+              ]}
+            >
               <View style={styles.sorobanPane} onLayout={onSorobanPaneLayout}>
                 <InteractiveSoroban
                   variant="landscape"
@@ -537,17 +545,31 @@ export function AbacusPracticeFlow({
               </View>
             </View>
 
-            <View style={styles.questionPane}>
+            <View
+              style={[
+                styles.questionPane,
+                {
+                  backgroundColor: appearance.surface,
+                  borderColor: appearance.border,
+                },
+              ]}
+            >
               {mode === 'practice' ? (
                 <View style={styles.questionPaneHead}>
                   <Pressable
-                    style={styles.landscapeBackBtn}
+                    style={[
+                      styles.landscapeBackBtn,
+                      {
+                        backgroundColor: appearance.surfaceElevated,
+                        borderColor: appearance.border,
+                      },
+                    ]}
                     onPress={resetSession}
                     accessibilityRole="button"
                     accessibilityLabel="Back"
                   >
-                    <Ionicons name="chevron-back" size={20} color={colors.navy} />
-                    <Text style={styles.landscapeBackText}>Back</Text>
+                    <Ionicons name="chevron-back" size={20} color={appearance.text} />
+                    <Text style={[styles.landscapeBackText, { color: appearance.text }]}>Back</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -570,7 +592,7 @@ export function AbacusPracticeFlow({
                 />
               </View>
               <Pressable onPress={() => void finishSession(questionSet, score, startedAt, userAnswers)}>
-                <Text style={styles.endEarly}>End early</Text>
+                <Text style={[styles.endEarly, { color: appearance.accent }]}>End early</Text>
               </Pressable>
             </View>
           </View>

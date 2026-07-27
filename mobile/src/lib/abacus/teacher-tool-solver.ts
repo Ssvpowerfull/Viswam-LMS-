@@ -105,9 +105,60 @@ export function calculateTeacherExpression(raw: string): number | null {
   return parseFloat(result.toFixed(4));
 }
 
+/**
+ * Abacus tutorial answer label. Whole-number division with a remainder
+ * shows quotient and remainder, e.g. 128÷7 → "18 ( 2 )".
+ */
+export function formatTeacherAnswerDisplay(
+  raw: string,
+  numeric: number | null = calculateTeacherExpression(raw),
+): string {
+  if (numeric == null) return '0';
+
+  const q = parseQuestion(raw);
+  const normalized = normalizeTeacherInput(raw);
+  // Step-engine style chains only (no decimals / brackets).
+  if (q && !/[().]/.test(normalized)) {
+    let value = parseInt(q.start, 10);
+    let remLabel: string | null = null;
+
+    for (const opObj of q.operations) {
+      const n = parseInt(opObj.num, 10);
+      if (Number.isNaN(value) || Number.isNaN(n)) {
+        remLabel = null;
+        break;
+      }
+      if (opObj.op === '+') {
+        value += n;
+        remLabel = null;
+      } else if (opObj.op === '-') {
+        value -= n;
+        remLabel = null;
+      } else if (opObj.op === '*') {
+        value *= n;
+        remLabel = null;
+      } else if (opObj.op === '/') {
+        if (n === 0) {
+          remLabel = null;
+          break;
+        }
+        const remainder = value % n;
+        const quotient = Math.floor(value / n);
+        remLabel = remainder !== 0 ? `${quotient} ( ${remainder} )` : null;
+        value = quotient;
+      }
+    }
+
+    if (remLabel) return remLabel;
+  }
+
+  if (Number.isInteger(numeric)) return String(numeric);
+  return String(numeric);
+}
+
 function parseQuestion(text: string) {
   const normalized = normalizeTeacherInput(text);
-  // Step engine: whole-number chains only (decimals/brackets handled as answer-only).
+  // Step engine: whole-number chains only (decimals/brackets handled separately).
   const tokens = normalized.match(/(\d+|[+\-*/])/g);
   if (!tokens?.length) return null;
 
@@ -116,7 +167,119 @@ function parseQuestion(text: string) {
   while (tokens.length >= 2) {
     operations.push({ op: tokens.shift()!, num: tokens.shift()! });
   }
+  // Leftover token means malformed (e.g. trailing operator).
+  if (tokens.length) return null;
   return { start, operations };
+}
+
+type ParsedTeacherQuestion = NonNullable<ReturnType<typeof parseQuestion>>;
+
+function evalLeftToRight(parsed: ParsedTeacherQuestion): number | null {
+  let value = parseInt(parsed.start, 10);
+  if (Number.isNaN(value)) return null;
+  for (const opObj of parsed.operations) {
+    const n = parseInt(opObj.num, 10);
+    if (Number.isNaN(n)) return null;
+    if (opObj.op === '+') value += n;
+    else if (opObj.op === '-') value -= n;
+    else if (opObj.op === '*') value *= n;
+    else if (opObj.op === '/') {
+      if (n === 0) return null;
+      value = Math.floor(value / n);
+    } else return null;
+  }
+  return value;
+}
+
+/**
+ * Turn simple bracket expressions into a left-to-right step chain when that
+ * chain matches BODMAS (e.g. (21+3)÷4 → 21 + 3 ÷ 4).
+ * Returns null when brackets are too complex for bead steps.
+ */
+export function flattenBracketsForSteps(raw: string): ParsedTeacherQuestion | null {
+  const normalized = normalizeTeacherInput(raw);
+  if (!normalized || !/[()]/.test(normalized)) return null;
+  if (!/^[\d+\-*/()]+$/.test(normalized)) return null;
+
+  let expr = normalized;
+  let guard = 0;
+  while (expr.includes('(') && guard++ < 20) {
+    const next = expr.replace(/\(([^()]+)\)/g, '$1');
+    if (next === expr) return null; // unbalanced
+    expr = next;
+  }
+  if (/[()]/.test(expr)) return null;
+
+  const parsed = parseQuestion(expr);
+  if (!parsed) return null;
+
+  const ltr = evalLeftToRight(parsed);
+  const bodmas = calculateTeacherExpression(raw);
+  if (ltr == null || bodmas == null || Number(bodmas) !== ltr) return null;
+  return parsed;
+}
+
+/**
+ * Decimal +/− chains (e.g. 2.8+3.4) → scaled integer bead steps with a fixed
+ * fractional rod count. Returns null for ×÷ or unsupported forms.
+ */
+export function parseDecimalAddSubForSteps(raw: string): {
+  start: string;
+  operations: Array<{ op: '+' | '-'; num: string }>;
+  decimalPlaces: number;
+} | null {
+  const normalized = normalizeTeacherInput(raw);
+  if (!normalized?.includes('.')) return null;
+  // Keep ×÷ / brackets as answer-only for now.
+  if (/[*\/()]/.test(normalized)) return null;
+  if (!/^(\d+\.?\d*|\.\d+)([+\-](\d+\.?\d*|\.\d+))*$/.test(normalized)) return null;
+
+  const parts = normalized.split(/([+\-])/).filter(Boolean);
+  if (!parts.length || parts.length % 2 === 0) return null;
+
+  const nums: string[] = [];
+  const ops: Array<'+' | '-'> = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 2 === 0) nums.push(parts[i]);
+    else {
+      if (parts[i] !== '+' && parts[i] !== '-') return null;
+      ops.push(parts[i] as '+' | '-');
+    }
+  }
+  if (nums.length !== ops.length + 1) return null;
+
+  let decimalPlaces = 0;
+  for (const n of nums) {
+    const dot = n.indexOf('.');
+    if (dot >= 0) decimalPlaces = Math.max(decimalPlaces, n.length - dot - 1);
+  }
+  if (decimalPlaces <= 0 || decimalPlaces > 3) return null;
+
+  const factor = 10 ** decimalPlaces;
+  const scale = (n: string) => {
+    const v = Math.round(parseFloat(n) * factor);
+    return Number.isFinite(v) && v >= 0 ? String(v) : null;
+  };
+
+  const start = scale(nums[0]);
+  if (start == null) return null;
+  const operations: Array<{ op: '+' | '-'; num: string }> = [];
+  for (let i = 0; i < ops.length; i++) {
+    const scaled = scale(nums[i + 1]);
+    if (scaled == null) return null;
+    operations.push({ op: ops[i], num: scaled });
+  }
+
+  // Sanity: scaled LTR should match calculator (within float noise).
+  let scaledValue = parseInt(start, 10);
+  for (const opObj of operations) {
+    const n = parseInt(opObj.num, 10);
+    scaledValue = opObj.op === '+' ? scaledValue + n : scaledValue - n;
+  }
+  const expected = calculateTeacherExpression(raw);
+  if (expected == null || Math.round(expected * factor) !== scaledValue) return null;
+
+  return { start, operations, decimalPlaces };
 }
 
 function detectTechnique(a: number, b: number, op: string): string {
@@ -177,13 +340,25 @@ function detectTechnique(a: number, b: number, op: string): string {
   return 'Direct';
 }
 
-function getPlaceName(index: number): string {
-  const place = TEACHER_ROD_COUNT - 1 - index;
-  if (place === 0) return 'Ones';
-  if (place === 1) return 'Tens';
-  if (place === 2) return 'Hundreds';
-  if (place === 3) return 'Thousands';
-  return `10^${place}`;
+function getPlaceName(index: number, decimalPlaces = 0): string {
+  const fromRight = TEACHER_ROD_COUNT - 1 - index;
+  if (decimalPlaces > 0) {
+    const fromPoint = fromRight - decimalPlaces;
+    if (fromPoint === -1) return 'Tenths';
+    if (fromPoint === -2) return 'Hundredths';
+    if (fromPoint === -3) return 'Thousandths';
+    if (fromPoint < 0) return `10^${fromPoint}`;
+    if (fromPoint === 0) return 'Ones';
+    if (fromPoint === 1) return 'Tens';
+    if (fromPoint === 2) return 'Hundreds';
+    if (fromPoint === 3) return 'Thousands';
+    return `10^${fromPoint}`;
+  }
+  if (fromRight === 0) return 'Ones';
+  if (fromRight === 1) return 'Tens';
+  if (fromRight === 2) return 'Hundreds';
+  if (fromRight === 3) return 'Thousands';
+  return `10^${fromRight}`;
 }
 
 function cloneRods(rods: RodState[]): RodState[] {
@@ -218,7 +393,12 @@ export function loadNumberOnRods(num: string, rods: RodState[]): RodState[] {
   return next;
 }
 
-function generateLoadSteps(num: string, tempStates: number[], steps: TeacherSolveStep[]) {
+function generateLoadSteps(
+  num: string,
+  tempStates: number[],
+  steps: TeacherSolveStep[],
+  decimalPlaces = 0,
+) {
   const digits = num.split('');
   const max = digits.length;
   for (let i = max - 1; i >= 0; i--) {
@@ -230,7 +410,7 @@ function generateLoadSteps(num: string, tempStates: number[], steps: TeacherSolv
       type: 'add',
       value,
       tech: 'Load Number',
-      text: `${getPlaceName(rodIndex)} : set ${value}`,
+      text: `${getPlaceName(rodIndex, decimalPlaces)} : set ${value}`,
     });
   }
 }
@@ -251,6 +431,7 @@ function generateStepsForPair(
   tempStates: number[],
   steps: TeacherSolveStep[],
   shift = 0,
+  decimalPlaces = 0,
 ) {
   if (temp.op !== '+' && temp.op !== '-') return;
 
@@ -285,7 +466,7 @@ function generateStepsForPair(
       type: temp.op === '+' ? 'add' : 'sub',
       value: d2,
       tech,
-      text: `${getPlaceName(rodIndex)} : ${current} ${temp.op} ${d2}\nTechnique : ${tech}`,
+      text: `${getPlaceName(rodIndex, decimalPlaces)} : ${current} ${temp.op} ${d2}\nTechnique : ${tech}`,
     });
   }
 }
@@ -415,9 +596,6 @@ function generateDivisionSteps(
     });
   }
 
-  if (remainder !== 0) {
-    return `${dv} ÷ ${ds} leaves remainder ${remainder}. Quotient is ${quotient} R${remainder}.`;
-  }
   return null;
 }
 
@@ -429,16 +607,63 @@ export function buildTeacherSteps(question: string): {
   /** Fractional rods used when the question includes decimals. */
   decimalPlaces?: number;
 } {
-  const q = parseQuestion(question);
-  if (!q) {
-    return { steps: [], answer: null, error: 'Invalid question - use numbers with + − × ÷' };
+  const normalized = normalizeTeacherInput(question);
+  const answer = calculateTeacherExpression(question);
+
+  const decimalChain = parseDecimalAddSubForSteps(question);
+  if (decimalChain) {
+    const steps: TeacherSolveStep[] = [];
+    const tempStates = new Array(TEACHER_ROD_COUNT).fill(0);
+    const dp = decimalChain.decimalPlaces;
+    steps.push({
+      rod: -1,
+      type: 'info',
+      value: 0,
+      tech: 'Decimals',
+      text: `Decimal addition — ${dp} place${dp === 1 ? '' : 's'} on the right`,
+    });
+    generateLoadSteps(decimalChain.start, tempStates, steps, dp);
+    for (const opObj of decimalChain.operations) {
+      generateStepsForPair({ b: opObj.num, op: opObj.op }, tempStates, steps, 0, dp);
+    }
+    return { steps, answer, decimalPlaces: dp };
   }
 
-  const answer = calculateTeacherExpression(question);
+  if (normalized.includes('.')) {
+    return {
+      steps: [],
+      answer,
+      error: 'This decimal expression cannot be shown step-by-step',
+      decimalPlaces: 0,
+    };
+  }
+
+  const flat = /[()]/.test(normalized) ? flattenBracketsForSteps(question) : null;
+  const q = flat ?? (/[()]/.test(normalized) ? null : parseQuestion(question));
+  if (!q) {
+    return {
+      steps: [],
+      answer,
+      error: /[()]/.test(normalized)
+        ? 'This bracket expression cannot be shown step-by-step'
+        : 'Invalid question - use numbers with + − × ÷',
+    };
+  }
+
   const steps: TeacherSolveStep[] = [];
   const tempStates = new Array(TEACHER_ROD_COUNT).fill(0);
   let runningValue = parseInt(q.start, 10);
   let warning: string | undefined;
+
+  if (flat) {
+    steps.push({
+      rod: -1,
+      type: 'info',
+      value: 0,
+      tech: 'BODMAS',
+      text: `Brackets first — working left to right`,
+    });
+  }
 
   const needsInitialLoad =
     q.operations.length === 0 || (q.operations[0].op !== '*' && q.operations[0].op !== '/');

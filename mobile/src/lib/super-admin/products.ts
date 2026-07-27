@@ -39,7 +39,9 @@ export type ProductCatalogEdit = {
 };
 
 export function normalizeClassNumber(value: string): string {
-  return String(value).replace(/\D/g, '') || String(value).trim();
+  const digits = String(value).replace(/\D/g, '');
+  if (!digits) return String(value).trim();
+  return String(parseInt(digits, 10));
 }
 
 function sortNumericStrings(nums: string[]): string[] {
@@ -192,9 +194,12 @@ export function classLicensedInAssignment(
       (l) => normalizeClassNumber(l.classNumber) === cn,
     );
   }
+  const fromRaw = String(assignment.classesFrom ?? '').trim();
+  const toRaw = String(assignment.classesTo ?? '').trim();
+  if (!fromRaw && !toRaw) return Boolean(cn);
   const n = parseInt(cn, 10);
-  const from = parseInt(String(assignment.classesFrom), 10);
-  const to = parseInt(String(assignment.classesTo), 10);
+  const from = parseInt(fromRaw, 10);
+  const to = parseInt(toRaw, 10);
   if (!Number.isFinite(n) || !Number.isFinite(from) || !Number.isFinite(to)) return false;
   return n >= Math.min(from, to) && n <= Math.max(from, to);
 }

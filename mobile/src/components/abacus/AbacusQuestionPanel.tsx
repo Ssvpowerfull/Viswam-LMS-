@@ -1,8 +1,11 @@
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AbacusQuestionText } from '@/src/components/abacus/AbacusQuestionText';
 import type { AbacusQuestionItem } from '@/src/lib/abacus/types';
 import { sanitizeDecimalAnswerInput } from '@/src/lib/abacus/practice-utils';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import type { AppAppearanceColors } from '@/src/theme/app-appearance';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Props = {
   question: AbacusQuestionItem;
@@ -38,6 +41,8 @@ export function AbacusQuestionPanel({
   canSubmit = true,
   variant = 'default',
 }: Props) {
+  const { colors: c } = useAppAppearance();
+  const styles = useMemo(() => createStyles(c), [c]);
   const sorobanAnswerText = answer === 0 ? '' : String(answer);
   const isLandscape = variant === 'landscape';
 
@@ -90,7 +95,7 @@ export function AbacusQuestionPanel({
             }
             keyboardType={allowDecimals ? 'decimal-pad' : 'number-pad'}
             placeholder="Enter answer"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={c.textMuted}
             returnKeyType="done"
           />
         </>
@@ -100,7 +105,7 @@ export function AbacusQuestionPanel({
           value={sorobanAnswerText}
           editable={false}
           placeholder=""
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={c.textMuted}
         />
       )}
 
@@ -115,115 +120,118 @@ export function AbacusQuestionPanel({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    justifyContent: 'flex-start',
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
-  },
-  wrapLandscape: {
-    flex: 0,
-    flexGrow: 0,
-    paddingTop: 0,
-    paddingBottom: 0,
-  },
-  timer: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.abacus.valueBox,
-    borderWidth: 1,
-    borderColor: colors.abacus.borderLight,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    marginBottom: spacing.sm,
-  },
-  timerLandscape: {
-    marginTop: spacing.xs,
-    marginBottom: spacing.xs,
-  },
-  timerText: { color: colors.abacus.accentDark, fontWeight: '700', fontSize: 14 },
-  problem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-    minHeight: 72,
-  },
-  headerLandscape: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-    marginBottom: spacing.xs,
-  },
-  qNumLandscape: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.navy,
-  },
-  problemBodyLandscape: {
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-    alignItems: 'flex-end',
-    paddingRight: 4,
-  },
-  qLeft: {
-    minWidth: 52,
-    flexShrink: 0,
-    paddingTop: 2,
-  },
-  qLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.navy,
-  },
-  qLabelLandscape: {
-    fontSize: 12,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  qNum: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.navy,
-    marginTop: 2,
-  },
-  qRight: {
-    flex: 1,
-    alignItems: 'flex-end',
-  },
-  manualHint: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginBottom: 4,
-  },
-  answerInput: {
-    borderWidth: 1,
-    borderColor: colors.abacus.borderLight,
-    borderRadius: radius.sm,
-    backgroundColor: colors.abacus.valueBox,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: spacing.sm,
-    minHeight: 40,
-  },
-  nextBtn: {
-    backgroundColor: colors.abacus.accent,
-    borderRadius: radius.pill,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-  },
-  nextBtnDisabled: { opacity: 0.6 },
-  nextBtnText: {
-    color: colors.white,
-    fontWeight: '700',
-    fontSize: 14,
-    textAlign: 'center',
-  },
-});
+function createStyles(c: AppAppearanceColors) {
+  return StyleSheet.create({
+    wrap: {
+      flex: 1,
+      justifyContent: 'flex-start',
+      paddingTop: spacing.xs,
+      paddingBottom: spacing.sm,
+    },
+    wrapLandscape: {
+      flex: 0,
+      flexGrow: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+    },
+    timer: {
+      alignSelf: 'flex-start',
+      backgroundColor: c.chipBg,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: radius.pill,
+      marginBottom: spacing.sm,
+    },
+    timerLandscape: {
+      marginTop: spacing.xs,
+      marginBottom: spacing.xs,
+    },
+    timerText: { color: c.accent, fontWeight: '700', fontSize: 14 },
+    problem: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.sm,
+      marginBottom: spacing.sm,
+      minHeight: 72,
+    },
+    headerLandscape: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 6,
+      marginBottom: spacing.xs,
+    },
+    qNumLandscape: {
+      fontSize: 18,
+      fontWeight: '800',
+      color: c.text,
+    },
+    problemBodyLandscape: {
+      marginTop: spacing.md,
+      marginBottom: spacing.sm,
+      alignItems: 'flex-end',
+      paddingRight: 4,
+    },
+    qLeft: {
+      minWidth: 52,
+      flexShrink: 0,
+      paddingTop: 2,
+    },
+    qLabel: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.text,
+    },
+    qLabelLandscape: {
+      fontSize: 12,
+      letterSpacing: 0.5,
+      textTransform: 'uppercase',
+      color: c.textMuted,
+    },
+    qNum: {
+      fontSize: 18,
+      fontWeight: '800',
+      color: c.text,
+      marginTop: 2,
+    },
+    qRight: {
+      flex: 1,
+      alignItems: 'flex-end',
+    },
+    manualHint: {
+      fontSize: 10,
+      fontWeight: '600',
+      color: c.textMuted,
+      marginBottom: 4,
+    },
+    answerInput: {
+      borderWidth: 1,
+      borderColor: c.inputBorder,
+      borderRadius: radius.sm,
+      backgroundColor: c.inputBg,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      fontSize: 16,
+      fontWeight: '700',
+      color: c.text,
+      marginBottom: spacing.sm,
+      minHeight: 40,
+    },
+    nextBtn: {
+      backgroundColor: c.accent,
+      borderRadius: radius.pill,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      alignSelf: 'stretch',
+      alignItems: 'center',
+    },
+    nextBtnDisabled: { opacity: 0.6 },
+    nextBtnText: {
+      color: c.accentOnAccent,
+      fontWeight: '700',
+      fontSize: 14,
+      textAlign: 'center',
+    },
+  });
+}

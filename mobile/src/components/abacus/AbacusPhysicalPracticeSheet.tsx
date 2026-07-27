@@ -1,9 +1,12 @@
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AbacusQuestionText } from '@/src/components/abacus/AbacusQuestionText';
 import type { AbacusQuestionItem } from '@/src/lib/abacus/types';
 import { sanitizeDecimalAnswerInput } from '@/src/lib/abacus/practice-utils';
 import { SaButton } from '@/src/components/super-admin/form-ui';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import type { AppAppearanceColors } from '@/src/theme/app-appearance';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Props = {
   questions: AbacusQuestionItem[];
@@ -21,12 +24,16 @@ function PhysicalProblemCard({
   value,
   onChange,
   allowDecimalAnswers,
+  styles,
+  placeholderColor,
 }: {
   question: AbacusQuestionItem;
   questionNumber: number;
   value: string;
   onChange: (value: string) => void;
   allowDecimalAnswers?: boolean;
+  styles: ReturnType<typeof createStyles>;
+  placeholderColor: string;
 }) {
   return (
     <View style={styles.card}>
@@ -40,10 +47,79 @@ function PhysicalProblemCard({
         }
         keyboardType={allowDecimalAnswers ? 'decimal-pad' : 'number-pad'}
         placeholder={allowDecimalAnswers ? 'e.g. 12.5' : 'Answer'}
-        placeholderTextColor={colors.textMuted}
+        placeholderTextColor={placeholderColor}
       />
     </View>
   );
+}
+
+function createStyles(c: AppAppearanceColors) {
+  return StyleSheet.create({
+    wrap: {
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.xl,
+    },
+    sheetTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: c.text,
+      marginBottom: spacing.md,
+    },
+    grid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 10,
+    },
+    cell: {
+      width: '48%',
+      flexGrow: 1,
+      minWidth: 148,
+    },
+    card: {
+      flex: 1,
+      borderWidth: 2,
+      borderColor: c.border,
+      borderRadius: radius.lg,
+      backgroundColor: c.surface,
+      padding: 10,
+      gap: 6,
+      minHeight: 130,
+    },
+    serial: {
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.4,
+      textTransform: 'uppercase',
+      color: c.accent,
+    },
+    input: {
+      marginTop: 'auto',
+      borderWidth: 2,
+      borderColor: c.inputBorder,
+      borderRadius: radius.md,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      fontSize: 16,
+      fontWeight: '600',
+      color: c.text,
+      backgroundColor: c.inputBg,
+      textAlign: 'right',
+    },
+    actions: {
+      marginTop: spacing.lg,
+      gap: spacing.md,
+      alignItems: 'center',
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+      paddingTop: spacing.lg,
+    },
+    clearBtn: {
+      color: c.textMuted,
+      fontWeight: '600',
+      fontSize: 14,
+    },
+  });
 }
 
 /** All physical-practice questions on one scrollable exercise sheet. */
@@ -56,6 +132,9 @@ export function AbacusPhysicalPracticeSheet({
   onClear,
   busy,
 }: Props) {
+  const { colors: c } = useAppAppearance();
+  const styles = useMemo(() => createStyles(c), [c]);
+
   return (
     <View style={styles.wrap}>
       <Text style={styles.sheetTitle}>
@@ -71,6 +150,8 @@ export function AbacusPhysicalPracticeSheet({
               value={answers[i] ?? ''}
               allowDecimalAnswers={allowDecimalAnswers}
               onChange={(v) => onChangeAnswer(i, v)}
+              styles={styles}
+              placeholderColor={c.textMuted}
             />
           </View>
         ))}
@@ -84,70 +165,3 @@ export function AbacusPhysicalPracticeSheet({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xl,
-  },
-  sheetTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.navy,
-    marginBottom: spacing.md,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  cell: {
-    width: '48%',
-    flexGrow: 1,
-    minWidth: 148,
-  },
-  card: {
-    flex: 1,
-    borderWidth: 2,
-    borderColor: colors.abacus.borderLight,
-    borderRadius: radius.lg,
-    backgroundColor: colors.abacus.panelQuestion,
-    padding: 10,
-    gap: 6,
-    minHeight: 130,
-  },
-  serial: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-    color: colors.abacus.accent,
-  },
-  input: {
-    marginTop: 'auto',
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    fontSize: 16,
-    fontWeight: '600',
-    color: colors.text,
-    backgroundColor: colors.surface,
-    textAlign: 'right',
-  },
-  actions: {
-    marginTop: spacing.lg,
-    gap: spacing.md,
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: spacing.lg,
-  },
-  clearBtn: {
-    color: colors.textMuted,
-    fontWeight: '600',
-    fontSize: 14,
-  },
-});

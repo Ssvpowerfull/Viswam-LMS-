@@ -393,9 +393,21 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
             : await fetchSchoolLicenseAssignments(schoolAdminId);
         const productCatalog = workspace?.products?.length ? workspace.products : catalog;
         if (productCatalog.length) setProducts(productCatalog);
-        setSchoolAssignments(
-          licenses.length ? licenses : detail.productAssignments || [],
-        );
+        let nextAssignments: SchoolProductAssignment[] =
+          licenses.length ? licenses : detail.productAssignments || [];
+        // Last resort: school has catalog products but empty assignment rows.
+        if (!nextAssignments.length && productCatalog.length) {
+          nextAssignments = productCatalog
+            .map((p) => String(p.code || '').trim())
+            .filter(Boolean)
+            .map((productCode) => ({
+              productCode,
+              classesFrom: '1',
+              classesTo: '12',
+              maxStrength: 30,
+            }));
+        }
+        setSchoolAssignments(nextAssignments);
         setAbacusDefaults({
           category: linkedAbacus?.category || '',
           level: linkedAbacus?.level || '',
@@ -1327,10 +1339,12 @@ function StudentFormDialog({
   onSaved: () => void | Promise<void>;
 }) {
   const isEdit = !!student;
-  const bookAssignments = useMemo(
-    () => schoolAssignments.filter((r) => !/abacus/i.test(String(r.productCode || ''))),
-    [schoolAssignments],
-  );
+  // Prefer book products when the school has them; Abacus-only schools fall back to Abacus.
+  const enrollmentAssignments = useMemo(() => {
+    const withCode = schoolAssignments.filter((r) => String(r.productCode || '').trim());
+    const books = withCode.filter((r) => !/abacus/i.test(String(r.productCode || '')));
+    return books.length ? books : withCode;
+  }, [schoolAssignments]);
   const classOptions = useMemo(() => {
     const seen = new Set<string>();
     return classes
@@ -1358,16 +1372,22 @@ function StudentFormDialog({
 
   const productOptions = useMemo(() => {
     const forClass = classNumber
-      ? bookAssignments.filter((r) => classLicensedInAssignment(r, classNumber))
-      : bookAssignments;
-    const rows = forClass.length ? forClass : bookAssignments;
+      ? enrollmentAssignments.filter((r) => classLicensedInAssignment(r, classNumber))
+      : enrollmentAssignments;
+    const rows = forClass.length ? forClass : enrollmentAssignments;
+    const seen = new Set<string>();
     return rows
-      .filter((r) => String(r.productCode || '').trim())
+      .filter((r) => {
+        const code = String(r.productCode || '').trim();
+        if (!code || seen.has(code.toUpperCase())) return false;
+        seen.add(code.toUpperCase());
+        return true;
+      })
       .map((r) => ({
         value: r.productCode,
         label: productLabel(r.productCode, products),
       }));
-  }, [bookAssignments, classNumber, products]);
+  }, [enrollmentAssignments, classNumber, products]);
 
   // Only reset when the dialog opens or the student being edited changes.
   // Do not depend on derived arrays/objects — new refs each render wipe typed input.
@@ -1381,14 +1401,14 @@ function StudentFormDialog({
       setEmail(student.email || '');
       setPhone(student.phone || '');
       setClassNumber(student.classNumber || '');
-      setProductCode(bookAssignments[0]?.productCode || '');
+      setProductCode(enrollmentAssignments[0]?.productCode || '');
     } else {
       setFullName('');
       setUsername('');
       setEmail('');
       setPhone('');
       setClassNumber(classOptions[0]?.value || '');
-      setProductCode(bookAssignments[0]?.productCode || '');
+      setProductCode(enrollmentAssignments[0]?.productCode || '');
       setAbacusEnabled(false);
       setAbacusCategory(abacusDefaults.category);
       setAbacusLevel(abacusDefaults.level);
@@ -1399,8 +1419,10 @@ function StudentFormDialog({
   // Keep product in sync when class changes (licensed products can differ by class).
   useEffect(() => {
     if (!open || !classNumber) return;
-    const licensed = bookAssignments.filter((r) => classLicensedInAssignment(r, classNumber));
-    const pool = licensed.length ? licensed : bookAssignments;
+    const licensed = enrollmentAssignments.filter((r) =>
+      classLicensedInAssignment(r, classNumber),
+    );
+    const pool = licensed.length ? licensed : enrollmentAssignments;
     if (!pool.length) {
       setProductCode('');
       return;
@@ -1408,7 +1430,7 @@ function StudentFormDialog({
     if (!pool.some((r) => r.productCode === productCode)) {
       setProductCode(pool[0].productCode);
     }
-  }, [open, classNumber, bookAssignments, productCode]);
+  }, [open, classNumber, enrollmentAssignments, productCode]);
 
   const submit = async () => {
     if (!fullName.trim() || (!isEdit && !username.trim()) || !classNumber.trim()) {
@@ -1481,7 +1503,7 @@ function StudentFormDialog({
           onChange={setProductCode}
           options={productOptions}
           placeholder="Select product"
-          emptyText="No licensed book products for this class. Assign products in School Management first."
+          emptyText="No licensed products for this school. Assign products in School Management first."
         />
         {!isEdit || password ? (
           <SaField

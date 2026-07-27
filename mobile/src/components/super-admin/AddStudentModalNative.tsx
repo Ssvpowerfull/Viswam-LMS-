@@ -70,14 +70,19 @@ export function AddStudentModalNative({
     [schoolAssignments],
   );
 
+  const enrollmentAssignments = useMemo(() => {
+    const withCode = schoolAssignments.filter((row) => String(row.productCode || '').trim());
+    return bookAssignments.length ? bookAssignments : withCode;
+  }, [schoolAssignments, bookAssignments]);
+
   const productOptions = useMemo(
     () =>
-      bookAssignments.map((row) => ({
+      enrollmentAssignments.map((row) => ({
         id: row.productCode,
         label: productLabel(row.productCode, products),
         key: row.productCode,
       })),
-    [bookAssignments, products],
+    [enrollmentAssignments, products],
   );
 
   const classOptions = useMemo(() => {
@@ -119,7 +124,7 @@ export function AddStudentModalNative({
       const rows = await fetchSchoolClasses(schoolAdminId);
       setClasses(rows);
       setLoadingClasses(false);
-      const defaultProduct = bookAssignments[0]?.productCode || '';
+      const defaultProduct = enrollmentAssignments[0]?.productCode || '';
       const defaultClass = rows.find((c) => c.classNumber)?.classNumber || '';
       setForm((f) => ({
         ...f,
@@ -127,7 +132,7 @@ export function AddStudentModalNative({
         classNumber: String(defaultClass || ''),
       }));
     })();
-  }, [visible, schoolAdminId, bookAssignments, abacusDefaults.category, abacusDefaults.level]);
+  }, [visible, schoolAdminId, enrollmentAssignments, abacusDefaults.category, abacusDefaults.level]);
 
   const submit = async () => {
     if (!form.fullName.trim() || !form.username.trim() || !form.classNumber.trim()) {
@@ -246,7 +251,7 @@ export function AddStudentModalNative({
             </View>
           ) : (
             <Text style={styles.warn}>
-              No licensed book products. Assign products in School Management first.
+              No licensed products. Assign products in School Management first.
             </Text>
           )}
 

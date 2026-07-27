@@ -156,6 +156,18 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     }
   }, [player, shouldPlay, source, nativeControls]);
 
+  // Pause before unmount so Android ExoPlayer isn't torn down while still playing
+  // (reload / host destroy can otherwise hit "accessed on the wrong thread").
+  useEffect(() => {
+    return () => {
+      try {
+        player.pause();
+      } catch {
+        // Player may already be released during fast refresh.
+      }
+    };
+  }, [player]);
+
   useEventListener(player, 'statusChange', ({ status }) => {
     if (status === 'readyToPlay') {
       onReady?.();

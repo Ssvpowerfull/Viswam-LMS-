@@ -25,6 +25,7 @@ export function SaField({
   secureTextEntry,
   multiline,
   keyboardType,
+  autoCapitalize,
 }: {
   label: string;
   value: string;
@@ -33,6 +34,7 @@ export function SaField({
   secureTextEntry?: boolean;
   multiline?: boolean;
   keyboardType?: 'default' | 'email-address' | 'numeric';
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
 }) {
   return (
     <View style={styles.field}>
@@ -46,7 +48,9 @@ export function SaField({
         secureTextEntry={secureTextEntry}
         multiline={multiline}
         keyboardType={keyboardType}
-        autoCapitalize={keyboardType === 'email-address' ? 'none' : 'sentences'}
+        autoCapitalize={
+          autoCapitalize ?? (keyboardType === 'email-address' ? 'none' : 'sentences')
+        }
       />
     </View>
   );

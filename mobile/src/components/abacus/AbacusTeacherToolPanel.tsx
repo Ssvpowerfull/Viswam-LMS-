@@ -21,6 +21,7 @@ import {
   calculateTeacherExpression,
   emptyTeacherRods,
   formatBoardValue,
+  formatTeacherAnswerDisplay,
   type TeacherSolveStep,
 } from '@/src/lib/abacus/teacher-tool-solver';
 import { useAbacusLandscape } from '@/src/hooks/useAbacusLandscape';
@@ -130,13 +131,52 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
     });
   }, [stepLines.length]);
 
+  // Empty question must never keep a stale level notice / answer-only status.
+  useEffect(() => {
+    if (question.trim()) return;
+    setError('');
+    setNotice('');
+    setStepsAllowed(true);
+    setSteps([]);
+    setStepIndex(0);
+    setSessionReady(false);
+    setTechnique('Ready');
+    setAnswer('0');
+    setStepLines([]);
+    setHighlightRod(null);
+    setDecimalPlaces(0);
+    setRods(emptyTeacherRods());
+  }, [question]);
+
   const dismissKeypad = useCallback(() => setKeypadOpen(false), []);
+
+  const resetSessionUi = useCallback(() => {
+    setError('');
+    setNotice('');
+    setStepsAllowed(true);
+    setSteps([]);
+    setStepIndex(0);
+    setSessionReady(false);
+    setTechnique('Ready');
+    setAnswer('0');
+    setStepLines([]);
+    setHighlightRod(null);
+    setDecimalPlaces(0);
+    setRods(emptyTeacherRods());
+  }, []);
+
+  const onQuestionChange = useCallback((next: string) => {
+    setQuestion(next);
+  }, []);
 
   const beginSession = useCallback(
     (raw: string, showAnswerNow: boolean): TeacherSolveStep[] | null => {
       const trimmed = raw.trim();
       if (!trimmed) {
         setError('Enter a question first');
+        setNotice('');
+        setTechnique('Ready');
+        setStepsAllowed(true);
         return null;
       }
 
@@ -144,6 +184,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
         trimmed,
         profile.user.category,
         profile.user.level,
+        { demoMode: true },
       );
       if (!levelCheck.ok) {
         setError(levelCheck.message);
@@ -166,7 +207,9 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
         setRods(emptyTeacherRods());
         setTechnique('Answer only - step-by-step not available for this question');
         setSessionReady(false);
-        if (showAnswerNow && ans != null) setAnswer(String(ans));
+        if (showAnswerNow) {
+          setAnswer(ans != null ? formatTeacherAnswerDisplay(trimmed, ans) : '0');
+        }
         return [];
       }
 
@@ -189,7 +232,9 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
       setRods(emptyTeacherRods());
       setTechnique('Ready');
       setSessionReady(true);
-      if (showAnswerNow && computed != null) setAnswer(String(computed));
+      if (showAnswerNow && computed != null) {
+        setAnswer(formatTeacherAnswerDisplay(trimmed, computed));
+      }
       return built;
     },
     [profile.user.category, profile.user.level],
@@ -209,7 +254,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
     if (stepIndex >= steps.length && steps.length > 0) {
       setTechnique('Finished');
       const ans = calculateTeacherExpression(question);
-      if (ans != null) setAnswer(String(ans));
+      if (ans != null) setAnswer(formatTeacherAnswerDisplay(question, ans));
       return;
     }
 
@@ -222,7 +267,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
       activeSteps = built;
       idx = 0;
       const ans = calculateTeacherExpression(question);
-      if (ans != null) setAnswer(String(ans));
+      if (ans != null) setAnswer(formatTeacherAnswerDisplay(question, ans));
     }
 
     if (idx >= activeSteps.length) return;
@@ -262,18 +307,9 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
   };
 
   const clearQuestion = () => {
+    dismissKeypad();
     setQuestion('');
-    setError('');
-    setNotice('');
-    setStepsAllowed(true);
-    setSteps([]);
-    setStepIndex(0);
-    setSessionReady(false);
-    setTechnique('Ready');
-    setAnswer('0');
-    setStepLines([]);
-    setHighlightRod(null);
-    setRods(emptyTeacherRods());
+    resetSessionUi();
   };
 
   const resetBoard = () => {
@@ -362,7 +398,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
 
                 <AbacusTeacherQuestionField
                   value={question}
-                  onChange={setQuestion}
+                  onChange={onQuestionChange}
                   placeholder="Type question"
                   compact
                   keypadOpen={keypadOpen}

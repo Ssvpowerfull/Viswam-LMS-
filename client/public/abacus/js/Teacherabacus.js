@@ -560,7 +560,7 @@ if(stepIndex === steps.length && steps.length > 0){
 
     let ans = calculateExpression()
     if(ans !== null){
-        answerBox.innerText = ans
+        answerBox.innerText = formatAnswerDisplay(ans)
     }
 
     stepIndex++  // prevent repeat
@@ -573,7 +573,7 @@ if (!isPrepared) {
     isPrepared = true;
     let ans = calculateExpression();
     if (ans !== null && answerBox) {
-        answerBox.innerText = ans;
+        answerBox.innerText = formatAnswerDisplay(ans);
     }
 }
 
@@ -633,7 +633,7 @@ function startSolve(showAnswer = true){
     if(showAnswer){
         let ans = calculateExpression()
         if(ans !== null){
-            answerBox.innerText = ans
+            answerBox.innerText = formatAnswerDisplay(ans)
         }
     }
 
@@ -649,7 +649,8 @@ function startSolve(showAnswer = true){
     let levelCheck = window.validateTeacherQuestionForLevel?.(
         questionBox.value,
         student.category || "",
-        student.level || ""
+        student.level || "",
+        { demoMode: true }
     )
     if(levelCheck && !levelCheck.ok){
         showError(levelCheck.message)
@@ -811,6 +812,45 @@ return parseFloat(result.toFixed(4));
 
 }
 
+/** Whole-number division with remainder → "18 ( 2 )" for the tutorial answer box. */
+function formatAnswerDisplay(numeric){
+if(numeric == null) return "0";
+const q = parseQuestion();
+const text = normalizeInput(questionBox.value);
+if(q && text && !/[().]/.test(text)){
+let value = parseInt(q.start, 10);
+let remLabel = null;
+for(const opObj of q.operations){
+const n = parseInt(opObj.num, 10);
+if(Number.isNaN(value) || Number.isNaN(n)){
+remLabel = null;
+break;
+}
+if(opObj.op === "+"){
+value += n;
+remLabel = null;
+}else if(opObj.op === "-"){
+value -= n;
+remLabel = null;
+}else if(opObj.op === "*"){
+value *= n;
+remLabel = null;
+}else if(opObj.op === "/"){
+if(n === 0){
+remLabel = null;
+break;
+}
+const remainder = value % n;
+const quotient = Math.floor(value / n);
+remLabel = remainder !== 0 ? `${quotient} ( ${remainder} )` : null;
+value = quotient;
+}
+}
+if(remLabel) return remLabel;
+}
+return String(numeric);
+}
+
 function generateMultiplicationSteps(multiplicand, multiplier, tempStates){
 
 let originalMc = parseInt(multiplicand, 10);
@@ -959,7 +999,6 @@ value:0,
 tech:"Division",
 text:`Quotient = ${quotient}, remainder ${remainder} (board shows the remainder)`
 });
-showError(`${dv} ÷ ${ds} leaves remainder ${remainder}. Quotient is ${quotient} R${remainder}.`);
 }
 
 }

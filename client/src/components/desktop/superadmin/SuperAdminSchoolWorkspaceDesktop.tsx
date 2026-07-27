@@ -1283,7 +1283,10 @@ function StudentFormDialog({
   onSaved: () => void | Promise<void>;
 }) {
   const isEdit = !!student;
-  const bookAssignments = schoolAssignments.filter((r) => !/abacus/i.test(r.productCode));
+  const bookAssignments = useMemo(
+    () => schoolAssignments.filter((r) => !/abacus/i.test(r.productCode)),
+    [schoolAssignments],
+  );
   const classOptions = useMemo(() => {
     const seen = new Set<string>();
     return classes
@@ -1309,6 +1312,8 @@ function StudentFormDialog({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
 
+  // Only reset when the dialog opens or the student being edited changes.
+  // Do not depend on derived arrays/objects — new refs each render wipe typed input.
   useEffect(() => {
     if (!open) return;
     setErr('');
@@ -1331,7 +1336,8 @@ function StudentFormDialog({
       setAbacusCategory(abacusDefaults.category);
       setAbacusLevel(abacusDefaults.level);
     }
-  }, [open, student, classOptions, bookAssignments, abacusDefaults]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: init on open/student only
+  }, [open, student?.id]);
 
   const submit = async () => {
     if (!fullName.trim() || (!isEdit && !username.trim()) || !classNumber.trim()) {
@@ -1379,7 +1385,7 @@ function StudentFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -1411,6 +1417,7 @@ function StudentFormDialog({
             label={isEdit ? 'New password (optional)' : 'Password *'}
             value={password}
             onChange={setPassword}
+            type="password"
           />
         ) : (
           <SaButton label="Set new password" variant="outline" onClick={() => setPassword(' ')} />
@@ -1475,6 +1482,7 @@ function TeacherFormDialog({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
 
+  // Only reset when the dialog opens or the teacher being edited changes.
   useEffect(() => {
     if (!open) return;
     setErr('');
@@ -1501,7 +1509,8 @@ function TeacherFormDialog({
       setAbacusCategory(abacusDefaults.category);
       setAbacusLevel(abacusDefaults.level);
     }
-  }, [open, teacher, schoolAssignments, products, abacusDefaults]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: init on open/teacher only
+  }, [open, teacher?.id]);
 
   const submit = async () => {
     if (!fullName.trim() || (!isEdit && !username.trim())) {
@@ -1561,7 +1570,7 @@ function TeacherFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

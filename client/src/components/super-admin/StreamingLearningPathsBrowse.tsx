@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   ChevronLeft,
@@ -360,7 +360,10 @@ export function StreamingLearningPathsBrowse({
 }: Props) {
   /** School My Programs — Super Admin Paths folders only (no class/subject/chapter tree). */
   const pathsOnlyBrowse = Boolean(pathsAudience);
-  const [selectedProductCode, setSelectedProductCode] = useState<string | null>(null);
+  // Seed from URL deep-link so the all-programs grid never flashes before folders.
+  const [selectedProductCode, setSelectedProductCode] = useState<string | null>(
+    () => String(initialProductCode || "").trim() || null,
+  );
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
   const [selectedSubjectKey, setSelectedSubjectKey] = useState<string | null>(null);
   const [selectedChapterKey, setSelectedChapterKey] = useState<string | null>(null);
@@ -368,6 +371,8 @@ export function StreamingLearningPathsBrowse({
   const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>([]);
   const [pathFoldersLoading, setPathFoldersLoading] = useState(false);
   const [query, setQuery] = useState("");
+  /** User backed out of a ?product= deep-link — don't re-apply until the query changes. */
+  const deepLinkDismissedRef = useRef(false);
 
   useEffect(() => {
     if (!pathsAudience) {
@@ -496,8 +501,12 @@ export function StreamingLearningPathsBrowse({
     ]);
 
   useEffect(() => {
+    deepLinkDismissedRef.current = false;
+  }, [initialProductCode]);
+
+  useEffect(() => {
     const code = String(initialProductCode || "").trim();
-    if (!code) return;
+    if (!code || deepLinkDismissedRef.current) return;
     const resolved = resolveProductGroupCatalogCode(code, productGroups) ?? code;
     setSelectedProductCode(resolved);
     setSelectedGroupKey(null);
@@ -508,6 +517,7 @@ export function StreamingLearningPathsBrowse({
 
   const selectProduct = (code: string) => {
     if (onSelectProduct?.(code)) return;
+    deepLinkDismissedRef.current = false;
     setSelectedProductCode(code);
     setCurrentFolderId(null);
     setQuery("");
@@ -651,6 +661,7 @@ export function StreamingLearningPathsBrowse({
   const subLabelPlural = browseClassTree ? "classes" : "topics";
 
   const goProducts = () => {
+    deepLinkDismissedRef.current = true;
     setSelectedProductCode(null);
     setSelectedGroupKey(null);
     setSelectedSubjectKey(null);
@@ -711,7 +722,14 @@ export function StreamingLearningPathsBrowse({
   const awaitingInitialData =
     loading && filteredProducts.length === 0 && !selectedProduct && items.length === 0;
 
-  if (awaitingInitialData) {
+  // Deep-linked from home (?product=) — wait for catalog/folders instead of flashing all programs.
+  const awaitingDeepLinkProduct =
+    Boolean(selectedProductCode) &&
+    !selectedProduct &&
+    !deepLinkDismissedRef.current &&
+    (loading || pathFoldersLoading || productGroups.length === 0);
+
+  if (awaitingInitialData || awaitingDeepLinkProduct) {
     return (
       <div className={shellClass}>
         <ProgramsBrowseLoading label={loadingLabel || `Loading ${productsPanelTitle.toLowerCase()}…`} />

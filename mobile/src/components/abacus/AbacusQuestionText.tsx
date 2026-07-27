@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { AbacusQuestionItem } from '@/src/lib/abacus/types';
 import { getAbacusQuestionLines, isAbacusExpressionQuestion } from '@/src/lib/abacus/practice-utils';
-import { colors } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Props = {
   question: AbacusQuestionItem;
@@ -11,9 +11,11 @@ type Props = {
 
 /** Renders abacus questions - one line for %, BODMAS, √, etc.; stacked lines for column addition. */
 export function AbacusQuestionText({ question, align = 'right', variant = 'default' }: Props) {
+  const { colors: c } = useAppAppearance();
   const lines = getAbacusQuestionLines(question);
   const singleLine = isAbacusExpressionQuestion(question);
   const textAlign = align === 'left' ? 'left' : 'right';
+  const textColor = c.text;
 
   if (singleLine) {
     return (
@@ -23,7 +25,7 @@ export function AbacusQuestionText({ question, align = 'right', variant = 'defau
             styles.expr,
             variant === 'compact' && styles.exprCompact,
             variant === 'landscape' && styles.exprLandscape,
-            { textAlign },
+            { textAlign, color: textColor },
           ]}
           numberOfLines={2}
           adjustsFontSizeToFit
@@ -44,7 +46,7 @@ export function AbacusQuestionText({ question, align = 'right', variant = 'defau
             styles.line,
             variant === 'landscape' && styles.lineLandscape,
             variant === 'compact' && styles.lineCompact,
-            { textAlign },
+            { textAlign, color: textColor },
           ]}
         >
           {line}
@@ -64,7 +66,6 @@ const styles = StyleSheet.create({
     width: '100%',
     fontSize: 14,
     fontWeight: '700',
-    color: colors.navy,
     lineHeight: 18,
   },
   exprCompact: {
@@ -85,7 +86,6 @@ const styles = StyleSheet.create({
   line: {
     fontSize: 17,
     fontWeight: '700',
-    color: colors.navy,
     lineHeight: 22,
   },
   lineCompact: {

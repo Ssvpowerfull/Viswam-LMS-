@@ -20,6 +20,7 @@ import {
   requestAdminOttDownload,
   requestTeacherOttDownload,
   requestOttDownload,
+  resolveOttDownloadTitle,
   resolveOttMode,
   startOttStreamSession,
   type OttAudience,
@@ -179,6 +180,8 @@ export function PathsOttVideoDetail({
           downloadUrl?: string;
           bytes?: number;
           title?: string;
+          content?: { title?: string };
+          download?: { title?: string };
         };
         message?: string;
       };
@@ -192,7 +195,7 @@ export function PathsOttVideoDetail({
         return;
       }
 
-      const title = payload.title || row.title || 'Video';
+      const title = resolveOttDownloadTitle(payload, row.title);
       const proxyUrl = await getOttContentDownloadProxyUrl(downloadUrl, title);
       await downloadOttToDevice(
         contentId,

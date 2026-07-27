@@ -109,6 +109,33 @@
   --m-shadow-glow: 0 0 0 1px rgba(212, 175, 90, 0.2), 0 8px 24px rgba(212, 175, 90, 0.1);
   --m-glass-bg: rgba(42, 49, 66, 0.78);
   --m-glass-border: rgba(255, 255, 255, 0.1);
+
+  /*
+   * Keep shadcn/Tailwind semantic tokens in sync. Desktop uses
+   * .viswam-desktop-dark (not .dark), so without this --card / --background
+   * stay light while slate text is remapped → white-on-white Abacus cards.
+   */
+  --background: #1e2433;
+  --foreground: #f4f5f7;
+  --text-primary: #f4f5f7;
+  --text-secondary: #a8b0c0;
+  --card: #2a3142;
+  --card-foreground: #f4f5f7;
+  --popover: #2a3142;
+  --popover-foreground: #f4f5f7;
+  --muted: #323a4d;
+  --muted-foreground: #a8b0c0;
+  --border: rgba(255, 255, 255, 0.14);
+  --input: rgba(255, 255, 255, 0.08);
+  --accent: #d4af5a;
+  --accent-foreground: #1a2332;
+  --primary: #5b8fd4;
+  --primary-foreground: #f4f5f7;
+  --secondary: #323a4d;
+  --secondary-foreground: #f4f5f7;
+  --destructive: #f87171;
+  --destructive-foreground: #1e2433;
+  --ring: #d4af5a;
 }
 
 /* The exe window background fills the frame. */
@@ -1757,6 +1784,50 @@
 .viswam-desktop-app.viswam-desktop-dark .bg-slate-100,
 .viswam-desktop-app.viswam-desktop-dark .bg-gray-100 {
   background-color: var(--m-surface-elevated) !important;
+}
+
+/* Hard-coded white cards (Abacus hub, LMS panels) stay light otherwise. */
+.viswam-desktop-dark .bg-white,
+.viswam-desktop-dark .bg-white\/95,
+.viswam-desktop-dark .bg-white\/90,
+.viswam-desktop-dark .bg-white\/80,
+.viswam-desktop-dark .bg-white\/70,
+.viswam-desktop-dark .bg-white\/60,
+.viswam-desktop-app.viswam-desktop-dark .bg-white,
+.viswam-desktop-app.viswam-desktop-dark .bg-white\/95,
+.viswam-desktop-app.viswam-desktop-dark .bg-white\/90,
+.viswam-desktop-app.viswam-desktop-dark .bg-white\/80,
+.viswam-desktop-app.viswam-desktop-dark .bg-white\/70,
+.viswam-desktop-app.viswam-desktop-dark .bg-white\/60 {
+  background-color: var(--m-surface) !important;
+}
+
+.viswam-desktop-dark .bg-card,
+.viswam-desktop-app.viswam-desktop-dark .bg-card {
+  background-color: var(--m-surface) !important;
+  color: var(--m-text) !important;
+}
+
+/* Abacus cream page shells use inline light hex — force shell bg in dark. */
+.viswam-desktop-dark .abacus-page-shell,
+.viswam-desktop-app.viswam-desktop-dark .abacus-page-shell {
+  background-color: var(--m-bg) !important;
+  color: var(--m-text);
+}
+
+/* Emerald/amber labels meant for light pages — brighten on dark. */
+.viswam-desktop-dark .text-emerald-700,
+.viswam-desktop-dark .text-emerald-800,
+.viswam-desktop-app.viswam-desktop-dark .text-emerald-700,
+.viswam-desktop-app.viswam-desktop-dark .text-emerald-800 {
+  color: #34d399 !important;
+}
+
+.viswam-desktop-dark .text-amber-800,
+.viswam-desktop-dark .text-amber-900,
+.viswam-desktop-app.viswam-desktop-dark .text-amber-800,
+.viswam-desktop-app.viswam-desktop-dark .text-amber-900 {
+  color: #f0c35a !important;
 }
 
 .viswam-desktop-dark .border-slate-200,

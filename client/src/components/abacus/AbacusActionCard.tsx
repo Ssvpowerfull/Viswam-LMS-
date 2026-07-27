@@ -29,7 +29,7 @@ export function AbacusActionCard({
 }: AbacusActionCardProps) {
   return (
     <a href={href} className={cn('group block h-full', className)}>
-      <Card className="h-full overflow-hidden border bg-white/90 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      <Card className="h-full overflow-hidden border border-slate-200/80 bg-white/90 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
         <CardContent className="p-0">
           <div
             className={cn(

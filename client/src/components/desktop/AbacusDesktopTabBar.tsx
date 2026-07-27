@@ -3,11 +3,7 @@ import { Link, useLocation } from "wouter";
 import { Calculator, GraduationCap, type LucideIcon } from "lucide-react";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { getUser } from "@/lib/auth-utils";
-import {
-  hasViswamAccess,
-  isStandaloneAbacusPortal,
-  switchToViswamPortal,
-} from "@/lib/product-access";
+import { isStandaloneAbacusPortal } from "@/lib/product-access";
 import { isLmsAbacusPath } from "@/lib/lms-abacus-routes";
 import { ABACUS_STUDENT_PRIMARY_NAV } from "@/lib/abacus-student-nav";
 import { abacusTeacherNavItems } from "@/lib/abacus-teacher-nav";
@@ -89,7 +85,7 @@ function TabLink({ tab, active }: { tab: TabItem; active: boolean }) {
 
 /** Bottom tab bar for Abacus routes on desktop (.exe) — parity with mobile CustomTabBar. */
 export function AbacusDesktopTabBar() {
-  const [location, setLocation] = useLocation();
+  const [location] = useLocation();
   const user = getUser();
 
   const isAbacusRoute = location.startsWith("/abacus") && !isLmsAbacusPath(location);
@@ -118,30 +114,14 @@ export function AbacusDesktopTabBar() {
       icon: item.icon,
     }));
 
-  const splitAt = Math.ceil(tabs.length / 2);
-  const left = tabs.slice(0, splitAt);
-  const right = tabs.slice(splitAt);
-  const showViswamCenter = hasViswamAccess(user);
-
+  // No LMS/Viswam center portal button — matches mobile (`center: 'none'`) and
+  // Viswam desktop (`shouldShowAbacusPortalEntry` → false). Switch from Profile if needed.
   return (
     <nav className="viswam-desktop-tabbar" aria-label="Abacus navigation">
-      <div className="viswam-desktop-tabbar-row viswam-desktop-tabbar-row--portal">
-        <div className="viswam-desktop-tabbar-side">
-          {left.map((tab) => (
-            <TabLink key={tab.id} tab={tab} active={activeId === tab.id} />
-          ))}
-        </div>
-        {showViswamCenter ? (
-          <PortalCenterButton
-            portal="viswam"
-            onClick={() => setLocation(switchToViswamPortal(user?.role))}
-          />
-        ) : null}
-        <div className="viswam-desktop-tabbar-side">
-          {right.map((tab) => (
-            <TabLink key={tab.id} tab={tab} active={activeId === tab.id} />
-          ))}
-        </div>
+      <div className="viswam-desktop-tabbar-row">
+        {tabs.map((tab) => (
+          <TabLink key={tab.id} tab={tab} active={activeId === tab.id} />
+        ))}
       </div>
     </nav>
   );

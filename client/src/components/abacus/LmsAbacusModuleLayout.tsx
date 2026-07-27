@@ -12,7 +12,7 @@ import {
   abacusTeacherLmsNavActiveId,
 } from '@/lib/abacus-lms-nav';
 import { shouldShowAbacusModeSubNav } from '@/lib/abacus-mode-nav';
-import { ABACUS_THEME } from '@/lib/abacus-theme';
+import { abacusPageBg } from '@/lib/abacus-theme';
 import { pageTitle } from '@/lib/brand';
 import { lmsAbacusHubPath } from '@/lib/lms-abacus-navigation';
 import {
@@ -61,7 +61,7 @@ export function LmsAbacusModuleLayout({
 
   if (loading) {
     return (
-      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+      <div className="abacus-page-shell min-h-screen p-4 sm:p-6" style={{ backgroundColor: abacusPageBg() }}>
         <AbacusDashboardSkeleton />
       </div>
     );
@@ -77,7 +77,7 @@ export function LmsAbacusModuleLayout({
 
   if (!profile) {
     return (
-      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+      <div className="abacus-page-shell min-h-screen p-4 sm:p-6" style={{ backgroundColor: abacusPageBg() }}>
         <AbacusDashboardSkeleton />
       </div>
     );
@@ -92,7 +92,7 @@ export function LmsAbacusModuleLayout({
   const maxWidth = wide ? 'max-w-6xl' : 'max-w-3xl';
 
   return (
-    <div className="min-h-screen pb-28" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+    <div className="abacus-page-shell min-h-screen pb-28" style={{ backgroundColor: abacusPageBg() }}>
       <div className={`mx-auto w-full px-4 py-4 sm:px-6 sm:py-6 ${maxWidth}`}>
         <Button
           type="button"

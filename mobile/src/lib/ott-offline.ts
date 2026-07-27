@@ -294,6 +294,31 @@ function downloadJobKey(scope: OttOfflineStorageScope, contentId: string): strin
   return `${scope}::${contentId}`;
 }
 
+/** Active JS transfer or parked checkpoint — not a finished offline library row. */
+async function isOttDownloadInFlight(
+  scope: OttOfflineStorageScope,
+  contentId: string,
+): Promise<boolean> {
+  const key = downloadJobKey(scope, contentId);
+  if (activeDownloadEntries.has(key)) return true;
+  const pending = await readPendingDownloads();
+  return Boolean(pending[key]);
+}
+
+/**
+ * True when on-disk bytes look finished vs the known Content-Length / pending size.
+ * Unknown expected size → only treat as complete when the caller already knows
+ * the download is not in flight.
+ */
+function isLikelyCompleteOfflineBytes(bytesOnDisk: number, bytesExpected?: number): boolean {
+  if (!Number.isFinite(bytesOnDisk) || bytesOnDisk < 64_000) return false;
+  const expected = Number(bytesExpected) || 0;
+  if (expected > 0) {
+    return bytesOnDisk >= Math.floor(expected * 0.98);
+  }
+  return true;
+}
+
 function isUserCancelledDownload(scope: OttOfflineStorageScope, contentId: string): boolean {
   return userCancelledDownloads.has(downloadJobKey(scope, contentId));
 }
@@ -511,6 +536,29 @@ async function remountWritableUri(fileUri: string): Promise<string> {
   }
 }
 
+/** True when a stored offline title is actually a Mongo id / file hash, not a real name. */
+export function isOpaqueOfflineTitle(title: string | undefined | null, contentId?: string): boolean {
+  const t = String(title || '').trim();
+  if (!t) return true;
+  const id = String(contentId || '').trim();
+  if (id && t === id) return true;
+  // Mongo ObjectId (24 hex) or truncated hash-looking labels
+  if (/^[a-f0-9]{20,}$/i.test(t)) return true;
+  if (/^[a-f0-9]{12,}\.\.\.[a-f0-9]{2,}$/i.test(t)) return true;
+  return false;
+}
+
+/** Prefer a human title; never fall back to contentId. */
+export function resolveOfflineDisplayTitle(
+  title: string | undefined | null,
+  contentId?: string,
+  fallback = 'Video',
+): string {
+  const t = String(title || '').trim();
+  if (!t || isOpaqueOfflineTitle(t, contentId)) return fallback;
+  return t;
+}
+
 function indexRowFromDiskFile(
   contentId: string,
   localUri: string,
@@ -520,12 +568,16 @@ function indexRowFromDiskFile(
   existing?: OfflineOttFile,
   preferredTitle?: string,
 ): OfflineOttFile {
-  const titleCandidate = String(preferredTitle || existing?.title || '').trim();
+  const titleCandidate = resolveOfflineDisplayTitle(
+    preferredTitle || existing?.title,
+    contentId,
+    'Video',
+  );
   return {
     contentId,
     localUri,
     fileName,
-    title: titleCandidate && titleCandidate !== contentId ? titleCandidate : contentId,
+    title: titleCandidate,
     bytes: bytes || existing?.bytes || 0,
     downloadedAt: existing?.downloadedAt || new Date().toISOString(),
     ownerScope: scope,
@@ -606,15 +658,14 @@ async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promi
     if (!contentId || index[contentId]) continue;
 
     const jobKey = downloadJobKey(scope, contentId);
-    // Still downloading / parked — do not invent a finished row with a hash title.
+    // Still downloading / parked — do not invent a finished "Play" row from a partial file.
     if (activeDownloadEntries.has(jobKey) || pending[jobKey]) continue;
 
     const localUri = `${dir}${rawName}`;
     if (!(await uriExists(localUri))) continue;
     const bytes = await bytesForUri(localUri);
-    if (bytes < 64_000) continue;
+    if (!isLikelyCompleteOfflineBytes(bytes)) continue;
 
-    const pendingTitle = String(pending[jobKey]?.title || '').trim();
     index[contentId] = indexRowFromDiskFile(
       contentId,
       localUri,
@@ -622,7 +673,7 @@ async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promi
       scope,
       bytes,
       undefined,
-      pendingTitle,
+      undefined,
     );
     changed = true;
   }
@@ -652,6 +703,7 @@ async function recoverLegacyRoleFilesFromDisk(scope: OttOfflineStorageScope): Pr
   const legacyPrefix = `${role}_`;
   const dir = await ensureOttOfflineDir();
   const index = await readIndex(scope);
+  const pending = await readPendingDownloads();
   let changed = false;
 
   for (const rawName of names) {
@@ -663,9 +715,13 @@ async function recoverLegacyRoleFilesFromDisk(scope: OttOfflineStorageScope): Pr
     const contentId = name.slice(legacyPrefix.length).replace(/\.mp4$/i, '');
     if (!contentId || index[contentId]) continue;
 
+    const jobKey = downloadJobKey(scope, contentId);
+    if (activeDownloadEntries.has(jobKey) || pending[jobKey]) continue;
+
     const localUri = `${dir}${rawName}`;
     if (!(await uriExists(localUri))) continue;
     const bytes = await bytesForUri(localUri);
+    if (!isLikelyCompleteOfflineBytes(bytes)) continue;
 
     index[contentId] = indexRowFromDiskFile(contentId, localUri, name, scope, bytes);
     changed = true;
@@ -760,19 +816,16 @@ export async function getOfflineFile(
   if (!requireAccountScope(scope)) return null;
   await healOfflineIndexForScope(scope);
 
+  // Never treat an in-progress / parked download as a finished offline file.
+  if (await isOttDownloadInFlight(scope, contentId)) return null;
+
   let index = await readIndex(scope);
   let row = index[contentId];
 
   if (!row) {
-    const foundUri = await findOfflineFileOnDisk(scope, contentId);
-    if (!foundUri) return null;
-    const fileName = fileNameFromUri(foundUri);
-    const bytes = await bytesForUri(foundUri);
-    row = indexRowFromDiskFile(contentId, foundUri, fileName, scope, bytes);
-    index[contentId] = row;
-    await writeIndex(index, scope);
-    emitOttOfflineIndexChanged(scope);
-    return row;
+    // Do not invent a library row from a partial .mp4 on disk. Finished rows are
+    // written only by finalizeDownloadedFile / recover* (which skip in-flight jobs).
+    return null;
   }
 
   if (!rowBelongsToScope(row, scope)) return null;
@@ -784,7 +837,8 @@ export async function getOfflineFile(
     localUri !== row.localUri ||
     !row.fileName ||
     !row.ownerScope ||
-    String(row.ownerScope) !== String(scope)
+    String(row.ownerScope) !== String(scope) ||
+    isOpaqueOfflineTitle(row.title, contentId)
   ) {
     index[contentId] = {
       ...row,
@@ -792,11 +846,17 @@ export async function getOfflineFile(
       localUri,
       fileName: row.fileName || fileNameFromUri(localUri),
       ownerScope: scope,
+      title: resolveOfflineDisplayTitle(row.title, contentId, 'Video'),
     };
     await writeIndex(index, scope);
     return index[contentId];
   }
-  return { ...row, contentId, localUri };
+  return {
+    ...row,
+    contentId,
+    localUri,
+    title: resolveOfflineDisplayTitle(row.title, contentId, 'Video'),
+  };
 }
 
 export async function listOfflineFiles(
@@ -806,6 +866,7 @@ export async function listOfflineFiles(
   await healOfflineIndexForScope(scope);
 
   const index = await readIndex(scope);
+  const pending = await readPendingDownloads();
   const valid: OfflineOttFile[] = [];
   let changed = false;
 
@@ -821,6 +882,29 @@ export async function listOfflineFiles(
       delete index[contentId];
       changed = true;
       continue;
+    }
+
+    const jobKey = downloadJobKey(scope, contentId);
+    const parked = pending[jobKey];
+    // In-progress transfers must not appear as Play-ready library rows.
+    if (activeDownloadEntries.has(jobKey)) {
+      delete index[contentId];
+      changed = true;
+      continue;
+    }
+    if (parked) {
+      const diskUri =
+        (await resolveRowLocalUri({ ...row, contentId }, scope)) || row.localUri || '';
+      const diskBytes = diskUri ? await bytesForUri(diskUri) : 0;
+      const expected = parked.bytesExpected || 0;
+      const complete =
+        (parked.percent || 0) >= 100 ||
+        isLikelyCompleteOfflineBytes(diskBytes, expected || undefined);
+      if (!complete) {
+        delete index[contentId];
+        changed = true;
+        continue;
+      }
     }
 
     let localUri = await resolveRowLocalUri({ ...row, contentId }, scope);
@@ -852,10 +936,12 @@ export async function listOfflineFiles(
       localUri,
       fileName: row.fileName || fileNameFromUri(localUri),
       ownerScope: scope,
+      title: resolveOfflineDisplayTitle(row.title, contentId, 'Video'),
     };
     if (
       next.localUri !== row.localUri ||
       next.fileName !== row.fileName ||
+      next.title !== row.title ||
       String(row.ownerScope || '') !== String(scope) ||
       !row.localUri
     ) {
@@ -1097,7 +1183,7 @@ async function finalizeDownloadedFile(
     contentId,
     localUri: stableUri,
     fileName,
-    title,
+    title: resolveOfflineDisplayTitle(title, contentId, 'Video'),
     bytes,
     downloadedAt: new Date().toISOString(),
     ownerScope: scope,
@@ -1505,24 +1591,37 @@ export async function resumeParkedOttDownloads(
       continue;
     }
 
-    const existing = await getOfflineFile(contentId, job.scope);
-    if (existing) {
-      // Recovery may have indexed with a hash title while pending still had the real name.
-      const pendingTitle = String(job.title || '').trim();
-      if (
-        pendingTitle &&
-        pendingTitle !== contentId &&
-        (!existing.title || existing.title === contentId)
-      ) {
-        const index = await readIndex(job.scope);
-        if (index[contentId]) {
-          index[contentId] = { ...index[contentId], title: pendingTitle };
+    // Read the finished index directly — getOfflineFile() refuses in-flight ids and
+    // must not promote a partial .mp4 into a Play-ready row (that cleared pending early).
+    const index = await readIndex(job.scope);
+    const indexed = index[contentId];
+    if (indexed) {
+      const localUri =
+        (await resolveRowLocalUri({ ...indexed, contentId }, job.scope)) || indexed.localUri;
+      const diskBytes = localUri ? await bytesForUri(localUri) : 0;
+      const expected = job.bytesExpected || 0;
+      const complete =
+        (job.percent || 0) >= 100 ||
+        isLikelyCompleteOfflineBytes(diskBytes, expected || undefined);
+
+      if (complete && !activeDownloadEntries.has(key)) {
+        const pendingTitle = resolveOfflineDisplayTitle(job.title, contentId, '');
+        if (pendingTitle && isOpaqueOfflineTitle(indexed.title, contentId)) {
+          index[contentId] = {
+            ...indexed,
+            title: pendingTitle,
+          };
           await writeIndex(index, job.scope);
           emitOttOfflineIndexChanged(job.scope);
         }
+        await removePendingDownload(contentId, job.scope);
+        continue;
       }
-      await removePendingDownload(contentId, job.scope);
-      continue;
+
+      // Incomplete "Play" row left by an older build — demote and keep downloading.
+      delete index[contentId];
+      await writeIndex(index, job.scope);
+      emitOttOfflineIndexChanged(job.scope);
     }
 
     resumeSpawnInFlight.add(key);
@@ -1679,6 +1778,7 @@ export async function downloadOttToDevice(
     throw new Error('Device storage is not available');
   }
 
+  const displayTitle = resolveOfflineDisplayTitle(title, contentId, 'Video');
   const dir = await ensureOttOfflineDir();
   const dest = `${dir}${expectedOfflineFileName(scope, contentId)}`;
   const jobKey = downloadJobKey(scope, contentId);
@@ -1686,8 +1786,45 @@ export async function downloadOttToDevice(
   // New user-started download — allow retries even if they cancelled this id earlier.
   clearUserCancelledDownload(scope, contentId);
 
-  const existing = await getOfflineFile(contentId, scope);
-  if (existing) return existing;
+  const pendingMap = await readPendingDownloads();
+  const parked = pendingMap[jobKey];
+
+  // Prefer index read over getOfflineFile — that helper returns null while a job is parked.
+  {
+    const index = await readIndex(scope);
+    const indexed = index[contentId];
+    if (indexed) {
+      const localUri =
+        (await resolveRowLocalUri({ ...indexed, contentId }, scope)) || indexed.localUri;
+      const onDisk = localUri ? await bytesForUri(localUri) : 0;
+      const expected = parked?.bytesExpected || 0;
+      const complete = parked
+        ? (parked.percent || 0) >= 100 ||
+          isLikelyCompleteOfflineBytes(onDisk, expected || undefined)
+        : isLikelyCompleteOfflineBytes(onDisk);
+
+      if (parked && !complete) {
+        delete index[contentId];
+        await writeIndex(index, scope);
+        emitOttOfflineIndexChanged(scope);
+      } else if (complete && !activeDownloadEntries.has(jobKey)) {
+        if (displayTitle !== 'Video' && isOpaqueOfflineTitle(indexed.title, contentId)) {
+          index[contentId] = { ...indexed, title: displayTitle };
+          await writeIndex(index, scope);
+          emitOttOfflineIndexChanged(scope);
+          if (parked) await removePendingDownload(contentId, scope);
+          return index[contentId];
+        }
+        if (parked) await removePendingDownload(contentId, scope);
+        return {
+          ...indexed,
+          contentId,
+          localUri: localUri || indexed.localUri,
+          title: resolveOfflineDisplayTitle(indexed.title, contentId, 'Video'),
+        };
+      }
+    }
+  }
 
   if (activeDownloadEntries.has(jobKey)) {
     throw new Error('This video is already downloading');
@@ -1698,8 +1835,6 @@ export async function downloadOttToDevice(
   const headers: Record<string, string> =
     token && !proxyHasToken ? { Authorization: `Bearer ${token}` } : {};
 
-  const pendingMap = await readPendingDownloads();
-  const parked = pendingMap[jobKey];
   const startUrl = parked?.url || trimmed;
   const startDest = await remountWritableUri(parked?.fileUri || dest);
   const startHeaders: Record<string, string> =
@@ -1728,7 +1863,7 @@ export async function downloadOttToDevice(
     emitOttDownloadProgress({
       contentId,
       scope,
-      title,
+      title: displayTitle,
       percent: merged.percent,
       bytesWritten: merged.bytesWritten,
       bytesExpected: merged.bytesExpected,
@@ -1741,7 +1876,7 @@ export async function downloadOttToDevice(
   await upsertPendingDownload({
     contentId,
     scope,
-    title,
+    title: displayTitle,
     url: startUrl,
     fileUri: startDest,
     headers: startHeaders,
@@ -1774,7 +1909,7 @@ export async function downloadOttToDevice(
         await upsertPendingDownload({
           contentId,
           scope,
-          title,
+          title: displayTitle,
           url: startUrl,
           fileUri: startDest,
           headers: startHeaders,
@@ -1792,7 +1927,7 @@ export async function downloadOttToDevice(
     const entry: ActiveDownloadEntry = {
       contentId,
       scope,
-      title,
+      title: displayTitle,
       meta,
       resumable: downloadResumable,
       onProgress: trackProgress,
@@ -1831,7 +1966,7 @@ export async function downloadOttToDevice(
           await upsertPendingDownload({
             contentId,
             scope,
-            title,
+            title: displayTitle,
             url: savable.url,
             fileUri,
             headers: (savable.options?.headers as Record<string, string>) || startHeaders,
@@ -1847,7 +1982,7 @@ export async function downloadOttToDevice(
         emitOttDownloadProgress({
           contentId,
           scope,
-          title,
+          title: displayTitle,
           percent: entry.lastProgress.percent,
           bytesWritten: entry.lastProgress.bytesWritten,
           bytesExpected: entry.lastProgress.bytesExpected,

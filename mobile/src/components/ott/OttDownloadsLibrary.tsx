@@ -26,6 +26,7 @@ import {
   listOfflineFiles,
   OTT_OFFLINE_UNINSTALL_WARNING,
   removeOfflineOtt,
+  resolveOfflineDisplayTitle,
   resumeParkedOttDownloads,
   subscribeOttDownloadProgress,
   subscribeOttOfflineIndexChanged,
@@ -264,7 +265,9 @@ export function OttDownloadsLibrary({ audience }: Props) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    let rows = files;
+    const activeIds = new Set(Object.keys(downloadProgress));
+    // Never show an in-progress transfer as a finished Play row.
+    let rows = files.filter((f) => !activeIds.has(f.contentId));
     if (filterProduct !== 'all') {
       rows = rows.filter((f) => (f.productCode || '').toUpperCase() === filterProduct.toUpperCase());
     }
@@ -283,7 +286,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
       );
     }
     return sortDownloads(rows, sortBy);
-  }, [files, query, sortBy, filterProduct, filterClass, filterSubject]);
+  }, [files, query, sortBy, filterProduct, filterClass, filterSubject, downloadProgress]);
 
   useEffect(() => {
     setFilterSubject('all');
@@ -319,7 +322,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
 
   const deleteFile = useCallback(
     (item: OfflineOttFile) => {
-      Alert.alert('Remove download?', `Delete "${item.title}" from this device?`, [
+      Alert.alert('Remove download?', `Delete "${resolveOfflineDisplayTitle(item.title, item.contentId)}" from this device?`, [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
@@ -570,19 +573,20 @@ export function OttDownloadsLibrary({ audience }: Props) {
         }
         renderItem={({ item }) => {
           const savedOn = formatDownloadedAt(item.downloadedAt);
+          const displayTitle = resolveOfflineDisplayTitle(item.title, item.contentId, 'Video');
           return (
             <View style={[themed.card, listColumns > 1 && styles.cardGrid]}>
               <Pressable
                 style={themed.thumb}
                 onPress={() => void playFile(item)}
                 accessibilityRole="button"
-                accessibilityLabel={`Play ${item.title}`}
+                accessibilityLabel={`Play ${displayTitle}`}
               >
                 <Ionicons name="play-circle" size={36} color={colors.accent} />
               </Pressable>
               <View style={styles.cardBody}>
                 <Text style={themed.cardTitle} numberOfLines={2}>
-                  {item.title}
+                  {displayTitle}
                 </Text>
                 <Text style={[Typography.meta, { color: colors.textMuted }]}>
                   {item.bytes ? formatBytes(item.bytes) : 'Saved locally'}
@@ -598,7 +602,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
                   <Pressable
                     style={themed.deleteBtn}
                     onPress={() => deleteFile(item)}
-                    accessibilityLabel={`Delete ${item.title}`}
+                    accessibilityLabel={`Delete ${displayTitle}`}
                   >
                     <Ionicons name="trash-outline" size={18} color={colors.danger} />
                   </Pressable>

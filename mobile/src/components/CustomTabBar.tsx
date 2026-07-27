@@ -243,11 +243,11 @@ export function CustomTabBar({
 
   const pillFillColor = isDark
     ? USE_BLUR
-      ? 'rgba(37, 43, 58, 0.72)'
-      : 'rgba(37, 43, 58, 0.97)'
+      ? 'rgba(22, 36, 58, 0.78)'
+      : colors.tabBar
     : USE_BLUR
-      ? 'rgba(255, 255, 255, 0.78)'
-      : 'rgba(255, 255, 255, 0.97)';
+      ? 'rgba(255, 255, 255, 0.86)'
+      : colors.tabBar;
 
   const tabsContent = (
     <View style={[styles.pillFill, { backgroundColor: pillFillColor }]}>
@@ -290,7 +290,8 @@ export function CustomTabBar({
         style={[
           styles.pillShadow,
           {
-            borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(26, 53, 87, 0.1)',
+            backgroundColor: colors.tabBar,
+            borderColor: colors.tabBarBorder,
             shadowColor: isDark ? '#000' : '#0B1F3A',
           },
         ]}

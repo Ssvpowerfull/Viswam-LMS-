@@ -39,6 +39,7 @@ import {
   requestTeacherOttDownload,
   ottShowDownload,
   ottShowStream,
+  resolveOttDownloadTitle,
   resolveOttMode,
   type OttAudience,
   type OttCatalogItem,
@@ -117,6 +118,8 @@ type OttDownloadPayload = {
   downloadUrl?: string;
   bytes?: number;
   title?: string;
+  content?: { title?: string };
+  download?: { title?: string };
 };
 
 type OttListItem = OttCatalogItem | OfflineOttFile;
@@ -357,7 +360,12 @@ export function OttNativeApp({
     return () => sub.remove();
   }, [load]);
 
-  const offlineIds = useMemo(() => new Set(offline.map((o) => o.contentId)), [offline]);
+  const offlineIds = useMemo(() => {
+    const activeIds = new Set(Object.keys(downloadProgress));
+    return new Set(
+      offline.filter((o) => !activeIds.has(o.contentId)).map((o) => o.contentId),
+    );
+  }, [offline, downloadProgress]);
 
   const usageByVideo = useMemo(() => {
     const map = new Map<
@@ -624,10 +632,17 @@ export function OttNativeApp({
 
       const body = res.data as {
         success?: boolean;
-        data?: OttDownloadPayload;
+        data?: {
+          alreadyDownloaded?: boolean;
+          downloadUrl?: string;
+          bytes?: number;
+          title?: string;
+          content?: { title?: string };
+          download?: { title?: string };
+        };
         message?: string;
       };
-      const payload: OttDownloadPayload = body?.data ?? {};
+      const payload: NonNullable<(typeof body)['data']> = body?.data ?? {};
       const downloadUrl = payload?.downloadUrl;
       if (!res.ok || !downloadUrl) {
         Alert.alert(
@@ -637,7 +652,7 @@ export function OttNativeApp({
         return;
       }
 
-      const title = payload?.title || item.title || 'Video';
+      const title = resolveOttDownloadTitle(payload, item.title);
       const proxyUrl = await getOttContentDownloadProxyUrl(downloadUrl, title);
       const local = await downloadOttToDevice(
         id,

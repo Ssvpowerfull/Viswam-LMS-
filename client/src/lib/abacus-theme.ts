@@ -1,3 +1,5 @@
+import { isDesktopApp } from '@/lib/is-desktop-app';
+
 /** Abacus practice palette — keep in sync with mobile/src/theme.ts `colors.abacus` */
 export const ABACUS_THEME = {
   /** Soroban kit (practice session) */
@@ -17,6 +19,14 @@ export const ABACUS_THEME = {
   accent: '#ea580c',
   accentDark: '#c2410c',
 } as const;
+
+/**
+ * Page background for Abacus shells. Desktop EXE follows light/dark tokens;
+ * web/browser keeps the classic cream Abacus surface.
+ */
+export function abacusPageBg(): string {
+  return isDesktopApp() ? 'var(--m-bg)' : ABACUS_THEME.pageBg;
+}
 
 /** VISWAM portal / dashboards / Know Abacus page */
 export const ABACUS_BRAND = {

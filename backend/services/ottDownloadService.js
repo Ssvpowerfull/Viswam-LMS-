@@ -447,6 +447,7 @@ export async function requestDownload(userId, contentId) {
       download: existing,
       downloadUrl: buildAuthenticatedOttDownloadServePath('student', contentId),
       bytes: existing.bytes,
+      title: existing.title || 'Video',
     };
   }
 
@@ -517,9 +518,10 @@ export async function requestDownload(userId, contentId) {
     alreadyDownloaded: false,
     downloadUrl,
     bytes: actualBytes || estimatedBytes,
+    title: mapped.title || 'Video',
     content: {
       _id: mapped._id,
-      title: mapped.title,
+      title: mapped.title || 'Video',
       fileUrl: downloadUrl,
       thumbnailUrl: mapped.thumbnailUrl,
       duration: mapped.duration,
@@ -845,6 +847,7 @@ export async function requestTeacherDownload(teacherId, contentId) {
       download: existing,
       downloadUrl: buildAuthenticatedOttDownloadServePath('teacher', contentId),
       bytes: existing.bytes,
+      title: existing.title || 'Video',
     };
   }
 
@@ -896,9 +899,10 @@ export async function requestTeacherDownload(teacherId, contentId) {
     alreadyDownloaded: false,
     downloadUrl,
     bytes: actualBytes || Number(content.size) || Number(content.fileSizeBytes) || 0,
+    title: mapped.title || 'Video',
     content: {
       _id: mapped._id,
-      title: mapped.title,
+      title: mapped.title || 'Video',
       fileUrl: downloadUrl,
       thumbnailUrl: mapped.thumbnailUrl,
       duration: mapped.duration,

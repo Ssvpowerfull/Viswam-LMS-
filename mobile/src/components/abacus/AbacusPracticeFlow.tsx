@@ -47,6 +47,8 @@ import type {
   AbacusQuestionSet,
 } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
+import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 import { Ionicons } from '@expo/vector-icons';
 
 type Props = {
@@ -74,6 +76,8 @@ export function AbacusPracticeFlow({
   onBackHub,
 }: Props) {
   const navigation = useNavigation();
+  const { colors: appearance } = useAppAppearance();
+  const { screenOptions } = useRoleTabBarOptions();
   const [phase, setPhase] = useState<Phase>('intro');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -102,18 +106,13 @@ export function AbacusPracticeFlow({
   const sessionOpen = phase === 'active' && showSoroban;
   useAbacusLandscape(sessionOpen);
 
+  // Restore the floating glass tab bar (theme-aware) when leaving practice.
   useLayoutEffect(() => {
+    const visibleStyle = screenOptions.tabBarStyle;
     return () => {
-      navigation.getParent()?.setOptions({
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          height: 60,
-          paddingBottom: 8,
-        },
-      });
+      navigation.getParent()?.setOptions({ tabBarStyle: visibleStyle });
     };
-  }, [navigation]);
+  }, [navigation, screenOptions.tabBarStyle]);
 
   const onSorobanPaneLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -357,7 +356,7 @@ export function AbacusPracticeFlow({
     const timeLimit = assessmentTimeLimitSec(mode);
 
     return (
-      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={styles.content}>
         <AbacusPortalHeader
           portalRole={portalRole}
           routeBase={routeBase}
@@ -433,7 +432,7 @@ export function AbacusPracticeFlow({
 
   if (phase === 'intro') {
     return (
-      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={styles.content}>
         <AbacusPortalHeader
           portalRole={portalRole}
           routeBase={routeBase}
@@ -478,7 +477,7 @@ export function AbacusPracticeFlow({
 
   if (phase === 'active' && mode === 'physical-practice' && questionSet) {
     return (
-      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={styles.content}>
         <AbacusPortalHeader
           portalRole={portalRole}
           title={practiceModeLabel(mode)}
@@ -523,7 +522,7 @@ export function AbacusPracticeFlow({
         supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
         onRequestClose={exitActiveSession}
       >
-        <SafeAreaView style={styles.landscapeRoot} edges={['top', 'bottom', 'left', 'right']}>
+        <SafeAreaView style={[styles.landscapeRoot, { backgroundColor: appearance.bg }]} edges={['top', 'bottom', 'left', 'right']}>
           <View style={styles.landscapeRow}>
             <View style={styles.mainPanel}>
               <View style={styles.sorobanPane} onLayout={onSorobanPaneLayout}>
@@ -581,7 +580,7 @@ export function AbacusPracticeFlow({
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={styles.content}>
       <AbacusPortalHeader
         portalRole={portalRole}
         title={practiceModeLabel(mode)}

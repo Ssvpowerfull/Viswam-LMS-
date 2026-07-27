@@ -1,10 +1,14 @@
 import { Platform, type ViewStyle } from 'react-native';
-import { colors } from '@/src/theme';
+import {
+  CUSTOM_TAB_BAR_FLOAT_GAP,
+  CUSTOM_TAB_BAR_NAV_HEIGHT,
+  customTabBarTotalHeight,
+} from '@/src/components/CustomTabBar';
 
 export const TEACHER_TAB_ICON_SIZE = 22;
 
 export function teacherTabBarBottomInset(safeBottom: number): number {
-  return Math.max(safeBottom, Platform.OS === 'ios' ? 8 : 6);
+  return customTabBarTotalHeight(safeBottom);
 }
 
 export type TeacherTabBarMode = 'default' | 'hidden';
@@ -35,12 +39,21 @@ export function teacherTabBarStyle(
     };
   }
 
+  // Match floating glass tab bar container so CustomTabBar can theme light/dark.
+  const contentInset = Math.max(
+    tabBarBottom,
+    CUSTOM_TAB_BAR_NAV_HEIGHT + CUSTOM_TAB_BAR_FLOAT_GAP + 8,
+  );
   return {
-    backgroundColor: colors.surface,
-    borderTopColor: colors.border,
-    height: 56 + tabBarBottom,
-    paddingBottom: tabBarBottom,
-    paddingTop: 6,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: contentInset,
+    backgroundColor: 'transparent',
+    borderTopWidth: 0,
+    elevation: 0,
+    shadowOpacity: 0,
     display: 'flex',
   };
 }

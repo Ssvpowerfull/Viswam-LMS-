@@ -5,7 +5,7 @@ import { AbacusActionCard } from '@/components/abacus/AbacusActionCard';
 import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
 import { useAbacusPortal } from '@/hooks/use-abacus-portal';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { ABACUS_THEME } from '@/lib/abacus-theme';
+import { abacusPageBg } from '@/lib/abacus-theme';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 import { studentProgramsTabUrl } from '@/lib/lms-abacus-navigation';
 import { teacherProgramsTabUrl } from '@/lib/desktop/paths-navigation';
@@ -37,7 +37,7 @@ export function AbacusProgramHub({ role }: Props) {
 
   if (loading) {
     return (
-      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+      <div className="abacus-page-shell min-h-screen p-4 sm:p-6" style={{ backgroundColor: abacusPageBg() }}>
         <AbacusDashboardSkeleton />
       </div>
     );
@@ -57,7 +57,7 @@ export function AbacusProgramHub({ role }: Props) {
   const studentCount = profile?.stats?.students ?? profile?.students?.length ?? 0;
 
   return (
-    <div className="min-h-screen pb-28" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+    <div className="abacus-page-shell min-h-screen pb-28" style={{ backgroundColor: abacusPageBg() }}>
       <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6 sm:py-6">
         <Button
           type="button"

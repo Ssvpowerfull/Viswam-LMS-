@@ -9,7 +9,7 @@ import { usePageTitle } from '@/hooks/use-page-title';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
 import { installAbacusBrowserApi } from '@/lib/abacus-browser-api';
 import { validateTeacherQuestionForLevel } from '@/lib/abacus-teacher-question-level';
-import { ABACUS_THEME } from '@/lib/abacus-theme';
+import { abacusPageBg } from '@/lib/abacus-theme';
 import { TEACHER_TOOL_LABEL } from '@/lib/abacus-practice-labels';
 import { AbacusTeacherQuestionField } from '@/components/abacus/AbacusTeacherQuestionField';
 import type { AbacusPortalProfile } from '@/lib/abacus-api';
@@ -217,7 +217,7 @@ export default function AbacusTeacherToolPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+      <div className="abacus-page-shell min-h-screen p-6" style={{ backgroundColor: abacusPageBg() }}>
         <AbacusDashboardSkeleton />
       </div>
     );

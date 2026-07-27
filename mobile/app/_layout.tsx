@@ -6,7 +6,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { TvPointerProvider } from '@/src/components/tv/TvPointerContext';
 import { TvPointerRoot } from '@/src/components/tv/TvPointerOverlay';
@@ -14,6 +13,7 @@ import { AuthProvider } from '@/src/lib/auth';
 import { ThemeProvider } from '@/src/design-system';
 import { defaultScreenOptions } from '../App';
 import { Colors } from '@/constants/Colors';
+import { AppStatusBar } from '@/src/components/AppStatusBar';
 import { DeviceOrientationManager } from '@/src/components/DeviceOrientationManager';
 import { MobilePendingProvider } from '@/src/components/ui/MobilePendingOverlay';
 import { syncDefaultOrientation } from '@/src/lib/app-orientation';
@@ -28,7 +28,7 @@ SplashScreen.preventAutoHideAsync();
 function RootNavigation() {
   return (
     <>
-      <StatusBar style="dark" />
+      <AppStatusBar />
       <Stack
         screenOptions={{
           ...defaultScreenOptions,

@@ -15,7 +15,7 @@ import { abacusTeacherNavActiveId } from '@/lib/abacus-teacher-nav';
 import type { AbacusModulePage } from '@/lib/abacus-routes';
 
 import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
-import { ABACUS_THEME } from '@/lib/abacus-theme';
+import { abacusPageBg } from '@/lib/abacus-theme';
 import { pageTitle } from '@/lib/brand';
 
 
@@ -56,7 +56,7 @@ export function AbacusModuleLayout({ title, children, wide, requiredRole }: Abac
 
   if (loading) {
     return (
-      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+      <div className="abacus-page-shell min-h-screen p-4 sm:p-6" style={{ backgroundColor: abacusPageBg() }}>
         <AbacusDashboardSkeleton />
       </div>
     );
@@ -72,7 +72,7 @@ export function AbacusModuleLayout({ title, children, wide, requiredRole }: Abac
 
   if (!profile) {
     return (
-      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+      <div className="abacus-page-shell min-h-screen p-4 sm:p-6" style={{ backgroundColor: abacusPageBg() }}>
         <AbacusDashboardSkeleton />
       </div>
     );

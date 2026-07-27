@@ -4,7 +4,7 @@ import { AbacusTeacherStudentsRoster } from '@/components/abacus/AbacusTeacherSt
 import { Button } from '@/components/ui/button';
 import { useAbacusPortal } from '@/hooks/use-abacus-portal';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { ABACUS_THEME } from '@/lib/abacus-theme';
+import { abacusPageBg } from '@/lib/abacus-theme';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 import {
   isLmsAbacusEmbed,
@@ -25,7 +25,7 @@ export default function TeacherLmsAbacusReportsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen p-4 sm:p-6" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+      <div className="abacus-page-shell min-h-screen p-4 sm:p-6" style={{ backgroundColor: abacusPageBg() }}>
         <AbacusDashboardSkeleton />
       </div>
     );
@@ -43,7 +43,7 @@ export default function TeacherLmsAbacusReportsPage() {
   const isSchoolLogin = profile.user.isSchoolLogin === true;
 
   return (
-    <div className="min-h-screen pb-28" style={{ backgroundColor: ABACUS_THEME.pageBg }}>
+    <div className="abacus-page-shell min-h-screen pb-28" style={{ backgroundColor: abacusPageBg() }}>
       <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6 sm:py-6">
         <Button asChild type="button" variant="ghost" size="sm" className="mb-3 -ml-2">
           <Link href={LMS_ABACUS_ROUTES.teacher.hub}>← Back to Abacus</Link>

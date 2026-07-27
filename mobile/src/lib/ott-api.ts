@@ -564,6 +564,35 @@ export async function fetchTeacherOttDownloads(): Promise<OttDownloadRecord[]> {
   }));
 }
 
+/** Resolve a human video title from download API payloads (student/teacher nest under content). */
+export function resolveOttDownloadTitle(
+  payload:
+    | {
+        title?: string;
+        content?: { title?: string } | null;
+        download?: { title?: string } | null;
+      }
+    | null
+    | undefined,
+  fallbackTitle?: string,
+): string {
+  const candidates = [
+    payload?.title,
+    payload?.content?.title,
+    payload?.download?.title,
+    fallbackTitle,
+  ];
+  for (const raw of candidates) {
+    const t = String(raw || '').trim();
+    if (!t) continue;
+    // Never persist Mongo ids / opaque hashes as the display title.
+    if (/^[a-f0-9]{20,}$/i.test(t)) continue;
+    if (/^[a-f0-9]{12,}\.\.\.[a-f0-9]{2,}$/i.test(t)) continue;
+    return t;
+  }
+  return 'Video';
+}
+
 export async function requestOttDownload(contentId: string) {
   return apiFetch<{
     success?: boolean;
@@ -571,7 +600,9 @@ export async function requestOttDownload(contentId: string) {
       alreadyDownloaded?: boolean;
       downloadUrl?: string;
       bytes?: number;
+      title?: string;
       content?: OttCatalogItem;
+      download?: { title?: string };
     };
     message?: string;
     code?: string;
@@ -623,6 +654,8 @@ export async function requestTeacherOttDownload(contentId: string) {
       downloadUrl?: string;
       bytes?: number;
       title?: string;
+      content?: OttCatalogItem;
+      download?: { title?: string };
     };
     message?: string;
     code?: string;

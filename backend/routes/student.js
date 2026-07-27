@@ -108,7 +108,6 @@ router.put('/complete-profile', async (req, res) => {
     const name = String(fullName || '').trim();
     const { normalizeLoginId } = await import('../utils/loginIdentity.js');
     const { isUsernameAvailable } = await import('../utils/usernamePolicy.js');
-    const { validatePasswordPolicy } = await import('../utils/passwordPolicy.js');
     const { normalizeOptionalContactEmail } = await import('../utils/loginIdentity.js');
     const { normalizePhoneTenDigits } = await import('../services/schoolService.js');
     const { logStudentAccountAudit } = await import('../services/studentLoginGenerator.js');
@@ -137,9 +136,8 @@ router.put('/complete-profile', async (req, res) => {
     if (pwd !== confirm) {
       return res.status(400).json({ success: false, message: 'Passwords do not match' });
     }
-    const pwdPolicy = validatePasswordPolicy(pwd);
-    if (!pwdPolicy.valid) {
-      return res.status(400).json({ success: false, message: pwdPolicy.errors[0] });
+    if (pwd.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
     }
 
     const contactEmail = normalizeOptionalContactEmail(email);

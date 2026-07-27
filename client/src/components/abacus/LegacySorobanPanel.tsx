@@ -34,7 +34,7 @@ export function LegacySorobanPanel({ resetKey, onValueChange, showBack, onBack }
   }, [loaded, onValueChange]);
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-[#eef6f3]">
+    <div className="abacus-practice-soroban-panel relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-[#eef6f3]">
       {showBack && onBack ? (
         <Button
           type="button"

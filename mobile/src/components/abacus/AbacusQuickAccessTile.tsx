@@ -8,15 +8,31 @@ type Props = {
   subtitle: string;
   onPress: () => void;
   icon?: keyof typeof Ionicons.glyphMap;
+  /** Flat row inside a shared box (matches My results list style). */
+  embedded?: boolean;
+  showDivider?: boolean;
 };
 
-export function AbacusQuickAccessTile({ title, subtitle, onPress, icon }: Props) {
+export function AbacusQuickAccessTile({
+  title,
+  subtitle,
+  onPress,
+  icon,
+  embedded = false,
+  showDivider = false,
+}: Props) {
   const { colors: c, isDark } = useAppAppearance();
   return (
     <Pressable
       style={({ pressed }) => [
-        styles.tile,
-        { backgroundColor: c.surface, borderColor: c.border },
+        embedded ? styles.row : styles.tile,
+        embedded
+          ? { backgroundColor: c.surface }
+          : { backgroundColor: c.surface, borderColor: c.border },
+        showDivider && {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: c.border,
+        },
         pressed && { opacity: 0.92, backgroundColor: c.surfaceElevated },
       ]}
       onPress={onPress}
@@ -50,6 +66,12 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radius.lg,
     borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  row: {
+    padding: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,

@@ -415,8 +415,8 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
 
   if (phase === 'active' && showSoroban && current && questionSet) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-[#e8f4f0] lg:flex-row">
-        <div className="flex min-h-0 flex-[3] flex-col p-2 lg:p-3">
+      <div className="abacus-practice-canvas fixed inset-0 z-50 flex flex-col bg-[#e8f4f0] lg:flex-row">
+        <div className="abacus-practice-soroban-col flex min-h-0 flex-[3] flex-col p-2 lg:p-3">
           <LegacySorobanPanel
             resetKey={sorobanResetKey}
             onValueChange={handleAbacusValue}
@@ -424,7 +424,7 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
             onBack={resetSession}
           />
         </div>
-        <div className="flex min-h-0 flex-[2] flex-col border-t border-slate-200 bg-[#f0f7f4] p-3 lg:border-l lg:border-t-0">
+        <div className="abacus-practice-question-pane flex min-h-0 flex-[2] flex-col border-t border-slate-200 bg-[#f0f7f4] p-3 lg:border-l lg:border-t-0">
           {msg ? <p className="mb-2 text-sm text-red-600">{msg}</p> : null}
           <AbacusQuestionPanel
             variant="landscape"

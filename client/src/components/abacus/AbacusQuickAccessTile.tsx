@@ -8,14 +8,26 @@ type Props = {
   subtitle: string;
   icon?: LucideIcon;
   className?: string;
+  /** Flat row for use inside a shared box (matches My results list style). */
+  embedded?: boolean;
 };
 
-export function AbacusQuickAccessTile({ href, title, subtitle, icon: Icon, className }: Props) {
+export function AbacusQuickAccessTile({
+  href,
+  title,
+  subtitle,
+  icon: Icon,
+  className,
+  embedded = false,
+}: Props) {
   return (
     <Link
       href={href}
       className={cn(
-        'group flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm transition-colors hover:border-indigo-200 hover:bg-slate-50/80',
+        'group flex items-center gap-3 transition-colors',
+        embedded
+          ? 'bg-white px-4 py-3.5 hover:bg-slate-50/80 sm:px-5'
+          : 'rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm hover:border-indigo-200 hover:bg-slate-50/80',
         className,
       )}
     >

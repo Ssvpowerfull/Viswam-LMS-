@@ -137,9 +137,12 @@ app.get('/api/auth/me', async (req, res) => {
       success: true,
       user: {
         id: user._id,
-        email: user.email,
+        username: user.username || '',
+        email: user.email || '',
         fullName: user.fullName,
-        role: user.role
+        role: user.role,
+        firstLogin: user.firstLogin === true,
+        profileCompleted: user.profileCompleted === true,
       }
     });
   } catch (error) {

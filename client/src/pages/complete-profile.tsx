@@ -4,13 +4,26 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Eye, EyeOff, Loader2, User, Lock, Camera } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Loader2, User, Lock, Camera } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { apiFetch } from '@/lib/api-config';
-import { setUser, getAuthToken } from '@/lib/auth-utils';
-import { validatePassword, passwordStrength, strengthColor } from '@/lib/password-policy';
+import { setUser, getAuthToken, clearAuthData } from '@/lib/auth-utils';
 import { usePageTitle } from '@/hooks/use-page-title';
-import { cn } from '@/lib/utils';
+
+/** School login id for Complete Profile (username, else email local-part). */
+function resolveProfileLoginUsername(user?: {
+  username?: string;
+  email?: string;
+} | null): string {
+  const direct = String(user?.username || '').trim();
+  if (direct && direct !== '-') return direct;
+  const email = String(user?.email || '').trim();
+  if (!email || email === '-') return '';
+  if (!email.includes('@')) return email;
+  const local = email.split('@')[0] || '';
+  if (!local || /^student/i.test(local) || local.includes('+')) return '';
+  return local;
+}
 
 export default function CompleteProfilePage() {
   usePageTitle('Complete Profile');
@@ -50,7 +63,7 @@ export default function CompleteProfilePage() {
           setLocation('/dashboard');
           return;
         }
-        setUsername(user.username || '');
+        setUsername(resolveProfileLoginUsername(user));
         setFullName(user.fullName?.startsWith('Student ') ? '' : user.fullName || '');
         setEmail(user.email || '');
         setPhone(user.phone || '');
@@ -64,19 +77,29 @@ export default function CompleteProfilePage() {
     })();
   }, [setLocation]);
 
-  const pwdCheck = validatePassword(password);
-  const strength = passwordStrength(password);
   const passwordsMatch = password === confirmPassword && confirmPassword.length > 0;
+  const passwordOk = password.trim().length >= 6;
   const canSubmit =
     fullName.trim().length > 0 &&
     username.trim().length >= 3 &&
-    pwdCheck.valid &&
+    passwordOk &&
     passwordsMatch &&
     !loading;
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Please choose an image file.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Please upload an image up to 2MB.');
+      e.target.value = '';
+      return;
+    }
+    setError('');
     const reader = new FileReader();
     reader.onload = () => setProfilePhoto(String(reader.result || ''));
     reader.readAsDataURL(file);
@@ -115,6 +138,11 @@ export default function CompleteProfilePage() {
     }
   };
 
+  const goToLogin = () => {
+    clearAuthData();
+    setLocation('/login');
+  };
+
   if (bootLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--background)]">
@@ -126,6 +154,14 @@ export default function CompleteProfilePage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-slate-50 flex items-center justify-center p-4">
       <div className="w-full max-w-lg rounded-2xl border border-emerald-100 bg-white shadow-xl p-6 sm:p-8">
+        <button
+          type="button"
+          onClick={goToLogin}
+          className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--brand-navy)] hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to login
+        </button>
         <div className="text-center mb-6">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100">
             <User className="h-6 w-6 text-emerald-700" />
@@ -158,7 +194,7 @@ export default function CompleteProfilePage() {
             <Label htmlFor="username">Username</Label>
             <Input
               id="username"
-              value={username}
+              value={username || 'Not assigned yet'}
               readOnly
               disabled
               autoComplete="username"
@@ -176,6 +212,8 @@ export default function CompleteProfilePage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
+                minLength={6}
+                placeholder="Create a password"
                 className="h-11 pr-10"
               />
               <button
@@ -186,41 +224,11 @@ export default function CompleteProfilePage() {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            {password ? (
-              <div className="space-y-1">
-                <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className={cn('h-full transition-all', strengthColor(strength))}
-                    style={{ width: strength === 'Strong' ? '100%' : strength === 'Medium' ? '66%' : '33%' }}
-                  />
-                </div>
-                <p className="text-xs text-slate-600">Strength: {strength}</p>
-                <ul className="text-xs text-slate-500 space-y-0.5">
-                  {[
-                    'At least 8 characters',
-                    'One uppercase letter',
-                    'One lowercase letter',
-                    'One number',
-                    'One special character',
-                  ].map((rule) => {
-                    const ok = !pwdCheck.errors.some((e) =>
-                      rule.toLowerCase().includes(e.replace('Password must include ', '').replace('Password must be ', '').toLowerCase().slice(0, 6)),
-                    ) && !pwdCheck.errors.find((e) => e.toLowerCase().includes(rule.split(' ').slice(-2).join(' ').toLowerCase()));
-                    const passed =
-                      (rule.includes('8') && password.length >= 8) ||
-                      (rule.includes('uppercase') && /[A-Z]/.test(password)) ||
-                      (rule.includes('lowercase') && /[a-z]/.test(password)) ||
-                      (rule.includes('number') && /[0-9]/.test(password)) ||
-                      (rule.includes('special') && /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(password));
-                    return (
-                      <li key={rule} className={passed ? 'text-emerald-600' : ''}>
-                        {rule}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ) : null}
+            {password && password.length < 6 ? (
+              <p className="text-xs text-red-600">Password must be at least 6 characters</p>
+            ) : (
+              <p className="text-xs text-slate-500">Minimum 6 characters</p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -257,7 +265,20 @@ export default function CompleteProfilePage() {
                   <Camera className="h-5 w-5 text-slate-400" />
                 )}
               </div>
-              <Input type="file" accept="image/*" onChange={handlePhotoChange} className="text-sm" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <Input type="file" accept="image/*" onChange={handlePhotoChange} className="text-sm" />
+                {profilePhoto ? (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-red-600"
+                    onClick={() => setProfilePhoto('')}
+                  >
+                    Remove photo
+                  </button>
+                ) : (
+                  <p className="text-xs text-slate-500">JPG or PNG, up to 2MB.</p>
+                )}
+              </div>
             </div>
           </div>
 

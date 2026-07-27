@@ -10,7 +10,7 @@ import {
   TEACHER_TOOL_LABEL,
 } from '@/src/lib/abacus/practice-utils';
 import { lmsAbacusHubPath } from '@/src/lib/abacus-navigation';
-import { spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Role = 'student' | 'teacher';
@@ -48,42 +48,95 @@ export function AbacusPracticeHubScreen({ role }: Props) {
         </View>
 
         {role === 'teacher' ? (
-          <>
+          <View
+            style={[
+              styles.modesBox,
+              { backgroundColor: c.surface, borderColor: c.border },
+            ]}
+          >
+            <View style={[styles.resultsBoxHeader, { borderBottomColor: c.border }]}>
+              <Text style={[styles.resultsTitle, { color: c.text }]}>Practice modes</Text>
+              <Text style={[styles.resultsLead, { color: c.textMuted }]}>
+                Open the teacher tool or try practice at your level.
+              </Text>
+            </View>
             <AbacusQuickAccessTile
               title={TEACHER_TOOL_LABEL}
               subtitle="Interactive soroban & sample problems"
               onPress={() => router.push(`${prefix}/teacher-tool` as Href)}
+              embedded
+              showDivider
             />
             <AbacusQuickAccessTile
               title={DIGITAL_PRACTICE_LABEL}
               subtitle="Try questions at your level"
               onPress={() => router.push(`${prefix}/digital` as Href)}
+              embedded
+              showDivider
             />
             <AbacusQuickAccessTile
               title={PHYSICAL_PRACTICE_LABEL}
               subtitle="Use your abacus, enter answers"
               onPress={() => router.push(`${prefix}/physical` as Href)}
+              embedded
             />
-          </>
+          </View>
         ) : (
-          <>
+          <View
+            style={[
+              styles.modesBox,
+              { backgroundColor: c.surface, borderColor: c.border },
+            ]}
+          >
+            <View style={[styles.resultsBoxHeader, { borderBottomColor: c.border }]}>
+              <Text style={[styles.resultsTitle, { color: c.text }]}>Practice modes</Text>
+              <Text style={[styles.resultsLead, { color: c.textMuted }]}>
+                Choose how you want to practice.
+              </Text>
+            </View>
             <AbacusQuickAccessTile
               title={DIGITAL_PRACTICE_LABEL}
               subtitle="Practice on screen at your level"
               onPress={() => router.push(`${prefix}/digital` as Href)}
+              embedded
+              showDivider
             />
             <AbacusQuickAccessTile
               title={PHYSICAL_PRACTICE_LABEL}
               subtitle="Use your abacus, enter answers"
               onPress={() => router.push(`${prefix}/physical` as Href)}
+              embedded
+              showDivider
             />
             <AbacusQuickAccessTile
               title={ASSIGNMENT_LABEL}
               subtitle="Assigned practice & tests"
               onPress={() => router.push(`${prefix}/assessment` as Href)}
+              embedded
             />
-          </>
+          </View>
         )}
+
+        <View
+          style={[
+            styles.modesBox,
+            styles.resultsBox,
+            { backgroundColor: c.surface, borderColor: c.border },
+          ]}
+        >
+          <View style={[styles.resultsBoxHeader, { borderBottomColor: c.border }]}>
+            <Text style={[styles.resultsTitle, { color: c.text }]}>My results</Text>
+            <Text style={[styles.resultsLead, { color: c.textMuted }]}>
+              View scores from practice and assessment sessions you completed.
+            </Text>
+          </View>
+          <AbacusQuickAccessTile
+            title="View my results"
+            subtitle="Practice and assessment history for this account"
+            onPress={() => router.push(`${prefix}/results` as Href)}
+            embedded
+          />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -115,4 +168,23 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 26, fontWeight: '800', marginTop: 4 },
   lead: { fontSize: 14, marginTop: 8, lineHeight: 20 },
+  modesBox: {
+    marginTop: spacing.sm,
+    marginHorizontal: spacing.md,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+  },
+  resultsBox: {
+    marginTop: spacing.lg,
+  },
+  resultsBoxHeader: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+  },
+  resultsTitle: { fontSize: 18, fontWeight: '800' },
+  resultsLead: { fontSize: 13, lineHeight: 18 },
 });

@@ -7,6 +7,7 @@ export default function TeacherLmsAbacusPracticeLayout() {
       <Stack.Screen name="digital" />
       <Stack.Screen name="physical" />
       <Stack.Screen name="teacher-tool" />
+      <Stack.Screen name="results" />
     </Stack>
   );
 }

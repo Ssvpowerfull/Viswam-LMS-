@@ -25,6 +25,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   SuperAdminBackBar,
   SaButton,
   SaField,
@@ -121,12 +128,36 @@ function SaSelect({
   value,
   onChange,
   options,
+  placeholder,
+  emptyText,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
+  placeholder?: string;
+  emptyText?: string;
 }) {
+  const usable = options.filter((o) => String(o.value || '').trim());
+  const selectedLabel = usable.find((o) => o.value === value)?.label;
+
+  if (usable.length === 0) {
+    return (
+      <div className="mb-3">
+        <label
+          className="mb-1 block text-[11px] font-bold uppercase tracking-wide"
+          style={{ color: 'var(--m-text-muted)' }}
+        >
+          {label}
+        </label>
+        <p className="rounded-xl border px-3 py-2.5 text-sm" style={{ borderColor: 'var(--m-border)', color: 'var(--m-danger)' }}>
+          {emptyText || 'No options available.'}
+        </p>
+      </div>
+    );
+  }
+
+  // Radix Select (portaled) — native <select> breaks inside Electron dialogs that use CSS transforms.
   return (
     <div className="mb-3">
       <label
@@ -135,22 +166,35 @@ function SaSelect({
       >
         {label}
       </label>
-      <select
-        className="w-full rounded-xl border px-3 py-2.5 text-sm"
-        style={{
-          background: 'var(--m-bg)',
-          borderColor: 'var(--m-border)',
-          color: 'var(--m-text)',
-        }}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <Select value={value || undefined} onValueChange={onChange}>
+        <SelectTrigger
+          className="h-auto min-h-[42px] w-full rounded-xl border px-3 py-2.5 text-sm font-semibold shadow-none focus:ring-0 focus:ring-offset-0"
+          style={{
+            background: 'var(--m-bg)',
+            borderColor: 'var(--m-border)',
+            color: 'var(--m-text)',
+          }}
+          aria-label={label}
+        >
+          <SelectValue placeholder={placeholder || 'Select…'}>
+            {selectedLabel || placeholder || 'Select…'}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent
+          className="z-[200] max-h-60 border-[var(--m-border)] bg-[var(--m-surface)] text-[var(--m-text)] shadow-lg"
+          position="popper"
+        >
+          {usable.map((o) => (
+            <SelectItem
+              key={o.value}
+              value={o.value}
+              className="cursor-pointer text-[var(--m-text)] focus:bg-[var(--m-primary)] focus:text-white data-[highlighted]:bg-[var(--m-primary)] data-[highlighted]:text-white"
+            >
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
@@ -1284,7 +1328,7 @@ function StudentFormDialog({
 }) {
   const isEdit = !!student;
   const bookAssignments = useMemo(
-    () => schoolAssignments.filter((r) => !/abacus/i.test(r.productCode)),
+    () => schoolAssignments.filter((r) => !/abacus/i.test(String(r.productCode || ''))),
     [schoolAssignments],
   );
   const classOptions = useMemo(() => {
@@ -1312,6 +1356,19 @@ function StudentFormDialog({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
 
+  const productOptions = useMemo(() => {
+    const forClass = classNumber
+      ? bookAssignments.filter((r) => classLicensedInAssignment(r, classNumber))
+      : bookAssignments;
+    const rows = forClass.length ? forClass : bookAssignments;
+    return rows
+      .filter((r) => String(r.productCode || '').trim())
+      .map((r) => ({
+        value: r.productCode,
+        label: productLabel(r.productCode, products),
+      }));
+  }, [bookAssignments, classNumber, products]);
+
   // Only reset when the dialog opens or the student being edited changes.
   // Do not depend on derived arrays/objects — new refs each render wipe typed input.
   useEffect(() => {
@@ -1338,6 +1395,20 @@ function StudentFormDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: init on open/student only
   }, [open, student?.id]);
+
+  // Keep product in sync when class changes (licensed products can differ by class).
+  useEffect(() => {
+    if (!open || !classNumber) return;
+    const licensed = bookAssignments.filter((r) => classLicensedInAssignment(r, classNumber));
+    const pool = licensed.length ? licensed : bookAssignments;
+    if (!pool.length) {
+      setProductCode('');
+      return;
+    }
+    if (!pool.some((r) => r.productCode === productCode)) {
+      setProductCode(pool[0].productCode);
+    }
+  }, [open, classNumber, bookAssignments, productCode]);
 
   const submit = async () => {
     if (!fullName.trim() || (!isEdit && !username.trim()) || !classNumber.trim()) {
@@ -1402,15 +1473,15 @@ function StudentFormDialog({
           value={classNumber}
           onChange={setClassNumber}
           options={classOptions.length ? classOptions : [{ value: '', label: 'No classes' }]}
+          emptyText="No classes yet. Add classes first."
         />
         <SaSelect
           label="Product *"
           value={productCode}
           onChange={setProductCode}
-          options={bookAssignments.map((r) => ({
-            value: r.productCode,
-            label: productLabel(r.productCode, products),
-          }))}
+          options={productOptions}
+          placeholder="Select product"
+          emptyText="No licensed book products for this class. Assign products in School Management first."
         />
         {!isEdit || password ? (
           <SaField

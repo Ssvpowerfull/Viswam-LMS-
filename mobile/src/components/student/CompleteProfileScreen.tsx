@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   View,
   Text,
@@ -10,19 +10,36 @@ import {
   Alert,
   BackHandler,
   Pressable,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { DsButton } from '@/src/design-system/components/DsButton';
 import { useAuth } from '@/src/lib/auth';
-import { apiFetch, setStoredUser } from '@/src/lib/api';
-import { passwordStrength, validatePassword } from '@/src/lib/password-policy';
+import { apiFetch, setStoredUser, type AuthUser } from '@/src/lib/api';
 import { LoadingView } from '@/src/components/LoadingView';
 import { colors, radius, spacing } from '@/src/theme';
 
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
+/** School login id shown on Complete Profile (username, else email local-part). */
+export function resolveProfileLoginUsername(user?: AuthUser | null): string {
+  const direct = String(user?.username || '').trim();
+  if (direct && direct !== '-') return direct;
+  const email = String(user?.email || '').trim();
+  if (!email || email === '-') return '';
+  if (!email.includes('@')) return email;
+  const local = email.split('@')[0] || '';
+  // Ignore placeholder / generated contact emails that aren't the school login id.
+  if (!local || /^student/i.test(local) || local.includes('+')) return '';
+  return local;
+}
+
 export function CompleteProfileScreen() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, signOut } = useAuth();
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -33,13 +50,22 @@ export function CompleteProfileScreen() {
   const [phone, setPhone] = useState('');
   const [parentPhone, setParentPhone] = useState('');
   const [profilePhoto, setProfilePhoto] = useState('');
+  const [pickingPhoto, setPickingPhoto] = useState(false);
   const [loading, setLoading] = useState(false);
   const [bootLoading, setBootLoading] = useState(true);
 
+  const goToLogin = useCallback(async () => {
+    await signOut();
+    router.replace('/home');
+  }, [signOut]);
+
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      void goToLogin();
+      return true;
+    });
     return () => sub.remove();
-  }, []);
+  }, [goToLogin]);
 
   useEffect(() => {
     if (!user) {
@@ -54,27 +80,152 @@ export function CompleteProfileScreen() {
       router.replace('/student');
       return;
     }
-    setUsername(user.username || '');
-    setFullName(user.fullName?.startsWith('Student ') ? '' : user.fullName || '');
-    setEmail(user.email || '');
-    setBootLoading(false);
+
+    let cancelled = false;
+    void (async () => {
+      // Prefer fresh /api/auth/me so username is present (older payloads omitted it).
+      let resolved = user;
+      try {
+        const res = await apiFetch<{ user?: AuthUser }>('/api/auth/me');
+        if (res.ok && res.data?.user) {
+          resolved = { ...user, ...res.data.user };
+          await setStoredUser(resolved);
+        }
+      } catch {
+        /* keep cached user */
+      }
+      if (cancelled) return;
+      setUsername(resolveProfileLoginUsername(resolved));
+      setFullName(resolved.fullName?.startsWith('Student ') ? '' : resolved.fullName || '');
+      setEmail(resolved.email || '');
+      setPhone(resolved.phone || '');
+      setParentPhone(resolved.parentPhone || '');
+      setProfilePhoto(resolved.profilePhoto || '');
+      setBootLoading(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
-  const pwdCheck = validatePassword(password);
-  const strength = passwordStrength(password);
+  const passwordsMatch = password === confirmPassword && confirmPassword.length > 0;
+  const passwordOk = password.trim().length >= 6;
   const canSubmit =
     fullName.trim().length > 0 &&
     username.trim().length >= 3 &&
-    pwdCheck.valid &&
-    password === confirmPassword &&
-    confirmPassword.length > 0 &&
+    passwordOk &&
+    passwordsMatch &&
     !loading;
 
-  const pickPhoto = async () => {
-    Alert.alert('Profile photo', 'Photo upload will be available in a future update.');
+  const submitBlockers = (): string[] => {
+    const issues: string[] = [];
+    if (!fullName.trim()) issues.push('Enter your full name.');
+    if (username.trim().length < 3) issues.push('Username is missing. Go back to login and try again.');
+    if (!password) issues.push('Enter a new password.');
+    else if (password.trim().length < 6) issues.push('Password must be at least 6 characters.');
+    if (!confirmPassword) issues.push('Confirm your password.');
+    else if (password !== confirmPassword) issues.push('Passwords do not match.');
+    return issues;
+  };
+
+  const applyPickedImage = async (asset: ImagePicker.ImagePickerAsset) => {
+    const uri = asset.uri;
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists && typeof info.size === 'number' && info.size > MAX_PHOTO_BYTES) {
+      Alert.alert('Photo too large', 'Please choose an image up to 2MB.');
+      return;
+    }
+    let dataUrl = '';
+    if (asset.base64) {
+      const mime = asset.mimeType || 'image/jpeg';
+      dataUrl = `data:${mime};base64,${asset.base64}`;
+    } else {
+      const base64 = await FileSystem.readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      const mime = asset.mimeType || 'image/jpeg';
+      dataUrl = `data:${mime};base64,${base64}`;
+    }
+    setProfilePhoto(dataUrl);
+  };
+
+  const takePhotoWithCamera = async () => {
+    if (pickingPhoto) return;
+    setPickingPhoto(true);
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Camera access needed',
+          'Please allow camera access in Settings to take a profile photo.',
+        );
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+        base64: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      await applyPickedImage(result.assets[0]);
+    } catch (err) {
+      Alert.alert(
+        'Camera',
+        err instanceof Error ? err.message : 'Could not open the camera. Please try again.',
+      );
+    } finally {
+      setPickingPhoto(false);
+    }
+  };
+
+  const chooseFromGallery = async () => {
+    if (pickingPhoto) return;
+    setPickingPhoto(true);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Photos access needed',
+          'Please allow photo library access in Settings to choose a profile photo.',
+        );
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+        base64: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      await applyPickedImage(result.assets[0]);
+    } catch (err) {
+      Alert.alert(
+        'Photos',
+        err instanceof Error ? err.message : 'Could not open photos. Please try again.',
+      );
+    } finally {
+      setPickingPhoto(false);
+    }
+  };
+
+  const pickPhoto = () => {
+    Alert.alert('Profile photo', 'How would you like to add your photo?', [
+      { text: 'Take photo', onPress: () => void takePhotoWithCamera() },
+      { text: 'Choose from gallery', onPress: () => void chooseFromGallery() },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const handleSubmit = async () => {
+    const blockers = submitBlockers();
+    if (blockers.length) {
+      Alert.alert('Complete required fields', blockers.join('\n'));
+      return;
+    }
     if (!canSubmit) return;
     setLoading(true);
     try {
@@ -122,6 +273,19 @@ export function CompleteProfileScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <View style={styles.topBar}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to login"
+              onPress={() => void goToLogin()}
+              style={styles.backBtn}
+              hitSlop={8}
+            >
+              <Ionicons name="arrow-back" size={20} color={colors.navy} />
+              <Text style={styles.backBtnText}>Back to login</Text>
+            </Pressable>
+          </View>
+
           <View style={styles.header}>
             <Text style={styles.title}>Complete Your Profile</Text>
             <Text style={styles.subtitle}>
@@ -142,13 +306,14 @@ export function CompleteProfileScreen() {
 
             <ProfileField label="Username" hint="This login username cannot be changed.">
               <View style={styles.readOnlyField}>
-                <Text style={styles.readOnlyText}>{username || '-'}</Text>
+                <Text style={styles.readOnlyText}>{username || 'Not assigned yet'}</Text>
               </View>
             </ProfileField>
 
             <ProfileField
               label="New Password *"
-              hint={password ? `Strength: ${strength}` : undefined}
+              hint={password && password.length < 6 ? 'Minimum 6 characters' : undefined}
+              error={password && password.length < 6 ? 'Password must be at least 6 characters' : undefined}
             >
               <PasswordInput
                 value={password}
@@ -159,7 +324,12 @@ export function CompleteProfileScreen() {
               />
             </ProfileField>
 
-            <ProfileField label="Confirm Password *">
+            <ProfileField
+              label="Confirm Password *"
+              error={
+                confirmPassword && !passwordsMatch ? 'Passwords do not match' : undefined
+              }
+            >
               <PasswordInput
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
@@ -169,15 +339,44 @@ export function CompleteProfileScreen() {
               />
             </ProfileField>
 
-            <View style={styles.field}>
-              <DsButton
-                label="Add profile photo (optional)"
-                variant="outline"
-                onPress={pickPhoto}
-                fullWidth
-              />
-              {profilePhoto ? <Text style={styles.hint}>Photo selected</Text> : null}
-            </View>
+            <ProfileField label="Profile Photo (optional)">
+              <View style={styles.photoRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Take profile photo with camera"
+                  onPress={() => void takePhotoWithCamera()}
+                  disabled={pickingPhoto}
+                  style={styles.photoPreview}
+                >
+                  {profilePhoto ? (
+                    <Image source={{ uri: profilePhoto }} style={styles.photoImage} />
+                  ) : (
+                    <Ionicons name="camera-outline" size={22} color={colors.textMuted} />
+                  )}
+                </Pressable>
+                <View style={styles.photoActions}>
+                  <DsButton
+                    label={pickingPhoto ? 'Opening…' : profilePhoto ? 'Change photo' : 'Add photo'}
+                    variant="secondary"
+                    onPress={pickPhoto}
+                    disabled={pickingPhoto}
+                    icon="image-outline"
+                    fullWidth
+                  />
+                  {profilePhoto ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setProfilePhoto('')}
+                      style={styles.removePhotoBtn}
+                    >
+                      <Text style={styles.removePhotoText}>Remove photo</Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={styles.hint}>Tap the camera icon to take a photo</Text>
+                  )}
+                </View>
+              </View>
+            </ProfileField>
 
             <ProfileField label="Email (optional)">
               <TextInput
@@ -217,7 +416,7 @@ export function CompleteProfileScreen() {
           <View style={styles.submitWrap}>
             <DsButton
               label={loading ? 'Saving…' : 'Complete Profile'}
-              onPress={handleSubmit}
+              onPress={() => void handleSubmit()}
               disabled={!canSubmit}
               fullWidth
             />
@@ -303,8 +502,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,
   },
+  topBar: {
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+  },
+  backBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingRight: 8,
+  },
+  backBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.navy,
+  },
   header: {
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.md,
     gap: 6,
   },
@@ -358,6 +574,39 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.navy,
     letterSpacing: 0.3,
+  },
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  photoPreview: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceLight || '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  photoImage: {
+    width: '100%',
+    height: '100%',
+  },
+  photoActions: {
+    flex: 1,
+    gap: 6,
+  },
+  removePhotoBtn: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+  },
+  removePhotoText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.danger,
   },
   passwordWrap: {
     position: 'relative',

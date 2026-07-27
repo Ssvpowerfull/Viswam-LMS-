@@ -23,6 +23,12 @@ export function LmsAbacusPracticeScreen({ mode, portalRole, routeBase, badge }: 
         ? '/teacher/abacus/practice'
         : '/student/abacus/practice') as '/',
     );
+  const viewAllResults = () =>
+    router.push(
+      (portalRole === 'teacher'
+        ? '/teacher/abacus/practice/results'
+        : '/student/abacus/practice/results') as '/',
+    );
 
   if (loading) return <LoadingView label="Loading Abacus…" />;
   if (error || !profile) {
@@ -41,6 +47,7 @@ export function LmsAbacusPracticeScreen({ mode, portalRole, routeBase, badge }: 
       portalRole={portalRole}
       routeBase={routeBase}
       onBackHub={backToPractice}
+      onViewAllResults={viewAllResults}
     />
   );
 }

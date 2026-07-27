@@ -33,6 +33,10 @@ export default ({ config }: ConfigContext) => ({
       ITSAppUsesNonExemptEncryption: false,
       NSLocalNetworkUsageDescription:
         'SkillHour uses your local network to find Chromecast and Cast-enabled TVs on the same Wi‑Fi.',
+      NSCameraUsageDescription:
+        'SkillHour needs camera access so students can take a profile photo.',
+      NSPhotoLibraryUsageDescription:
+        'SkillHour needs photo library access so students can choose a profile photo.',
       NSBonjourServices: ['_googlecast._tcp', '_CC1AD845._googlecast._tcp'],
       UISupportedInterfaceOrientations: [
         'UIInterfaceOrientationPortrait',
@@ -66,6 +70,7 @@ export default ({ config }: ConfigContext) => ({
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
+    permissions: ['CAMERA'],
   },
   web: {
     bundler: 'metro',
@@ -75,6 +80,16 @@ export default ({ config }: ConfigContext) => ({
   plugins: [
     './tv/withAndroidTv.js',
     'expo-router',
+    [
+      'expo-image-picker',
+      {
+        cameraPermission:
+          'SkillHour needs camera access so students can take a profile photo.',
+        photosPermission:
+          'SkillHour needs photo library access so students can choose a profile photo.',
+        microphonePermission: false,
+      },
+    ],
     [
       'expo-splash-screen',
       {

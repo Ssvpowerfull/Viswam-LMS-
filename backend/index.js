@@ -817,6 +817,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
         const teacherUserData = {
           id: teacher._id,
           _id: teacher._id,
+          username: teacher.username || teacher.email || '',
           email: teacher.email,
           fullName: teacher.fullName,
           role: 'teacher',
@@ -879,7 +880,8 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
     const userData = {
       id: user._id,
       _id: user._id,
-      email: user.email,
+      username: user.username || '',
+      email: user.email || '',
       fullName: user.fullName,
       role: user.role,
       classNumber: user.classNumber,
@@ -888,6 +890,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
           ? String(user.assignedClass.section).trim()
           : '',
       phone: user.phone || '',
+      parentPhone: user.parentPhone || '',
       age: user.age ?? 18,
       educationStream: user.educationStream || '',
       targetExam: user.targetExam || '',

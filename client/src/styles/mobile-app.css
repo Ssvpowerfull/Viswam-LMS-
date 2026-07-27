@@ -1859,6 +1859,58 @@
   color: var(--m-text) !important;
 }
 
+/*
+ * Abacus digital practice: mint/cream panels stay light while global dark-mode
+ * remaps navy text (#0b1f3a) → light. That made questions / "Value:" invisible.
+ * Theme the practice canvas surfaces to dark so remapped text stays readable.
+ */
+.viswam-desktop-dark .abacus-practice-canvas,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-canvas {
+  background-color: var(--m-bg) !important;
+  color: var(--m-text);
+}
+
+.viswam-desktop-dark .abacus-practice-canvas .abacus-practice-question-pane,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-canvas .abacus-practice-question-pane {
+  background-color: var(--m-surface) !important;
+  border-color: var(--m-border) !important;
+  color: var(--m-text);
+}
+
+.viswam-desktop-dark .abacus-practice-canvas .abacus-practice-soroban-panel,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-canvas .abacus-practice-soroban-panel {
+  background-color: var(--m-surface-elevated) !important;
+  border-color: var(--m-border) !important;
+  color: var(--m-text);
+}
+
+.viswam-desktop-dark .abacus-practice-canvas .abacus-value-box,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-canvas .abacus-value-box {
+  background: var(--m-surface) !important;
+  border-color: var(--m-border) !important;
+  color: var(--m-text) !important;
+}
+
+.viswam-desktop-dark .abacus-practice-canvas .abacus-value-box #totalValue,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-canvas .abacus-value-box #totalValue {
+  color: #f97316 !important;
+}
+
+.viswam-desktop-dark .abacus-practice-canvas .bg-emerald-50,
+.viswam-desktop-dark .abacus-practice-canvas .bg-emerald-50\/80,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-canvas .bg-emerald-50,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-canvas .bg-emerald-50\/80 {
+  background-color: rgba(52, 211, 153, 0.12) !important;
+  color: var(--m-text) !important;
+}
+
+.viswam-desktop-dark .abacus-practice-canvas input,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-canvas input {
+  background-color: var(--m-input-bg) !important;
+  border-color: var(--m-input-border) !important;
+  color: var(--m-text) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .viswam-desktop-app .vd-page,
   .viswam-desktop-app .vd-pressable,

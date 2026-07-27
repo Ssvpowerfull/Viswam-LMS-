@@ -1,9 +1,8 @@
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { AbacusQuestionText } from '@/components/abacus/AbacusQuestionText';
 import {
   PHYSICAL_PRACTICE_LABEL,
-  formatAbacusLevelLabel,
   formatAbacusResultMeta,
   practiceModeLabel,
   scoreAbacusAnswer,
@@ -11,6 +10,7 @@ import {
 } from '@/lib/abacus-practice-utils';
 import type { AbacusQuestionItem } from '@/lib/abacus-api';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 
 type Props = {
   mode: PracticeMode;
@@ -24,12 +24,26 @@ type Props = {
   saveError?: string;
   schoolName?: string;
   onRetry: () => void;
+  /** Override for "View all results" — defaults to LMS Practice hub when embedded. */
+  resultsHref?: string;
 };
 
 function formatTime(sec: number) {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}m ${s}s`;
+}
+
+function resolveResultsHref(pathname: string, override?: string): string {
+  if (override) return override;
+  if (pathname.startsWith('/teacher/abacus')) {
+    return LMS_ABACUS_ROUTES.teacher.practiceResults;
+  }
+  if (pathname.startsWith('/student/abacus')) {
+    return LMS_ABACUS_ROUTES.student.practiceResults;
+  }
+  // Standalone Abacus portal only
+  return ABACUS_ROUTES.resultsHistory;
 }
 
 export function AbacusSessionResultView({
@@ -44,7 +58,10 @@ export function AbacusSessionResultView({
   saveError,
   schoolName,
   onRetry,
+  resultsHref: resultsHrefProp,
 }: Props) {
+  const [pathname] = useLocation();
+  const resultsHref = resolveResultsHref(pathname, resultsHrefProp);
   const isAssessment = mode === 'assessment';
   const isPhysical = mode === 'physical-practice';
   const title = isAssessment
@@ -52,8 +69,6 @@ export function AbacusSessionResultView({
     : isPhysical
       ? `${PHYSICAL_PRACTICE_LABEL} Results`
       : 'Result Sheet';
-
-  const levelLabel = formatAbacusLevelLabel(category, levelName) || String(levelName || '').trim();
 
   return (
     <div className="space-y-6 pb-10">
@@ -72,9 +87,6 @@ export function AbacusSessionResultView({
           Total marks: {score} / {total}
         </p>
         <p className="mt-1 text-sm text-slate-600">{formatAbacusResultMeta(category, levelName)}</p>
-        {levelLabel ? (
-          <p className="mt-1 text-base font-semibold text-[#0b1f3a]">Level: {levelLabel}</p>
-        ) : null}
         {timeTakenSec > 0 ? (
           <p className="mt-1 text-sm text-slate-600">Time taken: {formatTime(timeTakenSec)}</p>
         ) : null}
@@ -120,7 +132,7 @@ export function AbacusSessionResultView({
               : 'Practice again'}
         </Button>
         <Button type="button" variant="outline" className="rounded-full" asChild>
-          <Link href={`${ABACUS_ROUTES.studentDashboard}?tab=results`}>View all results</Link>
+          <Link href={resultsHref}>View all results</Link>
         </Button>
       </div>
     </div>

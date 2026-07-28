@@ -13,6 +13,7 @@ import {
   Shield,
   Users,
   ClipboardCheck,
+  Sparkles,
   Sun,
   Image,
 } from "lucide-react";
@@ -110,6 +111,11 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     description: "Create platform exams, add questions, and assign by school and class.",
     icon: ClipboardCheck,
   },
+  "ai-content-studio": {
+    title: "AI Content Studio",
+    description: "Generate premium curriculum-aligned learning content from indexed textbooks.",
+    icon: Sparkles,
+  },
   "daily-dose": {
     title: "Daily Dose",
     description: "Word a Day and Question of the Day for all schools.",
@@ -132,6 +138,7 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "products", label: "Products", icon: Layers2, group: "core" },
   { id: "admins", label: "School Management", icon: Building2, group: "core" },
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig, group: "content" },
+  { id: "ai-content-studio", label: "AI Content Studio", icon: Sparkles, group: "content" },
   { id: "viswam-ott", label: "Viswam OTT", icon: Play, group: "content" },
   { id: "viswam-ott-access", label: "OTT school access", icon: Shield, group: "content" },
   { id: "periods", label: "Learning periods", icon: Clock, group: "content" },

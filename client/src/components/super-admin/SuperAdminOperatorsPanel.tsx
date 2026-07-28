@@ -48,6 +48,7 @@ const MODULE_LABELS: Record<string, string> = {
   products: 'Products',
   admins: 'School management',
   'subjects-and-content': 'Content studio',
+  'ai-content-studio': 'AI Content Studio',
   'viswam-ott-studio': 'OTT studio',
   'viswam-ott-access': 'OTT school access',
   periods: 'Learning periods',

@@ -17,7 +17,6 @@ import { superAdminCanAccessModule } from '@/src/lib/super-admin-access';
 import { useAuth } from '@/src/lib/auth';
 
 const QUICK_MODULE_IDS = [
-  'ai-content-studio',
   'admins',
   'subjects-and-content',
   'home-banners',
@@ -41,7 +40,6 @@ export function SuperAdminHomeHub() {
     [allowedModules],
   );
 
-  const showAiFeatured = superAdminCanAccessModule(user, 'ai-content-studio');
   const moduleCount = allowedModules.filter((m) => m.id !== 'dashboard').length;
 
   const openModule = (mod: SuperAdminModule) => {
@@ -78,33 +76,6 @@ export function SuperAdminHomeHub() {
         </View>
       </LinearGradient>
 
-      {showAiFeatured ? (
-        <Pressable
-          style={styles.aiFeatured}
-          onPress={() => openSuperAdminNativeModule(router, 'ai-content-studio')}
-        >
-          <LinearGradient
-            colors={['#5b21b6', '#7c3aed', '#4f46e5']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.aiFeaturedGradient}
-          >
-            <View style={styles.aiFeaturedIcon}>
-              <Ionicons name="sparkles" size={26} color="#fff" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <DsText variant="label" style={styles.aiFeaturedTitle}>
-                AI Content Studio
-              </DsText>
-              <DsText variant="caption" style={styles.aiFeaturedSub}>
-                Generate premium learning content from textbooks
-              </DsText>
-            </View>
-            <Ionicons name="chevron-forward" size={22} color="rgba(255,255,255,0.9)" />
-          </LinearGradient>
-        </Pressable>
-      ) : null}
-
       {quickModules.length > 0 ? (
         <>
           <View style={styles.sectionHeader}>
@@ -119,7 +90,6 @@ export function SuperAdminHomeHub() {
           <View style={styles.quickGrid}>
             {quickModules.map((mod) => {
               const ott = mod.id.includes('ott');
-              const ai = mod.id === 'ai-content-studio';
               return (
                 <Pressable
                   key={mod.id}
@@ -127,11 +97,9 @@ export function SuperAdminHomeHub() {
                     styles.quickTile,
                     {
                       backgroundColor: theme.colors.surface,
-                      borderColor: ai
-                        ? 'rgba(124,58,237,0.35)'
-                        : ott
-                          ? 'rgba(245,158,11,0.35)'
-                          : theme.colors.border,
+                      borderColor: ott
+                        ? 'rgba(245,158,11,0.35)'
+                        : theme.colors.border,
                     },
                   ]}
                   onPress={() => openModule(mod)}
@@ -140,18 +108,16 @@ export function SuperAdminHomeHub() {
                     style={[
                       styles.quickIcon,
                       {
-                        backgroundColor: ai
-                          ? 'rgba(124,58,237,0.14)'
-                          : ott
-                            ? 'rgba(245,158,11,0.14)'
-                            : theme.colors.successMuted,
+                        backgroundColor: ott
+                          ? 'rgba(245,158,11,0.14)'
+                          : theme.colors.successMuted,
                       },
                     ]}
                   >
                     <Ionicons
                       name={mod.icon as keyof typeof Ionicons.glyphMap}
                       size={22}
-                      color={ai ? '#7c3aed' : ott ? Colors.accent : Colors.success}
+                      color={ott ? Colors.accent : Colors.success}
                     />
                   </View>
                   <DsText variant="label" numberOfLines={2} style={styles.quickLabel}>
@@ -207,28 +173,6 @@ const styles = StyleSheet.create({
   heroText: { flex: 1 },
   heroTitle: { color: '#FFFFFF', fontWeight: '800' },
   heroSub: { color: 'rgba(255,255,255,0.75)', marginTop: 4 },
-  aiFeatured: {
-    marginHorizontal: layout.screenPadding,
-    marginBottom: spacing['2'],
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  aiFeaturedGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 16,
-  },
-  aiFeaturedIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  aiFeaturedTitle: { color: '#fff', fontWeight: '800', fontSize: 16 },
-  aiFeaturedSub: { color: 'rgba(255,255,255,0.85)', marginTop: 2 },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',

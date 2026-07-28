@@ -18,7 +18,6 @@ const RESTORABLE_VIEWS: SuperAdminView[] = [
   "operators",
   "settings",
   "exams",
-  "ai-content-studio",
   "daily-dose",
   "home-banners",
 ];

@@ -6,9 +6,7 @@ import {
   Play,
   LineChart,
   ClipboardCheck,
-  Sparkles,
   ArrowRight,
-  ChevronRight,
   type LucideIcon,
 } from "lucide-react";
 import type { SuperAdminView } from "@/lib/super-admin-views";
@@ -32,11 +30,9 @@ type QuickTile = {
   label: string;
   icon: LucideIcon;
   ott?: boolean;
-  ai?: boolean;
 };
 
 const QUICK_TILES: QuickTile[] = [
-  { id: "ai-content-studio", label: "AI Content Studio", icon: Sparkles, ai: true },
   { id: "admins", label: "School Management", icon: Building2 },
   { id: "exams", label: "Exam management", icon: ClipboardCheck },
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig },
@@ -68,7 +64,6 @@ export function SuperAdminMobileHome({
       ),
     [user],
   );
-  const showAiFeatured = superAdminCanAccessModule(user, "ai-content-studio");
 
   return (
     <VdPage>
@@ -97,32 +92,6 @@ export function SuperAdminMobileHome({
         </div>
       </VdHero>
 
-      {showAiFeatured ? (
-        <button
-          type="button"
-          onClick={() => onOpenView("ai-content-studio")}
-          className="vd-pressable mb-4 flex w-full items-center gap-4 rounded-3xl p-5 text-left"
-          style={{
-            background: "linear-gradient(135deg, #5b21b6 0%, #7c3aed 50%, #4f46e5 100%)",
-            boxShadow: "0 12px 32px rgba(91,33,182,0.25)",
-          }}
-        >
-          <div
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl"
-            style={{ background: "rgba(255,255,255,0.18)" }}
-          >
-            <Sparkles className="h-7 w-7 text-white" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-extrabold text-white">AI Content Studio</h2>
-            <p className="mt-0.5 text-sm text-white/85">
-              Generate premium learning content from textbooks
-            </p>
-          </div>
-          <ChevronRight className="h-6 w-6 shrink-0 text-white/90" />
-        </button>
-      ) : null}
-
       {quickTiles.length > 0 ? (
         <>
           <VdSectionTitle
@@ -148,7 +117,7 @@ export function SuperAdminMobileHome({
                 title={tile.label}
                 icon={tile.icon}
                 onClick={() => onOpenView(tile.id)}
-                accent={tile.ai ? "ai" : tile.ott ? "ott" : "emerald"}
+                accent={tile.ott ? "ott" : "emerald"}
               />
             ))}
           </div>

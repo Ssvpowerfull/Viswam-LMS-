@@ -37,7 +37,6 @@ const TABS: Tab[] = [
       "viswam-ott-access",
       "daily-dose",
       "home-banners",
-      "ai-content-studio",
       "subjects-and-content",
     ],
   },

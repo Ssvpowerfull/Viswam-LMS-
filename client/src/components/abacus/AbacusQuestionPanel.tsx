@@ -42,7 +42,7 @@ export function AbacusQuestionPanel({
     : 'mb-3 min-h-11 bg-emerald-50/80 text-center text-lg font-bold tracking-wide';
 
   const timer = timerLabel ? (
-    <div className="mb-2 inline-flex rounded-full border border-slate-200 bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-800">
+    <div className="abacus-meta-chip abacus-meta-chip--timer mb-2 inline-flex rounded-full px-3 py-1.5 text-sm font-bold">
       {timerLabel}
     </div>
   ) : null;
@@ -54,8 +54,8 @@ export function AbacusQuestionPanel({
       {isLandscape ? (
         <>
           <div className="mb-1 flex items-baseline gap-1.5">
-            <span className="text-xs font-bold uppercase tracking-wide text-[#0b1f3a]">Question</span>
-            <span className="text-lg font-extrabold text-[#0b1f3a]">{questionIndex + 1}</span>
+            <span className="abacus-q-label text-xs font-bold uppercase tracking-wide">Question</span>
+            <span className="abacus-q-number text-lg font-extrabold">{questionIndex + 1}</span>
           </div>
           <div className="mb-3 mt-4 flex justify-end pr-1">
             <AbacusQuestionText question={question} variant="landscape" />
@@ -64,8 +64,8 @@ export function AbacusQuestionPanel({
       ) : (
         <div className="mb-3 flex min-h-[72px] items-start gap-3">
           <div className="min-w-[52px] shrink-0 pt-0.5">
-            <p className="text-[11px] font-bold text-[#0b1f3a]">Question</p>
-            <p className="mt-0.5 text-lg font-extrabold text-[#0b1f3a]">{questionIndex + 1}</p>
+            <p className="abacus-q-label text-[11px] font-bold">Question</p>
+            <p className="abacus-q-number mt-0.5 text-lg font-extrabold">{questionIndex + 1}</p>
           </div>
           <div className="flex-1">
             <AbacusQuestionText question={question} />

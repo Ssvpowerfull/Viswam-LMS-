@@ -3,12 +3,18 @@ import { AlertCircle } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FULLSCREEN_PLAYER_DIALOG } from "@/lib/fullscreen-dialog-class";
 import { PlayerChrome } from "@/components/ott/PlayerChrome";
+import { useOttWatchProgress } from "@/hooks/use-ott-watch-progress";
+import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
 
 type Props = {
   open: boolean;
   title: string;
   playbackUrl: string | null;
   onClose: () => void;
+  /** Omit to skip watch-progress reporting (e.g. admin/super-admin previews). */
+  contentId?: string | null;
+  audience?: OttProgressAudience | null;
+  subjectId?: string;
 };
 
 const PLAYER_DIALOG_CLASS = FULLSCREEN_PLAYER_DIALOG;
@@ -18,7 +24,15 @@ function Stage({ children }: { children: ReactNode }) {
 }
 
 /** Full-screen Netflix-style offline player for desktop OTT. */
-export function OttOfflinePlayerModal({ open, title, playbackUrl, onClose }: Props) {
+export function OttOfflinePlayerModal({
+  open,
+  title,
+  playbackUrl,
+  onClose,
+  contentId,
+  audience,
+  subjectId,
+}: Props) {
   const startedRef = useRef(false);
 
   return (
@@ -34,7 +48,14 @@ export function OttOfflinePlayerModal({ open, title, playbackUrl, onClose }: Pro
       <DialogContent className={PLAYER_DIALOG_CLASS}>
         <PlayerChrome title={title} onClose={onClose}>
           {playbackUrl ? (
-            <OfflineVideo playbackUrl={playbackUrl} title={title} />
+            <OfflineVideo
+              key={contentId || playbackUrl}
+              playbackUrl={playbackUrl}
+              title={title}
+              contentId={contentId}
+              audience={audience}
+              subjectId={subjectId}
+            />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-white/70">
               Video file not found on this device.
@@ -46,8 +67,21 @@ export function OttOfflinePlayerModal({ open, title, playbackUrl, onClose }: Pro
   );
 }
 
-function OfflineVideo({ playbackUrl, title }: { playbackUrl: string; title: string }) {
+function OfflineVideo({
+  playbackUrl,
+  title,
+  contentId,
+  audience,
+  subjectId,
+}: {
+  playbackUrl: string;
+  title: string;
+  contentId?: string | null;
+  audience?: OttProgressAudience | null;
+  subjectId?: string;
+}) {
   const [loadError, setLoadError] = useState<string | null>(null);
+  const progress = useOttWatchProgress({ audience, contentId, title, subjectId });
 
   if (loadError) {
     return (
@@ -71,6 +105,9 @@ function OfflineVideo({ playbackUrl, title }: { playbackUrl: string; title: stri
         preload="auto"
         className="absolute inset-0 h-full w-full bg-black object-contain"
         onContextMenu={(e) => e.preventDefault()}
+        onTimeUpdate={progress.onTimeUpdate}
+        onPause={progress.onPause}
+        onEnded={progress.onEnded}
         onError={() =>
           setLoadError("Could not play this file. Try downloading again when online.")
         }

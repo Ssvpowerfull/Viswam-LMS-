@@ -189,6 +189,8 @@ export function LearningPathItemActionsDialog({
 
   const showDownload = canDownloadOffline && ottShowDownload(quota);
   const showStream = ottShowStream(quota);
+  const downloading = downloadPercent !== null;
+  const offlineReady = onDevice && !downloading;
 
   const subjectLabel =
     typeof row?.subject === "object" && row.subject?.name
@@ -454,7 +456,7 @@ export function LearningPathItemActionsDialog({
                 </div>
               ) : (
               <div className="flex flex-col gap-2">
-                {onDevice ? (
+                {offlineReady ? (
                   <Button
                     type="button"
                     className="w-full bg-emerald-700 hover:bg-emerald-800"
@@ -468,7 +470,7 @@ export function LearningPathItemActionsDialog({
                   <Button
                     type="button"
                     className="w-full bg-sky-600 hover:bg-sky-700"
-                    disabled={streamBusy || downloadPercent !== null}
+                    disabled={streamBusy || downloading}
                     onClick={() => void startStream()}
                   >
                     {streamBusy ? (
@@ -479,15 +481,15 @@ export function LearningPathItemActionsDialog({
                     Watch now
                   </Button>
                 ) : null}
-                {showDownload && !onDevice ? (
+                {showDownload && !offlineReady ? (
                   <Button
                     type="button"
                     variant="outline"
                     className="w-full border-[var(--m-primary)] text-[var(--m-primary)] hover:bg-[var(--m-accent-muted)]"
-                    disabled={downloadPercent !== null || streamBusy}
+                    disabled={downloading || streamBusy}
                     onClick={() => void startDownload()}
                   >
-                    {downloadPercent !== null ? (
+                    {downloading ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         Downloading{downloadPercent > 0 ? ` · ${downloadPercent}%` : "…"}
@@ -500,12 +502,12 @@ export function LearningPathItemActionsDialog({
                     )}
                   </Button>
                 ) : null}
-                {!showStream && !showDownload && !onDevice ? (
+                {!showStream && !showDownload && !offlineReady ? (
                   <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                     Online viewing and downloads are not enabled for your school.
                   </p>
                 ) : null}
-                {downloadPercent !== null && downloadPercent > 0 ? (
+                {downloading && downloadPercent > 0 ? (
                   <Progress value={downloadPercent} className="h-2" />
                 ) : null}
                 {showDownload && quota?.schoolMonthlyDownloadGB ? (

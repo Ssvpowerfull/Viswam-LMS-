@@ -4,6 +4,8 @@ import {
   formatQuotaUsage,
   type SchoolOttUsageDetail,
   type SchoolOttUsageRow,
+  type SchoolOttUserUsageRow,
+  type SchoolOttWatchLogRow,
   type SchoolsOttUsageAnalytics,
 } from '@/src/lib/super-admin/school-ott-analytics';
 
@@ -109,7 +111,56 @@ export function buildSchoolsBreakdownPdfHtml(
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${PDF_STYLES}</style></head><body>${lines.join('')}</body></html>`;
 }
 
-export function buildSchoolDetailReportPdfHtml(detail: SchoolOttUsageDetail): string {
+function userIdentity(row: SchoolOttUserUsageRow): string {
+  return row.email || row.username || '';
+}
+
+function userUsageSectionHtml(
+  title: string,
+  users: SchoolOttUserUsageRow[],
+  identityHeader: string,
+): string[] {
+  const lines: string[] = [`<h2>${esc(title)}</h2>`];
+  lines.push(
+    `<table><thead><tr><th>Name</th><th>Username/Email</th><th>${esc(identityHeader)}</th><th>Last Login</th><th>Watch Time (min)</th><th>Started</th><th>Completed</th><th>Completion %</th><th>Last Watched Video</th><th>Last Watched At</th><th>Streams</th><th>Downloads</th><th>Month (GB)</th><th>All-time (GB)</th></tr></thead><tbody>`,
+  );
+  for (const u of users) {
+    const identity =
+      identityHeader === 'Subjects Taught'
+        ? (u.subjects || []).join(', ')
+        : u.classAndSection ||
+          u.assignedClass?.name ||
+          [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join('-') ||
+          '';
+    lines.push(
+      `<tr><td>${esc(u.name)}</td><td>${esc(userIdentity(u))}</td><td>${esc(identity)}</td><td>${esc(formatWhen(u.lastLoginAt))}</td><td>${u.totalWatchMinutes ?? 0}</td><td>${u.videosStarted ?? 0}</td><td>${u.videosCompleted ?? 0}</td><td>${u.completionRate ?? 0}%</td><td>${esc(u.lastWatchedTitle || '')}</td><td>${esc(formatWhen(u.lastWatchedAt))}</td><td>${u.totalStreamViews ?? 0}</td><td>${u.allTimeDownloadCount ?? 0}</td><td>${esc(formatDataSize(u.monthBytes))}</td><td>${esc(formatDataSize(u.allTimeBytes))}</td></tr>`,
+    );
+  }
+  lines.push('</tbody></table>');
+  return lines;
+}
+
+function watchLogSectionHtml(rows: SchoolOttWatchLogRow[]): string[] {
+  const lines: string[] = ['<h2>Watch Log — who watched what</h2>'];
+  lines.push(
+    '<table><thead><tr><th>Name</th><th>Role</th><th>Video Title</th><th>Watch Time (min)</th><th>Progress %</th><th>Completed</th><th>Last Watched At</th></tr></thead><tbody>',
+  );
+  for (const r of rows) {
+    lines.push(
+      `<tr><td>${esc(r.name)}</td><td>${esc(r.role)}</td><td>${esc(r.videoTitle)}</td><td>${r.watchMinutes ?? 0}</td><td>${r.progressPercent ?? 0}%</td><td>${r.completed ? 'Y' : 'N'}</td><td>${esc(formatWhen(r.lastWatchedAt))}</td></tr>`,
+    );
+  }
+  lines.push('</tbody></table>');
+  return lines;
+}
+
+export function buildSchoolDetailReportPdfHtml(
+  detail: SchoolOttUsageDetail,
+  opts?: {
+    users?: SchoolOttUserUsageRow[];
+    watchLog?: SchoolOttWatchLogRow[];
+  },
+): string {
   const monthLabel = formatMonthKey(detail.monthKey);
   const { summary: s } = detail;
   const lines: string[] = [
@@ -160,21 +211,14 @@ export function buildSchoolDetailReportPdfHtml(detail: SchoolOttUsageDetail): st
     lines.push('</tbody></table>');
   }
 
-  const usersWithDownloads = (detail.users || []).filter(
-    (u) => u.monthBytes > 0 || u.allTimeBytes > 0,
-  );
-  if (usersWithDownloads.length) {
-    lines.push('<h2>User download usage</h2>');
-    lines.push(
-      '<table><thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Month downloads</th><th>Month data</th><th>All-time downloads</th><th>All-time data</th></tr></thead><tbody>',
-    );
-    for (const u of usersWithDownloads) {
-      lines.push(
-        `<tr><td>${esc(u.name)}</td><td>${esc(u.role)}</td><td>${esc(u.email)}</td><td>${u.monthDownloadCount}</td><td>${esc(formatDataSize(u.monthBytes))}</td><td>${u.allTimeDownloadCount}</td><td>${esc(formatDataSize(u.allTimeBytes))}</td></tr>`,
-      );
-    }
-    lines.push('</tbody></table>');
-  }
+  const users = opts?.users ?? detail.users ?? [];
+  const students = users.filter((u) => u.role === 'student');
+  const teachers = users.filter((u) => u.role === 'teacher');
+  const watchLog = opts?.watchLog || [];
+
+  lines.push(...userUsageSectionHtml('Students', students, 'Class & Section'));
+  lines.push(...userUsageSectionHtml('Teachers', teachers, 'Subjects Taught'));
+  lines.push(...watchLogSectionHtml(watchLog));
 
   lines.push('<h2>Downloaded videos</h2>');
   lines.push(

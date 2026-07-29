@@ -26,15 +26,30 @@ function resolveMode(preference: ThemePreference, system: 'light' | 'dark' | nul
   return preference;
 }
 
+/**
+ * Dark is mandatory for student / teacher / admin / login.
+ * Super Admin uses ForceLightMode to temporarily switch to light.
+ */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
-  const [preference, setPreferenceState] = useState<ThemePreference>('system');
+  const [preference, setPreferenceState] = useState<ThemePreference>('dark');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     void (async () => {
+      // Ignore stored light/system — app policy is dark by default.
       const stored = await loadThemePreference();
-      if (stored) setPreferenceState(stored);
+      if (stored === 'light') {
+        // May be leftover from Super Admin; non-SA layouts stay dark until ForceLightMode.
+        setPreferenceState('dark');
+        await saveThemePreference('dark');
+      } else if (stored === 'dark' || stored === 'system') {
+        setPreferenceState(stored === 'system' ? 'dark' : stored);
+        if (stored === 'system') await saveThemePreference('dark');
+      } else {
+        setPreferenceState('dark');
+        await saveThemePreference('dark');
+      }
       setReady(true);
     })();
   }, []);
@@ -48,8 +63,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleMode = useCallback(() => {
-    setPreference(resolvedMode === 'dark' ? 'light' : 'dark');
-  }, [resolvedMode, setPreference]);
+    // Dark is mandatory outside Super Admin (ForceLightMode).
+    setPreference('dark');
+  }, [setPreference]);
 
   const value = useMemo(
     () => ({ theme, preference, setPreference, toggleMode, ready }),

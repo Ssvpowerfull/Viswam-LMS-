@@ -4,6 +4,8 @@ import {
   formatMonthKey,
   type SchoolOttUsageDetail,
   type SchoolOttUsageRow,
+  type SchoolOttUserUsageRow,
+  type SchoolOttWatchLogRow,
   type SchoolsOttUsageAnalytics,
 } from "@/lib/super-admin/school-ott-analytics";
 
@@ -18,6 +20,59 @@ function formatLastVideo(ref?: { title?: string; at?: string } | null): string {
   if (!ref?.title) return "";
   const when = formatWhen(ref.at);
   return when ? `${ref.title} (${when})` : ref.title;
+}
+
+function bytesToGbNumber(bytes: number): number {
+  return Number(((Number(bytes) || 0) / 1024 ** 3).toFixed(2));
+}
+
+function userIdentity(row: SchoolOttUserUsageRow): string {
+  return row.email || row.username || "";
+}
+
+function buildUserUsageSheetRows(
+  users: SchoolOttUserUsageRow[],
+  identityHeader: string,
+): (string | number)[][] {
+  return [
+    [
+      "Name",
+      "Username/Email",
+      identityHeader,
+      "Last Login",
+      "Total Watch Time (min)",
+      "Videos Started",
+      "Videos Completed",
+      "Completion Rate %",
+      "Last Watched Video",
+      "Last Watched At",
+      "Total Stream Views",
+      "Total Downloads (count)",
+      "Month Downloads (GB)",
+      "All-time Downloads (GB)",
+    ],
+    ...users.map((u) => [
+      u.name,
+      userIdentity(u),
+      identityHeader === "Subjects Taught"
+        ? (u.subjects || []).join(", ")
+        : u.classAndSection ||
+          u.assignedClass?.name ||
+          [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join("-") ||
+          "",
+      formatWhen(u.lastLoginAt),
+      u.totalWatchMinutes ?? 0,
+      u.videosStarted ?? 0,
+      u.videosCompleted ?? 0,
+      u.completionRate ?? 0,
+      u.lastWatchedTitle || "",
+      formatWhen(u.lastWatchedAt),
+      u.totalStreamViews ?? 0,
+      u.allTimeDownloadCount ?? 0,
+      bytesToGbNumber(u.monthBytes),
+      bytesToGbNumber(u.allTimeBytes),
+    ]),
+  ];
 }
 
 /** Column order matches the super-admin OTT report format (same as the CSV export). */
@@ -95,7 +150,13 @@ export function buildSchoolsBreakdownWorkbook(
   return wb;
 }
 
-export function buildSchoolDetailReportWorkbook(detail: SchoolOttUsageDetail): XLSX.WorkBook {
+export function buildSchoolDetailReportWorkbook(
+  detail: SchoolOttUsageDetail,
+  opts?: {
+    users?: SchoolOttUserUsageRow[];
+    watchLog?: SchoolOttWatchLogRow[];
+  },
+): XLSX.WorkBook {
   const monthLabel = formatMonthKey(detail.monthKey);
   const s = detail.summary;
 
@@ -144,6 +205,41 @@ export function buildSchoolDetailReportWorkbook(detail: SchoolOttUsageDetail): X
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryRows), "Summary");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(downloadedRows), "Downloaded videos");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(streamedRows), "Streamed videos");
+
+  if (opts?.users || opts?.watchLog) {
+    const users = opts?.users || [];
+    const students = users.filter((u) => u.role === "student");
+    const teachers = users.filter((u) => u.role === "teacher");
+    const watchLog = opts?.watchLog || [];
+
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet(buildUserUsageSheetRows(students, "Class & Section")),
+      "Students",
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet(buildUserUsageSheetRows(teachers, "Subjects Taught")),
+      "Teachers",
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ["Name", "Role", "Video Title", "Watch Time (min)", "Progress %", "Completed (Y/N)", "Last Watched At"],
+        ...watchLog.map((r) => [
+          r.name,
+          r.role,
+          r.videoTitle,
+          r.watchMinutes ?? 0,
+          r.progressPercent ?? 0,
+          r.completed ? "Y" : "N",
+          formatWhen(r.lastWatchedAt),
+        ]),
+      ]),
+      "Watch Log",
+    );
+  }
+
   return wb;
 }
 

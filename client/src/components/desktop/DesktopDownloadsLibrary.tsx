@@ -83,12 +83,15 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const [serverDownloadCount, setServerDownloadCount] = useState(0);
   const [offlineScope, setOfflineScope] = useState(() => getResolvedDesktopOttScope(role));
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
+  const [downloadTitles, setDownloadTitles] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<DownloadsSortKey>("newest");
   const [filterProduct, setFilterProduct] = useState("all");
   const [filterClass, setFilterClass] = useState("all");
   const [filterSubject, setFilterSubject] = useState("all");
-  const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
+  const [player, setPlayer] = useState<{ title: string; url: string; contentId: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -116,16 +119,35 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
     else setRefreshing(true);
     try {
       const rows = await listDesktopOfflineOtt(offlineScope);
-      setFiles(rows);
+      let server: Awaited<ReturnType<typeof fetchTeacherOttDownloads>> = [];
       if (role === "teacher") {
-        const server = await fetchTeacherOttDownloads();
+        server = await fetchTeacherOttDownloads();
         setServerDownloadCount(server.length);
       } else if (role === "admin") {
-        const server = await fetchAdminOttDownloads();
+        server = await fetchAdminOttDownloads();
         setServerDownloadCount(server.length);
       } else {
         setServerDownloadCount(0);
       }
+      const titleById = new Map<string, string>();
+      for (const row of server) {
+        const id = String(row.contentId || "").trim();
+        const title = String(row.title || "").trim();
+        if (id && title) titleById.set(id, title);
+      }
+      setFiles(
+        rows.map((file) => {
+          const current = String(file.title || "").trim();
+          const better = titleById.get(file.contentId);
+          if (
+            better &&
+            (!current || current === "Recovered download" || current === "Video")
+          ) {
+            return { ...file, title: better };
+          }
+          return file;
+        }),
+      );
     } catch {
       setFiles([]);
       setServerDownloadCount(0);
@@ -152,11 +174,22 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
 
   useEffect(() => {
     if (!isDesktopOttAvailable()) return;
-    return subscribeDesktopOttProgress(({ contentId, percent }) => {
+    return subscribeDesktopOttProgress(({ contentId, percent, title }) => {
       setDownloadProgress((prev) => ({ ...prev, [contentId]: percent }));
+      const nextTitle = String(title || "").trim();
+      if (nextTitle && nextTitle !== "Recovered download") {
+        setDownloadTitles((prev) =>
+          prev[contentId] === nextTitle ? prev : { ...prev, [contentId]: nextTitle },
+        );
+      }
       if (percent >= 100) {
         window.setTimeout(() => {
           setDownloadProgress((prev) => {
+            const next = { ...prev };
+            delete next[contentId];
+            return next;
+          });
+          setDownloadTitles((prev) => {
             const next = { ...prev };
             delete next[contentId];
             return next;
@@ -170,13 +203,24 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const activeDownloads = useMemo(() => {
     return Object.entries(downloadProgress).map(([id, percent]) => {
       const file = files.find((f) => f.contentId === id);
-      return { id, title: file?.title || "Video", percent };
+      const fileTitle = String(file?.title || "").trim();
+      const progressTitle = String(downloadTitles[id] || "").trim();
+      const title =
+        (progressTitle && progressTitle !== "Recovered download" ? progressTitle : "") ||
+        (fileTitle && fileTitle !== "Recovered download" ? fileTitle : "") ||
+        "Video";
+      return { id, title, percent };
     });
-  }, [downloadProgress, files]);
+  }, [downloadProgress, downloadTitles, files]);
 
   const cancelActiveDownload = useCallback((contentId: string) => {
     void cancelDesktopOttDownload(contentId, role);
     setDownloadProgress((prev) => {
+      const next = { ...prev };
+      delete next[contentId];
+      return next;
+    });
+    setDownloadTitles((prev) => {
       const next = { ...prev };
       delete next[contentId];
       return next;
@@ -260,7 +304,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
       await load();
       return;
     }
-    setPlayer({ title: item.title, url });
+    setPlayer({ title: item.title, url, contentId: item.contentId });
   };
 
   const deleteFile = async (item: DesktopOfflineOttFile) => {
@@ -435,6 +479,8 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
         title={player?.title || "Video"}
         playbackUrl={player?.url || null}
         onClose={() => setPlayer(null)}
+        contentId={player?.contentId}
+        audience={role}
       />
     </VdPage>
   );

@@ -21,11 +21,6 @@ export const SUPER_ADMIN_WEB_MODULES: Record<string, SuperAdminWebModule> = {
     webPath: '/super-admin/dashboard',
     restoreView: 'subjects-and-content',
   },
-  'ai-content-studio': {
-    id: 'ai-content-studio',
-    webPath: '/super-admin/dashboard',
-    restoreView: 'ai-content-studio',
-  },
   'viswam-ott-studio': {
     id: 'viswam-ott-studio',
     webPath: '/super-admin/dashboard',

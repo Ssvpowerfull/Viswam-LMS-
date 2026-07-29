@@ -50,8 +50,10 @@ export default function TeacherLmsAbacusReportsPage() {
         </Button>
         <header className="mb-6">
           <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Abacus</p>
-          <h1 className="text-2xl font-extrabold text-slate-900">Student reports</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <h1 className="text-2xl font-extrabold" style={{ color: 'var(--m-text)' }}>
+            Student reports
+          </h1>
+          <p className="mt-1 text-sm" style={{ color: 'var(--m-text-muted)' }}>
             Tap the report icon on a student to open practice and assessment scores.
           </p>
         </header>

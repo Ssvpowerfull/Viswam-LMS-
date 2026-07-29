@@ -16,7 +16,12 @@ export default function AbacusAboutPage() {
       <div className="mt-8 flex justify-center pb-4">
         <Link
           href={backHref}
-          className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-5 py-2.5 text-sm font-semibold text-emerald-800 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50"
+          className="inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold shadow-sm transition"
+          style={{
+            background: 'var(--m-surface, #ffffff)',
+            color: 'var(--m-stat-emerald, #008f5a)',
+            borderColor: 'var(--m-border, #a7f3d0)',
+          }}
         >
           ← Back to dashboard
         </Link>

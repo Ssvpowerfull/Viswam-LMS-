@@ -16,6 +16,7 @@ import { buildSchoolDetailReportWorkbook, workbookToBase64 } from '@/src/lib/sup
 import { saveXlsxToDevice } from '@/src/lib/save-xlsx-download';
 import {
   fetchSchoolOttUsageDetail,
+  fetchSchoolOttWatchLog,
   formatDataSize,
   formatMonthKey,
   formatQuotaUsage,
@@ -24,6 +25,7 @@ import {
   type SchoolOttUserUsageRow,
   type SchoolOttVideoDownload,
   type SchoolOttVideoStream,
+  type SchoolOttWatchLogRow,
 } from '@/src/lib/super-admin/school-ott-analytics';
 
 type Props = {
@@ -176,16 +178,21 @@ function DownloadVideoRow({ row }: { row: SchoolOttVideoDownload }) {
 
 function UserUsageRow({ row }: { row: SchoolOttUserUsageRow }) {
   const { theme } = useTheme();
-  const hasDownloads = row.monthBytes > 0 || row.allTimeBytes > 0;
-  if (!hasDownloads) return null;
+  const isTeacher = row.role === 'teacher';
+  const identity = isTeacher
+    ? (row.subjects || []).join(', ') || '—'
+    : row.classAndSection ||
+      row.assignedClass?.name ||
+      [row.assignedClass?.classNumber, row.assignedClass?.section].filter(Boolean).join('-') ||
+      '—';
 
   return (
     <View style={[styles.videoRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-      <View style={[styles.videoIcon, row.role === 'teacher' ? styles.videoIconTeacher : null]}>
+      <View style={[styles.videoIcon, isTeacher ? styles.videoIconTeacher : null]}>
         <Ionicons
-          name={row.role === 'teacher' ? 'school-outline' : 'person-outline'}
+          name={isTeacher ? 'school-outline' : 'person-outline'}
           size={18}
-          color={row.role === 'teacher' ? '#0369a1' : Colors.primary}
+          color={isTeacher ? '#0369a1' : Colors.primary}
         />
       </View>
       <View style={styles.videoBody}>
@@ -193,16 +200,50 @@ function UserUsageRow({ row }: { row: SchoolOttUserUsageRow }) {
           {row.name}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          {row.role === 'teacher' ? 'Teacher' : 'Student'}
-          {row.email ? ` · ${row.email}` : ''}
+          {row.email || row.username || '—'}
+          {` · ${isTeacher ? 'Subjects' : 'Class'}: ${identity}`}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          {formatDataSize(row.monthBytes)} this month · {row.monthDownloadCount} download
-          {row.monthDownloadCount === 1 ? '' : 's'}
+          Last login: {formatWhen(row.lastLoginAt)}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          All-time: {formatDataSize(row.allTimeBytes)} · {row.allTimeDownloadCount} download
-          {row.allTimeDownloadCount === 1 ? '' : 's'}
+          Watch {formatWatch(row.totalWatchMinutes ?? 0)} · {row.videosStarted ?? 0} started ·{' '}
+          {row.videosCompleted ?? 0} completed ({row.completionRate ?? 0}%)
+        </DsText>
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
+          Last watched: {row.lastWatchedTitle || '—'}
+          {row.lastWatchedAt ? ` · ${formatWhen(row.lastWatchedAt)}` : ''}
+        </DsText>
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
+          Streams: {(row.totalStreamViews ?? 0).toLocaleString()} views · Downloads:{' '}
+          {formatDataSize(row.monthBytes)} this month · {formatDataSize(row.allTimeBytes)} all-time (
+          {row.allTimeDownloadCount ?? 0})
+        </DsText>
+      </View>
+    </View>
+  );
+}
+
+function WatchLogRow({ row }: { row: SchoolOttWatchLogRow }) {
+  const { theme } = useTheme();
+  return (
+    <View style={[styles.videoRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+      <View style={[styles.videoIcon, styles.videoIconStream]}>
+        <Ionicons name="play-outline" size={18} color="#0369a1" />
+      </View>
+      <View style={styles.videoBody}>
+        <DsText variant="label" numberOfLines={2} style={styles.videoTitle}>
+          {row.videoTitle}
+        </DsText>
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
+          {row.name} · {row.role === 'teacher' ? 'Teacher' : 'Student'}
+        </DsText>
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
+          {formatWatch(row.watchMinutes)} · {row.progressPercent ?? 0}% ·{' '}
+          {row.completed ? 'Completed' : 'In progress'}
+        </DsText>
+        <DsText variant="body" color="muted" style={styles.videoMeta}>
+          Last watched: {formatWhen(row.lastWatchedAt)}
         </DsText>
       </View>
     </View>
@@ -238,12 +279,18 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
   const [downloading, setDownloading] = useState(false);
   const [downloadingXlsx, setDownloadingXlsx] = useState(false);
   const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
+  const [watchLog, setWatchLog] = useState<SchoolOttWatchLogRow[]>([]);
 
   const load = useCallback(async () => {
     if (!schoolId) return;
     setLoading(true);
     try {
-      setDetail(await fetchSchoolOttUsageDetail(schoolId));
+      const [usage, log] = await Promise.all([
+        fetchSchoolOttUsageDetail(schoolId),
+        fetchSchoolOttWatchLog(schoolId),
+      ]);
+      setDetail(usage);
+      setWatchLog(log?.rows || []);
     } finally {
       setLoading(false);
     }
@@ -286,7 +333,10 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
     if (!detail) return;
     setDownloading(true);
     try {
-      const html = buildSchoolDetailReportPdfHtml(detail);
+      const html = buildSchoolDetailReportPdfHtml(detail, {
+        users: detail.users || [],
+        watchLog,
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.pdf`;
       await savePdfToDevice(filename, html, `Save ${detail.schoolName} report`);
     } catch (err) {
@@ -303,7 +353,10 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
     if (!detail) return;
     setDownloadingXlsx(true);
     try {
-      const wb = buildSchoolDetailReportWorkbook(detail);
+      const wb = buildSchoolDetailReportWorkbook(detail, {
+        users: detail.users || [],
+        watchLog,
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
       await saveXlsxToDevice(filename, workbookToBase64(wb), `Save ${detail.schoolName} report`);
     } catch (err) {
@@ -333,9 +386,9 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
   }
 
   const { summary } = detail;
-  const usersWithDownloads = (detail.users || []).filter(
-    (u) => u.monthBytes > 0 || u.allTimeBytes > 0,
-  );
+  const allUsers = detail.users || [];
+  const students = allUsers.filter((u) => u.role === 'student');
+  const teachers = allUsers.filter((u) => u.role === 'teacher');
 
   return (
     <SuperAdminPageShell
@@ -377,6 +430,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
       </View>
       <DsText variant="caption" color="muted" style={styles.resetHint}>
         Clears counted downloads for {formatMonthKey(detail.monthKey)} only - streams are not affected.
+        Excel includes every student, teacher, and per-video watch log.
       </DsText>
 
       <View style={styles.quotaWrap}>
@@ -467,14 +521,38 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
       ) : null}
 
       <VideoListSection
-        title="User download usage"
-        subtitle={`${usersWithDownloads.length} user${usersWithDownloads.length === 1 ? '' : 's'} with downloads`}
+        title="Students"
+        subtitle={`${students.length} student${students.length === 1 ? '' : 's'} — login, watch & download detail`}
         icon="people-outline"
-        emptyLabel="No user downloads recorded yet."
-        count={usersWithDownloads.length}
+        emptyLabel="No students in this school yet."
+        count={students.length}
       >
-        {usersWithDownloads.map((row) => (
+        {students.map((row) => (
           <UserUsageRow key={row.userId} row={row} />
+        ))}
+      </VideoListSection>
+
+      <VideoListSection
+        title="Teachers"
+        subtitle={`${teachers.length} teacher${teachers.length === 1 ? '' : 's'} — login, watch & download detail`}
+        icon="school-outline"
+        emptyLabel="No teachers in this school yet."
+        count={teachers.length}
+      >
+        {teachers.map((row) => (
+          <UserUsageRow key={row.userId} row={row} />
+        ))}
+      </VideoListSection>
+
+      <VideoListSection
+        title="Watch log"
+        subtitle={`${watchLog.length} video${watchLog.length === 1 ? '' : 's'} — who watched what`}
+        icon="list-outline"
+        emptyLabel="No watch progress recorded yet."
+        count={watchLog.length}
+      >
+        {watchLog.map((row) => (
+          <WatchLogRow key={`${row.userId}-${row.contentId}`} row={row} />
         ))}
       </VideoListSection>
 

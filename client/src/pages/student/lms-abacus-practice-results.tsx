@@ -6,7 +6,7 @@ export default function StudentLmsAbacusPracticeResultsPage() {
   usePageTitle('My results');
 
   return (
-    <LmsAbacusModuleLayout title="My results" requiredRole="student">
+    <LmsAbacusModuleLayout title="My results" requiredRole="student" showModeSubNav={false}>
       <p className="mb-4 text-sm text-slate-600">
         Scores from practice and assessment sessions you completed on this account.
       </p>

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import OttDownload from '../models/OttDownload.js';
 import OttVideoView from '../models/OttVideoView.js';
+import OttWatchProgress from '../models/OttWatchProgress.js';
 import Content from '../models/Content.js';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
@@ -131,16 +132,42 @@ function displayName(row) {
   return row?.fullName || row?.username || row?.email || 'User';
 }
 
+function formatClassAndSection(cls) {
+  if (!cls) return '';
+  const num = String(cls.classNumber ?? '').trim();
+  const sec = String(cls.section ?? '').trim();
+  if (cls.name) return String(cls.name).trim();
+  if (num && sec) return `${num}-${sec}`;
+  return num || sec || '';
+}
+
+function watchFieldsFromAgg(watch) {
+  const totalWatchSeconds = Number(watch?.totalWatchSeconds) || 0;
+  const videosStarted = Number(watch?.videosStarted) || 0;
+  const videosCompleted = Number(watch?.videosCompleted) || 0;
+  return {
+    lastLoginAt: null,
+    totalWatchMinutes: Math.round(totalWatchSeconds / 60),
+    videosStarted,
+    videosCompleted,
+    completionRate: videosStarted > 0 ? Math.round((videosCompleted / videosStarted) * 100) : 0,
+    lastWatchedTitle: watch?.lastWatchedTitle || '',
+    lastWatchedAt: watch?.lastWatchedAt || null,
+  };
+}
+
 async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   const sid = new mongoose.Types.ObjectId(String(schoolId));
 
   const [students, teachers, downloadAgg, streamAgg, monthDownloadAgg] = await Promise.all([
     User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
-      .select('fullName username email')
+      .select('fullName username email lastLogin assignedClass')
+      .populate('assignedClass', 'classNumber section name')
       .lean(),
     adminId
       ? Teacher.find({ adminId, isActive: { $ne: false } })
-          .select('fullName username email')
+          .select('fullName username email lastLogin subjects')
+          .populate('subjects', 'name')
           .lean()
       : Promise.resolve([]),
     OttDownload.aggregate([
@@ -180,9 +207,48 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
     ]),
   ]);
 
+  const allUserObjectIds = [
+    ...students.map((s) => s._id),
+    ...teachers.map((t) => t._id),
+  ];
+
+  let watchAgg = [];
+  if (allUserObjectIds.length) {
+    watchAgg = await OttWatchProgress.aggregate([
+      { $match: { userId: { $in: allUserObjectIds } } },
+      { $sort: { lastWatchedAt: -1 } },
+      {
+        $group: {
+          _id: '$userId',
+          totalWatchSeconds: { $sum: '$watchTimeSeconds' },
+          videosStarted: { $sum: 1 },
+          videosCompleted: {
+            $sum: { $cond: [{ $eq: ['$completed', true] }, 1, 0] },
+          },
+          lastWatchedAt: { $max: '$lastWatchedAt' },
+          lastWatchedTitle: { $first: '$title' },
+          lastWatchedContentId: { $first: '$contentId' },
+        },
+      },
+    ]);
+
+    const missingTitleIds = watchAgg
+      .filter((r) => !String(r.lastWatchedTitle || '').trim() && r.lastWatchedContentId)
+      .map((r) => r.lastWatchedContentId);
+    if (missingTitleIds.length) {
+      const titles = await titleMapForContentIds(missingTitleIds);
+      for (const row of watchAgg) {
+        if (!String(row.lastWatchedTitle || '').trim() && row.lastWatchedContentId) {
+          row.lastWatchedTitle = titles.get(String(row.lastWatchedContentId)) || '';
+        }
+      }
+    }
+  }
+
   const downloadByUser = new Map(downloadAgg.map((r) => [String(r._id), r]));
   const streamByUser = new Map(streamAgg.map((r) => [String(r._id), r]));
   const monthByUser = new Map(monthDownloadAgg.map((r) => [String(r._id), r]));
+  const watchByUser = new Map(watchAgg.map((r) => [String(r._id), r]));
 
   const users = [];
 
@@ -191,17 +257,31 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
     const dl = downloadByUser.get(id);
     const st = streamByUser.get(id);
     const mo = monthByUser.get(id);
+    const watch = watchFieldsFromAgg(watchByUser.get(id));
+    const cls = s.assignedClass;
     users.push({
       userId: id,
       role: 'student',
       name: displayName(s),
       email: s.email || s.username || '',
+      username: s.username || '',
       monthBytes: mo?.monthBytes || 0,
       monthDownloadCount: mo?.monthCount || 0,
       allTimeBytes: dl?.allTimeBytes || 0,
       allTimeDownloadCount: dl?.downloadCount || 0,
       totalStreamViews: st?.totalViews || 0,
       videosStreamed: st?.videosStreamed || 0,
+      ...watch,
+      lastLoginAt: s.lastLogin || null,
+      assignedClass: cls
+        ? {
+            classNumber: cls.classNumber || '',
+            section: cls.section || '',
+            name: cls.name || formatClassAndSection(cls),
+          }
+        : null,
+      classAndSection: formatClassAndSection(cls),
+      subjects: [],
     });
   }
 
@@ -210,17 +290,27 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
     const dl = downloadByUser.get(id);
     const st = streamByUser.get(id);
     const mo = monthByUser.get(id);
+    const watch = watchFieldsFromAgg(watchByUser.get(id));
+    const subjectNames = (t.subjects || [])
+      .map((sub) => (typeof sub === 'object' ? sub?.name : null))
+      .filter(Boolean);
     users.push({
       userId: id,
       role: 'teacher',
       name: displayName(t),
       email: t.email || t.username || '',
+      username: t.username || '',
       monthBytes: mo?.monthBytes || 0,
       monthDownloadCount: mo?.monthCount || 0,
       allTimeBytes: dl?.allTimeBytes || 0,
       allTimeDownloadCount: dl?.downloadCount || 0,
       totalStreamViews: st?.totalViews || 0,
       videosStreamed: st?.videosStreamed || 0,
+      ...watch,
+      lastLoginAt: t.lastLogin || null,
+      assignedClass: null,
+      classAndSection: '',
+      subjects: subjectNames,
     });
   }
 
@@ -260,5 +350,78 @@ export async function getSchoolUsersOttUsageBySchoolId(schoolId, opts = {}) {
     schoolId: String(schoolId),
     monthKey,
     users,
+  };
+}
+
+/** Super admin — one row per (user, video) watch progress for a school. */
+export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
+  if (!schoolId || !mongoose.Types.ObjectId.isValid(String(schoolId))) {
+    throw Object.assign(new Error('Invalid school id'), { status: 400 });
+  }
+
+  const sid = new mongoose.Types.ObjectId(String(schoolId));
+  const admin =
+    opts.adminId
+      ? { _id: opts.adminId }
+      : await User.findOne({ schoolId: sid, role: 'admin' }).select('_id').lean();
+
+  const [students, teachers] = await Promise.all([
+    User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
+      .select('fullName username email')
+      .lean(),
+    admin?._id
+      ? Teacher.find({ adminId: admin._id, isActive: { $ne: false } })
+          .select('fullName username email')
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const userMeta = new Map();
+  for (const s of students) {
+    userMeta.set(String(s._id), { name: displayName(s), role: 'student' });
+  }
+  for (const t of teachers) {
+    userMeta.set(String(t._id), { name: displayName(t), role: 'teacher' });
+  }
+
+  const userIds = [...userMeta.keys()]
+    .filter((id) => mongoose.Types.ObjectId.isValid(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
+
+  if (!userIds.length) {
+    return { schoolId: String(schoolId), rows: [] };
+  }
+
+  const progressRows = await OttWatchProgress.find({ userId: { $in: userIds } })
+    .sort({ lastWatchedAt: -1 })
+    .lean();
+
+  const titles = await titleMapForContentIds(progressRows.map((r) => r.contentId));
+
+  const rows = progressRows.map((r) => {
+    const meta = userMeta.get(String(r.userId));
+    const contentId = String(r.contentId);
+    return {
+      userId: String(r.userId),
+      name: meta?.name || 'User',
+      role: meta?.role || 'student',
+      videoTitle: r.title || titles.get(contentId) || 'Video',
+      contentId,
+      watchMinutes: Math.round((Number(r.watchTimeSeconds) || 0) / 60),
+      progressPercent: Math.round(Number(r.progressPercent) || 0),
+      completed: !!r.completed,
+      lastWatchedAt: r.lastWatchedAt || null,
+    };
+  });
+
+  rows.sort(
+    (a, b) =>
+      a.name.localeCompare(b.name) ||
+      String(b.lastWatchedAt || '').localeCompare(String(a.lastWatchedAt || '')),
+  );
+
+  return {
+    schoolId: String(schoolId),
+    rows,
   };
 }

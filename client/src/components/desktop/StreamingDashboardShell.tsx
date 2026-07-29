@@ -253,6 +253,9 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
                   className="absolute inset-0 h-full w-full object-cover"
                   loading="lazy"
                   referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
                 />
               ) : null}
               <div
@@ -276,7 +279,7 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
                   {slide.subtitle}
                 </div>
                 {slide.ctaLabel ? (
-                  <span className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-white px-3.5 py-2 text-[13px] font-extrabold" style={{ color: "#0B1F3A" }}>
+                  <span className="vd-on-dark-cta mt-3 inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-[13px] font-extrabold">
                     <Play className="h-3.5 w-3.5" /> {slide.ctaLabel}
                   </span>
                 ) : null}

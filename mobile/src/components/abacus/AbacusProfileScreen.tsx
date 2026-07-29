@@ -4,7 +4,6 @@ import { useRouter, type Href } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AccountActionSheet } from '@/src/components/account/AccountActionSheet';
 import { AccountMenuRow } from '@/src/components/account/AccountMenuRow';
-import { ThemeAppearancePicker } from '@/src/components/account/ThemeAppearancePicker';
 import { AbacusChangePasswordSection } from '@/src/components/abacus/AbacusChangePasswordSection';
 import type { AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -246,8 +245,6 @@ export function AbacusProfileScreen({ portalRole }: Props) {
               ))}
             </View>
           ) : null}
-
-          <ThemeAppearancePicker />
 
           <View style={styles.menuCard}>
             {hasViswam ? (

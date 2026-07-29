@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
-import { Calculator, ChevronLeft, ChevronRight, Lightbulb, RotateCcw, Wrench } from 'lucide-react';
+import { Calculator, ChevronLeft, ChevronRight, Lightbulb, RotateCcw } from 'lucide-react';
 import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
 import { useAbacusLegacyScripts, useAbacusStylesheet } from '@/hooks/use-abacus-legacy-scripts';
@@ -63,7 +63,6 @@ export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
     const scrollStepsIntoView = () => {
       if (panel.childElementCount > 0) {
         panel.scrollTop = panel.scrollHeight;
-        panel.closest('.att-steps-card')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     };
 
@@ -74,26 +73,6 @@ export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
 
   return (
     <div className="abacus-teacher-tool">
-      <header className="att-hero">
-        <div className="att-hero-text">
-          <span className="att-hero-badge">
-            <Wrench className="h-3 w-3" aria-hidden />
-            Classroom demo
-          </span>
-          <h1>{TEACHER_TOOL_LABEL}</h1>
-          <p>
-            Use the interactive soroban to demonstrate problems live. Enter a math expression and
-            step through the solution with your students.
-          </p>
-          <div className="att-hero-tips">
-            <span className="att-tip">125+47</span>
-            <span className="att-tip">200-38</span>
-            <span className="att-tip">15*4</span>
-            <span className="att-tip">84/7</span>
-          </div>
-        </div>
-      </header>
-
       {!loaded && !error ? (
         <p className="att-loading text-slate-500">Loading {TEACHER_TOOL_LABEL.toLowerCase()}…</p>
       ) : null}
@@ -181,6 +160,12 @@ export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
                   setQuestion('');
                   dismissKeypad();
                   window.clearQuestion?.();
+                  const answerEl = document.getElementById('answerResult');
+                  if (answerEl) answerEl.textContent = '0';
+                  const techniqueEl = document.getElementById('techniqueResult');
+                  if (techniqueEl) techniqueEl.textContent = 'Ready';
+                  const stepListEl = document.getElementById('stepList');
+                  if (stepListEl) stepListEl.innerHTML = '';
                 }}
               >
                 Clear

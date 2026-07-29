@@ -222,22 +222,31 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
         onToggle={() => toggleChapter('parts')}
       >
           <View style={[styles.diagramCard, { width: imageWidth }]}>
-            <Image
-              source={ABACUS_ABOUT_IMAGES.parts}
-              style={{ width: imageWidth - 24, height: (imageWidth - 24) * 0.55 }}
-              resizeMode="contain"
-            />
-            {ABACUS_PART_MARKERS.map((pt) => (
-              <Pressable
-                key={pt.title}
-                style={[
-                  styles.marker,
-                  { top: pt.top, left: pt.left },
-                  activePart === pt.title && styles.markerActive,
-                ]}
-                onPress={() => selectPart(pt.title, pt.text)}
+            <View
+              style={{
+                position: 'relative',
+                width: imageWidth - 24,
+                aspectRatio: 882 / 510,
+                alignSelf: 'center',
+              }}
+            >
+              <Image
+                source={ABACUS_ABOUT_IMAGES.parts}
+                style={{ width: '100%', height: '100%' }}
+                resizeMode="contain"
               />
-            ))}
+              {ABACUS_PART_MARKERS.map((pt) => (
+                <Pressable
+                  key={pt.title}
+                  style={[
+                    styles.marker,
+                    { top: pt.top, left: pt.left },
+                    activePart === pt.title && styles.markerActive,
+                  ]}
+                  onPress={() => selectPart(pt.title, pt.text)}
+                />
+              ))}
+            </View>
           </View>
           <View style={styles.infoBox}>
             <Text style={styles.infoLabel}>SELECTED PART</Text>

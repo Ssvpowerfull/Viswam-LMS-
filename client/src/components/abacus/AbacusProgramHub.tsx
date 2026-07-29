@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Calculator, ClipboardList, PlayCircle, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calculator, PlayCircle, Users } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { AbacusActionCard } from '@/components/abacus/AbacusActionCard';
@@ -82,30 +82,17 @@ export function AbacusProgramHub({ role }: Props) {
 
         <div className="grid gap-3 sm:grid-cols-1">
           {role === 'teacher' ? (
-            <>
-              <AbacusActionCard
-                title="Student reports"
-                description={
-                  studentCount > 0
-                    ? `${studentCount} assigned — open scores and practice history`
-                    : 'View practice and assessment reports for your students'
-                }
-                icon={ClipboardList}
-                href={LMS_ABACUS_ROUTES.teacher.reports}
-                accent="gold"
-              />
-              <AbacusActionCard
-                title="My students"
-                description={
-                  studentCount > 0
-                    ? `${studentCount} assigned — levels and student details`
-                    : 'View students assigned to you'
-                }
-                icon={Users}
-                href={LMS_ABACUS_ROUTES.teacher.students}
-                accent="navy"
-              />
-            </>
+            <AbacusActionCard
+              title="My students"
+              description={
+                studentCount > 0
+                  ? `${studentCount} assigned — levels and student details`
+                  : 'View students assigned to you'
+              }
+              icon={Users}
+              href={LMS_ABACUS_ROUTES.teacher.students}
+              accent="navy"
+            />
           ) : null}
           <AbacusActionCard
             title="About Abacus"

@@ -615,7 +615,12 @@ export function OttDownloadsLibrary({ audience }: Props) {
 
       <OttPlaybackModal visible={!!playing} onClose={closePlayback}>
         {playing ? (
-          <OttOfflineVideoPlayer file={playing} onClose={closePlayback} screenProtectionEnabled={false} />
+          <OttOfflineVideoPlayer
+            file={playing}
+            onClose={closePlayback}
+            screenProtectionEnabled={false}
+            audience={audience}
+          />
         ) : null}
       </OttPlaybackModal>
     </View>

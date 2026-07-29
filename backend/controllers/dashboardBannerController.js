@@ -11,7 +11,9 @@ import {
 export async function listActiveDashboardBannersHandler(req, res) {
   try {
     const role = String(req.user?.role || '').toLowerCase();
-    const audience = role === 'teacher' ? 'teacher' : 'admin';
+    // Students see shared "all" banners; teachers/admins get role-targeted + all.
+    const audience =
+      role === 'teacher' ? 'teacher' : role === 'admin' ? 'admin' : 'all';
     const data = await listActiveDashboardBanners(audience);
     res.json({ success: true, data });
   } catch (err) {

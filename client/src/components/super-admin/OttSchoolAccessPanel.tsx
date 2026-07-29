@@ -25,7 +25,7 @@ import {
 } from "@/lib/super-admin/analytics-report-csv";
 import { buildSchoolDetailReportWorkbook, workbookToArray } from "@/lib/super-admin/analytics-report-xlsx";
 import { saveXlsxReportFile } from "@/lib/desktop/save-report-file";
-import { fetchSchoolOttUsageDetail } from "@/lib/super-admin/school-ott-analytics";
+import { fetchSchoolOttUsageDetail, fetchSchoolOttUsersUsage, fetchSchoolOttWatchLog } from "@/lib/super-admin/school-ott-analytics";
 import {
   DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB,
   fetchSuperAdminSchoolOttQuota,
@@ -244,12 +244,19 @@ export function OttSchoolAccessPanel({
     setDownloadingReport(true);
     setMsg("");
     try {
-      const detail = await fetchSchoolOttUsageDetail(schoolId);
+      const [detail, usersUsage, watchLog] = await Promise.all([
+        fetchSchoolOttUsageDetail(schoolId),
+        fetchSchoolOttUsersUsage(schoolId),
+        fetchSchoolOttWatchLog(schoolId),
+      ]);
       if (!detail) {
         setMsg("Could not load school report data");
         return;
       }
-      const csv = buildSchoolDetailReportCsv(detail);
+      const csv = buildSchoolDetailReportCsv(detail, {
+        users: usersUsage?.users || [],
+        watchLog: watchLog?.rows || [],
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
       const res = await saveCsvReportFile(filename, csv);
       if (res.cancelled) return;
@@ -270,12 +277,19 @@ export function OttSchoolAccessPanel({
     setDownloadingReportXlsx(true);
     setMsg("");
     try {
-      const detail = await fetchSchoolOttUsageDetail(schoolId);
+      const [detail, usersUsage, watchLog] = await Promise.all([
+        fetchSchoolOttUsageDetail(schoolId),
+        fetchSchoolOttUsersUsage(schoolId),
+        fetchSchoolOttWatchLog(schoolId),
+      ]);
       if (!detail) {
         setMsg("Could not load school report data");
         return;
       }
-      const wb = buildSchoolDetailReportWorkbook(detail);
+      const wb = buildSchoolDetailReportWorkbook(detail, {
+        users: usersUsage?.users || [],
+        watchLog: watchLog?.rows || [],
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
       const res = await saveXlsxReportFile(filename, workbookToArray(wb));
       if (res.cancelled) return;

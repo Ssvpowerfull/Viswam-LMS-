@@ -28,6 +28,10 @@ const Login = () => {
   const [nativeShell] = useState(() => isViswamNativeShell());
   const desktopApp = isDesktopApp();
 
+  useEffect(() => {
+    applyDesktopAppShellClass();
+  }, []);
+
   const redirectAfterLogin = useCallback((user: { role: string; availableProducts?: { viswam: boolean; abacus: boolean } }) => {
     clearStoredProductChoice();
     clearAbacusPortalStorage();

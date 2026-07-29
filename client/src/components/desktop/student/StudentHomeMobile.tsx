@@ -1,22 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Lock,
-  Play,
-  RefreshCw,
-  CloudOff,
-  Trophy,
-} from "lucide-react";
+import { CloudOff, Trophy } from "lucide-react";
 import { Link, useLocation } from "wouter";
-import {
-  VdPage,
-  VdTopBar,
-  VdWelcomeHeader,
-  VdHero,
-  VdSectionTitle,
-  VdLoading,
-  VdButton,
-  VdIconButton,
-} from "@/components/desktop/ui/premium";
+import { VdButton, VdLoading } from "@/components/desktop/ui/premium";
+import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboardShell";
 import {
   assignedProductsFromScope,
   buildStudentProductScope,
@@ -30,11 +16,15 @@ import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 import { withLmsAbacusAssignedProducts } from "@/lib/abacus-product";
 import {
   buildDashboardProgramTiles,
-  CENTURY_SKILLS_LABEL,
   CENTURY_SKILLS_SUBTITLE,
+  type AssignedProduct,
 } from "@/lib/desktop/dashboard-tiles";
 import { sortLicensedProductsByCatalogOrder } from "@/lib/products";
-import { cn } from "@/lib/utils";
+import {
+  buildWelcomeBannerSlides,
+  fetchDashboardBanners,
+  type DashboardBannerFeed,
+} from "@/lib/dashboard-banners";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { applyDesktopAppShellClass } from "@/lib/desktop-app-shell";
 
@@ -44,7 +34,7 @@ function studentFirstName(fullName?: string): string {
   return name.split(/\s+/)[0] || "Student";
 }
 
-/** Student home — desktop (.exe): welcome + My Programs (subjects / OTT live on their own tabs). */
+/** Student home — welcome banners + My Programs with poster fallbacks. */
 export default function StudentHomeMobile() {
   usePageTitle("Home");
   const [, setLocation] = useLocation();
@@ -62,13 +52,16 @@ export default function StudentHomeMobile() {
   }, []);
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [bootstrap, setBootstrap] = useState<Awaited<ReturnType<typeof fetchDashboardBootstrap>>>(null);
   const [error, setError] = useState<string | null>(null);
+  const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(null);
+
+  useEffect(() => {
+    void fetchDashboardBanners().then(setBannerFeed);
+  }, []);
 
   const load = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    if (!isRefresh) setLoading(true);
     setError(null);
 
     try {
@@ -83,7 +76,6 @@ export default function StudentHomeMobile() {
       setError("Something went wrong. Try again.");
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
@@ -98,24 +90,55 @@ export default function StudentHomeMobile() {
     ? `${String(bootstrap.user.educationStream)} — your learning space`
     : "Student — your learning space";
 
-  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
+  const assignedProducts = useMemo<AssignedProduct[]>(() => {
     const studentScope = buildStudentProductScope(bootstrap);
     const fromScope = assignedProductsFromScope(studentScope);
     const showAbacus = includeAbacus && bootstrap != null;
 
-    const assigned = sortLicensedProductsByCatalogOrder(
-      withLmsAbacusAssignedProducts(fromScope, showAbacus),
+    return sortLicensedProductsByCatalogOrder(
+      withLmsAbacusAssignedProducts(
+        fromScope.map((product) => ({
+          productCode: product.productCode,
+          productName: product.productName,
+          structureType: product.structureType,
+          posterUrl: product.posterUrl,
+          posterCacheKey: product.posterUrl || product.updatedAt,
+          sortOrder: product.sortOrder,
+        })),
+        showAbacus,
+      ),
     );
+  }, [bootstrap, includeAbacus]);
 
-    return buildDashboardProgramTiles(
-      assigned,
-      (productCode) => openLicensedProgram("student", productCode, setLocation),
-      {
-        includeAbacus: showAbacus,
-        activeCatalogProducts: bootstrap?.productScope?.catalogProducts ?? null,
-      },
-    );
-  }, [bootstrap, includeAbacus, setLocation]);
+  const openPaths = useCallback(() => setLocation("/learning-paths"), [setLocation]);
+
+  const openProduct = useCallback(
+    (productCode?: string) => {
+      if (!productCode) {
+        openPaths();
+        return;
+      }
+      openLicensedProgram("student", productCode, setLocation);
+    },
+    [openPaths, setLocation],
+  );
+
+  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
+    const showAbacus = includeAbacus && bootstrap != null;
+    return buildDashboardProgramTiles(assignedProducts, openProduct, {
+      includeAbacus: showAbacus,
+      activeCatalogProducts: bootstrap?.productScope?.catalogProducts ?? null,
+    });
+  }, [assignedProducts, bootstrap, includeAbacus, openProduct]);
+
+  const slides = useMemo(
+    () =>
+      buildWelcomeBannerSlides(myPrograms, openPaths, MY_PROGRAMS_LABEL, {
+        feed: bannerFeed,
+        onOpenProduct: openProduct,
+      }),
+    [bannerFeed, myPrograms, openPaths, openProduct],
+  );
 
   const handleLogout = () => {
     localStorage.removeItem("authToken");
@@ -138,115 +161,33 @@ export default function StudentHomeMobile() {
   }
 
   return (
-    <VdPage>
-      <VdTopBar
-        onLogout={handleLogout}
-        actions={
-          <VdIconButton
-            label="Refresh dashboard"
-            icon={RefreshCw}
-            disabled={refreshing}
-            onClick={() => void load(true)}
-            className={cn(refreshing && "[&_svg]:animate-spin")}
-          />
-        }
-      />
-
-      <VdWelcomeHeader name={displayName} caption={studentCaption} className="mt-2" />
-
-      <VdHero
-        gradient="navy"
-        className="mt-4 !bg-gradient-to-br !from-[#080d1a] !via-[#0e1a30] !to-[#131f3a]"
-      >
-        <p className="text-sm leading-relaxed text-white/85">
-          {bootstrap?.user?.educationStream
-            ? `${String(bootstrap.user.educationStream)} — open a program to continue`
-            : "Open a program to continue learning"}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Link href="/learning-paths">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2.5 text-[13px] font-bold"
-              style={{ color: "#0B1F3A" }}
-            >
-              <Play className="h-4 w-4" />
-              Continue learning
-            </span>
-          </Link>
-          <Link href="/student-exams">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[13px] font-semibold text-white"
-              style={{ borderColor: "rgba(255,255,255,0.3)", background: "rgba(255,255,255,0.12)" }}
-            >
-              <Trophy className="h-4 w-4" />
-              Online exams
-            </span>
-          </Link>
-        </div>
-      </VdHero>
-
-      {myPrograms.length > 0 ? (
-        <section className="mt-6">
-          <VdSectionTitle subtitle="Licensed programs for your school" className="mb-2.5 px-1">
-            {MY_PROGRAMS_LABEL}
-          </VdSectionTitle>
-          <div className="vd-program-rail">
-            {myPrograms.map((tile) => (
-              <button
-                key={tile.key}
-                type="button"
-                onClick={tile.onPress}
-                className="vd-program-tile"
-              >
-                <div
-                  className="vd-program-poster"
-                  style={{ background: tile.gradient }}
-                >
-                  {tile.image ? (
-                    <img src={tile.image} alt="" />
-                  ) : (
-                    <tile.icon className="relative z-[1] h-7 w-7 text-white/90" />
-                  )}
-                </div>
-                <div className="vd-program-tile-title">{tile.name}</div>
-                <div className="vd-program-tile-sub">{tile.subtitle}</div>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {unsubscribedPrograms.length > 0 ? (
-        <section className="mt-6">
-          <VdSectionTitle subtitle={CENTURY_SKILLS_SUBTITLE} className="mb-2.5 px-1">
-            {CENTURY_SKILLS_LABEL}
-          </VdSectionTitle>
-          <div className="vd-program-rail">
-            {unsubscribedPrograms.map((tile) => (
-              <div key={tile.key} className="vd-program-tile" style={{ opacity: 0.45 }}>
-                <div
-                  className="vd-program-poster"
-                  style={{ background: tile.gradient }}
-                >
-                  {tile.image ? (
-                    <img src={tile.image} alt="" />
-                  ) : (
-                    <tile.icon className="relative z-[1] h-7 w-7 text-white/90" />
-                  )}
-                  <div
-                    className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full"
-                    style={{ background: "rgba(0,0,0,0.45)" }}
-                  >
-                    <Lock className="h-3 w-3 text-white" />
-                  </div>
-                </div>
-                <div className="vd-program-tile-title">{tile.name}</div>
-                <div className="vd-program-tile-sub">{tile.subtitle}</div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-    </VdPage>
+    <StreamingDashboardShell
+      logoSize="lg"
+      welcomeName={displayName}
+      roleCaption={studentCaption}
+      slides={slides}
+      myPrograms={myPrograms}
+      centurySkillsPrograms={unsubscribedPrograms}
+      centurySkillsSubtitle={CENTURY_SKILLS_SUBTITLE}
+      onLogout={handleLogout}
+      onOpenPaths={openPaths}
+      loadingPrograms={loading && myPrograms.length === 0}
+    >
+      <div className="mt-4 flex flex-wrap gap-2 px-1">
+        <Link href="/student-exams">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[13px] font-semibold"
+            style={{
+              borderColor: "var(--m-border)",
+              background: "var(--m-surface)",
+              color: "var(--m-text)",
+            }}
+          >
+            <Trophy className="h-4 w-4" />
+            Online exams
+          </span>
+        </Link>
+      </div>
+    </StreamingDashboardShell>
   );
 }

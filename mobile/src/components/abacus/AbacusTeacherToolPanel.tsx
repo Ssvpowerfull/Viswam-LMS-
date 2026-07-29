@@ -124,6 +124,13 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
     return Math.max(140, Math.floor(sideColumnHeight * 0.55));
   }, [sideColumnHeight]);
 
+  const stepsCardHeight = useMemo(() => {
+    if (sideColumnHeight <= 0) return undefined;
+    const reservedForControls = controlsMaxHeight ?? Math.floor(sideColumnHeight * 0.55);
+    const verticalGap = spacing.xs;
+    return Math.max(180, sideColumnHeight - reservedForControls - verticalGap);
+  }, [controlsMaxHeight, sideColumnHeight]);
+
   useEffect(() => {
     if (stepLines.length === 0) return;
     requestAnimationFrame(() => {
@@ -436,7 +443,12 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
                 </ScrollView>
               </View>
 
-              <View style={styles.stepsCard}>
+              <View
+                style={[
+                  styles.stepsCard,
+                  stepsCardHeight != null ? { height: stepsCardHeight, maxHeight: stepsCardHeight } : null,
+                ]}
+              >
                 <View style={styles.stepsGridHead}>
                   <Text style={styles.stepsGridTitle}>Step-by-step</Text>
                   <Text style={styles.stepsGridHint}>
@@ -583,6 +595,7 @@ const styles = StyleSheet.create({
   },
   stepsCard: {
     flex: 1,
+    flexShrink: 1,
     minHeight: 0,
     backgroundColor: '#fafbfc',
     borderRadius: radius.lg,

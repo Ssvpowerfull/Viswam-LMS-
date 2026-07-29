@@ -13,69 +13,7 @@
   max-width: 1280px;
   margin: 0 auto;
   padding: 0 0 1.5rem;
-}
-
-.abacus-teacher-tool .att-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-  padding: 1.25rem 1.5rem;
-  border-radius: 1.25rem;
-  border: 1px solid rgba(11, 31, 58, 0.08);
-  background: linear-gradient(135deg, #ffffff 0%, #f8fbff 55%, #f0fdf4 100%);
-  box-shadow: 0 4px 24px rgba(11, 31, 58, 0.06);
-}
-
-.abacus-teacher-tool .att-hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 9999px;
-  background: rgba(0, 168, 107, 0.1);
-  color: var(--att-emerald-dark);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  margin-bottom: 0.5rem;
-}
-
-.abacus-teacher-tool .att-hero h1 {
-  margin: 0;
-  font-size: clamp(1.5rem, 2.5vw, 1.875rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--att-navy);
-  line-height: 1.2;
-}
-
-.abacus-teacher-tool .att-hero p {
-  margin: 0.4rem 0 0;
-  max-width: 42rem;
-  font-size: 0.925rem;
-  line-height: 1.55;
-  color: var(--att-muted);
-}
-
-.abacus-teacher-tool .att-hero-tips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.abacus-teacher-tool .att-tip {
-  padding: 0.35rem 0.65rem;
-  border-radius: 0.5rem;
-  background: rgba(11, 31, 58, 0.05);
-  color: var(--att-navy);
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  min-height: 560px;
 }
 
 .abacus-teacher-tool .att-workspace {
@@ -86,37 +24,45 @@
 
 .abacus-teacher-tool .att-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  grid-template-rows: auto auto;
+  grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 1rem;
-  align-items: stretch;
+  align-items: start;
+  min-height: 0;
 }
 
 .abacus-teacher-tool .att-abacus-card {
   grid-column: 1;
   grid-row: 1 / span 2;
+  align-self: stretch;
+  height: auto;
+  min-height: 0;
 }
 
 .abacus-teacher-tool .att-question-card {
   grid-column: 2;
   grid-row: 1;
+  align-self: start;
+  min-height: 0;
 }
 
 .abacus-teacher-tool .att-steps-card {
   grid-column: 2;
   grid-row: 2;
   min-height: 0;
+  overflow: hidden;
 }
 
 .abacus-teacher-tool .att-card {
   background: var(--att-surface);
   border: 1px solid var(--att-border);
   border-radius: 1.25rem;
-  padding: 1rem 1.15rem 1.15rem;
+  padding: 1rem 1.25rem 1.25rem;
   box-shadow: 0 2px 16px rgba(11, 31, 58, 0.05);
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 .abacus-teacher-tool .att-card-head {
@@ -144,24 +90,32 @@
 /* Abacus board overrides inside teacher tool */
 .abacus-teacher-tool .abacus-wrapper {
   width: 100%;
-  padding: 0.25rem 0;
+  padding: 0.1rem 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 0 0 auto;
+  gap: 0.6rem;
 }
 
 .abacus-teacher-tool .abacus-board-wrap {
-  max-width: 100%;
-  min-width: 0;
   width: 100%;
+  max-width: min(100%, 640px);
+  max-height: min(38vh, 255px);
+  min-width: 0;
+  margin-inline: auto;
   border-radius: 1rem;
   border-width: 5px;
+  aspect-ratio: 690 / 260;
 }
 
 .abacus-teacher-tool .below-board {
   width: 100%;
-  max-width: 676px;
-  margin-top: 0.75rem;
+  max-width: 640px;
   margin-left: auto;
   margin-right: auto;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .abacus-teacher-tool #rodValuesRow,
@@ -178,20 +132,21 @@
   width: 100%;
   min-width: 0;
   padding: 0;
-  font-size: 0.95rem;
+  font-size: 1rem;
+  font-weight: 600;
   text-align: center;
   color: var(--att-navy);
 }
 
 .abacus-teacher-tool .abacus-value-box {
   width: 100%;
-  max-width: 280px;
+  max-width: 320px;
   text-align: center;
   background: linear-gradient(135deg, #dbeafe 0%, #ecfdf5 100%);
   border: 1px solid #bfdbfe;
-  padding: 0.65rem 1rem;
+  padding: 0.75rem 1.1rem;
   border-radius: 0.85rem;
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: var(--att-navy);
 }
@@ -259,12 +214,13 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  flex: 1;
 }
 
 .abacus-teacher-tool .att-question-display {
   width: 100%;
-  min-height: 4.5rem;
-  padding: 0.85rem 1rem;
+  min-height: 4.75rem;
+  padding: 0.95rem 1rem;
   font-size: clamp(1.25rem, 2.5vw, 1.75rem);
   font-weight: 600;
   line-height: 1.35;
@@ -404,7 +360,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 0.85rem;
+  margin-top: 0.9rem;
+  align-items: center;
 }
 
 .abacus-teacher-tool .att-btn {
@@ -412,7 +369,8 @@
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  padding: 0.55rem 1rem;
+  min-height: 2.8rem;
+  padding: 0.6rem 1.1rem;
   border-radius: 9999px;
   font-size: 0.875rem;
   font-weight: 600;
@@ -469,9 +427,9 @@
 
 .abacus-teacher-tool .att-status-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.65rem;
-  margin-top: 0.85rem;
+  margin-top: 0.95rem;
 }
 
 .abacus-teacher-tool .att-technique-box,
@@ -498,6 +456,8 @@
   justify-content: flex-end;
   text-align: right;
   min-height: 3.25rem;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .abacus-teacher-tool .att-answer-box #answerResult {
@@ -505,6 +465,10 @@
   font-weight: 800;
   margin-left: 0.35rem;
   line-height: 1.1;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  flex-shrink: 0;
 }
 
 .viswam-desktop-app .abacus-teacher-tool .att-answer-box #answerResult {
@@ -513,19 +477,24 @@
 
 /* Steps panel */
 .abacus-teacher-tool .att-steps-card {
-  flex: 1;
   min-height: 0;
+  height: min(44vh, 380px);
+  max-height: min(44vh, 380px);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .abacus-teacher-tool .steps-panel {
-  flex: 1;
-  min-height: 160px;
-  max-height: min(36vh, 320px);
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
   border: 1px dashed var(--att-border);
   border-radius: 0.85rem;
   padding: 0.75rem;
@@ -555,6 +524,25 @@
   box-shadow: 0 1px 2px rgba(11, 31, 58, 0.04);
 }
 
+.abacus-teacher-tool .steps-panel .step:last-child {
+  margin-bottom: 0;
+}
+
+/* Visible scrollbar in dark desktop shell */
+.viswam-desktop-dark .abacus-teacher-tool .steps-panel,
+.viswam-desktop-app.viswam-desktop-dark .abacus-teacher-tool .steps-panel {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+
+.viswam-desktop-dark .abacus-teacher-tool .steps-panel .step,
+.viswam-desktop-app.viswam-desktop-dark .abacus-teacher-tool .steps-panel .step {
+  background: var(--m-surface-elevated, #233650);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--m-text, #f4f5f7);
+}
+
 .abacus-teacher-tool .att-loading,
 .abacus-teacher-tool .att-load-error {
   text-align: center;
@@ -567,6 +555,16 @@
 }
 
 @media (max-width: 1024px) {
+  .abacus-teacher-tool {
+    height: auto;
+    overflow: visible;
+  }
+
+  .abacus-teacher-tool .att-workspace,
+  .abacus-teacher-tool .att-grid {
+    height: auto;
+  }
+
   .abacus-teacher-tool .att-grid {
     grid-template-columns: 1fr;
     grid-template-rows: auto auto auto;
@@ -580,32 +578,33 @@
   .abacus-teacher-tool .att-steps-card {
     grid-column: 1;
     grid-row: 2;
+    height: min(40vh, 320px);
     min-height: 200px;
   }
 
   .abacus-teacher-tool .att-abacus-card {
     grid-column: 1;
     grid-row: 3;
+    align-self: start;
   }
 
   .abacus-teacher-tool .steps-panel {
-    min-height: 150px;
-    max-height: min(50vh, 420px);
+    height: 100%;
+    min-height: 0;
+    max-height: none;
   }
 
   .abacus-teacher-tool .abacus-board-wrap {
     min-width: 0;
     width: 100%;
+    max-width: min(100%, 600px);
+    max-height: min(30vh, 210px);
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
 }
 
 @media (max-width: 640px) {
-  .abacus-teacher-tool .att-hero {
-    padding: 1rem;
-  }
-
   .abacus-teacher-tool .att-status-row {
     grid-template-columns: 1fr;
   }
@@ -619,16 +618,19 @@
   }
 
   .abacus-teacher-tool .att-steps-card {
+    height: min(42vh, 340px);
     min-height: 220px;
     scroll-margin-top: 0.75rem;
   }
 
   .abacus-teacher-tool .steps-panel {
-    min-height: 160px;
-    max-height: min(58vh, 480px);
+    height: 100%;
+    min-height: 0;
+    max-height: none;
   }
 
   .abacus-teacher-tool .abacus-board-wrap {
     min-width: 0;
+    max-height: min(28vh, 180px);
   }
 }

@@ -30,7 +30,7 @@ export function StreamingAccountScreen({
   fallbackName,
   roleCaption,
   showUsage = audience !== 'super-admin',
-  showAppearance = audience !== 'super-admin',
+  showAppearance = false,
   signOutRedirect = audience === 'super-admin' ? '/login' : '/home',
 }: Props) {
   const { user, signOut } = useAuth();

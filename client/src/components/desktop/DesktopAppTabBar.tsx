@@ -3,7 +3,6 @@ import { useLocation } from "wouter";
 import {
   Download,
   Home,
-  PlayCircle,
   GraduationCap,
   User,
   ClipboardCheck,
@@ -56,6 +55,12 @@ function detectRole(path: string, token: boolean): Role {
 const STUDENT_TABS_BASE: TabItem[] = [
   { href: "/dashboard", label: "Home", icon: Home, match: (p) => p === "/dashboard" },
   {
+    href: "/learning-paths",
+    label: MY_PROGRAMS_LABEL,
+    icon: GraduationCap,
+    match: (p) => p.startsWith("/learning-paths") || p.startsWith("/student/abacus"),
+  },
+  {
     href: "/student/daily-dose",
     label: "Daily Dose",
     icon: Sun,
@@ -68,22 +73,10 @@ const STUDENT_TABS_BASE: TabItem[] = [
     match: (p) => p.startsWith("/student-exams"),
   },
   {
-    href: "/edu-ott",
-    label: "OTT",
-    icon: PlayCircle,
-    match: (p) => p.startsWith("/edu-ott") && !p.includes("/downloads"),
-  },
-  {
     href: "/edu-ott/downloads",
     label: "Downloads",
     icon: Download,
     match: (p) => p.startsWith("/edu-ott/downloads"),
-  },
-  {
-    href: "/learning-paths",
-    label: MY_PROGRAMS_LABEL,
-    icon: GraduationCap,
-    match: (p) => p.startsWith("/learning-paths") || p.startsWith("/student/abacus"),
   },
   { href: "/profile", label: "Profile", icon: User, match: (p) => p === "/profile" },
 ];

@@ -23,6 +23,7 @@ import {
 import { saveXlsxToDevice } from '@/src/lib/save-xlsx-download';
 import {
   fetchSchoolOttUsageDetail,
+  fetchSchoolOttWatchLog,
   fetchSchoolsOttUsageAnalytics,
   formatDataSize,
   formatMonthKey,
@@ -222,12 +223,18 @@ export function SuperAdminAnalyticsManager() {
   const downloadSchoolReport = async (row: SchoolOttUsageRow) => {
     setDownloadingSchoolId(row.schoolId);
     try {
-      const detail = await fetchSchoolOttUsageDetail(row.schoolId);
+      const [detail, watchLog] = await Promise.all([
+        fetchSchoolOttUsageDetail(row.schoolId),
+        fetchSchoolOttWatchLog(row.schoolId),
+      ]);
       if (!detail) {
         Alert.alert('Download failed', 'Could not load school report data.');
         return;
       }
-      const html = buildSchoolDetailReportPdfHtml(detail);
+      const html = buildSchoolDetailReportPdfHtml(detail, {
+        users: detail.users || [],
+        watchLog: watchLog?.rows || [],
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.pdf`;
       await savePdfToDevice(filename, html, `Save ${detail.schoolName} report`);
     } catch (err) {
@@ -243,12 +250,18 @@ export function SuperAdminAnalyticsManager() {
   const downloadSchoolReportXlsx = async (row: SchoolOttUsageRow) => {
     setDownloadingSchoolIdXlsx(row.schoolId);
     try {
-      const detail = await fetchSchoolOttUsageDetail(row.schoolId);
+      const [detail, watchLog] = await Promise.all([
+        fetchSchoolOttUsageDetail(row.schoolId),
+        fetchSchoolOttWatchLog(row.schoolId),
+      ]);
       if (!detail) {
         Alert.alert('Download failed', 'Could not load school report data.');
         return;
       }
-      const wb = buildSchoolDetailReportWorkbook(detail);
+      const wb = buildSchoolDetailReportWorkbook(detail, {
+        users: detail.users || [],
+        watchLog: watchLog?.rows || [],
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
       await saveXlsxToDevice(filename, workbookToBase64(wb), `Save ${detail.schoolName} report`);
     } catch (err) {

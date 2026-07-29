@@ -94,8 +94,60 @@ export type SchoolOttUsageDetail = {
     downloadsEnabled?: boolean;
     canDownloadMore?: boolean;
   };
+  users?: SchoolOttUserUsageRow[];
   downloadedVideos: SchoolOttVideoDownload[];
   streamedVideos: SchoolOttVideoStream[];
+};
+
+export type SchoolOttUserUsageRow = {
+  userId: string;
+  role: "student" | "teacher" | string;
+  name: string;
+  email: string;
+  username?: string;
+  monthBytes: number;
+  monthDownloadCount: number;
+  allTimeBytes: number;
+  allTimeDownloadCount: number;
+  totalStreamViews: number;
+  videosStreamed: number;
+  lastLoginAt?: string | null;
+  totalWatchMinutes: number;
+  videosStarted: number;
+  videosCompleted: number;
+  completionRate: number;
+  lastWatchedTitle?: string;
+  lastWatchedAt?: string | null;
+  assignedClass?: {
+    classNumber?: string;
+    section?: string;
+    name?: string;
+  } | null;
+  classAndSection?: string;
+  subjects?: string[];
+};
+
+export type SchoolOttUsersUsage = {
+  schoolId: string;
+  monthKey: string;
+  users: SchoolOttUserUsageRow[];
+};
+
+export type SchoolOttWatchLogRow = {
+  userId: string;
+  name: string;
+  role: "student" | "teacher" | string;
+  videoTitle: string;
+  contentId: string;
+  watchMinutes: number;
+  progressPercent: number;
+  completed: boolean;
+  lastWatchedAt?: string | null;
+};
+
+export type SchoolOttWatchLog = {
+  schoolId: string;
+  rows: SchoolOttWatchLogRow[];
 };
 
 export async function fetchSchoolsOttUsageAnalytics(): Promise<SchoolsOttUsageAnalytics | null> {
@@ -119,6 +171,36 @@ export async function fetchSchoolOttUsageDetail(
     if (!res.ok) return null;
     const json = await res.json();
     return (json?.data as SchoolOttUsageDetail) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchSchoolOttUsersUsage(
+  schoolId: string,
+): Promise<SchoolOttUsersUsage | null> {
+  const id = String(schoolId || "").trim();
+  if (!id) return null;
+  try {
+    const res = await apiFetch(`/api/super-admin/ott/schools/${id}/users-usage`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return (json?.data as SchoolOttUsersUsage) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchSchoolOttWatchLog(
+  schoolId: string,
+): Promise<SchoolOttWatchLog | null> {
+  const id = String(schoolId || "").trim();
+  if (!id) return null;
+  try {
+    const res = await apiFetch(`/api/super-admin/ott/schools/${id}/watch-log`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return (json?.data as SchoolOttWatchLog) || null;
   } catch {
     return null;
   }

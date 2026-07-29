@@ -19,7 +19,7 @@ export function AbacusQuestionText({ question, align = 'right', variant = 'defau
       <div className="flex w-full min-h-[22px] items-center justify-center">
         <p
           className={cn(
-            'w-full font-bold text-[#0b1f3a]',
+            'abacus-on-light-card-text w-full font-bold',
             variant === 'compact' && 'text-[13px] leading-[17px]',
             variant === 'dense' && 'text-[11px] leading-[14px]',
             variant === 'landscape' && 'text-lg leading-6',
@@ -39,7 +39,7 @@ export function AbacusQuestionText({ question, align = 'right', variant = 'defau
         <p
           key={i}
           className={cn(
-            'font-bold text-[#0b1f3a]',
+            'abacus-on-light-card-text font-bold',
             variant === 'landscape' && 'text-xl leading-[26px]',
             variant === 'compact' && 'text-sm leading-[18px]',
             variant === 'dense' && 'text-[11px] leading-[14px]',

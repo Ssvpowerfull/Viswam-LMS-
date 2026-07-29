@@ -77,6 +77,9 @@ const teacherSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  lastLogin: {
+    type: Date,
+  },
   createdAt: {
     type: Date,
     default: Date.now

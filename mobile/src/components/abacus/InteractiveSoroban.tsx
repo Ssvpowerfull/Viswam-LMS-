@@ -379,7 +379,8 @@ export function InteractiveSoroban({
                 embedded && styles.rodLineEmbedded,
               ]}
             />
-            {rodIndex % 3 === 0 ? (
+            {/* Unit dots every 3 rods from the ones place (rightmost). */}
+            {(ROD_COUNT - 1 - rodIndex) % 3 === 0 ? (
               <View
                 style={[
                   styles.unitDot,

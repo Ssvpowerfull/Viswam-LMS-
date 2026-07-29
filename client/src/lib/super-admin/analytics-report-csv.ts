@@ -3,6 +3,8 @@ import {
   formatMonthKey,
   type SchoolOttUsageDetail,
   type SchoolOttUsageRow,
+  type SchoolOttUserUsageRow,
+  type SchoolOttWatchLogRow,
   type SchoolsOttUsageAnalytics,
 } from "@/lib/super-admin/school-ott-analytics";
 
@@ -39,6 +41,86 @@ function formatLastVideo(
   if (!ref?.title) return "";
   const when = formatWhen(ref.at);
   return when ? `${ref.title} (${when})` : ref.title;
+}
+
+function bytesToGbNumber(bytes: number): number {
+  return Number(((Number(bytes) || 0) / 1024 ** 3).toFixed(2));
+}
+
+function userIdentity(row: SchoolOttUserUsageRow): string {
+  return row.email || row.username || "";
+}
+
+function userUsageSectionLines(
+  title: string,
+  users: SchoolOttUserUsageRow[],
+  identityHeader: string,
+): string[] {
+  const lines: string[] = [csvRow([title]), csvRow([
+    "Name",
+    "Username/Email",
+    identityHeader,
+    "Last Login",
+    "Total Watch Time (min)",
+    "Videos Started",
+    "Videos Completed",
+    "Completion Rate %",
+    "Last Watched Video",
+    "Last Watched At",
+    "Total Stream Views",
+    "Total Downloads (count)",
+    "Month Downloads (GB)",
+    "All-time Downloads (GB)",
+  ])];
+
+  for (const u of users) {
+    lines.push(
+      csvRow([
+        u.name,
+        userIdentity(u),
+        identityHeader === "Subjects Taught"
+          ? (u.subjects || []).join(", ")
+          : u.classAndSection ||
+            u.assignedClass?.name ||
+            [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join("-") ||
+            "",
+        formatWhen(u.lastLoginAt),
+        u.totalWatchMinutes ?? 0,
+        u.videosStarted ?? 0,
+        u.videosCompleted ?? 0,
+        u.completionRate ?? 0,
+        u.lastWatchedTitle || "",
+        formatWhen(u.lastWatchedAt),
+        u.totalStreamViews ?? 0,
+        u.allTimeDownloadCount ?? 0,
+        bytesToGbNumber(u.monthBytes),
+        bytesToGbNumber(u.allTimeBytes),
+      ]),
+    );
+  }
+
+  return lines;
+}
+
+function watchLogSectionLines(rows: SchoolOttWatchLogRow[]): string[] {
+  const lines: string[] = [
+    csvRow(["Watch Log"]),
+    csvRow(["Name", "Role", "Video Title", "Watch Time (min)", "Progress %", "Completed (Y/N)", "Last Watched At"]),
+  ];
+  for (const r of rows) {
+    lines.push(
+      csvRow([
+        r.name,
+        r.role,
+        r.videoTitle,
+        r.watchMinutes ?? 0,
+        r.progressPercent ?? 0,
+        r.completed ? "Y" : "N",
+        formatWhen(r.lastWatchedAt),
+      ]),
+    );
+  }
+  return lines;
 }
 
 /** Column order matches the super-admin OTT report format. */
@@ -117,7 +199,13 @@ export function buildSchoolsBreakdownCsv(
   return `${lines.join("\n")}\n`;
 }
 
-export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string {
+export function buildSchoolDetailReportCsv(
+  detail: SchoolOttUsageDetail,
+  opts?: {
+    users?: SchoolOttUserUsageRow[];
+    watchLog?: SchoolOttWatchLogRow[];
+  },
+): string {
   const monthLabel = formatMonthKey(detail.monthKey);
   const s = detail.summary;
   const lines: string[] = [
@@ -177,6 +265,20 @@ export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string
     lines.push(
       csvRow([v.title, v.contentId, v.streamViews, formatWhen(v.lastStreamedAt)]),
     );
+  }
+
+  if (opts?.users || opts?.watchLog) {
+    const users = opts?.users || [];
+    const students = users.filter((u) => u.role === "student");
+    const teachers = users.filter((u) => u.role === "teacher");
+    const watchLog = opts?.watchLog || [];
+
+    lines.push("");
+    lines.push(...userUsageSectionLines("Students", students, "Class & Section"));
+    lines.push("");
+    lines.push(...userUsageSectionLines("Teachers", teachers, "Subjects Taught"));
+    lines.push("");
+    lines.push(...watchLogSectionLines(watchLog));
   }
 
   return `${lines.join("\n")}\n`;

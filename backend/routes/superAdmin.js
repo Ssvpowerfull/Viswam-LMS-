@@ -14,7 +14,7 @@ import {
   superAdminHasModule,
   resolveSuperAdminModuleId,
 } from '../utils/superAdminModules.js';
-import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler, superAdminSchoolUsersOttUsageHandler } from './ott.js';
+import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler, superAdminSchoolUsersOttUsageHandler, superAdminSchoolOttWatchLogHandler } from './ott.js';
 import productRoutes, { superAdminProductRouter } from './products.js';
 import {
   listChannelContentHandler,
@@ -661,6 +661,7 @@ router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHan
 router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
 router.get('/ott/schools/:schoolId/usage-detail', superAdminSchoolOttUsageDetailHandler);
 router.get('/ott/schools/:schoolId/users-usage', superAdminSchoolUsersOttUsageHandler);
+router.get('/ott/schools/:schoolId/watch-log', superAdminSchoolOttWatchLogHandler);
 router.post('/ott/schools/:schoolId/quota/reset', resetSchoolOttQuotaHandler);
 router.get('/ott/cloud-status', getOttCloudStatusHandler);
 router.get('/ott/content/:id/preview', getSuperAdminOttCatalogPreviewHandler);

@@ -1337,6 +1337,15 @@
   box-shadow: var(--m-shadow-md);
 }
 
+/*
+ * CTAs on dark banner/hero gradients must stay white + navy.
+ * Global dark mode remaps .bg-white → --m-surface, which blends into banners.
+ */
+.vd-on-dark-cta {
+  background-color: #ffffff !important;
+  color: #0b1f3a !important;
+}
+
 /* ── Downloads page ── */
 .viswam-desktop-app .vd-downloads-page {
   max-width: min(90rem, calc(100vw - 4rem));
@@ -1779,10 +1788,22 @@
 .viswam-desktop-dark .bg-gray-50,
 .viswam-desktop-dark .bg-slate-100,
 .viswam-desktop-dark .bg-gray-100,
+.viswam-desktop-dark .bg-slate-50\/90,
+.viswam-desktop-dark .bg-slate-50\/80,
+.viswam-desktop-dark .bg-slate-50\/70,
+.viswam-desktop-dark .bg-gray-50\/90,
+.viswam-desktop-dark .bg-gray-50\/80,
+.viswam-desktop-dark .bg-gray-50\/70,
 .viswam-desktop-app.viswam-desktop-dark .bg-slate-50,
 .viswam-desktop-app.viswam-desktop-dark .bg-gray-50,
 .viswam-desktop-app.viswam-desktop-dark .bg-slate-100,
-.viswam-desktop-app.viswam-desktop-dark .bg-gray-100 {
+.viswam-desktop-app.viswam-desktop-dark .bg-gray-100,
+.viswam-desktop-app.viswam-desktop-dark .bg-slate-50\/90,
+.viswam-desktop-app.viswam-desktop-dark .bg-slate-50\/80,
+.viswam-desktop-app.viswam-desktop-dark .bg-slate-50\/70,
+.viswam-desktop-app.viswam-desktop-dark .bg-gray-50\/90,
+.viswam-desktop-app.viswam-desktop-dark .bg-gray-50\/80,
+.viswam-desktop-app.viswam-desktop-dark .bg-gray-50\/70 {
   background-color: var(--m-surface-elevated) !important;
 }
 
@@ -1813,6 +1834,71 @@
 .viswam-desktop-app.viswam-desktop-dark .abacus-page-shell {
   background-color: var(--m-bg) !important;
   color: var(--m-text);
+}
+
+/*
+ * Meta chips (e.g. "25 questions") — solid emerald + white so the count stays
+ * readable in light and dark (avoids navy/mint contrast remaps).
+ */
+.abacus-meta-chip {
+  background-color: #059669 !important;
+  border: 1px solid #047857 !important;
+  color: #ffffff !important;
+}
+
+.abacus-meta-chip--timer {
+  background-color: #0f766e !important;
+  border-color: #0d9488 !important;
+}
+
+.viswam-desktop-dark .abacus-meta-chip,
+.viswam-desktop-app.viswam-desktop-dark .abacus-meta-chip {
+  background-color: #10b981 !important;
+  border-color: #34d399 !important;
+  color: #052e16 !important;
+}
+
+.viswam-desktop-dark .abacus-meta-chip--timer,
+.viswam-desktop-app.viswam-desktop-dark .abacus-meta-chip--timer {
+  background-color: #14b8a6 !important;
+  border-color: #2dd4bf !important;
+  color: #042f2e !important;
+}
+
+/* Question index labels — stay high-contrast in light & dark */
+.abacus-q-label {
+  color: #64748b !important;
+}
+
+.abacus-q-number {
+  color: #0b1f3a !important;
+}
+
+.viswam-desktop-dark .abacus-q-label,
+.viswam-desktop-app.viswam-desktop-dark .abacus-q-label {
+  color: #94a3b8 !important;
+}
+
+.viswam-desktop-dark .abacus-q-number,
+.viswam-desktop-app.viswam-desktop-dark .abacus-q-number {
+  color: #f8fafc !important;
+}
+
+/*
+ * Some Abacus surfaces intentionally stay light even in dark mode
+ * (exercise sheet cards, result callouts, etc.). Keep their prompt text dark.
+ */
+.abacus-on-light-card-text {
+  color: #0b1f3a !important;
+}
+
+.viswam-desktop-dark .abacus-page-shell .bg-emerald-50,
+.viswam-desktop-dark .abacus-page-shell .bg-emerald-50\/80,
+.viswam-desktop-app.viswam-desktop-dark .abacus-page-shell .bg-emerald-50,
+.viswam-desktop-app.viswam-desktop-dark .abacus-page-shell .bg-emerald-50\/80 {
+  background-color: rgba(52, 211, 153, 0.14) !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+  color: #ecfdf5 !important;
 }
 
 /* Emerald/amber labels meant for light pages — brighten on dark. */

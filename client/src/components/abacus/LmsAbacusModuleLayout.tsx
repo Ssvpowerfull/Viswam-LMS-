@@ -29,6 +29,7 @@ type Props = {
   requiredRole: 'student' | 'teacher';
   backHref?: string;
   backLabel?: string;
+  showModeSubNav?: boolean;
 };
 
 export function LmsAbacusModuleLayout({
@@ -38,6 +39,7 @@ export function LmsAbacusModuleLayout({
   requiredRole,
   backHref,
   backLabel = 'Back to Abacus',
+  showModeSubNav = true,
 }: Props) {
   const { loading, profile, error } = useAbacusPortal({ role: requiredRole, strict: true });
   const [pathname, setLocation] = useLocation();
@@ -111,7 +113,7 @@ export function LmsAbacusModuleLayout({
             <p className="mt-1 text-sm text-slate-600">{profile.school.name}</p>
           ) : null}
         </header>
-        {shouldShowAbacusModeSubNav(activeId) ? (
+        {showModeSubNav && shouldShowAbacusModeSubNav(activeId) ? (
           <AbacusModeSubNav items={modeNav} activeId={activeId} />
         ) : null}
         {children}

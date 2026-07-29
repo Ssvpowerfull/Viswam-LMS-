@@ -7,6 +7,8 @@ import {
 } from "@/lib/ott-catalog-playback";
 import { FULLSCREEN_PLAYER_DIALOG } from "@/lib/fullscreen-dialog-class";
 import { PlayerChrome } from "@/components/ott/PlayerChrome";
+import { useOttWatchProgress } from "@/hooks/use-ott-watch-progress";
+import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
 
 type Props = {
   open: boolean;
@@ -15,6 +17,11 @@ type Props = {
   onClose: () => void;
   onPlaybackStarted?: () => void;
   screenProtectionEnabled?: boolean;
+  /** Omit to skip watch-progress reporting (e.g. admin/super-admin previews). Only the
+   * progressive-video branch reports — the Bunny iframe embed has no accessible player API. */
+  contentId?: string | null;
+  audience?: OttProgressAudience | null;
+  subjectId?: string;
 };
 
 const PLAYER_DIALOG_CLASS = FULLSCREEN_PLAYER_DIALOG;
@@ -31,9 +38,13 @@ export function OttStreamPlayerModal({
   onClose,
   onPlaybackStarted,
   screenProtectionEnabled = false,
+  contentId,
+  audience,
+  subjectId,
 }: Props) {
   const startedRef = useRef(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const progress = useOttWatchProgress({ audience, contentId, title, subjectId });
 
   const notifyStart = useCallback(() => {
     if (startedRef.current) return;
@@ -78,7 +89,7 @@ export function OttStreamPlayerModal({
             ) : isProgressiveVideoPlaybackUrl(playbackUrl) ? (
               <Stage>
                 <video
-                  key={playbackUrl}
+                  key={contentId || playbackUrl}
                   src={playbackUrl}
                   className="absolute inset-0 h-full w-full bg-black object-contain"
                   controls
@@ -88,6 +99,9 @@ export function OttStreamPlayerModal({
                   playsInline
                   onContextMenu={(e) => e.preventDefault()}
                   onPlay={notifyStart}
+                  onTimeUpdate={progress.onTimeUpdate}
+                  onPause={progress.onPause}
+                  onEnded={progress.onEnded}
                   onError={() =>
                     setLoadError(
                       "Could not play this video. Re-sync the file or check your connection.",

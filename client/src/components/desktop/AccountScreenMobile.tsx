@@ -1,13 +1,8 @@
 import { useState } from "react";
-import { Moon, Sun, Monitor, KeyRound, User, ChevronDown } from "lucide-react";
+import { Link } from "wouter";
+import { KeyRound, User, ChevronDown, FileText, ChevronRight } from "lucide-react";
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
-import {
-  getDesktopAppearance,
-  isSuperAdminDesktopRole,
-  setDesktopAppearance,
-  type DesktopAppearance,
-} from "@/lib/desktop-app-shell";
 import {
   VdPage,
   VdPageHeader,
@@ -22,12 +17,6 @@ function initials(name?: string): string {
   return (parts[0]?.[0] || "").concat(parts[1]?.[0] || "").toUpperCase() || n[0].toUpperCase();
 }
 
-const APPEARANCE_OPTIONS: { id: DesktopAppearance; label: string; icon: typeof Sun }[] = [
-  { id: "light", label: "Light", icon: Sun },
-  { id: "dark", label: "Dark", icon: Moon },
-  { id: "system", label: "System", icon: Monitor },
-];
-
 export function AccountScreenMobile({
   name,
   email,
@@ -35,6 +24,7 @@ export function AccountScreenMobile({
   onLogout,
   showUsage = false,
   ottAudience,
+  studentReportsHref,
 }: {
   name?: string;
   email?: string;
@@ -43,9 +33,8 @@ export function AccountScreenMobile({
   /** Show OTT stream/download quota (admin & teacher). */
   showUsage?: boolean;
   ottAudience?: "admin" | "teacher";
+  studentReportsHref?: string;
 }) {
-  const showAppearance = !isSuperAdminDesktopRole();
-  const [appearance, setAppearance] = useState<DesktopAppearance>(getDesktopAppearance());
   const [showPassword, setShowPassword] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
 
@@ -114,36 +103,25 @@ export function AccountScreenMobile({
         </VdSurface>
       ) : null}
 
-      {showAppearance ? (
-        <VdSurface className="mb-4">
-          <div className="mb-3 text-sm font-bold" style={{ color: "var(--m-text)" }}>
-            Appearance
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {APPEARANCE_OPTIONS.map((opt) => {
-              const Icon = opt.icon;
-              const active = appearance === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    setAppearance(opt.id);
-                    setDesktopAppearance(opt.id);
-                  }}
-                  className="vd-pressable flex flex-col items-center gap-1.5 rounded-xl border py-3 text-xs font-bold transition-colors"
-                  style={{
-                    background: active ? "var(--m-accent-muted)" : "transparent",
-                    borderColor: active ? "var(--m-accent)" : "var(--m-border)",
-                    color: active ? "var(--m-accent)" : "var(--m-text-muted)",
-                  }}
-                >
-                  <Icon className="h-5 w-5" />
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+      {studentReportsHref ? (
+        <VdSurface className="mb-4" padding={false}>
+          <Link href={studentReportsHref} className="flex w-full items-center gap-3 p-4 text-left">
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{ background: "var(--m-accent-muted)" }}
+            >
+              <FileText className="h-5 w-5" style={{ color: "var(--m-accent)" }} />
+            </div>
+            <div className="flex-1">
+              <div className="text-sm font-bold" style={{ color: "var(--m-text)" }}>
+                Student Reports
+              </div>
+              <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                View practice and assessment reports
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4" style={{ color: "var(--m-accent)" }} />
+          </Link>
         </VdSurface>
       ) : null}
 

@@ -124,7 +124,7 @@ export function StudentDashboardOttSection({
               ? `${featured.subjectName}${featured.classLabel ? ` · ${featured.classLabel}` : ""}`
               : "Stream-free — save videos and watch anytime"}
           </p>
-          <span className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[13px] font-bold" style={{ color: "#0B1F3A" }}>
+          <span className="vd-on-dark-cta mt-4 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[13px] font-bold">
             <Download className="h-4 w-4" />
             {ctaLabel}
           </span>

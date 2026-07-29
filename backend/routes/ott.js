@@ -255,3 +255,20 @@ export async function superAdminSchoolUsersOttUsageHandler(req, res) {
     });
   }
 }
+
+export async function superAdminSchoolOttWatchLogHandler(req, res) {
+  try {
+    const { getSchoolUsersOttWatchLog } = await import('../services/ottUsageService.js');
+    const data = await getSchoolUsersOttWatchLog(req.params.schoolId, {
+      monthKey: req.query.monthKey,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    const status = err.status || 500;
+    console.error('Super admin school OTT watch log:', err);
+    res.status(status).json({
+      success: false,
+      message: err.message || 'Failed to load school OTT watch log',
+    });
+  }
+}

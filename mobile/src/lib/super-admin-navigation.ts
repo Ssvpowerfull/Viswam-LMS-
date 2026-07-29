@@ -1,11 +1,13 @@
+import type { Href } from 'expo-router';
 import { SUPER_ADMIN_MODULES } from '@/src/lib/super-admin-modules';
 import { getStoredUser } from '@/src/lib/api';
 import { superAdminCanAccessModule } from '@/src/lib/super-admin-access';
 import { Alert } from 'react-native';
 
+/** Minimal router surface so expo-router `useRouter()` assigns without Href variance issues. */
 type NavRouter = {
-  push: (href: { pathname: string; params?: Record<string, string> }) => void;
-  replace?: (href: { pathname: string; params?: Record<string, string> }) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  push: (href: any) => void;
 };
 
 export type SuperAdminOttTab = 'upload' | 'restrictions' | 'catalog';
@@ -43,11 +45,7 @@ export function openSuperAdminNativeModule(router: NavRouter, viewKey: string) {
       return;
     }
     const target = resolveSuperAdminModuleTarget(viewKey);
-    if (target.nativePath.includes('(tabs)')) {
-      router.push({ pathname: target.nativePath as '/super-admin/(tabs)' });
-      return;
-    }
-    router.push({ pathname: target.nativePath as never });
+    router.push(target.nativePath as Href);
   })();
 }
 

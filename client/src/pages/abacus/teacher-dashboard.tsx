@@ -1,5 +1,5 @@
 import { Redirect, useLocation, useSearch } from 'wouter';
-import { BookOpen, ClipboardList, GraduationCap, Users } from 'lucide-react';
+import { BookOpen, GraduationCap, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AbacusActionCard, AbacusStatCard } from '@/components/abacus/AbacusActionCard';
@@ -117,16 +117,6 @@ export default function AbacusTeacherDashboard() {
                   subtitle={`${teacherCount} active teachers`}
                 />
               ) : null}
-              <AbacusQuickAccessTile
-                href={`${ABACUS_ROUTES.teacherDashboard}?tab=students`}
-                title="Student reports"
-                subtitle={
-                  isSchoolLogin
-                    ? `${studentCount} students — tap report icon for scores`
-                    : `${studentCount} assigned — open practice reports`
-                }
-                icon={ClipboardList}
-              />
               <AbacusQuickAccessTile
                 href={`${ABACUS_ROUTES.teacherDashboard}?tab=students`}
                 title={isSchoolLogin ? 'School students' : 'My students'}

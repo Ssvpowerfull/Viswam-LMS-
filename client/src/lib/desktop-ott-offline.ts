@@ -30,6 +30,7 @@ export type OttDownloadProgress = {
   received: number;
   total: number;
   percent: number;
+  title?: string;
 };
 
 declare global {

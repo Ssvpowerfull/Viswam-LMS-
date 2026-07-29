@@ -12,6 +12,8 @@ import { toPlaybackUri, type OfflineOttFile } from '@/src/lib/ott-offline';
 import { resolveOfflineCastMediaUrl, stopOfflineCastServer } from '@/src/lib/ott-offline-cast';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
+import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
+import type { OttProgressAudience } from '@/src/lib/ott-api';
 
 type Props = {
   file: OfflineOttFile;
@@ -19,6 +21,9 @@ type Props = {
   screenProtectionEnabled?: boolean;
   /** When true, Chromecast / AirPlay stay available even if screenshots are blocked. */
   allowCasting?: boolean;
+  /** Omit to skip watch-progress reporting. */
+  audience?: OttProgressAudience | null;
+  subjectId?: string;
 };
 
 /** Full-screen offline player - landscape only while playing. */
@@ -27,6 +32,8 @@ export function OttOfflineVideoPlayer({
   onClose,
   screenProtectionEnabled = false,
   allowCasting = false,
+  audience,
+  subjectId,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [ended, setEnded] = useState(false);
@@ -40,6 +47,12 @@ export function OttOfflineVideoPlayer({
   const playbackUri = toPlaybackUri(file.localUri);
   const castingAllowed = allowCasting || !screenProtectionEnabled;
   useOttScreenProtection(screenProtectionEnabled);
+  const progress = useOttWatchProgress({
+    audience,
+    contentId: file.contentId,
+    title: file.title,
+    subjectId,
+  });
 
   useEffect(() => {
     setEnded(false);
@@ -102,6 +115,12 @@ export function OttOfflineVideoPlayer({
     void ensureLandscapePlayback();
   }, [ensureLandscapePlayback]);
 
+  // Final heartbeat if the player unmounts without an explicit pause/end (e.g. back button).
+  useEffect(() => {
+    return () => progress.forceFlush();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file.contentId]);
+
   return (
     <View style={styles.root}>
       <View style={styles.stage}>
@@ -132,8 +151,13 @@ export function OttOfflineVideoPlayer({
             }}
             onPlayingChange={(playing) => {
               if (playing) void ensureLandscapePlayback();
+              else progress.forceFlush();
             }}
-            onPlayToEnd={() => setEnded(true)}
+            onPlayToEnd={() => {
+              setEnded(true);
+              progress.forceFlush();
+            }}
+            onTimeUpdate={progress.onTimeUpdate}
             onError={() =>
               setLoadError('Could not play this file. Try downloading again when online.')
             }

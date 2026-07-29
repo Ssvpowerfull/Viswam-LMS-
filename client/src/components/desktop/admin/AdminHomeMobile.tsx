@@ -201,13 +201,9 @@ export default function AdminHomeMobile({
     [productScope],
   );
 
-  const schoolHasAbacus = useMemo(
-    () =>
-      assignedProducts.some((product) =>
-        isAbacusProductRef(product.productCode, product.productName),
-      ),
-    [assignedProducts],
-  );
+  // School Admin always treats Abacus as licensed under 21st Century Skills
+  // (My Programs stays curriculum-only; Abacus opens from this rail).
+  const schoolHasAbacus = true;
 
   const openPaths = useCallback(() => onNavigate("learning-paths"), [onNavigate]);
 
@@ -227,18 +223,15 @@ export default function AdminHomeMobile({
       workspace?.catalogProducts ?? productScope?.catalogProducts ?? null;
 
     const tiles = buildDashboardProgramTiles(assignedProducts, openProduct, {
-      // School-admin My Programs is curriculum-only — Abacus is forced under
-      // 21st Century Skills below (locked or unlocked).
       includeAbacus: false,
       activeCatalogProducts: catalog,
     });
 
-    const myPrograms = tiles.myPrograms.filter(
+    const curriculumPrograms = tiles.myPrograms.filter(
       (tile) => !isAbacusProductRef(tile.key, tile.name),
     );
 
-    // Strip any catalog-derived Abacus, then always inject one so it shows even
-    // while the live catalog is still null / omits ABACUS.
+    // Never keep Abacus under “not yet licensed” when the school has it.
     const centuryWithoutAbacus = tiles.unsubscribedPrograms.filter(
       (tile) => !isAbacusProductRef(tile.key, tile.name),
     );
@@ -257,8 +250,15 @@ export default function AdminHomeMobile({
         : { locked: true },
     );
 
+    if (schoolHasAbacus && abacusTile) {
+      return {
+        myPrograms: [abacusTile, ...curriculumPrograms],
+        unsubscribedPrograms: centuryWithoutAbacus,
+      };
+    }
+
     return {
-      myPrograms,
+      myPrograms: curriculumPrograms,
       unsubscribedPrograms: abacusTile
         ? [...centuryWithoutAbacus, abacusTile]
         : centuryWithoutAbacus,

@@ -54,6 +54,15 @@ function scopesForLookup(_userDataPath, scope) {
   return [role];
 }
 
+function isActiveDownloadPath(localPath) {
+  const target = normalizePath(localPath);
+  if (!target) return false;
+  for (const active of activeDownloads.values()) {
+    if (active?.destPath && samePath(active.destPath, target)) return true;
+  }
+  return false;
+}
+
 function recoverOrphanedFiles(userDataPath, scope) {
   const dir = scopeDir(userDataPath, scope);
   const index = readIndex(userDataPath, scope);
@@ -62,6 +71,10 @@ function recoverOrphanedFiles(userDataPath, scope) {
   for (const file of fs.readdirSync(dir)) {
     if (!file.endsWith('.mp4')) continue;
     const localPath = path.join(dir, file);
+    // Mid-download files are written before the index row exists — never label them
+    // as "Recovered download" or the Downloads banner shows that placeholder title.
+    if (isActiveDownloadPath(localPath)) continue;
+
     const known = Object.values(index).some((row) => samePath(row?.localPath, localPath));
     if (known) continue;
 
@@ -79,10 +92,12 @@ function recoverOrphanedFiles(userDataPath, scope) {
 
     if (index[contentId]?.localPath === localPath) continue;
 
+    const previousTitle = String(index[contentId]?.title || '').trim();
     index[contentId] = {
       contentId,
       localPath,
-      title: index[contentId]?.title || 'Recovered download',
+      title:
+        previousTitle && previousTitle !== 'Recovered download' ? previousTitle : 'Video',
       bytes: stat.size,
       downloadedAt: index[contentId]?.downloadedAt || stat.mtime.toISOString(),
       classNumber: index[contentId]?.classNumber,
@@ -213,6 +228,8 @@ function listOffline(userDataPath, scope) {
       pruneByScope.set(sourceScope, index);
       continue;
     }
+    // Mid-download files must not appear as playable offline.
+    if (isActiveDownloadPath(row.localPath)) continue;
     // Drop stale index rows that point at another account's files (legacy merge leak).
     if (accountId && !rowOwnedByScope(userDataPath, `${role}:${accountId}`, row.localPath)) {
       const index = pruneByScope.get(sourceScope) ?? readIndex(userDataPath, sourceScope);
@@ -240,6 +257,7 @@ function getOfflineWithScope(userDataPath, scope, contentId) {
     const index = readIndex(userDataPath, lookupScope);
     const row = findRowInIndex(index, id);
     if (!row?.localPath || !pathExists(row.localPath)) continue;
+    if (isActiveDownloadPath(row.localPath)) continue;
     if (accountId && !rowOwnedByScope(userDataPath, `${role}:${accountId}`, row.localPath)) {
       continue;
     }
@@ -431,8 +449,24 @@ async function downloadToDevice(
   meta = {},
 ) {
   const id = String(contentId);
+  const resolvedTitle = String(title || '').trim() || 'Video';
   const existing = getOffline(userDataPath, scope, id);
-  if (existing) return existing;
+  if (
+    existing?.localPath &&
+    pathExists(existing.localPath) &&
+    existing.bytes > 0 &&
+    !isActiveDownloadPath(existing.localPath)
+  ) {
+    const existingTitle = String(existing.title || '').trim();
+    const isPlaceholder =
+      !existingTitle ||
+      existingTitle === 'Recovered download' ||
+      existingTitle === 'Video';
+    // Incomplete recovered orphans often use placeholder titles — re-download those.
+    if (!isPlaceholder) {
+      return existing;
+    }
+  }
 
   const dir = scopeDir(userDataPath, scope);
   const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -444,9 +478,13 @@ async function downloadToDevice(
   }
 
   const trackKey = activeKey(scope, id);
+  const reportProgress = onProgress
+    ? (progress) => onProgress({ ...progress, title: resolvedTitle })
+    : undefined;
+
   let bytes;
   try {
-    bytes = await downloadRemote(remoteUrl, destPath, headers, onProgress, trackKey);
+    bytes = await downloadRemote(remoteUrl, destPath, headers, reportProgress, trackKey);
   } finally {
     activeDownloads.delete(trackKey);
   }
@@ -454,7 +492,7 @@ async function downloadToDevice(
   const row = {
     contentId: id,
     localPath: destPath,
-    title: title || 'Video',
+    title: resolvedTitle,
     bytes,
     downloadedAt: new Date().toISOString(),
     classNumber: String(meta.classNumber || '').trim() || undefined,

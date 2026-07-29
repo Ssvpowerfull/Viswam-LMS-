@@ -37,6 +37,7 @@ import { applyDesktopAppShellClass } from "@/lib/desktop-app-shell";
 import { useUrlTabParam } from "@/lib/desktop/use-url-tab";
 import { writeUiCache } from "@/lib/desktop/ui-cache";
 import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
+import { LMS_ABACUS_ROUTES } from "@/lib/lms-abacus-routes";
 import { ProgramsBrowseLoading } from "@/components/super-admin/StreamingLearningPathsBrowse";
 
 const TeacherHomeMobile = lazy(() => import("@/components/desktop/teacher/TeacherHomeMobile"));
@@ -269,6 +270,7 @@ export function TeacherPortalHome() {
             onLogout={handleLogout}
             showUsage
             ottAudience="teacher"
+            studentReportsHref={LMS_ABACUS_ROUTES.teacher.reports}
           />
         ) : tab === "content" ? (
           <Suspense fallback={

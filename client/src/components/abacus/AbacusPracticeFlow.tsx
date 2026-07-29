@@ -308,11 +308,11 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
           />
 
           <div className="mt-4 flex flex-wrap gap-2">
-            <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-[#0b1f3a]">
+            <span className="abacus-meta-chip inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold tracking-wide">
               {questionCount} questions
             </span>
             {timeLimit ? (
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">
+              <span className="abacus-meta-chip abacus-meta-chip--timer inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold tracking-wide">
                 {Math.floor(timeLimit / 60)}:{String(timeLimit % 60).padStart(2, '0')} timer
               </span>
             ) : null}

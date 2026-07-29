@@ -732,6 +732,7 @@ export async function postOttWatchProgress(
     durationSeconds: number;
     watchTimeDelta?: number;
     title?: string;
+    subjectId?: string;
   },
 ): Promise<void> {
   const path = ottProgressPath(audience);

@@ -1,4 +1,4 @@
-import { getUserOttUsageReport, getSchoolUsersOttUsage } from '../services/ottUsageService.js';
+import { getUserOttUsageReport, getSchoolUsersOttUsage, getSchoolUsersOttWatchLog } from '../services/ottUsageService.js';
 
 export async function getStudentOttUsageHandler(req, res) {
   try {
@@ -44,6 +44,22 @@ export async function getAdminSchoolUsersOttUsageHandler(req, res) {
     res.status(err.status || 500).json({
       success: false,
       message: err.message || 'Failed to load school OTT usage',
+    });
+  }
+}
+
+export async function getSuperAdminSchoolOttWatchLogHandler(req, res) {
+  try {
+    const data = await getSchoolUsersOttWatchLog(req.params.schoolId, {
+      monthKey: req.query.monthKey,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    const status = err.status || 500;
+    console.error('Super admin school OTT watch log:', err);
+    res.status(status).json({
+      success: false,
+      message: err.message || 'Failed to load school OTT watch log',
     });
   }
 }

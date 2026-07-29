@@ -83,7 +83,9 @@ export function TeacherOttPanel({
   const [desktopInstaller, setDesktopInstaller] = useState<DesktopAppInfo | null>(null);
   const [search, setSearch] = useState("");
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
-  const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
+  const [player, setPlayer] = useState<{ title: string; url: string; contentId: string } | null>(
+    null,
+  );
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
   const [streamBusyId, setStreamBusyId] = useState<string | null>(null);
   const [appStorage, setAppStorage] = useState({ count: 0, bytes: 0 });
@@ -207,7 +209,7 @@ export function TeacherOttPanel({
         });
         return;
       }
-      setPlayer({ title, url });
+      setPlayer({ title, url, contentId });
     },
     [desktopApp, toast],
   );
@@ -561,7 +563,7 @@ export function TeacherOttPanel({
                         Watch now
                       </Button>
                     ) : null}
-                    {desktopApp && onDevice ? (
+                    {desktopApp && onDevice && !busy ? (
                       <Button
                         type="button"
                         size="sm"
@@ -609,6 +611,8 @@ export function TeacherOttPanel({
         title={player?.title || ""}
         playbackUrl={player?.url || null}
         onClose={() => setPlayer(null)}
+        contentId={player?.contentId}
+        audience="teacher"
       />
       <OttStreamPlayerModal
         open={Boolean(streaming)}
@@ -618,6 +622,8 @@ export function TeacherOttPanel({
           (quota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false
         }
         onClose={() => setStreaming(null)}
+        contentId={streaming?.contentId}
+        audience="teacher"
         onPlaybackStarted={() => {
           const contentId = streaming?.contentId;
           if (!contentId) return;

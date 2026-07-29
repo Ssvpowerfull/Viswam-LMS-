@@ -111,7 +111,8 @@ let line=document.createElement("div");
 line.className="rod-line";
 rod.appendChild(line);
 
-if(i%3===0){
+/* Unit dots every 3 rods from the ones place (rightmost). */
+if((RODS-1-i)%3===0){
 let dot=document.createElement("div");
 dot.className="unit-dot";
 rod.appendChild(dot);

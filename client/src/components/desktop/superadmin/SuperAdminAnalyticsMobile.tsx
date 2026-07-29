@@ -28,6 +28,7 @@ import {
 import { saveXlsxReportFile } from "@/lib/desktop/save-report-file";
 import {
   fetchSchoolOttUsageDetail,
+  fetchSchoolOttWatchLog,
   fetchSchoolsOttUsageAnalytics,
   formatDataSize,
   formatMonthKey,
@@ -35,6 +36,8 @@ import {
   resetSchoolOttQuota,
   type SchoolOttUsageDetail,
   type SchoolOttUsageRow,
+  type SchoolOttUserUsageRow,
+  type SchoolOttWatchLogRow,
   type SchoolsOttUsageAnalytics,
 } from "@/lib/super-admin/school-ott-analytics";
 import { useToast } from "@/hooks/use-toast";
@@ -185,11 +188,91 @@ function MonthPill({ label }: { label: string }) {
   );
 }
 
-function formatWhen(iso?: string): string {
+function formatWhen(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function userIdentityLine(row: SchoolOttUserUsageRow): string {
+  if (row.role === "teacher") {
+    const subjects = (row.subjects || []).join(", ");
+    return subjects ? `Subjects: ${subjects}` : "Subjects: —";
+  }
+  const cls =
+    row.classAndSection ||
+    row.assignedClass?.name ||
+    [row.assignedClass?.classNumber, row.assignedClass?.section].filter(Boolean).join("-") ||
+    "—";
+  return `Class: ${cls}`;
+}
+
+function UserDetailCard({ row }: { row: SchoolOttUserUsageRow }) {
+  const isTeacher = row.role === "teacher";
+  return (
+    <div
+      className="mb-2 flex items-start gap-3 rounded-2xl border p-3.5"
+      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+    >
+      <div
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+        style={{
+          background: isTeacher ? "rgba(14,165,233,0.12)" : "rgba(26,53,87,0.1)",
+        }}
+      >
+        <Users className="h-5 w-5" style={{ color: isTeacher ? "#0EA5E9" : "#1A3557" }} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-bold" style={{ color: "var(--m-text)" }}>
+          {row.name}
+        </div>
+        <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          {row.email || row.username || "—"} · {userIdentityLine(row)}
+        </div>
+        <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          Last login: {formatWhen(row.lastLoginAt)} · Watch {formatWatch(row.totalWatchMinutes ?? 0)} ·{" "}
+          {row.videosStarted ?? 0} started · {row.videosCompleted ?? 0} completed ({row.completionRate ?? 0}%)
+        </div>
+        <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          Last watched: {row.lastWatchedTitle || "—"}
+          {row.lastWatchedAt ? ` · ${formatWhen(row.lastWatchedAt)}` : ""}
+        </div>
+        <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          Streams: {(row.totalStreamViews ?? 0).toLocaleString()} · Downloads:{" "}
+          {formatDataSize(row.monthBytes)} this month · {formatDataSize(row.allTimeBytes)} all-time
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WatchLogCard({ row }: { row: SchoolOttWatchLogRow }) {
+  return (
+    <div
+      className="mb-2 flex items-start gap-3 rounded-2xl border p-3.5"
+      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+    >
+      <div
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+        style={{ background: "rgba(14,165,233,0.12)" }}
+      >
+        <PlayCircle className="h-5 w-5" style={{ color: "#0EA5E9" }} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-bold" style={{ color: "var(--m-text)" }}>
+          {row.videoTitle}
+        </div>
+        <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          {row.name} · {row.role === "teacher" ? "Teacher" : "Student"}
+        </div>
+        <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+          {formatWatch(row.watchMinutes)} · {row.progressPercent ?? 0}% ·{" "}
+          {row.completed ? "Completed" : "In progress"} · {formatWhen(row.lastWatchedAt)}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /* ── Detail (drill-down) ── */
@@ -205,12 +288,18 @@ function SchoolDetail({
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
+  const [watchLog, setWatchLog] = useState<SchoolOttWatchLogRow[]>([]);
   const [resetting, setResetting] = useState(false);
   const [downloadingXlsx, setDownloadingXlsx] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setDetail(await fetchSchoolOttUsageDetail(schoolId));
+    const [usage, log] = await Promise.all([
+      fetchSchoolOttUsageDetail(schoolId),
+      fetchSchoolOttWatchLog(schoolId),
+    ]);
+    setDetail(usage);
+    setWatchLog(log?.rows || []);
     setLoading(false);
   }, [schoolId]);
 
@@ -233,7 +322,10 @@ function SchoolDetail({
 
   const handleDownloadReport = async () => {
     if (!detail) return;
-    const csv = buildSchoolDetailReportCsv(detail);
+    const csv = buildSchoolDetailReportCsv(detail, {
+      users: detail.users || [],
+      watchLog,
+    });
     const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
     const res = await saveCsvReportFile(filename, csv);
     if (res.cancelled) return;
@@ -252,7 +344,10 @@ function SchoolDetail({
     if (!detail) return;
     setDownloadingXlsx(true);
     try {
-      const wb = buildSchoolDetailReportWorkbook(detail);
+      const wb = buildSchoolDetailReportWorkbook(detail, {
+        users: detail.users || [],
+        watchLog,
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
       const res = await saveXlsxReportFile(filename, workbookToArray(wb));
       if (res.cancelled) return;
@@ -271,6 +366,8 @@ function SchoolDetail({
   };
 
   const s = detail?.summary;
+  const students = (detail?.users || []).filter((u) => u.role === "student");
+  const teachers = (detail?.users || []).filter((u) => u.role === "teacher");
 
   return (
     <div className="vd-content px-4 pb-24 pt-3 sm:px-6">
@@ -433,6 +530,30 @@ function SchoolDetail({
             </div>
           )}
 
+          <SectionTitle title="Students" count={students.length} />
+          {students.length === 0 ? (
+            <EmptyRow text="No students in this school." />
+          ) : (
+            students.map((u) => <UserDetailCard key={u.userId} row={u} />)
+          )}
+
+          <div className="h-4" />
+          <SectionTitle title="Teachers" count={teachers.length} />
+          {teachers.length === 0 ? (
+            <EmptyRow text="No teachers in this school." />
+          ) : (
+            teachers.map((u) => <UserDetailCard key={u.userId} row={u} />)
+          )}
+
+          <div className="h-4" />
+          <SectionTitle title="Watch log" count={watchLog.length} />
+          {watchLog.length === 0 ? (
+            <EmptyRow text="No watch progress recorded." />
+          ) : (
+            watchLog.map((r) => <WatchLogCard key={`${r.userId}-${r.contentId}`} row={r} />)
+          )}
+
+          <div className="h-4" />
           <SectionTitle title="Downloaded videos" count={detail.downloadedVideos.length} />
           {detail.downloadedVideos.length === 0 ? (
             <EmptyRow text="No downloads recorded." />
@@ -568,7 +689,10 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   const downloadSchoolReport = async (row: SchoolOttUsageRow) => {
     setDownloadingSchoolId(row.schoolId);
     try {
-      const detail = await fetchSchoolOttUsageDetail(row.schoolId);
+      const [detail, watchLog] = await Promise.all([
+        fetchSchoolOttUsageDetail(row.schoolId),
+        fetchSchoolOttWatchLog(row.schoolId),
+      ]);
       if (!detail) {
         toast({
           title: "Download failed",
@@ -577,7 +701,10 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
         });
         return;
       }
-      const csv = buildSchoolDetailReportCsv(detail);
+      const csv = buildSchoolDetailReportCsv(detail, {
+        users: detail.users || [],
+        watchLog: watchLog?.rows || [],
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.csv`;
       const res = await saveCsvReportFile(filename, csv);
       if (res.cancelled) return;
@@ -604,7 +731,10 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   const downloadSchoolReportXlsx = async (row: SchoolOttUsageRow) => {
     setDownloadingSchoolIdXlsx(row.schoolId);
     try {
-      const detail = await fetchSchoolOttUsageDetail(row.schoolId);
+      const [detail, watchLog] = await Promise.all([
+        fetchSchoolOttUsageDetail(row.schoolId),
+        fetchSchoolOttWatchLog(row.schoolId),
+      ]);
       if (!detail) {
         toast({
           title: "Download failed",
@@ -613,7 +743,10 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
         });
         return;
       }
-      const wb = buildSchoolDetailReportWorkbook(detail);
+      const wb = buildSchoolDetailReportWorkbook(detail, {
+        users: detail.users || [],
+        watchLog: watchLog?.rows || [],
+      });
       const filename = `ott-report-${slugifyReportName(detail.schoolName)}-${detail.monthKey}.xlsx`;
       const res = await saveXlsxReportFile(filename, workbookToArray(wb));
       if (res.cancelled) return;

@@ -67,6 +67,16 @@ export default function StudentLayout() {
         }}
       />
       <Tabs.Screen
+        name="learn"
+        options={{
+          title: MY_CLASSES_LABEL,
+          tabBarLabel: MY_CLASSES_LABEL,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'school' : 'school-outline'} size={20} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="daily-dose"
         options={{
           title: 'Daily Dose',
@@ -78,26 +88,13 @@ export default function StudentLayout() {
       <Tabs.Screen
         name="ott"
         options={{
-          title: 'OTT',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'play-circle' : 'play-circle-outline'} size={20} color={color} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen
         name="periods"
         options={{
           href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="learn"
-        options={{
-          title: MY_CLASSES_LABEL,
-          tabBarLabel: MY_CLASSES_LABEL,
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'school' : 'school-outline'} size={20} color={color} />
-          ),
         }}
       />
       <Tabs.Screen

@@ -164,8 +164,8 @@ let line=document.createElement("div");
 line.className="rod-line";
 rod.appendChild(line);
 
-// CREATE DOT ONLY ON RODS 1,4,7,10,13
-if(i%3===0){
+/* Unit dots every 3 rods from the ones place (rightmost) — rods 1,4,7,10,13 on a 13-rod board. */
+if((RODS-1-i)%3===0){
 let dot=document.createElement("div");
 dot.className="unit-dot";
 rod.appendChild(dot);

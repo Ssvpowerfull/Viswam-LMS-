@@ -4,6 +4,8 @@ import {
   formatQuotaUsage,
   type SchoolOttUsageDetail,
   type SchoolOttUsageRow,
+  type SchoolOttUserUsageRow,
+  type SchoolOttWatchLogRow,
   type SchoolsOttUsageAnalytics,
 } from '@/src/lib/super-admin/school-ott-analytics';
 
@@ -126,8 +128,97 @@ function formatLastVideo(ref?: { title?: string; at?: string } | null): string {
   return when ? `${ref.title} (${when})` : ref.title;
 }
 
-/** Full per-school report - summary plus video-level downloads and streams. */
-export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string {
+function bytesToGbNumber(bytes: number): number {
+  return Number(((Number(bytes) || 0) / 1024 ** 3).toFixed(2));
+}
+
+function userIdentity(row: SchoolOttUserUsageRow): string {
+  return row.email || row.username || '';
+}
+
+function userUsageSectionLines(
+  title: string,
+  users: SchoolOttUserUsageRow[],
+  identityHeader: string,
+): string[] {
+  const lines: string[] = [
+    csvRow([title]),
+    csvRow([
+      'Name',
+      'Username/Email',
+      identityHeader,
+      'Last Login',
+      'Total Watch Time (min)',
+      'Videos Started',
+      'Videos Completed',
+      'Completion Rate %',
+      'Last Watched Video',
+      'Last Watched At',
+      'Total Stream Views',
+      'Total Downloads (count)',
+      'Month Downloads (GB)',
+      'All-time Downloads (GB)',
+    ]),
+  ];
+
+  for (const u of users) {
+    lines.push(
+      csvRow([
+        u.name,
+        userIdentity(u),
+        identityHeader === 'Subjects Taught'
+          ? (u.subjects || []).join(', ')
+          : u.classAndSection ||
+            u.assignedClass?.name ||
+            [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join('-') ||
+            '',
+        formatWhen(u.lastLoginAt),
+        u.totalWatchMinutes ?? 0,
+        u.videosStarted ?? 0,
+        u.videosCompleted ?? 0,
+        u.completionRate ?? 0,
+        u.lastWatchedTitle || '',
+        formatWhen(u.lastWatchedAt),
+        u.totalStreamViews ?? 0,
+        u.allTimeDownloadCount ?? 0,
+        bytesToGbNumber(u.monthBytes),
+        bytesToGbNumber(u.allTimeBytes),
+      ]),
+    );
+  }
+
+  return lines;
+}
+
+function watchLogSectionLines(rows: SchoolOttWatchLogRow[]): string[] {
+  const lines: string[] = [
+    csvRow(['Watch Log']),
+    csvRow(['Name', 'Role', 'Video Title', 'Watch Time (min)', 'Progress %', 'Completed (Y/N)', 'Last Watched At']),
+  ];
+  for (const r of rows) {
+    lines.push(
+      csvRow([
+        r.name,
+        r.role,
+        r.videoTitle,
+        r.watchMinutes ?? 0,
+        r.progressPercent ?? 0,
+        r.completed ? 'Y' : 'N',
+        formatWhen(r.lastWatchedAt),
+      ]),
+    );
+  }
+  return lines;
+}
+
+/** Full per-school report - summary, video-level downloads/streams, plus every student and teacher. */
+export function buildSchoolDetailReportCsv(
+  detail: SchoolOttUsageDetail,
+  opts?: {
+    users?: SchoolOttUserUsageRow[];
+    watchLog?: SchoolOttWatchLogRow[];
+  },
+): string {
   const monthLabel = formatMonthKey(detail.monthKey);
   const { summary: s } = detail;
   const lines: string[] = [
@@ -169,37 +260,17 @@ export function buildSchoolDetailReportCsv(detail: SchoolOttUsageDetail): string
     lines.push('');
   }
 
-  const usersWithDownloads = (detail.users || []).filter(
-    (u) => u.monthBytes > 0 || u.allTimeBytes > 0,
-  );
-  if (usersWithDownloads.length) {
-    lines.push(csvRow(['User download usage']));
-    lines.push(
-      csvRow([
-        'Name',
-        'Role',
-        'Email',
-        'Month downloads',
-        'Month data',
-        'All-time downloads',
-        'All-time data',
-      ]),
-    );
-    for (const u of usersWithDownloads) {
-      lines.push(
-        csvRow([
-          u.name,
-          u.role,
-          u.email,
-          u.monthDownloadCount,
-          formatDataSize(u.monthBytes),
-          u.allTimeDownloadCount,
-          formatDataSize(u.allTimeBytes),
-        ]),
-      );
-    }
-    lines.push('');
-  }
+  const users = opts?.users ?? detail.users ?? [];
+  const students = users.filter((u) => u.role === 'student');
+  const teachers = users.filter((u) => u.role === 'teacher');
+  const watchLog = opts?.watchLog || [];
+
+  lines.push(...userUsageSectionLines('Students', students, 'Class & Section'));
+  lines.push('');
+  lines.push(...userUsageSectionLines('Teachers', teachers, 'Subjects Taught'));
+  lines.push('');
+  lines.push(...watchLogSectionLines(watchLog));
+  lines.push('');
 
   lines.push(
     csvRow(['Downloaded videos']),

@@ -38,7 +38,7 @@ function PhysicalProblemCard({
         compact ? 'min-h-[108px] gap-1 p-2' : 'min-h-[130px] gap-1.5 p-2.5',
       )}
     >
-      <p className={cn('font-bold text-slate-500', compact ? 'text-[10px]' : 'text-xs')}>
+      <p className={cn('abacus-q-label font-bold', compact ? 'text-[10px]' : 'text-xs')}>
         Q{questionNumber}
       </p>
       <AbacusQuestionText
@@ -82,7 +82,7 @@ export function AbacusPhysicalPracticeSheet({
     <div className={cn(desktop ? 'px-3 pb-6 pt-2' : 'px-4 pb-8 pt-4')}>
       <p
         className={cn(
-          'font-bold text-[#0b1f3a]',
+          'abacus-q-number font-bold',
           desktop ? 'mb-2 text-sm' : 'mb-4 text-base',
         )}
       >

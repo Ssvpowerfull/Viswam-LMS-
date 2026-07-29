@@ -138,7 +138,7 @@ line.className="rod-line";
 rod.appendChild(line);
 
 // CREATE DOT ONLY ON RODS 1,4,7,10,13
-if(i%3===0){
+if((RODS-1-i)%3===0){
 let dot=document.createElement("div");
 dot.className="unit-dot";
 rod.appendChild(dot);

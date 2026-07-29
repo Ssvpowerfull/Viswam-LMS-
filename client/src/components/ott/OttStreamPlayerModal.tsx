@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, Shield } from "lucide-react";
+import playerjs, { type TimeUpdateData } from "player.js";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   isBunnyStreamEmbedPlaybackUrl,
@@ -30,6 +31,17 @@ function Stage({ children }: { children: ReactNode }) {
   return <div className="absolute inset-0 h-full w-full bg-black">{children}</div>;
 }
 
+function enableBunnyPlayerApi(url: string): string {
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set("playerjs", "true");
+    return parsed.toString();
+  } catch {
+    const separator = url.includes("?") ? "&" : "?";
+    return `${url}${separator}playerjs=true`;
+  }
+}
+
 /** Bunny Stream embed player for online OTT streaming (web / desktop). */
 export function OttStreamPlayerModal({
   open,
@@ -43,14 +55,55 @@ export function OttStreamPlayerModal({
   subjectId,
 }: Props) {
   const startedRef = useRef(false);
+  const bunnyIframeRef = useRef<HTMLIFrameElement>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const progress = useOttWatchProgress({ audience, contentId, title, subjectId });
+  const bunnyPlaybackUrl = useMemo(
+    () => (playbackUrl && isBunnyStreamEmbedPlaybackUrl(playbackUrl)
+      ? enableBunnyPlayerApi(playbackUrl)
+      : playbackUrl),
+    [playbackUrl],
+  );
 
   const notifyStart = useCallback(() => {
     if (startedRef.current) return;
     startedRef.current = true;
     onPlaybackStarted?.();
   }, [onPlaybackStarted]);
+
+  useEffect(() => {
+    const iframe = bunnyIframeRef.current;
+    if (!open || !iframe || !bunnyPlaybackUrl || !isBunnyStreamEmbedPlaybackUrl(bunnyPlaybackUrl)) {
+      return;
+    }
+
+    const player = new playerjs.Player(iframe);
+    const handlePlay = () => notifyStart();
+    const handleTimeUpdate = (data: TimeUpdateData) => {
+      progress.recordTimeUpdate(Number(data?.seconds) || 0, Number(data?.duration) || 0);
+    };
+    const handlePause = () => progress.forceFlush();
+    const handleEnded = () => progress.forceFlush();
+
+    player.on("play", handlePlay);
+    player.on("timeupdate", handleTimeUpdate);
+    player.on("pause", handlePause);
+    player.on("ended", handleEnded);
+
+    return () => {
+      progress.forceFlush();
+      player.off("play", handlePlay);
+      player.off("timeupdate", handleTimeUpdate);
+      player.off("pause", handlePause);
+      player.off("ended", handleEnded);
+    };
+  }, [
+    bunnyPlaybackUrl,
+    notifyStart,
+    open,
+    progress.forceFlush,
+    progress.recordTimeUpdate,
+  ]);
 
   return (
     <Dialog
@@ -77,13 +130,13 @@ export function OttStreamPlayerModal({
             ) : isBunnyStreamEmbedPlaybackUrl(playbackUrl) ? (
               <Stage>
                 <iframe
-                  key={playbackUrl}
+                  ref={bunnyIframeRef}
+                  key={bunnyPlaybackUrl}
                   title={title}
-                  src={playbackUrl}
+                  src={bunnyPlaybackUrl || undefined}
                   className="absolute inset-0 h-full w-full border-0 bg-black"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                   allowFullScreen
-                  onLoad={notifyStart}
                 />
               </Stage>
             ) : isProgressiveVideoPlaybackUrl(playbackUrl) ? (

@@ -8,6 +8,11 @@ const ottWatchProgressSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    schoolId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'School',
+      index: true,
+    },
     contentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Content',

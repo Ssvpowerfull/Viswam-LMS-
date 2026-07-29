@@ -1081,6 +1081,8 @@ export default function AdminEduOTT() {
           false
         }
         onClose={() => setStreaming(null)}
+        contentId={streaming?.contentId}
+        audience="admin"
         onPlaybackStarted={() => {
           if (streaming?.contentId) {
             void confirmAdminOttStreamStart(streaming.contentId);

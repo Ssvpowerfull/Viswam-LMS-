@@ -307,6 +307,8 @@ export function OttWatchFromLink({ contentId }: Props) {
         open={Boolean(offlineUrl)}
         title={title}
         playbackUrl={offlineUrl}
+        contentId={contentId}
+        audience={role === "admin" ? "admin" : role === "teacher" ? "teacher" : "student"}
         onClose={() => {
           setOfflineUrl(null);
           setLocation(dashboardBackHref(role));
@@ -316,6 +318,8 @@ export function OttWatchFromLink({ contentId }: Props) {
         open={Boolean(streaming)}
         title={streaming?.title || title}
         playbackUrl={streaming?.playbackUrl || null}
+        contentId={streaming?.contentId || contentId}
+        audience={role === "admin" ? "admin" : role === "teacher" ? "teacher" : "student"}
         onClose={() => {
           setStreaming(null);
           setLocation(dashboardBackHref(role));

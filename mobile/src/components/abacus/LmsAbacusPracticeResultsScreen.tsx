@@ -106,7 +106,10 @@ export function LmsAbacusPracticeResultsScreen({ role }: Props) {
                 >
                   <View style={styles.resultBody}>
                     <View style={styles.resultTop}>
-                      <Text style={[styles.resultMode, { color: c.accent }]}>
+                      <Text
+                        style={[styles.resultMode, { color: c.accent }]}
+                        numberOfLines={2}
+                      >
                         {formatPracticeMode(r.mode)}
                       </Text>
                       <Text style={[styles.resultScore, { color: c.text }]}>
@@ -190,16 +193,22 @@ const styles = StyleSheet.create({
   },
   resultBody: { flex: 1, minWidth: 0, gap: 4 },
   resultTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    alignItems: 'flex-start',
+    gap: 4,
   },
-  resultMode: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
+  resultMode: {
+    width: '100%',
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 16,
+    textTransform: 'uppercase',
+  },
   resultScore: { fontSize: 16, fontWeight: '800' },
   resultMeta: { fontSize: 13 },
   resultDate: { fontSize: 11 },
   resultBtn: {
+    flexShrink: 0,
+    alignSelf: 'center',
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 10,

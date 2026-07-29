@@ -3,7 +3,9 @@ import OttWatchProgress from '../models/OttWatchProgress.js';
 import OttWatchlistItem from '../models/OttWatchlistItem.js';
 import OttDailyActivity from '../models/OttDailyActivity.js';
 import User from '../models/User.js';
+import Teacher from '../models/Teacher.js';
 import { awardXp, VIDEO_COMPLETE_XP } from './gamificationService.js';
+import { currentMonthKey } from './ottDownloadService.js';
 
 const COMPLETE_THRESHOLD = 92;
 const ACTIVE_DAY_SECONDS = 10 * 60;
@@ -23,18 +25,28 @@ function daysAgoUtc(days) {
   return d;
 }
 
+async function resolveOttUserSchoolId(userId) {
+  const user = await User.findById(userId).select('schoolId').lean();
+  if (user?.schoolId) return user.schoolId;
+
+  const teacher = await Teacher.findById(userId).select('adminId').lean();
+  if (!teacher?.adminId) return null;
+  const admin = await User.findById(teacher.adminId).select('schoolId').lean();
+  return admin?.schoolId || null;
+}
+
 /** Accumulate watch seconds for MAU/days-active (super-admin reports only). */
 async function recordOttDailyWatch(userId, watchDeltaSeconds) {
   const delta = Math.max(0, Number(watchDeltaSeconds) || 0);
   if (delta <= 0 || !userId) return;
   try {
-    const user = await User.findById(userId).select('schoolId').lean();
-    if (!user?.schoolId) return;
+    const schoolId = await resolveOttUserSchoolId(userId);
+    if (!schoolId) return;
     const dayKey = utcDayKey();
     await OttDailyActivity.findOneAndUpdate(
       { userId, dayKey },
       {
-        $setOnInsert: { schoolId: user.schoolId, dayKey, userId },
+        $setOnInsert: { schoolId, dayKey, userId },
         $inc: { watchSeconds: delta },
       },
       { upsert: true },
@@ -100,9 +112,10 @@ async function countActiveUsersInWindow({ schoolId = null, since }) {
   return userIds.size;
 }
 
-async function countDaysActiveOver10Min(schoolId = null) {
+async function countDaysActiveOver10Min(schoolId = null, monthKey = currentMonthKey()) {
   const match = {
     watchSeconds: { $gte: ACTIVE_DAY_SECONDS },
+    dayKey: { $gte: `${monthKey}-01`, $lte: `${monthKey}-31` },
     ...(schoolId
       ? { schoolId: new mongoose.Types.ObjectId(String(schoolId)) }
       : {}),
@@ -117,13 +130,13 @@ async function countDaysActiveOver10Min(schoolId = null) {
 
 const EMPTY_ENGAGEMENT = { dau: 0, wau: 0, mau: 0, daysActiveOver10Min: 0 };
 
-async function getEngagementMetrics(schoolId = null) {
+async function getEngagementMetrics(schoolId = null, monthKey = currentMonthKey()) {
   try {
     const [dau, wau, mau, daysActiveOver10Min] = await Promise.all([
       countActiveUsersInWindow({ schoolId, since: daysAgoUtc(0) }),
       countActiveUsersInWindow({ schoolId, since: daysAgoUtc(6) }),
       countActiveUsersInWindow({ schoolId, since: daysAgoUtc(29) }),
-      countDaysActiveOver10Min(schoolId),
+      countDaysActiveOver10Min(schoolId, monthKey),
     ]);
     return { dau, wau, mau, daysActiveOver10Min };
   } catch (err) {
@@ -136,7 +149,7 @@ async function getEngagementMetrics(schoolId = null) {
  * Batch engagement for school list + platform totals.
  * One 30-day scan per source, then bucket into DAU/WAU/MAU in memory.
  */
-async function getEngagementMetricsBundle() {
+async function getEngagementMetricsBundle(monthKey = currentMonthKey()) {
   const bySchool = new Map();
   const platform = {
     dauUsers: new Set(),
@@ -163,6 +176,9 @@ async function getEngagementMetricsBundle() {
     const sinceMau = daysAgoUtc(29);
     const sinceWau = daysAgoUtc(6);
     const sinceDau = daysAgoUtc(0);
+    const monthStartKey = `${monthKey}-01`;
+    const dailySinceKey =
+      monthStartKey < utcDayKey(sinceMau) ? monthStartKey : utcDayKey(sinceMau);
 
     const mark = (schoolId, userId, at) => {
       if (!schoolId || !userId || !at) return;
@@ -225,7 +241,7 @@ async function getEngagementMetricsBundle() {
     let dailyRows = [];
     try {
       dailyRows = await OttDailyActivity.aggregate([
-        { $match: { dayKey: { $gte: utcDayKey(sinceMau) }, watchSeconds: { $gt: 0 } } },
+        { $match: { dayKey: { $gte: dailySinceKey }, watchSeconds: { $gt: 0 } } },
         {
           $group: {
             _id: { schoolId: '$schoolId', userId: '$userId', dayKey: '$dayKey' },
@@ -248,7 +264,7 @@ async function getEngagementMetricsBundle() {
       if (!schoolId || !userId || !dayKey) continue;
       const dayDate = new Date(`${dayKey}T00:00:00.000Z`);
       mark(schoolId, userId, dayDate);
-      if ((row.watchSeconds || 0) >= ACTIVE_DAY_SECONDS) {
+      if (String(dayKey).startsWith(`${monthKey}-`) && (row.watchSeconds || 0) >= ACTIVE_DAY_SECONDS) {
         ensure(schoolId).activeDays.add(String(dayKey));
         platform.activeDays.add(String(dayKey));
       }
@@ -339,27 +355,29 @@ export async function upsertWatchProgress(userId, payload) {
 
   const existing = await OttWatchProgress.findOne({ userId, contentId }).lean();
   const delta = Math.max(0, Number(watchTimeDelta) || 0);
-  const watchTimeSeconds = (existing?.watchTimeSeconds || 0) + delta;
+  const schoolId = existing?.schoolId || await resolveOttUserSchoolId(userId);
+  const fields = {
+    positionSeconds: pos,
+    durationSeconds: dur,
+    progressPercent,
+    completed: completed || !!existing?.completed,
+    lastWatchedAt: new Date(),
+  };
+  if (title || !existing?.title) fields.title = title || '';
+  if (subjectId || !existing?.subjectId) fields.subjectId = subjectId || undefined;
+  if (schoolId) fields.schoolId = schoolId;
 
   const row = await OttWatchProgress.findOneAndUpdate(
     { userId, contentId },
     {
-      $set: {
-        positionSeconds: pos,
-        durationSeconds: dur,
-        progressPercent,
-        completed,
-        lastWatchedAt: new Date(),
-        watchTimeSeconds,
-        title: title || existing?.title || '',
-        subjectId: subjectId || existing?.subjectId,
-      },
+      $set: fields,
+      $inc: { watchTimeSeconds: delta },
     },
     { upsert: true, new: true, runValidators: true },
   ).lean();
 
   if (delta > 0) {
-    void recordOttDailyWatch(userId, delta);
+    await recordOttDailyWatch(userId, delta);
   }
 
   let xpAwarded = 0;
@@ -623,6 +641,50 @@ function bytesToGb(bytes) {
   return Number((Number(bytes || 0) / 1024 ** 3).toFixed(2));
 }
 
+function resolveWatchProgressSchoolPipeline() {
+  return [
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'userId',
+        foreignField: '_id',
+        as: 'user',
+      },
+    },
+    {
+      $lookup: {
+        from: 'teachers',
+        localField: 'userId',
+        foreignField: '_id',
+        as: 'teacher',
+      },
+    },
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'teacher.adminId',
+        foreignField: '_id',
+        as: 'teacherAdmin',
+      },
+    },
+    {
+      $set: {
+        resolvedSchoolId: {
+          $ifNull: [
+            '$schoolId',
+            {
+              $ifNull: [
+                { $arrayElemAt: ['$user.schoolId', 0] },
+                { $arrayElemAt: ['$teacherAdmin.schoolId', 0] },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  ];
+}
+
 /** Per-school OTT download, stream, and watch-time rollup for super-admin analytics. */
 export async function getSchoolsOttUsageAnalytics(opts = {}) {
   const { currentMonthKey, getQuotaLimits, getDeliveryPolicy } = await import('./ottDownloadService.js');
@@ -666,19 +728,11 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
       },
     ]),
     OttWatchProgress.aggregate([
-      {
-        $lookup: {
-          from: 'users',
-          localField: 'userId',
-          foreignField: '_id',
-          as: 'user',
-        },
-      },
-      { $unwind: '$user' },
-      { $match: { 'user.schoolId': { $ne: null } } },
+      ...resolveWatchProgressSchoolPipeline(),
+      { $match: { resolvedSchoolId: { $ne: null } } },
       {
         $group: {
-          _id: '$user.schoolId',
+          _id: '$resolvedSchoolId',
           watchSeconds: { $sum: '$watchTimeSeconds' },
         },
       },
@@ -692,7 +746,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
   ]);
 
   // Engagement is best-effort — never block the school download/stream report.
-  const engagementBundle = await getEngagementMetricsBundle();
+  const engagementBundle = await getEngagementMetricsBundle(monthKey);
   const engagementBySchool = engagementBundle.schools;
   const platformEngagement = engagementBundle.platform;
 
@@ -842,21 +896,13 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
       { $sort: { streamViews: -1 } },
     ]),
     OttWatchProgress.aggregate([
-      {
-        $lookup: {
-          from: 'users',
-          localField: 'userId',
-          foreignField: '_id',
-          as: 'user',
-        },
-      },
-      { $unwind: '$user' },
-      { $match: { 'user.schoolId': sid } },
+      ...resolveWatchProgressSchoolPipeline(),
+      { $match: { resolvedSchoolId: sid } },
       { $group: { _id: null, watchSeconds: { $sum: '$watchTimeSeconds' } } },
     ]),
     getQuotaStatusForSchool(school),
     getSchoolUsersOttUsageBySchoolId(schoolId, { monthKey }),
-    getEngagementMetrics(schoolId),
+    getEngagementMetrics(schoolId, monthKey),
   ]);
 
   const contentIds = [

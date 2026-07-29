@@ -1,7 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Dimensions,
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -26,10 +25,9 @@ import { CENTURY_SKILLS_LABEL, CENTURY_SKILLS_SUBTITLE } from '@/src/lib/product
 import type { AppAppearanceColors } from '@/src/theme/app-appearance';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { formatWelcomeGreeting } from '@/src/lib/time-greeting';
+import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const BANNER_INSET = 16;
-const BANNER_WIDTH = SCREEN_WIDTH - BANNER_INSET * 2;
 const BANNER_HEIGHT = 200;
 const POSTER_WIDTH = 118;
 const POSTER_HEIGHT = 176;
@@ -189,6 +187,10 @@ export function LmsHomeHeader({
 
 function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
   const listRef = useRef<FlatList<WelcomeBannerSlide>>(null);
+  const { isTv } = useDeviceFormFactor();
+  const [bannerWidth, setBannerWidth] = useState(0);
+  const previousBannerWidthRef = useRef(0);
+  const bannerHeight = isTv ? 170 : BANNER_HEIGHT;
   const [activeIndex, setActiveIndex] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isFocused = useIsFocused();
@@ -212,15 +214,29 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
     };
   }, [restartAutoScroll]);
 
+  useEffect(() => {
+    if (previousBannerWidthRef.current === bannerWidth) return;
+    previousBannerWidthRef.current = bannerWidth;
+    listRef.current?.scrollToOffset({
+      offset: activeIndex * bannerWidth,
+      animated: false,
+    });
+  }, [activeIndex, bannerWidth]);
+
   const onMomentumEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(event.nativeEvent.contentOffset.x / BANNER_WIDTH);
+    if (bannerWidth <= 0) return;
+    const index = Math.round(event.nativeEvent.contentOffset.x / bannerWidth);
     setActiveIndex(index);
     restartAutoScroll();
   };
 
   const renderSlide: ListRenderItem<WelcomeBannerSlide> = ({ item }) => (
     <Pressable
-      style={({ pressed }) => [styles.bannerSlide, pressed && item.onCta && styles.pressedControl]}
+      style={({ pressed }) => [
+        styles.bannerSlide,
+        { width: bannerWidth, height: bannerHeight },
+        pressed && item.onCta && styles.pressedControl,
+      ]}
       onPress={item.onCta}
       disabled={!item.onCta}
     >
@@ -261,27 +277,37 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
   );
 
   return (
-    <View style={styles.bannerWrap}>
-      <FlatList
-        ref={listRef}
-        data={slides}
-        keyExtractor={(item) => item.id}
-        renderItem={renderSlide}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onMomentumEnd}
-        initialNumToRender={1}
-        maxToRenderPerBatch={2}
-        windowSize={3}
-        removeClippedSubviews
-        getItemLayout={(_, index) => ({
-          length: BANNER_WIDTH,
-          offset: BANNER_WIDTH * index,
-          index,
-        })}
-        onScrollToIndexFailed={() => {}}
-      />
+    <View
+      style={[styles.bannerWrap, { height: bannerHeight }]}
+      onLayout={(event) => {
+        const measuredWidth = Math.round(event.nativeEvent.layout.width);
+        if (measuredWidth > 0 && measuredWidth !== bannerWidth) {
+          setBannerWidth(measuredWidth);
+        }
+      }}
+    >
+      {bannerWidth > 0 ? (
+        <FlatList
+          ref={listRef}
+          data={slides}
+          keyExtractor={(item) => item.id}
+          renderItem={renderSlide}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={onMomentumEnd}
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
+          windowSize={3}
+          removeClippedSubviews
+          getItemLayout={(_, index) => ({
+            length: bannerWidth,
+            offset: bannerWidth * index,
+            index,
+          })}
+          onScrollToIndexFailed={() => {}}
+        />
+      ) : null}
       {slides.length > 1 ? (
         <View style={styles.dotsRow}>
           {slides.map((slide, index) => (
@@ -619,7 +645,6 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   bannerSlide: {
-    width: BANNER_WIDTH,
     height: BANNER_HEIGHT,
     justifyContent: 'flex-end',
   },

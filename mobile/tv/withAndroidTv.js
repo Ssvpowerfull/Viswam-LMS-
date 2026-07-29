@@ -30,6 +30,10 @@ function withAndroidTvRemoteKeys(config) {
     let source = cfg.modResults.contents;
     const importAnchor = 'import android.os.Bundle';
     const remoteImports = [
+      'import android.app.UiModeManager',
+      'import android.content.Context',
+      'import android.content.pm.ActivityInfo',
+      'import android.content.res.Configuration',
       'import android.view.KeyEvent',
       'import com.facebook.react.bridge.Arguments',
       'import com.facebook.react.modules.core.DeviceEventManagerModule',
@@ -79,6 +83,20 @@ function withAndroidTvRemoteKeys(config) {
 `;
       if (source.includes(methodAnchor)) {
         source = source.replace(methodAnchor, `${method}${methodAnchor}`);
+      }
+    }
+
+    if (!source.includes('AndroidTvLandscape')) {
+      const onCreateAnchor = '  override fun onCreate(savedInstanceState: Bundle?) {';
+      const orientationSetup = `
+    // @generated begin AndroidTvLandscape
+    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+    if (uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+    // @generated end AndroidTvLandscape`;
+      if (source.includes(onCreateAnchor)) {
+        source = source.replace(onCreateAnchor, `${onCreateAnchor}${orientationSetup}`);
       }
     }
 

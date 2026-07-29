@@ -189,6 +189,28 @@ export function listActiveOttDownloads(
   return rows;
 }
 
+/**
+ * Persisted transfers that are starting, parked, or being resumed.
+ * Downloads UI uses this snapshot so progress remains visible across navigation
+ * and brief gaps before a native DownloadResumable is attached.
+ */
+export async function listPendingOttDownloads(
+  scope?: OttOfflineStorageScope,
+): Promise<OttActiveDownloadSnapshot[]> {
+  const pending = await readPendingDownloads();
+  return Object.values(pending)
+    .filter((job) => !scope || scopesOverlap(job.scope, scope))
+    .filter((job) => !isUserCancelledDownload(job.scope, job.contentId))
+    .map((job) => ({
+      contentId: job.contentId,
+      scope: job.scope,
+      title: resolveOfflineDisplayTitle(job.title, job.contentId, 'Video'),
+      percent: Math.max(0, Math.min(100, Number(job.percent) || 0)),
+      bytesWritten: Math.max(0, Number(job.bytesWritten) || 0),
+      bytesExpected: Math.max(0, Number(job.bytesExpected) || 0),
+    }));
+}
+
 function splitStorageScope(scope: OttOfflineStorageScope): {
   role: OttOfflineScope;
   accountId: string | null;

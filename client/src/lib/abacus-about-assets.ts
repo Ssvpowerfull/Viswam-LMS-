@@ -30,8 +30,8 @@ export const ABACUS_INDEX_FINGER_DIAGRAMS = [
   },
   {
     src: ABACUS_ABOUT_IMAGES.indexAddition,
-    alt: 'Addition of heaven beads with index finger',
-    caption: 'Addition of heaven beads with index finger',
+    alt: 'Addition of Heaven Beads',
+    caption: 'Addition of Heaven Beads.',
   },
 ] as const;
 

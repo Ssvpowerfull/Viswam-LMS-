@@ -23,6 +23,7 @@ import {
   formatBytes,
   getOfflineFile,
   listActiveOttDownloads,
+  listPendingOttDownloads,
   listOfflineFiles,
   OTT_OFFLINE_UNINSTALL_WARNING,
   removeOfflineOtt,
@@ -132,17 +133,29 @@ export function OttDownloadsLibrary({ audience }: Props) {
       return [];
     }
     void resumeParkedOttDownloads(offlineScope);
-    const rows = await listOfflineFiles(offlineScope);
+    const [rows, pending] = await Promise.all([
+      listOfflineFiles(offlineScope),
+      listPendingOttDownloads(offlineScope),
+    ]);
     setFiles(rows);
     const active = listActiveOttDownloads(offlineScope);
     setDownloadProgress((prev) => {
       const next: typeof prev = { ...prev };
-      for (const row of active) {
+      // Pending entries cover startup/background-resume gaps; live entries
+      // override them with the latest native transfer values.
+      for (const row of [...pending, ...active]) {
+        const prior = next[row.contentId];
+        const bytesWritten = Math.max(prior?.bytesWritten || 0, row.bytesWritten || 0);
+        const bytesExpected = Math.max(prior?.bytesExpected || 0, row.bytesExpected || 0);
+        const percent =
+          bytesExpected > 0
+            ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
+            : Math.max(prior?.percent || 0, row.percent || 0);
         next[row.contentId] = {
           title: row.title,
-          percent: row.percent,
-          bytesWritten: row.bytesWritten,
-          bytesExpected: row.bytesExpected,
+          percent,
+          bytesWritten,
+          bytesExpected,
         };
       }
       return next;
@@ -452,6 +465,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
     <View style={themed.root}>
       <FlatList
         data={filtered}
+        extraData={downloadProgress}
         key={`downloads-${listColumns}`}
         numColumns={listColumns}
         keyExtractor={(item) => item.contentId}
@@ -618,7 +632,9 @@ export function OttDownloadsLibrary({ audience }: Props) {
           <OttOfflineVideoPlayer
             file={playing}
             onClose={closePlayback}
-            screenProtectionEnabled={false}
+            // Offline playback is fail-closed because this screen can run without
+            // network access to reload the school's current protection policy.
+            screenProtectionEnabled
             audience={audience}
           />
         ) : null}

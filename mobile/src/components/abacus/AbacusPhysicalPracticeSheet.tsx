@@ -7,6 +7,7 @@ import { SaButton } from '@/src/components/super-admin/form-ui';
 import { radius, spacing } from '@/src/theme';
 import type { AppAppearanceColors } from '@/src/theme/app-appearance';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
+import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 
 type Props = {
   questions: AbacusQuestionItem[];
@@ -76,6 +77,11 @@ function createStyles(c: AppAppearanceColors) {
       flexGrow: 1,
       minWidth: 148,
     },
+    cellTv: {
+      width: '32%',
+      flexGrow: 0,
+      minWidth: 220,
+    },
     card: {
       flex: 1,
       borderWidth: 2,
@@ -133,6 +139,7 @@ export function AbacusPhysicalPracticeSheet({
   busy,
 }: Props) {
   const { colors: c } = useAppAppearance();
+  const { isTv } = useDeviceFormFactor();
   const styles = useMemo(() => createStyles(c), [c]);
 
   return (
@@ -143,7 +150,7 @@ export function AbacusPhysicalPracticeSheet({
       </Text>
       <View style={styles.grid}>
         {questions.map((q, i) => (
-          <View key={q.index ?? i} style={styles.cell}>
+          <View key={q.index ?? i} style={[styles.cell, isTv && styles.cellTv]}>
             <PhysicalProblemCard
               question={q}
               questionNumber={i + 1}

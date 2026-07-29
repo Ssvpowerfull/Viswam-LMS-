@@ -148,6 +148,7 @@ export function AbacusSessionResultView({
         title={title}
         subtitle={schoolName || subtitle}
         badge={badge}
+        showModeNav={false}
       />
 
       <View style={styles.summary}>

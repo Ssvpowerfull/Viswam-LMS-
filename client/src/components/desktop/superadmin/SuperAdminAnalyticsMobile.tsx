@@ -443,7 +443,7 @@ function SchoolDetail({
               valueSingleLine
             />
             <SaStatCard
-              label="Days active (>10 min)"
+              label="Days active (≥10 min)"
               value={(s?.daysActiveOver10Min ?? 0).toLocaleString()}
               hint="Calendar days with ≥10 min watch"
               icon={CalendarDays}
@@ -913,7 +913,7 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
               valueSingleLine
             />
             <SaStatCard
-              label="Days active (>10 min)"
+              label="Days active (≥10 min)"
               value={(platform.daysActiveOver10Min ?? 0).toLocaleString()}
               hint="Platform calendar days"
               icon={CalendarDays}

@@ -26,6 +26,7 @@ import { Layout } from '@/constants/Styles';
 import { COMPANY_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { TV, tvScale } from '@/src/theme/tv';
+import { forceLandscapeOrientation } from '@/src/lib/app-orientation';
 
 /** Short premium reveal - Netflix-style polish without a long cinematic wait. */
 const INTRO_MS = 720;
@@ -62,9 +63,10 @@ export function PremiumAuthExperience({
   const insets = useSafeAreaInsets();
   const { isPhone, isLandscape, isWideLayout, isTv, contentMaxWidth, screenPadding } =
     useDeviceFormFactor();
-  const wideLandscape = isWideLayout && isLandscape;
 
   const [phase, setPhase] = useState<'intro' | 'login'>(skipIntro ? 'login' : 'intro');
+  const [tvLandscapeReady, setTvLandscapeReady] = useState(isTv && isLandscape);
+  const wideLandscape = isTv ? tvLandscapeReady : isWideLayout && isLandscape;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -94,6 +96,17 @@ export function PremiumAuthExperience({
   const taglineOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
   const formOpacity = useRef(new Animated.Value(skipIntro ? 1 : 0)).current;
   const formTranslate = useRef(new Animated.Value(skipIntro ? 0 : 22)).current;
+
+  useEffect(() => {
+    if (!isTv) return;
+    let active = true;
+    void forceLandscapeOrientation().then((landscape) => {
+      if (active) setTvLandscapeReady(landscape);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isTv]);
 
   const revealLogin = useCallback(() => {
     setPhase('login');
@@ -317,14 +330,25 @@ export function PremiumAuthExperience({
               }}
             >
               <View style={styles.card}>
-                <View style={[styles.formInner, keyboardOpen && loginPhoneLayout && styles.formInnerCompact]}>
+                <View
+                  style={[
+                    styles.formInner,
+                    isTv && wideLandscape && styles.formInnerTvLandscape,
+                    keyboardOpen && loginPhoneLayout && styles.formInnerCompact,
+                  ]}
+                >
                   {!keyboardOpen || !loginPhoneLayout ? (
                     <>
                       <Text testID="login_screen_title" style={styles.formEyebrow}>
                         Welcome back
                       </Text>
                       <Text style={styles.formTitle}>Sign in to continue</Text>
-                      <Text style={styles.formHint}>
+                      <Text
+                        style={[
+                          styles.formHint,
+                          isTv && wideLandscape && styles.formHintTvLandscape,
+                        ]}
+                      >
                         Stay signed in on this device until you sign out.
                       </Text>
                     </>
@@ -384,7 +408,10 @@ export function PremiumAuthExperience({
                         focusable
                         nextFocusLeft={tvFocusHandles.password}
                         nextFocusDown={tvFocusHandles.login}
-                        style={styles.tvPasswordToggle}
+                        style={[
+                          styles.tvPasswordToggle,
+                          wideLandscape && styles.tvPasswordToggleLandscape,
+                        ]}
                         onPress={() => setShowPassword((v) => !v)}
                       >
                         <Ionicons
@@ -483,7 +510,12 @@ export function PremiumAuthExperience({
                     accessibilityRole="button"
                     focusable={isTv}
                     nextFocusUp={isTv ? tvFocusHandles.password : undefined}
-                    style={[styles.submitBtn, isTv && styles.submitBtnTv, loading && styles.submitBtnDisabled]}
+                    style={[
+                      styles.submitBtn,
+                      isTv && styles.submitBtnTv,
+                      isTv && wideLandscape && styles.submitBtnTvLandscape,
+                      loading && styles.submitBtnDisabled,
+                    ]}
                     onPress={() => void handleSubmit()}
                     disabled={loading}
                   >
@@ -497,7 +529,7 @@ export function PremiumAuthExperience({
                     )}
                   </TvFocusablePressable>
 
-                  {!keyboardOpen || !loginPhoneLayout ? (
+                  {(!keyboardOpen || !loginPhoneLayout) && !isTv ? (
                     <View style={styles.trustRow}>
                       <View style={styles.trustItem}>
                         <Ionicons name="shield-checkmark" size={15} color={AUTH.orange} />
@@ -518,7 +550,7 @@ export function PremiumAuthExperience({
                 </View>
               </View>
 
-              {!keyboardOpen || !loginPhoneLayout ? (
+              {(!keyboardOpen || !loginPhoneLayout) && !isTv ? (
                 <Text style={styles.footer}>{COMPANY_NAME}</Text>
               ) : null}
             </Animated.View>
@@ -613,6 +645,10 @@ const styles = StyleSheet.create({
   formInner: {
     padding: 24,
   },
+  formInnerTvLandscape: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
   formInnerCompact: {
     paddingTop: 16,
     paddingBottom: 16,
@@ -647,6 +683,9 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontWeight: '400',
     marginBottom: 20,
+  },
+  formHintTvLandscape: {
+    marginBottom: 10,
   },
   errorBox: {
     flexDirection: 'row',
@@ -730,6 +769,10 @@ const styles = StyleSheet.create({
     paddingVertical: tvScale(18),
     minHeight: TV.buttonMinHeight,
   },
+  submitBtnTvLandscape: {
+    marginTop: 14,
+    paddingVertical: 12,
+  },
   submitBtnTextTv: {
     fontSize: tvScale(18),
   },
@@ -744,6 +787,10 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: 'transparent',
     alignSelf: 'flex-start',
+  },
+  tvPasswordToggleLandscape: {
+    marginTop: 6,
+    paddingVertical: 8,
   },
   tvPasswordToggleText: {
     color: AUTH.navyMuted,

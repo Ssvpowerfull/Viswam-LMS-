@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   postOttWatchProgress,
   type OttProgressAudience,
@@ -23,39 +23,53 @@ export function useOttWatchProgress({ audience, contentId, title, subjectId }: O
   const accumulatorRef = useRef<WatchProgressAccumulator>();
   if (!accumulatorRef.current) accumulatorRef.current = new WatchProgressAccumulator();
 
-  const send = (decision: ReturnType<WatchProgressAccumulator["recordTimeUpdate"]>) => {
-    if (!decision.shouldFlush || !audience || !contentId) return;
-    void postOttWatchProgress(audience, {
-      contentId,
+  const optsRef = useRef({ audience, contentId, title, subjectId });
+  useEffect(() => {
+    optsRef.current = { audience, contentId, title, subjectId };
+  }, [audience, contentId, title, subjectId]);
+
+  const send = useCallback((decision: ReturnType<WatchProgressAccumulator["recordTimeUpdate"]>) => {
+    const current = optsRef.current;
+    if (!decision.shouldFlush || !current.audience || !current.contentId) return;
+    void postOttWatchProgress(current.audience, {
+      contentId: current.contentId,
       positionSeconds: decision.positionSeconds,
       durationSeconds: decision.durationSeconds,
       watchTimeDelta: decision.delta,
-      title,
-      subjectId,
+      title: current.title,
+      subjectId: current.subjectId,
     });
-  };
+  }, []);
 
-  // Final heartbeat when the video/content changes or the player unmounts.
+  // Flush the old video and start a clean accumulator when content changes.
   useEffect(() => {
+    accumulatorRef.current = new WatchProgressAccumulator();
     return () => send(accumulatorRef.current!.forceFlush());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audience, contentId]);
+  }, [audience, contentId, send]);
 
-  const onTimeUpdate = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+  const recordTimeUpdate = useCallback((positionSeconds: number, durationSeconds: number) => {
+    send(accumulatorRef.current!.recordTimeUpdate(positionSeconds, durationSeconds));
+  }, [send]);
+
+  const forceFlush = useCallback((positionSeconds?: number, durationSeconds?: number) => {
+    send(accumulatorRef.current!.forceFlush(positionSeconds, durationSeconds));
+  }, [send]);
+
+  const onTimeUpdate = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
-    send(accumulatorRef.current!.recordTimeUpdate(video.currentTime || 0, video.duration || 0));
-  };
+    recordTimeUpdate(video.currentTime || 0, video.duration || 0);
+  }, [recordTimeUpdate]);
 
-  const onPause = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+  const onPause = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
-    send(accumulatorRef.current!.forceFlush(video.currentTime || 0, video.duration || 0));
-  };
+    forceFlush(video.currentTime || 0, video.duration || 0);
+  }, [forceFlush]);
 
-  const onEnded = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+  const onEnded = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
     const duration = video.duration || 0;
-    send(accumulatorRef.current!.forceFlush(duration, duration));
-  };
+    forceFlush(duration, duration);
+  }, [forceFlush]);
 
-  return { onTimeUpdate, onPause, onEnded };
+  return { onTimeUpdate, onPause, onEnded, recordTimeUpdate, forceFlush };
 }

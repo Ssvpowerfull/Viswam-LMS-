@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import {
   Platform,
   findNodeHandle,
@@ -9,8 +9,8 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
-import { TvFocusablePressable } from './TvFocusablePressable';
 import { TV, tvScale } from '@/src/theme/tv';
+import { TvFocusablePressable } from './TvFocusablePressable';
 
 type Props = TextInputProps & {
   label?: string;
@@ -48,7 +48,7 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
 ) {
   const inputRef = useRef<TextInput>(null);
   const wrapperRef = useRef<View>(null);
-  const focusedRef = useRef(false);
+  const [focused, setFocused] = useState(false);
 
   useImperativeHandle(ref, () => ({
     focus: () => inputRef.current?.focus(),
@@ -56,8 +56,9 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
     getNativeHandle: () => findNodeHandle(wrapperRef.current),
   }));
 
-  const handlePress = useCallback(() => {
-    inputRef.current?.focus();
+  const activateEditor = useCallback(() => {
+    inputRef.current?.blur();
+    requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
 
   return (
@@ -71,21 +72,26 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
         nextFocusUp={nextFocusUp}
         nextFocusLeft={nextFocusLeft}
         nextFocusRight={nextFocusRight}
-        onPress={handlePress}
-        onFocus={(event) => {
-          focusedRef.current = true;
-          inputRef.current?.focus();
-          onFocus?.(event);
+        showFocusRing={false}
+        onPress={activateEditor}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          if (!inputRef.current?.isFocused()) setFocused(false);
         }}
-        onBlur={(event) => {
-          focusedRef.current = false;
-          onBlur?.(event);
-        }}
-        style={styles.inputWrap}
+        style={[styles.inputWrap, focused && styles.inputWrapFocused]}
       >
         <TextInput
           ref={inputRef}
           {...props}
+          showSoftInputOnFocus
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
           style={[styles.input, Platform.isTV && styles.inputTv, style]}
           placeholderTextColor="#9A948A"
         />
@@ -105,7 +111,16 @@ const styles = StyleSheet.create({
   },
   inputWrap: {
     borderRadius: 14,
-    overflow: 'hidden',
+    borderWidth: TV.focusBorderWidth,
+    borderColor: 'transparent',
+  },
+  inputWrapFocused: {
+    borderColor: TV.focusColor,
+    shadowColor: TV.focusColor,
+    shadowOpacity: 0.55,
+    shadowRadius: TV.focusShadowRadius,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 12,
   },
   input: {
     backgroundColor: '#F7F5F1',
@@ -120,6 +135,9 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   inputTv: {
+    backgroundColor: '#F1EFEA',
+    borderColor: '#CFC8BC',
+    borderWidth: 2,
     fontSize: tvScale(18),
     minHeight: TV.inputMinHeight,
     paddingVertical: 16,

@@ -451,6 +451,7 @@ export function InteractiveSoroban({
               style={[
                 styles.rodValueText,
                 isLandscape && styles.rodValueTextLg,
+                fillLandscapePane && styles.rodValueTextLandscapeEmbedded,
                 embedded && rodWidth < 22 && styles.rodValueTextSm,
               ]}
             >
@@ -651,6 +652,9 @@ const styles = StyleSheet.create({
   rodValueText: { fontSize: 14, fontWeight: '800', color: colors.navy },
   rodValueTextSm: { fontSize: 11 },
   rodValueTextLg: { fontSize: 15 },
+  rodValueTextLandscapeEmbedded: {
+    color: '#F8FAFC',
+  },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',

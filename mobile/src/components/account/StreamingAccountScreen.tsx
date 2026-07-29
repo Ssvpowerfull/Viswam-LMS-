@@ -22,6 +22,8 @@ type Props = {
   showUsage?: boolean;
   showAppearance?: boolean;
   signOutRedirect?: Href;
+  /** Student Account → practice & assessment reports. */
+  studentReportsHref?: string | null;
 };
 
 /** Shared account hub - profile, settings menu, password sheet, sign out. */
@@ -32,6 +34,7 @@ export function StreamingAccountScreen({
   showUsage = audience !== 'super-admin',
   showAppearance = false,
   signOutRedirect = audience === 'super-admin' ? '/login' : '/home',
+  studentReportsHref,
 }: Props) {
   const { user, signOut } = useAuth();
   const router = useRouter();
@@ -173,6 +176,14 @@ export function StreamingAccountScreen({
           {showAppearance ? <ThemeAppearancePicker /> : null}
 
           <View style={styles.menuCard}>
+            {studentReportsHref ? (
+              <AccountMenuRow
+                icon="document-text-outline"
+                label="Student Reports"
+                subtitle="View practice and assessment reports"
+                onPress={() => router.push(studentReportsHref as Href)}
+              />
+            ) : null}
             <AccountMenuRow
               icon="key-outline"
               label="Update password"

@@ -66,11 +66,18 @@ export function InlineContentPreview({
   const webRef = useRef<WebView>(null);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
   const needsChunkedPdf = mode === 'pdf' && !!url && pdfWebViewNeedsChunkedInjection(url);
+  const useTvPdfViewer =
+    Platform.isTV && mode === 'pdf' && !!url && /^https?:\/\//i.test(url.trim());
 
   const pdfSource = useMemo(() => {
     if (mode !== 'pdf' || !url) return null;
+    if (useTvPdfViewer) {
+      return {
+        uri: `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(url.trim())}`,
+      };
+    }
     return { html: buildPdfWebViewHtml(url), baseUrl: pdfWebViewBaseUrl() };
-  }, [mode, url]);
+  }, [mode, url, useTvPdfViewer]);
 
   useEffect(() => {
     setPdfLoadFailed(false);
@@ -175,9 +182,11 @@ export function InlineContentPreview({
           pdfLoadFailed ? (
             <View style={styles.pdfFallback}>
               <Text style={styles.pdfFallbackText}>
-                Could not preview this PDF in the app. Use Download to open it.
+                {Platform.isTV
+                  ? 'Could not load this PDF preview. Check the TV internet connection and try again.'
+                  : 'Could not preview this PDF in the app. Use Download to open it.'}
               </Text>
-              {external ? (
+              {external && !Platform.isTV ? (
                 <Pressable
                   onPress={() => void Linking.openURL(external)}
                   style={styles.pdfFallbackBtn}
@@ -199,6 +208,7 @@ export function InlineContentPreview({
               javaScriptEnabled
               domStorageEnabled
               scrollEnabled
+              nestedScrollEnabled
               onLoadEnd={onPdfWebViewLoad}
               onMessage={onPdfMessage}
               onError={() => setPdfLoadFailed(true)}

@@ -8,6 +8,7 @@ export const SUPER_ADMIN_MODULE_IDS = [
   'viswam-ott-access',
   'periods',
   'exams',
+  'omr-assessments',
   'calendar',
   'daily-dose',
   'home-banners',

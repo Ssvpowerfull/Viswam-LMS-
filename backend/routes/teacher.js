@@ -40,6 +40,12 @@ import {
   confirmTeacherOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
 import { getTeacherOttUsageHandler } from '../controllers/ottUsageController.js';
+import {
+  listTeacherOmrAssessments,
+  submitTeacherOmrSheets,
+  listTeacherOmrResults,
+  updateOmrSheetResult as updateTeacherOmrSheet,
+} from '../controllers/omrController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
 import Exam from '../models/Exam.js';
@@ -2104,5 +2110,36 @@ router.delete('/work-diary/:id', async (req, res) => {
     res.status(500).json({ success: false, message: 'Failed to delete' });
   }
 });
+
+const omrSheetStorageTeacher = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const uploadDir = path.join(__dirname, '../uploads/omr/sheets');
+    if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+    cb(null, uploadDir);
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+    cb(null, `omr-sheet-${uniqueSuffix}${ext}`);
+  },
+});
+
+const omrSheetUploadTeacher = multer({
+  storage: omrSheetStorageTeacher,
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (String(file.mimetype || '').startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed'), false);
+  },
+});
+
+router.get('/omr/assessments', listTeacherOmrAssessments);
+router.get('/omr/assessments/:id/results', listTeacherOmrResults);
+router.post(
+  '/omr/assessments/:id/sheets',
+  omrSheetUploadTeacher.array('sheets', 80),
+  submitTeacherOmrSheets,
+);
+router.put('/omr/sheets/:sheetId', updateTeacherOmrSheet);
 
 export default router;

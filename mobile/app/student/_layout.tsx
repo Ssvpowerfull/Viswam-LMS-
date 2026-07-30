@@ -16,10 +16,11 @@ export default function StudentLayout() {
   const { useGlassBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
 
   const onCompleteProfile = pathname.includes('complete-profile');
+  const hideTabBar = onCompleteProfile || pathname.includes('/omr');
 
   const renderTabBar = useCallback(
     (props: ComponentProps<typeof CustomTabBar>) => {
-      if (onCompleteProfile) return null;
+      if (hideTabBar) return null;
       if (tvTabBar) {
         const TvBar = tvTabBar;
         return <TvBar {...props} />;
@@ -27,7 +28,7 @@ export default function StudentLayout() {
       if (useGlassBar) return <CustomTabBar {...props} center={center} />;
       return null;
     },
-    [center, onCompleteProfile, tvTabBar, useGlassBar],
+    [center, hideTabBar, tvTabBar, useGlassBar],
   );
 
   const tabsScreenOptions = useMemo(
@@ -54,8 +55,8 @@ export default function StudentLayout() {
   return (
     <Tabs
       screenOptions={tabsScreenOptions}
-      safeAreaInsets={useGlassBar && !onCompleteProfile ? safeAreaInsets : undefined}
-      tabBar={onCompleteProfile ? () => null : tvTabBar || useGlassBar ? renderTabBar : undefined}
+      safeAreaInsets={useGlassBar && !hideTabBar ? safeAreaInsets : undefined}
+      tabBar={hideTabBar || tvTabBar || useGlassBar ? renderTabBar : undefined}
     >
       <Tabs.Screen
         name="index"
@@ -126,6 +127,7 @@ export default function StudentLayout() {
         }}
       />
       <Tabs.Screen name="complete-profile" options={{ href: null }} />
+      <Tabs.Screen name="omr" options={{ href: null, title: 'OMR Results' }} />
       <Tabs.Screen
         name="watch/[id]"
         options={{

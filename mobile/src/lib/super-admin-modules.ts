@@ -92,6 +92,14 @@ export const SUPER_ADMIN_MODULES: SuperAdminModule[] = [
     route: '/super-admin/exams',
   },
   {
+    id: 'omr-assessments',
+    label: 'OMR Assessments',
+    description: 'Program-linked OMR exams, answer keys, results',
+    group: 'content',
+    icon: 'scan-outline',
+    route: '/super-admin/omr',
+  },
+  {
     id: 'calendar',
     label: 'School calendar',
     description: 'Events and academic milestones',

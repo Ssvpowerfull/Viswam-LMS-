@@ -24,6 +24,7 @@ export default function SuperAdminRootLayout() {
       <Stack.Screen name="settings" />
       <Stack.Screen name="operators" />
       <Stack.Screen name="exams" />
+      <Stack.Screen name="omr" />
     </Stack>
   );
 }

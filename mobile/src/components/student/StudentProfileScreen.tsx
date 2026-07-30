@@ -23,6 +23,7 @@ export function StudentProfileScreen() {
       fallbackName="Student"
       roleCaption="Student"
       studentReportsHref={studentReportsHref}
+      omrResultsHref="/student/omr"
     />
   );
 }

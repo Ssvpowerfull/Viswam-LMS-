@@ -20,6 +20,7 @@ import {
   getStudentExamRanking,
   getAllStudentRankings
 } from '../controllers/studentRankingController.js';
+import { listStudentOmrResults } from '../controllers/omrController.js';
 import {
   advancedAnalyticsMockData,
   buildPerQuestionAttemptAnalytics,
@@ -4386,5 +4387,7 @@ router.get('/content-preview', async (req, res) => {
     });
   }
 });
+
+router.get('/omr/results', listStudentOmrResults);
 
 export default router;

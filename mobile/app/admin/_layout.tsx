@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import type { ComponentProps } from 'react';
-import { Tabs, Redirect } from 'expo-router';
+import { Tabs, Redirect, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppStatusBar } from '@/src/components/AppStatusBar';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -11,10 +11,13 @@ import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function AdminLayout() {
   const { user, loading } = useAuth();
+  const pathname = usePathname();
   const { useGlassBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
+  const hideTabBar = pathname.includes('/omr');
 
   const renderTabBar = useCallback(
     (props: ComponentProps<typeof CustomTabBar>) => {
+      if (hideTabBar) return null;
       if (tvTabBar) {
         const TvBar = tvTabBar;
         return <TvBar {...props} />;
@@ -22,7 +25,7 @@ export default function AdminLayout() {
       if (useGlassBar) return <CustomTabBar {...props} center={center} />;
       return null;
     },
-    [center, tvTabBar, useGlassBar],
+    [center, hideTabBar, tvTabBar, useGlassBar],
   );
 
   const tabsScreenOptions = useMemo(
@@ -48,8 +51,8 @@ export default function AdminLayout() {
       <AppStatusBar />
       <Tabs
         screenOptions={tabsScreenOptions}
-        safeAreaInsets={useGlassBar ? safeAreaInsets : undefined}
-        tabBar={tvTabBar || useGlassBar ? renderTabBar : undefined}
+        safeAreaInsets={useGlassBar && !hideTabBar ? safeAreaInsets : undefined}
+        tabBar={tvTabBar || useGlassBar || hideTabBar ? renderTabBar : undefined}
       >
         <Tabs.Screen
           name="(home)"
@@ -135,6 +138,7 @@ export default function AdminLayout() {
             ),
           }}
         />
+        <Tabs.Screen name="omr" options={{ href: null, title: 'OMR Results' }} />
         <Tabs.Screen name="period/[id]" options={{ href: null }} />
       </Tabs>
     </>

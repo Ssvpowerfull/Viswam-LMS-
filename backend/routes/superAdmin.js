@@ -139,6 +139,18 @@ import {
   deleteAllQuestions,
   normalizeExamClassFields
 } from '../controllers/superAdminExamController.js';
+import {
+  createOmrAssessment,
+  listOmrAssessments,
+  getOmrAssessment,
+  updateOmrAssessment,
+  deleteOmrAssessment,
+  uploadOmrQuestionPaper,
+  importOmrAnswerKey,
+  listOmrResults,
+  getOmrAnalytics,
+  updateOmrSheetResult,
+} from '../controllers/omrController.js';
 import { getCalendarEvents, createCalendarEvent } from '../controllers/calendarController.js';
 import { VALID_SCHOOL_BOARDS } from '../constants/boards.js';
 import { canAccessAdminData } from '../middleware/auth.js';
@@ -487,6 +499,24 @@ const dashboardBannerImageUpload = multer({
   },
 });
 
+const omrPaperStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const uploadDir = path.join(__dirname, '../uploads/omr');
+    if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+    cb(null, uploadDir);
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.bin';
+    cb(null, `omr-paper-${uniqueSuffix}${ext}`);
+  },
+});
+
+const omrPaperUpload = multer({
+  storage: omrPaperStorage,
+  limits: { fileSize: 40 * 1024 * 1024 },
+});
+
 // Public routes
 router.post('/login', superAdminLogin);
 
@@ -529,6 +559,7 @@ function gateSuperAdminModule(req, res, next) {
     ) {
       moduleId = 'subjects-and-content';
     } else if (path.startsWith('/exams') || path.includes('/exam')) moduleId = 'exams';
+    else if (path.startsWith('/omr')) moduleId = 'omr-assessments';
     else if (path.startsWith('/ott')) {
       const accessPath =
         path.includes('/restrictions') ||
@@ -1385,5 +1416,24 @@ console.log('✅ Super Admin exam routes registered:', {
   'DELETE /exams/:examId/questions/:questionId': 'deleteQuestion',
   'DELETE /exams/:examId/questions': 'deleteAllQuestions'
 });
+
+router.post('/omr/assessments', createOmrAssessment);
+router.get('/omr/assessments', listOmrAssessments);
+router.get('/omr/assessments/:id', getOmrAssessment);
+router.put('/omr/assessments/:id', updateOmrAssessment);
+router.delete('/omr/assessments/:id', deleteOmrAssessment);
+router.post(
+  '/omr/assessments/:id/question-paper',
+  omrPaperUpload.single('file'),
+  uploadOmrQuestionPaper,
+);
+router.post(
+  '/omr/assessments/:id/answer-key',
+  csvUpload.single('file'),
+  importOmrAnswerKey,
+);
+router.get('/omr/assessments/:id/results', listOmrResults);
+router.get('/omr/assessments/:id/analytics', getOmrAnalytics);
+router.put('/omr/sheets/:sheetId', updateOmrSheetResult);
 
 export default router;

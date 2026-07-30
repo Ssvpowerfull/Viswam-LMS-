@@ -1,4 +1,4 @@
-import { Redirect, Tabs } from 'expo-router';
+import { Redirect, Tabs, usePathname } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { useCallback, useMemo } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,10 +11,13 @@ import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
+  const pathname = usePathname();
   const { useGlassBar, screenOptions, tvTabBar, center, safeAreaInsets } = useStreamingTabBarOptions();
+  const hideTabBar = pathname.includes('/omr');
 
   const renderTabBar = useCallback(
     (props: ComponentProps<typeof CustomTabBar>) => {
+      if (hideTabBar) return null;
       if (tvTabBar) {
         const TvBar = tvTabBar;
         return <TvBar {...props} />;
@@ -22,7 +25,7 @@ export default function TeacherLayout() {
       if (useGlassBar) return <CustomTabBar {...props} center={center} />;
       return null;
     },
-    [center, tvTabBar, useGlassBar],
+    [center, hideTabBar, tvTabBar, useGlassBar],
   );
 
   const tabsScreenOptions = useMemo(
@@ -47,8 +50,8 @@ export default function TeacherLayout() {
       <AppStatusBar />
       <Tabs
         screenOptions={tabsScreenOptions}
-        safeAreaInsets={useGlassBar ? safeAreaInsets : undefined}
-        tabBar={tvTabBar || useGlassBar ? renderTabBar : undefined}
+        safeAreaInsets={useGlassBar && !hideTabBar ? safeAreaInsets : undefined}
+        tabBar={tvTabBar || useGlassBar || hideTabBar ? renderTabBar : undefined}
       >
         <Tabs.Screen
           name="(home)"
@@ -127,6 +130,20 @@ export default function TeacherLayout() {
             tabBarIcon: ({ color, focused }) => (
               <Ionicons name={focused ? 'person' : 'person-outline'} size={20} color={color} />
             ),
+          }}
+        />
+        <Tabs.Screen
+          name="omr"
+          options={{
+            title: 'OMR Scanner',
+            href: null,
+          }}
+        />
+        <Tabs.Screen
+          name="omr-results"
+          options={{
+            title: 'OMR Results',
+            href: null,
           }}
         />
         <Tabs.Screen name="period/[id]" options={{ href: null }} />

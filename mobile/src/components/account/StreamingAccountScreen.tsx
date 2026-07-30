@@ -24,6 +24,10 @@ type Props = {
   signOutRedirect?: Href;
   /** Student Account → practice & assessment reports. */
   studentReportsHref?: string | null;
+  /** Teacher Account → OMR scanner (not shown in bottom nav). */
+  omrScannerHref?: string | null;
+  /** Account → OMR results (student / admin / teacher). */
+  omrResultsHref?: string | null;
 };
 
 /** Shared account hub - profile, settings menu, password sheet, sign out. */
@@ -35,6 +39,8 @@ export function StreamingAccountScreen({
   showAppearance = false,
   signOutRedirect = audience === 'super-admin' ? '/login' : '/home',
   studentReportsHref,
+  omrScannerHref,
+  omrResultsHref,
 }: Props) {
   const { user, signOut } = useAuth();
   const router = useRouter();
@@ -182,6 +188,22 @@ export function StreamingAccountScreen({
                 label="Student Reports"
                 subtitle="View practice and assessment reports"
                 onPress={() => router.push(studentReportsHref as Href)}
+              />
+            ) : null}
+            {omrScannerHref ? (
+              <AccountMenuRow
+                icon="scan-outline"
+                label="OMR Scanner"
+                subtitle="Scan answer sheets for your classes"
+                onPress={() => router.push(omrScannerHref as Href)}
+              />
+            ) : null}
+            {omrResultsHref ? (
+              <AccountMenuRow
+                icon="trophy-outline"
+                label="OMR Results"
+                subtitle="Scores and ranks from OMR assessments"
+                onPress={() => router.push(omrResultsHref as Href)}
               />
             ) : null}
             <AccountMenuRow

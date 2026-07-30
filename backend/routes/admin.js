@@ -26,6 +26,10 @@ import {
 } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
 import { listLicensedPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
+import {
+  listAdminOmrAssessments,
+  listAdminOmrResults,
+} from '../controllers/omrController.js';
 import { cleanCsvCell } from '../utils/csv-encoding.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
 import { adminOttAnalyticsHandler } from './ott.js';
@@ -481,5 +485,8 @@ router.get('/teacher-work-diary', async (req, res) => {
     res.status(500).json({ success: false, message: 'Failed to load teacher diaries' });
   }
 });
+
+router.get('/omr/assessments', listAdminOmrAssessments);
+router.get('/omr/assessments/:id/results', listAdminOmrResults);
 
 export default router;

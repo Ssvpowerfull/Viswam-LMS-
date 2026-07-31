@@ -8,14 +8,14 @@ export const ABACUS_ABOUT_IMAGES = {
 } as const;
 
 export const ABACUS_PART_MARKERS = [
-  // Arrow-tip / part targets on a.png (882×510) — clear of label text & printed unit dots.
-  { top: '34%', left: '11%', title: 'Frame', text: 'Frame: Holds the entire structure.' },
-  { top: '42%', left: '50%', title: 'Heaven Beads', text: 'Heaven Beads: Each bead = 5.' },
-  { top: '52%', left: '24%', title: 'Unit Bar', text: 'Unit Bar: Divider between heaven and earth beads.' },
-  // On the Unit Dot arrow tip, just above the unit-bar (printed white dots stay visible).
-  { top: '50%', left: '63%', title: 'Unit Dot', text: 'Unit Dot: Marks place value every three rods.' },
-  { top: '45%', left: '82%', title: 'Rods', text: 'Rods: Vertical lines that hold the beads.' },
-  { top: '72%', left: '50%', title: 'Earth Beads', text: 'Earth Beads: Each bead = 1.' },
+  // Positions are pixel-verified against a.png (882×510) to sit on each part's
+  // arrow/line, clear of every label's text bounding box (see marker analysis).
+  { top: '39%', left: '8%', title: 'Frame', text: 'Frame: Holds the entire structure.' },
+  { top: '41%', left: '51%', title: 'Heaven Beads', text: 'Heaven Beads: Each bead = 5.' },
+  { top: '44%', left: '25%', title: 'Unit Bar', text: 'Unit Bar: Divider between heaven and earth beads.' },
+  { top: '46%', left: '63%', title: 'Unit Dot', text: 'Unit Dot: Marks place value every three rods.' },
+  { top: '49%', left: '90%', title: 'Rods', text: 'Rods: Vertical lines that hold the beads.' },
+  { top: '94%', left: '30%', title: 'Earth Beads', text: 'Earth Beads: Each bead = 1.' },
 ] as const;
 
 export const ABACUS_INDEX_FINGER_DIAGRAMS = [

@@ -6,7 +6,7 @@ import {
   isStandaloneAbacusPortal,
 } from '@/src/lib/product-access';
 
-function studentReportsHrefForUser(user: ReturnType<typeof useAuth>['user']): string | null {
+function myReportsHrefForUser(user: ReturnType<typeof useAuth>['user']): string | null {
   if (!user || user.role !== 'student' || !hasAbacusAccess(user)) return null;
   if (isLmsAbacusEmbed(user)) return '/student/abacus/practice/results';
   if (isStandaloneAbacusPortal(user)) return '/abacus/student/results';
@@ -15,14 +15,14 @@ function studentReportsHrefForUser(user: ReturnType<typeof useAuth>['user']): st
 
 export function StudentProfileScreen() {
   const { user } = useAuth();
-  const studentReportsHref = studentReportsHrefForUser(user);
+  const myReportsHref = myReportsHrefForUser(user);
 
   return (
     <StreamingAccountScreen
       audience="student"
       fallbackName="Student"
       roleCaption="Student"
-      studentReportsHref={studentReportsHref}
+      myReportsHref={myReportsHref}
       omrResultsHref="/student/omr"
     />
   );

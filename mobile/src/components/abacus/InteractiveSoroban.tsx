@@ -653,7 +653,9 @@ const styles = StyleSheet.create({
   rodValueTextSm: { fontSize: 11 },
   rodValueTextLg: { fontSize: 15 },
   rodValueTextLandscapeEmbedded: {
-    color: '#F8FAFC',
+    // Cream/wood board stays light in landscape — keep digits high-contrast (not slate-50).
+    color: colors.navy,
+    fontWeight: '800',
   },
   footer: {
     flexDirection: 'row',

@@ -26,6 +26,8 @@ import { AccountScreenMobile } from "@/components/desktop/AccountScreenMobile";
 import { useToast } from "@/hooks/use-toast";
 import { API_BASE_URL, apiFetch } from "@/lib/api-config";
 import { dedupeStudentExamResults } from "@/lib/dedupe-exam-results";
+import { LMS_ABACUS_ROUTES } from "@/lib/lms-abacus-routes";
+import { showStudentLmsAbacusFeatures } from "@/lib/product-access";
 import {
   buildWeeklyActivityStats,
   computeProfileOverviewStats,
@@ -434,6 +436,11 @@ export default function Profile() {
         email={user.email}
         roleLabel="Student"
         onLogout={signOut}
+        myReportsHref={
+          showStudentLmsAbacusFeatures(user)
+            ? LMS_ABACUS_ROUTES.student.practiceResults
+            : undefined
+        }
       />
     );
   }

@@ -1,9 +1,10 @@
-import { Link } from 'wouter';
+import { Link, useSearch } from 'wouter';
 import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
 import { AbacusTeacherStudentsRoster } from '@/components/abacus/AbacusTeacherStudentsRoster';
 import { Button } from '@/components/ui/button';
 import { useAbacusPortal } from '@/hooks/use-abacus-portal';
 import { usePageTitle } from '@/hooks/use-page-title';
+import { isFromAccountSearch } from '@/lib/account-navigation';
 import { abacusPageBg } from '@/lib/abacus-theme';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 import {
@@ -16,6 +17,8 @@ import { Redirect } from 'wouter';
 /** Teacher-facing student practice/assessment report list. */
 export default function TeacherLmsAbacusReportsPage() {
   usePageTitle('Student reports');
+  const search = useSearch();
+  const fromAccount = isFromAccountSearch(search);
   const user = getUser();
   const { loading, profile, error } = useAbacusPortal({ role: 'teacher', strict: true });
 
@@ -41,12 +44,14 @@ export default function TeacherLmsAbacusReportsPage() {
 
   const students = profile.students ?? [];
   const isSchoolLogin = profile.user.isSchoolLogin === true;
+  const backHref = fromAccount ? '/teacher/dashboard?tab=account' : LMS_ABACUS_ROUTES.teacher.hub;
+  const backLabel = fromAccount ? '← Back to Account' : '← Back to Abacus';
 
   return (
     <div className="abacus-page-shell min-h-screen pb-28" style={{ backgroundColor: abacusPageBg() }}>
       <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6 sm:py-6">
         <Button asChild type="button" variant="ghost" size="sm" className="mb-3 -ml-2">
-          <Link href={LMS_ABACUS_ROUTES.teacher.hub}>← Back to Abacus</Link>
+          <Link href={backHref}>{backLabel}</Link>
         </Button>
         <header className="mb-6">
           <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Abacus</p>

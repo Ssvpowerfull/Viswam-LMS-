@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fetchAbacusPracticeResults } from '@/src/lib/abacus/portal';
@@ -11,6 +11,7 @@ import {
   formatResultDate,
   scorePercent,
 } from '@/src/lib/abacus/practice-utils';
+import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { lmsAbacusHubPath } from '@/src/lib/abacus-navigation';
 import { radius, spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -35,6 +36,8 @@ function actionLabelForMode(mode: string): string {
 
 export function LmsAbacusPracticeResultsScreen({ role }: Props) {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromAccount = isFromAccountParam(from);
   const { colors: c } = useAppAppearance();
   const [results, setResults] = useState<AbacusPracticeResult[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,17 +64,28 @@ export function LmsAbacusPracticeResultsScreen({ role }: Props) {
     }, []),
   );
 
+  const backHref = (
+    fromAccount
+      ? role === 'teacher'
+        ? '/teacher/profile'
+        : '/student/profile'
+      : role === 'teacher'
+        ? '/teacher/abacus/practice'
+        : '/student/abacus/practice'
+  ) as Href;
+  const backLabel = fromAccount ? 'Back to Account' : 'Back to Practice';
+
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Pressable
           style={styles.backRow}
-          onPress={() => router.push(`${role === 'teacher' ? '/teacher/abacus/practice' : '/student/abacus/practice'}` as Href)}
+          onPress={() => router.push(backHref)}
           accessibilityRole="button"
-          accessibilityLabel="Back to Practice"
+          accessibilityLabel={backLabel}
         >
           <Ionicons name="chevron-back" size={22} color={c.accent} />
-          <Text style={[styles.backText, { color: c.accent }]}>Back to Practice</Text>
+          <Text style={[styles.backText, { color: c.accent }]}>{backLabel}</Text>
         </Pressable>
 
         <View style={styles.header}>
@@ -141,10 +155,20 @@ export function LmsAbacusPracticeResultsScreen({ role }: Props) {
 
         <Pressable
           style={styles.hubLink}
-          onPress={() => router.replace(lmsAbacusHubPath(role) as Href)}
+          onPress={() =>
+            router.replace(
+              (fromAccount
+                ? role === 'teacher'
+                  ? '/teacher/profile'
+                  : '/student/profile'
+                : lmsAbacusHubPath(role)) as Href,
+            )
+          }
           accessibilityRole="button"
         >
-          <Text style={[styles.hubLinkText, { color: c.accent }]}>Back to Abacus</Text>
+          <Text style={[styles.hubLinkText, { color: c.accent }]}>
+            {fromAccount ? 'Back to Account' : 'Back to Abacus'}
+          </Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>

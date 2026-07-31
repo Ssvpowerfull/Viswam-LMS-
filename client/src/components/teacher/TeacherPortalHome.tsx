@@ -31,7 +31,7 @@ import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { SwitchProductCard } from "@/components/product/SwitchProductCard";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { getUser } from "@/lib/auth-utils";
-import { shouldShowAbacusPortalEntry, switchToAbacusPortal } from "@/lib/product-access";
+import { shouldShowAbacusPortalEntry, showTeacherLmsAbacusFeatures, switchToAbacusPortal } from "@/lib/product-access";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { applyDesktopAppShellClass } from "@/lib/desktop-app-shell";
 import { useUrlTabParam } from "@/lib/desktop/use-url-tab";
@@ -270,7 +270,16 @@ export function TeacherPortalHome() {
             onLogout={handleLogout}
             showUsage
             ottAudience="teacher"
-            studentReportsHref={LMS_ABACUS_ROUTES.teacher.reports}
+            studentReportsHref={
+              showTeacherLmsAbacusFeatures(storedUser)
+                ? LMS_ABACUS_ROUTES.teacher.reports
+                : undefined
+            }
+            myReportsHref={
+              showTeacherLmsAbacusFeatures(storedUser)
+                ? LMS_ABACUS_ROUTES.teacher.practiceResults
+                : undefined
+            }
           />
         ) : tab === "content" ? (
           <Suspense fallback={

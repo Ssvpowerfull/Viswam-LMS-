@@ -8,7 +8,9 @@ import { ThemeAppearancePicker } from '@/src/components/account/ThemeAppearanceP
 import { ChangePasswordSection } from '@/src/components/ChangePasswordSection';
 import { AccountOttUsagePanel } from '@/src/components/ott/AccountOttUsagePanel';
 import { useAuth } from '@/src/lib/auth';
+import { withFromAccount } from '@/src/lib/account-navigation';
 import type { OttAudience } from '@/src/lib/ott-api';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -22,8 +24,10 @@ type Props = {
   showUsage?: boolean;
   showAppearance?: boolean;
   signOutRedirect?: Href;
-  /** Student Account → practice & assessment reports. */
+  /** Teacher Account → assigned students' practice & assessment reports. */
   studentReportsHref?: string | null;
+  /** Account → this user's own practice & assessment reports. */
+  myReportsHref?: string | null;
   /** Teacher Account → OMR scanner (not shown in bottom nav). */
   omrScannerHref?: string | null;
   /** Account → OMR results (student / admin / teacher). */
@@ -39,12 +43,14 @@ export function StreamingAccountScreen({
   showAppearance = false,
   signOutRedirect = audience === 'super-admin' ? '/login' : '/home',
   studentReportsHref,
+  myReportsHref,
   omrScannerHref,
   omrResultsHref,
 }: Props) {
   const { user, signOut } = useAuth();
   const router = useRouter();
   const { colors, isDark } = useAppAppearance();
+  const tabBarInset = useTabBarBottomInset();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
 
@@ -55,10 +61,12 @@ export function StreamingAccountScreen({
     () =>
       StyleSheet.create({
         root: { flex: 1, backgroundColor: colors.bg },
+        scrollView: { flex: 1 },
         scroll: {
+          flexGrow: 1,
           paddingHorizontal: layout.screenPadding,
           paddingTop: spacing['4'],
-          paddingBottom: spacing['10'],
+          paddingBottom: Math.max(spacing['10'], tabBarInset + spacing['6']),
           gap: spacing['4'],
         },
         pageTitle: {
@@ -125,7 +133,7 @@ export function StreamingAccountScreen({
           paddingHorizontal: 12,
         },
       }),
-    [colors],
+    [colors, tabBarInset],
   );
 
   const displayName = user?.fullName || user?.email || user?.username || fallbackName;
@@ -156,7 +164,14 @@ export function StreamingAccountScreen({
   return (
     <>
       <SafeAreaView style={styles.root} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          bounces
+          alwaysBounceVertical
+        >
           <Text style={styles.pageTitle}>Account</Text>
 
           <View style={styles.profileCard}>
@@ -187,7 +202,15 @@ export function StreamingAccountScreen({
                 icon="document-text-outline"
                 label="Student Reports"
                 subtitle="View practice and assessment reports"
-                onPress={() => router.push(studentReportsHref as Href)}
+                onPress={() => router.push(withFromAccount(studentReportsHref) as Href)}
+              />
+            ) : null}
+            {myReportsHref ? (
+              <AccountMenuRow
+                icon="bar-chart-outline"
+                label="My Reports"
+                subtitle="Your practice and assessment scores"
+                onPress={() => router.push(withFromAccount(myReportsHref) as Href)}
               />
             ) : null}
             {omrScannerHref ? (
@@ -195,7 +218,7 @@ export function StreamingAccountScreen({
                 icon="scan-outline"
                 label="OMR Scanner"
                 subtitle="Scan answer sheets for your classes"
-                onPress={() => router.push(omrScannerHref as Href)}
+                onPress={() => router.push(withFromAccount(omrScannerHref) as Href)}
               />
             ) : null}
             {omrResultsHref ? (
@@ -203,7 +226,7 @@ export function StreamingAccountScreen({
                 icon="trophy-outline"
                 label="OMR Results"
                 subtitle="Scores and ranks from OMR assessments"
-                onPress={() => router.push(omrResultsHref as Href)}
+                onPress={() => router.push(withFromAccount(omrResultsHref) as Href)}
               />
             ) : null}
             <AccountMenuRow

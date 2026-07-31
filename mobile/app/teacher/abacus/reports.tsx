@@ -1,10 +1,11 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AbacusTeacherStudentReportsList } from '@/src/components/abacus/AbacusTeacherStudentReportsList';
 import { LoadingView } from '@/src/components/LoadingView';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
+import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { useAuth } from '@/src/lib/auth';
 import { showTeacherLmsAbacusFeatures } from '@/src/lib/product-access';
 import { spacing } from '@/src/theme';
@@ -12,6 +13,8 @@ import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 export default function TeacherLmsAbacusReports() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromAccount = isFromAccountParam(from);
   const { user } = useAuth();
   const { colors: c } = useAppAppearance();
   const { loading, profile, error } = useAbacusPortal();
@@ -42,11 +45,15 @@ export default function TeacherLmsAbacusReports() {
           <>
             <Pressable
               style={styles.backRow}
-              onPress={() => router.push('/teacher/abacus')}
+              onPress={() =>
+                router.push(fromAccount ? '/teacher/profile' : '/teacher/abacus')
+              }
               accessibilityRole="button"
             >
               <Ionicons name="chevron-back" size={22} color={c.accent} />
-              <Text style={[styles.backText, { color: c.accent }]}>Back to Abacus</Text>
+              <Text style={[styles.backText, { color: c.accent }]}>
+                {fromAccount ? 'Back to Account' : 'Back to Abacus'}
+              </Text>
             </Pressable>
             <Text style={[styles.eyebrow, { color: c.accent }]}>Abacus</Text>
             <Text style={[styles.title, { color: c.text }]}>Student reports</Text>

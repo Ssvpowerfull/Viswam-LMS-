@@ -117,16 +117,6 @@ export default function AbacusTeacherOverview() {
         />
       ) : null}
       <AbacusQuickAccessTile
-        title="Student reports"
-        subtitle={
-          isSchoolLogin
-            ? `${studentCount} students — tap report for scores`
-            : `${studentCount} assigned — open practice reports`
-        }
-        icon="clipboard-outline"
-        onPress={() => router.push('/abacus/teacher/students')}
-      />
-      <AbacusQuickAccessTile
         title={isSchoolLogin ? 'School students' : 'My students'}
         subtitle={
           isSchoolLogin

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
 import type { AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -13,6 +14,7 @@ import {
   scorePercent,
 } from '@/src/lib/abacus/practice-utils';
 import type { AbacusPracticeResult } from '@/src/lib/abacus/types';
+import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -28,6 +30,9 @@ export function AbacusResultsList({
   badge = 'Abacus',
   portalRole = 'student',
 }: Props) {
+  const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromAccount = isFromAccountParam(from);
   const { profile } = useAbacusPortal();
   const schoolLine = subtitle || profile?.school?.name || 'Practice and assessment history';
   const [loading, setLoading] = useState(true);
@@ -55,6 +60,9 @@ export function AbacusResultsList({
 
   if (loading) return <LoadingView label="Loading results…" />;
 
+  const accountHref =
+    portalRole === 'teacher' ? '/abacus/teacher/profile' : '/abacus/student/profile';
+
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <AbacusPortalHeader
@@ -62,6 +70,10 @@ export function AbacusResultsList({
         title={title}
         subtitle={schoolLine}
         badge={badge}
+        showModeNav={!fromAccount}
+        onBack={
+          fromAccount ? () => router.replace(accountHref as '/') : undefined
+        }
       />
       <View style={styles.body}>
         {error ? <Text style={styles.error}>{error}</Text> : null}

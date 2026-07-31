@@ -1,12 +1,17 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { PremiumHeader } from '@/src/components/PremiumHeader';
 import { AbacusTeacherStudentReportsList } from '@/src/components/abacus/AbacusTeacherStudentReportsList';
 import { LoadingView } from '@/src/components/LoadingView';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
+import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 export default function AbacusTeacherStudents() {
+  const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromAccount = isFromAccountParam(from);
   const { colors: c } = useAppAppearance();
   const { loading, profile, error } = useAbacusPortal();
 
@@ -40,6 +45,14 @@ export default function AbacusTeacherStudents() {
                 : `${students.length} assigned — tap report icon for scores`
             }
             badge={isSchoolLogin ? 'Abacus School' : 'Abacus Teacher'}
+            onBack={
+              fromAccount
+                ? () => router.replace('/abacus/teacher/profile')
+                : () => {
+                    if (router.canGoBack()) router.back();
+                    else router.replace('/abacus/teacher');
+                  }
+            }
           />
         }
       />

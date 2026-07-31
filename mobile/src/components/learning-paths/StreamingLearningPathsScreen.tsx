@@ -1085,7 +1085,7 @@ export function StreamingLearningPathsScreen({
         if (
           pathsOnlyBrowse &&
           isAbacusProductRef(resolved) &&
-          (audience === 'admin' || audience === 'teacher' || audience === 'student')
+          (audience === 'teacher' || audience === 'student')
         ) {
           navigateToLicensedProgram(router, audience, resolved, user);
           if (!initialContentId) clearPathParams();
@@ -1140,7 +1140,9 @@ export function StreamingLearningPathsScreen({
   useEffect(() => {
     if (!pathsOnlyBrowse || !selectedProductCode || !selectedProduct) return;
     if (!isAbacusProductRef(selectedProduct.code, selectedProduct.label)) return;
-    if (audience !== 'admin' && audience !== 'teacher' && audience !== 'student') return;
+    // Teachers/students leave Paths for the Abacus hub. School admin stays in
+    // Paths browse — re-calling navigateToLicensedProgram here caused a push loop/crash.
+    if (audience !== 'teacher' && audience !== 'student') return;
     navigateToLicensedProgram(router, audience, selectedProduct.code, user);
     setSelectedProductCode(null);
     setSelectedClassKey(null);
@@ -1312,7 +1314,7 @@ export function StreamingLearningPathsScreen({
       if (
         pathsOnlyBrowse &&
         isAbacusProductRef(code, label) &&
-        (audience === 'admin' || audience === 'teacher' || audience === 'student')
+        (audience === 'teacher' || audience === 'student')
       ) {
         navigateToLicensedProgram(router, audience, code, user);
         return;

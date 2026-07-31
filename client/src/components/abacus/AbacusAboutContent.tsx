@@ -262,7 +262,7 @@ export function AbacusAboutContent({ className }: { className?: string }) {
                     aria-label={pt.title}
                     onClick={() => selectPart(pt.title, pt.text)}
                     className={cn(
-                      'absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-lg transition-all',
+                      'absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md transition-all',
                       active ? 'scale-125 ring-4 ring-emerald-300/60' : 'hover:scale-110',
                     )}
                     style={{

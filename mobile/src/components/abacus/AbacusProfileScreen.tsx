@@ -11,6 +11,8 @@ import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { useAbacusPortalNav } from '@/src/hooks/useSwitchProduct';
 import { formatAbacusAccessDisplay, formatAbacusCeilingLabel } from '@/src/lib/abacus/access';
 import { useAuth } from '@/src/lib/auth';
+import { withFromAccount } from '@/src/lib/account-navigation';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -29,16 +31,19 @@ export function AbacusProfileScreen({ portalRole }: Props) {
   const { loading, profile, error } = useAbacusPortal();
   const { hasViswam, goToViswam } = useAbacusPortalNav();
   const { colors, isDark } = useAppAppearance();
+  const tabBarInset = useTabBarBottomInset();
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   const styles = useMemo(
     () =>
       StyleSheet.create({
         root: { flex: 1, backgroundColor: colors.bg },
+        scrollView: { flex: 1 },
         scroll: {
+          flexGrow: 1,
           paddingHorizontal: layout.screenPadding,
           paddingTop: spacing['4'],
-          paddingBottom: spacing['10'],
+          paddingBottom: Math.max(spacing['10'], tabBarInset + spacing['6']),
           gap: spacing['4'],
         },
         pageTitle: {
@@ -144,7 +149,7 @@ export function AbacusProfileScreen({ portalRole }: Props) {
         },
         errorText: { color: colors.danger, textAlign: 'center' },
       }),
-    [colors],
+    [colors, tabBarInset],
   );
 
   if (loading) return <LoadingView label="Loading account…" />;
@@ -176,7 +181,9 @@ export function AbacusProfileScreen({ portalRole }: Props) {
   const caption = roleCaption(portalRole, profile.user.isSchoolLogin);
   const aboutHref =
     portalRole === 'student' ? '/abacus/student/about' : '/abacus/teacher/about';
-  const resultsHref =
+  const studentReportsHref =
+    portalRole === 'teacher' ? '/abacus/teacher/students' : undefined;
+  const myReportsHref =
     portalRole === 'student' ? '/abacus/student/results' : undefined;
 
   const confirmSignOut = () => {
@@ -213,7 +220,14 @@ export function AbacusProfileScreen({ portalRole }: Props) {
   return (
     <>
       <SafeAreaView style={styles.root} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          bounces
+          alwaysBounceVertical
+        >
           <Text style={styles.pageTitle}>Account</Text>
 
           <View style={styles.profileCard}>
@@ -261,12 +275,20 @@ export function AbacusProfileScreen({ portalRole }: Props) {
               subtitle="Change your Abacus login password"
               onPress={() => setPasswordOpen(true)}
             />
-            {resultsHref ? (
+            {studentReportsHref ? (
+              <AccountMenuRow
+                icon="document-text-outline"
+                label="Student Reports"
+                subtitle="View practice and assessment reports"
+                onPress={() => router.push(withFromAccount(studentReportsHref) as Href)}
+              />
+            ) : null}
+            {myReportsHref ? (
               <AccountMenuRow
                 icon="bar-chart-outline"
-                label="My results"
-                subtitle="Practice and assessment history"
-                onPress={() => router.push(resultsHref as Href)}
+                label="My Reports"
+                subtitle="Your practice and assessment scores"
+                onPress={() => router.push(withFromAccount(myReportsHref) as Href)}
               />
             ) : null}
             <AccountMenuRow

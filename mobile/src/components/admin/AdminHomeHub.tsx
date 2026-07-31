@@ -139,32 +139,39 @@ export function AdminHomeHub() {
   const assignedProducts = useMemo(
     () =>
       sortLicensedProductsByCatalogOrder(
-        assignedProductsFromScope(productScope)
-          .filter((product) => !isAbacusProductRef(product.productCode, product.productName))
-          .map((product) => ({
-            productCode: product.productCode,
-            productName: product.productName,
-            structureType: product.structureType,
-            posterUrl: product.posterUrl,
-            posterCacheKey: product.posterUrl || product.updatedAt,
-            sortOrder: product.sortOrder,
-          })),
+        assignedProductsFromScope(productScope).map((product) => ({
+          productCode: product.productCode,
+          productName: product.productName,
+          structureType: product.structureType,
+          posterUrl: product.posterUrl,
+          posterCacheKey: product.posterUrl || product.updatedAt,
+          sortOrder: product.sortOrder,
+        })),
       ),
     [productScope],
   );
 
+  const schoolHasAbacus = useMemo(
+    () =>
+      assignedProducts.some((product) =>
+        isAbacusProductRef(product.productCode, product.productName),
+      ),
+    [assignedProducts],
+  );
+
   const { myPrograms, unsubscribedPrograms } = useMemo(() => {
     const tiles = buildDashboardProgramTiles(assignedProducts, {
+      includeAbacus: schoolHasAbacus,
       activeCatalogProducts: productScope?.catalogProducts ?? null,
     });
     return {
       myPrograms: tiles.myPrograms,
-      // Abacus is not part of school-admin LMS — keep it out of 21st Century Skills too.
+      // Keep Abacus out of the “not yet licensed” rail when the school has it.
       unsubscribedPrograms: tiles.unsubscribedPrograms.filter(
         (tile) => !isAbacusProductRef(tile.key, tile.name),
       ),
     };
-  }, [assignedProducts, productScope?.catalogProducts]);
+  }, [assignedProducts, productScope?.catalogProducts, schoolHasAbacus]);
 
   const bannerSlides = useMemo(
     () =>

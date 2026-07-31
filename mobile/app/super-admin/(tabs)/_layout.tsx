@@ -2,7 +2,6 @@ import { Tabs, useRouter } from 'expo-router';
 import { useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ForceLightMode } from '@/src/components/super-admin/ForceLightMode';
 import { SuperAdminSwiggyTabBar } from '@/src/components/super-admin/SuperAdminSwiggyTabBar';
 import { TvRoleTabBar } from '@/src/navigation/TvRoleTabBar';
 import { openSuperAdminNativeModule } from '@/src/lib/super-admin-navigation';
@@ -29,7 +28,6 @@ export default function SuperAdminTabsLayout() {
   );
 
   return (
-    <ForceLightMode>
       <Tabs
         tabBar={(props) =>
           Platform.isTV ? <TvRoleTabBar {...props} /> : <SuperAdminSwiggyTabBar {...props} />
@@ -91,6 +89,5 @@ export default function SuperAdminTabsLayout() {
           }}
         />
       </Tabs>
-    </ForceLightMode>
   );
 }

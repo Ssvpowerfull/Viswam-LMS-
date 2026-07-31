@@ -8,7 +8,7 @@ import React, {
 } from 'react';
 import { useColorScheme } from 'react-native';
 import { createTheme } from './createTheme';
-import { loadThemePreference, saveThemePreference } from './storage';
+import { saveThemePreference } from './storage';
 import type { DesignTheme, ThemePreference } from './types';
 
 type ThemeContextValue = {
@@ -37,19 +37,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void (async () => {
-      // Ignore stored light/system — app policy is dark by default.
-      const stored = await loadThemePreference();
-      if (stored === 'light') {
-        // May be leftover from Super Admin; non-SA layouts stay dark until ForceLightMode.
-        setPreferenceState('dark');
-        await saveThemePreference('dark');
-      } else if (stored === 'dark' || stored === 'system') {
-        setPreferenceState(stored === 'system' ? 'dark' : stored);
-        if (stored === 'system') await saveThemePreference('dark');
-      } else {
-        setPreferenceState('dark');
-        await saveThemePreference('dark');
-      }
+      // App default is dark. Super Admin ForceLightMode switches to light after ready.
+      await saveThemePreference('dark');
+      setPreferenceState('dark');
       setReady(true);
     })();
   }, []);

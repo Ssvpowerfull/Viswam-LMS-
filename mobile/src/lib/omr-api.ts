@@ -1,10 +1,11 @@
 import { saFetch } from '@/src/lib/super-admin/fetch';
-import { apiFetch, API_BASE_URL, getToken } from '@/src/lib/api';
+import { apiFetch, API_BASE_URL, getToken, unwrapApiRows } from '@/src/lib/api';
 
 const SA = '/api/super-admin';
 
 export type OmrQuestion = {
   number: number;
+  subject?: string;
   correctAnswers: string[];
   marks: number;
   negativeMarks?: number;
@@ -18,6 +19,8 @@ export type OmrAssessment = {
   productName?: string;
   classNumber: string;
   subject: string;
+  examName?: string;
+  stream?: string;
   examDate?: string;
   durationMinutes?: number;
   totalQuestions: number;
@@ -80,9 +83,19 @@ export async function saListOmrAssessments(params?: {
   if (params?.classNumber) q.set('classNumber', params.classNumber);
   if (params?.status) q.set('status', params.status);
   const qs = q.toString();
-  const res = await saFetch<OmrAssessment[]>(`${SA}/omr/assessments${qs ? `?${qs}` : ''}`);
-  if (!res.ok) throw new Error(res.message || 'Failed to list assessments');
-  return (res.data || []).map((r) => ({ ...r, id: idOf(r) }));
+  const path = `${SA}/omr/assessments${qs ? `?${qs}` : ''}`;
+  const res = await saFetch<OmrAssessment[]>(path);
+  if (!res.ok) {
+    const detail = res.message?.trim() || `HTTP ${res.status || 'network error'}`;
+    const where = `${API_BASE_URL}${path}`;
+    throw new Error(
+      res.status
+        ? `Failed to list assessments (${res.status}): ${detail}\n${where}`
+        : `Failed to list assessments: ${detail}\n${where}`,
+    );
+  }
+  const rows = Array.isArray(res.data) ? res.data : [];
+  return rows.map((r) => ({ ...r, id: idOf(r) }));
 }
 
 export async function saGetOmrAssessment(id: string): Promise<OmrAssessment> {
@@ -186,10 +199,11 @@ export async function teacherListOmrAssessments(params?: {
   if (params?.section) q.set('section', params.section);
   const qs = q.toString();
   const res = await apiFetch(`/api/teacher/omr/assessments${qs ? `?${qs}` : ''}`);
-  const json = (await res.json().catch(() => ({}))) as { data?: OmrAssessment[]; message?: string };
-  if (!res.ok) throw new Error(json.message || 'Failed to load assessments');
-  return (json.data || []).map((r) => ({ ...r, id: idOf(r) }));
+  if (!res.ok) throw new Error(res.message || 'Failed to load assessments');
+  return unwrapApiRows<OmrAssessment>(res.data).map((r) => ({ ...r, id: idOf(r) }));
 }
+
+export type OmrSheetAnswers = Record<string, string[]>;
 
 export async function teacherSubmitOmrSheets(opts: {
   assessmentId: string;
@@ -197,12 +211,15 @@ export async function teacherSubmitOmrSheets(opts: {
   classNumber?: string;
   section?: string;
   rollNumbers?: string[];
+  /** Per-sheet student answers keyed by question number; graded server-side against the answer key. */
+  answersList?: OmrSheetAnswers[];
 }): Promise<{ batchId: string; sheets: OmrSheetResult[] }> {
   const token = await getToken();
   const form = new FormData();
   if (opts.classNumber) form.append('classNumber', opts.classNumber);
   if (opts.section) form.append('section', opts.section);
   if (opts.rollNumbers?.length) form.append('rollNumbers', JSON.stringify(opts.rollNumbers));
+  if (opts.answersList?.length) form.append('answersList', JSON.stringify(opts.answersList));
   opts.uris.forEach((uri, i) => {
     form.append('sheets', {
       uri,
@@ -237,28 +254,24 @@ export async function teacherListOmrResults(
   const res = await apiFetch(
     `/api/teacher/omr/assessments/${assessmentId}/results${qs ? `?${qs}` : ''}`,
   );
-  const json = (await res.json().catch(() => ({}))) as { data?: OmrSheetResult[]; message?: string };
-  if (!res.ok) throw new Error(json.message || 'Failed to load results');
-  return json.data || [];
+  if (!res.ok) throw new Error(res.message || 'Failed to load results');
+  return unwrapApiRows<OmrSheetResult>(res.data);
 }
 
 export async function adminListOmrAssessments(): Promise<OmrAssessment[]> {
   const res = await apiFetch('/api/admin/omr/assessments');
-  const json = (await res.json().catch(() => ({}))) as { data?: OmrAssessment[]; message?: string };
-  if (!res.ok) throw new Error(json.message || 'Failed to load assessments');
-  return (json.data || []).map((r) => ({ ...r, id: idOf(r) }));
+  if (!res.ok) throw new Error(res.message || 'Failed to load assessments');
+  return unwrapApiRows<OmrAssessment>(res.data).map((r) => ({ ...r, id: idOf(r) }));
 }
 
 export async function adminListOmrResults(assessmentId: string): Promise<OmrSheetResult[]> {
   const res = await apiFetch(`/api/admin/omr/assessments/${assessmentId}/results`);
-  const json = (await res.json().catch(() => ({}))) as { data?: OmrSheetResult[]; message?: string };
-  if (!res.ok) throw new Error(json.message || 'Failed to load results');
-  return json.data || [];
+  if (!res.ok) throw new Error(res.message || 'Failed to load results');
+  return unwrapApiRows<OmrSheetResult>(res.data);
 }
 
 export async function studentListOmrResults(): Promise<OmrSheetResult[]> {
   const res = await apiFetch('/api/student/omr/results');
-  const json = (await res.json().catch(() => ({}))) as { data?: OmrSheetResult[]; message?: string };
-  if (!res.ok) throw new Error(json.message || 'Failed to load results');
-  return json.data || [];
+  if (!res.ok) throw new Error(res.message || 'Failed to load results');
+  return unwrapApiRows<OmrSheetResult>(res.data);
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { darkAppearance } from '@/src/theme/app-appearance';
 
 type Props = {
   children: React.ReactNode;
@@ -9,8 +10,8 @@ type Props = {
 };
 
 /**
- * Premium light SkillHour auth canvas -
- * warm ivory base, soft navy/orange ambient glow (streaming-style depth).
+ * Premium dark auth canvas - navy base, soft gold/blue ambient glow.
+ * Login is always dark (Super Admin uses ForceLightMode separately).
  */
 export function PremiumAuthBackground({ children }: Props) {
   const drift = useRef(new Animated.Value(0)).current;
@@ -63,13 +64,13 @@ export function PremiumAuthBackground({ children }: Props) {
   });
   const glowOpacity = glow.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.4, 0.72],
+    outputRange: [0.35, 0.65],
   });
 
   return (
     <View style={styles.root}>
       <LinearGradient
-        colors={['#FAF8F4', '#F5F1EA', '#EEF2F8', '#F8F6F1']}
+        colors={['#0C1628', '#101B2D', '#15243A', '#101B2D']}
         locations={[0, 0.35, 0.72, 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -77,23 +78,23 @@ export function PremiumAuthBackground({ children }: Props) {
       <Animated.View
         style={[
           styles.orb,
-          styles.orbOrange,
+          styles.orbGold,
           { opacity: glowOpacity, transform: [{ translateY: orbShift }] },
         ]}
       />
       <Animated.View
         style={[
           styles.orb,
-          styles.orbNavy,
+          styles.orbBlue,
           {
-            opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.28, 0.48] }),
+            opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.45] }),
             transform: [{ translateY: Animated.multiply(orbShift, -1) }],
           },
         ]}
       />
 
       <LinearGradient
-        colors={['rgba(255,255,255,0.55)', 'transparent', 'rgba(26,53,87,0.04)']}
+        colors={['rgba(255,255,255,0.04)', 'transparent', 'rgba(0,0,0,0.35)']}
         locations={[0, 0.45, 1]}
         style={styles.vignette}
         pointerEvents="none"
@@ -107,25 +108,25 @@ export function PremiumAuthBackground({ children }: Props) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F8F6F1',
+    backgroundColor: darkAppearance.bg,
   },
   orb: {
     position: 'absolute',
     borderRadius: 999,
   },
-  orbOrange: {
+  orbGold: {
     width: 300,
     height: 300,
     top: -100,
     right: -80,
-    backgroundColor: 'rgba(232, 140, 48, 0.16)',
+    backgroundColor: 'rgba(212, 175, 90, 0.14)',
   },
-  orbNavy: {
+  orbBlue: {
     width: 340,
     height: 340,
     bottom: -140,
     left: -110,
-    backgroundColor: 'rgba(26, 53, 87, 0.1)',
+    backgroundColor: 'rgba(91, 143, 212, 0.12)',
   },
   vignette: {
     ...StyleSheet.absoluteFillObject,

@@ -20,5 +20,6 @@ export type SuperAdminView =
   | 'periods'
   | 'operators'
   | 'exams'
+  | 'omr-assessments'
   | 'daily-dose'
   | 'home-banners';

@@ -1,18 +1,44 @@
 import Constants from 'expo-constants';
 
+function hostFromUri(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+
+  // debuggerHost / hostUri style: "192.168.0.170:8081"
+  if (!trimmed.includes('://')) {
+    const host = trimmed.split(':')[0]?.trim();
+    if (!host || host === 'localhost' || host === '127.0.0.1') return null;
+    return host;
+  }
+
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname?.trim();
+    if (!host || host === 'localhost' || host === '127.0.0.1') return null;
+    return host;
+  } catch {
+    return null;
+  }
+}
+
 /** Host Metro/Expo Go uses to reach your dev machine (e.g. 192.168.0.221 from debuggerHost). */
 export function getExpoDevHost(): string | null {
-  const raw =
-    Constants.expoGoConfig?.debuggerHost ??
-    (Constants.manifest2 as { extra?: { expoGo?: { debuggerHost?: string } } } | null)?.extra?.expoGo
-      ?.debuggerHost ??
-    (Constants.manifest as { debuggerHost?: string } | null)?.debuggerHost;
+  const candidates = [
+    Constants.expoGoConfig?.debuggerHost,
+    Constants.expoConfig?.hostUri,
+    (Constants as { hostingOnline?: boolean; experienceUrl?: string }).experienceUrl,
+    (Constants.manifest2 as { extra?: { expoGo?: { debuggerHost?: string } } } | null)?.extra
+      ?.expoGo?.debuggerHost,
+    (Constants.manifest as { debuggerHost?: string; hostUri?: string } | null)?.debuggerHost,
+    (Constants.manifest as { debuggerHost?: string; hostUri?: string } | null)?.hostUri,
+  ];
 
-  if (!raw) return null;
-
-  const host = String(raw).split(':')[0]?.trim();
-  if (!host || host === 'localhost' || host === '127.0.0.1') return null;
-  return host;
+  for (const raw of candidates) {
+    const host = hostFromUri(raw ?? null);
+    if (host) return host;
+  }
+  return null;
 }
 
 export function isPrivateLanHost(host: string): boolean {

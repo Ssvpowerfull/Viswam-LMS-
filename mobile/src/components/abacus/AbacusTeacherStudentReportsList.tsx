@@ -6,7 +6,8 @@ import {
   formatResultDate,
 } from '@/src/lib/abacus/practice-utils';
 import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import type { AbacusPortalProfile } from '@/src/lib/abacus/types';
 
 export type AbacusTeacherStudentRow = NonNullable<AbacusPortalProfile['students']>[number];
@@ -33,6 +34,7 @@ export function AbacusTeacherStudentReportsList({
   header,
 }: Props) {
   const tabBarInset = useTabBarBottomInset();
+  const { colors: c, isDark } = useAppAppearance();
   const scrollRef = useRef<ScrollView>(null);
   const rowOffsets = useRef<Record<string, number>>({});
   const toggleLock = useRef(false);
@@ -81,6 +83,13 @@ export function AbacusTeacherStudentReportsList({
     rowOffsets.current[id] = e.nativeEvent.layout.y;
   }, []);
 
+  const reportBtnBg = isDark ? c.accentMuted : '#fffbeb';
+  const reportBtnBorder = isDark ? c.chipActiveBorder : '#fcd34d';
+  const reportBtnOpenBg = isDark ? c.chipActiveBg : '#fde68a';
+  const reportBtnOpenBorder = isDark ? c.accent : '#f59e0b';
+  const reportIconColor = isDark ? c.accent : '#b45309';
+  const reportIconOpenColor = isDark ? c.chipActiveText : '#92400e';
+
   return (
     <ScrollView
       ref={scrollRef}
@@ -89,29 +98,44 @@ export function AbacusTeacherStudentReportsList({
     >
       {header}
       {!students.length ? (
-        <Text style={styles.empty}>{emptyMessage}</Text>
+        <Text style={[styles.empty, { color: c.textMuted }]}>{emptyMessage}</Text>
       ) : (
         students.map((s, index) => {
           const rowKey = s.id || s.email || `student-${index}`;
           const open = expandedId != null && String(expandedId) === String(s.id);
           const results = s.practice?.results || [];
           return (
-            <View key={rowKey} style={styles.row} onLayout={(e) => onRowLayout(s.id, e)}>
+            <View
+              key={rowKey}
+              style={[
+                styles.row,
+                { backgroundColor: c.surface, borderColor: c.border },
+              ]}
+              onLayout={(e) => onRowLayout(s.id, e)}
+            >
               <View style={styles.rowTop}>
                 <View style={styles.rowMain}>
-                  <Text style={styles.name}>{s.fullName}</Text>
-                  <Text style={styles.email}>{s.username || s.email}</Text>
-                  <Text style={styles.badge}>
+                  <Text style={[styles.name, { color: c.text }]}>{s.fullName}</Text>
+                  <Text style={[styles.email, { color: c.textMuted }]}>
+                    {s.username || s.email}
+                  </Text>
+                  <Text style={[styles.badge, { color: c.accent }]}>
                     {s.className ? `Class ${s.className} · ` : ''}
                     {s.category} · {s.level}
                   </Text>
-                  <Text style={styles.stats}>
+                  <Text style={[styles.stats, { color: c.textMuted }]}>
                     {s.practice?.totalAttempts ?? 0} attempts · avg {s.practice?.avgScore ?? 0}% ·{' '}
                     {latestLabel(s)}
                   </Text>
                 </View>
                 <Pressable
-                  style={[styles.reportBtn, open && styles.reportBtnOpen]}
+                  style={[
+                    styles.reportBtn,
+                    {
+                      backgroundColor: open ? reportBtnOpenBg : reportBtnBg,
+                      borderColor: open ? reportBtnOpenBorder : reportBtnBorder,
+                    },
+                  ]}
                   onPress={() => toggle(s.id)}
                   accessibilityRole="button"
                   accessibilityState={{ expanded: open }}
@@ -121,30 +145,45 @@ export function AbacusTeacherStudentReportsList({
                   <Ionicons
                     name={open ? 'chevron-up' : 'clipboard-outline'}
                     size={22}
-                    color={open ? '#92400e' : '#b45309'}
+                    color={open ? reportIconOpenColor : reportIconColor}
                   />
                 </Pressable>
               </View>
               {open ? (
                 <Pressable
-                  style={styles.results}
+                  style={[styles.results, { borderTopColor: c.border }]}
                   onPress={() => toggle(s.id)}
                   accessibilityRole="button"
                   accessibilityLabel="Hide report"
                 >
-                  <Text style={styles.resultsTitle}>Practice & assessment report</Text>
+                  <Text style={[styles.resultsTitle, { color: c.textMuted }]}>
+                    Practice & assessment report
+                  </Text>
                   {!results.length ? (
-                    <Text style={styles.emptyResults}>No practice results yet.</Text>
+                    <Text style={[styles.emptyResults, { color: c.textMuted }]}>
+                      No practice results yet.
+                    </Text>
                   ) : (
                     results.map((r, rIndex) => (
-                      <View key={r.id || `${rowKey}-result-${rIndex}`} style={styles.resultCard}>
-                        <Text style={styles.resultScore}>
+                      <View
+                        key={r.id || `${rowKey}-result-${rIndex}`}
+                        style={[
+                          styles.resultCard,
+                          {
+                            backgroundColor: c.bg,
+                            borderColor: c.border,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.resultScore, { color: c.text }]}>
                           {r.score} / {r.total}
                         </Text>
-                        <Text style={styles.resultMeta}>
+                        <Text style={[styles.resultMeta, { color: c.textMuted }]}>
                           {formatPracticeMode(r.mode)} · {r.category} · {r.level_name}
                         </Text>
-                        <Text style={styles.resultDate}>{formatResultDate(r.created_at)}</Text>
+                        <Text style={[styles.resultDate, { color: c.textMuted }]}>
+                          {formatResultDate(r.created_at)}
+                        </Text>
                       </View>
                     ))
                   )}
@@ -160,50 +199,42 @@ export function AbacusTeacherStudentReportsList({
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.md },
-  empty: { textAlign: 'center', color: colors.textMuted, padding: spacing.xl },
+  empty: { textAlign: 'center', padding: spacing.xl },
   row: {
-    backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
     marginBottom: 8,
   },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   rowMain: { flex: 1, minWidth: 0 },
-  name: { fontWeight: '700', color: colors.text, fontSize: 15 },
-  email: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-  badge: { fontSize: 11, color: colors.emerald, fontWeight: '600', marginTop: 4 },
-  stats: { fontSize: 11, color: colors.textMuted, marginTop: 6 },
+  name: { fontWeight: '700', fontSize: 15 },
+  email: { fontSize: 12, marginTop: 4 },
+  badge: { fontSize: 11, fontWeight: '600', marginTop: 4 },
+  stats: { fontSize: 11, marginTop: 6 },
   reportBtn: {
     width: 44,
     height: 44,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fffbeb',
     borderWidth: 1,
-    borderColor: '#fcd34d',
   },
-  reportBtnOpen: { backgroundColor: '#fde68a', borderColor: '#f59e0b' },
-  results: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  results: { marginTop: 10, paddingTop: 10, borderTopWidth: 1 },
   resultsTitle: {
     fontSize: 11,
     fontWeight: '800',
-    color: colors.textMuted,
     textTransform: 'uppercase',
     marginBottom: 8,
   },
-  emptyResults: { fontSize: 13, color: colors.textMuted },
+  emptyResults: { fontSize: 13 },
   resultCard: {
-    backgroundColor: colors.bg,
     borderRadius: radius.sm,
     padding: 10,
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: colors.border,
   },
-  resultScore: { fontWeight: '800', color: colors.text, fontSize: 14 },
-  resultMeta: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  resultDate: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  resultScore: { fontWeight: '800', fontSize: 14 },
+  resultMeta: { fontSize: 12, marginTop: 2 },
+  resultDate: { fontSize: 11, marginTop: 2 },
 });

@@ -14,7 +14,8 @@ import {
   labelReviewSubject,
   type QuestionReviewStatus,
 } from '@/src/lib/exam-review-utils';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Props = {
   result: ExamResult;
@@ -67,6 +68,7 @@ function statusTheme(status: QuestionReviewStatus) {
 }
 
 export function ExamReviewNative({ result, questions, examTitle, onBack }: Props) {
+  const { colors: c } = useAppAppearance();
   const [filter, setFilter] = useState<Filter>('all');
   const [visiblePos, setVisiblePos] = useState(0);
 
@@ -92,11 +94,11 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
 
   if (!questions.length) {
     return (
-      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top', 'bottom']}>
         <View style={styles.empty}>
-          <Ionicons name="book-outline" size={40} color={colors.textMuted} />
-          <Text style={styles.emptyText}>No questions to review.</Text>
-          <Pressable style={styles.primaryBtn} onPress={onBack}>
+          <Ionicons name="book-outline" size={40} color={c.textMuted} />
+          <Text style={[styles.emptyText, { color: c.textMuted }]}>No questions to review.</Text>
+          <Pressable style={[styles.primaryBtn, { backgroundColor: c.primary }]} onPress={onBack}>
             <Text style={styles.primaryBtnText}>Back</Text>
           </Pressable>
         </View>
@@ -118,14 +120,14 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
   const visibleSet = new Set(visibleIndices);
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <View style={styles.header}>
+    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top', 'bottom']}>
+      <View style={[styles.header, { borderBottomColor: c.border, backgroundColor: c.surface }]}>
         <Pressable onPress={onBack} hitSlop={12}>
-          <Ionicons name="arrow-back" size={22} color={colors.navy} />
+          <Ionicons name="arrow-back" size={22} color={c.primary} />
         </Pressable>
         <View style={{ flex: 1, marginHorizontal: 8 }}>
           <Text style={styles.headerKicker}>Answer review</Text>
-          <Text style={styles.headerTitle} numberOfLines={1}>
+          <Text style={[styles.headerTitle, { color: c.primary }]} numberOfLines={1}>
             {title}
           </Text>
         </View>
@@ -136,7 +138,7 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
         <View style={styles.summaryRow}>
           <SummaryBox label="Correct" value={counts.correct} bg="#ecfdf5" fg="#047857" />
           <SummaryBox label="Wrong" value={counts.wrong} bg="#fef2f2" fg="#b91c1c" />
-          <SummaryBox label="Skipped" value={counts.skipped} bg="#f8fafc" fg="#64748b" />
+          <SummaryBox label="Skipped" value={counts.skipped} bg={c.chipBg} fg={c.textMuted} />
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
@@ -153,10 +155,20 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
             return (
               <Pressable
                 key={key}
-                style={[styles.filterChip, active && styles.filterChipActive]}
+                style={[
+                  styles.filterChip,
+                  { borderColor: c.border, backgroundColor: c.surface },
+                  active && styles.filterChipActive,
+                ]}
                 onPress={() => setFilter(key)}
               >
-                <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                <Text
+                  style={[
+                    styles.filterText,
+                    { color: c.textSecondary },
+                    active && styles.filterTextActive,
+                  ]}
+                >
                   {label} ({count})
                 </Text>
               </Pressable>
@@ -164,8 +176,8 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
           })}
         </ScrollView>
 
-        <View style={styles.gridCard}>
-          <Text style={styles.gridTitle}>Jump to question</Text>
+        <View style={[styles.gridCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <Text style={[styles.gridTitle, { color: c.textMuted }]}>Jump to question</Text>
           <View style={styles.grid}>
             {questions.map((_, index) => {
               const st = reviewList[index]?.meta.status || 'not_answered';
@@ -195,26 +207,26 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
         </View>
 
         {visibleIndices.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardMeta}>No questions in this filter.</Text>
+          <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <Text style={[styles.cardMeta, { color: c.textSecondary }]}>No questions in this filter.</Text>
           </View>
         ) : (
           <>
             <View style={styles.progressBlock}>
               <View style={styles.progressLabels}>
-                <Text style={styles.progressText}>
+                <Text style={[styles.progressText, { color: c.textMuted }]}>
                   Q{currentIndex + 1} of {questions.length}
                 </Text>
-                <Text style={styles.progressText}>
+                <Text style={[styles.progressText, { color: c.textMuted }]}>
                   {visiblePos + 1}/{visibleIndices.length} shown
                 </Text>
               </View>
-              <View style={styles.progressTrack}>
+              <View style={[styles.progressTrack, { backgroundColor: c.chipBg }]}>
                 <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
               </View>
             </View>
 
-            <View style={styles.questionCard}>
+            <View style={[styles.questionCard, { backgroundColor: c.surface, borderColor: c.border }]}>
               <LinearGradient colors={theme.colors} style={styles.statusBanner}>
                 <Ionicons name={theme.icon} size={20} color="#fff" />
                 <Text style={styles.statusLabel}>{theme.label}</Text>
@@ -225,11 +237,13 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
 
               <View style={styles.questionBody}>
                 <View style={styles.badgeRow}>
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>Q{currentIndex + 1}</Text>
+                  <View style={[styles.badge, { backgroundColor: c.chipBg }]}>
+                    <Text style={[styles.badgeText, { color: c.textSecondary }]}>Q{currentIndex + 1}</Text>
                   </View>
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{current.questionType?.toUpperCase()}</Text>
+                  <View style={[styles.badge, { backgroundColor: c.chipBg }]}>
+                    <Text style={[styles.badgeText, { color: c.textSecondary }]}>
+                      {current.questionType?.toUpperCase()}
+                    </Text>
                   </View>
                   {meta?.subject ? (
                     <View style={[styles.badge, styles.badgeIndigo]}>
@@ -239,16 +253,16 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
                     </View>
                   ) : null}
                   {meta?.chapter ? (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{meta.chapter}</Text>
+                    <View style={[styles.badge, { backgroundColor: c.chipBg }]}>
+                      <Text style={[styles.badgeText, { color: c.textSecondary }]}>{meta.chapter}</Text>
                     </View>
                   ) : null}
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{current.marks} marks</Text>
+                  <View style={[styles.badge, { backgroundColor: c.chipBg }]}>
+                    <Text style={[styles.badgeText, { color: c.textSecondary }]}>{current.marks} marks</Text>
                   </View>
                 </View>
 
-                <Text style={styles.qText}>{current.questionText}</Text>
+                <Text style={[styles.qText, { color: c.text }]}>{current.questionText}</Text>
 
                 {displayOptions.length > 0
                   ? displayOptions.map((opt) => {
@@ -259,6 +273,10 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
                           key={opt.label}
                           style={[
                             styles.option,
+                            {
+                              borderColor: c.border,
+                              backgroundColor: c.surfaceElevated,
+                            },
                             isCorrectOpt && styles.optionCorrect,
                             selected && !isCorrectOpt && styles.optionWrong,
                           ]}
@@ -266,6 +284,10 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
                           <View
                             style={[
                               styles.optionLetter,
+                              {
+                                backgroundColor: c.surface,
+                                borderColor: c.border,
+                              },
                               isCorrectOpt && styles.optionLetterCorrect,
                               selected && !isCorrectOpt && styles.optionLetterWrong,
                             ]}
@@ -273,6 +295,7 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
                             <Text
                               style={[
                                 styles.optionLetterText,
+                                { color: c.textSecondary },
                                 (isCorrectOpt || (selected && !isCorrectOpt)) && styles.optionLetterTextLight,
                               ]}
                             >
@@ -280,14 +303,14 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
                             </Text>
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text style={styles.optionText}>{opt.text}</Text>
+                            <Text style={[styles.optionText, { color: c.text }]}>{opt.text}</Text>
                             {selected ? <Text style={styles.optionTagYour}>Your choice</Text> : null}
                             {isCorrectOpt ? <Text style={styles.optionTagCorrect}>Correct answer</Text> : null}
                           </View>
                           <Ionicons
                             name={isCorrectOpt ? 'checkmark-circle' : selected ? 'close-circle' : 'ellipse-outline'}
                             size={20}
-                            color={isCorrectOpt ? '#059669' : selected ? '#dc2626' : '#cbd5e1'}
+                            color={isCorrectOpt ? '#059669' : selected ? '#dc2626' : c.textMuted}
                           />
                         </View>
                       );
@@ -318,18 +341,24 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
         )}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { borderTopColor: c.border, backgroundColor: c.surface }]}>
         <Pressable
-          style={[styles.footerBtn, styles.footerBtnOutline, visiblePos === 0 && styles.footerBtnDisabled]}
+          style={[
+            styles.footerBtn,
+            styles.footerBtnOutline,
+            { borderColor: c.border },
+            visiblePos === 0 && styles.footerBtnDisabled,
+          ]}
           disabled={visiblePos === 0}
           onPress={() => setVisiblePos((p) => Math.max(0, p - 1))}
         >
-          <Text style={styles.footerBtnOutlineText}>Previous</Text>
+          <Text style={[styles.footerBtnOutlineText, { color: c.primary }]}>Previous</Text>
         </Pressable>
         <Pressable
           style={[
             styles.footerBtn,
             styles.footerBtnPrimary,
+            { backgroundColor: c.primary },
             visiblePos >= visibleIndices.length - 1 && styles.footerBtnDisabled,
           ]}
           disabled={visiblePos >= visibleIndices.length - 1}
@@ -353,10 +382,11 @@ function SummaryBox({
   bg: string;
   fg: string;
 }) {
+  const { colors: c } = useAppAppearance();
   return (
     <View style={[styles.summaryBox, { backgroundColor: bg }]}>
       <Text style={[styles.summaryValue, { color: fg }]}>{value}</Text>
-      <Text style={styles.summaryLabel}>{label}</Text>
+      <Text style={[styles.summaryLabel, { color: c.textSecondary }]}>{label}</Text>
     </View>
   );
 }
@@ -370,58 +400,52 @@ function AnswerBox({
   value: string;
   tone: 'success' | 'error' | 'neutral';
 }) {
-  const bg = tone === 'success' ? '#ecfdf5' : tone === 'error' ? '#fef2f2' : '#f8fafc';
-  const border = tone === 'success' ? '#a7f3d0' : tone === 'error' ? '#fecaca' : '#e2e8f0';
-  const titleColor = tone === 'success' ? '#047857' : tone === 'error' ? '#b91c1c' : '#64748b';
+  const { colors: c } = useAppAppearance();
+  const bg = tone === 'success' ? '#ecfdf5' : tone === 'error' ? '#fef2f2' : c.chipBg;
+  const border = tone === 'success' ? '#a7f3d0' : tone === 'error' ? '#fecaca' : c.border;
+  const titleColor = tone === 'success' ? '#047857' : tone === 'error' ? '#b91c1c' : c.textMuted;
   return (
     <View style={[styles.answerBox, { backgroundColor: bg, borderColor: border }]}>
       <Text style={[styles.answerBoxTitle, { color: titleColor }]}>{title}</Text>
-      <Text style={styles.answerBoxValue}>{value}</Text>
+      <Text style={[styles.answerBoxValue, { color: c.text }]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f8fafc' },
+  root: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing['4'],
     paddingVertical: spacing['3'],
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    backgroundColor: '#fff',
   },
   headerKicker: { fontSize: 10, fontWeight: '700', color: '#4f46e5', textTransform: 'uppercase' },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: colors.navy },
+  headerTitle: { fontSize: 16, fontWeight: '800' },
   pad: { padding: spacing['4'], paddingBottom: spacing['6'], gap: spacing['3'] },
   summaryRow: { flexDirection: 'row', gap: 8 },
   summaryBox: { flex: 1, borderRadius: radius.lg, padding: 12, alignItems: 'center' },
   summaryValue: { fontSize: 22, fontWeight: '900' },
-  summaryLabel: { fontSize: 11, fontWeight: '600', color: colors.textSecondary, marginTop: 2 },
+  summaryLabel: { fontSize: 11, fontWeight: '600', marginTop: 2 },
   filterRow: { gap: 8, paddingVertical: 2 },
   filterChip: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: '#fff',
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   filterChipActive: { backgroundColor: '#4f46e5', borderColor: '#4f46e5' },
-  filterText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+  filterText: { fontSize: 12, fontWeight: '700' },
   filterTextActive: { color: '#fff' },
   gridCard: {
-    backgroundColor: '#fff',
     borderRadius: radius.lg,
     padding: spacing['3'],
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   gridTitle: {
     fontSize: 10,
     fontWeight: '700',
-    color: colors.textMuted,
     textTransform: 'uppercase',
     marginBottom: 8,
   },
@@ -438,15 +462,13 @@ const styles = StyleSheet.create({
   gridCellText: { fontSize: 12, fontWeight: '800' },
   progressBlock: { gap: 6 },
   progressLabels: { flexDirection: 'row', justifyContent: 'space-between' },
-  progressText: { fontSize: 11, color: colors.textMuted, fontWeight: '600' },
-  progressTrack: { height: 6, borderRadius: 3, backgroundColor: '#e2e8f0', overflow: 'hidden' },
+  progressText: { fontSize: 11, fontWeight: '600' },
+  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: '#6366f1', borderRadius: 3 },
   questionCard: {
-    backgroundColor: '#fff',
     borderRadius: radius.xl,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     shadowColor: '#000',
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -465,24 +487,21 @@ const styles = StyleSheet.create({
   questionBody: { padding: spacing['4'], gap: 12 },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   badge: {
-    backgroundColor: '#f1f5f9',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   badgeIndigo: { backgroundColor: '#eef2ff' },
-  badgeText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  badgeText: { fontSize: 11, fontWeight: '700' },
   badgeIndigoText: { color: '#4338ca' },
-  qText: { fontSize: 16, fontWeight: '600', color: colors.text, lineHeight: 24 },
+  qText: { fontSize: 16, fontWeight: '600', lineHeight: 24 },
   option: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
     borderWidth: 2,
-    borderColor: '#f1f5f9',
     borderRadius: radius.lg,
     padding: 12,
-    backgroundColor: '#fafafa',
   },
   optionCorrect: { borderColor: '#6ee7b7', backgroundColor: '#ecfdf5' },
   optionWrong: { borderColor: '#fca5a5', backgroundColor: '#fef2f2' },
@@ -490,23 +509,21 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
     alignItems: 'center',
     justifyContent: 'center',
   },
   optionLetterCorrect: { backgroundColor: '#059669', borderColor: '#059669' },
   optionLetterWrong: { backgroundColor: '#dc2626', borderColor: '#dc2626' },
-  optionLetterText: { fontWeight: '800', color: colors.textSecondary, fontSize: 13 },
+  optionLetterText: { fontWeight: '800', fontSize: 13 },
   optionLetterTextLight: { color: '#fff' },
-  optionText: { fontSize: 14, color: colors.text, lineHeight: 20 },
+  optionText: { fontSize: 14, lineHeight: 20 },
   optionTagYour: { fontSize: 11, fontWeight: '700', color: '#4338ca', marginTop: 4 },
   optionTagCorrect: { fontSize: 11, fontWeight: '700', color: '#047857', marginTop: 2 },
   answerGrid: { gap: 8 },
   answerBox: { borderRadius: radius.lg, borderWidth: 1, padding: 12 },
   answerBoxTitle: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
-  answerBoxValue: { fontSize: 14, fontWeight: '700', color: colors.text, marginTop: 4 },
+  answerBoxValue: { fontSize: 14, fontWeight: '700', marginTop: 4 },
   explanation: {
     backgroundColor: '#fffbeb',
     borderRadius: radius.lg,
@@ -522,27 +539,22 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: spacing['4'],
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: '#fff',
   },
   footerBtn: { flex: 1, borderRadius: radius.md, paddingVertical: 14, alignItems: 'center' },
-  footerBtnOutline: { borderWidth: 1, borderColor: colors.border },
-  footerBtnPrimary: { backgroundColor: colors.navy },
+  footerBtnOutline: { borderWidth: 1 },
+  footerBtnPrimary: {},
   footerBtnDisabled: { opacity: 0.45 },
-  footerBtnOutlineText: { color: colors.navy, fontWeight: '700' },
+  footerBtnOutlineText: { fontWeight: '700' },
   footerBtnPrimaryText: { color: '#fff', fontWeight: '800' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  emptyText: { color: colors.textMuted },
+  emptyText: {},
   card: {
-    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing['4'],
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
-  cardMeta: { fontSize: 13, color: colors.textSecondary, textAlign: 'center' },
+  cardMeta: { fontSize: 13, textAlign: 'center' },
   primaryBtn: {
-    backgroundColor: colors.navy,
     borderRadius: radius.md,
     paddingVertical: 12,
     paddingHorizontal: 24,

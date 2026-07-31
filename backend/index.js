@@ -62,6 +62,16 @@ import {
   syncPathTopicFoldersFromContentHandler,
   updatePathTopicFolderHandler,
 } from './controllers/pathTopicFolderController.js';
+import {
+  createOmrAssessment,
+  listOmrAssessments,
+  getOmrAssessment,
+  updateOmrAssessment,
+  deleteOmrAssessment,
+  listOmrResults,
+  getOmrAnalytics,
+  updateOmrSheetResult,
+} from './controllers/omrController.js';
 import { uploadSchoolsCsv, downloadSchoolsCsvTemplate } from './controllers/superAdminController.js';
 import { uploadTeachersCsv, uploadStudentsCsv } from './controllers/adminController.js';
 import { injectSchoolAdminScope } from './middleware/schoolAdminScope.js';
@@ -1063,6 +1073,26 @@ app.delete(
   noStoreJson,
   deletePathTopicFolderHandler,
 );
+
+// OMR assessments — explicit routes avoid 404 if sub-router order/load differs (same pattern as calendar / path folders)
+app.get('/api/health/omr', (_req, res) => {
+  res.json({ ok: true, service: 'omr-assessments', ts: new Date().toISOString() });
+});
+app.get('/api/super-admin/omr/assessments', verifyToken, verifySuperAdmin, (req, res, next) => {
+  console.log('📋 OMR list hit', {
+    role: req.user?.role,
+    user: req.user?.username || req.user?.email,
+    path: req.path,
+  });
+  return listOmrAssessments(req, res, next);
+});
+app.post('/api/super-admin/omr/assessments', verifyToken, verifySuperAdmin, createOmrAssessment);
+app.get('/api/super-admin/omr/assessments/:id', verifyToken, verifySuperAdmin, getOmrAssessment);
+app.put('/api/super-admin/omr/assessments/:id', verifyToken, verifySuperAdmin, updateOmrAssessment);
+app.delete('/api/super-admin/omr/assessments/:id', verifyToken, verifySuperAdmin, deleteOmrAssessment);
+app.get('/api/super-admin/omr/assessments/:id/results', verifyToken, verifySuperAdmin, listOmrResults);
+app.get('/api/super-admin/omr/assessments/:id/analytics', verifyToken, verifySuperAdmin, getOmrAnalytics);
+app.put('/api/super-admin/omr/sheets/:sheetId', verifyToken, verifySuperAdmin, updateOmrSheetResult);
 
 const superAdminCsvUpload = multer({
   storage: multer.memoryStorage(),

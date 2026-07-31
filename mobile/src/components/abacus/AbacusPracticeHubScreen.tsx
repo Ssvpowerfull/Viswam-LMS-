@@ -116,27 +116,6 @@ export function AbacusPracticeHubScreen({ role }: Props) {
             />
           </View>
         )}
-
-        <View
-          style={[
-            styles.modesBox,
-            styles.resultsBox,
-            { backgroundColor: c.surface, borderColor: c.border },
-          ]}
-        >
-          <View style={[styles.resultsBoxHeader, { borderBottomColor: c.border }]}>
-            <Text style={[styles.resultsTitle, { color: c.text }]}>My results</Text>
-            <Text style={[styles.resultsLead, { color: c.textMuted }]}>
-              View scores from practice and assessment sessions you completed.
-            </Text>
-          </View>
-          <AbacusQuickAccessTile
-            title="View my results"
-            subtitle="Practice and assessment history for this account"
-            onPress={() => router.push(`${prefix}/results` as Href)}
-            embedded
-          />
-        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -174,9 +153,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.lg,
     overflow: 'hidden',
-  },
-  resultsBox: {
-    marginTop: spacing.lg,
   },
   resultsBoxHeader: {
     paddingHorizontal: spacing.md,

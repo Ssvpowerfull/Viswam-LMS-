@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const omrQuestionSchema = new mongoose.Schema(
   {
     number: { type: Number, required: true, min: 1 },
+    subject: { type: String, trim: true },
     correctAnswers: {
       type: [String],
       required: true,
@@ -24,6 +25,10 @@ const omrAssessmentSchema = new mongoose.Schema(
     productName: { type: String, trim: true },
     classNumber: { type: String, required: true, trim: true },
     subject: { type: String, required: true, trim: true },
+    /** Short exam label e.g. OT-1, Midterm */
+    examName: { type: String, trim: true },
+    /** Academic stream e.g. MPC, BIPC, MBIPC */
+    stream: { type: String, trim: true, uppercase: true },
     examDate: { type: Date },
     durationMinutes: { type: Number, min: 1, default: 30 },
     totalQuestions: { type: Number, required: true, min: 1 },

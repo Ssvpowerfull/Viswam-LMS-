@@ -16,16 +16,21 @@ type Props = {
   showCompany?: boolean;
   iconOnly?: boolean;
   subtitle?: string;
+  /**
+   * White curved chip behind the mark — matches desktop auth (`vd-logo-chip`)
+   * so the orange curve reads clearly on dark backgrounds.
+   */
+  chip?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-const sizeMap: Record<Size, { height: number; sub: number }> = {
-  xs: { height: 28, sub: 10 },
-  sm: { height: 40, sub: 11 },
-  md: { height: 52, sub: 12 },
-  lg: { height: 72, sub: 13 },
-  xl: { height: 88, sub: 14 },
-  '2xl': { height: 112, sub: 15 },
+const sizeMap: Record<Size, { height: number; sub: number; chipPadH: number; chipPadV: number }> = {
+  xs: { height: 28, sub: 10, chipPadH: 8, chipPadV: 2 },
+  sm: { height: 40, sub: 11, chipPadH: 10, chipPadV: 4 },
+  md: { height: 52, sub: 12, chipPadH: 12, chipPadV: 4 },
+  lg: { height: 72, sub: 13, chipPadH: 14, chipPadV: 6 },
+  xl: { height: 88, sub: 14, chipPadH: 16, chipPadV: 6 },
+  '2xl': { height: 112, sub: 15, chipPadH: 20, chipPadV: 8 },
 };
 
 /** Exact rendered logo image size for a given `ViswamLogo` size token. */
@@ -40,6 +45,7 @@ export function ViswamLogo({
   showCompany = true,
   iconOnly = false,
   subtitle,
+  chip = false,
   style,
 }: Props) {
   const s = sizeMap[size];
@@ -47,14 +53,32 @@ export function ViswamLogo({
   const subColor = variant === 'light' ? 'rgba(255,255,255,0.78)' : Colors.textSecondary;
   const subLine = subtitle ?? (showCompany ? PRODUCT_TAGLINE : undefined);
 
+  const mark = (
+    <Image
+      source={LOGO_IMAGE}
+      style={chip ? { height: Math.round(height * 1.08), width: Math.round(width * 1.08) } : { height, width }}
+      resizeMode="contain"
+      accessibilityIgnoresInvertColors
+    />
+  );
+
   return (
     <View style={[styles.wrap, style]} accessibilityRole="image" accessibilityLabel={PRODUCT_NAME}>
-      <Image
-        source={LOGO_IMAGE}
-        style={{ height, width }}
-        resizeMode="contain"
-        accessibilityIgnoresInvertColors
-      />
+      {chip ? (
+        <View
+          style={[
+            styles.chip,
+            {
+              paddingHorizontal: s.chipPadH,
+              paddingVertical: s.chipPadV,
+            },
+          ]}
+        >
+          {mark}
+        </View>
+      ) : (
+        mark
+      )}
       {!iconOnly && subLine ? (
         <Text style={[styles.sub, { fontSize: s.sub, color: subColor }]} numberOfLines={1}>
           {subLine}
@@ -68,6 +92,18 @@ const styles = StyleSheet.create({
   wrap: {
     alignItems: 'flex-start',
     alignSelf: 'flex-start',
+  },
+  chip: {
+    overflow: 'hidden',
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   sub: {
     marginTop: 4,

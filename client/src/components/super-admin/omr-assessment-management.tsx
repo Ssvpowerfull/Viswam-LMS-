@@ -1,0 +1,820 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Download,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { useToast } from '@/hooks/use-toast';
+import { fetchProducts, type Product } from '@/lib/products';
+import {
+  downloadOmrAnswerKeyTemplate,
+  fetchOmrSchoolPicker,
+  parseAnswerKeyCsvClient,
+  questionsToCsv,
+  saCreateOmrAssessment,
+  saDeleteOmrAssessment,
+  saImportOmrAnswerKeyFile,
+  saListOmrAssessments,
+  saListOmrResults,
+  saUpdateOmrAssessment,
+  saUploadOmrQuestionPaper,
+  type OmrAssessment,
+  type OmrQuestion,
+  type OmrSchoolOption,
+  type OmrSheetResult,
+} from '@/lib/omr-api';
+
+const STREAM_OPTIONS = ['MPC', 'BIPC', 'MEC', 'CEC', 'MBIPC', 'General'];
+
+type Mode = 'list' | 'form' | 'results';
+
+type FormState = {
+  name: string;
+  examName: string;
+  productCode: string;
+  stream: string;
+  classNumber: string;
+  examDate: string;
+  durationMinutes: string;
+  totalMarks: string;
+  selectedSchoolIds: string[];
+  questions: OmrQuestion[];
+  keyFileName: string;
+};
+
+function emptyForm(productCode = ''): FormState {
+  return {
+    name: '',
+    examName: '',
+    productCode,
+    stream: '',
+    classNumber: '8',
+    examDate: '',
+    durationMinutes: '30',
+    totalMarks: '50',
+    selectedSchoolIds: [],
+    questions: [],
+    keyFileName: '',
+  };
+}
+
+function schoolLabel(s: OmrSchoolOption) {
+  return s.schoolName || s.fullName || s.name || s.username || s.email || s._id.slice(-6);
+}
+
+export default function OmrAssessmentManagement() {
+  const { toast } = useToast();
+  const [mode, setMode] = useState<Mode>('list');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState<OmrAssessment[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [schools, setSchools] = useState<OmrSchoolOption[]>([]);
+  const [schoolsLoading, setSchoolsLoading] = useState(false);
+  const [schoolSearch, setSchoolSearch] = useState('');
+  const [selected, setSelected] = useState<OmrAssessment | null>(null);
+  const [results, setResults] = useState<OmrSheetResult[]>([]);
+  const [form, setForm] = useState<FormState>(() => emptyForm());
+  const [editQ, setEditQ] = useState<OmrQuestion | null>(null);
+  const [editDraft, setEditDraft] = useState({
+    subject: '',
+    answer: '',
+    marks: '',
+    negativeMarks: '',
+  });
+
+  const loadList = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [list, prods] = await Promise.all([
+        saListOmrAssessments(),
+        fetchProducts().catch(() => [] as Product[]),
+      ]);
+      setRows(list);
+      setProducts(prods);
+      setForm((f) => ({
+        ...f,
+        productCode: f.productCode || prods[0]?.code || '',
+      }));
+    } catch (e) {
+      toast({
+        title: 'Failed to load',
+        description: e instanceof Error ? e.message : 'Could not load OMR assessments',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  const ensureSchools = useCallback(async () => {
+    if (schools.length) return;
+    setSchoolsLoading(true);
+    try {
+      const list = await fetchOmrSchoolPicker();
+      setSchools(list);
+    } catch (e) {
+      toast({
+        title: 'Schools failed to load',
+        description: e instanceof Error ? e.message : 'Could not load schools',
+        variant: 'destructive',
+      });
+    } finally {
+      setSchoolsLoading(false);
+    }
+  }, [schools.length, toast]);
+
+  useEffect(() => {
+    void loadList();
+  }, [loadList]);
+
+  const filteredSchools = useMemo(() => {
+    const q = schoolSearch.trim().toLowerCase();
+    if (!q) return schools;
+    return schools.filter((s) => schoolLabel(s).toLowerCase().includes(q));
+  }, [schools, schoolSearch]);
+
+  const openCreate = () => {
+    setSelected(null);
+    setForm(emptyForm(products[0]?.code || ''));
+    setMode('form');
+    void ensureSchools();
+  };
+
+  const openEdit = (row: OmrAssessment) => {
+    setSelected(row);
+    setForm({
+      name: row.name || '',
+      examName: row.examName || '',
+      productCode: row.productCode || '',
+      stream: (row.stream || '').toUpperCase(),
+      classNumber: row.classNumber || '',
+      examDate: row.examDate ? String(row.examDate).slice(0, 10) : '',
+      durationMinutes: String(row.durationMinutes || 30),
+      totalMarks: String(row.totalMarks || 0),
+      selectedSchoolIds: (row.targetSchoolAdminIds || []).map(String),
+      questions: row.questions || [],
+      keyFileName: row.questions?.length ? `Saved key (${row.questions.length} Q)` : '',
+    });
+    setMode('form');
+    void ensureSchools();
+  };
+
+  const openResults = async (row: OmrAssessment) => {
+    setSelected(row);
+    setBusy(true);
+    try {
+      setResults(await saListOmrResults(row.id));
+      setMode('results');
+    } catch (e) {
+      toast({
+        title: 'Results failed',
+        description: e instanceof Error ? e.message : 'Could not load results',
+        variant: 'destructive',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (row: OmrAssessment) => {
+    if (!window.confirm(`Delete assessment "${row.name}"?`)) return;
+    try {
+      await saDeleteOmrAssessment(row.id);
+      await loadList();
+      toast({ title: 'Deleted' });
+    } catch (e) {
+      toast({
+        title: 'Delete failed',
+        description: e instanceof Error ? e.message : 'Could not delete',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const onCsvFile = async (file: File | null) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const text = await file.text();
+      const parsed = parseAnswerKeyCsvClient(text);
+      if (!parsed.length) {
+        toast({
+          title: 'Empty key',
+          description: 'Use columns: Subject,Question,Answer,Marks,Negative',
+          variant: 'destructive',
+        });
+        return;
+      }
+      const sum = parsed.reduce((s, q) => s + (Number(q.marks) || 0), 0);
+      setForm((f) => ({
+        ...f,
+        questions: parsed,
+        keyFileName: file.name,
+        totalMarks: sum > 0 ? String(sum) : f.totalMarks,
+      }));
+      if (selected?.id) {
+        try {
+          const updated = await saImportOmrAnswerKeyFile(selected.id, file);
+          setSelected(updated);
+          if (updated.questions?.length) {
+            setForm((f) => ({
+              ...f,
+              questions: updated.questions,
+              keyFileName: file.name,
+            }));
+          }
+        } catch {
+          // Local parse already applied — save will persist.
+        }
+      }
+      toast({ title: 'Key loaded', description: `${parsed.length} questions ready` });
+    } catch (e) {
+      toast({
+        title: 'Import failed',
+        description: e instanceof Error ? e.message : 'Could not read CSV',
+        variant: 'destructive',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onPaperFile = async (file: File | null) => {
+    if (!file || !selected?.id) return;
+    setBusy(true);
+    try {
+      const updated = await saUploadOmrQuestionPaper(selected.id, file);
+      setSelected(updated);
+      toast({ title: 'Question paper uploaded' });
+    } catch (e) {
+      toast({
+        title: 'Upload failed',
+        description: e instanceof Error ? e.message : 'Could not upload paper',
+        variant: 'destructive',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async (publish: boolean) => {
+    if (!form.name.trim() || !form.productCode.trim()) {
+      toast({
+        title: 'Missing fields',
+        description: 'Title and program are required',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const product = products.find((p) => p.code === form.productCode);
+    const qs =
+      form.questions.length > 0
+        ? form.questions
+        : Array.from({ length: 1 }, (_, i) => ({
+            number: i + 1,
+            correctAnswers: ['A'],
+            marks: 1,
+            negativeMarks: 0,
+          }));
+    const body = {
+      name: form.name.trim(),
+      examName: form.examName.trim() || undefined,
+      stream: form.stream.trim() || undefined,
+      productCode: form.productCode,
+      productName: product?.name,
+      classNumber: form.classNumber.trim() || '8',
+      subject: form.stream.trim() || 'General',
+      examDate: form.examDate.trim() || undefined,
+      durationMinutes: Number(form.durationMinutes) || 30,
+      totalQuestions: qs.length,
+      totalMarks: Number(form.totalMarks) || 0,
+      questions: qs,
+      answerKeyText: questionsToCsv(qs),
+      targetSchoolAdminIds: form.selectedSchoolIds,
+      publish,
+      status: publish ? 'published' : 'draft',
+    };
+    setBusy(true);
+    try {
+      if (selected?.id) {
+        await saUpdateOmrAssessment(selected.id, body);
+      } else {
+        await saCreateOmrAssessment(body);
+      }
+      await loadList();
+      setMode('list');
+      toast({ title: publish ? 'Published' : 'Draft saved' });
+    } catch (e) {
+      toast({
+        title: 'Save failed',
+        description: e instanceof Error ? e.message : 'Could not save',
+        variant: 'destructive',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleSchool = (id: string) => {
+    setForm((f) => {
+      const set = new Set(f.selectedSchoolIds);
+      if (set.has(id)) set.delete(id);
+      else set.add(id);
+      return { ...f, selectedSchoolIds: Array.from(set) };
+    });
+  };
+
+  const openEditQuestion = (q: OmrQuestion) => {
+    setEditQ(q);
+    setEditDraft({
+      subject: q.subject || '',
+      answer: (q.correctAnswers || []).join('|'),
+      marks: String(q.marks ?? 1),
+      negativeMarks: String(q.negativeMarks ?? 0),
+    });
+  };
+
+  const saveEditQuestion = () => {
+    if (!editQ) return;
+    const answers = [
+      ...new Set(
+        editDraft.answer
+          .split(/[,|/]/)
+          .map((v) => v.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''))
+          .filter(Boolean),
+      ),
+    ].sort();
+    if (!answers.length) {
+      toast({ title: 'Enter at least one answer', variant: 'destructive' });
+      return;
+    }
+    const marks = Number(editDraft.marks);
+    const negativeMarks = Number(editDraft.negativeMarks);
+    setForm((f) => ({
+      ...f,
+      questions: f.questions.map((q) =>
+        q.number === editQ.number
+          ? {
+              ...q,
+              subject: editDraft.subject.trim() || undefined,
+              correctAnswers: answers,
+              marks: Number.isFinite(marks) ? marks : 1,
+              negativeMarks: Number.isFinite(negativeMarks) ? Math.max(0, negativeMarks) : 0,
+            }
+          : q,
+      ),
+    }));
+    setEditQ(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-slate-500">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+        Loading OMR assessments…
+      </div>
+    );
+  }
+
+  if (mode === 'results') {
+    return (
+      <div className="space-y-4 p-1">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">{selected?.name || 'Results'}</h2>
+            <p className="text-sm text-slate-500">Scanned sheet results</p>
+          </div>
+          <Button variant="outline" onClick={() => setMode('list')}>
+            Back to list
+          </Button>
+        </div>
+        {results.length === 0 ? (
+          <p className="text-sm text-slate-500">No scanned sheets yet.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-left text-slate-600">
+                <tr>
+                  <th className="px-3 py-2">Student</th>
+                  <th className="px-3 py-2">Marks</th>
+                  <th className="px-3 py-2">%</th>
+                  <th className="px-3 py-2">Ranks</th>
+                  <th className="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.map((r) => (
+                  <tr key={r.id} className="border-t">
+                    <td className="px-3 py-2">{r.studentName || r.rollNumber || 'Sheet'}</td>
+                    <td className="px-3 py-2">
+                      {r.marksObtained ?? 0}/{r.totalMarks ?? 0}
+                    </td>
+                    <td className="px-3 py-2">{r.percentage ?? 0}%</td>
+                    <td className="px-3 py-2 text-slate-500">
+                      sec {r.rankSection ?? '-'} · class {r.rankClass ?? '-'} · school{' '}
+                      {r.rankSchool ?? '-'}
+                    </td>
+                    <td className="px-3 py-2">{r.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (mode === 'form') {
+    return (
+      <div className="mx-auto max-w-4xl space-y-6 p-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">
+              {selected ? 'Edit OMR paper' : 'Create OMR paper'}
+            </h2>
+            <p className="text-sm text-slate-500">
+              {form.questions.length || 0} questions · {selected?.status === 'published' ? 'Published' : 'Draft'}
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => setMode('list')}>
+            Back to list
+          </Button>
+        </div>
+
+        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+          <h3 className="text-base font-bold text-slate-900">Paper Details</h3>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5 md:col-span-2">
+              <Label>Title</Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="6th Risers+ OT-1 MBIPC"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Exam Name</Label>
+              <Input
+                value={form.examName}
+                onChange={(e) => setForm({ ...form, examName: e.target.value })}
+                placeholder="OT-1"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Total Marks</Label>
+              <Input
+                type="number"
+                value={form.totalMarks}
+                onChange={(e) => setForm({ ...form, totalMarks: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Class</Label>
+              <Input
+                value={form.classNumber}
+                onChange={(e) => setForm({ ...form, classNumber: e.target.value })}
+                placeholder="6th"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Duration (min)</Label>
+              <Input
+                type="number"
+                value={form.durationMinutes}
+                onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <Label>Exam date</Label>
+              <Input
+                type="date"
+                value={form.examDate}
+                onChange={(e) => setForm({ ...form, examDate: e.target.value })}
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+          <h3 className="text-base font-bold text-slate-900">Program & Stream</h3>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Program</Label>
+              <Select
+                value={form.productCode}
+                onValueChange={(code) => setForm({ ...form, productCode: code, stream: '' })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select program" />
+                </SelectTrigger>
+                <SelectContent>
+                  {products.map((p) => (
+                    <SelectItem key={p.code} value={p.code}>
+                      {p.name || p.code}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Stream</Label>
+              <Select
+                value={form.stream || undefined}
+                onValueChange={(stream) => setForm({ ...form, stream })}
+                disabled={!form.productCode}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={form.productCode ? 'Select stream' : 'Select a program first'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {STREAM_OPTIONS.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+          <h3 className="text-base font-bold text-slate-900">Assign schools</h3>
+          <Input
+            value={schoolSearch}
+            onChange={(e) => setSchoolSearch(e.target.value)}
+            placeholder="Search schools…"
+            onFocus={() => void ensureSchools()}
+          />
+          <p className="text-xs text-slate-500">
+            {schoolsLoading
+              ? 'Loading schools…'
+              : `${filteredSchools.length} of ${schools.length}${
+                  form.selectedSchoolIds.length
+                    ? ` · ${form.selectedSchoolIds.length} selected`
+                    : ''
+                }`}
+          </p>
+          <div className="max-h-52 overflow-y-auto rounded-xl border p-2">
+            {schoolsLoading && !schools.length ? (
+              <div className="flex items-center justify-center py-8 text-slate-500">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Loading…
+              </div>
+            ) : filteredSchools.length === 0 ? (
+              <p className="py-4 text-center text-sm text-slate-500">
+                {schoolSearch.trim() ? 'No schools match.' : 'No schools available.'}
+              </p>
+            ) : (
+              filteredSchools.map((s) => (
+                <label
+                  key={s._id}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50"
+                >
+                  <Checkbox
+                    checked={form.selectedSchoolIds.includes(s._id)}
+                    onCheckedChange={() => toggleSchool(s._id)}
+                  />
+                  <span>{schoolLabel(s)}</span>
+                </label>
+              ))
+            )}
+          </div>
+        </section>
+
+        {selected ? (
+          <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+            <h3 className="text-base font-bold text-slate-900">Question paper</h3>
+            <Input
+              type="file"
+              accept="application/pdf,image/*"
+              onChange={(e) => void onPaperFile(e.target.files?.[0] || null)}
+              disabled={busy}
+            />
+            {selected.questionPaperUrl ? (
+              <p className="truncate text-xs text-slate-500">Paper: {selected.questionPaperUrl}</p>
+            ) : null}
+          </section>
+        ) : null}
+
+        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+          <h3 className="text-base font-bold text-slate-900">Key Uploading</h3>
+          <p className="text-sm text-slate-500">
+            Download the CSV template (Subject, Question, Answer, Marks, Negative), fill it, then
+            upload.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => downloadOmrAnswerKeyTemplate()}>
+              <Download className="mr-2 h-4 w-4" />
+              Download CSV template
+            </Button>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-slate-50">
+              <Upload className="h-4 w-4" />
+              Upload answer key CSV
+              <input
+                type="file"
+                accept=".csv,text/csv,text/plain"
+                className="hidden"
+                disabled={busy}
+                onChange={(e) => {
+                  void onCsvFile(e.target.files?.[0] || null);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Answer Key</Label>
+            <Input
+              readOnly
+              value={
+                form.keyFileName ||
+                (form.questions.length
+                  ? `${form.questions.length} questions loaded`
+                  : 'Upload a CSV key first')
+              }
+            />
+          </div>
+        </section>
+
+        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+          <h3 className="text-base font-bold text-slate-900">Question Template</h3>
+          {form.questions.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Upload a CSV key to populate subject, question number, answer, marks, and negative
+              marks.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {form.questions.map((q) => (
+                <div
+                  key={q.number}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2"
+                >
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {q.subject ? `${q.subject} · ` : ''}Q{q.number}
+                    </p>
+                    <p className="text-sm text-slate-700">
+                      Answer: {(q.correctAnswers || []).join(' / ')}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Marks +{q.marks ?? 0} · Negative −{q.negativeMarks ?? 0}
+                    </p>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={() => openEditQuestion(q)}>
+                    <Pencil className="mr-1 h-3.5 w-3.5" />
+                    Edit
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <div className="flex flex-wrap gap-2 pb-6">
+          <Button variant="outline" disabled={busy} onClick={() => void save(false)}>
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            Save Draft
+          </Button>
+          <Button disabled={busy} onClick={() => void save(true)}>
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            Confirm & Save
+          </Button>
+        </div>
+
+        <Dialog open={!!editQ} onOpenChange={(open) => !open && setEditQ(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit Q{editQ?.number}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label>Subject</Label>
+                <Input
+                  value={editDraft.subject}
+                  onChange={(e) => setEditDraft({ ...editDraft, subject: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Answer</Label>
+                <Input
+                  value={editDraft.answer}
+                  onChange={(e) => setEditDraft({ ...editDraft, answer: e.target.value })}
+                  placeholder="A or A|B"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Marks</Label>
+                  <Input
+                    type="number"
+                    value={editDraft.marks}
+                    onChange={(e) => setEditDraft({ ...editDraft, marks: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Negative marks</Label>
+                  <Input
+                    type="number"
+                    value={editDraft.negativeMarks}
+                    onChange={(e) => setEditDraft({ ...editDraft, negativeMarks: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditQ(null)}>
+                Cancel
+              </Button>
+              <Button onClick={saveEditQuestion}>Save question</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 p-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">OMR Assessments</h2>
+          <p className="text-sm text-slate-500">
+            Create papers, upload answer keys, and assign schools (super admin only).
+          </p>
+        </div>
+        <Button onClick={openCreate}>
+          <Plus className="mr-2 h-4 w-4" />
+          Create assessment
+        </Button>
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">
+          No OMR assessments yet. Create the first one for a program.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {rows.map((row) => (
+            <div
+              key={row.id}
+              className="rounded-2xl border bg-white p-4 shadow-sm transition hover:border-slate-300"
+            >
+              <button type="button" className="w-full text-left" onClick={() => openEdit(row)}>
+                <p className="font-bold text-slate-900">{row.name}</p>
+                <p className="text-sm text-slate-500">
+                  {row.productCode}
+                  {row.stream ? ` · ${row.stream}` : ''} · Class {row.classNumber}
+                  {row.examName ? ` · ${row.examName}` : ''}
+                </p>
+                <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                  {row.status}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {row.totalQuestions} Q · {row.totalMarks} marks ·{' '}
+                  {(row.targetSchoolAdminIds || []).length} schools
+                </p>
+              </button>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => void openResults(row)}>
+                  Results
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => openEdit(row)}>
+                  Edit
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => void remove(row)}>
+                  <Trash2 className="mr-1 h-3.5 w-3.5" />
+                  Delete
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

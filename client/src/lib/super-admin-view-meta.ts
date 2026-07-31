@@ -13,6 +13,7 @@ import {
   Shield,
   Users,
   ClipboardCheck,
+  ScanLine,
   Sun,
   Image,
 } from "lucide-react";
@@ -110,6 +111,11 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     description: "Create platform exams, add questions, and assign by school and class.",
     icon: ClipboardCheck,
   },
+  "omr-assessments": {
+    title: "OMR Assessments",
+    description: "Create OMR papers, upload answer keys, and assign schools.",
+    icon: ScanLine,
+  },
   "daily-dose": {
     title: "Daily Dose",
     description: "Word a Day and Question of the Day for all schools.",
@@ -136,6 +142,7 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "viswam-ott-access", label: "OTT school access", icon: Shield, group: "content" },
   { id: "periods", label: "Learning periods", icon: Clock, group: "content" },
   { id: "exams", label: "Exams", icon: ClipboardCheck, group: "content" },
+  { id: "omr-assessments", label: "OMR Assessments", icon: ScanLine, group: "content" },
   { id: "calendar", label: "School Calendar", icon: CalendarDays, group: "content" },
   { id: "daily-dose", label: "Daily Dose", icon: Sun, group: "content" },
   { id: "home-banners", label: "Home banners", icon: Image, group: "content" },

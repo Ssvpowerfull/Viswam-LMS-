@@ -1,7 +1,8 @@
 import type { ReactNode, RefObject } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { ScrollView } from 'react-native';
 import { SuperAdminPageShell } from '@/src/components/super-admin/SuperAdminPageShell';
+import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
 type Props = {
   title: string;
@@ -21,7 +22,14 @@ export function SuperAdminNativeScreen({ title, subtitle, badge, children, scrol
       showBack
       scrollProps={scrollRef ? { ref: scrollRef } : undefined}
     >
-      <View>{children}</View>
+      <View style={styles.body}>{children}</View>
     </SuperAdminPageShell>
   );
 }
+
+const styles = StyleSheet.create({
+  body: {
+    paddingHorizontal: layout.screenPadding,
+    paddingBottom: spacing['4'],
+  },
+});

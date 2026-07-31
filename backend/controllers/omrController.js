@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import OmrAssessment from '../models/OmrAssessment.js';
 import OmrSheetResult from '../models/OmrSheetResult.js';
 import User from '../models/User.js';
+import Teacher from '../models/Teacher.js';
 import {
   buildQuestionsFromKey,
   gradeOmrAnswers,
@@ -57,6 +58,7 @@ function parseQuestionsBody(body, totalQuestions) {
     return body.questions
       .map((q) => ({
         number: Number(q.number),
+        subject: q.subject != null ? String(q.subject).trim() || undefined : undefined,
         correctAnswers: normalizeOmrAnswerList(q.correctAnswers ?? q.answer ?? q.correct),
         marks: Number(q.marks) >= 0 ? Number(q.marks) : 1,
         negativeMarks: Number(q.negativeMarks) >= 0 ? Number(q.negativeMarks) : 0,
@@ -219,12 +221,21 @@ export async function createOmrAssessment(req, res) {
       ? body.sections.map((s) => String(s).trim().toUpperCase()).filter(Boolean)
       : [];
 
+    const publish = Boolean(body.publish);
+    if (publish && !targetSchoolAdminIds.length) {
+      return res.status(400).json({
+        message: 'Select at least one school before publishing so teachers can see this assessment',
+      });
+    }
+
     const doc = await OmrAssessment.create({
       name,
       productCode,
       productName: String(body.productName || '').trim() || undefined,
       classNumber,
       subject,
+      examName: String(body.examName || '').trim() || undefined,
+      stream: String(body.stream || '').trim().toUpperCase() || undefined,
       examDate: body.examDate ? new Date(body.examDate) : undefined,
       durationMinutes: Number(body.durationMinutes) || 30,
       totalQuestions,
@@ -232,8 +243,8 @@ export async function createOmrAssessment(req, res) {
       questions,
       targetSchoolAdminIds,
       sections,
-      status: body.publish ? 'published' : 'draft',
-      publishedAt: body.publish ? new Date() : undefined,
+      status: publish ? 'published' : 'draft',
+      publishedAt: publish ? new Date() : undefined,
       instructions: String(body.instructions || '').trim() || undefined,
       createdBy: req.user.id || req.user._id,
     });
@@ -285,6 +296,8 @@ export async function updateOmrAssessment(req, res) {
     if (body.productName != null) doc.productName = String(body.productName).trim();
     if (body.classNumber != null) doc.classNumber = String(body.classNumber).trim();
     if (body.subject != null) doc.subject = String(body.subject).trim();
+    if (body.examName != null) doc.examName = String(body.examName).trim() || undefined;
+    if (body.stream != null) doc.stream = String(body.stream).trim().toUpperCase() || undefined;
     if (body.examDate != null) doc.examDate = body.examDate ? new Date(body.examDate) : undefined;
     if (body.durationMinutes != null) doc.durationMinutes = Number(body.durationMinutes) || doc.durationMinutes;
     if (body.totalQuestions != null) doc.totalQuestions = Number(body.totalQuestions) || doc.totalQuestions;
@@ -303,7 +316,14 @@ export async function updateOmrAssessment(req, res) {
       doc.totalQuestions = Math.max(doc.totalQuestions, questions.length);
     }
 
-    if (body.status === 'published' || body.publish === true) {
+    const willPublish = body.status === 'published' || body.publish === true;
+    if (willPublish && !(doc.targetSchoolAdminIds || []).length) {
+      return res.status(400).json({
+        message: 'Select at least one school before publishing so teachers can see this assessment',
+      });
+    }
+
+    if (willPublish) {
       doc.status = 'published';
       doc.publishedAt = doc.publishedAt || new Date();
     } else if (body.status === 'draft' || body.status === 'closed') {
@@ -463,20 +483,27 @@ export async function getOmrAnalytics(req, res) {
 async function resolveSchoolAdminIdForTeacher(teacherUser) {
   if (teacherUser?.adminId) return oid(teacherUser.adminId);
   if (teacherUser?.schoolAdminId) return oid(teacherUser.schoolAdminId);
-  const full = await User.findById(teacherUser.id || teacherUser._id).select('adminId').lean();
+  const teacherId = teacherUser?.id || teacherUser?._id || teacherUser?.userId;
+  if (!teacherId) return null;
+  const teacher = await Teacher.findById(teacherId).select('adminId').lean();
+  if (teacher?.adminId) return oid(teacher.adminId);
+  const full = await User.findById(teacherId).select('adminId').lean();
   return full?.adminId ? oid(full.adminId) : null;
 }
 
 export async function listTeacherOmrAssessments(req, res) {
   try {
-    const teacherId = req.user.id || req.user._id;
+    const teacherId = req.user.id || req.user._id || req.user.userId || req.teacherId;
     const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
     if (!schoolAdminId) {
       return res.json({ data: [] });
     }
 
-    const teacherDoc = await User.findById(teacherId).lean();
-    const assignments = await getTeacherProductAssignments(teacherDoc || req.user);
+    // Teachers live in the Teacher collection (not User).
+    const teacherDoc = await Teacher.findById(teacherId)
+      .select('productAssignments assignedClassIds adminId')
+      .lean();
+    const assignments = await getTeacherProductAssignments(teacherDoc || req.user, { strict: true });
     const productCodes = [
       ...new Set((assignments || []).map((a) => String(a.productCode || '').toUpperCase()).filter(Boolean)),
     ];
@@ -488,20 +515,57 @@ export async function listTeacherOmrAssessments(req, res) {
       ),
     ];
 
-    const filter = {
-      status: 'published',
-      targetSchoolAdminIds: schoolAdminId,
-    };
-    if (productCodes.length) filter.productCode = { $in: productCodes };
-    if (classNumbers.length) filter.classNumber = { $in: classNumbers };
-    if (req.query.productCode) filter.productCode = String(req.query.productCode).toUpperCase();
-    if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
+    const { productCodesMatchCatalog } = await import('../utils/productCatalogMatch.js');
+    const { expandProductCodesForCatalogLookup } = await import('../services/productLicenseService.js');
+    const expandedProductCodes = expandProductCodesForCatalogLookup(productCodes);
 
-    const rows = await OmrAssessment.find(filter).sort({ examDate: -1, updatedAt: -1 }).lean();
-    const section = req.query.section ? String(req.query.section).toUpperCase() : null;
-    const filtered = section
-      ? rows.filter((r) => !r.sections?.length || r.sections.includes(section))
-      : rows;
+    // Published + assigned to this school, OR published with no school list yet
+    // (so a paper is visible after Confirm & Save even before schools are picked).
+    const rows = await OmrAssessment.find({
+      status: 'published',
+      $or: [
+        { targetSchoolAdminIds: schoolAdminId },
+        { targetSchoolAdminIds: { $exists: false } },
+        { targetSchoolAdminIds: { $size: 0 } },
+      ],
+    })
+      .sort({ examDate: -1, updatedAt: -1 })
+      .lean();
+
+    const queryProduct = req.query.productCode
+      ? String(req.query.productCode).trim().toUpperCase()
+      : null;
+    const queryClass = req.query.classNumber ? String(req.query.classNumber).trim() : null;
+    const querySection = req.query.section ? String(req.query.section).trim().toUpperCase() : null;
+
+    const filtered = rows.filter((row) => {
+      const rowProduct = String(row.productCode || '').trim().toUpperCase();
+      const rowClass = String(row.classNumber || '').trim();
+
+      // Prefer teacher product scope when present; otherwise show school-targeted papers.
+      if (productCodes.length) {
+        const allowed =
+          productCodes.some((code) => productCodesMatchCatalog(code, rowProduct)) ||
+          expandedProductCodes.some((code) => String(code).toUpperCase() === rowProduct);
+        if (!allowed) return false;
+      }
+
+      if (classNumbers.length && rowClass && !classNumbers.includes(rowClass)) {
+        return false;
+      }
+
+      if (queryProduct) {
+        const ok =
+          productCodesMatchCatalog(queryProduct, rowProduct) ||
+          queryProduct === rowProduct;
+        if (!ok) return false;
+      }
+      if (queryClass && rowClass !== queryClass) return false;
+      if (querySection && Array.isArray(row.sections) && row.sections.length) {
+        if (!row.sections.map((s) => String(s).toUpperCase()).includes(querySection)) return false;
+      }
+      return true;
+    });
 
     return res.json({ data: filtered.map((r) => serializeAssessment(r, req)) });
   } catch (err) {

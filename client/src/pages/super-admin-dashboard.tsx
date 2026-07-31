@@ -14,6 +14,7 @@ const SuperAdminOttStudio = lazy(() => import("@/components/super-admin/super-ad
 const SuperAdminCalendar = lazy(() => import("@/components/super-admin/super-admin-calendar"));
 const SuperAdminProductPeriods = lazy(() => import("@/components/super-admin/SuperAdminProductPeriods"));
 const ExamManagement = lazy(() => import("@/components/super-admin/exam-management"));
+const OmrAssessmentManagement = lazy(() => import("@/components/super-admin/omr-assessment-management"));
 const SubscriptionManagement = lazy(() => import("@/components/super-admin/subscription-management"));
 const AppReleaseSettings = lazy(() => import("@/components/super-admin/AppReleaseSettings"));
 const DailyDoseManagement = lazy(() => import("@/components/super-admin/DailyDoseManagement"));
@@ -60,6 +61,7 @@ import {
   Activity,
   FileText as FileTextIcon,
   ClipboardCheck,
+  ScanLine,
 } from "lucide-react";
 import { getUser } from "@/lib/auth-utils";
 import { isDesktopApp } from "@/lib/is-desktop-app";
@@ -377,6 +379,15 @@ export default function SuperAdminDashboard() {
               icon={ClipboardCheck}
               variant="gold"
               onClick={() => handleViewChange("exams")}
+            />
+            ) : null}
+            {superAdminCanAccessModule(user, "omr-assessments") ? (
+            <SuperAdminActionTile
+              title="OMR Assessments"
+              subtitle="Create OMR papers, upload answer keys, assign schools"
+              icon={ScanLine}
+              variant="navy"
+              onClick={() => handleViewChange("omr-assessments")}
             />
             ) : null}
             {superAdminCanAccessModule(user, "analytics") ? (
@@ -1008,6 +1019,13 @@ export default function SuperAdminDashboard() {
         body = (
           <Suspense fallback={lazySectionFallback}>
             <ExamManagement />
+          </Suspense>
+        );
+        break;
+      case "omr-assessments":
+        body = (
+          <Suspense fallback={lazySectionFallback}>
+            <OmrAssessmentManagement />
           </Suspense>
         );
         break;

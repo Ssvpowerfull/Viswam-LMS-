@@ -4,7 +4,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import type { OttVideo } from '@/src/lib/ott';
 
 type Props = {
@@ -23,9 +24,10 @@ function formatDuration(seconds?: number): string {
 }
 
 function OttPreviewCard({ video, onPress }: { video: OttVideo; onPress: () => void }) {
+  const { colors: c } = useAppAppearance();
   return (
     <Pressable style={styles.previewCard} onPress={onPress}>
-      <View style={styles.previewThumb}>
+      <View style={[styles.previewThumb, { backgroundColor: c.surfaceElevated }]}>
         {video.thumbnailUrl ? (
           <Image
             source={{ uri: video.thumbnailUrl }}
@@ -51,11 +53,11 @@ function OttPreviewCard({ video, onPress }: { video: OttVideo; onPress: () => vo
           <Text style={styles.offlineBadgeText}>Offline</Text>
         </View>
       </View>
-      <Text style={styles.previewTitle} numberOfLines={2}>
+      <Text style={[styles.previewTitle, { color: c.text }]} numberOfLines={2}>
         {video.title}
       </Text>
       {video.subjectName ? (
-        <Text style={styles.previewMeta} numberOfLines={1}>
+        <Text style={[styles.previewMeta, { color: c.textMuted }]} numberOfLines={1}>
           {video.subjectName}
         </Text>
       ) : null}
@@ -70,6 +72,7 @@ export function StudentDashboardOttSection({
   onBrowseAll,
   openCtaLabel,
 }: Props) {
+  const { colors: c } = useAppAppearance();
   const router = useRouter();
   const featured = videos[0] ?? null;
   const previews = useMemo(() => videos.slice(0, 8), [videos]);
@@ -83,15 +86,15 @@ export function StudentDashboardOttSection({
     <View style={styles.wrap}>
       <View style={styles.sectionHeader}>
         <View style={styles.sectionTitleRow}>
-          <View style={styles.brandDot} />
-          <Text style={styles.sectionTitle}>Viswam OTT</Text>
+          <View style={[styles.brandDot, { backgroundColor: c.accent }]} />
+          <Text style={[styles.sectionTitle, { color: c.text }]}>Viswam OTT</Text>
         </View>
         <Pressable style={styles.seeAllBtn} onPress={openOtt} hitSlop={8}>
-          <Text style={styles.seeAllText}>Browse all</Text>
-          <Ionicons name="chevron-forward" size={14} color={colors.emerald} />
+          <Text style={[styles.seeAllText, { color: c.accent }]}>Browse all</Text>
+          <Ionicons name="chevron-forward" size={14} color={c.accent} />
         </Pressable>
       </View>
-      <Text style={styles.sectionSub}>{subtitle}</Text>
+      <Text style={[styles.sectionSub, { color: c.textMuted }]}>{subtitle}</Text>
 
       <Pressable onPress={openOtt}>
         <LinearGradient
@@ -101,7 +104,7 @@ export function StudentDashboardOttSection({
           style={styles.heroCard}
         >
           <View style={styles.heroBadge}>
-            <Ionicons name="film-outline" size={12} color={colors.emerald} />
+            <Ionicons name="film-outline" size={12} color={c.accent} />
             <Text style={styles.heroBadgeText}>Mobile learning library</Text>
           </View>
           <Text style={styles.heroTitle} numberOfLines={2}>
@@ -113,8 +116,8 @@ export function StudentDashboardOttSection({
               : 'Stream-free - save videos to your phone and watch anytime'}
           </Text>
           <View style={styles.heroCta}>
-            <Ionicons name="download-outline" size={16} color={colors.navy} />
-            <Text style={styles.heroCtaText}>{ctaLabel}</Text>
+            <Ionicons name="download-outline" size={16} color={c.primary} />
+            <Text style={[styles.heroCtaText, { color: c.primary }]}>{ctaLabel}</Text>
           </View>
           <Ionicons
             name="play-circle"
@@ -136,10 +139,12 @@ export function StudentDashboardOttSection({
           ))}
         </ScrollView>
       ) : !loading ? (
-        <View style={styles.emptyCard}>
-          <Ionicons name="cloud-download-outline" size={28} color={colors.textMuted} />
-          <Text style={styles.emptyTitle}>No OTT videos yet</Text>
-          <Text style={styles.emptySub}>Your school will add lessons here when they are ready</Text>
+        <View style={[styles.emptyCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <Ionicons name="cloud-download-outline" size={28} color={c.textMuted} />
+          <Text style={[styles.emptyTitle, { color: c.text }]}>No OTT videos yet</Text>
+          <Text style={[styles.emptySub, { color: c.textMuted }]}>
+            Your school will add lessons here when they are ready
+          </Text>
         </View>
       ) : null}
     </View>
@@ -172,21 +177,18 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.emerald,
   },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: colors.navy,
     flexShrink: 1,
   },
   seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
-  seeAllText: { fontSize: 13, fontWeight: '700', color: colors.emerald },
+  seeAllText: { fontSize: 13, fontWeight: '700' },
   sectionSub: {
     paddingHorizontal: spacing.md,
     marginBottom: spacing.sm,
     fontSize: 13,
-    color: colors.textMuted,
   },
 
   heroCard: {
@@ -249,7 +251,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     zIndex: 1,
   },
-  heroCtaText: { color: colors.navy, fontWeight: '700', fontSize: 13 },
+  heroCtaText: { fontWeight: '700', fontSize: 13 },
 
   previewScroll: {
     paddingHorizontal: spacing.md,
@@ -265,7 +267,6 @@ const styles = StyleSheet.create({
     height: PREVIEW_WIDTH * 0.56,
     borderRadius: radius.md,
     overflow: 'hidden',
-    backgroundColor: colors.surfaceLight,
   },
   previewImage: { width: '100%', height: '100%' },
   previewPlaceholder: {
@@ -300,22 +301,19 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: 13,
     fontWeight: '700',
-    color: colors.text,
     lineHeight: 17,
   },
-  previewMeta: { marginTop: 2, fontSize: 11, color: colors.textMuted },
+  previewMeta: { marginTop: 2, fontSize: 11 },
 
   emptyCard: {
     marginHorizontal: spacing.md,
     marginTop: spacing.sm,
     padding: spacing.lg,
     alignItems: 'center',
-    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.border,
     gap: spacing.xs,
   },
-  emptyTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
-  emptySub: { fontSize: 13, color: colors.textMuted, textAlign: 'center' },
+  emptyTitle: { fontSize: 15, fontWeight: '700' },
+  emptySub: { fontSize: 13, textAlign: 'center' },
 });

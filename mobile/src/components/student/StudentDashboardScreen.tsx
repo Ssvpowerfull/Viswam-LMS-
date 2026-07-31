@@ -45,7 +45,8 @@ import { hasAbacusAccess } from '@/src/lib/product-access';
 import { navigateToLicensedProgram } from '@/src/lib/abacus-navigation';
 import { assignedProductsFromScope, buildStudentProductScope } from '@/src/lib/paths-browse-scope';
 import { MY_CLASSES_LABEL, openPathsBrowse } from '@/src/lib/paths-navigation';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
@@ -64,17 +65,23 @@ function StatChip({
   iconColor: string;
   progress?: number;
 }) {
+  const { colors: c } = useAppAppearance();
   return (
-    <View style={styles.statChip}>
+    <View style={[styles.statChip, { backgroundColor: c.surface, borderColor: c.border }]}>
       <View style={styles.statChipHeader}>
         <Ionicons name={icon} size={16} color={iconColor} />
-        <Text style={styles.statChipLabel}>{label}</Text>
+        <Text style={[styles.statChipLabel, { color: c.textMuted }]}>{label}</Text>
       </View>
-      <Text style={styles.statChipValue}>{value}</Text>
-      {hint ? <Text style={styles.statChipHint}>{hint}</Text> : null}
+      <Text style={[styles.statChipValue, { color: c.text }]}>{value}</Text>
+      {hint ? <Text style={[styles.statChipHint, { color: c.textMuted }]}>{hint}</Text> : null}
       {progress != null ? (
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${Math.min(progress, 100)}%` }]} />
+        <View style={[styles.progressTrack, { backgroundColor: c.chipBg }]}>
+          <View
+            style={[
+              styles.progressFill,
+              { width: `${Math.min(progress, 100)}%`, backgroundColor: c.accent },
+            ]}
+          />
         </View>
       ) : null}
     </View>
@@ -132,6 +139,7 @@ function HeroSection({
   onQuizzes: () => void;
   onExams: () => void;
 }) {
+  const { colors: c } = useAppAppearance();
   return (
     <LinearGradient
       colors={['#0B1F3A', '#153456', '#1e4a7a']}
@@ -146,8 +154,8 @@ function HeroSection({
 
       <View style={styles.heroActions}>
         <QuickPressable style={styles.heroPrimaryBtn} onPress={onContinue}>
-          <Ionicons name="play" size={16} color={colors.navy} />
-          <Text style={styles.heroPrimaryText}>Continue learning</Text>
+          <Ionicons name="play" size={16} color={c.primary} />
+          <Text style={[styles.heroPrimaryText, { color: c.primary }]}>Continue learning</Text>
         </QuickPressable>
         <QuickPressable style={styles.heroSecondaryBtn} onPress={onExams}>
           <Ionicons name="document-text-outline" size={16} color="#fff" />
@@ -161,7 +169,7 @@ function HeroSection({
 
       <View style={styles.goalCard}>
         <View style={styles.goalHeader}>
-          <Ionicons name="flag-outline" size={16} color={colors.gold} />
+          <Ionicons name="flag-outline" size={16} color={c.accent} />
           <Text style={styles.goalTitle}>Today's goal</Text>
         </View>
         <Text style={styles.goalPercent}>{profile.dailyGoalPercent}%</Text>
@@ -169,7 +177,15 @@ function HeroSection({
           {profile.dailyGoalCompleted} of {profile.dailyGoalTotal} tasks complete
         </Text>
         <View style={styles.goalTrack}>
-          <View style={[styles.goalFill, { width: `${Math.min(profile.dailyGoalPercent, 100)}%` }]} />
+          <View
+            style={[
+              styles.goalFill,
+              {
+                width: `${Math.min(profile.dailyGoalPercent, 100)}%`,
+                backgroundColor: c.accent,
+              },
+            ]}
+          />
         </View>
       </View>
     </LinearGradient>
@@ -207,6 +223,7 @@ function profileFromBootstrap(data: DashboardBootstrap): StudentGamificationProf
 export function StudentDashboardScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { colors: c } = useAppAppearance();
   const { isTv } = useDeviceFormFactor();
   const tabBarInset = useTabBarBottomInset();
   const cachedBootstrap = getCachedDashboardBootstrap();
@@ -367,10 +384,13 @@ export function StudentDashboardScreen() {
 
   if (error && !bootstrap) {
     return (
-      <SafeAreaView style={styles.errorRoot} edges={['top']}>
-        <Ionicons name="cloud-offline-outline" size={40} color={colors.textMuted} />
-        <Text style={styles.errorText}>{error}</Text>
-        <QuickPressable style={styles.retryBtn} onPress={() => void load()}>
+      <SafeAreaView style={[styles.errorRoot, { backgroundColor: c.bg }]} edges={['top']}>
+        <Ionicons name="cloud-offline-outline" size={40} color={c.textMuted} />
+        <Text style={[styles.errorText, { color: c.textMuted }]}>{error}</Text>
+        <QuickPressable
+          style={[styles.retryBtn, { backgroundColor: c.primary }]}
+          onPress={() => void load()}
+        >
           <Text style={styles.retryText}>Try again</Text>
         </QuickPressable>
       </SafeAreaView>
@@ -397,14 +417,14 @@ export function StudentDashboardScreen() {
   const gp = profile ?? PLACEHOLDER_PROFILE;
 
   return (
-    <SafeAreaView style={styles.root} edges={['top']}>
+    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarInset + spacing.lg }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.navy} />
+          <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={c.accent} />
         }
       >
         <LmsHomeHeader
@@ -426,7 +446,7 @@ export function StudentDashboardScreen() {
             value={gp.xp.toLocaleString()}
             hint={`Level ${gp.level}`}
             icon="flash-outline"
-            iconColor={colors.emerald}
+            iconColor={c.accent}
             progress={gp.levelProgress}
           />
           <StatChip
@@ -448,15 +468,17 @@ export function StudentDashboardScreen() {
             value={gp.rank != null ? `#${gp.rank}` : '-'}
             hint="Class leaderboard"
             icon="trophy-outline"
-            iconColor={colors.navy}
+            iconColor={c.primary}
           />
         </View>
 
         {myPrograms.length > 0 ? (
           <View style={styles.programsSection}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>{MY_CLASSES_LABEL}</Text>
-              <Text style={styles.sectionSub}>Licensed programs for your school</Text>
+              <Text style={[styles.sectionTitle, { color: c.text }]}>{MY_CLASSES_LABEL}</Text>
+              <Text style={[styles.sectionSub, { color: c.textMuted }]}>
+                Licensed programs for your school
+              </Text>
             </View>
             <ScrollView
               horizontal
@@ -481,10 +503,10 @@ export function StudentDashboardScreen() {
                       <Ionicons name={tile.icon} size={28} color="rgba(255,255,255,0.9)" />
                     )}
                   </LinearGradient>
-                  <Text style={styles.programTitle} numberOfLines={2}>
+                  <Text style={[styles.programTitle, { color: c.text }]} numberOfLines={2}>
                     {tile.name}
                   </Text>
-                  <Text style={styles.programSub} numberOfLines={2}>
+                  <Text style={[styles.programSub, { color: c.textMuted }]} numberOfLines={2}>
                     {tile.subtitle}
                   </Text>
                 </QuickPressable>
@@ -496,8 +518,8 @@ export function StudentDashboardScreen() {
         {unsubscribedPrograms.length > 0 ? (
           <View style={styles.programsSection}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>{CENTURY_SKILLS_LABEL}</Text>
-              <Text style={styles.sectionSub}>{CENTURY_SKILLS_SUBTITLE}</Text>
+              <Text style={[styles.sectionTitle, { color: c.text }]}>{CENTURY_SKILLS_LABEL}</Text>
+              <Text style={[styles.sectionSub, { color: c.textMuted }]}>{CENTURY_SKILLS_SUBTITLE}</Text>
             </View>
             <ScrollView
               horizontal
@@ -521,10 +543,10 @@ export function StudentDashboardScreen() {
                       <Ionicons name="lock-closed" size={13} color="#fff" />
                     </View>
                   </LinearGradient>
-                  <Text style={styles.programTitle} numberOfLines={2}>
+                  <Text style={[styles.programTitle, { color: c.text }]} numberOfLines={2}>
                     {tile.name}
                   </Text>
-                  <Text style={styles.programSub} numberOfLines={2}>
+                  <Text style={[styles.programSub, { color: c.textMuted }]} numberOfLines={2}>
                     {tile.subtitle}
                   </Text>
                 </View>
@@ -534,8 +556,10 @@ export function StudentDashboardScreen() {
         ) : null}
 
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Your subjects</Text>
-          <Text style={styles.sectionSub}>Each subject is your personal learning app</Text>
+          <Text style={[styles.sectionTitle, { color: c.text }]}>Your subjects</Text>
+          <Text style={[styles.sectionSub, { color: c.textMuted }]}>
+            Each subject is your personal learning app
+          </Text>
         </View>
 
         {subjectCards.length > 0 ? (
@@ -550,34 +574,59 @@ export function StudentDashboardScreen() {
             ))}
           </View>
         ) : loading ? (
-          <View style={styles.emptySubjects}>
-            <ActivityIndicator color={colors.navy} />
-            <Text style={styles.emptySubjectsText}>Loading your subjects…</Text>
+          <View
+            style={[
+              styles.emptySubjects,
+              { backgroundColor: c.surface, borderColor: c.border },
+            ]}
+          >
+            <ActivityIndicator color={c.accent} />
+            <Text style={[styles.emptySubjectsText, { color: c.textMuted }]}>
+              Loading your subjects…
+            </Text>
           </View>
         ) : (
-          <View style={styles.emptySubjects}>
-            <Ionicons name="library-outline" size={32} color={colors.textMuted} />
-            <Text style={styles.emptySubjectsText}>No subjects assigned yet</Text>
+          <View
+            style={[
+              styles.emptySubjects,
+              { backgroundColor: c.surface, borderColor: c.border },
+            ]}
+          >
+            <Ionicons name="library-outline" size={32} color={c.textMuted} />
+            <Text style={[styles.emptySubjectsText, { color: c.textMuted }]}>
+              No subjects assigned yet
+            </Text>
           </View>
         )}
 
         <StudentDashboardOttSection videos={ottVideos} loading={ottLoading} />
 
         {bootstrap?.stats ? (
-          <View style={styles.quickStats}>
+          <View
+            style={[
+              styles.quickStats,
+              { backgroundColor: c.surface, borderColor: c.border },
+            ]}
+          >
             <View style={styles.quickStatItem}>
-              <Text style={styles.quickStatValue}>{bootstrap.stats.subjectCount ?? 0}</Text>
-              <Text style={styles.quickStatLabel}>Subjects</Text>
+              <Text style={[styles.quickStatValue, { color: c.text }]}>
+                {bootstrap.stats.subjectCount ?? 0}
+              </Text>
+              <Text style={[styles.quickStatLabel, { color: c.textMuted }]}>Subjects</Text>
             </View>
-            <View style={styles.quickStatDivider} />
+            <View style={[styles.quickStatDivider, { backgroundColor: c.border }]} />
             <View style={styles.quickStatItem}>
-              <Text style={styles.quickStatValue}>{bootstrap.stats.totalContent ?? 0}</Text>
-              <Text style={styles.quickStatLabel}>Resources</Text>
+              <Text style={[styles.quickStatValue, { color: c.text }]}>
+                {bootstrap.stats.totalContent ?? 0}
+              </Text>
+              <Text style={[styles.quickStatLabel, { color: c.textMuted }]}>Resources</Text>
             </View>
-            <View style={styles.quickStatDivider} />
+            <View style={[styles.quickStatDivider, { backgroundColor: c.border }]} />
             <View style={styles.quickStatItem}>
-              <Text style={styles.quickStatValue}>{bootstrap.stats.quizCount ?? 0}</Text>
-              <Text style={styles.quickStatLabel}>Quizzes</Text>
+              <Text style={[styles.quickStatValue, { color: c.text }]}>
+                {bootstrap.stats.quizCount ?? 0}
+              </Text>
+              <Text style={[styles.quickStatLabel, { color: c.textMuted }]}>Quizzes</Text>
             </View>
           </View>
         ) : null}
@@ -587,19 +636,17 @@ export function StudentDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1 },
   scrollContent: {},
   errorRoot: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bg,
     padding: spacing.lg,
     gap: spacing.md,
   },
-  errorText: { color: colors.textMuted, textAlign: 'center', lineHeight: 22 },
+  errorText: { textAlign: 'center', lineHeight: 22 },
   retryBtn: {
-    backgroundColor: colors.navy,
     paddingHorizontal: spacing.lg,
     paddingVertical: 12,
     borderRadius: radius.pill,
@@ -638,7 +685,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
   },
-  heroPrimaryText: { color: colors.navy, fontWeight: '700', fontSize: 14 },
+  heroPrimaryText: { fontWeight: '700', fontSize: 14 },
   heroSecondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -670,7 +717,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.2)',
     overflow: 'hidden',
   },
-  goalFill: { height: '100%', borderRadius: 3, backgroundColor: colors.gold },
+  goalFill: { height: '100%', borderRadius: 3 },
 
   statsGrid: {
     flexDirection: 'row',
@@ -683,11 +730,9 @@ const styles = StyleSheet.create({
     width: '48%',
     flexGrow: 1,
     minWidth: '46%',
-    backgroundColor: colors.surface,
     borderRadius: 18,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
     shadowColor: '#0B1F3A',
     shadowOpacity: 0.05,
     shadowRadius: 8,
@@ -700,32 +745,29 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-    color: colors.textMuted,
   },
   statChipValue: {
     marginTop: 6,
     fontSize: 24,
     fontWeight: '800',
-    color: colors.text,
     letterSpacing: -0.3,
   },
-  statChipHint: { marginTop: 2, fontSize: 12, color: colors.textMuted },
+  statChipHint: { marginTop: 2, fontSize: 12 },
   progressTrack: {
     marginTop: spacing.sm,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.surfaceLight,
     overflow: 'hidden',
   },
-  progressFill: { height: '100%', borderRadius: 2, backgroundColor: colors.emerald },
+  progressFill: { height: '100%', borderRadius: 2 },
 
   sectionHeader: {
     paddingHorizontal: spacing.md,
     marginTop: spacing.lg + 4,
     marginBottom: spacing.sm,
   },
-  sectionTitle: { fontSize: 20, fontWeight: '800', color: colors.navy, letterSpacing: -0.2 },
-  sectionSub: { marginTop: 4, fontSize: 13, color: colors.textMuted },
+  sectionTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.2 },
+  sectionSub: { marginTop: 4, fontSize: 13 },
 
   subjectGrid: {
     paddingHorizontal: spacing.md,
@@ -783,22 +825,18 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.md,
     padding: spacing.xl,
     alignItems: 'center',
-    backgroundColor: colors.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: colors.border,
     gap: spacing.sm,
   },
-  emptySubjectsText: { color: colors.textMuted, fontSize: 14 },
+  emptySubjectsText: { fontSize: 14 },
 
   quickStats: {
     flexDirection: 'row',
     marginHorizontal: spacing.md,
     marginTop: spacing.lg,
-    backgroundColor: colors.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: spacing.md,
     shadowColor: '#0B1F3A',
     shadowOpacity: 0.05,
@@ -807,9 +845,9 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   quickStatItem: { flex: 1, alignItems: 'center' },
-  quickStatValue: { fontSize: 22, fontWeight: '800', color: colors.navy },
-  quickStatLabel: { marginTop: 2, fontSize: 12, color: colors.textMuted },
-  quickStatDivider: { width: 1, backgroundColor: colors.border },
+  quickStatValue: { fontSize: 22, fontWeight: '800' },
+  quickStatLabel: { marginTop: 2, fontSize: 12 },
+  quickStatDivider: { width: 1 },
 
   programsSection: { marginTop: spacing.lg },
   programsRow: { paddingHorizontal: spacing.md, gap: 12, paddingBottom: 4 },
@@ -839,6 +877,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   programImage: { width: '100%', height: '100%' },
-  programTitle: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.navy },
-  programSub: { marginTop: 2, fontSize: 11, color: colors.textMuted },
+  programTitle: { marginTop: 8, fontSize: 13, fontWeight: '700' },
+  programSub: { marginTop: 2, fontSize: 11 },
 });

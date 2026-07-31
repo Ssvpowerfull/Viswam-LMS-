@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -24,17 +25,39 @@ import {
   teacherListOmrAssessments,
   teacherSubmitOmrSheets,
   type OmrAssessment,
+  type OmrSheetAnswers,
 } from '@/src/lib/omr-api';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
 type Step = 'program' | 'class' | 'section' | 'assessment' | 'scan';
 
+const OMR_OPTIONS = ['A', 'B', 'C', 'D'] as const;
+
 type CapturedSheet = {
   id: string;
   uri: string;
   capturedAt: string;
+  rollNumber: string;
+  /** Question number → selected choices (usually one). */
+  answers: OmrSheetAnswers;
+  editingAnswers: boolean;
 };
+
+function formatExamDate(value?: string) {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function answeredCount(answers: OmrSheetAnswers, totalQuestions: number) {
+  let n = 0;
+  for (let q = 1; q <= totalQuestions; q++) {
+    if ((answers[String(q)] || []).length) n += 1;
+  }
+  return n;
+}
 
 /** Teacher OMR hub: Program → Class → Section → Assessment → Scan (no bottom-nav entry). */
 export function TeacherOmrScannerScreen() {
@@ -44,6 +67,7 @@ export function TeacherOmrScannerScreen() {
 
   const [loading, setLoading] = useState(true);
   const [dashboard, setDashboard] = useState<TeacherDashboardData | null>(null);
+  const [omrCatalog, setOmrCatalog] = useState<OmrAssessment[]>([]);
   const [step, setStep] = useState<Step>('program');
   const [productCode, setProductCode] = useState<string | null>(null);
   const [classNumber, setClassNumber] = useState<string | null>(null);
@@ -58,8 +82,12 @@ export function TeacherOmrScannerScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await fetchTeacherDashboard();
+      const [data, published] = await Promise.all([
+        fetchTeacherDashboard(),
+        teacherListOmrAssessments().catch(() => [] as OmrAssessment[]),
+      ]);
       setDashboard(data);
+      setOmrCatalog(published);
     } finally {
       setLoading(false);
     }
@@ -71,34 +99,86 @@ export function TeacherOmrScannerScreen() {
 
   const products = useMemo(() => {
     const scope: TeacherProductScope | null | undefined = dashboard?.productScope;
-    return (scope?.products || []).map((p) => ({
-      code: p.productCode,
-      name: p.productName || p.productCode,
-      classes: Array.from(
-        new Set(
-          (p.slots || [])
+    const scopeByCode = new Map(
+      (scope?.products || []).map((p) => [String(p.productCode || '').trim().toUpperCase(), p]),
+    );
+
+    const byCode = new Map<
+      string,
+      { code: string; name: string; classes: Set<string> }
+    >();
+
+    for (const a of omrCatalog) {
+      const code = String(a.productCode || '').trim();
+      if (!code) continue;
+      const key = code.toUpperCase();
+      const scoped = scopeByCode.get(key);
+      const existing = byCode.get(key);
+      if (!existing) {
+        byCode.set(key, {
+          code,
+          name: scoped?.productName || a.productName || code,
+          classes: new Set(),
+        });
+      }
+      const classNum = String(a.classNumber || '').trim();
+      if (classNum) byCode.get(key)!.classes.add(classNum);
+    }
+
+    // If teacher has scoped class slots for a program, prefer those that also have papers.
+    return Array.from(byCode.values())
+      .map((p) => {
+        const scoped = scopeByCode.get(p.code.toUpperCase());
+        const scopedClasses = new Set(
+          (scoped?.slots || [])
             .map((s) => String(s.classNumber || '').trim())
             .filter(Boolean),
-        ),
-      ).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b)),
-    }));
-  }, [dashboard]);
+        );
+        const classes = Array.from(p.classes)
+          .filter((c) => (scopedClasses.size ? scopedClasses.has(c) : true))
+          .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+        // If scope filtered everything out (code alias mismatch), keep OMR classes.
+        const finalClasses =
+          classes.length > 0
+            ? classes
+            : Array.from(p.classes).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+        return {
+          code: p.code,
+          name: p.name,
+          classes: finalClasses,
+        };
+      })
+      .filter((p) => p.classes.length > 0);
+  }, [dashboard, omrCatalog]);
 
   const selectedProduct = products.find((p) => p.code === productCode) || null;
 
   const classOptions = useMemo(() => {
     if (selectedProduct?.classes.length) return selectedProduct.classes;
-    const fromAssigned = Array.from(
-      new Set(
-        (dashboard?.assignedClasses || [])
-          .map((c) => String(c.classNumber || '').trim())
-          .filter(Boolean),
-      ),
-    ).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
-    return fromAssigned;
-  }, [dashboard, selectedProduct]);
+    return [];
+  }, [selectedProduct]);
 
   const sectionOptions = useMemo(() => {
+    const fromAssessments = Array.from(
+      new Set(
+        omrCatalog
+          .filter((a) => {
+            if (productCode && String(a.productCode || '').toUpperCase() !== String(productCode).toUpperCase()) {
+              return false;
+            }
+            if (classNumber && String(a.classNumber || '') !== classNumber) return false;
+            return true;
+          })
+          .flatMap((a) =>
+            Array.isArray(a.sections) && a.sections.length
+              ? a.sections.map((s) => String(s).trim().toUpperCase())
+              : [],
+          )
+          .filter(Boolean),
+      ),
+    ).sort();
+    if (fromAssessments.length) return fromAssessments;
+
     const rows = (dashboard?.assignedClasses || []).filter((c) => {
       if (classNumber && String(c.classNumber || '') !== classNumber) return false;
       return true;
@@ -107,9 +187,10 @@ export function TeacherOmrScannerScreen() {
       new Set(rows.map((c) => String(c.section || '').trim().toUpperCase()).filter(Boolean)),
     ).sort();
     return fromAssigned.length ? fromAssigned : ['A', 'B', 'C'];
-  }, [classNumber, dashboard]);
+  }, [classNumber, dashboard, omrCatalog, productCode]);
 
   const selectedAssessment = assessments.find((a) => a.id === assessmentId) || null;
+  const totalQuestions = Math.max(1, Number(selectedAssessment?.totalQuestions) || 1);
 
   useEffect(() => {
     if (step !== 'assessment' || !productCode || !classNumber) return;
@@ -219,6 +300,43 @@ export function TeacherOmrScannerScreen() {
         },
         emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
         emptySub: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
+        detailsCard: {
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+          padding: 16,
+          gap: 10,
+        },
+        detailsTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
+        detailsMeta: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
+        detailsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+        detailPill: {
+          paddingHorizontal: 10,
+          paddingVertical: 6,
+          borderRadius: 10,
+          backgroundColor: colors.chipBg,
+          borderWidth: 1,
+          borderColor: colors.border,
+        },
+        detailPillText: { color: colors.text, fontSize: 12, fontWeight: '700' },
+        instructionsBox: {
+          marginTop: 2,
+          padding: 12,
+          borderRadius: 12,
+          backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : colors.surfaceElevated,
+          borderWidth: 1,
+          borderColor: colors.border,
+          gap: 4,
+        },
+        instructionsLabel: {
+          color: colors.textMuted,
+          fontSize: 11,
+          fontWeight: '700',
+          textTransform: 'uppercase',
+          letterSpacing: 0.5,
+        },
+        instructionsText: { color: colors.text, fontSize: 13, lineHeight: 19 },
         scanHero: {
           borderRadius: 18,
           overflow: 'hidden',
@@ -265,20 +383,83 @@ export function TeacherOmrScannerScreen() {
           gap: 8,
         },
         secondaryBtnText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+        sheetBlock: {
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+          padding: 12,
+          gap: 10,
+        },
         sheetRow: {
           flexDirection: 'row',
           gap: 12,
           alignItems: 'center',
-          paddingVertical: 10,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.border,
         },
         thumb: { width: 56, height: 72, borderRadius: 8, backgroundColor: colors.chipBg },
-        sheetMeta: { flex: 1, gap: 2 },
+        sheetMeta: { flex: 1, gap: 6 },
         sheetTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
         sheetSub: { color: colors.textMuted, fontSize: 12 },
-        actions: { flexDirection: 'row', gap: 10, marginTop: 8 },
+        rollInput: {
+          minHeight: 40,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : colors.bg,
+          paddingHorizontal: 12,
+          color: colors.text,
+          fontSize: 14,
+          fontWeight: '600',
+        },
+        sheetActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+        miniBtn: {
+          minHeight: 36,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.chipBg,
+          paddingHorizontal: 12,
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexDirection: 'row',
+          gap: 6,
+        },
+        miniBtnActive: {
+          borderColor: colors.accent,
+          backgroundColor: colors.accentMuted,
+        },
+        miniBtnText: { color: colors.text, fontSize: 12, fontWeight: '700' },
         dangerText: { color: colors.danger, fontSize: 13, fontWeight: '700' },
+        answerGrid: { gap: 8, paddingTop: 4 },
+        answerRow: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+        },
+        qNum: {
+          width: 36,
+          color: colors.textMuted,
+          fontSize: 12,
+          fontWeight: '700',
+        },
+        optionRow: { flex: 1, flexDirection: 'row', gap: 6 },
+        optionChip: {
+          flex: 1,
+          minHeight: 34,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: colors.border,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : colors.bg,
+        },
+        optionChipOn: {
+          borderColor: colors.accent,
+          backgroundColor: colors.accentMuted,
+        },
+        optionChipText: { color: colors.textMuted, fontSize: 13, fontWeight: '700' },
+        optionChipTextOn: { color: colors.accent },
+        actions: { flexDirection: 'row', gap: 10, marginTop: 8 },
       }),
     [colors, isDark],
   );
@@ -334,11 +515,33 @@ export function TeacherOmrScannerScreen() {
           id: `${Date.now()}-${prev.length + 1}`,
           uri,
           capturedAt: new Date().toISOString(),
+          rollNumber: '',
+          answers: {},
+          editingAnswers: true,
         },
       ]);
     } finally {
       setCapturing(false);
     }
+  };
+
+  const updateSheet = (id: string, patch: Partial<CapturedSheet>) => {
+    setSheets((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  };
+
+  const toggleAnswer = (sheetId: string, questionNumber: number, option: string) => {
+    setSheets((prev) =>
+      prev.map((s) => {
+        if (s.id !== sheetId) return s;
+        const key = String(questionNumber);
+        const current = s.answers[key] || [];
+        const next = current.includes(option) ? [] : [option];
+        return {
+          ...s,
+          answers: { ...s.answers, [key]: next },
+        };
+      }),
+    );
   };
 
   const removeSheet = (id: string) => {
@@ -357,6 +560,25 @@ export function TeacherOmrScannerScreen() {
       );
       return;
     }
+
+    const missingRoll = sheets.filter((s) => !s.rollNumber.trim());
+    if (missingRoll.length) {
+      Alert.alert(
+        'Roll number required',
+        `Enter roll number for ${missingRoll.length} sheet(s) before submitting.`,
+      );
+      return;
+    }
+
+    const withAnswers = sheets.filter((s) => answeredCount(s.answers, totalQuestions) > 0);
+    if (!withAnswers.length) {
+      Alert.alert(
+        'Mark answers',
+        'Enter the bubbled answers for each sheet so they can be auto-graded against the answer key.',
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const result = await teacherSubmitOmrSheets({
@@ -364,11 +586,33 @@ export function TeacherOmrScannerScreen() {
         uris: sheets.map((s) => s.uri),
         classNumber: classNumber || undefined,
         section: section || undefined,
+        rollNumbers: sheets.map((s) => s.rollNumber.trim()),
+        answersList: sheets.map((s) => s.answers),
       });
+
+      const graded = result.sheets.filter((s) => s.status === 'manual' || s.status === 'processed');
+      const avg =
+        graded.length > 0
+          ? Math.round(
+              (graded.reduce((sum, s) => sum + (Number(s.percentage) || 0), 0) / graded.length) * 10,
+            ) / 10
+          : null;
+
       Alert.alert(
-        'Submitted',
-        `${result.sheets.length} sheet(s) uploaded for grading.`,
+        'Submitted & graded',
+        `${result.sheets.length} sheet(s) uploaded.${
+          graded.length
+            ? ` ${graded.length} graded${avg != null ? ` · avg ${avg}%` : ''}.`
+            : ''
+        }`,
         [
+          {
+            text: 'View results',
+            onPress: () => {
+              setSheets([]);
+              router.push('/teacher/omr-results');
+            },
+          },
           {
             text: 'Done',
             onPress: () => {
@@ -408,6 +652,22 @@ export function TeacherOmrScannerScreen() {
     </Pressable>
   );
 
+  const assessmentSubtitle = (a: OmrAssessment) => {
+    const bits = [
+      a.subject,
+      a.examName || null,
+      `${a.totalQuestions} Q`,
+      `${a.totalMarks} marks`,
+      formatExamDate(a.examDate),
+    ].filter(Boolean);
+    return bits.join(' · ');
+  };
+
+  const questionNumbers = useMemo(
+    () => Array.from({ length: totalQuestions }, (_, i) => i + 1),
+    [totalQuestions],
+  );
+
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <View style={styles.header}>
@@ -426,7 +686,7 @@ export function TeacherOmrScannerScreen() {
                   ? 'Choose section'
                   : step === 'assessment'
                     ? 'Choose assessment'
-                    : 'Scan answer sheets'}
+                    : 'Scan & grade sheets'}
           </Text>
         </View>
       </View>
@@ -449,23 +709,30 @@ export function TeacherOmrScannerScreen() {
 
           {step === 'program' ? (
             <>
-              <Text style={styles.sectionLabel}>Your programs</Text>
+              <Text style={styles.sectionLabel}>Programs with OMR papers</Text>
               {products.length === 0 ? (
                 <View style={styles.empty}>
-                  <Text style={styles.emptyTitle}>No licensed programs</Text>
+                  <Text style={styles.emptyTitle}>No OMR programs yet</Text>
                   <Text style={styles.emptySub}>
-                    Ask your school admin to assign a program before scanning OMR sheets.
+                    Only programs assigned to you that have a published OMR assessment for your school
+                    appear here. Ask Super Admin to publish a paper and assign your school.
                   </Text>
                 </View>
               ) : (
                 products.map((p) =>
-                  renderChoice(p.code, p.name, `${p.classes.length || 'All'} classes`, 'library-outline', () => {
-                    setProductCode(p.code);
-                    setClassNumber(null);
-                    setSection(null);
-                    setAssessmentId(null);
-                    setStep('class');
-                  }),
+                  renderChoice(
+                    p.code,
+                    p.name,
+                    `${p.classes.length} class${p.classes.length === 1 ? '' : 'es'} with papers`,
+                    'library-outline',
+                    () => {
+                      setProductCode(p.code);
+                      setClassNumber(null);
+                      setSection(null);
+                      setAssessmentId(null);
+                      setStep('class');
+                    },
+                  ),
                 )
               )}
             </>
@@ -523,16 +790,11 @@ export function TeacherOmrScannerScreen() {
               ) : (
                 <>
                   {assessments.map((a) =>
-                    renderChoice(
-                      a.id,
-                      a.name,
-                      `${a.totalQuestions} Q · ${a.totalMarks} marks`,
-                      'document-text-outline',
-                      () => {
-                        setAssessmentId(a.id);
-                        setStep('scan');
-                      },
-                    ),
+                    renderChoice(a.id, a.name, assessmentSubtitle(a), 'document-text-outline', () => {
+                      setAssessmentId(a.id);
+                      setSheets([]);
+                      setStep('scan');
+                    }),
                   )}
                   <Pressable
                     style={styles.secondaryBtn}
@@ -546,16 +808,63 @@ export function TeacherOmrScannerScreen() {
             </>
           ) : null}
 
-          {step === 'scan' ? (
+          {step === 'scan' && selectedAssessment ? (
             <>
+              <View style={styles.detailsCard}>
+                <Text style={styles.detailsTitle}>{selectedAssessment.name}</Text>
+                <Text style={styles.detailsMeta}>
+                  {[
+                    selectedAssessment.examName,
+                    selectedAssessment.subject,
+                    selectedAssessment.stream,
+                    selectedProduct?.name || selectedAssessment.productName || selectedAssessment.productCode,
+                    `Class ${selectedAssessment.classNumber}`,
+                    section ? `Sec ${section}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+                <View style={styles.detailsGrid}>
+                  <View style={styles.detailPill}>
+                    <Text style={styles.detailPillText}>{selectedAssessment.totalQuestions} questions</Text>
+                  </View>
+                  <View style={styles.detailPill}>
+                    <Text style={styles.detailPillText}>{selectedAssessment.totalMarks} marks</Text>
+                  </View>
+                  {formatExamDate(selectedAssessment.examDate) ? (
+                    <View style={styles.detailPill}>
+                      <Text style={styles.detailPillText}>{formatExamDate(selectedAssessment.examDate)}</Text>
+                    </View>
+                  ) : null}
+                  {selectedAssessment.durationMinutes ? (
+                    <View style={styles.detailPill}>
+                      <Text style={styles.detailPillText}>{selectedAssessment.durationMinutes} min</Text>
+                    </View>
+                  ) : null}
+                  <View style={styles.detailPill}>
+                    <Text style={styles.detailPillText}>
+                      {(selectedAssessment.questions || []).length
+                        ? 'Answer key ready'
+                        : 'No answer key yet'}
+                    </Text>
+                  </View>
+                </View>
+                {selectedAssessment.instructions ? (
+                  <View style={styles.instructionsBox}>
+                    <Text style={styles.instructionsLabel}>Instructions</Text>
+                    <Text style={styles.instructionsText}>{selectedAssessment.instructions}</Text>
+                  </View>
+                ) : null}
+              </View>
+
               <View style={styles.scanHero}>
                 <View style={styles.scanOrb}>
                   <Ionicons name="scan" size={32} color={colors.accent} />
                 </View>
                 <Text style={styles.scanTitle}>Scan OMR sheets</Text>
                 <Text style={styles.scanSub}>
-                  Hold the sheet flat, fill the frame, and capture one sheet at a time — like a
-                  document scanner.
+                  Capture each sheet, enter the student roll number, mark the bubbled answers, then
+                  submit to auto-grade against the answer key.
                 </Text>
                 <Pressable
                   style={styles.primaryBtn}
@@ -580,27 +889,97 @@ export function TeacherOmrScannerScreen() {
               </Text>
               {sheets.length === 0 ? (
                 <View style={styles.empty}>
-                  <Text style={styles.emptySub}>No sheets yet. Start scan to add the first one.</Text>
+                  <Text style={styles.emptySub}>
+                    No sheets yet. Start scan, then enter roll number and answers for each sheet.
+                  </Text>
                 </View>
               ) : (
                 <FlatList
                   data={sheets}
                   keyExtractor={(item) => item.id}
                   scrollEnabled={false}
-                  renderItem={({ item, index }) => (
-                    <View style={styles.sheetRow}>
-                      <Image source={{ uri: item.uri }} style={styles.thumb} />
-                      <View style={styles.sheetMeta}>
-                        <Text style={styles.sheetTitle}>Sheet {index + 1}</Text>
-                        <Text style={styles.sheetSub}>
-                          {new Date(item.capturedAt).toLocaleTimeString()}
-                        </Text>
+                  ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+                  renderItem={({ item, index }) => {
+                    const marked = answeredCount(item.answers, totalQuestions);
+                    return (
+                      <View style={styles.sheetBlock}>
+                        <View style={styles.sheetRow}>
+                          <Image source={{ uri: item.uri }} style={styles.thumb} />
+                          <View style={styles.sheetMeta}>
+                            <Text style={styles.sheetTitle}>Sheet {index + 1}</Text>
+                            <Text style={styles.sheetSub}>
+                              {new Date(item.capturedAt).toLocaleTimeString()} · {marked}/{totalQuestions}{' '}
+                              marked
+                            </Text>
+                            <TextInput
+                              style={styles.rollInput}
+                              value={item.rollNumber}
+                              onChangeText={(text) => updateSheet(item.id, { rollNumber: text })}
+                              placeholder="Roll number"
+                              placeholderTextColor={colors.textMuted}
+                              autoCapitalize="characters"
+                              autoCorrect={false}
+                            />
+                          </View>
+                        </View>
+
+                        <View style={styles.sheetActions}>
+                          <Pressable
+                            style={[styles.miniBtn, item.editingAnswers && styles.miniBtnActive]}
+                            onPress={() =>
+                              updateSheet(item.id, { editingAnswers: !item.editingAnswers })
+                            }
+                          >
+                            <Ionicons
+                              name="grid-outline"
+                              size={14}
+                              color={item.editingAnswers ? colors.accent : colors.text}
+                            />
+                            <Text style={styles.miniBtnText}>
+                              {item.editingAnswers ? 'Hide answers' : 'Mark answers'}
+                            </Text>
+                          </Pressable>
+                          <Pressable onPress={() => removeSheet(item.id)}>
+                            <Text style={styles.dangerText}>Remove</Text>
+                          </Pressable>
+                        </View>
+
+                        {item.editingAnswers ? (
+                          <View style={styles.answerGrid}>
+                            {questionNumbers.map((q) => {
+                              const selected = item.answers[String(q)] || [];
+                              return (
+                                <View key={`${item.id}-q-${q}`} style={styles.answerRow}>
+                                  <Text style={styles.qNum}>Q{q}</Text>
+                                  <View style={styles.optionRow}>
+                                    {OMR_OPTIONS.map((opt) => {
+                                      const on = selected.includes(opt);
+                                      return (
+                                        <Pressable
+                                          key={opt}
+                                          style={[styles.optionChip, on && styles.optionChipOn]}
+                                          onPress={() => toggleAnswer(item.id, q, opt)}
+                                        >
+                                          <Text
+                                            style={[
+                                              styles.optionChipText,
+                                              on && styles.optionChipTextOn,
+                                            ]}
+                                          >
+                                            {opt}
+                                          </Text>
+                                        </Pressable>
+                                      );
+                                    })}
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        ) : null}
                       </View>
-                      <Pressable onPress={() => removeSheet(item.id)}>
-                        <Text style={styles.dangerText}>Remove</Text>
-                      </Pressable>
-                    </View>
-                  )}
+                    );
+                  }}
                 />
               )}
 
@@ -620,7 +999,7 @@ export function TeacherOmrScannerScreen() {
                   {submitting ? (
                     <ActivityIndicator color="#0B1220" />
                   ) : (
-                    <Text style={styles.primaryBtnText}>Submit</Text>
+                    <Text style={styles.primaryBtnText}>Submit & grade</Text>
                   )}
                 </Pressable>
               </View>

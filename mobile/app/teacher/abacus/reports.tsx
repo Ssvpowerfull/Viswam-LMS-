@@ -7,11 +7,13 @@ import { LoadingView } from '@/src/components/LoadingView';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
 import { useAuth } from '@/src/lib/auth';
 import { showTeacherLmsAbacusFeatures } from '@/src/lib/product-access';
-import { colors, spacing } from '@/src/theme';
+import { spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 export default function TeacherLmsAbacusReports() {
   const router = useRouter();
   const { user } = useAuth();
+  const { colors: c } = useAppAppearance();
   const { loading, profile, error } = useAbacusPortal();
 
   if (!showTeacherLmsAbacusFeatures(user)) {
@@ -22,8 +24,8 @@ export default function TeacherLmsAbacusReports() {
 
   if (error || !profile) {
     return (
-      <SafeAreaView style={styles.errorWrap} edges={['top']}>
-        <Text style={styles.error}>{error || 'Could not load reports'}</Text>
+      <SafeAreaView style={[styles.errorWrap, { backgroundColor: c.bg }]} edges={['top']}>
+        <Text style={{ color: c.danger }}>{error || 'Could not load reports'}</Text>
       </SafeAreaView>
     );
   }
@@ -31,7 +33,7 @@ export default function TeacherLmsAbacusReports() {
   const students = profile.students ?? [];
 
   return (
-    <SafeAreaView style={styles.root} edges={['top']}>
+    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
       <AbacusTeacherStudentReportsList
         students={students}
         autoExpandFirstWithResults
@@ -43,12 +45,12 @@ export default function TeacherLmsAbacusReports() {
               onPress={() => router.push('/teacher/abacus')}
               accessibilityRole="button"
             >
-              <Ionicons name="chevron-back" size={22} color={colors.accent} />
-              <Text style={styles.backText}>Back to Abacus</Text>
+              <Ionicons name="chevron-back" size={22} color={c.accent} />
+              <Text style={[styles.backText, { color: c.accent }]}>Back to Abacus</Text>
             </Pressable>
-            <Text style={styles.eyebrow}>Abacus</Text>
-            <Text style={styles.title}>Student reports</Text>
-            <Text style={styles.sub}>
+            <Text style={[styles.eyebrow, { color: c.accent }]}>Abacus</Text>
+            <Text style={[styles.title, { color: c.text }]}>Student reports</Text>
+            <Text style={[styles.sub, { color: c.textMuted }]}>
               Tap the report icon on a student to open practice and assessment scores.
             </Text>
           </>
@@ -59,9 +61,8 @@ export default function TeacherLmsAbacusReports() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1 },
   errorWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  error: { color: colors.danger },
   backRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -70,15 +71,14 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
     alignSelf: 'flex-start',
   },
-  backText: { fontSize: 15, fontWeight: '600', color: colors.accent },
+  backText: { fontSize: 15, fontWeight: '600' },
   eyebrow: {
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: colors.emerald,
     marginTop: spacing.sm,
   },
-  title: { fontSize: 26, fontWeight: '800', color: colors.text, marginTop: 4 },
-  sub: { fontSize: 13, color: colors.textMuted, marginTop: 4, marginBottom: spacing.md },
+  title: { fontSize: 26, fontWeight: '800', marginTop: 4 },
+  sub: { fontSize: 13, marginTop: 4, marginBottom: spacing.md },
 });

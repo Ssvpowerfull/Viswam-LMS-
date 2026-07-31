@@ -165,6 +165,47 @@ export const getAllSchools = async (req, res) => {
 // Get All Admins with comprehensive analytics (schools table + admin login)
 export const getAllAdmins = async (req, res) => {
   try {
+    const lite = String(req.query.lite || req.query.picker || '') === '1';
+
+    // Fast path for pickers (OMR, exams, etc.) — no per-school analytics aggregations.
+    if (lite) {
+      const schools = await School.find()
+        .sort({ name: 1 })
+        .select('name schoolCode adminUserId contactPerson isActive')
+        .lean();
+      const adminIds = schools.map((s) => s.adminUserId).filter(Boolean);
+      const admins = adminIds.length
+        ? await User.find({ _id: { $in: adminIds } })
+            .select('fullName name username email schoolName isActive')
+            .lean()
+        : [];
+      const adminById = new Map(admins.map((a) => [a._id.toString(), a]));
+
+      const data = schools
+        .map((school) => {
+          const admin = adminById.get(school.adminUserId?.toString() || '');
+          const adminUserId = (admin?._id || school.adminUserId)?.toString();
+          if (!adminUserId) return null;
+          return {
+            id: adminUserId,
+            _id: adminUserId,
+            adminUserId,
+            schoolId: school._id?.toString(),
+            name: admin?.fullName || admin?.name || school.contactPerson || '',
+            username: admin?.username || '',
+            email: admin?.email || '',
+            schoolName: school.name || admin?.schoolName || '',
+            schoolCode: school.schoolCode || '',
+            contactPerson: school.contactPerson || '',
+            isActive: admin?.isActive !== false && school.isActive !== false,
+            status: admin?.isActive !== false && school.isActive !== false ? 'Active' : 'Inactive',
+          };
+        })
+        .filter(Boolean);
+
+      return res.json({ success: true, data });
+    }
+
     const schools = await School.find().sort({ name: 1 }).lean();
     const adminIds = schools.map((s) => s.adminUserId).filter(Boolean);
 

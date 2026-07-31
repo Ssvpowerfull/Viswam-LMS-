@@ -4,6 +4,7 @@ import {
   getToken,
   respondToAuthFailure,
 } from '@/src/lib/api';
+import { isPrivateLanHost } from '@/src/lib/dev-host';
 
 export async function saFetch<T = unknown>(
   path: string,
@@ -84,12 +85,27 @@ export async function saFetch<T = unknown>(
         out.duplicateValue != null ? String(out.duplicateValue) : undefined,
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Network request failed';
+    const base = err instanceof Error ? err.message : 'Network request failed';
+    const aborted =
+      (err instanceof Error && err.name === 'AbortError') ||
+      /aborted|abort/i.test(base);
+    let isLocal = false;
+    try {
+      isLocal = isPrivateLanHost(new URL(API_BASE_URL).hostname);
+    } catch {
+      isLocal =
+        API_BASE_URL.includes('localhost') ||
+        API_BASE_URL.includes('127.0.0.1') ||
+        /192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\./.test(API_BASE_URL);
+    }
+    const hint = isLocal
+      ? `\n\nCannot reach ${API_BASE_URL}. Ensure the backend is running (cd backend && npm start), phone and PC are on the same Wi‑Fi, and Windows Firewall allows port 5000.`
+      : `\n\nCannot reach ${API_BASE_URL}. Check your internet connection or try again later.`;
     return {
       ok: false,
       status: 0,
       data: {} as T,
-      message,
+      message: `${aborted ? 'Request timed out' : base || 'Network request failed'}${hint}`,
     };
   }
 }

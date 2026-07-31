@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Calculator, PlayCircle, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calculator, PlayCircle } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { AbacusActionCard } from '@/components/abacus/AbacusActionCard';
@@ -54,7 +54,6 @@ export function AbacusProgramHub({ role }: Props) {
   const routes = role === 'teacher' ? LMS_ABACUS_ROUTES.teacher : LMS_ABACUS_ROUTES.student;
   const programsBackHref =
     role === 'teacher' ? teacherProgramsTabUrl() : studentProgramsTabUrl();
-  const studentCount = profile?.stats?.students ?? profile?.students?.length ?? 0;
 
   return (
     <div className="abacus-page-shell min-h-screen pb-28" style={{ backgroundColor: abacusPageBg() }}>
@@ -81,19 +80,6 @@ export function AbacusProgramHub({ role }: Props) {
         </header>
 
         <div className="grid gap-3 sm:grid-cols-1">
-          {role === 'teacher' ? (
-            <AbacusActionCard
-              title="My students"
-              description={
-                studentCount > 0
-                  ? `${studentCount} assigned — levels and student details`
-                  : 'View students assigned to you'
-              }
-              icon={Users}
-              href={LMS_ABACUS_ROUTES.teacher.students}
-              accent="navy"
-            />
-          ) : null}
           <AbacusActionCard
             title="About Abacus"
             description="Study guide for parts, finger technique, and soroban basics."

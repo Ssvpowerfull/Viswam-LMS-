@@ -30,7 +30,8 @@ import {
   type ExamResult,
   type ExamRanking,
 } from '@/src/lib/exam-api';
-import { colors, radius, spacing } from '@/src/theme';
+import { radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Tab = 'available' | 'upcoming' | 'attempted' | 'rankings';
 type Phase = 'list' | 'take' | 'report' | 'review';
@@ -56,6 +57,7 @@ const EXAM_TYPE_COLORS: Record<string, string> = {
 };
 
 export function StudentExamsNative() {
+  const { colors: c } = useAppAppearance();
   const cached = getCachedStudentExamsBootstrap();
   const [tab, setTab] = useState<Tab>('available');
   const [phase, setPhase] = useState<Phase>('list');
@@ -199,7 +201,7 @@ export function StudentExamsNative() {
   }
 
   return (
-    <SafeAreaView style={styles.root} edges={['top']}>
+    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
       <ScrollView
         stickyHeaderIndices={[1]}
         showsVerticalScrollIndicator={false}
@@ -231,7 +233,7 @@ export function StudentExamsNative() {
           </View>
         </LinearGradient>
 
-        <View style={styles.tabPanel}>
+        <View style={[styles.tabPanel, { backgroundColor: c.bg }]}>
           <View style={styles.tabRow}>
             {EXAM_TABS.slice(0, 2).map((item) => (
               <ExamTabButton key={item.key} item={item} active={tab === item.key} onPress={() => setTab(item.key)} />
@@ -306,15 +308,23 @@ function ExamTabButton({
   active: boolean;
   onPress: () => void;
 }) {
+  const { colors: c } = useAppAppearance();
   return (
     <Pressable
-      style={[styles.tabPill, active && styles.tabPillActive]}
+      style={[
+        styles.tabPill,
+        { backgroundColor: c.surface, borderColor: c.border },
+        active && styles.tabPillActive,
+      ]}
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
     >
-      <Ionicons name={item.icon} size={15} color={active ? '#fff' : '#64748b'} />
-      <Text style={[styles.tabPillText, active && styles.tabPillTextActive]} numberOfLines={1}>
+      <Ionicons name={item.icon} size={15} color={active ? '#fff' : c.textMuted} />
+      <Text
+        style={[styles.tabPillText, { color: c.textMuted }, active && styles.tabPillTextActive]}
+        numberOfLines={1}
+      >
         {item.label}
       </Text>
     </Pressable>
@@ -332,22 +342,23 @@ function AttemptedResultCard({
   onOpenReview: () => void;
   reportLoading: boolean;
 }) {
+  const { colors: c, isDark } = useAppAppearance();
   const pct = Math.round(result.percentage);
   const pass = pct >= 40;
   return (
-    <View style={styles.resultCard}>
+    <View style={[styles.resultCard, { backgroundColor: c.surface, borderColor: c.border }]}>
       <View style={styles.resultCardTop}>
         <View style={[styles.scoreBubble, pass ? styles.scoreBubblePass : styles.scoreBubbleFail]}>
           <Text style={[styles.scoreBubbleText, pass ? styles.scoreTextPass : styles.scoreTextFail]}>{pct}%</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.cardTitle} numberOfLines={2}>
+          <Text style={[styles.cardTitle, { color: c.text }]} numberOfLines={2}>
             {result.examTitle}
           </Text>
-          <Text style={styles.cardMeta}>
+          <Text style={[styles.cardMeta, { color: c.textSecondary }]}>
             {result.obtainedMarks}/{result.totalMarks} marks · Attempt {result.attemptNumber ?? 1}
           </Text>
-          <Text style={styles.cardMeta}>
+          <Text style={[styles.cardMeta, { color: c.textSecondary }]}>
             {result.correctAnswers} correct · {result.wrongAnswers} wrong · {result.unattempted} skipped
           </Text>
         </View>
@@ -361,9 +372,17 @@ function AttemptedResultCard({
           <Ionicons name="stats-chart" size={14} color="#fff" />
           <Text style={styles.resultActionPrimaryText}>Full report</Text>
         </Pressable>
-        <Pressable style={styles.resultActionOutline} onPress={onOpenReview}>
-          <Ionicons name="eye-outline" size={14} color="#4338ca" />
-          <Text style={styles.resultActionOutlineText}>Review</Text>
+        <Pressable
+          style={[
+            styles.resultActionOutline,
+            { backgroundColor: isDark ? c.accentMuted : '#eef2ff' },
+          ]}
+          onPress={onOpenReview}
+        >
+          <Ionicons name="eye-outline" size={14} color={isDark ? c.primary : '#4338ca'} />
+          <Text style={[styles.resultActionOutlineText, { color: isDark ? c.primary : '#4338ca' }]}>
+            Review
+          </Text>
         </Pressable>
       </View>
     </View>
@@ -371,21 +390,22 @@ function AttemptedResultCard({
 }
 
 function RankingCard({ ranking }: { ranking: ExamRanking }) {
+  const { colors: c } = useAppAppearance();
   return (
-    <View style={styles.rankingCard}>
+    <View style={[styles.rankingCard, { backgroundColor: c.surface, borderColor: c.border }]}>
       <View style={styles.rankingIconWrap}>
         <Ionicons name="trophy" size={22} color="#d97706" />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.cardTitle} numberOfLines={2}>
+        <Text style={[styles.cardTitle, { color: c.text }]} numberOfLines={2}>
           {ranking.examTitle}
         </Text>
-        <Text style={styles.cardMeta}>
+        <Text style={[styles.cardMeta, { color: c.textSecondary }]}>
           Rank #{ranking.rank} of {ranking.totalStudents} · {ranking.percentile}th percentile
         </Text>
       </View>
-      <View style={styles.rankingPct}>
-        <Text style={styles.rankingPctText}>{Math.round(ranking.percentage)}%</Text>
+      <View style={[styles.rankingPct, { backgroundColor: c.chipBg }]}>
+        <Text style={[styles.rankingPctText, { color: c.primary }]}>{Math.round(ranking.percentage)}%</Text>
       </View>
     </View>
   );
@@ -402,11 +422,12 @@ function ExamCard({
   upcoming?: boolean;
   onStart?: () => void;
 }) {
+  const { colors: c } = useAppAppearance();
   const qCount = exam.questions?.length || exam.totalQuestions || 0;
   const accent = EXAM_TYPE_COLORS[exam.examType] || '#4f46e5';
 
   return (
-    <View style={styles.examCard}>
+    <View style={[styles.examCard, { backgroundColor: c.surface, borderColor: c.border }]}>
       <View style={[styles.examCardAccent, { backgroundColor: accent }]} />
       <View style={styles.examCardBody}>
         <View style={styles.examCardHeader}>
@@ -414,14 +435,14 @@ function ExamCard({
             <Text style={[styles.typeBadgeText, { color: accent }]}>{exam.examType}</Text>
           </View>
           {!upcoming && attempts > 0 ? (
-            <Text style={styles.attemptsBadge}>
+            <Text style={[styles.attemptsBadge, { color: c.textMuted }]}>
               {attempts}/{exam.maxAttempts} attempts
             </Text>
           ) : null}
         </View>
-        <Text style={styles.cardTitle}>{exam.title}</Text>
+        <Text style={[styles.cardTitle, { color: c.text }]}>{exam.title}</Text>
         {exam.description ? (
-          <Text style={styles.cardDesc} numberOfLines={2}>
+          <Text style={[styles.cardDesc, { color: c.textSecondary }]} numberOfLines={2}>
             {exam.description}
           </Text>
         ) : null}
@@ -452,21 +473,23 @@ function ExamCard({
 }
 
 function MetaChip({ icon, label }: { icon: ComponentProps<typeof Ionicons>['name']; label: string }) {
+  const { colors: c } = useAppAppearance();
   return (
-    <View style={styles.metaChip}>
-      <Ionicons name={icon} size={13} color="#64748b" />
-      <Text style={styles.metaChipText}>{label}</Text>
+    <View style={[styles.metaChip, { backgroundColor: c.chipBg }]}>
+      <Ionicons name={icon} size={13} color={c.textMuted} />
+      <Text style={[styles.metaChipText, { color: c.textMuted }]}>{label}</Text>
     </View>
   );
 }
 
 function Empty({ message, icon }: { message: string; icon: ComponentProps<typeof Ionicons>['name'] }) {
+  const { colors: c } = useAppAppearance();
   return (
-    <View style={styles.empty}>
-      <View style={styles.emptyIconWrap}>
-        <Ionicons name={icon} size={36} color="#94a3b8" />
+    <View style={[styles.empty, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <View style={[styles.emptyIconWrap, { backgroundColor: c.chipBg }]}>
+        <Ionicons name={icon} size={36} color={c.textMuted} />
       </View>
-      <Text style={styles.emptyText}>{message}</Text>
+      <Text style={[styles.emptyText, { color: c.textMuted }]}>{message}</Text>
     </View>
   );
 }
@@ -478,6 +501,7 @@ function ExamTakeNative({
   exam: Exam;
   onSubmitted: (r: ExamResult & { questions?: ExamQuestion[] }) => void;
 }) {
+  const { colors: c, isDark } = useAppAppearance();
   const questions = exam.questions || [];
   const durationSec = Math.max(60, (exam.duration || 60) * 60);
   const [index, setIndex] = useState(0);
@@ -540,17 +564,17 @@ function ExamTakeNative({
   };
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <View style={styles.takeHeader}>
+    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top', 'bottom']}>
+      <View style={[styles.takeHeader, { borderBottomColor: c.border }]}>
         <View>
-          <Text style={styles.takeTitle} numberOfLines={1}>
+          <Text style={[styles.takeTitle, { color: c.primary }]} numberOfLines={1}>
             {exam.title}
           </Text>
-          <Text style={styles.qProgress}>
+          <Text style={[styles.qProgress, { color: c.textSecondary }]}>
             Q {index + 1}/{questions.length} · {answeredCount} answered
           </Text>
         </View>
-        <Text style={[styles.timer, remaining < 300 && styles.timerUrgent]}>
+        <Text style={[styles.timer, { color: c.primary }, remaining < 300 && styles.timerUrgent]}>
           {mm}:{ss}
         </Text>
         <Pressable style={styles.submitHeaderBtn} disabled={submitting} onPress={promptSubmit}>
@@ -562,12 +586,20 @@ function ExamTakeNative({
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.pad}>
-        <Text style={styles.qText}>{current?.questionText}</Text>
+        <Text style={[styles.qText, { color: c.text }]}>{current?.questionText}</Text>
         {current?.questionType === 'integer' ? (
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                backgroundColor: c.inputBg,
+                borderColor: c.inputBorder,
+                color: c.text,
+              },
+            ]}
             keyboardType="numeric"
             placeholder="Your answer"
+            placeholderTextColor={c.textMuted}
             value={String(answers[qId] ?? '')}
             onChangeText={(t) => setAnswers((a) => ({ ...a, [qId]: t }))}
           />
@@ -581,7 +613,14 @@ function ExamTakeNative({
             return (
               <Pressable
                 key={i}
-                style={[styles.option, selected && styles.optionSelected]}
+                style={[
+                  styles.option,
+                  { backgroundColor: c.surface, borderColor: c.border },
+                  selected && {
+                    borderColor: '#059669',
+                    backgroundColor: isDark ? c.accentMuted : '#ecfdf5',
+                  },
+                ]}
                 onPress={() => {
                   if (current?.questionType === 'multiple') {
                     setAnswers((a) => {
@@ -596,26 +635,30 @@ function ExamTakeNative({
                   }
                 }}
               >
-                <Text style={styles.optionText}>{text}</Text>
+                <Text style={[styles.optionText, { color: c.text }]}>{text}</Text>
               </Pressable>
             );
           })
         )}
       </ScrollView>
-      <View style={styles.takeFooter}>
+      <View style={[styles.takeFooter, { borderTopColor: c.border }]}>
         <Pressable
-          style={styles.outlineBtn}
+          style={[styles.outlineBtn, { borderColor: c.border }]}
           disabled={index === 0}
           onPress={() => setIndex((i) => Math.max(0, i - 1))}
         >
-          <Text style={styles.outlineBtnText}>Previous</Text>
+          <Text style={[styles.outlineBtnText, { color: c.primary }]}>Previous</Text>
         </Pressable>
         {index < questions.length - 1 ? (
-          <Pressable style={styles.primaryBtn} onPress={() => setIndex((i) => i + 1)}>
+          <Pressable style={[styles.primaryBtn, { backgroundColor: c.primary }]} onPress={() => setIndex((i) => i + 1)}>
             <Text style={styles.primaryBtnText}>Next</Text>
           </Pressable>
         ) : (
-          <Pressable style={styles.primaryBtn} disabled={submitting} onPress={promptSubmit}>
+          <Pressable
+            style={[styles.primaryBtn, { backgroundColor: c.primary }]}
+            disabled={submitting}
+            onPress={promptSubmit}
+          >
             {submitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
@@ -629,7 +672,7 @@ function ExamTakeNative({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f1f5f9' },
+  root: { flex: 1 },
   listScroll: { paddingBottom: spacing['8'] },
   listHero: {
     marginHorizontal: spacing['4'],
@@ -658,7 +701,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing['4'],
     paddingBottom: spacing['3'],
     gap: 8,
-    backgroundColor: '#f1f5f9',
   },
   tabRow: { flexDirection: 'row', gap: 8 },
   tabPill: {
@@ -670,9 +712,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: 6,
     borderRadius: radius.lg,
-    backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   tabPillActive: {
     backgroundColor: '#4f46e5',
@@ -683,54 +723,14 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 3,
   },
-  tabPillText: { fontSize: 11, fontWeight: '700', color: '#64748b' },
+  tabPillText: { fontSize: 11, fontWeight: '700' },
   tabPillTextActive: { color: '#fff' },
   content: { paddingHorizontal: spacing['4'], gap: spacing['3'] },
-  resultsHero: {
-    padding: spacing['5'],
-    alignItems: 'center',
-  },
-  resultsHeroTitle: { color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  resultsHeroMeta: { color: 'rgba(255,255,255,0.9)', textAlign: 'center', marginTop: 4 },
-  analysisBtn: { backgroundColor: '#4f46e5' },
-  analysisCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#fff',
-    borderRadius: radius.xl,
-    padding: spacing['4'],
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  analysisScoreBubble: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  analysisScoreText: { color: '#fff', fontWeight: '900', fontSize: 14 },
-  chevronWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#eef2ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   examCard: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
     borderRadius: radius.xl,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#e2e8f0',
     shadowColor: '#000',
     shadowOpacity: 0.05,
     shadowRadius: 8,
@@ -742,19 +742,18 @@ const styles = StyleSheet.create({
   examCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   typeBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   typeBadgeText: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
-  attemptsBadge: { fontSize: 11, fontWeight: '600', color: colors.textMuted },
-  cardDesc: { fontSize: 13, color: colors.textSecondary, lineHeight: 18 },
+  attemptsBadge: { fontSize: 11, fontWeight: '600' },
+  cardDesc: { fontSize: 13, lineHeight: 18 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   metaChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#f8fafc',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  metaChipText: { fontSize: 11, fontWeight: '600', color: '#64748b' },
+  metaChipText: { fontSize: 11, fontWeight: '600' },
   startBtn: { marginTop: 4, borderRadius: radius.md, overflow: 'hidden' },
   startBtnGradient: {
     flexDirection: 'row',
@@ -774,11 +773,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   resultCard: {
-    backgroundColor: '#fff',
     borderRadius: radius.xl,
     padding: spacing['4'],
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#e2e8f0',
     gap: 12,
     shadowColor: '#000',
     shadowOpacity: 0.04,
@@ -817,21 +814,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#eef2ff',
     borderRadius: radius.md,
     paddingVertical: 11,
   },
-  resultActionOutlineText: { color: '#4338ca', fontWeight: '800', fontSize: 13 },
+  resultActionOutlineText: { fontWeight: '800', fontSize: 13 },
   btnDisabled: { opacity: 0.55 },
   rankingCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#fff',
     borderRadius: radius.xl,
     padding: spacing['4'],
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#e2e8f0',
   },
   rankingIconWrap: {
     width: 48,
@@ -842,25 +836,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rankingPct: {
-    backgroundColor: '#f1f5f9',
     borderRadius: radius.md,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  rankingPctText: { fontWeight: '900', color: colors.navy, fontSize: 14 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing['4'],
-    paddingVertical: spacing['3'],
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: colors.navy },
-  takeTitle: { fontSize: 14, fontWeight: '800', color: colors.navy, maxWidth: 140 },
+  rankingPctText: { fontWeight: '900', fontSize: 14 },
+  takeTitle: { fontSize: 14, fontWeight: '800', maxWidth: 140 },
   submitHeaderBtn: {
-    backgroundColor: colors.emerald,
+    backgroundColor: '#059669',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: radius.md,
@@ -869,45 +852,6 @@ const styles = StyleSheet.create({
   },
   submitHeaderText: { color: '#fff', fontWeight: '800', fontSize: 13 },
   timerUrgent: { color: '#dc2626' },
-  analysisHero: {
-    borderRadius: radius.xl,
-    padding: spacing['4'],
-    marginBottom: spacing['3'],
-  },
-  analysisHeroTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  analysisHeroScore: { color: '#fff', fontSize: 40, fontWeight: '900', marginTop: 8 },
-  analysisHeroSub: { color: 'rgba(255,255,255,0.9)', marginTop: 8, lineHeight: 20 },
-  sectionCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing['4'],
-    marginBottom: spacing['3'],
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    gap: 8,
-  },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: colors.navy, marginBottom: 4 },
-  subjectRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
-  subjectName: { fontSize: 14, fontWeight: '600', color: colors.text, textTransform: 'capitalize' },
-  subjectStat: { fontSize: 14, fontWeight: '800', color: '#4338ca' },
-  chapterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  chapterTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
-  chapterSub: { fontSize: 12, color: colors.textMuted, textTransform: 'capitalize' },
-  chapterPct: { fontWeight: '800', color: colors.navy },
-  insightCard: {
-    backgroundColor: '#ecfdf5',
-    borderRadius: radius.md,
-    padding: 12,
-    marginBottom: 8,
-  },
-  insightText: { color: '#065f46', lineHeight: 20, fontSize: 13 },
   takeHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -915,116 +859,62 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: spacing['4'],
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
   },
-  tab: {
-    flex: 1,
-    minWidth: 0,
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabActive: {
-    backgroundColor: colors.surface,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
-  },
-  tabText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    textAlign: 'center',
-  },
-  tabTextActive: { color: colors.navy },
   pad: { padding: spacing['4'], paddingBottom: spacing['8'], gap: spacing['3'] },
-  title: { fontSize: 22, fontWeight: '800', color: colors.navy, textAlign: 'center' },
-  score: { fontSize: 48, fontWeight: '900', color: colors.emerald, textAlign: 'center', marginVertical: 8 },
-  meta: { textAlign: 'center', color: colors.textSecondary, marginBottom: 16 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing['4'],
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    gap: 6,
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    color: colors.emerald,
-  },
-  cardTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
-  cardMeta: { fontSize: 13, color: colors.textSecondary },
-  reportLink: { fontSize: 12, fontWeight: '700', color: '#4338ca', marginTop: 4 },
+  cardTitle: { fontSize: 16, fontWeight: '800' },
+  cardMeta: { fontSize: 13 },
   upcoming: { fontSize: 12, color: '#b45309', fontWeight: '600' },
   primaryBtn: {
-    backgroundColor: colors.navy,
     borderRadius: radius.md,
     paddingVertical: 12,
     alignItems: 'center',
     marginTop: 8,
+    flex: 1,
   },
   primaryBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   outlineBtn: {
     borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.md,
     paddingVertical: 12,
     alignItems: 'center',
     flex: 1,
   },
-  outlineBtnText: { color: colors.navy, fontWeight: '700' },
+  outlineBtnText: { fontWeight: '700' },
   empty: {
     alignItems: 'center',
     paddingVertical: 56,
     paddingHorizontal: 24,
     gap: 12,
-    backgroundColor: '#fff',
     borderRadius: radius.xl,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#e2e8f0',
   },
   emptyIconWrap: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#f8fafc',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyText: { color: colors.textMuted, textAlign: 'center', fontSize: 14, lineHeight: 20 },
-  timer: { fontWeight: '900', fontSize: 16, color: colors.navy },
-  qProgress: { fontWeight: '600', fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  qText: { fontSize: 16, fontWeight: '600', color: colors.text, lineHeight: 24 },
+  emptyText: { textAlign: 'center', fontSize: 14, lineHeight: 20 },
+  timer: { fontWeight: '900', fontSize: 16 },
+  qProgress: { fontWeight: '600', fontSize: 12, marginTop: 2 },
+  qText: { fontSize: 16, fontWeight: '600', lineHeight: 24 },
   input: {
     borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.md,
     padding: 12,
     fontSize: 16,
-    backgroundColor: colors.surface,
   },
   option: {
     borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.md,
     padding: 14,
-    backgroundColor: colors.surface,
   },
-  optionSelected: { borderColor: colors.emerald, backgroundColor: '#ecfdf5' },
-  optionText: { fontSize: 15, color: colors.text },
+  optionText: { fontSize: 15 },
   takeFooter: {
     flexDirection: 'row',
     gap: 12,
     padding: spacing['4'],
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
   },
 });

@@ -21,28 +21,35 @@ import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { PremiumAuthBackground } from '@/src/components/auth/PremiumAuthBackground';
 import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
 import { TvFocusTextInput, type TvFocusTextInputHandle } from '@/src/components/tv/TvFocusTextInput';
-import { Colors } from '@/constants/Colors';
 import { Layout } from '@/constants/Styles';
 import { COMPANY_NAME, PRODUCT_TAGLINE } from '@/src/lib/brand';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
+import { darkAppearance } from '@/src/theme/app-appearance';
 import { TV, tvScale } from '@/src/theme/tv';
 import { forceLandscapeOrientation } from '@/src/lib/app-orientation';
 
 /** Short premium reveal - Netflix-style polish without a long cinematic wait. */
 const INTRO_MS = 720;
 
+/** Login is always dark; Super Admin stays light via ForceLightMode. */
 const AUTH = {
-  navy: '#1A3557',
-  navyMuted: '#4A6280',
-  orange: '#E88C30',
-  orangeSoft: 'rgba(232, 140, 48, 0.14)',
-  orangeBorder: 'rgba(232, 140, 48, 0.55)',
-  card: '#FFFFFF',
-  cardBorder: 'rgba(26, 53, 87, 0.08)',
-  inputBg: '#F7F5F1',
-  inputBorder: '#E5E0D6',
-  placeholder: '#9A948A',
-  hint: '#6B6570',
+  navy: darkAppearance.text,
+  navyMuted: darkAppearance.textMuted,
+  orange: darkAppearance.accent,
+  orangeSoft: darkAppearance.accentMuted,
+  orangeBorder: darkAppearance.chipActiveBorder,
+  card: darkAppearance.surface,
+  cardBorder: darkAppearance.border,
+  inputBg: darkAppearance.inputBg,
+  inputBorder: darkAppearance.inputBorder,
+  placeholder: darkAppearance.textMuted,
+  hint: darkAppearance.textSecondary,
+  inputFocusedBg: darkAppearance.surfaceElevated,
+  submitBg: darkAppearance.primary,
+  skipBg: 'rgba(255,255,255,0.08)',
+  skipBorder: 'rgba(255,255,255,0.16)',
+  trustDot: 'rgba(255,255,255,0.28)',
+  footer: 'rgba(244,245,247,0.42)',
 } as const;
 
 type Props = {
@@ -238,7 +245,7 @@ export function PremiumAuthExperience({
 
   return (
     <PremiumAuthBackground hideDecorations={keyboardOpen && loginPhoneLayout}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
 
       {phase === 'intro' ? (
         <TvFocusablePressable
@@ -308,6 +315,7 @@ export function PremiumAuthExperience({
                 size="2xl"
                 variant="dark"
                 showCompany={false}
+                chip
                 style={styles.logo}
               />
               <Animated.Text style={[styles.tagline, { opacity: taglineOpacity }]}>
@@ -364,7 +372,7 @@ export function PremiumAuthExperience({
                       accessibilityLabel="login_error_message"
                       style={styles.errorBox}
                     >
-                      <Ionicons name="alert-circle-outline" size={18} color={Colors.error} />
+                      <Ionicons name="alert-circle-outline" size={18} color={darkAppearance.danger} />
                       <Text style={styles.errorText}>{error}</Text>
                     </View>
                   ) : null}
@@ -570,8 +578,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(26, 53, 87, 0.14)',
-    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderColor: AUTH.skipBorder,
+    backgroundColor: AUTH.skipBg,
   },
   skipBtnText: {
     color: AUTH.navy,
@@ -636,9 +644,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: AUTH.cardBorder,
     backgroundColor: AUTH.card,
-    shadowColor: '#1A3557',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.35,
     shadowRadius: 28,
     elevation: 8,
   },
@@ -691,16 +699,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: Colors.errorBg,
+    backgroundColor: 'rgba(248, 113, 113, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(192, 57, 43, 0.22)',
+    borderColor: 'rgba(248, 113, 113, 0.35)',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 14,
   },
   errorText: {
-    color: Colors.error,
+    color: darkAppearance.danger,
     fontSize: 14,
     flex: 1,
     lineHeight: 20,
@@ -726,10 +734,10 @@ const styles = StyleSheet.create({
   },
   inputFocused: {
     borderColor: AUTH.orangeBorder,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: AUTH.inputFocusedBg,
     shadowColor: AUTH.orange,
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.22,
     shadowRadius: 8,
   },
   passwordWrap: { position: 'relative' },
@@ -744,16 +752,16 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     marginTop: 24,
-    backgroundColor: AUTH.navy,
+    backgroundColor: AUTH.submitBg,
     borderRadius: 14,
     paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: AUTH.navy,
+    shadowColor: AUTH.submitBg,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.35,
     shadowRadius: 16,
     elevation: 5,
   },
@@ -821,7 +829,7 @@ const styles = StyleSheet.create({
     width: 3,
     height: 3,
     borderRadius: 2,
-    backgroundColor: 'rgba(26, 53, 87, 0.22)',
+    backgroundColor: AUTH.trustDot,
   },
   trustText: {
     color: AUTH.navyMuted,
@@ -831,7 +839,7 @@ const styles = StyleSheet.create({
   footer: {
     marginTop: 18,
     textAlign: 'center',
-    color: 'rgba(26, 53, 87, 0.38)',
+    color: AUTH.footer,
     fontSize: 12,
     fontWeight: '500',
     letterSpacing: 0.35,

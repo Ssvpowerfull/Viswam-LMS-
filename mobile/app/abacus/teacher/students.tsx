@@ -3,16 +3,18 @@ import { PremiumHeader } from '@/src/components/PremiumHeader';
 import { AbacusTeacherStudentReportsList } from '@/src/components/abacus/AbacusTeacherStudentReportsList';
 import { LoadingView } from '@/src/components/LoadingView';
 import { useAbacusPortal } from '@/src/hooks/useAbacusPortal';
-import { colors, spacing } from '@/src/theme';
+import { spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 export default function AbacusTeacherStudents() {
+  const { colors: c } = useAppAppearance();
   const { loading, profile, error } = useAbacusPortal();
 
   if (loading) return <LoadingView label="Loading students…" />;
   if (error || !profile) {
     return (
-      <View style={styles.errorWrap}>
-        <Text style={styles.error}>{error || 'Could not load students'}</Text>
+      <View style={[styles.errorWrap, { backgroundColor: c.bg }]}>
+        <Text style={{ color: c.danger }}>{error || 'Could not load students'}</Text>
       </View>
     );
   }
@@ -21,7 +23,7 @@ export default function AbacusTeacherStudents() {
   const isSchoolLogin = profile.user.isSchoolLogin === true;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: c.bg }]}>
       <AbacusTeacherStudentReportsList
         students={students}
         emptyMessage={
@@ -46,7 +48,6 @@ export default function AbacusTeacherStudents() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1 },
   errorWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
-  error: { color: colors.danger },
 });

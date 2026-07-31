@@ -72,21 +72,6 @@ export function AbacusPracticeHub({ role }: { role: Role }) {
           ))}
         </div>
       </section>
-
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
-          <h2 className="text-lg font-bold text-[#0b1f3a]">My results</h2>
-          <p className="mt-0.5 text-sm text-slate-600">
-            View scores from practice and assessment sessions you completed.
-          </p>
-        </div>
-        <AbacusQuickAccessTile
-          href={routes.practiceResults}
-          title="View my results"
-          subtitle="Practice and assessment history for this account"
-          embedded
-        />
-      </section>
     </div>
   );
 }

@@ -1,0 +1,304 @@
+import { API_BASE_URL, apiFetch, resolveLargeUploadApiBaseUrl } from '@/lib/api-config';
+
+export type OmrQuestion = {
+  number: number;
+  subject?: string;
+  correctAnswers: string[];
+  marks: number;
+  negativeMarks?: number;
+};
+
+export type OmrAssessment = {
+  id: string;
+  _id?: string;
+  name: string;
+  productCode: string;
+  productName?: string;
+  classNumber: string;
+  subject: string;
+  examName?: string;
+  stream?: string;
+  examDate?: string;
+  durationMinutes?: number;
+  totalQuestions: number;
+  totalMarks: number;
+  questionPaperUrl?: string;
+  questionPaperType?: 'pdf' | 'images' | 'none';
+  questionPaperImages?: string[];
+  questions: OmrQuestion[];
+  targetSchoolAdminIds?: string[];
+  sections?: string[];
+  status: 'draft' | 'published' | 'closed';
+  publishedAt?: string;
+  instructions?: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type OmrSheetResult = {
+  id: string;
+  assessmentId: string;
+  rollNumber?: string;
+  studentName?: string;
+  classNumber?: string;
+  section?: string;
+  imageUrl: string;
+  status: 'pending' | 'processed' | 'error' | 'manual';
+  marksObtained?: number;
+  totalMarks?: number;
+  correctCount?: number;
+  wrongCount?: number;
+  skippedCount?: number;
+  percentage?: number;
+  rankClass?: number;
+  rankSection?: number;
+  rankSchool?: number;
+  createdAt?: string;
+};
+
+export type OmrSchoolOption = {
+  _id: string;
+  schoolName?: string;
+  fullName?: string;
+  name?: string;
+  email?: string;
+  username?: string;
+};
+
+function authHeaders(json = true): HeadersInit {
+  const token = localStorage.getItem('authToken');
+  return {
+    ...(json ? { 'Content-Type': 'application/json' } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function parseJson<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = (body as { message?: string }).message || `Request failed (${res.status})`;
+    throw new Error(msg);
+  }
+  return ((body as { data?: T }).data ?? body) as T;
+}
+
+function idOf(row: Partial<OmrAssessment> | null | undefined): string {
+  return String(row?.id || row?._id || '');
+}
+
+export async function saListOmrAssessments(): Promise<OmrAssessment[]> {
+  const res = await apiFetch('/api/super-admin/omr/assessments');
+  const rows = await parseJson<OmrAssessment[]>(res);
+  return (Array.isArray(rows) ? rows : []).map((r) => ({ ...r, id: idOf(r) }));
+}
+
+export async function saGetOmrAssessment(id: string): Promise<OmrAssessment> {
+  const res = await apiFetch(`/api/super-admin/omr/assessments/${id}`);
+  const row = await parseJson<OmrAssessment>(res);
+  return { ...row, id: idOf(row) };
+}
+
+export async function saCreateOmrAssessment(body: Record<string, unknown>): Promise<OmrAssessment> {
+  const res = await apiFetch('/api/super-admin/omr/assessments', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  const row = await parseJson<OmrAssessment>(res);
+  return { ...row, id: idOf(row) };
+}
+
+export async function saUpdateOmrAssessment(
+  id: string,
+  body: Record<string, unknown>,
+): Promise<OmrAssessment> {
+  const res = await apiFetch(`/api/super-admin/omr/assessments/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+  const row = await parseJson<OmrAssessment>(res);
+  return { ...row, id: idOf(row) };
+}
+
+export async function saDeleteOmrAssessment(id: string): Promise<void> {
+  const res = await apiFetch(`/api/super-admin/omr/assessments/${id}`, { method: 'DELETE' });
+  await parseJson(res);
+}
+
+export async function saImportOmrAnswerKeyText(
+  id: string,
+  answerKeyText: string,
+): Promise<OmrAssessment> {
+  const res = await apiFetch(`/api/super-admin/omr/assessments/${id}/answer-key`, {
+    method: 'POST',
+    headers: authHeaders(true),
+    body: JSON.stringify({ answerKeyText }),
+  });
+  const row = await parseJson<OmrAssessment>(res);
+  return { ...row, id: idOf(row) };
+}
+
+export async function saImportOmrAnswerKeyFile(id: string, file: File): Promise<OmrAssessment> {
+  const form = new FormData();
+  form.append('file', file);
+  const base = resolveLargeUploadApiBaseUrl() || API_BASE_URL;
+  const res = await fetch(`${base}/api/super-admin/omr/assessments/${id}/answer-key`, {
+    method: 'POST',
+    headers: authHeaders(false),
+    body: form,
+  });
+  const row = await parseJson<OmrAssessment>(res);
+  return { ...row, id: idOf(row) };
+}
+
+export async function saUploadOmrQuestionPaper(id: string, file: File): Promise<OmrAssessment> {
+  const form = new FormData();
+  form.append('file', file);
+  const base = resolveLargeUploadApiBaseUrl() || API_BASE_URL;
+  const res = await fetch(`${base}/api/super-admin/omr/assessments/${id}/question-paper`, {
+    method: 'POST',
+    headers: authHeaders(false),
+    body: form,
+  });
+  const row = await parseJson<OmrAssessment>(res);
+  return { ...row, id: idOf(row) };
+}
+
+export async function saListOmrResults(assessmentId: string): Promise<OmrSheetResult[]> {
+  const res = await apiFetch(`/api/super-admin/omr/assessments/${assessmentId}/results`);
+  const rows = await parseJson<OmrSheetResult[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
+/** Lightweight school list for OMR picker (skips analytics aggregations). */
+export async function fetchOmrSchoolPicker(): Promise<OmrSchoolOption[]> {
+  const res = await apiFetch('/api/super-admin/admins?lite=1');
+  const data = await parseJson<OmrSchoolOption[] | { admins?: OmrSchoolOption[] }>(res);
+  const rows = Array.isArray(data) ? data : data.admins || [];
+  return rows
+    .map((raw) => {
+      const _id = String(raw._id || (raw as { id?: string }).id || '').trim();
+      return {
+        ...raw,
+        _id,
+        schoolName: raw.schoolName || raw.name || raw.fullName,
+      };
+    })
+    .filter((s) => s._id);
+}
+
+export const OMR_ANSWER_KEY_CSV_TEMPLATE = `Subject,Question,Answer,Marks,Negative
+Math,1,A,4,1
+Math,2,B,4,1
+Physics,3,C,4,1
+Physics,4,D,4,1
+Chemistry,5,A|B,4,1
+`;
+
+export function downloadOmrAnswerKeyTemplate() {
+  const blob = new Blob([OMR_ANSWER_KEY_CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'omr-answer-key-template.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function parseAnswerKeyCsvClient(text: string): OmrQuestion[] {
+  const lines = String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return [];
+
+  const rows: OmrQuestion[] = [];
+  let colMap: {
+    subject: number;
+    number: number;
+    answer: number;
+    marks: number;
+    negative: number;
+  } | null = null;
+
+  const normalizeChoice = (value: string) =>
+    String(value || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+  const normalizeAnswerList = (raw: string) =>
+    [...new Set(String(raw || '').split(/[,|/]/).map(normalizeChoice).filter(Boolean))].sort();
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const parts = line.split(/[,;\t]/).map((p) => p.trim());
+    if (!parts.length) continue;
+
+    if (i === 0 && /question/i.test(line) && /answer/i.test(line)) {
+      const lower = parts.map((p) => p.toLowerCase());
+      colMap = {
+        subject: lower.findIndex((p) => /subject/.test(p)),
+        number: lower.findIndex((p) => /question|q\.?\s*no|qnum|number/.test(p)),
+        answer: lower.findIndex((p) => /answer|key|correct/.test(p)),
+        marks: lower.findIndex((p) => /^marks?$|positive|pos/.test(p) && !/neg/.test(p)),
+        negative: lower.findIndex((p) => /neg/.test(p)),
+      };
+      if (colMap.number < 0) colMap.number = 0;
+      if (colMap.answer < 0) colMap.answer = 1;
+      continue;
+    }
+
+    let number: number;
+    let answerRaw: string | undefined;
+    let marksRaw: string | undefined;
+    let negRaw: string | undefined;
+    let subject: string | undefined;
+
+    if (colMap) {
+      number = parseInt(parts[colMap.number], 10);
+      answerRaw = parts[colMap.answer];
+      marksRaw = colMap.marks >= 0 ? parts[colMap.marks] : undefined;
+      negRaw = colMap.negative >= 0 ? parts[colMap.negative] : undefined;
+      subject = colMap.subject >= 0 ? parts[colMap.subject] : undefined;
+    } else if (
+      /^[A-Za-z]/.test(parts[0]) &&
+      parts.length >= 3 &&
+      Number.isFinite(parseInt(parts[1], 10))
+    ) {
+      subject = parts[0];
+      number = parseInt(parts[1], 10);
+      answerRaw = parts[2];
+      marksRaw = parts[3];
+      negRaw = parts[4];
+    } else {
+      number = parseInt(parts[0], 10);
+      answerRaw = parts[1];
+      marksRaw = parts[2];
+      negRaw = parts[3];
+    }
+
+    if (!Number.isFinite(number) || number < 1) continue;
+    const correctAnswers = normalizeAnswerList(answerRaw || '');
+    if (!correctAnswers.length) continue;
+    const marks = marksRaw != null && marksRaw !== '' ? Number(marksRaw) : 1;
+    const negativeMarks = negRaw != null && negRaw !== '' ? Number(negRaw) : 0;
+    rows.push({
+      number,
+      subject: subject ? String(subject).trim() : undefined,
+      correctAnswers,
+      marks: Number.isFinite(marks) ? marks : 1,
+      negativeMarks: Number.isFinite(negativeMarks) ? Math.max(0, negativeMarks) : 0,
+    });
+  }
+  return rows.sort((a, b) => a.number - b.number);
+}
+
+export function questionsToCsv(questions: OmrQuestion[]): string {
+  const header = 'Subject,Question,Answer,Marks,Negative';
+  const body = questions
+    .map(
+      (q) =>
+        `${q.subject || ''},${q.number},${(q.correctAnswers || []).join('|')},${q.marks},${q.negativeMarks || 0}`,
+    )
+    .join('\n');
+  return `${header}\n${body}`;
+}

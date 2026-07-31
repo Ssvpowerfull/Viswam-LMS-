@@ -70,6 +70,19 @@ export async function fetchSchoolAdmins(): Promise<SchoolAdmin[]> {
   return rows;
 }
 
+/**
+ * Lightweight school list for pickers (OMR / exams) — skips analytics aggregations.
+ * Seeds from cache when available, then refreshes via ?lite=1.
+ */
+export async function fetchSchoolAdminsForPicker(): Promise<SchoolAdmin[]> {
+  const res = await saFetch<SchoolAdmin[]>('/api/super-admin/admins?lite=1');
+  if (!res.ok || !Array.isArray(res.data)) return [];
+  return res.data.map((a) => ({
+    ...a,
+    _id: String(a._id || (a as { id?: string }).id || ''),
+  }));
+}
+
 export async function createSchoolAdmin(payload: Record<string, unknown>): Promise<{
   ok: boolean;
   message?: string;

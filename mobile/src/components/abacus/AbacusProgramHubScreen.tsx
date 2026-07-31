@@ -128,34 +128,19 @@ export function AbacusProgramHubScreen({ role }: Props) {
           isDark={isDark}
         />
         {role === 'teacher' ? (
-          <>
-            <HubSectionCard
-              title="Student reports"
-              subtitle={
-                (profile?.stats?.students ?? profile?.students?.length ?? 0) > 0
-                  ? `${profile?.stats?.students ?? profile?.students?.length ?? 0} assigned — open scores`
-                  : 'View practice and assessment reports'
-              }
-              icon="clipboard-outline"
-              accent="gold"
-              onPress={() => router.push('/teacher/abacus/reports' as Href)}
-              c={c}
-              isDark={isDark}
-            />
-            <HubSectionCard
-              title="My students"
-              subtitle={
-                (profile?.stats?.students ?? profile?.students?.length ?? 0) > 0
-                  ? `${profile?.stats?.students ?? profile?.students?.length ?? 0} assigned`
-                  : 'View students assigned to you'
-              }
-              icon="people-outline"
-              accent="navy"
-              onPress={() => router.push('/teacher/abacus/students' as Href)}
-              c={c}
-              isDark={isDark}
-            />
-          </>
+          <HubSectionCard
+            title="Student reports"
+            subtitle={
+              (profile?.stats?.students ?? profile?.students?.length ?? 0) > 0
+                ? `${profile?.stats?.students ?? profile?.students?.length ?? 0} assigned — open scores`
+                : 'View practice and assessment reports'
+            }
+            icon="clipboard-outline"
+            accent="gold"
+            onPress={() => router.push('/teacher/abacus/reports' as Href)}
+            c={c}
+            isDark={isDark}
+          />
         ) : null}
         <HubSectionCard
           title="Practice"

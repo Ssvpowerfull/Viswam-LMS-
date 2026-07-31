@@ -10,6 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { TV, tvScale } from '@/src/theme/tv';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { TvFocusablePressable } from './TvFocusablePressable';
 
 type Props = TextInputProps & {
@@ -29,7 +30,7 @@ export type TvFocusTextInputHandle = {
   getNativeHandle: () => number | null;
 };
 
-/** Focusable text field for TV login - light theme + 10-foot sizing. */
+/** Focusable text field for TV login — follows app appearance (dark default). */
 export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(function TvFocusTextInput(
   {
     label,
@@ -46,6 +47,7 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
   },
   ref,
 ) {
+  const { colors: c } = useAppAppearance();
   const inputRef = useRef<TextInput>(null);
   const wrapperRef = useRef<View>(null);
   const [focused, setFocused] = useState(false);
@@ -63,7 +65,7 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
 
   return (
     <View style={containerStyle}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? <Text style={[styles.label, { color: c.textMuted }]}>{label}</Text> : null}
       <TvFocusablePressable
         ref={wrapperRef}
         focusable
@@ -92,8 +94,17 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
             setFocused(false);
             onBlur?.(event);
           }}
-          style={[styles.input, Platform.isTV && styles.inputTv, style]}
-          placeholderTextColor="#9A948A"
+          style={[
+            styles.input,
+            Platform.isTV && styles.inputTv,
+            {
+              backgroundColor: c.inputBg,
+              borderColor: c.inputBorder,
+              color: c.text,
+            },
+            style,
+          ]}
+          placeholderTextColor={c.textMuted}
         />
       </TvFocusablePressable>
     </View>
@@ -102,7 +113,6 @@ export const TvFocusTextInput = forwardRef<TvFocusTextInputHandle, Props>(functi
 
 const styles = StyleSheet.create({
   label: {
-    color: '#4A6280',
     fontSize: tvScale(14),
     fontWeight: '600',
     marginBottom: 8,
@@ -123,20 +133,15 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   input: {
-    backgroundColor: '#F7F5F1',
     borderWidth: 1.5,
-    borderColor: '#E5E0D6',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: Platform.OS === 'ios' ? 14 : 12,
-    color: '#1A3557',
     fontSize: 16,
     fontWeight: '500',
     minHeight: 48,
   },
   inputTv: {
-    backgroundColor: '#F1EFEA',
-    borderColor: '#CFC8BC',
     borderWidth: 2,
     fontSize: tvScale(18),
     minHeight: TV.inputMinHeight,

@@ -10,6 +10,7 @@ type Props = {
   overlay?: OmrQuickCheckOverlay | null;
   blockingStage?: string | null;
   status?: string;
+  message?: string | null;
 };
 
 /** Maps normalized image coords (0..1) onto the camera preview using "cover"
@@ -56,6 +57,7 @@ export function OmrDebugOverlay({
   overlay,
   blockingStage,
   status,
+  message,
 }: Props) {
   if (!width || !height) return null;
 
@@ -158,7 +160,14 @@ export function OmrDebugOverlay({
           </View>
         ))}
         {!stages?.length ? (
-          <Text style={styles.stageDetail}>Waiting for first quick-check…</Text>
+          <Text style={styles.stageDetail}>
+            {message || 'Waiting for first quick-check…'}
+          </Text>
+        ) : null}
+        {message && stages?.length ? (
+          <Text style={styles.stageDetail} numberOfLines={3}>
+            {message}
+          </Text>
         ) : null}
       </View>
     </View>

@@ -335,6 +335,17 @@ export async function teacherScanOmrSheetPreview(opts: {
   assessmentId?: string;
 }): Promise<OmrScanResult> {
   try {
+    if (
+      typeof __DEV__ !== 'undefined' &&
+      __DEV__ &&
+      process.env.EXPO_PUBLIC_FORCE_REMOTE_API !== '1' &&
+      /68\.183\.90\.4|206\.189\.179\.75/.test(API_BASE_URL)
+    ) {
+      return {
+        ok: false,
+        error: `OMR needs your local PC API, not production. Restart Metro: npx expo start -c  (now: ${API_BASE_URL})`,
+      };
+    }
     const token = await getToken();
     const form = new FormData();
     if (opts.assessmentId) form.append('assessmentId', opts.assessmentId);
@@ -350,7 +361,7 @@ export async function teacherScanOmrSheetPreview(opts: {
     });
     const json = (await res.json().catch(() => ({}))) as { data?: OmrScanResult; message?: string };
     if (!res.ok || !json.data) {
-      return { ok: false, error: json.message || 'Failed to scan sheet' };
+      return { ok: false, error: json.message || `Failed to scan sheet (API: ${API_BASE_URL})` };
     }
     return json.data;
   } catch (e) {
@@ -363,6 +374,19 @@ export async function teacherScanOmrSheetPreview(opts: {
  * so the polling loop can keep going instead of crashing the camera. */
 export async function teacherQuickCheckOmrSheet(uri: string): Promise<OmrQuickCheckResult> {
   try {
+    if (
+      typeof __DEV__ !== 'undefined' &&
+      __DEV__ &&
+      process.env.EXPO_PUBLIC_FORCE_REMOTE_API !== '1' &&
+      /68\.183\.90\.4|206\.189\.179\.75/.test(API_BASE_URL)
+    ) {
+      return {
+        ok: false,
+        status: 'error',
+        message:
+          `OMR needs your local PC API, not production. Restart Metro: npx expo start -c  (now: ${API_BASE_URL})`,
+      };
+    }
     const token = await getToken();
     const form = new FormData();
     form.append('sheet', {
@@ -375,13 +399,43 @@ export async function teacherQuickCheckOmrSheet(uri: string): Promise<OmrQuickCh
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: form,
     });
-    const json = (await res.json().catch(() => ({}))) as { data?: OmrQuickCheckResult; message?: string };
-    if (!res.ok || !json.data) {
-      return { ok: false, status: 'error', message: json.message || 'Check failed' };
+    const json = (await res.json().catch(() => ({}))) as {
+      data?: OmrQuickCheckResult & { error?: string };
+      message?: string;
+    };
+    if (!res.ok) {
+      const detail = json.message || `HTTP ${res.status}`;
+      return {
+        ok: false,
+        status: 'error',
+        message: `OMR check failed (${detail}). API: ${API_BASE_URL}`,
+      };
     }
-    return json.data;
+    const data = json.data;
+    if (!data) {
+      return {
+        ok: false,
+        status: 'error',
+        message: `OMR check returned empty data. API: ${API_BASE_URL}`,
+      };
+    }
+    // Python scanner soft-failure: { ok:false, error } without a camera status
+    if (data.ok === false && (data.error || data.message) && !data.status) {
+      return {
+        ...data,
+        ok: false,
+        status: 'error',
+        message: data.error || data.message || 'OMR scanner failed',
+      };
+    }
+    return data;
   } catch (e) {
-    return { ok: false, status: 'error', message: e instanceof Error ? e.message : 'Check failed' };
+    const reason = e instanceof Error ? e.message : 'Check failed';
+    return {
+      ok: false,
+      status: 'error',
+      message: `Cannot reach OMR API (${reason}). API: ${API_BASE_URL}`,
+    };
   }
 }
 

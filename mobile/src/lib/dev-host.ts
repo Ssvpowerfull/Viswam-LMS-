@@ -53,8 +53,10 @@ export function isPrivateLanHost(host: string): boolean {
 
 /**
  * Resolve a dev API/web URL without editing .env when your PC LAN IP changes.
- * - Expo Go + LAN: uses the same host Metro connected on, keeps port from env or default.
- * - Production / remote hosts in .env: left unchanged.
+ * - Expo Go / __DEV__: NEVER use the production VPS (OMR routes are not deployed there).
+ *   Prefer Metro LAN host, then a private LAN URL from .env.
+ *   Set EXPO_PUBLIC_FORCE_REMOTE_API=1 only when you intentionally want production.
+ * - Production builds: use env or fallback as-is.
  */
 export function resolveDevBaseUrl(
   envValue: string | undefined,
@@ -62,22 +64,52 @@ export function resolveDevBaseUrl(
   defaultPort: number,
 ): string {
   const trimmed = envValue?.trim().replace(/\/$/, '');
-  const devHost = __DEV__ ? getExpoDevHost() : null;
+  const forceRemote = process.env.EXPO_PUBLIC_FORCE_REMOTE_API === '1';
+  const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
+  const devHost = isDev ? getExpoDevHost() : null;
 
-  if (devHost) {
-    if (trimmed) {
+  const portFromEnv = (): number => {
+    if (!trimmed) return defaultPort;
+    try {
+      const url = new URL(trimmed);
+      if (url.port) return Number(url.port) || defaultPort;
+    } catch {
+      /* keep defaultPort */
+    }
+    return defaultPort;
+  };
+
+  const isProdFallbackHost = (urlStr: string): boolean => {
+    try {
+      const host = new URL(urlStr).hostname;
+      return host === '68.183.90.4' || host === '206.189.179.75';
+    } catch {
+      return false;
+    }
+  };
+
+  // Dev rule: phone talks to the same machine Metro is on — never the VPS.
+  if (isDev && !forceRemote) {
+    if (devHost) {
+      return `http://${devHost}:${portFromEnv()}`;
+    }
+    // Metro host missing (rare) — still refuse production so OMR does not 404 silently.
+    if (trimmed && !isProdFallbackHost(trimmed)) {
       try {
-        const url = new URL(trimmed);
+        const url = new URL(trimmed.includes('://') ? trimmed : `http://${trimmed}`);
         if (isPrivateLanHost(url.hostname)) {
-          url.hostname = devHost;
           return url.toString().replace(/\/$/, '');
         }
         return trimmed;
       } catch {
-        return trimmed;
+        /* fall through */
       }
     }
-    return `http://${devHost}:${defaultPort}`;
+    // eslint-disable-next-line no-console
+    console.warn(
+      '[api] Dev API host unresolved — set EXPO_PUBLIC_API_URL to http://<your-pc-lan-ip>:5000 and restart Metro with -c',
+    );
+    return `http://127.0.0.1:${defaultPort}`;
   }
 
   if (trimmed) return trimmed;

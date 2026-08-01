@@ -4,6 +4,7 @@ import {
   Alert,
   FlatList,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { useAuth } from '@/src/lib/auth';
 import {
@@ -89,6 +91,11 @@ export function TeacherOmrScannerScreen() {
   const [sheets, setSheets] = useState<CapturedSheet[]>([]);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [pendingGalleryUris, setPendingGalleryUris] = useState<string[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -395,6 +402,39 @@ export function TeacherOmrScannerScreen() {
           gap: 8,
         },
         secondaryBtnText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+        galleryModalBackdrop: {
+          flex: 1,
+          backgroundColor: 'rgba(0,0,0,0.55)',
+          justifyContent: 'flex-end',
+        },
+        galleryModalCard: {
+          backgroundColor: colors.surface,
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+          paddingHorizontal: 16,
+          paddingTop: 18,
+          paddingBottom: 28,
+          gap: 12,
+          maxHeight: '78%',
+        },
+        galleryModalTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
+        galleryModalSub: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
+        galleryThumbRow: { gap: 10, paddingVertical: 4 },
+        galleryThumbWrap: { position: 'relative' },
+        galleryThumb: {
+          width: 88,
+          height: 118,
+          borderRadius: 10,
+          backgroundColor: colors.border,
+        },
+        galleryThumbRemove: {
+          position: 'absolute',
+          top: -4,
+          right: -4,
+          backgroundColor: 'rgba(0,0,0,0.45)',
+          borderRadius: 12,
+        },
+        galleryModalActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
         sheetBlock: {
           borderRadius: 14,
           borderWidth: 1,
@@ -534,6 +574,90 @@ export function TeacherOmrScannerScreen() {
         testName: scanResult.testName || null,
       },
     ]);
+  };
+
+  /** Open gallery with multi-select → review sheet → OK to scan. */
+  const uploadFromGallery = async () => {
+    if (uploading) return;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Permission needed', 'Allow photo library access to upload OMR sheets.');
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 1,
+        allowsMultipleSelection: true,
+        selectionLimit: 30,
+        allowsEditing: false,
+        exif: true,
+      });
+      if (picked.canceled || !picked.assets?.length) return;
+      setPendingGalleryUris(picked.assets.map((a) => a.uri).filter(Boolean));
+    } catch (e) {
+      Alert.alert('Upload failed', e instanceof Error ? e.message : 'Could not open gallery');
+    }
+  };
+
+  const removePendingUri = (uri: string) => {
+    setPendingGalleryUris((prev) => prev.filter((u) => u !== uri));
+  };
+
+  const cancelPendingGallery = () => {
+    if (uploading) return;
+    setPendingGalleryUris([]);
+    setUploadProgress(null);
+  };
+
+  const confirmPendingGallery = async () => {
+    if (uploading || pendingGalleryUris.length === 0) return;
+    const uris = [...pendingGalleryUris];
+    setUploading(true);
+    setUploadProgress({ done: 0, total: uris.length });
+    let added = 0;
+    let failed = 0;
+    let unclearRoll = 0;
+    const errors: string[] = [];
+
+    try {
+      for (let i = 0; i < uris.length; i++) {
+        const uri = uris[i];
+        setUploadProgress({ done: i, total: uris.length });
+        try {
+          const scanResult = await teacherScanOmrSheetPreview({
+            uri,
+            assessmentId: assessmentId || undefined,
+          });
+          if (!scanResult.ok) {
+            failed += 1;
+            if (errors.length < 3) {
+              errors.push(scanResult.error || `Sheet ${i + 1} could not be read`);
+            }
+            continue;
+          }
+          handleScanned(scanResult, uri);
+          added += 1;
+          if (!scanResult.rollNumberComplete) unclearRoll += 1;
+        } catch (e) {
+          failed += 1;
+          if (errors.length < 3) {
+            errors.push(e instanceof Error ? e.message : `Sheet ${i + 1} failed`);
+          }
+        }
+        setUploadProgress({ done: i + 1, total: uris.length });
+      }
+    } finally {
+      setUploading(false);
+      setUploadProgress(null);
+      setPendingGalleryUris([]);
+    }
+
+    const parts = [`${added} sheet(s) added.`];
+    if (unclearRoll) parts.push(`${unclearRoll} need roll number typed.`);
+    if (failed) parts.push(`${failed} failed.`);
+    if (errors.length) parts.push(errors.join('\n'));
+    Alert.alert(added ? 'Upload complete' : 'Upload failed', parts.join(' '));
   };
 
   const toggleAnswer = (sheetId: string, questionNumber: number, option: string) => {
@@ -882,14 +1006,28 @@ export function TeacherOmrScannerScreen() {
                 </View>
                 <Text style={styles.scanTitle}>Scan OMR sheets</Text>
                 <Text style={styles.scanSub}>
-                  Capture each sheet, enter the student roll number, mark the bubbled answers, then
-                  submit to auto-grade against the answer key.
+                  Use the camera for live capture, or upload a clear photo from your gallery
+                  (full resolution works best). Then check roll / answers and submit to grade.
                 </Text>
                 <Pressable style={styles.primaryBtn} onPress={() => setCameraOpen(true)}>
                   <Ionicons name="camera" size={20} color="#0B1220" />
                   <Text style={styles.primaryBtnText}>
-                    {sheets.length ? 'Capture next sheet' : 'Start scan'}
+                    {sheets.length ? 'Capture next sheet' : 'Start camera scan'}
                   </Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.secondaryBtn, { alignSelf: 'stretch', marginTop: 10 }]}
+                  onPress={() => void uploadFromGallery()}
+                  disabled={uploading}
+                >
+                  {uploading ? (
+                    <ActivityIndicator color={colors.text} />
+                  ) : (
+                    <>
+                      <Ionicons name="images-outline" size={18} color={colors.text} />
+                      <Text style={styles.secondaryBtnText}>Select photos</Text>
+                    </>
+                  )}
                 </Pressable>
               </View>
 
@@ -926,8 +1064,9 @@ export function TeacherOmrScannerScreen() {
                           <View style={styles.sheetMeta}>
                             <Text style={styles.sheetTitle}>Sheet {index + 1}</Text>
                             <Text style={styles.sheetSub}>
-                              {new Date(item.capturedAt).toLocaleTimeString()} · {marked}/{totalQuestions}{' '}
-                              marked
+                              {new Date(item.capturedAt).toLocaleTimeString()} · {marked} answers
+                              read
+                              {totalQuestions ? ` (paper: ${totalQuestions} Q)` : ''}
                             </Text>
                             <TextInput
                               style={styles.rollInput}
@@ -1062,10 +1201,21 @@ export function TeacherOmrScannerScreen() {
 
               <View style={styles.actions}>
                 <Pressable style={[styles.secondaryBtn, { flex: 1 }]} onPress={() => setCameraOpen(true)}>
-                  <Text style={styles.secondaryBtnText}>Add sheet</Text>
+                  <Text style={styles.secondaryBtnText}>Camera</Text>
                 </Pressable>
                 <Pressable
-                  style={[styles.primaryBtn, { flex: 1, marginTop: 0 }]}
+                  style={[styles.secondaryBtn, { flex: 1 }]}
+                  onPress={() => void uploadFromGallery()}
+                  disabled={uploading}
+                >
+                  {uploading ? (
+                    <ActivityIndicator color={colors.text} />
+                  ) : (
+                    <Text style={styles.secondaryBtnText}>Gallery</Text>
+                  )}
+                </Pressable>
+                <Pressable
+                  style={[styles.primaryBtn, { flex: 1.2, marginTop: 0 }]}
                   onPress={() => void submitSheets()}
                   disabled={submitting || sheets.length === 0}
                 >
@@ -1090,6 +1240,72 @@ export function TeacherOmrScannerScreen() {
         onScanned={handleScanned}
         capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
       />
+
+      <Modal
+        visible={pendingGalleryUris.length > 0}
+        animationType="slide"
+        transparent
+        onRequestClose={cancelPendingGallery}
+      >
+        <View style={styles.galleryModalBackdrop}>
+          <View style={styles.galleryModalCard}>
+            <Text style={styles.galleryModalTitle}>
+              {pendingGalleryUris.length} photo{pendingGalleryUris.length === 1 ? '' : 's'} selected
+            </Text>
+            <Text style={styles.galleryModalSub}>
+              Use the original camera photo (not WhatsApp). Keep all 4 black corner squares
+              in frame, sheet flat and bright — then tap OK to scan.
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.galleryThumbRow}
+            >
+              {pendingGalleryUris.map((uri) => (
+                <View key={uri} style={styles.galleryThumbWrap}>
+                  <Image source={{ uri }} style={styles.galleryThumb} />
+                  <Pressable
+                    style={styles.galleryThumbRemove}
+                    onPress={() => removePendingUri(uri)}
+                    disabled={uploading}
+                    hitSlop={8}
+                  >
+                    <Ionicons name="close-circle" size={22} color="#fff" />
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
+            {uploading && uploadProgress ? (
+              <Text style={styles.galleryModalSub}>
+                Scanning {uploadProgress.done}/{uploadProgress.total}…
+              </Text>
+            ) : null}
+            <View style={styles.galleryModalActions}>
+              <Pressable
+                style={[styles.secondaryBtn, { flex: 1 }]}
+                onPress={cancelPendingGallery}
+                disabled={uploading}
+              >
+                <Text style={styles.secondaryBtnText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.primaryBtn,
+                  { flex: 1, marginTop: 0, opacity: pendingGalleryUris.length && !uploading ? 1 : 0.5 },
+                ]}
+                onPress={() => void confirmPendingGallery()}
+                disabled={uploading || pendingGalleryUris.length === 0}
+              >
+                {uploading ? (
+                  <ActivityIndicator color="#0B1220" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>OK</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

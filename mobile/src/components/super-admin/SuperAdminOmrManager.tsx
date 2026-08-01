@@ -16,7 +16,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
-import { SaButton, SaField, SectionTitle } from '@/src/components/super-admin/form-ui';
+import { SaButton, SaDateField, SaField, SectionTitle } from '@/src/components/super-admin/form-ui';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
 import {
@@ -788,11 +788,11 @@ export function SuperAdminOmrManager() {
               />
             </View>
             <View style={styles.col}>
-              <SaField
+              <SaDateField
                 label="Exam date"
                 value={examDate}
-                onChangeText={setExamDate}
-                placeholder="YYYY-MM-DD"
+                onChange={setExamDate}
+                placeholder="Select exam date"
               />
             </View>
           </View>

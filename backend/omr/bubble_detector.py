@@ -1,0 +1,217 @@
+"""Bubble fill / darkness / local-contrast metrics from template coordinates."""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from .constants import BUBBLE_INK_VALUE, FALLBACK_ABS_THRESHOLD
+
+# Local search — absorbs warp / fold drift without snapping onto printed labels.
+# Local search off by default — wide search snapped onto printed digit labels.
+# Re-enable cautiously after grid-offset calibration.
+MICRO_SEARCH_STEP = 3
+MICRO_SEARCH_RANGE = 0
+
+
+def ink_emphasis_gray(bgr_or_gray: np.ndarray) -> np.ndarray:
+    """
+    Prefer a plane where blue/black pen is dark.
+
+    Blue ballpoint is weak in plain grayscale under cool classroom light;
+    the red channel keeps blue ink dark.
+    """
+    if bgr_or_gray.ndim == 2:
+        return bgr_or_gray
+    _b, _g, r = cv2.split(bgr_or_gray)
+    gray = cv2.cvtColor(bgr_or_gray, cv2.COLOR_BGR2GRAY)
+    return np.minimum(gray, r)
+
+
+def sample_bubble_pixels(gray: np.ndarray, cx: int, cy: int, radius_px: float):
+    r = max(3, int(radius_px * 0.55))
+    x0, x1 = max(0, cx - r), min(gray.shape[1], cx + r)
+    y0, y1 = max(0, cy - r), min(gray.shape[0], cy + r)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    patch = gray[y0:y1, x0:x1]
+    yy, xx = np.ogrid[: patch.shape[0], : patch.shape[1]]
+    pcx, pcy = (x1 - x0) / 2.0, (y1 - y0) / 2.0
+    mask = (xx - pcx) ** 2 + (yy - pcy) ** 2 <= r**2
+    if not mask.any():
+        return None
+    return patch[mask].astype(np.float32)
+
+
+def sample_ring_pixels(gray: np.ndarray, cx: int, cy: int, radius_px: float):
+    """Annulus just outside the bubble interior — local paper background."""
+    r_in = max(3, int(radius_px * 0.72))
+    r_out = max(r_in + 2, int(radius_px * 1.35))
+    x0, x1 = max(0, cx - r_out), min(gray.shape[1], cx + r_out)
+    y0, y1 = max(0, cy - r_out), min(gray.shape[0], cy + r_out)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    patch = gray[y0:y1, x0:x1]
+    yy, xx = np.ogrid[: patch.shape[0], : patch.shape[1]]
+    pcx, pcy = (x1 - x0) / 2.0, (y1 - y0) / 2.0
+    dist2 = (xx - pcx) ** 2 + (yy - pcy) ** 2
+    ring = (dist2 >= r_in**2) & (dist2 <= r_out**2)
+    if not ring.any():
+        return None
+    return patch[ring].astype(np.float32)
+
+
+def bubble_fill_score(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> float:
+    pixels = sample_bubble_pixels(gray, cx, cy, radius_px)
+    if pixels is None:
+        return 0.0
+    return float(np.mean(255.0 - pixels))
+
+
+def _metrics_at(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> tuple[float, float, float]:
+    pixels = sample_bubble_pixels(gray, cx, cy, radius_px)
+    if pixels is None:
+        return 0.0, 0.0, 0.0
+    darkness = float(np.mean(255.0 - pixels))
+    interior_mean = float(np.mean(pixels))
+
+    ring = sample_ring_pixels(gray, cx, cy, radius_px)
+    if ring is None or ring.size == 0:
+        fill_ratio = float(np.mean(pixels < BUBBLE_INK_VALUE))
+        local_contrast = float(np.clip(darkness / 180.0, 0.0, 1.0))
+    else:
+        ring_mean = float(np.mean(ring))
+        # Ring-relative fill — absolute thresholds false-trigger on shaded paper
+        # (empty bubbles often sit near gray≈127 which is < BUBBLE_INK_VALUE 140).
+        ink_cut = ring_mean - 28.0
+        fill_ratio = float(np.mean(pixels < ink_cut))
+        delta = ring_mean - interior_mean
+        local_contrast = float(np.clip(delta / 90.0, 0.0, 1.0))
+
+    return fill_ratio, darkness, local_contrast
+
+
+def bubble_metrics(
+    gray: np.ndarray, cx: int, cy: int, radius_px: float, search: int | None = None
+) -> tuple[float, float, float]:
+    """
+    Returns (fill_ratio 0..1, darkness 0..255, local_contrast 0..1).
+
+    Tries a small neighborhood around the template point and keeps the sample
+    with the strongest mark evidence (handles off-center ink: students often
+    fill slightly outside the printed ring).
+
+    Only safe with a small `search` span when the center is already anchored to
+    the printed ring (ring alignment) — a wide unanchored search snaps onto
+    printed digit labels. Guards below only accept pen-like offsets.
+    """
+    def _score(fill_ratio: float, darkness: float, local_contrast: float) -> float:
+        return darkness * (0.45 + 0.55 * local_contrast) + fill_ratio * 40.0
+
+    center = _metrics_at(gray, cx, cy, radius_px)
+    best = center
+    best_score = _score(*center)
+    step = MICRO_SEARCH_STEP if search is None else 2
+    span = MICRO_SEARCH_RANGE if search is None else int(search)
+    for dy in range(-span, span + 1, step):
+        for dx in range(-span, span + 1, step):
+            if dx == 0 and dy == 0:
+                continue
+            fill_ratio, darkness, local_contrast = _metrics_at(
+                gray, cx + dx, cy + dy, radius_px
+            )
+            score = _score(fill_ratio, darkness, local_contrast)
+            if score < best_score + 18.0:
+                continue
+            # Empty bubble → only accept a real pen mark, not printed glyphs
+            if center[2] < 0.12 and local_contrast < 0.42:
+                continue
+            if score > best_score:
+                best_score = score
+                best = (fill_ratio, darkness, local_contrast)
+    return best
+
+
+def build_darkness_map(gray: np.ndarray, radius_px: float) -> np.ndarray:
+    """Mean interior darkness at every pixel (disk ≈ box blur), computed once
+    per image so per-bubble ink search is two lookups instead of 81 samples."""
+    k = max(3, 2 * max(3, int(radius_px * 0.55)) + 1)
+    return 255.0 - cv2.blur(gray, (k, k)).astype(np.float32)
+
+
+def bubble_metrics_fast(
+    gray: np.ndarray,
+    dark_map: np.ndarray,
+    cx: int,
+    cy: int,
+    radius_px: float,
+    search: int,
+) -> tuple[float, float, float]:
+    """
+    Same contract and guards as bubble_metrics(search=...), but finds the best
+    ink offset via the precomputed darkness map, then evaluates full metrics at
+    just the center and the single best candidate.
+    """
+    center = _metrics_at(gray, cx, cy, radius_px)
+    if search <= 0:
+        return center
+    h, w = dark_map.shape[:2]
+    if not (0 <= cx < w and 0 <= cy < h):
+        return center
+    x0, x1 = max(0, cx - search), min(w, cx + search + 1)
+    y0, y1 = max(0, cy - search), min(h, cy + search + 1)
+    win = dark_map[y0:y1, x0:x1]
+    if win.size == 0:
+        return center
+    iy, ix = np.unravel_index(int(np.argmax(win)), win.shape)
+    bx, by = x0 + int(ix), y0 + int(iy)
+    if (bx, by) == (cx, cy):
+        return center
+    # No meaningful ink gain at the offset → stay on the ring center
+    if float(win[iy, ix]) < float(dark_map[cy, cx]) + 12.0:
+        return center
+    cand = _metrics_at(gray, bx, by, radius_px)
+
+    def _score(fill_ratio: float, darkness: float, local_contrast: float) -> float:
+        return darkness * (0.45 + 0.55 * local_contrast) + fill_ratio * 40.0
+
+    if _score(*cand) < _score(*center) + 18.0:
+        return center
+    # Empty bubble → only accept a real pen mark, not printed glyphs
+    if center[2] < 0.12 and cand[2] < 0.42:
+        return center
+    return cand
+
+
+def classify_bubble(
+    fill_ratio: float,
+    darkness: float,
+    darkness_threshold: float,
+    conf: float,
+    local_contrast: float = 0.0,
+) -> str:
+    if conf >= 0.55 and (fill_ratio >= 0.28 or local_contrast >= 0.28):
+        return 'filled'
+    if fill_ratio >= 0.18 and darkness < darkness_threshold * 0.7 and local_contrast < 0.20:
+        return 'erased'
+    if fill_ratio >= 0.12 or conf >= 0.28 or local_contrast >= 0.28:
+        return 'partial'
+    return 'empty'
+
+
+def compute_global_threshold(all_scores: list[float]) -> float:
+    if len(all_scores) < 10:
+        return FALLBACK_ABS_THRESHOLD
+    arr = np.array(all_scores, dtype=np.float32)
+    lo, hi = float(arr.min()), float(arr.max())
+    if hi - lo < 5:
+        return FALLBACK_ABS_THRESHOLD
+    scaled = np.clip((arr - lo) / (hi - lo) * 255, 0, 255).astype(np.uint8)
+    otsu_val, _ = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    threshold = lo + (otsu_val / 255.0) * (hi - lo)
+    # Keep threshold high enough that shaded empty bubbles don't all fire
+    return max(threshold, FALLBACK_ABS_THRESHOLD * 0.85)
+
+
+def px_from_norm(norm_x: float, norm_y: float, width: int, height: int) -> tuple[int, int]:
+    return int(round(norm_x * width)), int(round(norm_y * height))

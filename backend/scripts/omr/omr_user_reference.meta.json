@@ -1,0 +1,17 @@
+{
+  "source": "User-provided classroom photo (Viswam Edutech OMR sheet)",
+  "imageFile": "omr_user_reference.png",
+  "notes": [
+    "Prefer a full-resolution phone photo (2000px+ on the long side).",
+    "Chat-attached previews are often downscaled (~576px) and hurt accuracy.",
+    "Upload via Teacher OMR → Upload from gallery, or place a PNG/JPG here and run:",
+    "  py -3 ../../omr/scanner.py omr_user_reference.png --template omr_template.json"
+  ],
+  "expected": {
+    "rollNumber": "2001345148",
+    "program": "Risers+",
+    "testName": "OT-1",
+    "ink": "blue ballpoint",
+    "conditions": "folded sheet, wooden desk, uneven lighting"
+  }
+}

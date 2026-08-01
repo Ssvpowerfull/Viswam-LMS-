@@ -22,6 +22,24 @@ export const API_BASE_URL = resolveDevBaseUrl(
   DEV_PORTS.API,
 );
 
+if (typeof __DEV__ !== 'undefined' && __DEV__) {
+  try {
+    const host = new URL(API_BASE_URL).hostname;
+    if (host === '68.183.90.4' || host === '206.189.179.75') {
+      // eslint-disable-next-line no-console
+      console.error(
+        `[api] Refusing production host in Expo Go (${API_BASE_URL}). ` +
+          'OMR is local-only. Restart Metro with: npx expo start -c',
+      );
+    } else {
+      // eslint-disable-next-line no-console
+      console.log(`[api] Using ${API_BASE_URL}`);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 /** @deprecated Alias for PRODUCTION_URLS.API */
 export const PRODUCTION_API_URL = PRODUCTION_URLS.API;
 

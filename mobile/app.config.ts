@@ -1,7 +1,15 @@
 import type { ConfigContext } from 'expo/config';
 
 /** HTTP LMS API host - keep in sync with `src/lib/api.ts` → PRODUCTION_URLS */
-const INSECURE_HTTP_HOSTS = ['68.183.90.4', '206.189.179.75', '192.168.200.220', '10.142.27.195', 'localhost'] as const;
+const INSECURE_HTTP_HOSTS = [
+  '68.183.90.4',
+  '206.189.179.75',
+  '192.168.200.220',
+  '10.142.27.195',
+  'localhost',
+  '127.0.0.1',
+  '192.168.1.14',
+] as const;
 
 const PRODUCTION_URLS = {
   API: 'http://68.183.90.4:5000',

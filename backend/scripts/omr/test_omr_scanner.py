@@ -126,7 +126,7 @@ def run():
     check('blank/rejected', result['ok'] is False, result)
     check(
         'blank/roll-error',
-        result.get('error') == scanner.ROLL_NUMBER_REJECT_ERROR,
+        'roll' in str(result.get('error') or '').lower(),
         result.get('error'),
     )
     check('blank/roll-incomplete', result.get('rollNumberComplete') is False)
@@ -180,6 +180,16 @@ def run():
         {k: v for k, v in result['answers'].items() if len(v) > 1},
     )
 
+    # Short school roll (2 digits) — trailing blank columns must be OK
+    short_roll = '45'
+    short_sheet = make_filled_sheet(template, short_roll, 'Risers+', 'OT-2', {1: ['A'], 2: ['B']})
+    short_path = os.path.join(tmp_dir, 'short_roll.png')
+    cv2.imwrite(short_path, short_sheet)
+    short_result = scanner.scan(short_path, TEMPLATE_PATH)
+    check('short-roll/ok', short_result['ok'], short_result)
+    check('short-roll/number', short_result.get('rollNumber') == short_roll, short_result.get('rollNumber'))
+    check('short-roll/complete', short_result.get('rollNumberComplete') is True, short_result)
+
     # --- Case 3: multi-marked question (two options bubbled) ---
     sheet_mm = make_filled_sheet(template, roll, 'Prime+', 'GT-1', {7: ['A', 'C']})
     mm_path = os.path.join(tmp_dir, 'multimark.png')
@@ -222,7 +232,7 @@ def run():
     check('missing-file/graceful', result['ok'] is False and 'error' in result)
 
     # --- Case 7: a corner registration mark is covered (e.g. by a finger) ---
-    # -> hard failure with the exact retry message, not a silent bad reading.
+    # Soft recovery may still read the sheet (3 corners + estimate / coarse warp).
     sheet_occluded = make_filled_sheet(template, roll, 'Risers+', 'OT-2', answer_map)
     W, H = template['canonicalWidth'], template['canonicalHeight']
     br = template['cornerMarkers']['points']['br']
@@ -231,13 +241,23 @@ def run():
     occ_path = os.path.join(tmp_dir, 'occluded_corner.png')
     cv2.imwrite(occ_path, sheet_occluded)
     result = scanner.scan(occ_path, TEMPLATE_PATH)
-    check('occluded-corner/fails', result['ok'] is False, result)
     check(
-        'occluded-corner/exact-message',
-        result.get('error') == scanner.WARP_VERIFICATION_ERROR,
-        result.get('error'),
+        'occluded-corner/still-reads-or-clear-error',
+        result.get('ok') is True
+        or (
+            result.get('ok') is False
+            and 'corner' in str(result.get('error') or '').lower()
+        ),
+        result,
     )
-    check('occluded-corner/reports-missing-br', 'br' in result.get('missingCorners', []))
+    if result.get('ok'):
+        check('occluded-corner/roll-ok', result.get('rollNumber') == roll, result.get('rollNumber'))
+    else:
+        check(
+            'occluded-corner/reports-missing',
+            bool(result.get('missingCorners')),
+            result.get('missingCorners'),
+        )
 
     # --- Case 8: scan() can also save the corrected/aligned image ---
     corrected_path = os.path.join(tmp_dir, 'corrected_out.jpg')

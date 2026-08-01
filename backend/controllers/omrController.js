@@ -836,8 +836,23 @@ export async function previewTeacherOmrSheet(req, res) {
     }
 
     if (!scan.ok) {
+      console.warn(
+        '[omr-preview] fail',
+        scan.error || 'unreadable',
+        `roll=${scan.rollNumber || '-'}`,
+        `answered=${scan.answeredCount ?? '-'}`,
+        `lock=${scan.warpLock ?? '-'}`,
+        `method=${scan.localizationMethod || '-'}`,
+      );
       return res.json({ data: { ok: false, error: scan.error || 'Could not read sheet' } });
     }
+
+    console.log(
+      '[omr-preview]',
+      `roll=${scan.rollNumber || '-'} complete=${scan.rollNumberComplete}`,
+      `program=${scan.program || '-'} test=${scan.testName || '-'}`,
+      `conf=${scan.scanConfidence} answered=${scan.answeredCount}`,
+    );
 
     const programMismatch = Boolean(
       assessmentProgram && scan.program && normalizeProgramLabel(scan.program) !== assessmentProgram,

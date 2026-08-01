@@ -19,9 +19,9 @@ import { MobilePendingProvider } from '@/src/components/ui/MobilePendingOverlay'
 import { syncDefaultOrientation } from '@/src/lib/app-orientation';
 import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { ensureOttDownloadLifecycle } from '@/src/lib/ott-offline';
-import { installJsStallDetector } from '@/src/lib/dev-perf';
+import { disablePerfMonitorOverlay } from '@/src/lib/dev-perf';
 
-installJsStallDetector();
+disablePerfMonitorOverlay();
 
 SplashScreen.preventAutoHideAsync();
 

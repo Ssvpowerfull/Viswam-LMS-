@@ -1,38 +1,29 @@
 /**
- * Dev-only JS thread stall detector.
- *
- * A 200ms heartbeat measures event-loop drift; when a tick arrives late by
- * more than STALL_MS the JS thread was blocked (long render, JSON.parse,
- * synchronous storage, etc.) and every touch in the app waits that long.
- * Logs land in the Metro terminal so stalls can be correlated with actions.
+ * Force-hide React Native's FPS / Perf Monitor overlay.
+ * Dev Menu → "Show Perf Monitor" persists in device prefs; clear it on boot.
  */
-import { AppState } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
-const HEARTBEAT_MS = 200;
-const STALL_MS = 250;
+let ran = false;
 
-let installed = false;
+export function disablePerfMonitorOverlay() {
+  if (!__DEV__ || ran) return;
+  ran = true;
 
-export function installJsStallDetector() {
-  if (!__DEV__ || installed) return;
-  installed = true;
+  try {
+    // Android: setProfilingEnabled maps to setFpsDebugEnabled (FpsView overlay).
+    NativeModules.DevSettings?.setProfilingEnabled?.(false);
+  } catch {
+    // DevSettings missing in release / some Expo Go builds — ignore.
+  }
 
-  let last = Date.now();
-  AppState.addEventListener('change', () => {
-    last = Date.now();
-  });
-  setInterval(() => {
-    const now = Date.now();
-    const drift = now - last - HEARTBEAT_MS;
-    last = now;
-    // iOS suspends timers while Expo Go is backgrounded. That delay is not a
-    // JS-thread stall and should not be reported when the app resumes.
-    if (AppState.currentState !== 'active') return;
-    if (drift > STALL_MS) {
-      // eslint-disable-next-line no-console
-      console.log(
-        `[perf] JS thread blocked ~${drift}ms (touches were frozen) at ${new Date(now).toLocaleTimeString()}`,
-      );
+  // iOS Perf Monitor is a separate flag; hide via PerfMonitor native module if present.
+  if (Platform.OS === 'ios') {
+    try {
+      NativeModules.PerfMonitor?.hide?.();
+      NativeModules.PerfMonitor?.setEnabled?.(false);
+    } catch {
+      // optional
     }
-  }, HEARTBEAT_MS);
+  }
 }

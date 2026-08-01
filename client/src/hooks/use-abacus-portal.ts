@@ -58,6 +58,11 @@ export function useAbacusPortal({ role, strict = true }: UseAbacusPortalOptions 
       const user = getUser();
 
       if (onLmsAbacusRoute) {
+        // School admin Abacus hub is LMS-embedded but has no portal profile.
+        if (pathname.startsWith('/admin/abacus') && user?.role === 'admin') {
+          if (!cancelled) setLoading(false);
+          return;
+        }
         if (!isLmsAbacusEmbed(user)) {
           setLocation(resolveAbacusFallbackPath(user?.role));
           return;

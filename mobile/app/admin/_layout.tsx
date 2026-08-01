@@ -139,6 +139,7 @@ export default function AdminLayout() {
           }}
         />
         <Tabs.Screen name="omr" options={{ href: null, title: 'OMR Results' }} />
+        <Tabs.Screen name="abacus" options={{ href: null, title: 'Abacus' }} />
         <Tabs.Screen name="period/[id]" options={{ href: null }} />
       </Tabs>
     </>

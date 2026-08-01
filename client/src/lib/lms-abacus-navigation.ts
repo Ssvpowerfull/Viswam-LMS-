@@ -8,7 +8,8 @@ export function studentProgramsTabUrl(productCode?: string): string {
   return code ? `${base}?product=${encodeURIComponent(code)}` : base;
 }
 
-export function lmsAbacusHubPath(role: 'student' | 'teacher'): string {
+export function lmsAbacusHubPath(role: 'student' | 'teacher' | 'admin'): string {
+  if (role === 'admin') return LMS_ABACUS_ROUTES.admin.hub;
   return role === 'teacher' ? LMS_ABACUS_ROUTES.teacher.hub : LMS_ABACUS_ROUTES.student.hub;
 }
 
@@ -21,7 +22,7 @@ export function lmsAbacusProductPath(
   return studentProgramsTabUrl(productCode);
 }
 
-/** Open licensed program — Abacus goes to the program hub for teachers & students. */
+/** Open licensed program — Abacus goes to the program hub (all LMS roles). */
 export function openLicensedProgram(
   role: 'student' | 'teacher' | 'admin',
   productCode: string | undefined,
@@ -31,15 +32,7 @@ export function openLicensedProgram(
   if (!code) return;
 
   if (isAbacusProductRef(code)) {
-    if (role === 'teacher') {
-      setLocation(LMS_ABACUS_ROUTES.teacher.hub);
-      return;
-    }
-    if (role === 'student') {
-      setLocation(LMS_ABACUS_ROUTES.student.hub);
-      return;
-    }
-    setLocation(adminProgramsTabUrl(code));
+    setLocation(lmsAbacusHubPath(role));
     return;
   }
 

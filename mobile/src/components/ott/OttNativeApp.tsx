@@ -54,9 +54,13 @@ import {
   formatBytes,
   getOfflineFile,
   isOttDownloadCancelledError,
+  listActiveOttDownloads,
   listOfflineFiles,
+  listPendingOttDownloads,
   OTT_OFFLINE_UNINSTALL_WARNING_SHORT,
   removeOfflineOtt,
+  resumeParkedOttDownloads,
+  subscribeOttDownloadProgress,
   toPlaybackUri,
   type OfflineOttFile,
   type OttOfflineStorageScope,
@@ -357,6 +361,68 @@ export function OttNativeApp({
     if (authLoading) return;
     void load();
   }, [load, authLoading]);
+
+  // Keep browse/folder download % in sync (incl. after screen-off resume / other screens).
+  useEffect(() => {
+    if (!String(offlineScope).includes(':')) return;
+
+    const hydrate = async () => {
+      void resumeParkedOttDownloads(offlineScope);
+      const [pending, active] = await Promise.all([
+        listPendingOttDownloads(offlineScope),
+        Promise.resolve(listActiveOttDownloads(offlineScope)),
+      ]);
+      setDownloadProgress((prev) => {
+        const next: Record<string, DownloadProgressState> = { ...prev };
+        for (const row of [...pending, ...active]) {
+          const prior = next[row.contentId];
+          const bytesWritten = Math.max(prior?.bytesWritten || 0, row.bytesWritten || 0);
+          const bytesExpected = Math.max(prior?.bytesExpected || 0, row.bytesExpected || 0);
+          const fromBytes =
+            bytesExpected > 0
+              ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
+              : 0;
+          const percent = Math.max(prior?.percent || 0, row.percent || 0, fromBytes);
+          next[row.contentId] = { percent, bytesWritten, bytesExpected };
+        }
+        return next;
+      });
+    };
+
+    void hydrate();
+
+    const unsub = subscribeOttDownloadProgress((event) => {
+      if (String(event.scope) !== String(offlineScope)) return;
+      if (event.status === 'progress') {
+        setDownloadProgress((prev) => {
+          const prior = prev[event.contentId];
+          const bytesWritten = Math.max(prior?.bytesWritten || 0, event.bytesWritten || 0);
+          const bytesExpected = Math.max(prior?.bytesExpected || 0, event.bytesExpected || 0);
+          const fromBytes =
+            bytesExpected > 0
+              ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
+              : 0;
+          const percent = Math.max(prior?.percent || 0, event.percent || 0, fromBytes);
+          return {
+            ...prev,
+            [event.contentId]: { percent, bytesWritten, bytesExpected },
+          };
+        });
+        return;
+      }
+      setDownloadProgress((prev) => {
+        if (!prev[event.contentId]) return prev;
+        const next = { ...prev };
+        delete next[event.contentId];
+        return next;
+      });
+      if (event.status === 'done') {
+        void load({ refresh: true });
+      }
+    });
+
+    return unsub;
+  }, [offlineScope, authLoading, load]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
@@ -671,10 +737,11 @@ export function OttNativeApp({
             const prior = prev[id];
             const bytesWritten = Math.max(prior?.bytesWritten || 0, p.bytesWritten || 0);
             const bytesExpected = Math.max(prior?.bytesExpected || 0, p.bytesExpected || 0);
-            const percent =
+            const fromBytes =
               bytesExpected > 0
                 ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
-                : Math.max(prior?.percent || 0, p.percent || 0);
+                : 0;
+            const percent = Math.max(prior?.percent || 0, p.percent || 0, fromBytes);
             return {
               ...prev,
               [id]: {

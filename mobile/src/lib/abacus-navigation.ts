@@ -6,20 +6,23 @@ import { abacusHomePath } from '@/src/lib/product-access';
 import { isAbacusProductRef } from '@/src/lib/school-abacus';
 import { navigateToPathsProduct, type PathsAudience } from '@/src/lib/paths-navigation';
 
-export function lmsAbacusHubPath(role: 'student' | 'teacher'): Href {
+export function lmsAbacusHubPath(role: 'student' | 'teacher' | 'admin'): Href {
   return `/${role}/abacus` as Href;
 }
 
 export function navigateToAbacusHub(
   router: Router,
-  role: 'student' | 'teacher',
+  role: 'student' | 'teacher' | 'admin',
   user?: AuthUser | null,
 ) {
+  if (role === 'admin') {
+    router.push('/admin/abacus' as Href);
+    return;
+  }
   router.push(abacusHomePath(role, user) as Href);
 }
 
-/** Open licensed program - Abacus opens the program hub for teachers & students.
- * School admin stays in My Programs browse (no Abacus hub route). */
+/** Open licensed program — Abacus opens the program hub for all LMS roles. */
 export function navigateToLicensedProgram(
   router: Router,
   audience: PathsAudience | 'student',
@@ -30,12 +33,8 @@ export function navigateToLicensedProgram(
   if (!code) return;
 
   if (isAbacusProductRef(code)) {
-    if (audience === 'teacher') {
-      navigateToAbacusHub(router, 'teacher', user);
-      return;
-    }
-    if (audience === 'student') {
-      navigateToAbacusHub(router, 'student', user);
+    if (audience === 'teacher' || audience === 'student' || audience === 'admin') {
+      navigateToAbacusHub(router, audience, user);
       return;
     }
     navigateToPathsProduct(router, audience, code);

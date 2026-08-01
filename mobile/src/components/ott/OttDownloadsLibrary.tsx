@@ -147,10 +147,11 @@ export function OttDownloadsLibrary({ audience }: Props) {
         const prior = next[row.contentId];
         const bytesWritten = Math.max(prior?.bytesWritten || 0, row.bytesWritten || 0);
         const bytesExpected = Math.max(prior?.bytesExpected || 0, row.bytesExpected || 0);
-        const percent =
+        const fromBytes =
           bytesExpected > 0
             ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
-            : Math.max(prior?.percent || 0, row.percent || 0);
+            : 0;
+        const percent = Math.max(prior?.percent || 0, row.percent || 0, fromBytes);
         next[row.contentId] = {
           title: row.title,
           percent,
@@ -203,10 +204,11 @@ export function OttDownloadsLibrary({ audience }: Props) {
           const prior = prev[event.contentId];
           const bytesWritten = Math.max(prior?.bytesWritten || 0, event.bytesWritten || 0);
           const bytesExpected = Math.max(prior?.bytesExpected || 0, event.bytesExpected || 0);
-          const percent =
+          const fromBytes =
             bytesExpected > 0
               ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
-              : Math.max(prior?.percent || 0, event.percent || 0);
+              : 0;
+          const percent = Math.max(prior?.percent || 0, event.percent || 0, fromBytes);
           return {
             ...prev,
             [event.contentId]: {

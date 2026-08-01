@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StatusBar, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -8,8 +8,12 @@ type Props = {
   /** Dark bar over video (default) or light bar for light backgrounds. */
   variant?: 'dark' | 'light';
   closeLabel?: string;
-  /** Minimal player chrome: chevron only, leaving the video and Cast control unobstructed. */
+  /**
+   * Minimal player chrome: floating back + title row (leaves Cast control clear on the right).
+   */
   compact?: boolean;
+  /** When false, chrome is fully hidden (sync with native scrubber auto-hide). */
+  visible?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -20,10 +24,16 @@ export function VideoPlayerTopChrome({
   variant = 'dark',
   closeLabel = 'Back',
   compact = false,
+  visible = true,
   style,
 }: Props) {
   const insets = useSafeAreaInsets();
   const light = variant === 'light';
+  const topPad =
+    Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0, 10) + 6;
+  const sidePad = Math.max(insets.left, insets.right, 10);
+
+  if (!visible) return null;
 
   if (compact) {
     return (
@@ -31,22 +41,32 @@ export function VideoPlayerTopChrome({
         style={[
           styles.compactWrap,
           {
-            top: Math.max(insets.top, 10) + 6,
-            left: Math.max(insets.left, 10) + 8,
+            top: topPad,
+            paddingLeft: sidePad + 8,
+            paddingRight: sidePad + 8 + 52,
           },
           style,
         ]}
         pointerEvents="box-none"
       >
-        <Pressable
-          onPress={onClose}
-          hitSlop={14}
-          style={[styles.compactBack, light && styles.compactBackLight]}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="chevron-back" size={28} color={light ? '#0B1F3A' : '#fff'} />
-        </Pressable>
+        <View style={styles.compactRow} pointerEvents="box-none">
+          <Pressable
+            onPress={onClose}
+            hitSlop={14}
+            style={[styles.compactBack, light && styles.compactBackLight]}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="chevron-back" size={28} color={light ? '#0B1F3A' : '#fff'} />
+          </Pressable>
+          <Text
+            style={[styles.compactTitle, light && styles.compactTitleLight]}
+            numberOfLines={1}
+            accessibilityRole="header"
+          >
+            {title?.trim() || 'Video'}
+          </Text>
+        </View>
       </View>
     );
   }
@@ -56,7 +76,7 @@ export function VideoPlayerTopChrome({
       style={[
         styles.wrap,
         {
-          paddingTop: Math.max(insets.top, 10),
+          paddingTop: Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0, 10),
           paddingLeft: Math.max(insets.left, 8),
           paddingRight: Math.max(insets.right, 8),
         },
@@ -86,8 +106,16 @@ export function VideoPlayerTopChrome({
 const styles = StyleSheet.create({
   compactWrap: {
     position: 'absolute',
+    left: 0,
+    right: 0,
     zIndex: 300,
     elevation: 300,
+  },
+  compactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
   },
   compactBack: {
     width: 44,
@@ -102,6 +130,20 @@ const styles = StyleSheet.create({
   compactBackLight: {
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderColor: 'rgba(15, 23, 42, 0.12)',
+  },
+  compactTitle: {
+    flex: 1,
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 16,
+    lineHeight: 20,
+    textShadowColor: 'rgba(0,0,0,0.75)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  compactTitleLight: {
+    color: '#0B1F3A',
+    textShadowColor: 'transparent',
   },
   wrap: {
     position: 'absolute',

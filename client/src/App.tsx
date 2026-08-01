@@ -65,6 +65,9 @@ const TeacherDailyDoseHubPage = lazy(() => import("./pages/teacher/daily-dose/in
 const AdminDailyDoseWordPage = lazy(() => import("./pages/admin/daily-dose/word"));
 const AdminDailyDoseQuestionPage = lazy(() => import("./pages/admin/daily-dose/question"));
 const AdminDailyDoseHubPage = lazy(() => import("./pages/admin/daily-dose/index"));
+const AdminLmsAbacusIndexPage = lazy(() => import("./pages/admin/lms-abacus-index"));
+const AdminLmsAbacusAboutPage = lazy(() => import("./pages/admin/lms-abacus-about"));
+const AdminLmsAbacusVideosPage = lazy(() => import("./pages/admin/lms-abacus-videos"));
 const StudentExamsPage = lazy(() => import("./pages/student-exams"));
 const StudentPeriodsPage = lazy(() => import("./pages/student-periods"));
 const TeacherLmsAbacusIndexPage = lazy(() => import("./pages/teacher/lms-abacus-index"));
@@ -152,6 +155,9 @@ function Router() {
       <Route path="/signin" component={Login} />
       <Route path="/auth/register" component={Register} />
       <Route path="/admin/dashboard" component={AdminDashboard} />
+      <Route path="/admin/abacus/about" component={AdminLmsAbacusAboutPage} />
+      <Route path="/admin/abacus/videos" component={AdminLmsAbacusVideosPage} />
+      <Route path="/admin/abacus" component={AdminLmsAbacusIndexPage} />
       <Route path="/admin/downloads" component={AdminDownloadsPage} />
       <Route path="/admin/daily-dose/word" component={AdminDailyDoseWordPage} />
       <Route path="/admin/daily-dose/question" component={AdminDailyDoseQuestionPage} />

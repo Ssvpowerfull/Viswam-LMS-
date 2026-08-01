@@ -25,6 +25,7 @@ import {
   isAbacusLearningPathRow,
   LMS_ABACUS_ASSIGNED_PRODUCT,
 } from '@/src/lib/school-abacus';
+import { fetchAdminLearningPaths } from '@/src/lib/admin-api';
 import { fetchStudentLearningPathRows } from '@/src/lib/student';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 import {
@@ -37,7 +38,7 @@ import {
 import { radius, spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
-type Role = 'student' | 'teacher';
+type Role = 'student' | 'teacher' | 'admin';
 
 type FolderGroup = {
   key: string;
@@ -66,7 +67,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
   const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
-    ottAudience: role,
+    ottAudience: role === 'admin' ? 'admin' : role,
   });
 
   const load = useCallback(async (refresh = false) => {
@@ -76,7 +77,9 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     const [pathRows, folders] = await Promise.all([
       role === 'student'
         ? fetchStudentLearningPathRows().then((r) => r.rows)
-        : fetchTeacherLearningPaths(undefined, { refresh }).then(flattenTeacherLearningPathRows),
+        : role === 'admin'
+          ? fetchAdminLearningPaths({ refresh })
+          : fetchTeacherLearningPaths(undefined, { refresh }).then(flattenTeacherLearningPathRows),
       fetchLicensedPathTopicFolders(folderRole, LMS_ABACUS_ASSIGNED_PRODUCT.productCode),
     ]);
 

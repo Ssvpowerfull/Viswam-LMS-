@@ -34,6 +34,7 @@ export type ViswamNativeVideoHandle = {
   pause: () => void;
   togglePlayPause: () => void;
   seekBy: (seconds: number) => void;
+  seekTo: (seconds: number) => void;
 };
 
 /** Native video playback via expo-video (replaces deprecated expo-av Video on SDK 54+). */
@@ -98,6 +99,15 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     [player],
   );
 
+  const seekTo = useCallback(
+    (seconds: number) => {
+      const duration = player.duration || 0;
+      const next = Math.max(0, Math.min(duration || Number.MAX_SAFE_INTEGER, seconds));
+      player.currentTime = next;
+    },
+    [player],
+  );
+
   useAndroidTvRemote({
     enabled: Platform.isTV,
     onPlay: () => {
@@ -143,6 +153,7 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     pause: () => player.pause(),
     togglePlayPause,
     seekBy,
+    seekTo,
   }));
 
   useEffect(() => {
@@ -206,6 +217,9 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
         contentFit={contentFit}
         nativeControls={nativeControls}
         allowsFullscreen={allowsFullscreen}
+        // Custom RN overlays (title / scrubber) punch holes in SurfaceView on Android —
+        // TextureView composites correctly under absolute-positioned controls.
+        {...(Platform.OS === 'android' && !nativeControls ? { surfaceType: 'textureView' as const } : null)}
       />
     </View>
   );

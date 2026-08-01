@@ -152,6 +152,23 @@ function emitOttOfflineIndexChanged(scope: OttOfflineStorageScope) {
 /** Live progress for in-flight saves - Downloads tab + browse screens subscribe here. */
 export function subscribeOttDownloadProgress(listener: ProgressListener): () => void {
   progressListeners.add(listener);
+  // Catch up immediately when Downloads / browse mounts mid-transfer.
+  for (const entry of activeDownloadEntries.values()) {
+    try {
+      const p = entry.lastProgress;
+      listener({
+        contentId: entry.contentId,
+        scope: entry.scope,
+        title: entry.title,
+        percent: p.percent,
+        bytesWritten: p.bytesWritten,
+        bytesExpected: p.bytesExpected,
+        status: 'progress',
+      });
+    } catch {
+      /* ignore subscriber errors */
+    }
+  }
   return () => {
     progressListeners.delete(listener);
   };
@@ -1097,13 +1114,16 @@ function progressFromNative(
   bytesWritten: number,
   bytesExpected: number,
 ): OttDownloadProgress {
+  const written = Math.max(0, Number.isFinite(bytesWritten) ? bytesWritten : 0);
+  const expected =
+    Number.isFinite(bytesExpected) && bytesExpected > 0 ? bytesExpected : 0;
   const percent =
-    bytesExpected > 0
-      ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100))
-      : bytesWritten > 0
+    expected > 0
+      ? Math.min(100, Math.round((written / expected) * 100))
+      : written > 0
         ? 1
         : 0;
-  return { percent, bytesWritten, bytesExpected };
+  return { percent, bytesWritten: written, bytesExpected: expected };
 }
 
 function parseResumeBytes(resumeData?: string | null): number {
@@ -1138,18 +1158,31 @@ function coalesceProgress(
   if (!prev) return next;
   const bytesWritten = Math.max(prev.bytesWritten || 0, next.bytesWritten || 0);
   const bytesExpected = Math.max(prev.bytesExpected || 0, next.bytesExpected || 0);
-  if (bytesExpected > 0) {
-    return {
-      percent: Math.min(100, Math.round((bytesWritten / bytesExpected) * 100)),
-      bytesWritten,
-      bytesExpected,
-    };
-  }
+  const fromBytes =
+    bytesExpected > 0 ? Math.min(100, Math.round((bytesWritten / bytesExpected) * 100)) : 0;
+  // Never drop below the prior % — Android often reports 0 written right after a resume/recreate.
+  const percent = Math.max(prev.percent || 0, next.percent || 0, fromBytes);
   return {
-    percent: Math.max(prev.percent || 0, next.percent || 0),
+    percent,
     bytesWritten,
     bytesExpected,
   };
+}
+
+/** Push current in-flight % to every subscriber (Downloads tab, video detail, browse). */
+function broadcastActiveDownloadProgress(): void {
+  for (const entry of activeDownloadEntries.values()) {
+    const p = entry.lastProgress;
+    emitOttDownloadProgress({
+      contentId: entry.contentId,
+      scope: entry.scope,
+      title: entry.title,
+      percent: p.percent,
+      bytesWritten: p.bytesWritten,
+      bytesExpected: p.bytesExpected,
+      status: 'progress',
+    });
+  }
 }
 
 function applyMonotonicProgress(
@@ -1444,12 +1477,37 @@ async function runResumableUntilComplete(
       bytesWritten: entry.lastProgress.bytesWritten,
       bytesExpected: entry.lastProgress.bytesExpected,
     });
+    // Restore UI immediately after recreate (before the next native tick).
+    onProgress?.(entry.lastProgress);
+    emitOttDownloadProgress({
+      contentId,
+      scope,
+      title,
+      percent: entry.lastProgress.percent,
+      bytesWritten: entry.lastProgress.bytesWritten,
+      bytesExpected: entry.lastProgress.bytesExpected,
+      status: 'progress',
+    });
 
     const resumable = buildDownloadResumable(url, fileUri, headers, resumeData, (progress) => {
       if (isUserCancelledDownload(scope, contentId)) return;
-      onProgress?.(
-        progressFromNative(progress.totalBytesWritten, progress.totalBytesExpectedToWrite),
+      const next = progressFromNative(
+        progress.totalBytesWritten,
+        progress.totalBytesExpectedToWrite,
       );
+      // Keep lastProgress monotonic so Downloads folder % never jumps backwards after recreate.
+      const merged = applyMonotonicProgress(key, next);
+      onProgress?.(merged);
+      // Always notify subscribers (Downloads tab) — do not gate on onProgress.
+      emitOttDownloadProgress({
+        contentId,
+        scope,
+        title,
+        percent: merged.percent,
+        bytesWritten: merged.bytesWritten,
+        bytesExpected: merged.bytesExpected,
+        status: 'progress',
+      });
     });
     // New instance already carries resumeData — must use downloadAsync, not resumeAsync.
     attachResumable(resumable, 'fresh');
@@ -1764,8 +1822,12 @@ export function ensureOttDownloadLifecycle(): void {
       return;
     }
     if (next === 'active') {
+      // Re-broadcast live % so Downloads / detail UIs restore after screen-off.
+      broadcastActiveDownloadProgress();
       // Resume every parked account-scoped job (no scope filter).
-      void resumeParkedOttDownloads();
+      void resumeParkedOttDownloads().then(() => {
+        broadcastActiveDownloadProgress();
+      });
     }
   });
 

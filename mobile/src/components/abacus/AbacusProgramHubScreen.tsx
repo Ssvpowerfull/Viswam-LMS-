@@ -9,7 +9,7 @@ import { radius, spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import type { AppAppearanceColors } from '@/src/theme/app-appearance';
 
-type Role = 'student' | 'teacher';
+type Role = 'student' | 'teacher' | 'admin';
 
 type Props = {
   role: Role;
@@ -71,7 +71,11 @@ function HubSectionCard({
 
 export function AbacusProgramHubScreen({ role }: Props) {
   const router = useRouter();
-  const { loading, profile, error } = useAbacusPortal({ role });
+  // School admin has no Abacus portal profile — hub is static.
+  const portal = useAbacusPortal();
+  const loading = role === 'admin' ? false : portal.loading;
+  const profile = role === 'admin' ? null : portal.profile;
+  const error = role === 'admin' ? '' : portal.error;
   const { isDark, colors: c } = useAppAppearance();
 
   if (loading) {
@@ -86,13 +90,18 @@ export function AbacusProgramHubScreen({ role }: Props) {
     );
   }
 
-  const prefix = role === 'teacher' ? '/teacher/abacus' : '/student/abacus';
+  const prefix =
+    role === 'admin' ? '/admin/abacus' : role === 'teacher' ? '/teacher/abacus' : '/student/abacus';
   const goBackToPrograms = () => {
-    if (role === 'teacher') {
-      router.push(pathsScreenPath('teacher'));
+    if (role === 'admin') {
+      router.push(pathsScreenPath('admin') as Href);
       return;
     }
-    router.push('/student/learn');
+    if (role === 'teacher') {
+      router.push(pathsScreenPath('teacher') as Href);
+      return;
+    }
+    router.push('/student/learn' as Href);
   };
 
   return (
@@ -114,7 +123,9 @@ export function AbacusProgramHubScreen({ role }: Props) {
             <Text style={[styles.school, { color: c.textMuted }]}>{profile.school.name}</Text>
           ) : null}
           <Text style={[styles.lead, { color: c.textMuted }]}>
-            Learn about the soroban, practice daily, and watch lesson videos.
+            {role === 'admin'
+              ? 'Learn about the soroban and browse Abacus lesson videos for your school.'
+              : 'Learn about the soroban, practice daily, and watch lesson videos.'}
           </Text>
         </View>
 
@@ -127,18 +138,20 @@ export function AbacusProgramHubScreen({ role }: Props) {
           c={c}
           isDark={isDark}
         />
-        <HubSectionCard
-          title="Practice"
-          subtitle="Digital practice, physical abacus drills, and assessments"
-          icon="calculator-outline"
-          accent="emerald"
-          onPress={() => router.push(`${prefix}/practice` as Href)}
-          c={c}
-          isDark={isDark}
-        />
+        {role !== 'admin' ? (
+          <HubSectionCard
+            title="Practice"
+            subtitle="Digital practice, physical abacus drills, and assessments"
+            icon="calculator-outline"
+            accent="emerald"
+            onPress={() => router.push(`${prefix}/practice` as Href)}
+            c={c}
+            isDark={isDark}
+          />
+        ) : null}
         <HubSectionCard
           title="Video Classes"
-          subtitle="Lesson videos and learning materials for your level"
+          subtitle="Lesson videos and learning materials for your school"
           icon="play-circle-outline"
           accent="navy"
           onPress={() => router.push(`${prefix}/videos` as Href)}

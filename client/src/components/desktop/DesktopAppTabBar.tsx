@@ -143,7 +143,8 @@ const ADMIN_TABS: TabItem[] = [
     href: "/admin/dashboard?tab=learning-paths",
     label: "My Programs",
     icon: GraduationCap,
-    match: (p) => p.includes("tab=learning-paths"),
+    match: (p) =>
+      p.includes("tab=learning-paths") || p.startsWith("/admin/abacus"),
   },
   {
     href: "/admin/daily-dose",

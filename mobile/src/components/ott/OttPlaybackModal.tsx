@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { AppState, Modal, Platform, StatusBar, StyleSheet } from 'react-native';
+import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { OttLandscapeStage } from '@/src/components/ott/OttLandscapeStage';
@@ -111,6 +112,8 @@ export function OttPlaybackModal({ visible, onClose, children }: Props) {
       supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
       onRequestClose={onClose}
     >
+      {/* Overrides root AppStatusBar while playback is open (prevents status-bar overlay crop). */}
+      {visible ? <ExpoStatusBar hidden style="light" /> : null}
       <OttLandscapeStage active={visible} style={styles.root}>
         {children}
       </OttLandscapeStage>

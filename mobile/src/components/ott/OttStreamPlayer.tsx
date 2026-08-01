@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  BackHandler,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
+import { OttPlaybackControls } from '@/src/components/ott/OttPlaybackControls';
 import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
 import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
@@ -23,6 +33,15 @@ import {
   shouldAttachPlaybackAuthHeaders,
 } from '@/src/lib/ott-stream-playback';
 
+/** Safe insets for the playback stage. Top uses RN insets only — ExpoStatusBar hidden clears the status bar. */
+function playbackSafeInsets(insets: { top: number; bottom: number; left: number; right: number }) {
+  return {
+    top: Math.max(insets.top, 0),
+    bottom: Math.max(insets.bottom, 0),
+    left: Math.max(insets.left, 0),
+    right: Math.max(insets.right, 0),
+  };
+}
 type Props = {
   title: string;
   playbackUrl: string;
@@ -60,6 +79,7 @@ export function OttStreamPlayer({
   allowCasting = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const safe = playbackSafeInsets(insets);
   const startedRef = useRef(false);
   const startedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackOpenedAtRef = useRef<number | null>(null);
@@ -70,6 +90,9 @@ export function OttStreamPlayer({
   const [uriIndex, setUriIndex] = useState(0);
   const [playerMode, setPlayerMode] = useState<PlayerMode>('native');
   const [shouldPlay, setShouldPlay] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [positionSeconds, setPositionSeconds] = useState(0);
+  const [durationSeconds, setDurationSeconds] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [videoHeaders, setVideoHeaders] = useState<Record<string, string> | undefined>();
   const [loading, setLoading] = useState(true);
@@ -115,6 +138,9 @@ export function OttStreamPlayer({
       preferEmbed ? 'embed' : hasNative ? 'native' : embedUrl ? 'embed' : 'native',
     );
     setShouldPlay(true);
+    setIsPlaying(false);
+    setPositionSeconds(0);
+    setDurationSeconds(0);
     setLoadError(null);
     setLoading(true);
     startedRef.current = false;
@@ -138,6 +164,23 @@ export function OttStreamPlayer({
   useEffect(() => {
     void ensureLandscapePlayback();
   }, [ensureLandscapePlayback]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    try {
+      StatusBar.setHidden(true, 'fade');
+      StatusBar.setTranslucent(true);
+    } catch {
+      /* ignore */
+    }
+    return () => {
+      try {
+        StatusBar.setHidden(false, 'fade');
+      } catch {
+        /* ignore */
+      }
+    };
+  }, []);
 
   useEffect(() => {
     uriIndexRef.current = uriIndex;
@@ -295,22 +338,32 @@ export function OttStreamPlayer({
         headers={playbackHeaders}
         style={styles.media}
         contentFit="contain"
-        nativeControls
+        nativeControls={false}
         allowsFullscreen={false}
         castingAllowed={castingAllowed}
         shouldPlay={shouldPlay}
         onReady={() => {
           setLoading(false);
+          setShouldPlay(true);
+          // Ensure autoplay after modal/orientation settle.
+          requestAnimationFrame(() => videoRef.current?.play());
           void ensureLandscapePlayback();
         }}
         onPlayingChange={(playing) => {
+          setIsPlaying(playing);
           if (playing) {
             setLoading(false);
             markPlaybackEngaged();
             void ensureLandscapePlayback();
           }
         }}
-        onTimeUpdate={onPlaybackProgress}
+        onTimeUpdate={(position, duration) => {
+          setPositionSeconds(position);
+          setDurationSeconds(duration);
+          // Clear spinner even if play/ready events were missed (common with TextureView).
+          if (position > 0 || duration > 0) setLoading(false);
+          onPlaybackProgress?.(position, duration);
+        }}
         onError={handlePlaybackError}
       />
     );
@@ -345,30 +398,66 @@ export function OttStreamPlayer({
 
   return (
     <View style={styles.root}>
-      <View style={styles.stage}>
-        <View
-          style={[
-            styles.mediaFrame,
-            {
-              marginTop: Math.max(insets.top, 0),
-              marginBottom: Math.max(insets.bottom, 0),
-              marginLeft: Math.max(insets.left, 0),
-              marginRight: Math.max(insets.right, 0),
-            },
-          ]}
-        >
+      <View
+        style={[
+          styles.stage,
+          {
+            // Pad the stage (not margin the VideoView) so contain scaling never crops under the status bar.
+            paddingTop: safe.top,
+            paddingBottom: safe.bottom,
+            paddingLeft: safe.left,
+            paddingRight: safe.right,
+          },
+        ]}
+      >
+        <View style={styles.mediaFrame}>
           {media}
+          {useNative && nativeUri && !loadError ? (
+            <OttPlaybackControls
+              title={title}
+              playing={isPlaying}
+              positionSeconds={positionSeconds}
+              durationSeconds={durationSeconds}
+              resetKey={nativeUri}
+              onClose={onClose}
+              onTogglePlay={() => {
+                if (isPlaying) {
+                  setShouldPlay(false);
+                  videoRef.current?.pause();
+                } else {
+                  setShouldPlay(true);
+                  videoRef.current?.play();
+                }
+              }}
+              onSeek={(seconds) => videoRef.current?.seekTo(seconds)}
+              topRight={
+                castingAllowed ? (
+                  <OttCastButton
+                    visible
+                    embedMode={playerMode === 'embed'}
+                    mediaUrl={castMediaUrl}
+                    title={title}
+                  />
+                ) : null
+              }
+            />
+          ) : null}
         </View>
       </View>
 
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
 
-      <OttCastButton
-        visible={castingAllowed}
-        embedMode={playerMode === 'embed'}
-        mediaUrl={castMediaUrl}
-        title={title}
-      />
+      {playerMode === 'embed' || !useNative ? (
+        <>
+          <OttCastButton
+            visible={castingAllowed}
+            embedMode={playerMode === 'embed'}
+            mediaUrl={castMediaUrl}
+            title={title}
+          />
+          <VideoPlayerTopChrome title={title} onClose={onClose} compact />
+        </>
+      ) : null}
 
       {loading && !loadError ? (
         <View style={styles.loadingOverlay} pointerEvents="none">
@@ -399,13 +488,10 @@ export function OttStreamPlayer({
         </View>
       ) : null}
 
-      {/* Minimal controls keep the video visible and leave Cast independently touchable. */}
-      <VideoPlayerTopChrome title={title} onClose={onClose} compact />
-
       {Platform.isTV ? (
         <TvFocusablePressable
           focusable
-          style={[styles.tvBackBtn, { top: Math.max(insets.top, 10) + 6, left: Math.max(insets.left, 8) }]}
+          style={[styles.tvBackBtn, { top: safe.top + 6, left: Math.max(safe.left, 8) }]}
           onPress={onClose}
           hitSlop={6}
           accessibilityRole="button"

@@ -1,5 +1,10 @@
 /** Abacus practice routes embedded in Viswam LMS (not standalone `/abacus/*` portal). */
 export const LMS_ABACUS_ROUTES = {
+  admin: {
+    hub: '/admin/abacus',
+    about: '/admin/abacus/about',
+    videos: '/admin/abacus/videos',
+  },
   teacher: {
     hub: '/teacher/abacus',
     students: '/teacher/abacus/students',
@@ -39,5 +44,9 @@ export const LMS_ABACUS_LEGACY_ROUTES = {
 } as const;
 
 export function isLmsAbacusPath(pathname: string): boolean {
-  return pathname.startsWith('/teacher/abacus') || pathname.startsWith('/student/abacus');
+  return (
+    pathname.startsWith('/admin/abacus') ||
+    pathname.startsWith('/teacher/abacus') ||
+    pathname.startsWith('/student/abacus')
+  );
 }

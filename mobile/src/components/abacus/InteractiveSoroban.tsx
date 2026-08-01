@@ -15,6 +15,7 @@ import {
 } from '@/src/components/abacus/bead-cursor-colors';
 import { playBeadSound, preloadBeadSounds } from '@/src/lib/abacus/bead-sounds';
 import { colors, radius, spacing } from '@/src/theme';
+import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 const ROD_COUNT = 13;
 
@@ -165,6 +166,7 @@ export function InteractiveSoroban({
   decimalPlaces = 0,
 }: Props) {
   const { width: screenW, height: screenH } = useWindowDimensions();
+  const { colors: appearance } = useAppAppearance();
   const [internalRods, setInternalRods] = useState<RodState[]>(emptyRods);
   const isControlled = controlledRods != null;
   const rods = isControlled ? controlledRods : internalRods;
@@ -450,6 +452,8 @@ export function InteractiveSoroban({
             <Text
               style={[
                 styles.rodValueText,
+                // Landscape practice sits on dark surfaceElevated — navy is invisible there.
+                { color: isLandscape || embedded ? appearance.text : colors.navy },
                 isLandscape && styles.rodValueTextLg,
                 fillLandscapePane && styles.rodValueTextLandscapeEmbedded,
                 embedded && rodWidth < 22 && styles.rodValueTextSm,
@@ -653,8 +657,6 @@ const styles = StyleSheet.create({
   rodValueTextSm: { fontSize: 11 },
   rodValueTextLg: { fontSize: 15 },
   rodValueTextLandscapeEmbedded: {
-    // Cream/wood board stays light in landscape — keep digits high-contrast (not slate-50).
-    color: colors.navy,
     fontWeight: '800',
   },
   footer: {

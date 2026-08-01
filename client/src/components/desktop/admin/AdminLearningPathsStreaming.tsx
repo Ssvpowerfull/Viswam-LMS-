@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearch } from "wouter";
+import { Redirect, useSearch } from "wouter";
 import {
   filterOutAbacusLearningPathRows,
   filterOutAbacusProducts,
+  isAbacusProductRef,
 } from "@/lib/abacus-product";
 import type { Product } from "@/lib/products";
 import {
@@ -15,6 +16,7 @@ import type { TeacherProductScope } from "@/lib/teacher-api";
 import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
 import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
+import { LMS_ABACUS_ROUTES } from "@/lib/lms-abacus-routes";
 import { VdHero, VdSectionTitle } from "@/components/desktop/ui/premium";
 
 const CACHE_KEY = "admin-my-programs";
@@ -43,6 +45,11 @@ export default function AdminLearningPathsStreaming() {
   const search = useSearch();
   const q = search.startsWith("?") ? search.slice(1) : search;
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
+
+  // Legacy deep-links used My Programs ?product=ABACUS — Abacus has its own hub now.
+  if (initialProductCode && isAbacusProductRef(initialProductCode)) {
+    return <Redirect href={LMS_ABACUS_ROUTES.admin.hub} />;
+  }
 
   const cachedRows = readCache();
   // School admin never browses Abacus from LMS My Programs.

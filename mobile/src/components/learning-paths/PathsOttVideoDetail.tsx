@@ -32,8 +32,12 @@ import {
   formatBytes,
   getOfflineFile,
   isOttDownloadCancelledError,
+  listActiveOttDownloads,
+  listPendingOttDownloads,
   OTT_OFFLINE_UNINSTALL_WARNING_SHORT,
   removeOfflineOtt,
+  resumeParkedOttDownloads,
+  subscribeOttDownloadProgress,
   toPlaybackUri,
   type OfflineOttFile,
   type OttOfflineStorageScope,
@@ -100,8 +104,10 @@ export function PathsOttVideoDetail({
   const streamSource = useMemo(
     () => ({
       title: row.title,
-      fileUrl: row.fileUrl,
-      downloadUrl: (row as { downloadUrl?: string }).downloadUrl,
+      fileUrl:
+        row.fileUrl ||
+        (Array.isArray(row.fileUrls) ? row.fileUrls.find((u) => String(u || '').trim()) : undefined),
+      downloadUrl: row.downloadUrl,
     }),
     [row],
   );
@@ -132,6 +138,39 @@ export function PathsOttVideoDetail({
     setOfflineFile(local);
     setCheckingOffline(false);
   }, [contentId, offlineScope]);
+
+  // Restore live % when opening a folder video that is already downloading.
+  useEffect(() => {
+    if (!String(offlineScope).includes(':')) return;
+
+    void resumeParkedOttDownloads(offlineScope);
+    void listPendingOttDownloads(offlineScope).then((pending) => {
+      const match = pending.find((p) => p.contentId === contentId);
+      if (!match) return;
+      setDownloading(true);
+      setDownloadPercent(match.percent || 0);
+    });
+    const active = listActiveOttDownloads(offlineScope).find((p) => p.contentId === contentId);
+    if (active) {
+      setDownloading(true);
+      setDownloadPercent(active.percent || 0);
+    }
+
+    return subscribeOttDownloadProgress((event) => {
+      if (String(event.scope) !== String(offlineScope)) return;
+      if (event.contentId !== contentId) return;
+      if (event.status === 'progress') {
+        setDownloading(true);
+        setDownloadPercent((prev) => Math.max(prev, event.percent || 0));
+        return;
+      }
+      setDownloading(false);
+      if (event.status === 'done') {
+        setDownloadPercent(100);
+        void refreshOffline();
+      }
+    });
+  }, [offlineScope, contentId, refreshOffline]);
 
   useEffect(() => {
     void (async () => {
@@ -202,7 +241,10 @@ export function PathsOttVideoDetail({
         proxyUrl,
         title,
         offlineScope,
-        (p) => setDownloadPercent(p.percent),
+        (p) =>
+          setDownloadPercent((prev) =>
+            Math.max(prev, p.percent || 0),
+          ),
         {
           classNumber: row.classNumber,
           productCode: row.productCode,

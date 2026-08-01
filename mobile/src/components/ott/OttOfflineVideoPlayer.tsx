@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
+import { OttPlaybackControls } from '@/src/components/ott/OttPlaybackControls';
 import { Colors } from '@/constants/Colors';
-import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
 import { toPlaybackUri, type OfflineOttFile } from '@/src/lib/ott-offline';
@@ -14,6 +14,15 @@ import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-ori
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import type { OttProgressAudience } from '@/src/lib/ott-api';
+
+function playbackSafeInsets(insets: { top: number; bottom: number; left: number; right: number }) {
+  return {
+    top: Math.max(insets.top, 0),
+    bottom: Math.max(insets.bottom, 0),
+    left: Math.max(insets.left, 0),
+    right: Math.max(insets.right, 0),
+  };
+}
 
 type Props = {
   file: OfflineOttFile;
@@ -36,9 +45,13 @@ export function OttOfflineVideoPlayer({
   subjectId,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const safe = playbackSafeInsets(insets);
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [shouldPlay, setShouldPlay] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [positionSeconds, setPositionSeconds] = useState(0);
+  const [durationSeconds, setDurationSeconds] = useState(0);
   const [replayKey, setReplayKey] = useState(0);
   const [castMediaUrl, setCastMediaUrl] = useState<string | null>(null);
   const [castPreparing, setCastPreparing] = useState(true);
@@ -58,6 +71,9 @@ export function OttOfflineVideoPlayer({
     setEnded(false);
     setLoadError(null);
     setShouldPlay(true);
+    setIsPlaying(false);
+    setPositionSeconds(0);
+    setDurationSeconds(0);
     setReplayKey(0);
     setCastMediaUrl(null);
     setCastPreparing(true);
@@ -100,7 +116,6 @@ export function OttOfflineVideoPlayer({
   }, []);
 
   const ensureLandscapePlayback = useCallback(async () => {
-    // Stay inside OttPlaybackModal - native enterFullscreen() hides our Back chrome.
     if (await isDeviceLandscape()) {
       landscapeFallbackRef.current = true;
       return;
@@ -115,7 +130,23 @@ export function OttOfflineVideoPlayer({
     void ensureLandscapePlayback();
   }, [ensureLandscapePlayback]);
 
-  // Final heartbeat if the player unmounts without an explicit pause/end (e.g. back button).
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    try {
+      StatusBar.setHidden(true, 'fade');
+      StatusBar.setTranslucent(true);
+    } catch {
+      /* ignore */
+    }
+    return () => {
+      try {
+        StatusBar.setHidden(false, 'fade');
+      } catch {
+        /* ignore */
+      }
+    };
+  }, []);
+
   useEffect(() => {
     return () => progress.forceFlush();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,18 +154,18 @@ export function OttOfflineVideoPlayer({
 
   return (
     <View style={styles.root}>
-      <View style={styles.stage}>
-        <View
-          style={[
-            styles.mediaFrame,
-            {
-              marginTop: Math.max(insets.top, 0),
-              marginBottom: Math.max(insets.bottom, 0),
-              marginLeft: Math.max(insets.left, 0),
-              marginRight: Math.max(insets.right, 0),
-            },
-          ]}
-        >
+      <View
+        style={[
+          styles.stage,
+          {
+            paddingTop: safe.top,
+            paddingBottom: safe.bottom,
+            paddingLeft: safe.left,
+            paddingRight: safe.right,
+          },
+        ]}
+      >
+        <View style={styles.mediaFrame}>
           <ViswamVideoPlayer
             ref={videoRef}
             key={`${file.contentId}-${replayKey}`}
@@ -142,7 +173,7 @@ export function OttOfflineVideoPlayer({
             title={file.title}
             style={styles.media}
             contentFit="contain"
-            nativeControls
+            nativeControls={false}
             allowsFullscreen={false}
             castingAllowed={castingAllowed}
             shouldPlay={shouldPlay}
@@ -150,18 +181,56 @@ export function OttOfflineVideoPlayer({
               void ensureLandscapePlayback();
             }}
             onPlayingChange={(playing) => {
+              setIsPlaying(playing);
               if (playing) void ensureLandscapePlayback();
               else progress.forceFlush();
             }}
             onPlayToEnd={() => {
               setEnded(true);
+              setIsPlaying(false);
               progress.forceFlush();
             }}
-            onTimeUpdate={progress.onTimeUpdate}
+            onTimeUpdate={(position, duration) => {
+              setPositionSeconds(position);
+              setDurationSeconds(duration);
+              progress.onTimeUpdate(position, duration);
+            }}
             onError={() =>
               setLoadError('Could not play this file. Try downloading again when online.')
             }
           />
+
+          {!loadError && !ended ? (
+            <OttPlaybackControls
+              title={file.title}
+              playing={isPlaying}
+              positionSeconds={positionSeconds}
+              durationSeconds={durationSeconds}
+              resetKey={`${file.contentId}-${replayKey}`}
+              onClose={onClose}
+              onTogglePlay={() => {
+                if (isPlaying) {
+                  setShouldPlay(false);
+                  videoRef.current?.pause();
+                } else {
+                  setShouldPlay(true);
+                  videoRef.current?.play();
+                }
+              }}
+              onSeek={(seconds) => videoRef.current?.seekTo(seconds)}
+              topRight={
+                castingAllowed ? (
+                  <OttCastButton
+                    visible
+                    offlineDownload
+                    castPreparing={castPreparing}
+                    mediaUrl={castMediaUrl}
+                    title={file.title}
+                  />
+                ) : null
+              }
+            />
+          ) : null}
 
           {loadError ? (
             <View style={styles.endOverlay}>
@@ -194,23 +263,14 @@ export function OttOfflineVideoPlayer({
                 accessibilityRole="button"
                 accessibilityLabel="Back to downloads"
               >
-                <Text style={styles.backListBtnText}>Back to list</Text>
+                <Text style={styles.backListBtnText}>Back to downloads</Text>
               </Pressable>
             </View>
           ) : null}
         </View>
       </View>
 
-      <VideoPlayerTopChrome title={file.title} onClose={onClose} compact />
-
       <OttScreenProtectionBadge visible={screenProtectionEnabled} />
-      <OttCastButton
-        visible={castingAllowed}
-        offlineDownload
-        castPreparing={castPreparing}
-        mediaUrl={castMediaUrl}
-        title={file.title}
-      />
     </View>
   );
 }

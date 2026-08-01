@@ -11,10 +11,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
+import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { useAuth } from '@/src/lib/auth';
 import {
   fetchTeacherDashboard,
@@ -23,10 +23,15 @@ import {
 } from '@/src/lib/teacher-api';
 import {
   teacherListOmrAssessments,
+  teacherQuickCheckOmrSheet,
+  teacherScanOmrSheetPreview,
   teacherSubmitOmrSheets,
   type OmrAssessment,
+  type OmrScanMeta,
+  type OmrScanResult,
   type OmrSheetAnswers,
 } from '@/src/lib/omr-api';
+import { OmrCaptureCamera } from './OmrCaptureCamera';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -42,6 +47,10 @@ type CapturedSheet = {
   /** Question number → selected choices (usually one). */
   answers: OmrSheetAnswers;
   editingAnswers: boolean;
+  scanResult: OmrScanResult;
+  /** Teacher-confirmed program/test-name — prefilled from the scan, editable. */
+  program: string | null;
+  testName: string | null;
 };
 
 function formatExamDate(value?: string) {
@@ -62,6 +71,8 @@ function answeredCount(answers: OmrSheetAnswers, totalQuestions: number) {
 /** Teacher OMR hub: Program → Class → Section → Assessment → Scan (no bottom-nav entry). */
 export function TeacherOmrScannerScreen() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromAccount = isFromAccountParam(from);
   const { user } = useAuth();
   const { colors, isDark } = useAppAppearance();
 
@@ -76,7 +87,7 @@ export function TeacherOmrScannerScreen() {
   const [assessments, setAssessments] = useState<OmrAssessment[]>([]);
   const [assessmentsLoading, setAssessmentsLoading] = useState(false);
   const [sheets, setSheets] = useState<CapturedSheet[]>([]);
-  const [capturing, setCapturing] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
@@ -354,6 +365,7 @@ export function TeacherOmrScannerScreen() {
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: colors.accentMuted,
+          overflow: 'hidden',
         },
         scanTitle: { color: colors.text, fontSize: 18, fontWeight: '800', textAlign: 'center' },
         scanSub: { color: colors.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 19 },
@@ -491,42 +503,37 @@ export function TeacherOmrScannerScreen() {
       setStep('program');
       return;
     }
-    router.back();
-  };
-
-  const captureSheet = async () => {
-    setCapturing(true);
-    try {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert('Camera needed', 'Allow camera access to scan OMR sheets.');
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.85,
-        allowsEditing: false,
-        exif: false,
-      });
-      if (result.canceled || !result.assets?.[0]?.uri) return;
-      const uri = result.assets[0].uri;
-      setSheets((prev) => [
-        ...prev,
-        {
-          id: `${Date.now()}-${prev.length + 1}`,
-          uri,
-          capturedAt: new Date().toISOString(),
-          rollNumber: '',
-          answers: {},
-          editingAnswers: true,
-        },
-      ]);
-    } finally {
-      setCapturing(false);
+    if (fromAccount) {
+      router.replace('/teacher/profile');
+      return;
     }
+    router.back();
   };
 
   const updateSheet = (id: string, patch: Partial<CapturedSheet>) => {
     setSheets((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  };
+
+  /** The camera stays open and lets the teacher retry until a scan actually
+   * succeeds (verified alignment) — nothing gets added to the list on a
+   * failed/misaligned capture. */
+  /** Camera stays open after each successful scan (batch mode) — it
+   * auto-resumes polling for the next sheet on its own. */
+  const handleScanned = (scanResult: OmrScanResult, uri: string) => {
+    setSheets((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-${prev.length + 1}`,
+        uri,
+        capturedAt: new Date().toISOString(),
+        rollNumber: scanResult.rollNumber || '',
+        answers: scanResult.answers || {},
+        editingAnswers: false,
+        scanResult,
+        program: scanResult.program || null,
+        testName: scanResult.testName || null,
+      },
+    ]);
   };
 
   const toggleAnswer = (sheetId: string, questionNumber: number, option: string) => {
@@ -588,6 +595,17 @@ export function TeacherOmrScannerScreen() {
         section: section || undefined,
         rollNumbers: sheets.map((s) => s.rollNumber.trim()),
         answersList: sheets.map((s) => s.answers),
+        programsList: sheets.map((s) => s.program),
+        testNamesList: sheets.map((s) => s.testName),
+        scanMetaList: sheets.map<OmrScanMeta>((s) => ({
+          source: 'scanned',
+          rollNumberConfidence: s.scanResult?.rollNumberConfidence,
+          programConfidence: s.scanResult?.programConfidence,
+          testNameConfidence: s.scanResult?.testNameConfidence,
+          scanConfidence: s.scanResult?.scanConfidence,
+          warnings: s.scanResult?.warnings,
+        })),
+        correctedImageUrls: sheets.map((s) => s.scanResult?.correctedImageUrl),
       });
 
       const graded = result.sheets.filter((s) => s.status === 'manual' || s.status === 'processed');
@@ -617,7 +635,8 @@ export function TeacherOmrScannerScreen() {
             text: 'Done',
             onPress: () => {
               setSheets([]);
-              router.back();
+              if (fromAccount) router.replace('/teacher/profile');
+              else router.back();
             },
           },
         ],
@@ -859,28 +878,18 @@ export function TeacherOmrScannerScreen() {
 
               <View style={styles.scanHero}>
                 <View style={styles.scanOrb}>
-                  <Ionicons name="scan" size={32} color={colors.accent} />
+                  <Ionicons name="camera-outline" size={32} color={colors.accent} />
                 </View>
                 <Text style={styles.scanTitle}>Scan OMR sheets</Text>
                 <Text style={styles.scanSub}>
                   Capture each sheet, enter the student roll number, mark the bubbled answers, then
                   submit to auto-grade against the answer key.
                 </Text>
-                <Pressable
-                  style={styles.primaryBtn}
-                  onPress={() => void captureSheet()}
-                  disabled={capturing}
-                >
-                  {capturing ? (
-                    <ActivityIndicator color="#0B1220" />
-                  ) : (
-                    <>
-                      <Ionicons name="camera" size={20} color="#0B1220" />
-                      <Text style={styles.primaryBtnText}>
-                        {sheets.length ? 'Capture next sheet' : 'Start scan'}
-                      </Text>
-                    </>
-                  )}
+                <Pressable style={styles.primaryBtn} onPress={() => setCameraOpen(true)}>
+                  <Ionicons name="camera" size={20} color="#0B1220" />
+                  <Text style={styles.primaryBtnText}>
+                    {sheets.length ? 'Capture next sheet' : 'Start scan'}
+                  </Text>
                 </Pressable>
               </View>
 
@@ -890,7 +899,7 @@ export function TeacherOmrScannerScreen() {
               {sheets.length === 0 ? (
                 <View style={styles.empty}>
                   <Text style={styles.emptySub}>
-                    No sheets yet. Start scan, then enter roll number and answers for each sheet.
+                    No sheets yet. Start scan — each successful capture is processed automatically.
                   </Text>
                 </View>
               ) : (
@@ -901,6 +910,15 @@ export function TeacherOmrScannerScreen() {
                   ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
                   renderItem={({ item, index }) => {
                     const marked = answeredCount(item.answers, totalQuestions);
+                    const assessmentProgram = selectedProduct?.name || selectedAssessment?.productName || null;
+                    const programMismatch =
+                      !!item.program &&
+                      !!selectedAssessment?.program &&
+                      item.program.toLowerCase() !== selectedAssessment.program.toLowerCase();
+                    const testNameMismatch =
+                      !!item.testName &&
+                      !!selectedAssessment?.testName &&
+                      item.testName.toLowerCase() !== selectedAssessment.testName.toLowerCase();
                     return (
                       <View style={styles.sheetBlock}>
                         <View style={styles.sheetRow}>
@@ -922,6 +940,65 @@ export function TeacherOmrScannerScreen() {
                             />
                           </View>
                         </View>
+
+                        <View style={styles.detailsGrid}>
+                          <View style={styles.detailPill}>
+                            <Text style={styles.detailPillText}>
+                              {item.program ? `Program: ${item.program}` : 'Program: not detected'}
+                            </Text>
+                          </View>
+                          <View style={styles.detailPill}>
+                            <Text style={styles.detailPillText}>
+                              {item.testName ? `Test: ${item.testName}` : 'Test: not detected'}
+                            </Text>
+                          </View>
+                          {!item.scanResult.rollNumberComplete ? (
+                            <View style={styles.detailPill}>
+                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                                Roll number unclear — please check
+                              </Text>
+                            </View>
+                          ) : null}
+                          {typeof item.scanResult.scanConfidence === 'number' ? (
+                            <View style={styles.detailPill}>
+                              <Text style={styles.detailPillText}>
+                                Confidence: {Math.round(item.scanResult.scanConfidence * 100)}%
+                              </Text>
+                            </View>
+                          ) : null}
+                          {(item.scanResult.multiMarkedQuestions?.length ?? 0) > 0 ? (
+                            <View style={styles.detailPill}>
+                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                                Multiple marked: Q
+                                {item.scanResult.multiMarkedQuestions!.join(', Q')}
+                              </Text>
+                            </View>
+                          ) : null}
+                          {item.scanResult.studentFound === false ? (
+                            <View style={styles.detailPill}>
+                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                                Student not found
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+
+                        {programMismatch || testNameMismatch ? (
+                          <View style={styles.instructionsBox}>
+                            <Text style={[styles.instructionsText, { color: colors.danger }]}>
+                              {programMismatch
+                                ? `Scanned Program "${item.program}" doesn't match the selected paper${
+                                    selectedAssessment?.program ? ` (${selectedAssessment.program})` : ''
+                                  }${assessmentProgram ? ` — ${assessmentProgram}` : ''}. `
+                                : ''}
+                              {testNameMismatch
+                                ? `Scanned Test Name "${item.testName}" doesn't match the selected paper${
+                                    selectedAssessment?.testName ? ` (${selectedAssessment.testName})` : ''
+                                  }.`
+                                : ''}
+                            </Text>
+                          </View>
+                        ) : null}
 
                         <View style={styles.sheetActions}>
                           <Pressable
@@ -984,11 +1061,7 @@ export function TeacherOmrScannerScreen() {
               )}
 
               <View style={styles.actions}>
-                <Pressable
-                  style={[styles.secondaryBtn, { flex: 1 }]}
-                  onPress={() => void captureSheet()}
-                  disabled={capturing}
-                >
+                <Pressable style={[styles.secondaryBtn, { flex: 1 }]} onPress={() => setCameraOpen(true)}>
                   <Text style={styles.secondaryBtnText}>Add sheet</Text>
                 </Pressable>
                 <Pressable
@@ -1007,6 +1080,16 @@ export function TeacherOmrScannerScreen() {
           ) : null}
         </ScrollView>
       )}
+
+      <OmrCaptureCamera
+        visible={cameraOpen}
+        title={selectedAssessment?.name}
+        onClose={() => setCameraOpen(false)}
+        quickCheckFn={(uri) => teacherQuickCheckOmrSheet(uri)}
+        scanFn={(uri) => teacherScanOmrSheetPreview({ uri, assessmentId: assessmentId || undefined })}
+        onScanned={handleScanned}
+        capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
+      />
     </SafeAreaView>
   );
 }

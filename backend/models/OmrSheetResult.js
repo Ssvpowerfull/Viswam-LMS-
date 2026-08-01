@@ -27,12 +27,31 @@ const omrSheetResultSchema = new mongoose.Schema(
     },
     rollNumber: { type: String, trim: true, index: true },
     studentName: { type: String, trim: true },
+    /** False when no student matched this roll number within the school — surfaced to the teacher. */
+    studentFound: { type: Boolean },
     classNumber: { type: String, trim: true },
     section: { type: String, trim: true, uppercase: true },
     productCode: { type: String, trim: true, uppercase: true },
     imageUrl: { type: String, required: true, trim: true },
+    /** Perspective-corrected/aligned sheet image, saved by the CV scan. */
+    correctedImageUrl: { type: String, trim: true },
     /** Bubble answers keyed by question number, e.g. { "1": ["A"], "5": ["A","C"] } */
     answers: { type: Map, of: [String], default: {} },
+    /** Where rollNumber/answers came from — set by the CV scan or teacher's manual taps. */
+    scanSource: { type: String, enum: ['scanned', 'manual'], default: 'manual' },
+    /** "Program" bubble the scanner read off the sheet (see omrScanService.OMR_PROGRAM_LABELS). */
+    scannedProgram: { type: String, trim: true },
+    scannedProgramConfidence: { type: Number, min: 0, max: 1 },
+    /** "Test Name" bubble the scanner read off the sheet. */
+    scannedTestName: { type: String, trim: true },
+    scannedTestNameConfidence: { type: Number, min: 0, max: 1 },
+    rollNumberConfidence: { type: Number, min: 0, max: 1 },
+    /** Overall CV decode confidence for the sheet (0..1). */
+    scanConfidence: { type: Number, min: 0, max: 1 },
+    /** True when the scanned Program/Test Name bubble doesn't match the assessment picked for grading. */
+    programMismatch: { type: Boolean, default: false },
+    testNameMismatch: { type: Boolean, default: false },
+    scanWarnings: [{ type: String, trim: true }],
     status: {
       type: String,
       enum: ['pending', 'processed', 'error', 'manual'],

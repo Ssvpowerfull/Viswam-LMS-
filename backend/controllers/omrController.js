@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
 import OmrAssessment from '../models/OmrAssessment.js';
 import OmrSheetResult from '../models/OmrSheetResult.js';
@@ -13,6 +14,16 @@ import {
 } from '../services/omrService.js';
 import { getTeacherProductAssignments } from '../services/teacherProductScope.js';
 import { toPublicMediaUrl } from '../utils/mediaUrl.js';
+import {
+  scanOmrSheet,
+  quickCheckOmrSheet,
+  normalizeProgramLabel,
+  normalizeTestNameLabel,
+} from '../services/omrScanService.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const CORRECTED_DIR = path.join(__dirname, '../uploads/omr/corrected');
 
 function oid(id) {
   try {
@@ -49,6 +60,7 @@ function serializeSheet(doc, req) {
     id: String(s._id),
     assessmentId: String(s.assessmentId),
     imageUrl: publicUrl(req, s.imageUrl),
+    correctedImageUrl: publicUrl(req, s.correctedImageUrl),
     answers,
   };
 }
@@ -235,6 +247,8 @@ export async function createOmrAssessment(req, res) {
       classNumber,
       subject,
       examName: String(body.examName || '').trim() || undefined,
+      program: normalizeProgramLabel(body.program) || undefined,
+      testName: normalizeTestNameLabel(body.testName) || undefined,
       stream: String(body.stream || '').trim().toUpperCase() || undefined,
       examDate: body.examDate ? new Date(body.examDate) : undefined,
       durationMinutes: Number(body.durationMinutes) || 30,
@@ -297,6 +311,8 @@ export async function updateOmrAssessment(req, res) {
     if (body.classNumber != null) doc.classNumber = String(body.classNumber).trim();
     if (body.subject != null) doc.subject = String(body.subject).trim();
     if (body.examName != null) doc.examName = String(body.examName).trim() || undefined;
+    if (body.program != null) doc.program = normalizeProgramLabel(body.program) || undefined;
+    if (body.testName != null) doc.testName = normalizeTestNameLabel(body.testName) || undefined;
     if (body.stream != null) doc.stream = String(body.stream).trim().toUpperCase() || undefined;
     if (body.examDate != null) doc.examDate = body.examDate ? new Date(body.examDate) : undefined;
     if (body.durationMinutes != null) doc.durationMinutes = Number(body.durationMinutes) || doc.durationMinutes;
@@ -491,6 +507,19 @@ async function resolveSchoolAdminIdForTeacher(teacherUser) {
   return full?.adminId ? oid(full.adminId) : null;
 }
 
+/** Looks up a student within a school by roll number (or username/studentId
+ * fallback), for the "Student not found" / roll-number validation step. */
+async function findStudentByRollNumber(schoolAdminId, rollNumber) {
+  if (!schoolAdminId || !rollNumber) return null;
+  return User.findOne({
+    role: 'student',
+    adminId: schoolAdminId,
+    $or: [{ rollNumber }, { username: rollNumber }, { studentId: rollNumber }],
+  })
+    .select('_id fullName')
+    .lean();
+}
+
 export async function listTeacherOmrAssessments(req, res) {
   try {
     const teacherId = req.user.id || req.user._id || req.user.userId || req.teacherId;
@@ -660,11 +689,54 @@ export async function submitTeacherOmrSheets(req, res) {
         return [];
       }
     })();
+    const programsList = (() => {
+      try {
+        const raw = req.body?.programsList;
+        if (!raw) return [];
+        return typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch {
+        return [];
+      }
+    })();
+    const testNamesList = (() => {
+      try {
+        const raw = req.body?.testNamesList;
+        if (!raw) return [];
+        return typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch {
+        return [];
+      }
+    })();
+    const scanMetaList = (() => {
+      try {
+        const raw = req.body?.scanMetaList;
+        if (!raw) return [];
+        return typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch {
+        return [];
+      }
+    })();
+    const correctedImageUrls = (() => {
+      try {
+        const raw = req.body?.correctedImageUrls;
+        if (!raw) return [];
+        return typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch {
+        return [];
+      }
+    })();
+
+    const assessmentProgram = normalizeProgramLabel(assessment.program) || assessment.program || null;
+    const assessmentTestName = normalizeTestNameLabel(assessment.testName) || assessment.testName || null;
 
     const created = [];
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const rel = `/uploads/omr/sheets/${file.filename}`;
+      const meta = scanMetaList[i] && typeof scanMetaList[i] === 'object' ? scanMetaList[i] : {};
+      const scannedProgram = normalizeProgramLabel(programsList[i]) || undefined;
+      const scannedTestName = normalizeTestNameLabel(testNamesList[i]) || undefined;
+
       const sheet = new OmrSheetResult({
         assessmentId: assessment._id,
         schoolAdminId,
@@ -674,9 +746,30 @@ export async function submitTeacherOmrSheets(req, res) {
         section,
         productCode: assessment.productCode,
         imageUrl: rel,
+        correctedImageUrl: correctedImageUrls[i] ? String(correctedImageUrls[i]) : undefined,
         batchId,
         status: 'pending',
         totalMarks: assessment.totalMarks,
+        scanSource: meta.source === 'scanned' ? 'scanned' : 'manual',
+        scannedProgram,
+        scannedProgramConfidence: Number.isFinite(Number(meta.programConfidence))
+          ? Number(meta.programConfidence)
+          : undefined,
+        scannedTestName,
+        scannedTestNameConfidence: Number.isFinite(Number(meta.testNameConfidence))
+          ? Number(meta.testNameConfidence)
+          : undefined,
+        rollNumberConfidence: Number.isFinite(Number(meta.rollNumberConfidence))
+          ? Number(meta.rollNumberConfidence)
+          : undefined,
+        scanConfidence: Number.isFinite(Number(meta.scanConfidence))
+          ? Number(meta.scanConfidence)
+          : undefined,
+        programMismatch: Boolean(assessmentProgram && scannedProgram && scannedProgram !== assessmentProgram),
+        testNameMismatch: Boolean(
+          assessmentTestName && scannedTestName && scannedTestName !== assessmentTestName,
+        ),
+        scanWarnings: Array.isArray(meta.warnings) ? meta.warnings.map(String).slice(0, 30) : [],
       });
 
       const answersRaw = answersList[i];
@@ -691,17 +784,8 @@ export async function submitTeacherOmrSheets(req, res) {
 
       // Try match student by roll number within school
       if (sheet.rollNumber) {
-        const student = await User.findOne({
-          role: 'student',
-          adminId: schoolAdminId,
-          $or: [
-            { rollNumber: sheet.rollNumber },
-            { username: sheet.rollNumber },
-            { studentId: sheet.rollNumber },
-          ],
-        })
-          .select('_id fullName')
-          .lean();
+        const student = await findStudentByRollNumber(schoolAdminId, sheet.rollNumber);
+        sheet.studentFound = Boolean(student);
         if (student) {
           sheet.studentId = student._id;
           sheet.studentName = student.fullName;
@@ -722,6 +806,101 @@ export async function submitTeacherOmrSheets(req, res) {
   } catch (err) {
     console.error('submitTeacherOmrSheets', err);
     return res.status(500).json({ message: err.message || 'Failed to submit sheets' });
+  }
+}
+
+/**
+ * Runs the CV bubble scanner on a single freshly-captured sheet photo and
+ * returns the detected roll number / program / test name / answers for the
+ * teacher to review before final submit. Does not persist anything — the
+ * temp upload is deleted once scanned.
+ */
+export async function previewTeacherOmrSheet(req, res) {
+  const file = req.file;
+  try {
+    if (!file) return res.status(400).json({ message: 'sheet image is required' });
+
+    const correctedFilename = `corrected-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
+    const correctedPath = path.join(CORRECTED_DIR, correctedFilename);
+    const scan = await scanOmrSheet(file.path, correctedPath);
+
+    let assessmentProgram = null;
+    let assessmentTestName = null;
+    const assessmentId = oid(req.body?.assessmentId);
+    if (assessmentId) {
+      const assessment = await OmrAssessment.findById(assessmentId).select('program testName').lean();
+      if (assessment) {
+        assessmentProgram = normalizeProgramLabel(assessment.program) || assessment.program || null;
+        assessmentTestName = normalizeTestNameLabel(assessment.testName) || assessment.testName || null;
+      }
+    }
+
+    if (!scan.ok) {
+      return res.json({ data: { ok: false, error: scan.error || 'Could not read sheet' } });
+    }
+
+    const programMismatch = Boolean(
+      assessmentProgram && scan.program && normalizeProgramLabel(scan.program) !== assessmentProgram,
+    );
+    const testNameMismatch = Boolean(
+      assessmentTestName &&
+        scan.testName &&
+        normalizeTestNameLabel(scan.testName) !== assessmentTestName,
+    );
+    const correctedImageUrl = scan.correctedImageSaved
+      ? publicUrl(req, `/uploads/omr/corrected/${correctedFilename}`)
+      : undefined;
+
+    let studentFound = null;
+    let studentName = null;
+    if (scan.rollNumberComplete && scan.rollNumber) {
+      const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
+      const student = await findStudentByRollNumber(schoolAdminId, scan.rollNumber);
+      studentFound = Boolean(student);
+      studentName = student?.fullName || null;
+    }
+
+    return res.json({
+      data: {
+        ...scan,
+        assessmentProgram,
+        assessmentTestName,
+        programMismatch,
+        testNameMismatch,
+        correctedImageUrl,
+        studentFound,
+        studentName,
+      },
+    });
+  } catch (err) {
+    console.error('previewTeacherOmrSheet', err);
+    return res.status(500).json({ message: err.message || 'Failed to scan sheet' });
+  } finally {
+    if (file?.path) {
+      fs.unlink(file.path, () => {});
+    }
+  }
+}
+
+/**
+ * Fast per-frame check for the live auto-capture polling loop — no bubble
+ * read, just "is a sheet visible / are the corner marks found / is the
+ * lighting and focus good enough". Always 200s with { data: {...} }; a bad
+ * frame is a normal polling outcome, not an HTTP error.
+ */
+export async function quickCheckTeacherOmrSheet(req, res) {
+  const file = req.file;
+  try {
+    if (!file) return res.status(400).json({ message: 'sheet image is required' });
+    const result = await quickCheckOmrSheet(file.path);
+    return res.json({ data: result });
+  } catch (err) {
+    console.error('quickCheckTeacherOmrSheet', err);
+    return res.status(500).json({ message: err.message || 'Failed to check sheet' });
+  } finally {
+    if (file?.path) {
+      fs.unlink(file.path, () => {});
+    }
   }
 }
 
@@ -786,7 +965,7 @@ export async function listStudentOmrResults(req, res) {
 
     const assessmentIds = [...new Set(rows.map((r) => String(r.assessmentId)))];
     const assessments = await OmrAssessment.find({ _id: { $in: assessmentIds } })
-      .select('name productCode classNumber subject examDate totalMarks')
+      .select('name productCode classNumber subject examDate totalMarks questions')
       .lean();
     const byId = new Map(assessments.map((a) => [String(a._id), a]));
 

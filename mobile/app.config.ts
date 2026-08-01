@@ -91,6 +91,14 @@ export default ({ config }: ConfigContext) => ({
       },
     ],
     [
+      'expo-camera',
+      {
+        cameraPermission: 'SkillHour needs camera access so teachers can scan OMR answer sheets.',
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+    [
       'expo-splash-screen',
       {
         image: './assets/skillhour.png',

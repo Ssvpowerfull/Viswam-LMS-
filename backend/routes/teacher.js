@@ -45,6 +45,8 @@ import {
   submitTeacherOmrSheets,
   listTeacherOmrResults,
   updateOmrSheetResult as updateTeacherOmrSheet,
+  previewTeacherOmrSheet,
+  quickCheckTeacherOmrSheet,
 } from '../controllers/omrController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
@@ -2139,6 +2141,16 @@ router.post(
   '/omr/assessments/:id/sheets',
   omrSheetUploadTeacher.array('sheets', 80),
   submitTeacherOmrSheets,
+);
+router.post(
+  '/omr/scan-preview',
+  omrSheetUploadTeacher.single('sheet'),
+  previewTeacherOmrSheet,
+);
+router.post(
+  '/omr/quick-check',
+  omrSheetUploadTeacher.single('sheet'),
+  quickCheckTeacherOmrSheet,
 );
 router.put('/omr/sheets/:sheetId', updateTeacherOmrSheet);
 

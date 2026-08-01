@@ -27,6 +27,10 @@ const omrAssessmentSchema = new mongoose.Schema(
     subject: { type: String, required: true, trim: true },
     /** Short exam label e.g. OT-1, Midterm */
     examName: { type: String, trim: true },
+    /** Exact "Program" bubble label on the physical sheet (see omrScanService.OMR_PROGRAM_LABELS). */
+    program: { type: String, trim: true },
+    /** Exact "Test Name" bubble label on the physical sheet (see omrScanService.OMR_TEST_NAME_LABELS). */
+    testName: { type: String, trim: true },
     /** Academic stream e.g. MPC, BIPC, MBIPC */
     stream: { type: String, trim: true, uppercase: true },
     examDate: { type: Date },

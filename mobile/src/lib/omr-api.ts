@@ -11,6 +11,12 @@ export type OmrQuestion = {
   negativeMarks?: number;
 };
 
+/** Fixed "Program" bubble labels printed on the physical sheet — keep in sync with
+ * backend/scripts/omr/omr_template.json and omrScanService.OMR_PROGRAM_LABELS. */
+export const OMR_PROGRAM_LABELS = ['Eduapt', 'Risers+', 'Winners+', 'Prime+', 'Risers 1.0', 'Winners 1.0'] as const;
+/** Fixed "Test Name" bubble labels printed on the physical sheet. */
+export const OMR_TEST_NAME_LABELS = ['OT-1', 'OT-2', 'OT-3', 'OT-4', 'COT-1', 'COT-2', 'GT-1'] as const;
+
 export type OmrAssessment = {
   id: string;
   _id?: string;
@@ -20,6 +26,10 @@ export type OmrAssessment = {
   classNumber: string;
   subject: string;
   examName?: string;
+  /** Exact "Program" bubble label this paper corresponds to (see OMR_PROGRAM_LABELS). */
+  program?: string;
+  /** Exact "Test Name" bubble label this paper corresponds to (see OMR_TEST_NAME_LABELS). */
+  testName?: string;
   stream?: string;
   examDate?: string;
   durationMinutes?: number;
@@ -43,11 +53,23 @@ export type OmrSheetResult = {
   assessmentId: string;
   rollNumber?: string;
   studentName?: string;
+  studentFound?: boolean;
   classNumber?: string;
   section?: string;
   imageUrl: string;
+  correctedImageUrl?: string;
   answers?: Record<string, string[]>;
   status: 'pending' | 'processed' | 'error' | 'manual';
+  scanSource?: 'scanned' | 'manual';
+  scannedProgram?: string;
+  scannedProgramConfidence?: number;
+  scannedTestName?: string;
+  scannedTestNameConfidence?: number;
+  rollNumberConfidence?: number;
+  scanConfidence?: number;
+  programMismatch?: boolean;
+  testNameMismatch?: boolean;
+  scanWarnings?: string[];
   marksObtained?: number;
   totalMarks?: number;
   correctCount?: number;
@@ -66,7 +88,95 @@ export type OmrSheetResult = {
     subject?: string;
     examDate?: string;
     totalMarks?: number;
+    questions?: OmrQuestion[];
   } | null;
+};
+
+/** Result of scanning a single captured sheet, before it's submitted. */
+export type OmrScanResult = {
+  ok: boolean;
+  error?: string;
+  aligned?: boolean;
+  rollNumber?: string;
+  rollNumberComplete?: boolean;
+  rollNumberConfidence?: number;
+  rollNumberAmbiguousPositions?: number[];
+  program?: string | null;
+  programConfidence?: number;
+  testName?: string | null;
+  testNameConfidence?: number;
+  answers?: OmrSheetAnswers;
+  /** Per-question decode detail (status, confidence, per-bubble scores). */
+  answerDetails?: Record<
+    string,
+    {
+      status: 'answered' | 'blank' | 'multi';
+      confidence: number;
+      threshold?: number;
+      marked: string[];
+      bubbles: Record<string, { fillRatio: number; darkness: number; confidence: number }>;
+    }
+  >;
+  answeredCount?: number;
+  multiMarkedQuestions?: number[];
+  skippedQuestions?: number[];
+  /** Overall sheet decode confidence (0..1). Scans below the server minimum are rejected. */
+  scanConfidence?: number;
+  questionConfidenceMean?: number;
+  warnings?: string[];
+  assessmentProgram?: string | null;
+  assessmentTestName?: string | null;
+  programMismatch?: boolean;
+  testNameMismatch?: boolean;
+  /** Perspective-corrected sheet image saved server-side during the scan. */
+  correctedImageUrl?: string;
+  /** null = roll number wasn't clear enough to look up; false = looked up, no match. */
+  studentFound?: boolean | null;
+  studentName?: string | null;
+};
+
+/** One tick of the live auto-capture polling loop — no bubble read, just
+ * "is a sheet visible / are the corner marks found / focus & lighting ok". */
+export type OmrQuickCheckStage = {
+  id: string;
+  label: string;
+  pass: boolean;
+  detail?: string;
+};
+
+export type OmrQuickCheckOverlay = {
+  imageWidth?: number;
+  imageHeight?: number;
+  /** Normalized 0..1 quad corners [tl,tr,br,bl]. */
+  documentQuad?: number[][] | null;
+  perspectiveQuad?: number[][] | null;
+  cornerMarkers?: Array<{
+    id: string;
+    x: number;
+    y: number;
+    found: boolean;
+    detectedX?: number;
+    detectedY?: number;
+  }>;
+};
+
+export type OmrQuickCheckResult = {
+  ok: boolean;
+  status?: 'searching' | 'no-corners' | 'partial' | 'dark' | 'glare' | 'blurry' | 'ready' | 'error';
+  message?: string;
+  sheetDetected?: boolean;
+  cornersFound?: string[];
+  missingCorners?: string[];
+  blurVariance?: number;
+  brightness?: number;
+  /** First failing pipeline stage id, if any. */
+  blockingStage?: string | null;
+  stages?: OmrQuickCheckStage[];
+  overlay?: OmrQuickCheckOverlay;
+  diagnostics?: {
+    document?: Record<string, unknown>;
+    corners?: Record<string, unknown>;
+  };
 };
 
 function idOf(row: Partial<OmrAssessment> | null | undefined): string {
@@ -205,6 +315,76 @@ export async function teacherListOmrAssessments(params?: {
 
 export type OmrSheetAnswers = Record<string, string[]>;
 
+/** Per-sheet scan provenance sent alongside a submit, so results can show
+ * how the roll/program/testName/answers were captured and how confident
+ * the scanner was. */
+export type OmrScanMeta = {
+  source: 'scanned' | 'manual';
+  rollNumberConfidence?: number;
+  programConfidence?: number;
+  testNameConfidence?: number;
+  scanConfidence?: number;
+  warnings?: string[];
+};
+
+/** Scans a single freshly-captured sheet photo and returns the detected
+ * roll number / program / test name / answers for review before submit.
+ * Never throws on a bad/unreadable scan — check `ok` on the result. */
+export async function teacherScanOmrSheetPreview(opts: {
+  uri: string;
+  assessmentId?: string;
+}): Promise<OmrScanResult> {
+  try {
+    const token = await getToken();
+    const form = new FormData();
+    if (opts.assessmentId) form.append('assessmentId', opts.assessmentId);
+    form.append('sheet', {
+      uri: opts.uri,
+      name: 'sheet.jpg',
+      type: 'image/jpeg',
+    } as unknown as Blob);
+    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/scan-preview`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+    });
+    const json = (await res.json().catch(() => ({}))) as { data?: OmrScanResult; message?: string };
+    if (!res.ok || !json.data) {
+      return { ok: false, error: json.message || 'Failed to scan sheet' };
+    }
+    return json.data;
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Failed to scan sheet' };
+  }
+}
+
+/** One tick of the live auto-capture polling loop. Cheap/fast — no bubble
+ * read. Never throws; a network hiccup just comes back as an 'error' status
+ * so the polling loop can keep going instead of crashing the camera. */
+export async function teacherQuickCheckOmrSheet(uri: string): Promise<OmrQuickCheckResult> {
+  try {
+    const token = await getToken();
+    const form = new FormData();
+    form.append('sheet', {
+      uri,
+      name: 'check.jpg',
+      type: 'image/jpeg',
+    } as unknown as Blob);
+    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/quick-check`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+    });
+    const json = (await res.json().catch(() => ({}))) as { data?: OmrQuickCheckResult; message?: string };
+    if (!res.ok || !json.data) {
+      return { ok: false, status: 'error', message: json.message || 'Check failed' };
+    }
+    return json.data;
+  } catch (e) {
+    return { ok: false, status: 'error', message: e instanceof Error ? e.message : 'Check failed' };
+  }
+}
+
 export async function teacherSubmitOmrSheets(opts: {
   assessmentId: string;
   uris: string[];
@@ -213,6 +393,10 @@ export async function teacherSubmitOmrSheets(opts: {
   rollNumbers?: string[];
   /** Per-sheet student answers keyed by question number; graded server-side against the answer key. */
   answersList?: OmrSheetAnswers[];
+  programsList?: (string | null | undefined)[];
+  testNamesList?: (string | null | undefined)[];
+  scanMetaList?: OmrScanMeta[];
+  correctedImageUrls?: (string | null | undefined)[];
 }): Promise<{ batchId: string; sheets: OmrSheetResult[] }> {
   const token = await getToken();
   const form = new FormData();
@@ -220,6 +404,12 @@ export async function teacherSubmitOmrSheets(opts: {
   if (opts.section) form.append('section', opts.section);
   if (opts.rollNumbers?.length) form.append('rollNumbers', JSON.stringify(opts.rollNumbers));
   if (opts.answersList?.length) form.append('answersList', JSON.stringify(opts.answersList));
+  if (opts.programsList?.length) form.append('programsList', JSON.stringify(opts.programsList));
+  if (opts.testNamesList?.length) form.append('testNamesList', JSON.stringify(opts.testNamesList));
+  if (opts.scanMetaList?.length) form.append('scanMetaList', JSON.stringify(opts.scanMetaList));
+  if (opts.correctedImageUrls?.length) {
+    form.append('correctedImageUrls', JSON.stringify(opts.correctedImageUrls));
+  }
   opts.uris.forEach((uri, i) => {
     form.append('sheets', {
       uri,

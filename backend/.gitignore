@@ -17,3 +17,8 @@ node_modules/
 # Runtime uploads & local env backups (production server)
 uploads/
 .env.bak.*
+
+# Python (OMR scanner)
+__pycache__/
+*.pyc
+scripts/omr/_test_fixtures/

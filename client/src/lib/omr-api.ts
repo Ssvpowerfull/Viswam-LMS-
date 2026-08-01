@@ -8,6 +8,12 @@ export type OmrQuestion = {
   negativeMarks?: number;
 };
 
+/** Fixed "Program" bubble labels printed on the physical sheet — keep in sync with
+ * backend/scripts/omr/omr_template.json and omrScanService.OMR_PROGRAM_LABELS. */
+export const OMR_PROGRAM_LABELS = ['Eduapt', 'Risers+', 'Winners+', 'Prime+', 'Risers 1.0', 'Winners 1.0'] as const;
+/** Fixed "Test Name" bubble labels printed on the physical sheet. */
+export const OMR_TEST_NAME_LABELS = ['OT-1', 'OT-2', 'OT-3', 'OT-4', 'COT-1', 'COT-2', 'GT-1'] as const;
+
 export type OmrAssessment = {
   id: string;
   _id?: string;
@@ -17,6 +23,10 @@ export type OmrAssessment = {
   classNumber: string;
   subject: string;
   examName?: string;
+  /** Exact "Program" bubble label this paper corresponds to (see OMR_PROGRAM_LABELS). */
+  program?: string;
+  /** Exact "Test Name" bubble label this paper corresponds to (see OMR_TEST_NAME_LABELS). */
+  testName?: string;
   stream?: string;
   examDate?: string;
   durationMinutes?: number;
@@ -43,7 +53,15 @@ export type OmrSheetResult = {
   classNumber?: string;
   section?: string;
   imageUrl: string;
+  correctedImageUrl?: string;
   status: 'pending' | 'processed' | 'error' | 'manual';
+  scanSource?: 'scanned' | 'manual';
+  scannedProgram?: string;
+  scannedTestName?: string;
+  programMismatch?: boolean;
+  testNameMismatch?: boolean;
+  scanWarnings?: string[];
+  scanConfidence?: number;
   marksObtained?: number;
   totalMarks?: number;
   correctCount?: number;

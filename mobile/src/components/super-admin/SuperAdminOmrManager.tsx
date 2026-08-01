@@ -26,6 +26,8 @@ import {
   type SchoolAdmin,
 } from '@/src/lib/super-admin/admins';
 import {
+  OMR_PROGRAM_LABELS,
+  OMR_TEST_NAME_LABELS,
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
   saImportOmrAnswerKey,
@@ -37,6 +39,7 @@ import {
   type OmrQuestion,
   type OmrSheetResult,
 } from '@/src/lib/omr-api';
+import { OmrSheetDetailModal } from '@/src/components/omr/OmrResultsViews';
 import { colors, radius, spacing } from '@/src/theme';
 import { saveCsvToDevice } from '@/src/lib/save-csv-download';
 
@@ -190,12 +193,15 @@ export function SuperAdminOmrManager() {
   const schoolsLoadRef = useRef<Promise<void> | null>(null);
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
+  const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
   const [busy, setBusy] = useState(false);
   /** Expo DocumentPicker rejects if a second pick starts while one is open. */
   const pickingRef = useRef(false);
 
   const [name, setName] = useState('');
   const [examName, setExamName] = useState('');
+  const [program, setProgram] = useState('');
+  const [testName, setTestName] = useState('');
   const [productCode, setProductCode] = useState('');
   const [stream, setStream] = useState('');
   const [classNumber, setClassNumber] = useState('8');
@@ -314,6 +320,8 @@ export function SuperAdminOmrManager() {
   const resetForm = () => {
     setName('');
     setExamName('');
+    setProgram('');
+    setTestName('');
     setStream('');
     setClassNumber('8');
     setSubject('');
@@ -339,6 +347,8 @@ export function SuperAdminOmrManager() {
     setSelected(row);
     setName(row.name);
     setExamName(row.examName || '');
+    setProgram(row.program || '');
+    setTestName(row.testName || '');
     setProductCode(row.productCode);
     setStream((row.stream || '').toUpperCase());
     setClassNumber(row.classNumber);
@@ -382,6 +392,8 @@ export function SuperAdminOmrManager() {
     return {
       name: name.trim(),
       examName: examName.trim() || undefined,
+      program: program.trim() || undefined,
+      testName: testName.trim() || undefined,
       stream: stream.trim() || undefined,
       productCode,
       productName: product?.name,
@@ -699,6 +711,11 @@ export function SuperAdminOmrManager() {
                   {(row.targetSchoolAdminIds || []).length} schools
                   {row.examName ? ` · ${row.examName}` : ''}
                 </Text>
+                {row.program || row.testName ? (
+                  <Text style={styles.meta}>
+                    Sheet: {row.program || '—'} · {row.testName || '—'}
+                  </Text>
+                ) : null}
                 <View style={styles.actions}>
                   <SaButton label="Results" variant="outline" onPress={() => void openResults(row)} />
                   <SaButton label="Delete" variant="outline" onPress={() => remove(row)} />
@@ -715,7 +732,7 @@ export function SuperAdminOmrManager() {
             <Text style={styles.meta}>No scanned sheets yet for this assessment.</Text>
           ) : (
             results.map((r) => (
-              <View key={r.id} style={styles.row}>
+              <Pressable key={r.id} style={styles.row} onPress={() => setDetailSheet(r)}>
                 <Text style={styles.cardTitle}>
                   {r.studentName || r.rollNumber || 'Sheet'} · {r.percentage ?? 0}%
                 </Text>
@@ -727,9 +744,18 @@ export function SuperAdminOmrManager() {
                   Rank sec {r.rankSection ?? '-'} · class {r.rankClass ?? '-'} · school{' '}
                   {r.rankSchool ?? '-'} · {r.status}
                 </Text>
-              </View>
+                {r.programMismatch || r.testNameMismatch ? (
+                  <Text style={[styles.meta, { color: colors.danger }]}>⚠ Program/Test name mismatch</Text>
+                ) : null}
+              </Pressable>
             ))
           )}
+          <OmrSheetDetailModal
+            sheet={detailSheet}
+            questions={selected?.questions || []}
+            visible={!!detailSheet}
+            onClose={() => setDetailSheet(null)}
+          />
         </View>
       ) : (
         <View style={styles.form}>
@@ -799,6 +825,30 @@ export function SuperAdminOmrManager() {
               setStream(s);
               setSubject(s);
             }}
+          />
+
+          <SectionTitle>OMR Bubble Sheet Mapping</SectionTitle>
+          <Text style={styles.meta}>
+            Must match exactly which bubbles are printed/filled on the physical sheet — used to
+            verify the scanned sheet against this paper.
+          </Text>
+          <OttFilterDropdown
+            label="Sheet Program bubble"
+            value={program}
+            options={[
+              { value: '', label: 'Not set' },
+              ...OMR_PROGRAM_LABELS.map((p) => ({ value: p, label: p })),
+            ]}
+            onChange={(p) => setProgram(p)}
+          />
+          <OttFilterDropdown
+            label="Sheet Test Name bubble"
+            value={testName}
+            options={[
+              { value: '', label: 'Not set' },
+              ...OMR_TEST_NAME_LABELS.map((t) => ({ value: t, label: t })),
+            ]}
+            onChange={(t) => setTestName(t)}
           />
 
           <SectionTitle>Assign schools</SectionTitle>

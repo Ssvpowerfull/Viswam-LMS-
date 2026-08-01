@@ -30,6 +30,8 @@ import { fetchProducts, type Product } from '@/lib/products';
 import {
   downloadOmrAnswerKeyTemplate,
   fetchOmrSchoolPicker,
+  OMR_PROGRAM_LABELS,
+  OMR_TEST_NAME_LABELS,
   parseAnswerKeyCsvClient,
   questionsToCsv,
   saCreateOmrAssessment,
@@ -52,6 +54,8 @@ type Mode = 'list' | 'form' | 'results';
 type FormState = {
   name: string;
   examName: string;
+  program: string;
+  testName: string;
   productCode: string;
   stream: string;
   classNumber: string;
@@ -67,6 +71,8 @@ function emptyForm(productCode = ''): FormState {
   return {
     name: '',
     examName: '',
+    program: '',
+    testName: '',
     productCode,
     stream: '',
     classNumber: '8',
@@ -167,6 +173,8 @@ export default function OmrAssessmentManagement() {
     setForm({
       name: row.name || '',
       examName: row.examName || '',
+      program: row.program || '',
+      testName: row.testName || '',
       productCode: row.productCode || '',
       stream: (row.stream || '').toUpperCase(),
       classNumber: row.classNumber || '',
@@ -301,6 +309,8 @@ export default function OmrAssessmentManagement() {
     const body = {
       name: form.name.trim(),
       examName: form.examName.trim() || undefined,
+      program: form.program.trim() || undefined,
+      testName: form.testName.trim() || undefined,
       stream: form.stream.trim() || undefined,
       productCode: form.productCode,
       productName: product?.name,
@@ -553,6 +563,52 @@ export default function OmrAssessmentManagement() {
                   {STREAM_OPTIONS.map((s) => (
                     <SelectItem key={s} value={s}>
                       {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+          <h3 className="text-base font-bold text-slate-900">OMR Bubble Sheet Mapping</h3>
+          <p className="text-xs text-slate-500">
+            Must match exactly which bubbles are printed/filled on the physical sheet — used to
+            verify the scanned sheet against this paper.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Sheet Program bubble</Label>
+              <Select
+                value={form.program || undefined}
+                onValueChange={(program) => setForm({ ...form, program })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Not set" />
+                </SelectTrigger>
+                <SelectContent>
+                  {OMR_PROGRAM_LABELS.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {p}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Sheet Test Name bubble</Label>
+              <Select
+                value={form.testName || undefined}
+                onValueChange={(testName) => setForm({ ...form, testName })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Not set" />
+                </SelectTrigger>
+                <SelectContent>
+                  {OMR_TEST_NAME_LABELS.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
                     </SelectItem>
                   ))}
                 </SelectContent>

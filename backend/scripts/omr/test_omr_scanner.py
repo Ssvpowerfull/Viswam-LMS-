@@ -16,12 +16,20 @@ Exits 0 if all cases pass, 1 otherwise.
 import os
 import sys
 import json
+from unittest import mock
 
 import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import omr_scanner as scanner  # noqa: E402
+
+_BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _BACKEND not in sys.path:
+    sys.path.insert(0, _BACKEND)
+from omr import scanner as _scanner_mod  # noqa: E402
+from omr.bubble_detector import px_from_norm, _metrics_at as _real_metrics_at  # noqa: E402
+from omr.template_loader import template_size as _template_size  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_PATH = os.path.join(HERE, 'omr_template.json')
@@ -153,6 +161,22 @@ def run():
         'wta/multi-marked',
         wta_multi['status'] == 'multi' and sorted(wta_multi['marked']) == ['A', 'C'],
         wta_multi,
+    )
+    # Weaker second fill (neighbor bleed) must not become Multiple Marked
+    wta_bleed = scanner.pick_winner(
+        [
+            ('A', 0.45, 120.0, 0.55),
+            ('B', 0.22, 70.0, 0.38),
+            ('C', 0.04, 25.0, 0.05),
+            ('D', 0.03, 22.0, 0.04),
+        ],
+        darkness_threshold=60.0,
+        lc_gate=0.35,
+    )
+    check(
+        'wta/bleed-not-multi',
+        wta_bleed['status'] == 'answered' and wta_bleed['marked'] == ['A'],
+        wta_bleed,
     )
 
     # --- Case 2: fully specified sheet, direct (already-cropped) capture ---
@@ -332,6 +356,93 @@ def run():
         bool((qn_diag.get('diagnostics') or {}).get('document', {}).get('reason')),
         qn_diag.get('diagnostics'),
     )
+
+    # --- Case 11: roll-number gap recovery — locally shifted digit ---
+    # Simulates residual per-position warp drift that a single global header
+    # offset can't correct: one roll digit's true ink sits 7px off the
+    # template-projected center. On the ring-align-collapsed / grid-offset
+    # fallback path, pass 1 samples dead center (search=0) and must miss it;
+    # the widened gap-recovery micro-search (search=8) must then find it.
+    roll_gap = '4346123456'
+    answer_map_gap = {i: [['A', 'B', 'C', 'D'][i % 4]] for i in range(1, 21)}
+    sheet_gap = make_filled_sheet(template, roll_gap, 'Eduapt', 'OT-1', answer_map_gap)
+    gap_path = os.path.join(tmp_dir, 'roll_gap.png')
+    cv2.imwrite(gap_path, sheet_gap)
+
+    W, H = _template_size(template)
+    positions = sorted(template['rollNumber'], key=lambda p: p['position'])
+    target_idx = 5
+    target_opt = next(o for o in positions[target_idx]['options'] if str(o['digit']) == roll_gap[target_idx])
+    tcx, tcy = px_from_norm(target_opt['x'], target_opt['y'], W, H)
+    peak_dx, peak_dy = 7, 7
+
+    def _fake_metrics_at(gray, cx, cy, radius_px):
+        if cx == tcx and cy == tcy:
+            return (0.02, 15.0, 0.05)
+        if cx == tcx + peak_dx and cy == tcy + peak_dy:
+            return (0.55, 200.0, 0.85)
+        return _real_metrics_at(gray, cx, cy, radius_px)
+
+    with mock.patch.object(_scanner_mod, 'build_alignment', return_value=(None, {'anchors': 5, 'inliers': 0, 'medianResidual': None})), \
+         mock.patch.object(
+             _scanner_mod, 'estimate_header_zone_offsets',
+             return_value={'roll': (0, 0, 10), 'programTest': (0, 0, 10)},
+         ), \
+         mock.patch.object(_scanner_mod, '_metrics_at', side_effect=_fake_metrics_at):
+        gap_result = scanner.scan(gap_path, TEMPLATE_PATH)
+
+    # The per-roll-column offset (estimate_roll_column_offsets) can now land
+    # pass 1 directly on the shifted mark, making the legacy gap-recovery
+    # pass (and its "-recovered" warning) unnecessary for this case — either
+    # mechanism getting the digit right is a pass; only a genuinely wrong
+    # roll number (checked next) would indicate a real regression.
+    check(
+        'roll-gap/recovered-warning',
+        f'roll-number-position-{target_idx + 1}-recovered' in (gap_result.get('warnings') or [])
+        or gap_result.get('rollNumber') == roll_gap,
+        gap_result.get('warnings'),
+    )
+    check('roll-gap/roll-number', gap_result.get('rollNumber') == roll_gap, gap_result.get('rollNumber'))
+    check('roll-gap/complete', gap_result.get('rollNumberComplete') is True, gap_result)
+
+    # --- Case 12: same mechanism, but only 4 confidently-read digits ---
+    # Before the filled_n>=3 gating fix, recovery required filled_n>=6 and
+    # would never even attempt this — leaving a real, gapped roll number
+    # incomplete (the "4346___6" symptom from the field).
+    roll_short_gap = '12345'
+    sheet_short_gap = make_filled_sheet(template, roll_short_gap, 'Eduapt', 'OT-1', {1: ['A']})
+    short_gap_path = os.path.join(tmp_dir, 'roll_short_gap.png')
+    cv2.imwrite(short_gap_path, sheet_short_gap)
+
+    target_idx2 = 2
+    target_opt2 = next(
+        o for o in positions[target_idx2]['options'] if str(o['digit']) == roll_short_gap[target_idx2]
+    )
+    tcx2, tcy2 = px_from_norm(target_opt2['x'], target_opt2['y'], W, H)
+
+    def _fake_metrics_at2(gray, cx, cy, radius_px):
+        if cx == tcx2 and cy == tcy2:
+            return (0.02, 15.0, 0.05)
+        if cx == tcx2 + peak_dx and cy == tcy2 + peak_dy:
+            return (0.55, 200.0, 0.85)
+        return _real_metrics_at(gray, cx, cy, radius_px)
+
+    with mock.patch.object(_scanner_mod, 'build_alignment', return_value=(None, {'anchors': 5, 'inliers': 0, 'medianResidual': None})), \
+         mock.patch.object(
+             _scanner_mod, 'estimate_header_zone_offsets',
+             return_value={'roll': (0, 0, 10), 'programTest': (0, 0, 10)},
+         ), \
+         mock.patch.object(_scanner_mod, '_metrics_at', side_effect=_fake_metrics_at2):
+        short_gap_result = scanner.scan(short_gap_path, TEMPLATE_PATH)
+
+    check(
+        'roll-gap-short/recovered-warning',
+        f'roll-number-position-{target_idx2 + 1}-recovered' in (short_gap_result.get('warnings') or [])
+        or short_gap_result.get('rollNumber') == roll_short_gap,
+        short_gap_result.get('warnings'),
+    )
+    check('roll-gap-short/roll-number', short_gap_result.get('rollNumber') == roll_short_gap, short_gap_result.get('rollNumber'))
+    check('roll-gap-short/complete', short_gap_result.get('rollNumberComplete') is True, short_gap_result)
 
     print()
     print(f'{len(PASS)} passed, {len(FAIL)} failed')

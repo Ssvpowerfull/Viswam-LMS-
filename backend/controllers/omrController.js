@@ -24,6 +24,45 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CORRECTED_DIR = path.join(__dirname, '../uploads/omr/corrected');
+const RAW_REVIEW_DIR = path.join(__dirname, '../uploads/omr/raw-review');
+
+/**
+ * Whether a scan result is worth keeping the raw source photo for —
+ * without it, a reported misread can only be re-diagnosed against the
+ * already-warped "corrected" image, which is unreliable (re-running
+ * localization on an already-canonical-sized image gives misleading
+ * results). Only kept for scans that actually look questionable, so this
+ * doesn't retain a raw copy of every clean scan.
+ */
+function scanLooksProblematic(scan) {
+  if (!scan) return true;
+  if (!scan.ok) return true;
+  if (scan.rollNumberComplete === false) return true;
+  if (Array.isArray(scan.multiMarkedQuestions) && scan.multiMarkedQuestions.length > 0) return true;
+  if (typeof scan.scanConfidence === 'number' && scan.scanConfidence < 0.75) return true;
+  return false;
+}
+
+/** Best-effort: move the raw upload into the review folder instead of
+ * deleting it. Falls back to copy+unlink if rename fails (e.g. cross-device). */
+function keepRawForReview(srcPath) {
+  fs.mkdir(RAW_REVIEW_DIR, { recursive: true }, (mkdirErr) => {
+    if (mkdirErr) {
+      fs.unlink(srcPath, () => {});
+      return;
+    }
+    const destPath = path.join(
+      RAW_REVIEW_DIR,
+      `review-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(srcPath) || '.jpg'}`,
+    );
+    fs.rename(srcPath, destPath, (renameErr) => {
+      if (!renameErr) return;
+      fs.copyFile(srcPath, destPath, () => {
+        fs.unlink(srcPath, () => {});
+      });
+    });
+  });
+}
 
 function oid(id) {
   try {
@@ -812,17 +851,21 @@ export async function submitTeacherOmrSheets(req, res) {
 /**
  * Runs the CV bubble scanner on a single freshly-captured sheet photo and
  * returns the detected roll number / program / test name / answers for the
- * teacher to review before final submit. Does not persist anything — the
- * temp upload is deleted once scanned.
+ * teacher to review before final submit. The raw upload is deleted for
+ * clean scans; for questionable ones (failed, incomplete roll, multi-marks,
+ * low confidence) it's kept in uploads/omr/raw-review/ so a reported
+ * misread can be re-diagnosed against the actual source photo rather than
+ * the already-warped corrected image.
  */
 export async function previewTeacherOmrSheet(req, res) {
   const file = req.file;
+  let scan;
   try {
     if (!file) return res.status(400).json({ message: 'sheet image is required' });
 
     const correctedFilename = `corrected-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
     const correctedPath = path.join(CORRECTED_DIR, correctedFilename);
-    const scan = await scanOmrSheet(file.path, correctedPath);
+    scan = await scanOmrSheet(file.path, correctedPath);
 
     let assessmentProgram = null;
     let assessmentTestName = null;
@@ -892,7 +935,11 @@ export async function previewTeacherOmrSheet(req, res) {
     return res.status(500).json({ message: err.message || 'Failed to scan sheet' });
   } finally {
     if (file?.path) {
-      fs.unlink(file.path, () => {});
+      if (scanLooksProblematic(scan)) {
+        keepRawForReview(file.path);
+      } else {
+        fs.unlink(file.path, () => {});
+      }
     }
   }
 }

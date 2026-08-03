@@ -68,6 +68,17 @@ def _best_dark_square_in_roi(gray, x0, y0, x1, y1, expected_size):
             score = mean_dark * (0.55 + 0.45 * size_score)
             if best is None or score > best[2]:
                 best = (cx, cy, score)
+
+    if best is None:
+        # Blob detection fails when the square's outline merges with adjacent
+        # line art (e.g. touching a signature-box border) — every connected
+        # component then has the wrong shape/size and gets filtered out even
+        # though the square is clearly present. Correlation against a
+        # synthetic filled-square kernel finds it without needing a clean
+        # isolated blob.
+        match = eng._template_match_dark_square(gray, x0, y0, x1, y1, expected_size)
+        if match is not None:
+            return match
     return best
 
 

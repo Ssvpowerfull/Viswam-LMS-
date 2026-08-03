@@ -27,9 +27,17 @@ from .bubble_detector import (
     _metrics_at,
 )
 from .grid_align import build_alignment
-from .grid_offset import estimate_grid_offset, estimate_header_offset
+from .grid_offset import (
+    estimate_column_offsets,
+    estimate_grid_offset,
+    estimate_header_offset,
+    estimate_header_zone_offsets,
+    estimate_roll_column_offsets,
+    offset_for_question,
+)
 from .confidence import pick_single, pick_winner, finalize_roll_number
 from .constants import (
+    FALLBACK_ABS_THRESHOLD,
     LOW_SCAN_CONFIDENCE_ERROR,
     MIN_ROLL_CONFIDENCE,
     MIN_SCAN_CONFIDENCE,
@@ -151,66 +159,144 @@ def scan(image_path, template_path, save_corrected_path=None):
             'localizationMethod': method,
         }
 
+    def _align_trusted(diag: dict) -> bool:
+        """Accept a ring fit that is either dense or sparse-but-coherent.
+
+        Wide search windows inflate outlier anchors on a repetitive bubble
+        grid, so inlier-*ratio* alone rejects usable fits. Prefer residual +
+        absolute inlier count, and reject sparse fits with a large median
+        page offset (content shifted under locked corners — column-offset
+        handles that better than a bottom-heavy homography).
+        """
+        inliers = int(diag.get('inliers') or 0)
+        residual = float(diag.get('medianResidual') or 999.0)
+        anchors = max(int(diag.get('anchors') or 0), 1)
+        ratio = inliers / anchors
+        if residual > 4.5 or inliers < 25:
+            return False
+        field_n = int(diag.get('fieldAnchors') or inliers)
+        if field_n < 30 and ratio < 0.35:
+            med_off = float(diag.get('medianOffset') or 0.0)
+            if med_off > 12.0 and ratio < 0.25:
+                return False
+        if ratio >= 0.50 and inliers >= 80:
+            return True
+        if inliers >= 30 and residual <= 2.5 and ratio >= 0.20:
+            return True
+        if inliers >= 40 and residual <= 3.5 and ratio >= 0.25:
+            return True
+        return False
+
     # Primary alignment: snap every sample point to the printed bubble rings.
     # Works on blank sheets and corrects drift that varies across the page
     # (folds, soft warps) which a single global offset cannot.
     align_field, align_diag = build_alignment(gray, template)
-    if align_field is not None:
+    align_trusted = False
+    if align_field is not None and _align_trusted(align_diag):
+        align_trusted = True
         warnings.append(
             f"ring-align:anchors={align_diag['anchors']}"
             f":inliers={align_diag['inliers']}:res={align_diag['medianResidual']}"
         )
-        # Low-res / heavily compressed photos: rings alias and matches snap to
-        # the wrong circles. Good photos fit 60%+ of anchors; garbage fits <30%.
-        # Reject rather than decode a grid we know is misplaced.
-        inlier_ratio = align_diag['inliers'] / max(align_diag['anchors'], 1)
-        if inlier_ratio < 0.30 and align_diag['inliers'] < 120:
-            return {
-                'ok': False,
-                'error': (
-                    'Photo resolution is too low to read the bubbles reliably. '
-                    'Use the original camera photo (not a chat/WhatsApp forward) '
-                    'or retake closer so the sheet fills the frame.'
-                ),
-                'warnings': warnings + ['ring-align-collapsed'],
-                'qualityScore': round(qscore, 1),
-                'localizationMethod': method,
-                'blurVariance': round(blur_var, 1),
-            }
+    else:
+        # Default / weak fit — try a modestly wider window once, then fall
+        # through to fast column-offset (avoid search=34; it blew the 30s
+        # Node spawn timeout on phone photos).
+        retry_field, retry_diag = build_alignment(gray, template, search=22)
+        if retry_field is not None and _align_trusted(retry_diag):
+            align_field, align_diag = retry_field, retry_diag
+            align_trusted = True
+            warnings.append(
+                f"ring-align-retry:anchors={align_diag['anchors']}"
+                f":inliers={align_diag['inliers']}:res={align_diag['medianResidual']}"
+            )
+        else:
+            if align_field is not None:
+                warnings.append(
+                    f"ring-align-rejected:anchors={align_diag['anchors']}"
+                    f":inliers={align_diag['inliers']}:res={align_diag.get('medianResidual')}"
+                )
+            align_field = None
+            warnings.append('ring-align-fallback:column-offset')
 
-    off_x = off_y = hdr_x = hdr_y = 0
+    off_x = off_y = roll_hdr_x = roll_hdr_y = pt_hdr_x = pt_hdr_y = 0
+    column_offsets: dict = {}
+    roll_column_offsets: dict = {}
+    zone_aligned = False
     if align_field is None:
-        # Fallback: pen-mark based global offsets (legacy path).
-        # Skip header offset on weak locks — searching snapped onto printed "9"
-        # labels and produced garbage rolls like 8344199991.
-        off_x, off_y, n_strong = estimate_grid_offset(gray, template)
-        if n_strong >= 8 and (off_x or off_y):
-            warnings.append(f'grid-offset:{off_x},{off_y}:n={n_strong}')
+        # Fallback: pen-mark offsets. Drift often varies by answer column after
+        # a soft phone warp, so prefer per-column medians over one global shift.
+        # Wider search (±28) — residual after corner lock is commonly 15–30px.
+        column_offsets, (off_x, off_y), n_strong = estimate_column_offsets(
+            gray, template, search=28, step=2
+        )
+        if column_offsets or (n_strong >= 8 and (off_x or off_y)):
+            zone_aligned = bool(column_offsets)
+            col_parts = ','.join(
+                f"{a}-{b}:{dx},{dy}" for (a, b), (dx, dy) in sorted(column_offsets.items())
+            )
+            warnings.append(f'column-offset:global={off_x},{off_y}:n={n_strong}:{col_parts}')
+        else:
+            off_x, off_y, n_strong = estimate_grid_offset(gray, template, search=28, step=2)
+            if n_strong >= 8 and (off_x or off_y):
+                warnings.append(f'grid-offset:{off_x},{off_y}:n={n_strong}')
 
-        if warp_lock >= 0.40 and not soft_fallback and aligned:
-            hdr_x, hdr_y, n_hdr = estimate_header_offset(header_gray, template)
-            if n_hdr >= 6 and (hdr_x or hdr_y):
-                warnings.append(f'header-offset:{hdr_x},{hdr_y}:n={n_hdr}')
+        # Header band often drifts differently from the answer grid — estimate
+        # it independently (do not reuse column-1 offset; that misreads roll).
+        # The roll grid and the program/test-name block are also spatially
+        # separate and can each carry their own residual drift, so they get
+        # independent offsets rather than one averaged header-wide shift
+        # (averaging can leave both wrong even when each has a confident,
+        # individually-findable answer).
+        if warp_lock >= 0.40 and not soft_fallback:
+            zone_offsets = estimate_header_zone_offsets(header_gray, template, search=24)
+            roll_hdr_x, roll_hdr_y, n_roll = zone_offsets.get('roll', (0, 0, 0))
+            pt_hdr_x, pt_hdr_y, n_pt = zone_offsets.get('programTest', (0, 0, 0))
+            if n_roll >= 4 and (roll_hdr_x or roll_hdr_y):
+                warnings.append(f'roll-offset:{roll_hdr_x},{roll_hdr_y}:n={n_roll}')
             else:
-                hdr_x, hdr_y = 0, 0
-        elif soft_fallback or not aligned:
-            warnings.append('header-offset-skipped:soft-or-unaligned')
+                roll_hdr_x, roll_hdr_y = 0, 0
+            if n_pt >= 3 and (pt_hdr_x or pt_hdr_y):
+                warnings.append(f'program-test-offset:{pt_hdr_x},{pt_hdr_y}:n={n_pt}')
+            else:
+                pt_hdr_x, pt_hdr_y = 0, 0
 
-    def px_header(nx, ny):
+            # Even the roll-wide offset (fit across all 100 roll bubbles) can
+            # average away real per-column drift in the dense 10x10 grid —
+            # same reasoning as answer-column-offset, one level deeper. A
+            # column absent from this dict falls back to the roll-wide offset.
+            roll_column_offsets = estimate_roll_column_offsets(header_gray, template, search=15)
+            if roll_column_offsets:
+                col_parts = ','.join(
+                    f"{p}:{dx},{dy}" for p, (dx, dy) in sorted(roll_column_offsets.items())
+                )
+                warnings.append(f'roll-column-offset:{col_parts}')
+        elif soft_fallback:
+            warnings.append('header-offset-skipped:soft-fallback')
+
+    def px_header(nx, ny, zone: str = 'roll', position: int | None = None):
         x, y = px_from_norm(nx, ny, W, H)
         if align_field is not None:
             return align_field.map_point(x, y)
-        return x + hdr_x, y + hdr_y
+        if zone == 'programTest':
+            return x + pt_hdr_x, y + pt_hdr_y
+        if position is not None and position in roll_column_offsets:
+            dx, dy = roll_column_offsets[position]
+            return x + dx, y + dy
+        return x + roll_hdr_x, y + roll_hdr_y
 
-    def px_questions(nx, ny):
+    def px_questions(nx, ny, qnum=None):
         x, y = px_from_norm(nx, ny, W, H)
         if align_field is not None:
             return align_field.map_point(x, y)
+        if qnum is not None and column_offsets:
+            dx, dy = offset_for_question(column_offsets, (off_x, off_y), int(qnum))
+            return x + dx, y + dy
         return x + off_x, y + off_y
 
-    def header_metrics(nx, ny, search: int = 0):
+    def header_metrics(nx, ny, search: int = 0, zone: str = 'roll', position: int | None = None):
         """Sample header bubble on raw ink gray; optional tiny pen-only search."""
-        cx, cy = px_header(nx, ny)
+        cx, cy = px_header(nx, ny, zone=zone, position=position)
         center = _metrics_at(header_gray, cx, cy, radius_px)
         if search <= 0:
             return center
@@ -224,10 +310,16 @@ def scan(image_path, template_path, save_corrected_path=None):
                 # Never slide onto printed digit glyphs from an empty center
                 if center[2] < 0.18 and lc < 0.50:
                     continue
-                if d < 165 or lc < 0.45:
+                # Absolute darkness floor was calibrated against clean/synthetic
+                # renders (marks reliably >=200). Real photocopies and faint
+                # pen strokes can legitimately peak much lower (~110-130) while
+                # still being clearly ink relative to their own ring background
+                # (lc requirement below is what actually guards against
+                # snapping onto printed structure, not this floor).
+                if d < FALLBACK_ABS_THRESHOLD * 1.2 or lc < 0.40:
                     continue
                 sc = d * (0.45 + 0.55 * lc) + fr * 40.0
-                if sc > best_score + 22:
+                if sc > best_score + 15:
                     best_score = sc
                     best = (fr, d, lc)
         return best
@@ -236,14 +328,17 @@ def scan(image_path, template_path, save_corrected_path=None):
     question_metrics = {}
     header_scores = []
 
-    # Pass 1: template (+ header offset) only — safe for blank/short rolls.
-    # Ring-anchored header gets a tiny pen-only search for off-center fills.
-    hdr_search = 4 if align_field is not None else 0
+    # Pass 1: template (+ header offset). Wider micro-search when we have an
+    # offset lock so faint center-dot fills still win over neighbors.
+    hdr_search = 8 if (align_trusted or roll_hdr_x or roll_hdr_y or pt_hdr_x or pt_hdr_y) else 0
     roll_positions = []
     for pos in sorted(template['rollNumber'], key=lambda p: p['position']):
         opts = []
+        position = pos['position']
         for opt in pos['options']:
-            fill_ratio, darkness, local_contrast = header_metrics(opt['x'], opt['y'], search=hdr_search)
+            fill_ratio, darkness, local_contrast = header_metrics(
+                opt['x'], opt['y'], search=hdr_search, position=position
+            )
             score = float(darkness * (0.65 + 0.35 * local_contrast))
             all_scores.append(score)
             header_scores.append(score)
@@ -252,7 +347,9 @@ def scan(image_path, template_path, save_corrected_path=None):
 
     program_opts = []
     for p in template['program']:
-        fill_ratio, darkness, local_contrast = header_metrics(p['x'], p['y'], search=hdr_search)
+        fill_ratio, darkness, local_contrast = header_metrics(
+            p['x'], p['y'], search=hdr_search, zone='programTest'
+        )
         score = float(darkness * (0.65 + 0.35 * local_contrast))
         all_scores.append(score)
         header_scores.append(score)
@@ -260,20 +357,30 @@ def scan(image_path, template_path, save_corrected_path=None):
 
     testname_opts = []
     for p in template['testName']:
-        fill_ratio, darkness, local_contrast = header_metrics(p['x'], p['y'], search=hdr_search)
+        fill_ratio, darkness, local_contrast = header_metrics(
+            p['x'], p['y'], search=hdr_search, zone='programTest'
+        )
         score = float(darkness * (0.65 + 0.35 * local_contrast))
         all_scores.append(score)
         header_scores.append(score)
         testname_opts.append((p['label'], score))
 
     # Ring-anchored centers make a small ink search safe (off-center fills);
-    # unanchored centers must not search — they'd snap onto printed labels.
-    ink_search = 8 if align_field is not None else 0
+    # column-offset centres are close enough for a modest search too.
+    # Unanchored template centres must not search — they'd snap onto labels.
+    # Pass-1 search stays tight (≤4) so residual warp does not pull a
+    # neighboring option / grid line into a false Multiple Marked. Blank rows
+    # get a wider exclusive rescue pass below (≤ half bubble spacing).
+    ink_search = 8 if align_trusted else (4 if zone_aligned else 0)
     dark_map = build_darkness_map(gray, radius_px) if ink_search else None
+    question_centers: dict[int, list[tuple[str, int, int]]] = {}
     for q in template['questions']:
         opts = []
+        qnum = q['number']
+        centers = []
         for opt in q['options']:
-            cx, cy = px_questions(opt['x'], opt['y'])
+            cx, cy = px_questions(opt['x'], opt['y'], qnum=qnum)
+            centers.append((opt['label'], int(cx), int(cy)))
             if ink_search:
                 fill_ratio, darkness, local_contrast = bubble_metrics_fast(
                     gray, dark_map, cx, cy, radius_px, ink_search
@@ -284,6 +391,7 @@ def scan(image_path, template_path, save_corrected_path=None):
                 )
             all_scores.append(darkness)
             opts.append((opt['label'], fill_ratio, darkness, local_contrast))
+        question_centers[q['number']] = centers
         question_metrics[q['number']] = opts
 
     threshold = compute_global_threshold(all_scores)
@@ -314,22 +422,27 @@ def scan(image_path, template_path, save_corrected_path=None):
         roll_positions, header_threshold
     )
 
-    # Recover only interior gaps on clearly filled long rolls (6+ digits already
-    # found). Never run on short/blank sheets — micro-search hits printed glyphs.
+    # Recover interior gaps once the warp lock itself is trustworthy (a real
+    # geometric signal), rather than gating on how many digits already
+    # happened to clear the strict first pass — a roll with 3-4 confident
+    # digits and a couple of soft gaps (e.g. "4346___6") deserves the same
+    # pen-only micro-search as a mostly-filled one. `aligned` (document-
+    # boundary detection) is a weaker proxy for warp trust than warp_lock
+    # itself, so it's no longer required here. Still never run on soft
+    # fallbacks / blank sheets — micro-search would hit printed glyphs.
     filled_n = sum(1 for d in roll_digits if d != '_')
     if (
         (not soft_fallback)
-        and filled_n >= 6
+        and filled_n >= 3
         and '_' in roll_digits
         and warp_lock >= 0.55
-        and aligned
     ):
         for idx, pos in enumerate(sorted(template['rollNumber'], key=lambda p: p['position'])):
             if roll_digits[idx] != '_':
                 continue
             opts = []
             for opt in pos['options']:
-                fr, d, lc = header_metrics(opt['x'], opt['y'], search=6)
+                fr, d, lc = header_metrics(opt['x'], opt['y'], search=8, position=pos['position'])
                 opts.append((str(opt['digit']), float(d * (0.65 + 0.35 * lc))))
             label, conf, ambiguous = pick_single(opts, header_threshold)
             if label is not None and not ambiguous and conf >= 0.7:
@@ -356,10 +469,10 @@ def scan(image_path, template_path, save_corrected_path=None):
     # Defer hard reject until after answer decode — short/unclear roll can still
     # keep answer bubbles for the teacher to attach a typed roll number.
     program_label, program_conf, program_ambiguous = pick_single(program_opts, header_threshold)
-    if program_label is None and not soft_fallback and aligned and warp_lock >= 0.55:
+    if program_label is None and not soft_fallback and warp_lock >= 0.55:
         program_opts = []
         for p in template['program']:
-            fr, d, lc = header_metrics(p['x'], p['y'], search=6)
+            fr, d, lc = header_metrics(p['x'], p['y'], search=6, zone='programTest')
             program_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
         program_label, program_conf, program_ambiguous = pick_single(program_opts, header_threshold)
     if program_label is None:
@@ -368,10 +481,10 @@ def scan(image_path, template_path, save_corrected_path=None):
         warnings.append('program-ambiguous')
 
     testname_label, testname_conf, testname_ambiguous = pick_single(testname_opts, header_threshold)
-    if testname_label is None and not soft_fallback and aligned and warp_lock >= 0.55:
+    if testname_label is None and not soft_fallback and warp_lock >= 0.55:
         testname_opts = []
         for p in template['testName']:
-            fr, d, lc = header_metrics(p['x'], p['y'], search=6)
+            fr, d, lc = header_metrics(p['x'], p['y'], search=6, zone='programTest')
             testname_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
         testname_label, testname_conf, testname_ambiguous = pick_single(
             testname_opts, header_threshold
@@ -388,8 +501,44 @@ def scan(image_path, template_path, save_corrected_path=None):
     skipped = []
     uncertain = []
 
+    # Under a shaky registration (soft fallback / weak warp lock / column
+    # offset), grid drift and ink bleed from a neighboring bubble can look
+    # like a second fill. Raise the local-contrast bar for Multiple Marked.
+    lc_gate = 0.35 if zone_aligned else (0.30 if (soft_fallback or warp_lock < 0.55) else 0.20)
+    # Wider exclusive rescue for blank rows after a column-offset lock.
+    # Half of A–B spacing is ~27px; 14 stays clear of neighbor centers.
+    blank_rescue_search = 14 if zone_aligned else 0
+    if blank_rescue_search and dark_map is None:
+        dark_map = build_darkness_map(gray, radius_px)
+
     for qnum in sorted(question_metrics.keys()):
-        decision = pick_winner(question_metrics[qnum], threshold)
+        decision = pick_winner(question_metrics[qnum], threshold, lc_gate=lc_gate)
+        if (
+            decision['status'] in ('blank', 'erased', 'uncertain')
+            and blank_rescue_search
+            and qnum in question_centers
+        ):
+            opts = []
+            for label, cx, cy in question_centers[qnum]:
+                fr, d, lc = bubble_metrics_fast(
+                    gray, dark_map, cx, cy, radius_px, blank_rescue_search
+                )
+                opts.append((label, fr, d, lc))
+            retry = pick_winner(opts, threshold, lc_gate=lc_gate)
+            ranked = sorted(opts, key=lambda t: -t[2])
+            top = ranked[0]
+            second = ranked[1] if len(ranked) > 1 else (None, 0.0, 0.0, 0.0)
+            # Only promote a decisive single fill — never a rescue multi.
+            if (
+                retry['status'] == 'answered'
+                and top[2] >= 90.0
+                and top[3] >= 0.45
+                and second[2] < top[2] * 0.55
+            ):
+                decision = retry
+                question_metrics[qnum] = opts
+                warnings.append(f'q{qnum}-blank-rescue')
+
         decisions[qnum] = decision
         status = decision['status']
         # Legacy map: keep multi marks visible; omit uncertain guesses
@@ -456,15 +605,15 @@ def scan(image_path, template_path, save_corrected_path=None):
     total_q = max(len(answers), 1)
 
     # Only reject obvious mis-reads (printed-9 snap / near-empty decode on a
-    # soft warp). Incomplete roll + missing program is OK — teacher can type it.
+    # weak soft warp). Incomplete roll + missing program is OK — teacher can type it.
+    # Usable warp-lock (≥0.55) with a few answers should not hard-fail.
     roll_nines = (roll_number or '').count('9') >= 5
-    garbage = (
-        soft_fallback
-        and (
-            roll_nines
-            or (answered_n < 12 and overall_confidence < 0.55)
-            or (answered_n < 8)
-        )
+    weak_soft_lock = warp_lock < 0.55
+    garbage = soft_fallback and (
+        roll_nines
+        or (weak_soft_lock and answered_n < 12 and overall_confidence < 0.55)
+        or (weak_soft_lock and answered_n < 8)
+        or (answered_n < 3 and overall_confidence < 0.45)
     )
     if garbage:
         return {

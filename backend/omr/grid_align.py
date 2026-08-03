@@ -5,7 +5,7 @@ so alignment works on blank sheets and corrects warp drift that varies across
 the page (folds, soft corner locks, lens distortion).
 
 Pipeline:
-  1. For every template bubble, match a synthetic ring/disk kernel in a small
+  1. For empty template bubbles, match a synthetic ring kernel in a small
      search window around the expected center.
   2. Fit a RANSAC homography template->measured over all confident matches.
   3. Keep a sparse residual field (inlier errors after homography) and apply
@@ -21,7 +21,10 @@ from .bubble_detector import px_from_norm
 from .template_loader import bubble_radius_px, template_size
 
 # Match acceptance / fitting knobs
-MIN_MATCH_SCORE = 0.30
+# The answer grid is deliberately repetitive. A permissive match can latch
+# onto a filled bubble or table line and still yield a mathematically valid,
+# but wrong, homography.
+MIN_MATCH_SCORE = 0.42
 MIN_ANCHORS_FOR_FIT = 25
 RANSAC_REPROJ_PX = 5.0
 RESIDUAL_NEIGHBORS = 8
@@ -29,17 +32,18 @@ RESIDUAL_CLIP_PX = 15.0
 
 
 def _make_kernels(radius_px: float) -> list[np.ndarray]:
-    """Synthetic bubble appearances: empty ring and filled disk."""
+    """Synthetic appearance of an empty printed bubble ring.
+
+    Filled disks are student data, not stable form geometry. Including them
+    in alignment lets answers pull the grid toward an adjacent option.
+    """
     r = max(6, int(round(radius_px)))
     size = 2 * r + 7
     c = size // 2
     ring = np.full((size, size), 255, np.uint8)
     cv2.circle(ring, (c, c), r, 40, 2, lineType=cv2.LINE_AA)
     ring = cv2.GaussianBlur(ring, (3, 3), 0)
-    disk = np.full((size, size), 255, np.uint8)
-    cv2.circle(disk, (c, c), r, 30, -1, lineType=cv2.LINE_AA)
-    disk = cv2.GaussianBlur(disk, (3, 3), 0)
-    return [ring, disk]
+    return [ring]
 
 
 def _iter_bubble_points(template: dict):
@@ -81,8 +85,28 @@ def detect_ring_anchors(
                 best_score = float(max_val)
                 best_dx = max_loc[0] + half - margin
                 best_dy = max_loc[1] + half - margin
-        if best_score >= MIN_MATCH_SCORE and abs(best_dx) <= search and abs(best_dy) <= search:
-            anchors.append((float(cx), float(cy), float(cx + best_dx), float(cy + best_dy), best_score))
+        # Reject search-boundary latches — on a repetitive bubble grid those are
+        # almost always a neighboring ring, not the intended one.
+        if abs(best_dx) >= search - 1 or abs(best_dy) >= search - 1:
+            continue
+        # Emptiness must be checked at the *matched* centre. Checking the
+        # template centre rejects valid snaps away from a filled bubble and
+        # accepts snaps that landed on ink elsewhere.
+        mx = int(round(cx + best_dx))
+        my = int(round(cy + best_dy))
+        center_r = max(3, int(round(radius * 0.42)))
+        if (
+            my - center_r < 0
+            or mx - center_r < 0
+            or my + center_r >= gray.shape[0]
+            or mx + center_r >= gray.shape[1]
+        ):
+            continue
+        center_mean = float(np.mean(
+            gray[my - center_r:my + center_r + 1, mx - center_r:mx + center_r + 1]
+        ))
+        if best_score >= MIN_MATCH_SCORE and center_mean >= 130.0:
+            anchors.append((float(cx), float(cy), float(mx), float(my), best_score))
     return anchors
 
 
@@ -118,7 +142,12 @@ class AlignmentField:
 def build_alignment(gray: np.ndarray, template: dict, search: int = 16):
     """Returns (AlignmentField | None, diagnostics dict)."""
     anchors = detect_ring_anchors(gray, template, search=search)
-    diag = {'anchors': len(anchors), 'inliers': 0, 'medianResidual': None}
+    diag = {
+        'anchors': len(anchors),
+        'inliers': 0,
+        'medianResidual': None,
+        'medianOffset': None,
+    }
     if len(anchors) < MIN_ANCHORS_FOR_FIT:
         return None, diag
 
@@ -142,10 +171,12 @@ def build_alignment(gray: np.ndarray, template: dict, search: int = 16):
     norms = np.linalg.norm(residuals, axis=1)
     keep = norms <= (RESIDUAL_CLIP_PX + 5.0)
     med_res = float(np.median(norms[inl])) if inl.any() else float(np.median(norms))
+    raw_offsets = np.linalg.norm(dst - src, axis=1)
 
     diag['inliers'] = int(inl.sum())
     diag['fieldAnchors'] = int(keep.sum())
     diag['medianResidual'] = round(med_res, 2)
+    diag['medianOffset'] = round(float(np.median(raw_offsets)), 2)
     field = AlignmentField(
         hmat, proj[keep].astype(np.float64), residuals[keep].astype(np.float64), int(inl.sum())
     )

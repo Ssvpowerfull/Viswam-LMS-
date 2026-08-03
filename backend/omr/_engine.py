@@ -306,6 +306,50 @@ def warp_to_canonical(img, template):
     return warped, False
 
 
+def _template_match_dark_square(gray, x0, y0, x1, y1, expected_size):
+    """Isolation-based fallback for a printed corner square.
+
+    Contour/blob detection fails whenever the square's own outline merges
+    with adjacent line art (e.g. a signature-box border touching the corner
+    mark) — the connected component then has the wrong aspect/size and gets
+    filtered out even though the square is clearly there.
+
+    Plain kernel correlation (matchTemplate against a filled-square kernel)
+    is NOT safe here: normalized cross-correlation can peak at 1.0 against
+    an unrelated dense/dark region (e.g. answer-grid lines) that merely has
+    locally low variance, with no actual isolated square. Instead, scan for
+    a k-sized window that is genuinely dark (a real mark) AND surrounded by
+    a substantially lighter ring (real paper margin) — the defining visual
+    signature of a printed corner square, which a dense grid interior does
+    not have. Returns (cx, cy, score) or None.
+    """
+    h, w = gray.shape[:2]
+    x0, y0 = max(0, int(x0)), max(0, int(y0))
+    x1, y1 = min(w, int(x1)), min(h, int(y1))
+    if x1 - x0 < 10 or y1 - y0 < 10:
+        return None
+    crop = gray[y0:y1, x0:x1].astype(np.float32)
+    k = max(5, int(round(expected_size * 0.82)))
+    if k % 2 == 0:
+        k += 1
+    win = int(k * 2.2)
+    if win % 2 == 0:
+        win += 1
+    if win >= min(crop.shape[:2]):
+        return None
+    inner = cv2.blur(crop, (k, k))
+    outer = cv2.blur(crop, (win, win))
+    ring = (win * win * outer - k * k * inner) / float(win * win - k * k)
+    isolation = ring - inner
+    mask = (inner < 140) & (ring > 190)
+    scored = np.where(mask, isolation, -1e9)
+    iy, ix = np.unravel_index(int(np.argmax(scored)), scored.shape)
+    best_score = float(scored[iy, ix])
+    if best_score < 80:
+        return None
+    return (float(x0 + ix), float(y0 + iy), best_score)
+
+
 def detect_corner_square(gray, expected_cx, expected_cy, search_radius, expected_size):
     """Looks for the printed black registration square within a search window
     around its expected canonical position. Returns
@@ -365,6 +409,18 @@ def detect_corner_square(gray, expected_cx, expected_cy, search_radius, expected
 
     diag['candidates'] = considered
     if best is None:
+        # Blob detection failed — the square may be touching/merged with
+        # adjacent line art (signature box, table border). Try correlation.
+        match = _template_match_dark_square(gray, x0, y0, x1, y1, expected_size)
+        if match is not None:
+            mcx, mcy, score = match
+            dist = ((mcx - expected_cx) ** 2 + (mcy - expected_cy) ** 2) ** 0.5
+            if dist <= search_radius:
+                diag['reason'] = f'found via template-match dist={dist:.1f}px score={score:.1f}'
+                diag['detected'] = [round(mcx, 1), round(mcy, 1)]
+                diag['distancePx'] = round(float(dist), 2)
+                diag['method'] = 'template-match'
+                return (mcx, mcy), diag
         diag['reason'] = f'no square-ish dark blob in radius={search_radius:.1f}px'
         return None, diag
     diag['reason'] = f'found dist={best_dist:.1f}px'

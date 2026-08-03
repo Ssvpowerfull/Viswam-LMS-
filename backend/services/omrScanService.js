@@ -18,7 +18,7 @@ const TEMPLATE_PATH = path.join(SCANNER_DIR, 'omr_template.json');
 export const OMR_PROGRAM_LABELS = ['Eduapt', 'Risers+', 'Winners+', 'Prime+', 'Risers 1.0', 'Winners 1.0'];
 export const OMR_TEST_NAME_LABELS = ['OT-1', 'OT-2', 'OT-3', 'OT-4', 'COT-1', 'COT-2', 'GT-1'];
 
-const SCAN_TIMEOUT_MS = 30000;
+const SCAN_TIMEOUT_MS = 60000;
 const QUICK_CHECK_TIMEOUT_MS = 12000;
 
 let resolvedPythonBin = null;

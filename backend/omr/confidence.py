@@ -153,11 +153,18 @@ def pick_winner(
     darkness_threshold,
     ambiguity_margin=AMBIGUITY_CONFIDENCE_MARGIN,
     uncertain_floor=UNCERTAIN_CONFIDENCE,
+    lc_gate=0.20,
 ):
     """
     Winner-take-all decoder.
 
     options_metrics: list of (label, fill_ratio, darkness[, local_contrast])
+
+    lc_gate: minimum ring-relative local_contrast an option must clear to count
+    as a genuine second fill for Multiple Marked. Raise this (e.g. to ~0.30)
+    when the sheet's warp/alignment is weak — under a shaky registration, ink
+    bleed from a neighboring bubble or grid drift can otherwise masquerade as
+    a second filled option.
     """
     # Normalize tuples to 4-tuple
     normalized = []
@@ -214,7 +221,14 @@ def pick_winner(
         and top_fill >= 0.35
         and top_dark >= darkness_threshold * 1.15
     )
-    if top_conf < threshold or not (measured_contrast_ok or inferred_ok):
+    # Soft center-dot marks: modest ring contrast but clear sibling dominance.
+    soft_single_ok = (
+        top_lc >= 0.18
+        and top_dark >= 40.0
+        and top_dark >= second_dark + 8.0
+        and (second_lc < 0.14 or second_dark < top_dark * 0.65)
+    )
+    if top_conf < threshold or not (measured_contrast_ok or inferred_ok or soft_single_ok):
         blank_conf = float(np.clip(1.0 - top_conf, 0.0, 1.0))
         status = 'erased' if top_state == 'erased' else 'blank'
         return {
@@ -232,7 +246,7 @@ def pick_winner(
         for label, conf, fill, dark, state, lc, eff in ranked
         if conf >= threshold
         and (
-            lc >= 0.20
+            lc >= lc_gate
             or (lc < 0.05 and fill >= 0.35 and dark >= darkness_threshold * 1.15)
         )
     ]
@@ -250,12 +264,16 @@ def pick_winner(
             'candidate': top_label,
         }
 
+    # Neighbor bleed under residual warp often lights a second option with
+    # weaker absolute darkness — require near-parity before calling multi.
+    second_dark_close = second_dark >= top_dark * 0.82
     dual_filled = (
         len(above) >= 2
         and second_label is not None
         and second_conf >= threshold
+        and second_dark_close
         and (
-            second_lc >= 0.20
+            second_lc >= lc_gate
             or (second_lc < 0.05 and second_fill >= 0.35 and second_dark >= darkness_threshold * 1.15)
         )
         and (
@@ -272,7 +290,7 @@ def pick_winner(
         for label, conf, fill, _dark, _state, lc, _eff in ranked[2:]:
             if (
                 conf >= threshold
-                and lc >= 0.20
+                and lc >= lc_gate
                 and (top_conf - conf) < ambiguity_margin
                 and fill >= 0.25
             ):

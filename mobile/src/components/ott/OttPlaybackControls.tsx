@@ -113,11 +113,12 @@ export function OttPlaybackControls({
 
             <Pressable
               onPress={() => {
-                const next =
-                  durationSeconds > 0
-                    ? Math.min(durationSeconds, positionSeconds + 10)
-                    : positionSeconds + 10;
-                onSeek(next);
+                // Match scrubber: never seek until duration is known.
+                if (durationSeconds <= 0) {
+                  showChrome();
+                  return;
+                }
+                onSeek(Math.min(durationSeconds, positionSeconds + 10));
                 showChrome();
               }}
               style={({ pressed }) => [styles.skipBtn, pressed && styles.centerBtnPressed]}

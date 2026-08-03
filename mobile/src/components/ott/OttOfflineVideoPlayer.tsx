@@ -57,6 +57,10 @@ export function OttOfflineVideoPlayer({
   const [castPreparing, setCastPreparing] = useState(true);
   const videoRef = useRef<ViswamNativeVideoHandle>(null);
   const landscapeFallbackRef = useRef(false);
+  const playbackEngagedRef = useRef(false);
+  const seekRecoverAttemptsRef = useRef(0);
+  const resumeAfterRecoverRef = useRef(0);
+  const positionSecondsRef = useRef(0);
   const playbackUri = toPlaybackUri(file.localUri);
   const castingAllowed = allowCasting || !screenProtectionEnabled;
   useOttScreenProtection(screenProtectionEnabled);
@@ -77,6 +81,10 @@ export function OttOfflineVideoPlayer({
     setReplayKey(0);
     setCastMediaUrl(null);
     setCastPreparing(true);
+    playbackEngagedRef.current = false;
+    seekRecoverAttemptsRef.current = 0;
+    resumeAfterRecoverRef.current = 0;
+    positionSecondsRef.current = 0;
   }, [file.contentId, playbackUri]);
 
   useEffect(() => {
@@ -111,8 +119,27 @@ export function OttOfflineVideoPlayer({
     setEnded(false);
     setShouldPlay(true);
     setLoadError(null);
+    playbackEngagedRef.current = false;
+    seekRecoverAttemptsRef.current = 0;
+    resumeAfterRecoverRef.current = 0;
     setReplayKey((k) => k + 1);
     landscapeFallbackRef.current = false;
+  }, []);
+
+  const handlePlaybackError = useCallback((_message?: string) => {
+    // Seek/forward on a local file can briefly put expo-video into error even after
+    // successful start. Remount once and resume instead of showing a fatal redownload UI.
+    if (playbackEngagedRef.current && seekRecoverAttemptsRef.current < 1) {
+      seekRecoverAttemptsRef.current += 1;
+      resumeAfterRecoverRef.current = Math.max(0, positionSecondsRef.current);
+      setLoadError(null);
+      setEnded(false);
+      setShouldPlay(true);
+      setIsPlaying(false);
+      setReplayKey((k) => k + 1);
+      return;
+    }
+    setLoadError('Could not play this file. Try downloading again when online.');
   }, []);
 
   const ensureLandscapePlayback = useCallback(async () => {
@@ -179,11 +206,23 @@ export function OttOfflineVideoPlayer({
             shouldPlay={shouldPlay}
             onReady={() => {
               void ensureLandscapePlayback();
+              const resumeAt = resumeAfterRecoverRef.current;
+              if (resumeAt > 0) {
+                resumeAfterRecoverRef.current = 0;
+                requestAnimationFrame(() => {
+                  videoRef.current?.seekTo(resumeAt);
+                  if (shouldPlay) videoRef.current?.play();
+                });
+              }
             }}
             onPlayingChange={(playing) => {
               setIsPlaying(playing);
-              if (playing) void ensureLandscapePlayback();
-              else progress.forceFlush();
+              if (playing) {
+                playbackEngagedRef.current = true;
+                void ensureLandscapePlayback();
+              } else {
+                progress.forceFlush();
+              }
             }}
             onPlayToEnd={() => {
               setEnded(true);
@@ -191,13 +230,13 @@ export function OttOfflineVideoPlayer({
               progress.forceFlush();
             }}
             onTimeUpdate={(position, duration) => {
+              positionSecondsRef.current = position;
               setPositionSeconds(position);
               setDurationSeconds(duration);
+              if (position > 0 || duration > 0) playbackEngagedRef.current = true;
               progress.onTimeUpdate(position, duration);
             }}
-            onError={() =>
-              setLoadError('Could not play this file. Try downloading again when online.')
-            }
+            onError={handlePlaybackError}
           />
 
           {!loadError && !ended ? (

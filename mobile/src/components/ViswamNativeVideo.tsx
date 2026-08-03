@@ -22,7 +22,8 @@ export type ViswamNativeVideoProps = {
   /** When true on iOS, enables AirPlay / external playback (blocked when screen protection is on). */
   castingAllowed?: boolean;
   onReady?: () => void;
-  onError?: () => void;
+  /** Optional native error message from expo-video (when available). */
+  onError?: (message?: string) => void;
   onPlayingChange?: (playing: boolean) => void;
   onPlayToEnd?: () => void;
   onTimeUpdate?: (positionSeconds: number, durationSeconds: number) => void;
@@ -92,8 +93,12 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
 
   const seekBy = useCallback(
     (seconds: number) => {
-      const duration = player.duration || 0;
-      const next = Math.max(0, Math.min(duration || Number.MAX_SAFE_INTEGER, player.currentTime + seconds));
+      // Seeking before duration is known can send ExoPlayer/AVPlayer past EOF
+      // and put the player into a fatal error state (common on local offline MP4s).
+      const duration = Number(player.duration);
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      const position = Number(player.currentTime) || 0;
+      const next = Math.max(0, Math.min(duration, position + seconds));
       player.currentTime = next;
     },
     [player],
@@ -101,8 +106,11 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
 
   const seekTo = useCallback(
     (seconds: number) => {
-      const duration = player.duration || 0;
-      const next = Math.max(0, Math.min(duration || Number.MAX_SAFE_INTEGER, seconds));
+      const duration = Number(player.duration);
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      const target = Number(seconds);
+      if (!Number.isFinite(target)) return;
+      const next = Math.max(0, Math.min(duration, target));
       player.currentTime = next;
     },
     [player],
@@ -179,7 +187,7 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     };
   }, [player]);
 
-  useEventListener(player, 'statusChange', ({ status }) => {
+  useEventListener(player, 'statusChange', ({ status, error }) => {
     if (status === 'readyToPlay') {
       onReady?.();
       if (shouldPlayRef.current) {
@@ -187,7 +195,7 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
       }
     }
     if (status === 'error') {
-      onError?.();
+      onError?.(error?.message);
     }
   });
 

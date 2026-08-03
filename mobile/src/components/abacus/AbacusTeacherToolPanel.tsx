@@ -373,6 +373,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
                     decimalPlaces={decimalPlaces}
                     hideFooter
                     hideTitle
+                    rodValueColor={colors.navy}
                   />
                 ) : null}
               </View>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CloudOff, Trophy } from "lucide-react";
-import { Link, useLocation } from "wouter";
+import { CloudOff } from "lucide-react";
+import { useLocation } from "wouter";
 import { VdButton, VdLoading } from "@/components/desktop/ui/premium";
 import { StreamingDashboardShell } from "@/components/desktop/StreamingDashboardShell";
 import {
@@ -172,22 +172,6 @@ export default function StudentHomeMobile() {
       onLogout={handleLogout}
       onOpenPaths={openPaths}
       loadingPrograms={loading && myPrograms.length === 0}
-    >
-      <div className="mt-4 flex flex-wrap gap-2 px-1">
-        <Link href="/student-exams">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[13px] font-semibold"
-            style={{
-              borderColor: "var(--m-border)",
-              background: "var(--m-surface)",
-              color: "var(--m-text)",
-            }}
-          >
-            <Trophy className="h-4 w-4" />
-            Online exams
-          </span>
-        </Link>
-      </div>
-    </StreamingDashboardShell>
+    />
   );
 }

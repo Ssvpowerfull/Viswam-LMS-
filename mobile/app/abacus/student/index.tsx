@@ -47,7 +47,7 @@ export default function AbacusStudentOverview() {
 
   if (loading) return <LoadingView label="Loading dashboard…" />;
   if (isLmsAbacusEmbed(user)) {
-    return <Redirect href="/abacus/student/practice" />;
+    return <Redirect href="/student/abacus" />;
   }
 
   const handleLogout = async () => {

@@ -4,6 +4,7 @@ import { AbacusQuestionText } from '@/src/components/abacus/AbacusQuestionText';
 import type { AbacusQuestionItem } from '@/src/lib/abacus/types';
 import { sanitizeDecimalAnswerInput } from '@/src/lib/abacus/practice-utils';
 import { SaButton } from '@/src/components/super-admin/form-ui';
+import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 import { radius, spacing } from '@/src/theme';
 import type { AppAppearanceColors } from '@/src/theme/app-appearance';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -59,7 +60,6 @@ function createStyles(c: AppAppearanceColors) {
     wrap: {
       paddingHorizontal: spacing.md,
       paddingTop: spacing.md,
-      paddingBottom: spacing.xl,
     },
     sheetTitle: {
       fontSize: 16,
@@ -124,6 +124,8 @@ function createStyles(c: AppAppearanceColors) {
       color: c.textMuted,
       fontWeight: '600',
       fontSize: 14,
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.md,
     },
   });
 }
@@ -140,10 +142,11 @@ export function AbacusPhysicalPracticeSheet({
 }: Props) {
   const { colors: c } = useAppAppearance();
   const { isTv } = useDeviceFormFactor();
+  const tabBarInset = useTabBarBottomInset();
   const styles = useMemo(() => createStyles(c), [c]);
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { paddingBottom: tabBarInset + spacing.lg }]}>
       <Text style={styles.sheetTitle}>
         Exercise Sheet · {questions.length} questions
         {allowDecimalAnswers ? ' · decimals allowed' : ''}
@@ -165,7 +168,7 @@ export function AbacusPhysicalPracticeSheet({
       </View>
       <View style={styles.actions}>
         <SaButton label={busy ? 'Checking…' : 'Check Answers'} onPress={onSubmit} loading={busy} />
-        <Pressable onPress={onClear} accessibilityRole="button">
+        <Pressable onPress={onClear} accessibilityRole="button" hitSlop={8}>
           <Text style={styles.clearBtn}>Clear Answers</Text>
         </Pressable>
       </View>

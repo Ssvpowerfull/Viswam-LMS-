@@ -48,7 +48,7 @@ import type {
 } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
-import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
+import { useRoleTabBarOptions, useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 import { Ionicons } from '@expo/vector-icons';
 
 type Props = {
@@ -78,6 +78,11 @@ export function AbacusPracticeFlow({
   const navigation = useNavigation();
   const { colors: appearance } = useAppAppearance();
   const { screenOptions } = useRoleTabBarOptions();
+  const tabBarInset = useTabBarBottomInset();
+  const scrollContentStyle = useMemo(
+    () => ({ paddingBottom: tabBarInset + spacing.lg }),
+    [tabBarInset],
+  );
   const [phase, setPhase] = useState<Phase>('intro');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -356,7 +361,7 @@ export function AbacusPracticeFlow({
     const timeLimit = assessmentTimeLimitSec(mode);
 
     return (
-      <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={styles.content}>
+      <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={scrollContentStyle}>
         <AbacusPortalHeader
           portalRole={portalRole}
           routeBase={routeBase}
@@ -432,7 +437,7 @@ export function AbacusPracticeFlow({
 
   if (phase === 'intro') {
     return (
-      <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={styles.content}>
+      <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={scrollContentStyle}>
         <AbacusPortalHeader
           portalRole={portalRole}
           routeBase={routeBase}
@@ -477,7 +482,11 @@ export function AbacusPracticeFlow({
 
   if (phase === 'active' && mode === 'physical-practice' && questionSet) {
     return (
-      <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={styles.content}>
+      <ScrollView
+        style={[styles.root, { backgroundColor: appearance.bg }]}
+        contentContainerStyle={styles.physicalScrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
         <AbacusPortalHeader
           portalRole={portalRole}
           title={practiceModeLabel(mode)}
@@ -602,7 +611,7 @@ export function AbacusPracticeFlow({
   }
 
   return (
-    <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={styles.content}>
+    <ScrollView style={[styles.root, { backgroundColor: appearance.bg }]} contentContainerStyle={scrollContentStyle}>
       <AbacusPortalHeader
         portalRole={portalRole}
         title={practiceModeLabel(mode)}
@@ -643,7 +652,8 @@ export function AbacusPracticeFlow({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingBottom: 40 },
+  /** Sheet already clears the floating tab bar; keep a small scroll cushion only. */
+  physicalScrollContent: { paddingBottom: spacing.md },
   body: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: spacing.md },
   hint: { color: colors.textMuted, fontSize: 14, lineHeight: 20, marginBottom: spacing.lg },

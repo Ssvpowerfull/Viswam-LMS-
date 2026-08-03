@@ -18,7 +18,7 @@ export default function AbacusTeacherOverview() {
 
   if (loading) return <LoadingView label="Loading dashboard…" />;
   if (isLmsAbacusEmbed(user)) {
-    return <Redirect href="/abacus/teacher/practice" />;
+    return <Redirect href="/teacher/abacus" />;
   }
   if (error || !profile) {
     return (

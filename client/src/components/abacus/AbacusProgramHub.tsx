@@ -101,7 +101,9 @@ export function AbacusProgramHub({ role }: Props) {
             <p className="mt-1 text-sm text-slate-600">{profile.school.name}</p>
           ) : null}
           <p className="mt-2 text-sm text-slate-600">
-            Learn about the soroban, browse lesson videos, and explore Abacus materials.
+            {isAdmin
+              ? 'Learn about the soroban and browse Abacus lesson videos for your school.'
+              : 'Learn about the soroban, browse lesson videos, and explore Abacus materials.'}
           </p>
         </header>
 

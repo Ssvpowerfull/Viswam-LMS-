@@ -146,6 +146,8 @@ type Props = {
   embedded?: boolean;
   /** Fractional rods on the right (shows a decimal point marker). */
   decimalPlaces?: number;
+  /** Override rod digit color (use on light boards when app theme text is light). */
+  rodValueColor?: string;
 };
 
 /** Web soroban frame ratio (rod height / rod width). */
@@ -164,6 +166,7 @@ export function InteractiveSoroban({
   hideTitle = false,
   embedded = false,
   decimalPlaces = 0,
+  rodValueColor,
 }: Props) {
   const { width: screenW, height: screenH } = useWindowDimensions();
   const { colors: appearance } = useAppAppearance();
@@ -453,7 +456,12 @@ export function InteractiveSoroban({
               style={[
                 styles.rodValueText,
                 // Landscape practice sits on dark surfaceElevated — navy is invisible there.
-                { color: isLandscape || embedded ? appearance.text : colors.navy },
+                // Teacher tutorial keeps a light board; pass rodValueColor={colors.navy}.
+                {
+                  color:
+                    rodValueColor ??
+                    (isLandscape || embedded ? appearance.text : colors.navy),
+                },
                 isLandscape && styles.rodValueTextLg,
                 fillLandscapePane && styles.rodValueTextLandscapeEmbedded,
                 embedded && rodWidth < 22 && styles.rodValueTextSm,

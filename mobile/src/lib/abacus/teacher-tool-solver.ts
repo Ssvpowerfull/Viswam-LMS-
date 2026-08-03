@@ -471,6 +471,22 @@ function generateStepsForPair(
   }
 }
 
+/** Place label for power-of-10 from the right (0 = ones). */
+function placeLabel(power: number): string {
+  return getPlaceName(TEACHER_ROD_COUNT - 1 - power).toLowerCase();
+}
+
+/** Digit × digit explanation: "2 × 7 = 14. Add 1 in thousands place and 4 in hundreds place". */
+function formatMulDigitStep(digit: number, factor: number, placePower: number): string {
+  const product = digit * factor;
+  if (product < 10) {
+    return `${digit} × ${factor} = ${product} in ${placeLabel(placePower)} place`;
+  }
+  const ones = product % 10;
+  const carry = Math.floor(product / 10);
+  return `${digit} × ${factor} = ${product}. Add ${carry} in ${placeLabel(placePower + 1)} place and ${ones} in ${placeLabel(placePower)} place`;
+}
+
 function generateMultiplicationSteps(
   multiplicand: string,
   multiplier: string,
@@ -495,33 +511,37 @@ function generateMultiplicationSteps(
     return;
   }
 
-  // Standard technique: one partial product per multiplier digit, placed at its
-  // own rod position (like long multiplication) — not one addition per unit of value.
-  steps.push({
-    rod: -1,
-    type: 'info',
-    value: 0,
-    tech: 'Multiplication',
-    text: `Multiply ${originalMc} × ${originalMl}: one partial product per multiplier digit, placed by value`,
-  });
+  // Digit-by-digit: each multiplicand digit × each multiplier digit, placed by value.
   tempStates.fill(0);
 
-  const multiplierDigits = multiplier.split('');
-  const n = multiplierDigits.length;
+  const mcDigits = String(originalMc)
+    .split('')
+    .map((d) => parseInt(d, 10));
+  const mlDigits = String(originalMl)
+    .split('')
+    .map((d) => parseInt(d, 10));
 
-  for (let i = 0; i < n; i++) {
-    const digit = parseInt(multiplierDigits[i], 10);
-    if (digit === 0) continue;
-    const place = n - 1 - i;
-    const partial = originalMc * digit;
-    steps.push({
-      rod: -1,
-      type: 'info',
-      value: 0,
-      tech: 'Multiplication',
-      text: `--- ${originalMc} × ${digit} at ${getPlaceName(TEACHER_ROD_COUNT - 1 - place)} = ${partial}, add shifted ---`,
-    });
-    generateStepsForPair({ b: String(partial), op: '+' }, tempStates, steps, place);
+  for (let mi = 0; mi < mlDigits.length; mi++) {
+    const mlDigit = mlDigits[mi];
+    if (mlDigit === 0) continue;
+    const mlPlace = mlDigits.length - 1 - mi;
+
+    for (let ci = 0; ci < mcDigits.length; ci++) {
+      const mcDigit = mcDigits[ci];
+      if (mcDigit === 0) continue;
+      const mcPlace = mcDigits.length - 1 - ci;
+      const resultPlace = mcPlace + mlPlace;
+      const product = mcDigit * mlDigit;
+
+      steps.push({
+        rod: -1,
+        type: 'info',
+        value: 0,
+        tech: 'Multiplication',
+        text: formatMulDigitStep(mcDigit, mlDigit, resultPlace),
+      });
+      generateStepsForPair({ b: String(product), op: '+' }, tempStates, steps, resultPlace);
+    }
   }
 }
 

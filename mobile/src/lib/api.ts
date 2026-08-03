@@ -292,40 +292,48 @@ let userMem: AuthUser | null | undefined;
 
 export async function getStoredUser(): Promise<AuthUser | null> {
   if (userMem !== undefined) return userMem;
+  // Profile JSON lives in AsyncStorage (can exceed iOS SecureStore ~2KB limit).
+  try {
+    const backup = await AsyncStorage.getItem(USER_KEY);
+    if (backup) {
+      try {
+        const parsed = JSON.parse(backup) as AuthUser;
+        userMem = parsed;
+        return parsed;
+      } catch {
+        /* try legacy SecureStore */
+      }
+    }
+  } catch {
+    /* try legacy SecureStore */
+  }
   try {
     const raw = await SecureStore.getItemAsync(USER_KEY);
     if (raw) {
       try {
         const parsed = JSON.parse(raw) as AuthUser;
         userMem = parsed;
+        // Migrate off SecureStore so oversized profiles stop warning.
+        await AsyncStorage.setItem(USER_KEY, raw).catch(() => {});
+        await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
         return parsed;
       } catch {
-        /* try backup */
+        /* fall through */
       }
     }
   } catch {
-    /* try backup */
+    /* fall through */
   }
-  try {
-    const backup = await AsyncStorage.getItem(USER_KEY);
-    if (!backup) {
-      userMem = null;
-      return null;
-    }
-    const parsed = JSON.parse(backup) as AuthUser;
-    userMem = parsed;
-    return parsed;
-  } catch {
-    userMem = null;
-    return null;
-  }
+  userMem = null;
+  return null;
 }
 
 export async function setStoredUser(user: AuthUser): Promise<void> {
   userMem = user;
   const serialized = JSON.stringify(user);
-  await AsyncStorage.setItem(USER_KEY, serialized).catch(() => {});
-  await SecureStore.setItemAsync(USER_KEY, serialized);
+  await AsyncStorage.setItem(USER_KEY, serialized);
+  // Do not mirror full profile into SecureStore — iOS warns/fails above ~2048 bytes.
+  await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
 }
 
 export async function clearStoredUser(): Promise<void> {

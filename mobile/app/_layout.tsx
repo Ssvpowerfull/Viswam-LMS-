@@ -4,6 +4,7 @@ import '@/src/lib/suppress-expo-go-noise';
 import 'react-native-gesture-handler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack } from 'expo-router';
+import Constants from 'expo-constants';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -23,7 +24,12 @@ import { disablePerfMonitorOverlay } from '@/src/lib/dev-perf';
 
 disablePerfMonitorOverlay();
 
-SplashScreen.preventAutoHideAsync();
+/** Expo Go often has no splash VC after Fast Refresh — calling hide/prevent throws. */
+const isExpoGo = Constants.appOwnership === 'expo';
+
+if (!isExpoGo) {
+  void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+}
 
 function RootNavigation() {
   return (
@@ -53,12 +59,16 @@ function RootNavigation() {
 
 export default function RootLayout() {
   useEffect(() => {
-    SplashScreen.hideAsync();
+    if (!isExpoGo) {
+      void SplashScreen.hideAsync().catch(() => undefined);
+    }
+    disablePerfMonitorOverlay();
     ensureOttDownloadLifecycle();
     // Defer non-critical native work until after first paint.
     const timer = setTimeout(() => {
       void syncDefaultOrientation();
       void ensureOttCastDiscovery();
+      disablePerfMonitorOverlay();
     }, 0);
     return () => clearTimeout(timer);
   }, []);

@@ -8,13 +8,21 @@ const EXPO_GO_PUSH_REMOVED =
 /** Android ExoPlayer teardown during Metro reload / host destroy (expo-video). */
 const EXOPLAYER_WRONG_THREAD =
   /Player is accessed on the wrong thread|player-accessed-on-wrong-thread/i;
+/** Expo Go Fast Refresh: splash VC not registered — harmless. */
+const SPLASH_VC_MISSING =
+  /No native splash screen registered for given view controller/i;
+/** Legacy oversized SecureStore writes — user profile now uses AsyncStorage. */
+const SECURE_STORE_SIZE =
+  /Value being stored in SecureStore is larger than 2048 bytes/i;
 
 function isIgnorableDevNoise(text: string): boolean {
   return (
     KEEP_AWAKE_RE.test(text) ||
     EXPO_AV_DEPRECATION.test(text) ||
     EXPO_GO_PUSH_REMOVED.test(text) ||
-    EXOPLAYER_WRONG_THREAD.test(text)
+    EXOPLAYER_WRONG_THREAD.test(text) ||
+    SPLASH_VC_MISSING.test(text) ||
+    SECURE_STORE_SIZE.test(text)
   );
 }
 
@@ -26,6 +34,8 @@ export function installExpoGoNoiseFilters() {
     ALLOWS_FULLSCREEN_DEPRECATION,
     EXPO_GO_PUSH_REMOVED,
     EXOPLAYER_WRONG_THREAD,
+    SPLASH_VC_MISSING,
+    SECURE_STORE_SIZE,
   ]);
 
   if (!__DEV__) return;
@@ -51,6 +61,9 @@ export function installExpoGoNoiseFilters() {
   const previous = errorUtils.getGlobalHandler();
   errorUtils.setGlobalHandler((error, isFatal) => {
     const message = String(error?.message || error || '');
+    if (SPLASH_VC_MISSING.test(message)) {
+      return;
+    }
     if (Platform.OS === 'android' && EXOPLAYER_WRONG_THREAD.test(message)) {
       return;
     }

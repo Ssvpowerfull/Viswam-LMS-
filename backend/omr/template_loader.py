@@ -15,10 +15,22 @@ try:
 except ImportError:
     HAS_PIL = False
 
+try:
+    # iPhone gallery uploads are HEIC even when named .jpg
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+except ImportError:
+    pass
+
 
 def load_template(path: str) -> dict:
     with open(path, 'r', encoding='utf-8') as f:
-        return json.load(f)
+        template = json.load(f)
+    # Feature localization needs the reference render that lives next to
+    # the template JSON.
+    template['_templateDir'] = os.path.dirname(os.path.abspath(path))
+    return template
 
 
 def read_image_any(path: str):

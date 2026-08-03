@@ -46,22 +46,29 @@ def _make_kernels(radius_px: float) -> list[np.ndarray]:
     return [ring]
 
 
-def _iter_bubble_points(template: dict):
-    for pos in template.get('rollNumber') or []:
-        for opt in pos.get('options') or []:
-            yield opt['x'], opt['y']
-    for section in ('program', 'testName'):
-        for p in template.get(section) or []:
-            yield p['x'], p['y']
-    for q in template.get('questions') or []:
-        for opt in q.get('options') or []:
-            yield opt['x'], opt['y']
+def _iter_bubble_points(template: dict, sections: tuple = ('hdr', 'q')):
+    if 'hdr' in sections:
+        for pos in template.get('rollNumber') or []:
+            for opt in pos.get('options') or []:
+                yield opt['x'], opt['y']
+        for section in ('program', 'testName'):
+            for p in template.get(section) or []:
+                yield p['x'], p['y']
+    if 'q' in sections:
+        for q in template.get('questions') or []:
+            for opt in q.get('options') or []:
+                yield opt['x'], opt['y']
 
 
 def detect_ring_anchors(
-    gray: np.ndarray, template: dict, search: int = 16
+    gray: np.ndarray,
+    template: dict,
+    search: int = 16,
+    min_score: float | None = None,
+    sections: tuple = ('hdr', 'q'),
 ) -> list[tuple[float, float, float, float, float]]:
     """Returns (template_x, template_y, measured_x, measured_y, score) anchors."""
+    score_floor = MIN_MATCH_SCORE if min_score is None else float(min_score)
     W, H = template_size(template)
     radius = bubble_radius_px(template)
     kernels = _make_kernels(radius)
@@ -70,7 +77,7 @@ def detect_ring_anchors(
     margin = half + search
     anchors = []
 
-    for nx, ny in _iter_bubble_points(template):
+    for nx, ny in _iter_bubble_points(template, sections):
         cx, cy = px_from_norm(nx, ny, W, H)
         x0, y0 = cx - margin, cy - margin
         x1, y1 = cx + margin + 1, cy + margin + 1
@@ -105,7 +112,7 @@ def detect_ring_anchors(
         center_mean = float(np.mean(
             gray[my - center_r:my + center_r + 1, mx - center_r:mx + center_r + 1]
         ))
-        if best_score >= MIN_MATCH_SCORE and center_mean >= 130.0:
+        if best_score >= score_floor and center_mean >= 130.0:
             anchors.append((float(cx), float(cy), float(mx), float(my), best_score))
     return anchors
 
@@ -141,7 +148,18 @@ class AlignmentField:
 
 def build_alignment(gray: np.ndarray, template: dict, search: int = 16):
     """Returns (AlignmentField | None, diagnostics dict)."""
+    # Strict floor first: the roll-grid bubbles have digits PRINTED INSIDE
+    # them — permissive floors let glyph edges become false anchors that
+    # displace the whole header. Only when the strict tier finds almost
+    # nothing (pale-ink prints / clean renders score 0.2-0.4) drop the floor,
+    # and then require a DENSE set — sparse low-score anchors are glyph noise.
     anchors = detect_ring_anchors(gray, template, search=search)
+    if len(anchors) < MIN_ANCHORS_FOR_FIT:
+        for tier in (0.30, 0.22):
+            lowered = detect_ring_anchors(gray, template, search=search, min_score=tier)
+            if len(lowered) >= 150:
+                anchors = lowered
+                break
     diag = {
         'anchors': len(anchors),
         'inliers': 0,

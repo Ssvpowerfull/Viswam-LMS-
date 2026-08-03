@@ -28,6 +28,20 @@ def ink_emphasis_gray(bgr_or_gray: np.ndarray) -> np.ndarray:
     return np.minimum(gray, r)
 
 
+def ring_emphasis_gray(bgr_or_gray: np.ndarray) -> np.ndarray:
+    """
+    Plane for detecting the PRINTED pink/magenta bubble rings.
+
+    Pink is bright in the red channel (so the ink plane erases the rings);
+    the green channel keeps pink rings dark — and blue pen stays dark too.
+    """
+    if bgr_or_gray.ndim == 2:
+        return bgr_or_gray
+    _b, g, _r = cv2.split(bgr_or_gray)
+    gray = cv2.cvtColor(bgr_or_gray, cv2.COLOR_BGR2GRAY)
+    return np.minimum(gray, g)
+
+
 def sample_bubble_pixels(gray: np.ndarray, cx: int, cy: int, radius_px: float):
     r = max(3, int(radius_px * 0.55))
     x0, x1 = max(0, cx - r), min(gray.shape[1], cx + r)

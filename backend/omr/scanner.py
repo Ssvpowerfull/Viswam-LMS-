@@ -23,6 +23,7 @@ from .bubble_detector import (
     build_darkness_map,
     compute_global_threshold,
     ink_emphasis_gray,
+    ring_emphasis_gray,
     px_from_norm,
     _metrics_at,
 )
@@ -63,6 +64,88 @@ def quick_check(image_path, template_path):
     return eng.quick_check(image_path, template_path)
 
 
+_ROTATIONS = (
+    (None, 'none'),
+    (cv2.ROTATE_90_CLOCKWISE, '90cw'),
+    (cv2.ROTATE_180, '180'),
+    (cv2.ROTATE_90_COUNTERCLOCKWISE, '90ccw'),
+)
+
+
+def _align_trusted(diag: dict) -> bool:
+    """Accept a ring fit that is either dense or sparse-but-coherent.
+
+    Wide search windows inflate outlier anchors on a repetitive bubble
+    grid, so inlier-*ratio* alone rejects usable fits. Prefer residual +
+    absolute inlier count, and reject sparse fits with a large median
+    page offset (content shifted under locked corners — column-offset
+    handles that better than a bottom-heavy homography).
+    """
+    inliers = int(diag.get('inliers') or 0)
+    residual = float(diag.get('medianResidual') or 999.0)
+    anchors = max(int(diag.get('anchors') or 0), 1)
+    ratio = inliers / anchors
+    if residual > 4.5 or inliers < 25:
+        return False
+    field_n = int(diag.get('fieldAnchors') or inliers)
+    if field_n < 30 and ratio < 0.35:
+        med_off = float(diag.get('medianOffset') or 0.0)
+        if med_off > 12.0 and ratio < 0.25:
+            return False
+    if ratio >= 0.50 and inliers >= 80:
+        return True
+    if inliers >= 30 and residual <= 2.5 and ratio >= 0.20:
+        return True
+    if inliers >= 40 and residual <= 3.5 and ratio >= 0.25:
+        return True
+    return False
+
+
+def _ring_verdict(loc, template) -> tuple[bool, int]:
+    # Ink plane, NOT the green plane: the pink digits printed inside roll
+    # bubbles turn dark in the green plane and poison ring anchors.
+    gray = ink_emphasis_gray(loc['warped'])
+    _, diag = build_alignment(gray, template)
+    return _align_trusted(diag), int(diag.get('inliers') or 0)
+
+
+def _localize_best_orientation(img, template):
+    """
+    Pick the (rotation, localization path) whose warp agrees with the printed
+    bubble grid.
+
+    The legacy corner-locked warp is used whenever ring alignment trusts it —
+    exactly the pre-existing behavior for every photo that already worked.
+    The SIFT feature warp and rotations only rescue photos the legacy cascade
+    genuinely fails on (busy backgrounds, heavy folds, sideways captures).
+    """
+    best = None
+    for rot, rot_name in _ROTATIONS:
+        cand = img if rot is None else cv2.rotate(img, rot)
+
+        loc = localize_sheet(cand, template, mode='legacy')
+        if loc.get('ok'):
+            trusted, score = _ring_verdict(loc, template)
+        else:
+            trusted, score = False, -1
+        if best is None or score > best[2]:
+            best = (loc, rot_name, score)
+        if trusted:
+            break
+
+        # Legacy warp can't lock the grid — try the SIFT rescue path.
+        # SIFT is rotation-invariant, so one attempt covers all rotations.
+        if rot is None:
+            feat_loc = localize_sheet(cand, template, mode='features')
+            if feat_loc.get('ok'):
+                feat_trusted, feat_score = _ring_verdict(feat_loc, template)
+                if feat_score > best[2]:
+                    best = (feat_loc, 'features', feat_score)
+                if feat_trusted:
+                    break
+    return best
+
+
 def scan(image_path, template_path, save_corrected_path=None):
     if not os.path.exists(image_path):
         return {'ok': False, 'error': f'Image not found: {image_path}'}
@@ -72,7 +155,7 @@ def scan(image_path, template_path, save_corrected_path=None):
     if img is None:
         return {'ok': False, 'error': f'Could not read image: {image_path}'}
 
-    loc = localize_sheet(img, template)
+    loc, rot_name, orient_score = _localize_best_orientation(img, template)
     if not loc.get('ok'):
         return {
             'ok': False,
@@ -94,6 +177,8 @@ def scan(image_path, template_path, save_corrected_path=None):
     else:
         warnings_early = []
     warnings_early.append(f'warp-lock:{warp_lock:.2f}')
+    if rot_name != 'none':
+        warnings_early.append(f'auto-rotated:{rot_name}:inliers={orient_score}')
 
     if save_corrected_path:
         try:
@@ -159,34 +244,6 @@ def scan(image_path, template_path, save_corrected_path=None):
             'localizationMethod': method,
         }
 
-    def _align_trusted(diag: dict) -> bool:
-        """Accept a ring fit that is either dense or sparse-but-coherent.
-
-        Wide search windows inflate outlier anchors on a repetitive bubble
-        grid, so inlier-*ratio* alone rejects usable fits. Prefer residual +
-        absolute inlier count, and reject sparse fits with a large median
-        page offset (content shifted under locked corners — column-offset
-        handles that better than a bottom-heavy homography).
-        """
-        inliers = int(diag.get('inliers') or 0)
-        residual = float(diag.get('medianResidual') or 999.0)
-        anchors = max(int(diag.get('anchors') or 0), 1)
-        ratio = inliers / anchors
-        if residual > 4.5 or inliers < 25:
-            return False
-        field_n = int(diag.get('fieldAnchors') or inliers)
-        if field_n < 30 and ratio < 0.35:
-            med_off = float(diag.get('medianOffset') or 0.0)
-            if med_off > 12.0 and ratio < 0.25:
-                return False
-        if ratio >= 0.50 and inliers >= 80:
-            return True
-        if inliers >= 30 and residual <= 2.5 and ratio >= 0.20:
-            return True
-        if inliers >= 40 and residual <= 3.5 and ratio >= 0.25:
-            return True
-        return False
-
     # Primary alignment: snap every sample point to the printed bubble rings.
     # Works on blank sheets and corrects drift that varies across the page
     # (folds, soft warps) which a single global offset cannot.
@@ -211,13 +268,27 @@ def scan(image_path, template_path, save_corrected_path=None):
                 f":inliers={align_diag['inliers']}:res={align_diag['medianResidual']}"
             )
         else:
-            if align_field is not None:
+            # Pure-pink printed rings are INVISIBLE in the red-emphasis ink
+            # plane (pink = full red) — digital renders / bright prints find
+            # zero anchors there. The green plane sees pink; use it only as a
+            # last resort and only when the strict trust gate passes, because
+            # the pink digit glyphs inside roll bubbles also darken in green.
+            green_field, green_diag = build_alignment(ring_emphasis_gray(warped), template)
+            if green_field is not None and _align_trusted(green_diag):
+                align_field, align_diag = green_field, green_diag
+                align_trusted = True
                 warnings.append(
-                    f"ring-align-rejected:anchors={align_diag['anchors']}"
-                    f":inliers={align_diag['inliers']}:res={align_diag.get('medianResidual')}"
+                    f"ring-align-green:anchors={align_diag['anchors']}"
+                    f":inliers={align_diag['inliers']}:res={align_diag['medianResidual']}"
                 )
-            align_field = None
-            warnings.append('ring-align-fallback:column-offset')
+            else:
+                if align_field is not None:
+                    warnings.append(
+                        f"ring-align-rejected:anchors={align_diag['anchors']}"
+                        f":inliers={align_diag['inliers']}:res={align_diag.get('medianResidual')}"
+                    )
+                align_field = None
+                warnings.append('ring-align-fallback:column-offset')
 
     off_x = off_y = roll_hdr_x = roll_hdr_y = pt_hdr_x = pt_hdr_y = 0
     column_offsets: dict = {}
@@ -328,9 +399,10 @@ def scan(image_path, template_path, save_corrected_path=None):
     question_metrics = {}
     header_scores = []
 
-    # Pass 1: template (+ header offset). Wider micro-search when we have an
-    # offset lock so faint center-dot fills still win over neighbors.
-    hdr_search = 8 if (align_trusted or roll_hdr_x or roll_hdr_y or pt_hdr_x or pt_hdr_y) else 0
+    # Pass 1: template (+ header offset). Tiny micro-search only: roll
+    # bubbles have their digit printed inside — an 8px slide latches onto
+    # the glyph (garbage rolls full of 7/8/9s), while 0 loses drifted marks.
+    hdr_search = 4 if (align_trusted or roll_hdr_x or roll_hdr_y or pt_hdr_x or pt_hdr_y) else 0
     roll_positions = []
     for pos in sorted(template['rollNumber'], key=lambda p: p['position']):
         opts = []
@@ -449,6 +521,64 @@ def scan(image_path, template_path, save_corrected_path=None):
                 roll_digits[idx] = label
                 roll_confidences[idx] = conf
                 warnings.append(f'roll-number-position-{idx + 1}-recovered')
+
+    # Viswam rolls are ALWAYS 10 digits. When 7+ columns already read
+    # cleanly, the remaining blanks MUST contain a mark. Find the single
+    # darkest blob in the whole column strip, then assign it to the CLOSEST
+    # digit row — per-option searching misattributes a mark to the neighbor
+    # row when the local warp drifts half a pitch. A truly blank column has
+    # no dominant blob and stays blank.
+    filled_n = sum(1 for d in roll_digits if d != '_')
+    if (not soft_fallback) and 7 <= filled_n < 10 and warp_lock >= 0.55:
+        hdr_dark_map = build_darkness_map(header_gray, radius_px)
+        positions_sorted = sorted(template['rollNumber'], key=lambda p: p['position'])
+
+        def _column_mark(pos):
+            """Darkest blob in the column strip -> (mark_y, strength) or None."""
+            opts_sorted = sorted(pos['options'], key=lambda o: o['digit'])
+            centers = [px_header(o['x'], o['y'], position=pos['position']) for o in opts_sorted]
+            ys = [c[1] for c in centers]
+            cx = int(np.median([c[0] for c in centers]))
+            x0, x1 = max(0, cx - 16), min(hdr_dark_map.shape[1], cx + 17)
+            y0, y1 = max(0, min(ys) - 18), min(hdr_dark_map.shape[0], max(ys) + 19)
+            strip = hdr_dark_map[y0:y1, x0:x1]
+            if strip.size == 0:
+                return None
+            my, _mx = np.unravel_index(int(np.argmax(strip)), strip.shape)
+            top_d = float(strip[my, _mx])
+            if top_d < 100.0 or top_d < 2.2 * float(np.median(strip)):
+                return None
+            return y0 + int(my), top_d
+
+        # Calibrate TRUE row geometry from the columns that already read:
+        # their marks tell us exactly where each digit row sits on THIS sheet
+        # (immune to residual field drift). y(row) = a + b*row via lstsq.
+        rows_known, ys_known = [], []
+        for idx, pos in enumerate(positions_sorted):
+            if roll_digits[idx] == '_':
+                continue
+            found = _column_mark(pos)
+            if found is not None:
+                rows_known.append(int(roll_digits[idx]))
+                ys_known.append(found[0])
+        if len(rows_known) >= 3 and len(set(rows_known)) >= 2:
+            A = np.vstack([np.ones(len(rows_known)), np.array(rows_known, np.float64)]).T
+            (a_fit, b_fit), *_ = np.linalg.lstsq(A, np.array(ys_known, np.float64), rcond=None)
+            if b_fit > 15.0:  # sane row pitch
+                for idx, pos in enumerate(positions_sorted):
+                    if roll_digits[idx] != '_':
+                        continue
+                    found = _column_mark(pos)
+                    if found is None:
+                        continue
+                    mark_y = found[0]
+                    row_f = (mark_y - a_fit) / b_fit
+                    row = int(round(row_f))
+                    if not (0 <= row <= 9) or abs(row_f - row) > 0.35:
+                        continue
+                    roll_digits[idx] = str(row)
+                    roll_confidences[idx] = 0.75
+                    warnings.append(f'roll-number-position-{idx + 1}-recovered-10digit')
 
     for idx, d in enumerate(roll_digits):
         if d == '_':

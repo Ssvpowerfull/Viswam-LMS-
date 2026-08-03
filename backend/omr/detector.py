@@ -7,6 +7,7 @@ import numpy as np
 
 from .aruco import detect_aruco_corners, warp_from_aruco
 from .constants import CORNER_ORDER, WARP_VERIFICATION_ERROR
+from .feature_locate import locate_by_features
 from . import _engine as eng
 
 
@@ -190,13 +191,74 @@ def warp_lock_score(warped_bgr, template) -> float:
     return float(0.75 * corner_score + 0.25 * paper_score)
 
 
-def localize_sheet(image_bgr, template):
+def find_paper_quad(image_bgr, work_width: int = 1000):
+    """
+    Segment the white sheet itself (bright + unsaturated) — survives busy
+    backgrounds (bedsheets, desks, floors) and folds that break edge-based
+    document contours. Returns a 4-point quad in original coords, or None.
+    """
+    h, w = image_bgr.shape[:2]
+    scale = work_width / float(w) if w > work_width else 1.0
+    small = (
+        cv2.resize(image_bgr, (int(w * scale), int(h * scale))) if scale != 1.0 else image_bgr
+    )
+    sh, sw = small.shape[:2]
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    sat = hsv[..., 1]
+    val = hsv[..., 2]
+
+    # Adaptive brightness cut: paper is the bright mode of the scene.
+    otsu_v, _ = cv2.threshold(val, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    v_thr = float(np.clip(otsu_v * 0.85, 100.0, 190.0))
+    mask = ((sat < 80) & (val > v_thr)).astype(np.uint8) * 255
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+    mask = cv2.morphologyEx(
+        mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+    )
+
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return None
+    biggest = max(contours, key=cv2.contourArea)
+    area_frac = float(cv2.contourArea(biggest)) / float(sw * sh)
+    if not (0.08 <= area_frac <= 0.98):
+        return None
+
+    hull = cv2.convexHull(biggest)
+    peri = cv2.arcLength(hull, True)
+    quad = None
+    for eps in (0.02, 0.035, 0.05, 0.08):
+        approx = cv2.approxPolyDP(hull, eps * peri, True)
+        if len(approx) == 4:
+            quad = approx.reshape(4, 2).astype(np.float32)
+            break
+    if quad is None:
+        rect = cv2.minAreaRect(hull)
+        quad = cv2.boxPoints(rect).astype(np.float32)
+
+    quad = eng.order_quad_points(quad)
+    # Degenerate / sliver quads are useless
+    side = lambda a, b: float(np.linalg.norm(quad[a] - quad[b]))
+    if min(side(0, 1), side(1, 2), side(2, 3), side(3, 0)) < 0.12 * min(sw, sh):
+        return None
+    return (quad / scale).astype(np.float32)
+
+
+def localize_sheet(image_bgr, template, mode: str = 'auto'):
     """
     Enterprise localization cascade:
       1) ArUco (if markers printed)
+      1.5) White-paper segmentation + black corner squares (busy backgrounds)
       2) Document contour + black corner squares (legacy Viswam sheets)
       3) Direct corner search on the original photo (gallery / rotated)
       4) Soft fallback only when warp-lock still looks usable
+
+    mode:
+      'auto'     — features first, then legacy paths (default)
+      'legacy'   — skip the SIFT feature path (proven-exact on clean photos)
+      'features' — SIFT feature path only; {'ok': False} when it can't lock
     """
     # --- Path A: ArUco ---
     aruco_info = detect_aruco_corners(image_bgr)
@@ -237,6 +299,30 @@ def localize_sheet(image_bgr, template):
                 'softCornerFallback': True,
                 'warpLock': warp_lock_score(warped, template),
             }
+
+    # --- Path A1: SIFT registration against the template reference ---
+    # Rotation/background/fold-tolerant; the rescue path for hard photos.
+    # The feature warp frames the sheet, so the corner squares now sit near
+    # their expected spots — refine on them to lock scale (critical for
+    # similarity-mode warps whose vertical scale comes from header matches).
+    if mode in ('auto', 'features'):
+        feat_warped, feat_diag = locate_by_features(image_bgr, template)
+        if feat_warped is not None:
+            refined_f, found_f, corner_diag_f = verify_and_refine_corners(feat_warped, template)
+            chosen = refined_f if refined_f is not None else feat_warped
+            return {
+                'ok': True,
+                'warped': chosen,
+                'method': 'features+corners' if refined_f is not None else 'features',
+                'aligned': True,
+                'foundCorners': found_f if refined_f is not None else {k: True for k in CORNER_ORDER},
+                'aruco': aruco_info,
+                'diagnostics': {'features': feat_diag, 'corners': corner_diag_f},
+                'warpLock': warp_lock_score(chosen, template),
+                'featureInliers': feat_diag.get('inliers'),
+            }
+        if mode == 'features':
+            return {'ok': False, 'error': None, 'diagnostics': {'features': feat_diag}}
 
     # --- Path B: legacy document + registration marks ---
     warped, aligned = warp_to_canonical(image_bgr, template)
@@ -282,6 +368,28 @@ def localize_sheet(image_bgr, template):
                     'diagnostics': {'corners': corner_diag, 'originalCorners': orig_diag},
                     'warpLock': lock,
                 }
+
+    # --- Path C2: white-paper segmentation + registration marks ---
+    # Last structured rescue for busy backgrounds (bedsheets, desks) where
+    # both the document contour and the direct corner search fail.
+    paper_quad = find_paper_quad(image_bgr)
+    if paper_quad is not None:
+        W, H = int(template['canonicalWidth']), int(template['canonicalHeight'])
+        dst = np.array([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], dtype='float32')
+        matrix = cv2.getPerspectiveTransform(paper_quad, dst)
+        paper_warped = cv2.warpPerspective(image_bgr, matrix, (W, H))
+        refined_p, found_p, corner_diag_p = verify_and_refine_corners(paper_warped, template)
+        if refined_p is not None:
+            return {
+                'ok': True,
+                'warped': refined_p,
+                'method': 'paper+corners',
+                'aligned': True,
+                'foundCorners': found_p,
+                'aruco': aruco_info,
+                'diagnostics': {'corners': corner_diag_p},
+                'warpLock': warp_lock_score(refined_p, template),
+            }
 
     found_n = len(found or {})
     missing = [k for k in CORNER_ORDER if k not in (found or {})]

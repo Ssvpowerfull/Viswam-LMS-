@@ -212,7 +212,9 @@ def run():
     short_result = scanner.scan(short_path, TEMPLATE_PATH)
     check('short-roll/ok', short_result['ok'], short_result)
     check('short-roll/number', short_result.get('rollNumber') == short_roll, short_result.get('rollNumber'))
-    check('short-roll/complete', short_result.get('rollNumberComplete') is True, short_result)
+    # Business rule (Aug 2026): Viswam rolls are ALWAYS 10 digits — a short
+    # decode must be flagged for teacher entry, never accepted as complete.
+    check('short-roll/flagged-incomplete', short_result.get('rollNumberComplete') is False, short_result)
 
     # --- Case 3: multi-marked question (two options bubbled) ---
     sheet_mm = make_filled_sheet(template, roll, 'Prime+', 'GT-1', {7: ['A', 'C']})
@@ -442,7 +444,8 @@ def run():
         short_gap_result.get('warnings'),
     )
     check('roll-gap-short/roll-number', short_gap_result.get('rollNumber') == roll_short_gap, short_gap_result.get('rollNumber'))
-    check('roll-gap-short/complete', short_gap_result.get('rollNumberComplete') is True, short_gap_result)
+    # Business rule (Aug 2026): rolls are always 10 digits — short stays flagged.
+    check('roll-gap-short/flagged-incomplete', short_gap_result.get('rollNumberComplete') is False, short_gap_result)
 
     print()
     print(f'{len(PASS)} passed, {len(FAIL)} failed')

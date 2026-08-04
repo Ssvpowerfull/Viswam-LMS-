@@ -511,6 +511,16 @@ def scan(image_path, template_path, save_corrected_path=None):
         digits, confs, amb = [], [], []
         for idx, opts in enumerate(positions):
             label, conf, ambiguous = pick_single(opts, thr)
+            # Dominance gate: a real pen mark is 3-6x darker than its column's
+            # median bubble; border/glyph latches barely clear 1.3x. Kills
+            # phantom digits (e.g. empty columns all reading "9" off the box
+            # border) that pass an absolute threshold.
+            if label is not None:
+                scores = [s for _, s in opts]
+                med = float(np.median(scores))
+                top = max(scores)
+                if top < 1.8 * max(med, 1.0):
+                    label, conf, ambiguous = None, 0.0, False
             if label is None:
                 digits.append('_')
             elif ambiguous:
@@ -623,6 +633,11 @@ def scan(image_path, template_path, save_corrected_path=None):
     roll_number = roll_info['rollNumber']
     roll_mean_conf = float(roll_info['confidence'])
     roll_number_complete = bool(roll_info['complete'])
+    # Viswam rolls are ALWAYS 10 digits: a shorter decode can never be
+    # "complete" — accepting one silently attaches marks to a wrong student.
+    if roll_number_complete and len(roll_number) != 10:
+        roll_number_complete = False
+        warnings.append(f'roll-shorter-than-10:{len(roll_number)}')
     roll_ambiguous_positions = list(roll_info.get('ambiguousPositions') or [])
     if not roll_number_complete and roll_info.get('reason') and roll_info['reason'] != 'empty':
         warnings.append(f"roll-number-{roll_info['reason']}")

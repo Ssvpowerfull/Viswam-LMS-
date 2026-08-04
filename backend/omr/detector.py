@@ -15,7 +15,7 @@ def order_quad_points(pts):
     return eng.order_quad_points(pts)
 
 
-def find_document_quad(img, target_aspect=0.7073, work_width=1000):
+def find_document_quad(img, target_aspect=0.7073, work_width=None):
     return eng.find_document_quad(img, target_aspect=target_aspect, work_width=work_width)
 
 
@@ -191,13 +191,15 @@ def warp_lock_score(warped_bgr, template) -> float:
     return float(0.75 * corner_score + 0.25 * paper_score)
 
 
-def find_paper_quad(image_bgr, work_width: int = 1000):
+def find_paper_quad(image_bgr, work_width: int | None = None):
     """
     Segment the white sheet itself (bright + unsaturated) — survives busy
     backgrounds (bedsheets, desks, floors) and folds that break edge-based
     document contours. Returns a 4-point quad in original coords, or None.
     """
     h, w = image_bgr.shape[:2]
+    if work_width is None:
+        work_width = int(min(1800, max(1000, w)))
     scale = work_width / float(w) if w > work_width else 1.0
     small = (
         cv2.resize(image_bgr, (int(w * scale), int(h * scale))) if scale != 1.0 else image_bgr

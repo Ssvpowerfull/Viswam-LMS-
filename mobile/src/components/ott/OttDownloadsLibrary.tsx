@@ -637,6 +637,8 @@ export function OttDownloadsLibrary({ audience }: Props) {
             // Offline playback is fail-closed because this screen can run without
             // network access to reload the school's current protection policy.
             screenProtectionEnabled
+            // Cast is still allowed (same as browse / learning-path offline play).
+            allowCasting
             audience={audience}
           />
         ) : null}

@@ -195,15 +195,21 @@ def _score_document_contours(contours, small_area, target_aspect, scale, img_w, 
     }
 
 
-def find_document_quad(img, target_aspect=0.7073, work_width=1000):
+def find_document_quad(img, target_aspect=0.7073, work_width=None):
     """Locate the 4-corner outer boundary of the answer sheet in a photo.
 
     Returns (quad_or_None, diagnostics). Quad is in ORIGINAL image coordinates.
     Tries a stable Canny edge map first, then an aggressive low-contrast pass
     if nothing matched — so phone photos of white-on-desk sheets still work
     without destabilizing clean/synthetic fixtures.
+
+    work_width defaults higher on multi-megapixel phone captures so the sheet
+    edge stays sharp enough for an accurate perspective crop before bubble read.
     """
     h, w = img.shape[:2]
+    if work_width is None:
+        # Cap keeps detection fast; floor preserves legacy fixture behavior.
+        work_width = int(min(1800, max(1000, w)))
     scale = work_width / float(w) if w > work_width else 1.0
     small = cv2.resize(img, (int(w * scale), int(h * scale))) if scale != 1.0 else img.copy()
     sh, sw = small.shape[:2]
@@ -574,18 +580,27 @@ def _map_warped_corners_to_original(found_warped, warp_matrix_inv, img_w, img_h)
     return out
 
 
-def quick_check(image_path, template_path):
+def quick_check(image_path, template_path, save_corrected_path=None):
     """Lightweight per-frame check for the live auto-capture polling loop.
 
     Always returns pipeline `stages` (Document Boundary / Corner Detection /
     Blur / Lighting / Perspective / Ready) with pass/fail + detail, plus an
     `overlay` payload (normalized quads/corners) for the camera debug view.
+    When `save_corrected_path` is set and a sheet quad is found, writes the
+    perspective-cropped flat sheet (Adobe Scan style) for the camera preview.
     status values: searching | no-corners | partial | dark | glare | blurry | ready
     """
     if not os.path.exists(image_path):
         return {'ok': False, 'status': 'error', 'message': 'Image not found'}
-    template = load_template(template_path)
-    img = read_image_any(image_path)
+    # This module's own load_template()/read_image_any() (below) don't set
+    # _templateDir, which the SIFT feature-registration path (used by
+    # _localize_best_orientation for rotation-tolerant localization) needs to
+    # find the reference render — without it, SIFT silently never engages
+    # and localization falls back to a rotation-confusable legacy path.
+    from .template_loader import load_template as _load_template_full
+    from .template_loader import read_image_any as _read_image_any_full
+    template = _load_template_full(template_path)
+    img = _read_image_any_full(image_path)
     if img is None:
         return {'ok': False, 'status': 'error', 'message': 'Could not read image'}
 
@@ -598,6 +613,25 @@ def quick_check(image_path, template_path):
         'perspectiveQuad': None,
         'cornerMarkers': [],
     }
+    # Latest perspective-warped sheet (canonical size) — saved for camera crop UI.
+    crop_bgr = {'img': None}
+
+    def _persist_crop():
+        warped_img = crop_bgr.get('img')
+        if not save_corrected_path or warped_img is None:
+            return False
+        try:
+            parent = os.path.dirname(save_corrected_path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            ok = cv2.imwrite(
+                save_corrected_path,
+                warped_img,
+                [cv2.IMWRITE_JPEG_QUALITY, 95],
+            )
+            return bool(ok) and os.path.exists(save_corrected_path)
+        except Exception:
+            return False
 
     def finish(status, message, sheet_detected, **extra):
         blocking = next((s['id'] for s in stages if not s['pass']), None)
@@ -605,6 +639,7 @@ def quick_check(image_path, template_path):
         # Ensure Ready stage reflects final outcome.
         stages[:] = [s for s in stages if s['id'] != 'ready']
         stages.append(_stage('ready', 'Ready', ready_pass, message if ready_pass else f'blocked by {blocking or status}'))
+        cropped = _persist_crop()
         payload = {
             'ok': True,
             'status': status,
@@ -613,13 +648,14 @@ def quick_check(image_path, template_path):
             'blockingStage': None if ready_pass else (blocking or status),
             'stages': stages,
             'overlay': overlay,
+            'croppedImageSaved': cropped,
             **extra,
         }
         # Always log a compact line for server-side diagnosis.
         try:
             print(
                 f'[omr-quick] status={status} blocking={payload["blockingStage"]} '
-                f'msg={message!r} stages='
+                f'crop={"Y" if cropped else "N"} msg={message!r} stages='
                 + ','.join(f'{s["id"]}={"P" if s["pass"] else "F"}' for s in stages),
                 file=sys.stderr,
             )
@@ -661,17 +697,26 @@ def quick_check(image_path, template_path):
         )
     stages.append(_stage('blur', 'Blur', True, f'raw var={raw_blur_var:.1f}'))
 
-    # --- Document Boundary ---
+    # --- Document Boundary + Perspective ---
+    # Same localization cascade the full scan uses (ArUco → SIFT feature
+    # registration against the template reference → document quad +
+    # registration squares → original-corner search → paper segmentation),
+    # tried at every 90° rotation. A bespoke contour search here used to skip
+    # orientation correction entirely (a rotated capture warped straight
+    # through, sideways) and could lock onto the answer-grid's own printed
+    # border instead of the page edge — SIFT anchors to the actual template
+    # content instead of "biggest rectangle", so it doesn't make that mistake.
     W, H = template['canonicalWidth'], template['canonicalHeight']
-    target_aspect = W / float(H)
-    quad, doc_diag = find_document_quad(img, target_aspect=target_aspect)
-    already_cropped = (
-        quad is None
-        and isinstance(doc_diag.get('best'), dict)
-        and float(doc_diag['best'].get('areaFrac') or 0) >= 0.88
-    )
-    if quad is None and not already_cropped:
-        stages.append(_stage('document_boundary', 'Document Boundary', False, doc_diag.get('reason') or 'not found'))
+    # Deferred import: scanner.py imports this module at load time, so a
+    # top-level import here would be circular — safe once quick_check is
+    # actually called, since scanner is already fully loaded by then.
+    from .scanner import _localize_best_orientation
+    best = _localize_best_orientation(img, template)
+    loc = best[0] if best else None
+    if not loc or not loc.get('ok'):
+        reason = (loc or {}).get('error') or 'not found'
+        doc_diag = {'found': False, 'reason': reason}
+        stages.append(_stage('document_boundary', 'Document Boundary', False, reason))
         stages.append(_stage('perspective', 'Perspective', False, 'skipped — no document quad'))
         stages.append(_stage('corner_detection', 'Corner Detection', False, 'skipped'))
         return finish(
@@ -681,35 +726,17 @@ def quick_check(image_path, template_path):
             diagnostics={'document': doc_diag, 'corners': {}},
         )
 
+    warped = loc['warped']
+    crop_bgr['img'] = warped
+    # The raw-photo quad overlay is only a stand-in for when no crop exists
+    # yet; this path always has a real warped crop, so it stays unset and
+    # the frontend shows the crop preview directly instead.
     matrix_inv = None
-    if already_cropped:
-        # Full-bleed capture — same path as warp_to_canonical's resize fallback.
-        warped = cv2.resize(img, (W, H))
-        overlay['documentQuad'] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
-        overlay['perspectiveQuad'] = overlay['documentQuad']
-        stages.append(
-            _stage('document_boundary', 'Document Boundary', True, doc_diag.get('reason') or 'already-cropped')
-        )
-        stages.append(_stage('perspective', 'Perspective', True, f'resize fallback to {W}x{H}'))
-        # Map warped → original via uniform scale for corner overlay.
-        scale_x, scale_y = iw / float(W), ih / float(H)
-        matrix_inv = np.array([[scale_x, 0, 0], [0, scale_y, 0], [0, 0, 1]], dtype='float32')
-    else:
-        overlay['documentQuad'] = doc_diag.get('quadNorm')
-        overlay['perspectiveQuad'] = doc_diag.get('quadNorm')
-        stages.append(
-            _stage(
-                'document_boundary',
-                'Document Boundary',
-                True,
-                doc_diag.get('reason') or 'found',
-            )
-        )
-        dst = np.array([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], dtype='float32')
-        matrix = cv2.getPerspectiveTransform(quad, dst)
-        matrix_inv = cv2.getPerspectiveTransform(dst, quad)
-        warped = cv2.warpPerspective(img, matrix, (W, H))
-        stages.append(_stage('perspective', 'Perspective', True, f'warped to {W}x{H}'))
+    doc_diag = {'found': True, 'reason': loc.get('method') or 'localized', 'rotation': best[1]}
+    stages.append(_stage('document_boundary', 'Document Boundary', True, doc_diag['reason']))
+    stages.append(
+        _stage('perspective', 'Perspective', True, f"warped to {W}x{H} ({doc_diag['reason']})")
+    )
 
     gray = cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY)
 
@@ -758,27 +785,35 @@ def quick_check(image_path, template_path):
 
     # --- Corner Detection ---
     refined, found, corner_diag = verify_and_refine_corners(warped, template)
+    if refined is not None:
+        crop_bgr['img'] = refined
+        warped = refined
+        gray = cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY)
     detected_orig = _map_warped_corners_to_original(found, matrix_inv, iw, ih)
-    # Also plot expected corner positions projected to original for the overlay.
+    # Also plot expected corner positions projected to original for the overlay
+    # — only meaningful when matrix_inv maps canonical space back to the raw
+    # photo; with no crop yet to fall back to (see matrix_inv comment above)
+    # there's nothing sane to project, so skip it.
     corner_markers = []
     corner_cfg = template.get('cornerMarkers') or {}
-    for name in CORNER_ORDER:
-        expected = corner_cfg.get('points', {}).get(name)
-        if expected:
-            ept = np.array([[[expected['x'] * W, expected['y'] * H]]], dtype='float32')
-            mapped = cv2.perspectiveTransform(ept, matrix_inv)[0][0]
-            entry = {
-                'id': name,
-                'x': round(float(mapped[0] / iw), 5),
-                'y': round(float(mapped[1] / ih), 5),
-                'found': name in found,
-            }
-            if name in detected_orig:
-                entry['detectedX'] = detected_orig[name]['x']
-                entry['detectedY'] = detected_orig[name]['y']
-            corner_markers.append(entry)
-        elif name in detected_orig:
-            corner_markers.append({'id': name, **detected_orig[name]})
+    if matrix_inv is not None:
+        for name in CORNER_ORDER:
+            expected = corner_cfg.get('points', {}).get(name)
+            if expected:
+                ept = np.array([[[expected['x'] * W, expected['y'] * H]]], dtype='float32')
+                mapped = cv2.perspectiveTransform(ept, matrix_inv)[0][0]
+                entry = {
+                    'id': name,
+                    'x': round(float(mapped[0] / iw), 5),
+                    'y': round(float(mapped[1] / ih), 5),
+                    'found': name in found,
+                }
+                if name in detected_orig:
+                    entry['detectedX'] = detected_orig[name]['x']
+                    entry['detectedY'] = detected_orig[name]['y']
+                corner_markers.append(entry)
+            elif name in detected_orig:
+                corner_markers.append({'id': name, **detected_orig[name]})
     overlay['cornerMarkers'] = corner_markers
 
     if refined is None:

@@ -78,6 +78,20 @@ function publicUrl(_req, stored) {
   return toPublicMediaUrl(stored) || stored;
 }
 
+/** Phone clients need an absolute LAN URL — relative /uploads/... won't load. */
+function absoluteUploadUrl(req, stored) {
+  const rel = publicUrl(req, stored);
+  if (!rel) return rel;
+  if (/^https?:\/\//i.test(rel)) return rel;
+  const host = String(req.get?.('x-forwarded-host') || req.get?.('host') || '').split(',')[0].trim();
+  const proto = String(req.get?.('x-forwarded-proto') || req.protocol || 'http')
+    .split(',')[0]
+    .trim();
+  if (!host) return rel;
+  const pathPart = rel.startsWith('/') ? rel : `/${rel}`;
+  return `${proto}://${host}${pathPart}`;
+}
+
 function serializeAssessment(doc, req) {
   const a = doc.toObject ? doc.toObject() : doc;
   return {
@@ -906,7 +920,7 @@ export async function previewTeacherOmrSheet(req, res) {
         normalizeTestNameLabel(scan.testName) !== assessmentTestName,
     );
     const correctedImageUrl = scan.correctedImageSaved
-      ? publicUrl(req, `/uploads/omr/corrected/${correctedFilename}`)
+      ? absoluteUploadUrl(req, `/uploads/omr/corrected/${correctedFilename}`)
       : undefined;
 
     let studentFound = null;
@@ -947,17 +961,46 @@ export async function previewTeacherOmrSheet(req, res) {
 /**
  * Fast per-frame check for the live auto-capture polling loop — no bubble
  * read, just "is a sheet visible / are the corner marks found / is the
- * lighting and focus good enough". Always 200s with { data: {...} }; a bad
- * frame is a normal polling outcome, not an HTTP error.
+ * lighting and focus good enough". Also returns an Adobe Scan–style
+ * perspective-cropped sheet URL when the document boundary is found.
+ * Always 200s with { data: {...} }; a bad frame is a normal polling
+ * outcome, not an HTTP error.
  */
 export async function quickCheckTeacherOmrSheet(req, res) {
   const file = req.file;
+  let croppedPath = null;
   try {
     if (!file) return res.status(400).json({ message: 'sheet image is required' });
-    const result = await quickCheckOmrSheet(file.path);
-    return res.json({ data: result });
+    fs.mkdirSync(CORRECTED_DIR, { recursive: true });
+    const croppedFilename = `crop-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
+    croppedPath = path.join(CORRECTED_DIR, croppedFilename);
+    const result = await quickCheckOmrSheet(file.path, croppedPath);
+    const croppedSaved = Boolean(result?.croppedImageSaved) && fs.existsSync(croppedPath);
+    if (!croppedSaved && croppedPath && fs.existsSync(croppedPath)) {
+      fs.unlink(croppedPath, () => {});
+      croppedPath = null;
+    }
+    const croppedImageUrl = croppedSaved
+      ? absoluteUploadUrl(req, `/uploads/omr/corrected/${croppedFilename}`)
+      : undefined;
+    if (croppedImageUrl) {
+      console.log('[omr-crop] quick-check crop ready', croppedImageUrl);
+    } else {
+      console.warn(
+        '[omr-crop] quick-check produced no crop',
+        `status=${result?.status || '-'}`,
+        `savedFlag=${result?.croppedImageSaved}`,
+      );
+    }
+    return res.json({
+      data: {
+        ...result,
+        croppedImageUrl,
+      },
+    });
   } catch (err) {
     console.error('quickCheckTeacherOmrSheet', err);
+    if (croppedPath && fs.existsSync(croppedPath)) fs.unlink(croppedPath, () => {});
     return res.status(500).json({ message: err.message || 'Failed to check sheet' });
   } finally {
     if (file?.path) {

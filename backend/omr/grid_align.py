@@ -50,14 +50,14 @@ def _iter_bubble_points(template: dict, sections: tuple = ('hdr', 'q')):
     if 'hdr' in sections:
         for pos in template.get('rollNumber') or []:
             for opt in pos.get('options') or []:
-                yield opt['x'], opt['y']
+                yield opt['x'], opt['y'], 'roll'
         for section in ('program', 'testName'):
             for p in template.get(section) or []:
-                yield p['x'], p['y']
+                yield p['x'], p['y'], section
     if 'q' in sections:
         for q in template.get('questions') or []:
             for opt in q.get('options') or []:
-                yield opt['x'], opt['y']
+                yield opt['x'], opt['y'], 'question'
 
 
 def detect_ring_anchors(
@@ -66,8 +66,8 @@ def detect_ring_anchors(
     search: int = 16,
     min_score: float | None = None,
     sections: tuple = ('hdr', 'q'),
-) -> list[tuple[float, float, float, float, float]]:
-    """Returns (template_x, template_y, measured_x, measured_y, score) anchors."""
+) -> list[tuple[float, float, float, float, float, str]]:
+    """Returns (template_x, template_y, measured_x, measured_y, score, zone) anchors."""
     score_floor = MIN_MATCH_SCORE if min_score is None else float(min_score)
     W, H = template_size(template)
     radius = bubble_radius_px(template)
@@ -77,7 +77,7 @@ def detect_ring_anchors(
     margin = half + search
     anchors = []
 
-    for nx, ny in _iter_bubble_points(template, sections):
+    for nx, ny, zone in _iter_bubble_points(template, sections):
         cx, cy = px_from_norm(nx, ny, W, H)
         x0, y0 = cx - margin, cy - margin
         x1, y1 = cx + margin + 1, cy + margin + 1
@@ -113,7 +113,7 @@ def detect_ring_anchors(
             gray[my - center_r:my + center_r + 1, mx - center_r:mx + center_r + 1]
         ))
         if best_score >= score_floor and center_mean >= 130.0:
-            anchors.append((float(cx), float(cy), float(mx), float(my), best_score))
+            anchors.append((float(cx), float(cy), float(mx), float(my), best_score, zone))
     return anchors
 
 
@@ -162,6 +162,7 @@ def build_alignment(gray: np.ndarray, template: dict, search: int = 16):
                 break
     diag = {
         'anchors': len(anchors),
+        'rollAnchors': sum(1 for a in anchors if a[5] == 'roll'),
         'inliers': 0,
         'medianResidual': None,
         'medianOffset': None,

@@ -173,6 +173,9 @@ export type OmrQuickCheckResult = {
   blockingStage?: string | null;
   stages?: OmrQuickCheckStage[];
   overlay?: OmrQuickCheckOverlay;
+  /** Adobe Scan–style perspective-cropped sheet (flat JPEG on the server). */
+  croppedImageUrl?: string;
+  croppedImageSaved?: boolean;
   diagnostics?: {
     document?: Record<string, unknown>;
     corners?: Record<string, unknown>;

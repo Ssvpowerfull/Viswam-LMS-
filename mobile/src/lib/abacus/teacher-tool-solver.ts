@@ -219,6 +219,26 @@ export function flattenBracketsForSteps(raw: string): ParsedTeacherQuestion | nu
   return parsed;
 }
 
+function countDecimalPlaces(num: string): number {
+  const dot = num.indexOf('.');
+  if (dot < 0) return 0;
+  return num.length - dot - 1;
+}
+
+function scaleToInt(num: string, places: number): number | null {
+  const v = Math.round(parseFloat(num) * 10 ** places);
+  return Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+/**
+ * Pad fractional rods so the ones place lands on a unit-marker rod
+ * (every 3rd rod from the right on a 13-rod soroban).
+ */
+export function alignDecimalPlacesToUnitDot(dp: number): number {
+  if (dp <= 0) return 0;
+  return Math.ceil(dp / 3) * 3;
+}
+
 /**
  * Decimal +/− chains (e.g. 2.8+3.4) → scaled integer bead steps with a fixed
  * fractional rod count. Returns null for ×÷ or unsupported forms.
@@ -230,7 +250,7 @@ export function parseDecimalAddSubForSteps(raw: string): {
 } | null {
   const normalized = normalizeTeacherInput(raw);
   if (!normalized?.includes('.')) return null;
-  // Keep ×÷ / brackets as answer-only for now.
+  // ×÷ handled by parseDecimalMulDivForSteps.
   if (/[*\/()]/.test(normalized)) return null;
   if (!/^(\d+\.?\d*|\.\d+)([+\-](\d+\.?\d*|\.\d+))*$/.test(normalized)) return null;
 
@@ -248,17 +268,18 @@ export function parseDecimalAddSubForSteps(raw: string): {
   }
   if (nums.length !== ops.length + 1) return null;
 
-  let decimalPlaces = 0;
+  let significantPlaces = 0;
   for (const n of nums) {
-    const dot = n.indexOf('.');
-    if (dot >= 0) decimalPlaces = Math.max(decimalPlaces, n.length - dot - 1);
+    significantPlaces = Math.max(significantPlaces, countDecimalPlaces(n));
   }
-  if (decimalPlaces <= 0 || decimalPlaces > 3) return null;
+  if (significantPlaces <= 0 || significantPlaces > 3) return null;
 
+  // Ones sits on a unit-marker rod (e.g. 2 dp → 3 fractional rods).
+  const decimalPlaces = alignDecimalPlacesToUnitDot(significantPlaces);
   const factor = 10 ** decimalPlaces;
   const scale = (n: string) => {
-    const v = Math.round(parseFloat(n) * factor);
-    return Number.isFinite(v) && v >= 0 ? String(v) : null;
+    const v = scaleToInt(n, decimalPlaces);
+    return v == null ? null : String(v);
   };
 
   const start = scale(nums[0]);
@@ -280,6 +301,87 @@ export function parseDecimalAddSubForSteps(raw: string): {
   if (expected == null || Math.round(expected * factor) !== scaledValue) return null;
 
   return { start, operations, decimalPlaces };
+}
+
+/**
+ * Single decimal × or ÷ (e.g. 12.4×5, 23.4÷3) → scaled integer bead demo.
+ * Multi-op / bracket forms stay answer-only.
+ */
+export function parseDecimalMulDivForSteps(raw: string): {
+  left: string;
+  right: string;
+  op: '*' | '/';
+  decimalPlaces: number;
+  leftLabel: string;
+  rightLabel: string;
+} | null {
+  const normalized = normalizeTeacherInput(raw);
+  if (!normalized?.includes('.')) return null;
+  if (/[()]/.test(normalized)) return null;
+  const m = normalized.match(/^(\d+\.?\d*|\.\d+)([*/])(\d+\.?\d*|\.\d+)$/);
+  if (!m) return null;
+
+  const leftLabel = m[1];
+  const op = m[2] as '*' | '/';
+  const rightLabel = m[3];
+  const da = countDecimalPlaces(leftLabel);
+  const db = countDecimalPlaces(rightLabel);
+  if (da > 3 || db > 3) return null;
+  if (da === 0 && db === 0) return null;
+
+  const ia = scaleToInt(leftLabel, da);
+  const ib = scaleToInt(rightLabel, db);
+  if (ia == null || ib == null) return null;
+  if (op === '/' && ib === 0) return null;
+
+  let left: number;
+  let right: number;
+  let actualPlaces: number;
+  if (op === '*') {
+    left = ia;
+    right = ib;
+    actualPlaces = da + db;
+  } else if (da >= db) {
+    // A÷B = (ia/ib) / 10^(da-db)
+    left = ia;
+    right = ib;
+    actualPlaces = da - db;
+  } else {
+    // Scale dividend up so divisor decimals clear: (ia * 10^(db-da)) / ib
+    left = ia * 10 ** (db - da);
+    right = ib;
+    actualPlaces = 0;
+  }
+
+  if (actualPlaces > 3) return null;
+
+  const expected = calculateTeacherExpression(raw);
+  if (expected == null) return null;
+
+  if (op === '*') {
+    const scaledProduct = left * right;
+    if (Math.round(expected * 10 ** actualPlaces) !== scaledProduct) return null;
+  } else {
+    if (left % right !== 0) return null; // non-exact → answer-only
+    const scaledQuotient = left / right;
+    if (Math.round(expected * 10 ** actualPlaces) !== scaledQuotient) return null;
+  }
+
+  // Pad so ones lands on a unit-marker rod (trailing zeros on the dividend/multiplicand).
+  const decimalPlaces = alignDecimalPlacesToUnitDot(actualPlaces);
+  const pad = decimalPlaces - actualPlaces;
+  if (pad > 0) {
+    left *= 10 ** pad;
+  }
+
+  return {
+    left: String(left),
+    right: String(right),
+    op,
+    decimalPlaces,
+    leftLabel,
+    rightLabel,
+  };
 }
 
 function detectTechnique(a: number, b: number, op: string): string {
@@ -471,20 +573,25 @@ function generateStepsForPair(
   }
 }
 
-/** Place label for power-of-10 from the right (0 = ones). */
-function placeLabel(power: number): string {
-  return getPlaceName(TEACHER_ROD_COUNT - 1 - power).toLowerCase();
+/** Place label for power-of-10 from the right (0 = ones / rightmost fractional). */
+function placeLabel(power: number, decimalPlaces = 0): string {
+  return getPlaceName(TEACHER_ROD_COUNT - 1 - power, decimalPlaces).toLowerCase();
 }
 
 /** Digit × digit explanation: "2 × 7 = 14. Add 1 in thousands place and 4 in hundreds place". */
-function formatMulDigitStep(digit: number, factor: number, placePower: number): string {
+function formatMulDigitStep(
+  digit: number,
+  factor: number,
+  placePower: number,
+  decimalPlaces = 0,
+): string {
   const product = digit * factor;
   if (product < 10) {
-    return `${digit} × ${factor} = ${product} in ${placeLabel(placePower)} place`;
+    return `${digit} × ${factor} = ${product} in ${placeLabel(placePower, decimalPlaces)} place`;
   }
   const ones = product % 10;
   const carry = Math.floor(product / 10);
-  return `${digit} × ${factor} = ${product}. Add ${carry} in ${placeLabel(placePower + 1)} place and ${ones} in ${placeLabel(placePower)} place`;
+  return `${digit} × ${factor} = ${product}. Add ${carry} in ${placeLabel(placePower + 1, decimalPlaces)} place and ${ones} in ${placeLabel(placePower, decimalPlaces)} place`;
 }
 
 function generateMultiplicationSteps(
@@ -492,6 +599,7 @@ function generateMultiplicationSteps(
   multiplier: string,
   tempStates: number[],
   steps: TeacherSolveStep[],
+  decimalPlaces = 0,
 ) {
   const originalMc = parseInt(multiplicand, 10);
   const originalMl = parseInt(multiplier, 10);
@@ -538,9 +646,15 @@ function generateMultiplicationSteps(
         type: 'info',
         value: 0,
         tech: 'Multiplication',
-        text: formatMulDigitStep(mcDigit, mlDigit, resultPlace),
+        text: formatMulDigitStep(mcDigit, mlDigit, resultPlace, decimalPlaces),
       });
-      generateStepsForPair({ b: String(product), op: '+' }, tempStates, steps, resultPlace);
+      generateStepsForPair(
+        { b: String(product), op: '+' },
+        tempStates,
+        steps,
+        resultPlace,
+        decimalPlaces,
+      );
     }
   }
 }
@@ -550,6 +664,7 @@ function generateDivisionSteps(
   divisor: string,
   tempStates: number[],
   steps: TeacherSolveStep[],
+  decimalPlaces = 0,
 ): string | null {
   const dv = parseInt(dividend, 10);
   const ds = parseInt(divisor, 10);
@@ -566,7 +681,7 @@ function generateDivisionSteps(
     tech: 'Division',
     text: `Divide ${dv} ÷ ${ds}: one quotient digit at a time, by place value`,
   });
-  generateLoadSteps(String(dv), tempStates, steps);
+  generateLoadSteps(String(dv), tempStates, steps, decimalPlaces);
 
   // Standard long-division technique: walk the dividend's digits left to right,
   // finding one quotient digit per place and subtracting (digit × divisor) shifted
@@ -587,9 +702,15 @@ function generateDivisionSteps(
         type: 'info',
         value: 0,
         tech: 'Division',
-        text: `--- ${getPlaceName(TEACHER_ROD_COUNT - 1 - place)} : quotient digit ${q} (${q} × ${ds} = ${q * ds}), subtract shifted ---`,
+        text: `--- ${getPlaceName(TEACHER_ROD_COUNT - 1 - place, decimalPlaces)} : quotient digit ${q} (${q} × ${ds} = ${q * ds}), subtract shifted ---`,
       });
-      generateStepsForPair({ b: String(q * ds), op: '-' }, tempStates, steps, place);
+      generateStepsForPair(
+        { b: String(q * ds), op: '-' },
+        tempStates,
+        steps,
+        place,
+        decimalPlaces,
+      );
     }
     runningRemainder -= q * ds;
   }
@@ -605,7 +726,7 @@ function generateDivisionSteps(
       text: `Quotient = ${quotientDigitsStr} — placing result on the board`,
     });
     tempStates.fill(0);
-    generateLoadSteps(quotientDigitsStr, tempStates, steps);
+    generateLoadSteps(quotientDigitsStr, tempStates, steps, decimalPlaces);
   } else {
     steps.push({
       rod: -1,
@@ -645,6 +766,45 @@ export function buildTeacherSteps(question: string): {
     generateLoadSteps(decimalChain.start, tempStates, steps, dp);
     for (const opObj of decimalChain.operations) {
       generateStepsForPair({ b: opObj.num, op: opObj.op }, tempStates, steps, 0, dp);
+    }
+    return { steps, answer, decimalPlaces: dp };
+  }
+
+  const decimalMulDiv = parseDecimalMulDivForSteps(question);
+  if (decimalMulDiv) {
+    const steps: TeacherSolveStep[] = [];
+    const tempStates = new Array(TEACHER_ROD_COUNT).fill(0);
+    const dp = decimalMulDiv.decimalPlaces;
+    const opSym = decimalMulDiv.op === '*' ? '×' : '÷';
+    steps.push({
+      rod: -1,
+      type: 'info',
+      value: 0,
+      tech: 'Decimals',
+      text:
+        dp > 0
+          ? `Decimal ${decimalMulDiv.op === '*' ? 'multiplication' : 'division'} — ${dp} place${dp === 1 ? '' : 's'} on the right (${decimalMulDiv.leftLabel} ${opSym} ${decimalMulDiv.rightLabel})`
+          : `Decimal ${decimalMulDiv.op === '*' ? 'multiplication' : 'division'} (${decimalMulDiv.leftLabel} ${opSym} ${decimalMulDiv.rightLabel})`,
+    });
+    if (decimalMulDiv.op === '*') {
+      generateMultiplicationSteps(
+        decimalMulDiv.left,
+        decimalMulDiv.right,
+        tempStates,
+        steps,
+        dp,
+      );
+    } else {
+      const divWarn = generateDivisionSteps(
+        decimalMulDiv.left,
+        decimalMulDiv.right,
+        tempStates,
+        steps,
+        dp,
+      );
+      if (divWarn) {
+        return { steps: [], answer, error: divWarn, decimalPlaces: 0 };
+      }
     }
     return { steps, answer, decimalPlaces: dp };
   }

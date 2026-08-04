@@ -61,7 +61,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.mode == 'quick':
-        result = quick_check(args.image_path, args.template)
+        result = quick_check(
+            args.image_path,
+            args.template,
+            save_corrected_path=args.save_corrected,
+        )
     else:
         result = scan(args.image_path, args.template, save_corrected_path=args.save_corrected)
 

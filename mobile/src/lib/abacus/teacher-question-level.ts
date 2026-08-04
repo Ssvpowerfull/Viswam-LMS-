@@ -3,6 +3,7 @@ import {
   flattenBracketsForSteps,
   normalizeTeacherInput,
   parseDecimalAddSubForSteps,
+  parseDecimalMulDivForSteps,
 } from '@/src/lib/abacus/teacher-tool-solver';
 
 const OPERATIONS = {
@@ -537,32 +538,61 @@ export function validateTeacherQuestionForLevel(
 
   if (normalized.includes('.')) {
     const decimalChain = parseDecimalAddSubForSteps(trimmed);
-    if (!decimalChain) {
-      return {
-        ok: true,
-        stepsAllowed: false,
-        warning: stepsUnavailableWarning(
-          effectiveCategory,
-          effectiveLevel,
-          allowsDecimals(topics)
-            ? 'Decimal expressions show the answer only.'
-            : 'Decimal numbers are above your assigned level.',
-        ),
-      };
+    if (decimalChain) {
+      // Decimal +/− bead demo — addition/subtraction must be in the ceiling.
+      if (!allowedOps.has('+') && !allowedOps.has('-')) {
+        return {
+          ok: true,
+          stepsAllowed: false,
+          warning: stepsUnavailableWarning(
+            effectiveCategory,
+            effectiveLevel,
+            'Decimal numbers are above your assigned level.',
+          ),
+        };
+      }
+      return { ok: true, stepsAllowed: true };
     }
-    // Decimal +/− bead demo — addition/subtraction must be in the ceiling.
-    if (!allowedOps.has('+') && !allowedOps.has('-')) {
-      return {
-        ok: true,
-        stepsAllowed: false,
-        warning: stepsUnavailableWarning(
-          effectiveCategory,
-          effectiveLevel,
-          'Decimal numbers are above your assigned level.',
-        ),
-      };
+
+    const decimalMulDiv = parseDecimalMulDivForSteps(trimmed);
+    if (decimalMulDiv) {
+      if (!allowsDecimals(topics)) {
+        return {
+          ok: true,
+          stepsAllowed: false,
+          warning: stepsUnavailableWarning(
+            effectiveCategory,
+            effectiveLevel,
+            'Decimal numbers are above your assigned level.',
+          ),
+        };
+      }
+      if (!allowedOps.has(decimalMulDiv.op)) {
+        const opLabel = decimalMulDiv.op === '*' ? 'multiplication' : 'division';
+        return {
+          ok: true,
+          stepsAllowed: false,
+          warning: stepsUnavailableWarning(
+            effectiveCategory,
+            effectiveLevel,
+            `${opLabel.charAt(0).toUpperCase() + opLabel.slice(1)} is above your assigned level.`,
+          ),
+        };
+      }
+      return { ok: true, stepsAllowed: true };
     }
-    return { ok: true, stepsAllowed: true };
+
+    return {
+      ok: true,
+      stepsAllowed: false,
+      warning: stepsUnavailableWarning(
+        effectiveCategory,
+        effectiveLevel,
+        allowsDecimals(topics)
+          ? 'Decimal expressions show the answer only.'
+          : 'Decimal numbers are above your assigned level.',
+      ),
+    };
   }
 
   const parsed = parsedFromBrackets

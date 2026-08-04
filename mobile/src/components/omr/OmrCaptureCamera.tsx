@@ -12,17 +12,54 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { OmrQuickCheckResult, OmrScanResult } from '@/src/lib/omr-api';
+import type { OmrQuickCheckOverlay, OmrQuickCheckResult, OmrScanResult } from '@/src/lib/omr-api';
 import { API_BASE_URL } from '@/src/lib/api';
+import { resolveMediaUrl } from '@/src/lib/media-url';
+import { OmrSheetCropGuide } from '@/src/components/omr/OmrSheetCropGuide';
+import { OmrDocumentQuadOverlay } from '@/src/components/omr/OmrDocumentQuadOverlay';
+import * as FileSystem from 'expo-file-system/legacy';
 
-/** Max time the post-capture quality gate may take. If the server is slower
- * than this we proceed to the full scan anyway — the scanner itself rejects
- * unreadable photos with a clear reason. */
-const QUALITY_GATE_TIMEOUT_MS = 2000;
+/** Wait for sheet detect + crop — do not race this away or the UI keeps the raw photo. */
+const QUALITY_GATE_TIMEOUT_MS = 15000;
 /** How long success / info banners stay before the shutter is live again. */
 const RESUME_DELAY_MS = 1600;
 
 const DEFAULT_DEBUG = false;
+
+/** Pull server crop to a local file so the preview always remounts (Android
+ * often keeps showing the previous file:// capture when only the http URI changes). */
+async function materializeCropPreview(url: string | null | undefined): Promise<string | null> {
+  if (!url) return null;
+  const absolute = resolveMediaUrl(url);
+  if (!absolute) return null;
+  try {
+    const base = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+    if (!base) return `${absolute}${absolute.includes('?') ? '&' : '?'}t=${Date.now()}`;
+    const dest = `${base}omr-crop-${Date.now()}.jpg`;
+    const dl = await FileSystem.downloadAsync(absolute, dest);
+    if (dl.status >= 200 && dl.status < 300 && dl.uri) return dl.uri;
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn('[omr-crop] local download failed, using remote URL', err);
+  }
+  return `${absolute}${absolute.includes('?') ? '&' : '?'}t=${Date.now()}`;
+}
+
+/** Prefer the largest WxH size so bubble ink stays sharp after sheet crop. */
+function pickHighestPictureSize(sizes: string[]): string | undefined {
+  let best: string | undefined;
+  let bestArea = 0;
+  for (const raw of sizes) {
+    const m = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(String(raw).trim());
+    if (!m) continue;
+    const area = Number(m[1]) * Number(m[2]);
+    if (area > bestArea) {
+      bestArea = area;
+      best = raw;
+    }
+  }
+  return best || sizes[0];
+}
 
 type Phase =
   | 'idle'       // camera live, shutter enabled
@@ -95,13 +132,31 @@ export function OmrCaptureCamera({
 
   const [phase, setPhase] = useState<Phase>('idle');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [showCropped, setShowCropped] = useState(false);
+  const [docOverlay, setDocOverlay] = useState<OmrQuickCheckOverlay | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [lastRoll, setLastRoll] = useState<string | null>(null);
   const [lastStudentFound, setLastStudentFound] = useState<boolean | null>(null);
   const [capturedCount, setCapturedCount] = useState(0);
+  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
   const [debugEnabled, setDebugEnabled] = useState(
     debugModeProp != null ? debugModeProp : DEFAULT_DEBUG,
   );
+
+  const onCameraReady = async () => {
+    try {
+      const sizes = await cameraRef.current?.getAvailablePictureSizesAsync?.();
+      if (!sizes?.length) return;
+      const best = pickHighestPictureSize(sizes);
+      if (best) setPictureSize(best);
+      if (debugEnabled) {
+        // eslint-disable-next-line no-console
+        console.log(`[omr-debug] pictureSize=${best || '-'} from ${sizes.length} options`);
+      }
+    } catch {
+      // Device may not expose sizes — capture still works at the camera default.
+    }
+  };
 
   const phaseRef = useRef<Phase>('idle');
   const cancelledRef = useRef(false);
@@ -123,6 +178,8 @@ export function OmrCaptureCamera({
     shutterLockRef.current = false;
     setPhase('idle');
     setPhotoUri(null);
+    setShowCropped(false);
+    setDocOverlay(null);
     setBannerMessage(null);
     setLastRoll(null);
     setLastStudentFound(null);
@@ -138,6 +195,8 @@ export function OmrCaptureCamera({
       if (!cancelledRef.current) {
         shutterLockRef.current = false;
         setPhotoUri(null);
+        setShowCropped(false);
+        setDocOverlay(null);
         setBannerMessage(null);
         setPhase('idle');
       }
@@ -149,31 +208,54 @@ export function OmrCaptureCamera({
     if (cancelledRef.current) return;
     shutterLockRef.current = false;
     setPhotoUri(null);
+    setShowCropped(false);
+    setDocOverlay(null);
     setBannerMessage(null);
     setPhase('idle');
   };
 
-  /** ≤2s gate: resolves to a retake reason, or null when the photo is usable.
-   * Times out silently — the full scan is the final authority anyway. */
+  /** Quality + Adobe-style crop. Always awaits the server crop — racing it
+   * away left teachers staring at the raw desk photo. */
   const qualityGate = async (uri: string): Promise<string | null> => {
     try {
-      const timeout = new Promise<null>((resolve) =>
-        setTimeout(() => resolve(null), QUALITY_GATE_TIMEOUT_MS),
+      const checkPromise = quickCheckFn(uri);
+      const raced = await Promise.race([
+        checkPromise.then((r) => ({ kind: 'ok' as const, r })),
+        new Promise<{ kind: 'timeout' }>((resolve) =>
+          setTimeout(() => resolve({ kind: 'timeout' }), QUALITY_GATE_TIMEOUT_MS),
+        ),
+      ]);
+      // Soft timeout: still wait for the in-flight request so we can show the crop.
+      const finalCheck =
+        raced.kind === 'ok' ? raced.r : await checkPromise.catch(() => null);
+      if (!finalCheck) return null;
+
+      // eslint-disable-next-line no-console
+      console.log(
+        `[omr-crop] gate status=${finalCheck.status} crop=${finalCheck.croppedImageUrl || '-'}`,
       );
-      const check = await Promise.race([quickCheckFn(uri), timeout]);
-      if (!check) return null; // timed out — let the scan decide
-      if (debugEnabled) {
-        // eslint-disable-next-line no-console
-        console.log(
-          `[omr-debug] gate status=${check.status} msg=${check.message || '-'} blocking=${check.blockingStage || '-'}`,
-        );
+
+      if (
+        !finalCheck.croppedImageUrl &&
+        finalCheck.overlay &&
+        (finalCheck.overlay.documentQuad || finalCheck.overlay.perspectiveQuad)
+      ) {
+        setDocOverlay(finalCheck.overlay);
       }
-      const status = check.status || '';
-      if (status === 'ready') return null;
-      if (status === 'error') return null; // server hiccup — scan decides
-      return RETAKE_MESSAGES[status] || check.message || 'Photo not clear — tap again';
+
+      const cropped = await materializeCropPreview(finalCheck.croppedImageUrl);
+      if (cropped) {
+        setPhotoUri(cropped);
+        setShowCropped(true);
+        setDocOverlay(null);
+      }
+
+      const status = finalCheck.status || '';
+      if (status === 'ready' || status === 'error') return null;
+      if (cropped && (status === 'partial' || status === 'no-corners')) return null;
+      return RETAKE_MESSAGES[status] || finalCheck.message || 'Photo not clear — tap again';
     } catch {
-      return null; // gate unreachable — scan decides
+      return null;
     }
   };
 
@@ -186,6 +268,15 @@ export function OmrCaptureCamera({
       result = { ok: false, error: e instanceof Error ? e.message : 'Could not read this sheet' };
     }
     if (cancelledRef.current) return;
+
+    const corrected = await materializeCropPreview(result.correctedImageUrl);
+    if (corrected) {
+      setPhotoUri(corrected);
+      setShowCropped(true);
+      setDocOverlay(null);
+      // eslint-disable-next-line no-console
+      console.log('[omr-crop] showing corrected sheet', corrected);
+    }
 
     if (!result.ok) {
       setBannerMessage(result.error || 'Could not read this sheet');
@@ -274,7 +365,7 @@ export function OmrCaptureCamera({
     setPhase('checking');
     try {
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.92,
+        quality: 1,
         shutterSound: false,
       });
       if (cancelledRef.current) return;
@@ -284,6 +375,8 @@ export function OmrCaptureCamera({
         return;
       }
       setPhotoUri(photo.uri); // frozen preview — teacher sees what was shot
+      setShowCropped(false);
+      setDocOverlay(null);
 
       const retakeReason = await qualityGate(photo.uri);
       if (cancelledRef.current) return;
@@ -308,12 +401,16 @@ export function OmrCaptureCamera({
   const needsRetake = phase === 'retake' || phase === 'failed';
   const statusText =
     phase === 'checking'
-      ? 'Wait a moment…'
+      ? showCropped
+        ? 'Sheet cropped — checking…'
+        : 'Detecting sheet edges…'
       : phase === 'scanning'
-        ? 'Reading answers…'
+        ? showCropped
+          ? 'Reading answers…'
+          : 'Cropping sheet & reading…'
         : capturedCount > 0
           ? `${capturedCount} sheet${capturedCount === 1 ? '' : 's'} captured — tap for the next`
-          : 'Point at the sheet, then tap the button';
+          : 'Fit the sheet in the frame, then tap';
 
   const apiHostLabel = useMemo(() => {
     try {
@@ -360,13 +457,27 @@ export function OmrCaptureCamera({
           facing="back"
           animateShutter={false}
           autofocus="on"
+          pictureSize={pictureSize}
+          onCameraReady={() => void onCameraReady()}
         />
+
+        {/* Guide only while live — hide once a photo is frozen for check/scan. */}
+        {!photoUri && phase === 'idle' ? <OmrSheetCropGuide /> : null}
 
         {photoUri ? (
           <Image
+            key={photoUri}
             source={{ uri: photoUri }}
             style={StyleSheet.absoluteFill}
             resizeMode="contain"
+          />
+        ) : null}
+
+        {!showCropped && docOverlay ? (
+          <OmrDocumentQuadOverlay
+            quad={docOverlay.documentQuad || docOverlay.perspectiveQuad}
+            imageWidth={docOverlay.imageWidth}
+            imageHeight={docOverlay.imageHeight}
           />
         ) : null}
 

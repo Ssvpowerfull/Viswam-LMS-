@@ -358,7 +358,16 @@ export function InteractiveSoroban({
             }
           : {})}
       >
-        {rods.map((rod, rodIndex) => (
+        {rods.map((rod, rodIndex) => {
+          // Ones rod = rightmost integer place; decimal mark sits on that unit point.
+          const onesIndex =
+            decimalPlaces > 0 ? ROD_COUNT - 1 - decimalPlaces : ROD_COUNT - 1;
+          const isUnitMarker = (ROD_COUNT - 1 - rodIndex) % 3 === 0;
+          const showDecimal = decimalPlaces > 0 && rodIndex === onesIndex;
+          // Yellow decimal replaces the white unit dot on the ones marker.
+          const showUnitDot = isUnitMarker && !showDecimal;
+
+          return (
           <View
             key={rodIndex}
             style={[
@@ -369,12 +378,13 @@ export function InteractiveSoroban({
               highlightRodIndex === rodIndex && styles.rodHighlight,
             ]}
           >
-            {decimalPlaces > 0 && rodIndex === ROD_COUNT - decimalPlaces ? (
+            {showDecimal ? (
               <View
                 pointerEvents="none"
                 style={[
                   styles.decimalMark,
-                  { top: barTop - 6, left: -3 },
+                  { top: barTop - 3 },
+                  embedded && styles.decimalMarkEmbedded,
                 ]}
               />
             ) : null}
@@ -384,8 +394,7 @@ export function InteractiveSoroban({
                 embedded && styles.rodLineEmbedded,
               ]}
             />
-            {/* Unit dots every 3 rods from the ones place (rightmost). */}
-            {(ROD_COUNT - 1 - rodIndex) % 3 === 0 ? (
+            {showUnitDot ? (
               <View
                 style={[
                   styles.unitDot,
@@ -427,7 +436,8 @@ export function InteractiveSoroban({
               );
             })}
           </View>
-        ))}
+          );
+        })}
       </View>
 
       <View
@@ -621,14 +631,19 @@ const styles = StyleSheet.create({
   },
   decimalMark: {
     position: 'absolute',
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    left: '50%',
+    marginLeft: -5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: '#F5C96A',
     zIndex: 6,
   },
   unitDotEmbedded: {
     marginLeft: -5,
+  },
+  decimalMarkEmbedded: {
+    marginLeft: -6,
   },
   biconicalBead: {
     position: 'absolute',

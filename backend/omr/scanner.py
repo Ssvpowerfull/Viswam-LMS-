@@ -59,9 +59,9 @@ WARP_VERIFICATION_ERROR = WARP_VERIFICATION_ERROR
 MIN_SCAN_CONFIDENCE = MIN_SCAN_CONFIDENCE
 
 
-def quick_check(image_path, template_path):
+def quick_check(image_path, template_path, save_corrected_path=None):
     """Live auto-capture poll — delegated to battle-tested engine stages."""
-    return eng.quick_check(image_path, template_path)
+    return eng.quick_check(image_path, template_path, save_corrected_path=save_corrected_path)
 
 
 _ROTATIONS = (
@@ -183,7 +183,7 @@ def scan(image_path, template_path, save_corrected_path=None):
     if save_corrected_path:
         try:
             os.makedirs(os.path.dirname(save_corrected_path) or '.', exist_ok=True)
-            cv2.imwrite(save_corrected_path, warped, [cv2.IMWRITE_JPEG_QUALITY, 90])
+            cv2.imwrite(save_corrected_path, warped, [cv2.IMWRITE_JPEG_QUALITY, 95])
         except Exception:
             pass
 
@@ -290,10 +290,26 @@ def scan(image_path, template_path, save_corrected_path=None):
                 align_field = None
                 warnings.append('ring-align-fallback:column-offset')
 
+    # A page-level ring fit can be well-supported overall (answer grid is
+    # dense and reliable) while having almost no direct ring evidence inside
+    # the roll-number block itself — a small, spatially separate 10x10 grid
+    # off to the side. Extrapolating the homography that far is unsafe: it
+    # can land every roll sample point off-center by more than a search
+    # radius, reading the whole roll as unmarked even on a clearly filled
+    # sheet. The raw (un-warped) template position is usually still close —
+    # the roll block just isn't part of what the homography was actually
+    # fit against — so fall back to it, and let the existing gap/10-digit
+    # rescue passes below (which already search wider once there's other
+    # confident evidence on the sheet) pick up any residual per-photo drift.
+    ROLL_ANCHOR_MIN = 15
+    roll_use_zone_offset = False
     off_x = off_y = roll_hdr_x = roll_hdr_y = pt_hdr_x = pt_hdr_y = 0
     column_offsets: dict = {}
     roll_column_offsets: dict = {}
     zone_aligned = False
+    if align_field is not None and int(align_diag.get('rollAnchors') or 0) < ROLL_ANCHOR_MIN:
+        roll_use_zone_offset = True
+        warnings.append(f"ring-align-roll-sparse:rollAnchors={align_diag.get('rollAnchors')}")
     if align_field is None:
         # Fallback: pen-mark offsets. Drift often varies by answer column after
         # a soft phone warp, so prefer per-column medians over one global shift.
@@ -347,7 +363,7 @@ def scan(image_path, template_path, save_corrected_path=None):
 
     def px_header(nx, ny, zone: str = 'roll', position: int | None = None):
         x, y = px_from_norm(nx, ny, W, H)
-        if align_field is not None:
+        if align_field is not None and not (zone == 'roll' and roll_use_zone_offset):
             return align_field.map_point(x, y)
         if zone == 'programTest':
             return x + pt_hdr_x, y + pt_hdr_y
@@ -874,7 +890,7 @@ def main(argv=None):
         )
 
     if args.mode == 'quick':
-        result = quick_check(args.image_path, template)
+        result = quick_check(args.image_path, template, save_corrected_path=args.save_corrected)
     else:
         result = scan(args.image_path, template, save_corrected_path=args.save_corrected)
 

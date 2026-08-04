@@ -20,7 +20,7 @@ import { LMS_ABACUS_ROUTES } from "@/lib/lms-abacus-routes";
 import { VdHero, VdSectionTitle } from "@/components/desktop/ui/premium";
 
 const CACHE_KEY = "admin-my-programs";
-const STALE_MS = 90_000;
+const STALE_MS = 15_000;
 
 function readCache(): LearningPathContentRow[] | null {
   try {
@@ -66,7 +66,7 @@ export default function AdminLearningPathsStreaming() {
   const refreshInFlightRef = useRef(false);
 
   const applyCatalog = useCallback(
-    (catalog: Awaited<ReturnType<typeof loadStreamingLearningPathCatalog>>) => {
+    (catalog: Awaited<ReturnType<typeof loadStreamingLearningPathCatalog>> | null) => {
       if (!catalog) return;
       setProducts(toBrowseProducts(catalog.products, catalog.workspace));
       setRows(catalog.items);
@@ -81,6 +81,12 @@ export default function AdminLearningPathsStreaming() {
   const cachedRowCount = cachedRows?.length ?? 0;
 
   const load = useCallback(async () => {
+    try {
+      sessionStorage.removeItem(CACHE_KEY);
+    } catch {
+      /* ignore */
+    }
+
     if (warmProductCount || cachedRowCount) {
       if (warmProductCount) {
         setProducts(toBrowseProducts(peekStreamingLearningPathProducts("admin", false)));

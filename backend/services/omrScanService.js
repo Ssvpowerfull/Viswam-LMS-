@@ -236,11 +236,14 @@ export function scanOmrSheet(imagePath, correctedOutputPath) {
 
 /**
  * Fast per-frame check (document/corner detection + blur/lighting only, no
- * bubble read) for the live auto-capture polling loop. Cheap enough to call
- * roughly once a second. Never throws.
+ * bubble read) for the live auto-capture polling loop. When
+ * `correctedOutputPath` is set, also writes the Adobe-style perspective crop.
+ * Never throws.
  */
-export function quickCheckOmrSheet(imagePath) {
-  return runScanner(imagePath, ['--mode', 'quick'], QUICK_CHECK_TIMEOUT_MS);
+export function quickCheckOmrSheet(imagePath, correctedOutputPath) {
+  const extraArgs = ['--mode', 'quick'];
+  if (correctedOutputPath) extraArgs.push('--save-corrected', correctedOutputPath);
+  return runScanner(imagePath, extraArgs, QUICK_CHECK_TIMEOUT_MS);
 }
 
 /** Normalizes a scanned/typed program label against the fixed sheet options. */

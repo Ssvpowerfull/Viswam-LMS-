@@ -102,7 +102,17 @@ async function loadLicensedPathFolderContentRows(assignments, idsOnly) {
   ];
   if (!codes.length) return [];
 
-  let query = Content.find({
+  const { expandProductCodesForCatalogLookup } = await import('../services/productLicenseService.js');
+  const lookupCodes = new Set();
+  for (const code of codes) {
+    for (const expanded of expandProductCodesForCatalogLookup([code])) {
+      const normalized = normalizeProductCode(expanded);
+      if (normalized) lookupCodes.add(normalized);
+    }
+  }
+  const codeList = [...lookupCodes];
+
+  const contentQuery = {
     pathTopicFolderId: { $exists: true, $type: 'objectId' },
     isActive: { $ne: false },
     $or: [
@@ -112,11 +122,20 @@ async function loadLicensedPathFolderContentRows(assignments, idsOnly) {
       { contentChannel: { $exists: false } },
       { contentChannel: null },
     ],
-  }).populate('subject', 'name isActive classNumber productCode board');
+  };
+  if (codeList.length) {
+    contentQuery.productCode = codeList.length === 1 ? codeList[0] : { $in: codeList };
+  }
+
+  let query = Content.find(contentQuery).populate(
+    'subject',
+    'name isActive classNumber productCode board',
+  );
 
   query = query.select(idsOnly ? LEARNING_PATH_IDS_ONLY_SELECT : LEARNING_PATH_BROWSE_SELECT);
 
-  const rows = await query.sort({ catalogOrder: 1, createdAt: 1 }).limit(400).lean();
+  // No row cap — My Programs must include every folder-assigned video for licensed products.
+  const rows = await query.sort({ catalogOrder: 1, createdAt: 1 }).lean();
   return rows.filter((row) => {
     const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
     const rowName = typeof row.subject === 'object' ? row.subject?.name || '' : '';
@@ -527,7 +546,7 @@ async function loadAdminAssignedLearningPathContentsUncached(adminId, options = 
     contentQuery = contentQuery.select(
       idsOnly ? LEARNING_PATH_IDS_ONLY_SELECT : LEARNING_PATH_BROWSE_SELECT,
     );
-    allRows = await contentQuery.sort({ catalogOrder: 1, createdAt: 1 }).limit(800).lean();
+    allRows = await contentQuery.sort({ catalogOrder: 1, createdAt: 1 }).lean();
   }
 
   const seen = new Set();

@@ -37,6 +37,17 @@ function isPathFolderAssignmentBody(body) {
   return keys.length > 0 && keys.every((key) => allowed.has(key));
 }
 
+function invalidateAdminLearningPathCacheForRequest(req) {
+  const role = String(req.user?.role || '').toLowerCase();
+  const adminId = req.adminId || req.userId;
+  if (role === 'admin' && adminId) {
+    invalidateAdminLearningPathContentCache(adminId);
+    return;
+  }
+  // Super-admin edits can affect many schools; clear all admin cache entries.
+  invalidateAdminLearningPathContentCache();
+}
+
 export async function listChannelContentHandler(req, res) {
   try {
     const channel = req.query.channel || 'learning_path';
@@ -230,7 +241,10 @@ export async function createChannelContentHandler(req, res) {
       if (!pathTopicFolder) {
         return res.status(404).json({ success: false, message: 'Path topic folder not found' });
       }
-      if (productCode && pathTopicFolder.productCode !== productCode) {
+      if (
+        productCode &&
+        !productCodesMatchCatalog(productCode, pathTopicFolder.productCode, pathTopicFolder.name)
+      ) {
         return res.status(400).json({
           success: false,
           message: 'Folder does not belong to the selected product.',
@@ -348,6 +362,7 @@ export async function createChannelContentHandler(req, res) {
     const responseDoc = doc.toObject ? doc.toObject() : doc;
     const responseData =
       channel === 'ott' ? attachOttPublishState([responseDoc])[0] : responseDoc;
+    invalidateAdminLearningPathCacheForRequest(req);
 
     res.status(201).json({
       success: true,
@@ -496,7 +511,7 @@ export async function updateChannelContentHandler(req, res) {
     await doc.save();
 
     if (pathFolderChanged) {
-      invalidateAdminLearningPathContentCache();
+      invalidateAdminLearningPathCacheForRequest(req);
     }
 
     let provision = null;
@@ -522,6 +537,9 @@ export async function updateChannelContentHandler(req, res) {
       .lean();
     const responseData =
       channel === 'ott' ? attachOttPublishState([data])[0] : data;
+    if (!pathFolderChanged) {
+      invalidateAdminLearningPathCacheForRequest(req);
+    }
     res.json({
       success: true,
       data: responseData,
@@ -551,6 +569,7 @@ export async function deleteChannelContentHandler(req, res) {
       { new: true },
     );
     if (!doc) return res.status(404).json({ success: false, message: 'Not found' });
+    invalidateAdminLearningPathCacheForRequest(req);
     res.json({ success: true, message: 'Removed' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to delete' });
@@ -578,6 +597,7 @@ export async function reorderChannelContentHandler(req, res) {
       );
     }
     await Promise.all(updates);
+    invalidateAdminLearningPathCacheForRequest(req);
     res.json({ success: true, message: 'Order saved' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to reorder' });

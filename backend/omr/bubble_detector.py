@@ -82,6 +82,21 @@ def bubble_fill_score(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> f
     return float(np.mean(255.0 - pixels))
 
 
+def core_darkness(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> float:
+    """Mean darkness of the darkest 20% of bubble pixels.
+
+    Students often mark with a SMALL DOT instead of filling the bubble — the
+    disk mean stays near paper, but the dot's core is pen-dark. A dot and a
+    full fill both score high here; clean paper scores low.
+    """
+    pixels = sample_bubble_pixels(gray, cx, cy, radius_px)
+    if pixels is None or pixels.size < 8:
+        return 0.0
+    k = max(3, int(pixels.size * 0.20))
+    darkest = np.partition(pixels, k)[:k]
+    return float(np.mean(255.0 - darkest))
+
+
 def _metrics_at(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> tuple[float, float, float]:
     pixels = sample_bubble_pixels(gray, cx, cy, radius_px)
     if pixels is None:

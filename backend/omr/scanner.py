@@ -22,6 +22,7 @@ from .bubble_detector import (
     bubble_metrics_fast,
     build_darkness_map,
     compute_global_threshold,
+    core_darkness,
     ink_emphasis_gray,
     ring_emphasis_gray,
     px_from_norm,
@@ -384,6 +385,13 @@ def scan(image_path, template_path, save_corrected_path=None):
     def _header_metrics_at(cx, cy, search: int):
         """Shared search-and-score loop for header_metrics variants below."""
         center = _metrics_at(header_gray, cx, cy, radius_px)
+        # Dot-mark rescue: students often mark a SMALL DOT instead of filling
+        # the bubble — disk mean stays near paper but the dot core is pen-dark.
+        # Boost only when the core is truly dark AND far darker than the disk
+        # mean (clean paper and ring-edge contamination fail both gates).
+        dot = core_darkness(header_gray, cx, cy, radius_px)
+        if dot >= 120.0 and (dot - center[1]) >= 55.0:
+            center = (max(center[0], 0.2), max(center[1], 0.8 * dot), center[2])
         if search <= 0:
             return center
         best = center

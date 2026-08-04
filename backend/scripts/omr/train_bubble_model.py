@@ -64,13 +64,19 @@ def synth_sheet(template, base):
     filled = set()
 
     def mark(x, y, key):
-        r = radius * rng.uniform(0.55, 1.05)
+        # Real students: ~40% make SMALL DOTS instead of filling (seen on
+        # the 31 real classroom sheets) — train on both styles.
+        style = rng.random()
+        if style < 0.4:
+            r = radius * rng.uniform(0.22, 0.5)   # dot
+        else:
+            r = radius * rng.uniform(0.55, 1.05)  # proper fill
         ox, oy = rng.normal(0, 2.2, 2)
         shade = int(rng.uniform(15, 110))
-        cv2.circle(img, (int(x + ox), int(y + oy)), int(r), (shade,) * 3, -1, cv2.LINE_AA)
+        cv2.circle(img, (int(x + ox), int(y + oy)), max(2, int(r)), (shade,) * 3, -1, cv2.LINE_AA)
         if rng.random() < 0.15:  # scribbly double stroke
             cv2.circle(img, (int(x + ox + rng.normal(0, 2)), int(y + oy + rng.normal(0, 2))),
-                       int(r * 0.7), (shade,) * 3, -1, cv2.LINE_AA)
+                       max(2, int(r * 0.7)), (shade,) * 3, -1, cv2.LINE_AA)
         filled.add(key)
 
     pts = bubble_points(template)

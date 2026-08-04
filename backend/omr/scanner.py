@@ -381,9 +381,8 @@ def scan(image_path, template_path, save_corrected_path=None):
             return x + dx, y + dy
         return x + off_x, y + off_y
 
-    def header_metrics(nx, ny, search: int = 0, zone: str = 'roll', position: int | None = None):
-        """Sample header bubble on raw ink gray; optional tiny pen-only search."""
-        cx, cy = px_header(nx, ny, zone=zone, position=position)
+    def _header_metrics_at(cx, cy, search: int):
+        """Shared search-and-score loop for header_metrics variants below."""
         center = _metrics_at(header_gray, cx, cy, radius_px)
         if search <= 0:
             return center
@@ -410,6 +409,22 @@ def scan(image_path, template_path, save_corrected_path=None):
                     best_score = sc
                     best = (fr, d, lc)
         return best
+
+    def header_metrics(nx, ny, search: int = 0, zone: str = 'roll', position: int | None = None):
+        """Sample header bubble on raw ink gray; optional tiny pen-only search."""
+        cx, cy = px_header(nx, ny, zone=zone, position=position)
+        return _header_metrics_at(cx, cy, search)
+
+    def header_metrics_raw(nx, ny, search: int = 0):
+        """Same as header_metrics, but always from the un-warped template
+        position — bypasses align_field/offset routing entirely. Last-resort
+        fallback: a homography that fits the page well overall can still be
+        locally wrong under a fold/shadow by more than any offset correction
+        accounts for, in which case the plain un-corrected position (closer
+        to the physical print than an extrapolated-wrong correction) plus a
+        wide-enough search is the more reliable of the two guesses."""
+        cx, cy = px_from_norm(nx, ny, W, H)
+        return _header_metrics_at(cx, cy, search)
 
     all_scores = []
     question_metrics = {}
@@ -612,6 +627,31 @@ def scan(image_path, template_path, save_corrected_path=None):
     if not roll_number_complete and roll_info.get('reason') and roll_info['reason'] != 'empty':
         warnings.append(f"roll-number-{roll_info['reason']}")
 
+    # Last resort: align_field can be a good *global* fit (enough of the page
+    # agrees) while still being badly wrong locally under a fold or shadow —
+    # worse than the gap/10-digit rescues above cover, since those search
+    # outward from that same, possibly-wrong, center. Re-decode the whole
+    # roll from the un-warped template position instead: on a hard photo
+    # that's sometimes the closer guess. Keep it only if it actually reads
+    # a complete roll, since an incomplete retry is no improvement.
+    if not roll_number_complete and align_field is not None:
+        raw_positions = []
+        for pos in sorted(template['rollNumber'], key=lambda p: p['position']):
+            opts = []
+            for opt in pos['options']:
+                fr, d, lc = header_metrics_raw(opt['x'], opt['y'], search=16)
+                opts.append((str(opt['digit']), float(d * (0.65 + 0.35 * lc))))
+            raw_positions.append(opts)
+        raw_digits, raw_confs, raw_amb = decode_roll(raw_positions, header_threshold)
+        raw_info = finalize_roll_number(raw_digits, raw_confs, raw_amb, MIN_ROLL_CONFIDENCE)
+        if raw_info['complete']:
+            roll_info = raw_info
+            roll_number = raw_info['rollNumber']
+            roll_mean_conf = float(raw_info['confidence'])
+            roll_number_complete = True
+            roll_ambiguous_positions = list(raw_info.get('ambiguousPositions') or [])
+            warnings.append('roll-number-recovered-raw-fallback')
+
     # Defer hard reject until after answer decode — short/unclear roll can still
     # keep answer bubbles for the teacher to attach a typed roll number.
     program_label, program_conf, program_ambiguous = pick_single(program_opts, header_threshold)
@@ -621,6 +661,17 @@ def scan(image_path, template_path, save_corrected_path=None):
             fr, d, lc = header_metrics(p['x'], p['y'], search=6, zone='programTest')
             program_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
         program_label, program_conf, program_ambiguous = pick_single(program_opts, header_threshold)
+    if program_label is None and align_field is not None:
+        # Same last-resort reasoning as roll: try the un-warped position.
+        raw_opts = []
+        for p in template['program']:
+            fr, d, lc = header_metrics_raw(p['x'], p['y'], search=16)
+            raw_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
+        raw_label, raw_conf, raw_ambiguous = pick_single(raw_opts, header_threshold)
+        if raw_label is not None:
+            program_opts = raw_opts
+            program_label, program_conf, program_ambiguous = raw_label, raw_conf, raw_ambiguous
+            warnings.append('program-recovered-raw-fallback')
     if program_label is None:
         warnings.append('program-unmarked')
     elif program_ambiguous:
@@ -635,6 +686,16 @@ def scan(image_path, template_path, save_corrected_path=None):
         testname_label, testname_conf, testname_ambiguous = pick_single(
             testname_opts, header_threshold
         )
+    if testname_label is None and align_field is not None:
+        raw_opts = []
+        for p in template['testName']:
+            fr, d, lc = header_metrics_raw(p['x'], p['y'], search=16)
+            raw_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
+        raw_label, raw_conf, raw_ambiguous = pick_single(raw_opts, header_threshold)
+        if raw_label is not None:
+            testname_opts = raw_opts
+            testname_label, testname_conf, testname_ambiguous = raw_label, raw_conf, raw_ambiguous
+            warnings.append('test-name-recovered-raw-fallback')
     if testname_label is None:
         warnings.append('test-name-unmarked')
     elif testname_ambiguous:
@@ -653,7 +714,13 @@ def scan(image_path, template_path, save_corrected_path=None):
     lc_gate = 0.35 if zone_aligned else (0.30 if (soft_fallback or warp_lock < 0.55) else 0.20)
     # Wider exclusive rescue for blank rows after a column-offset lock.
     # Half of A–B spacing is ~27px; 14 stays clear of neighbor centers.
-    blank_rescue_search = 14 if zone_aligned else 0
+    # Also run this when align_field succeeded: a homography that's a good
+    # *global* fit can still miss locally (a fold, a crease, a shadow band)
+    # by more than the tight in-loop search covers, reading real marks as
+    # blank in exactly that region. The promotion check below only accepts
+    # a decisive, unambiguous single fill, so this doesn't risk inventing
+    # answers on a genuinely blank bubble.
+    blank_rescue_search = 14 if (zone_aligned or align_trusted) else 0
     if blank_rescue_search and dark_map is None:
         dark_map = build_darkness_map(gray, radius_px)
 
@@ -726,13 +793,10 @@ def scan(image_path, template_path, save_corrected_path=None):
     answered_nums = sorted(int(k) for k, v in answers.items() if v)
     if answered_nums:
         last_q = answered_nums[-1]
-        conf_pool = [
-            float(decisions[q]['confidence'])
-            for q in sorted(decisions.keys())
-            if int(q) <= last_q
-        ]
+        in_range = [q for q in sorted(decisions.keys()) if int(q) <= last_q]
     else:
-        conf_pool = [float(d['confidence']) for d in decisions.values()]
+        in_range = list(decisions.keys())
+    conf_pool = [float(decisions[q]['confidence']) for q in in_range]
     scan_confidence = float(np.mean(conf_pool)) if conf_pool else 0.0
     header_parts = []
     if roll_number_complete:

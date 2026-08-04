@@ -1048,6 +1048,16 @@ export function TeacherOmrScannerScreen() {
                   ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
                   renderItem={({ item, index }) => {
                     const marked = answeredCount(item.answers, totalQuestions);
+                    const unclearCount = Math.max(0, totalQuestions - marked);
+                    // A photo-quality issue (fold, shadow) plus a sizeable gap in an
+                    // otherwise-mostly-filled sheet usually means real marks were
+                    // missed reading the sheet, not that the student left them blank —
+                    // flag it so the teacher checks before trusting the read.
+                    const qualityWarning = (item.scanResult.warnings || []).find((w) =>
+                      /possible-fold|uneven-shadow|image-may-be-blurry/.test(w),
+                    );
+                    const showGapWarning =
+                      unclearCount >= 5 && unclearCount / totalQuestions >= 0.1 && marked > 0;
                     const assessmentProgram = selectedProduct?.name || selectedAssessment?.productName || null;
                     const programMismatch =
                       !!item.program &&
@@ -1063,7 +1073,9 @@ export function TeacherOmrScannerScreen() {
                           <Image source={{ uri: item.uri }} style={styles.thumb} />
                           <View style={styles.sheetMeta}>
                             <Text style={styles.sheetTitle}>Sheet {index + 1}</Text>
-                            <Text style={styles.sheetSub}>
+                            <Text
+                              style={[styles.sheetSub, showGapWarning && { color: colors.danger }]}
+                            >
                               {new Date(item.capturedAt).toLocaleTimeString()} · {marked} answers
                               read
                               {totalQuestions ? ` (paper: ${totalQuestions} Q)` : ''}
@@ -1117,6 +1129,25 @@ export function TeacherOmrScannerScreen() {
                             <View style={styles.detailPill}>
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
                                 Student not found
+                              </Text>
+                            </View>
+                          ) : null}
+                          {showGapWarning ? (
+                            <View style={styles.detailPill}>
+                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                                {unclearCount} question{unclearCount === 1 ? '' : 's'} unclear —
+                                check against the sheet
+                              </Text>
+                            </View>
+                          ) : null}
+                          {qualityWarning ? (
+                            <View style={styles.detailPill}>
+                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                                {qualityWarning === 'possible-fold'
+                                  ? 'Sheet may be folded — flatten and rescan if answers look off'
+                                  : qualityWarning === 'uneven-shadow'
+                                    ? 'Uneven lighting/shadow — retake with even light if answers look off'
+                                    : 'Photo may be blurry — retake if answers look off'}
                               </Text>
                             </View>
                           ) : null}

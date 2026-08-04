@@ -194,6 +194,15 @@ def build_alignment(gray: np.ndarray, template: dict, search: int = 16):
 
     diag['inliers'] = int(inl.sum())
     diag['fieldAnchors'] = int(keep.sum())
+    # Roll-zone anchors that actually landed within tolerance of the fitted
+    # homography — the signal that matters for trusting map_point() in that
+    # zone specifically, since a high *raw* rollAnchors count (pre-fit) can
+    # still mean the homography doesn't actually model that zone well (e.g.
+    # a fold runs through it): those points get residuals too large to keep,
+    # so they're outliers here even though detect_ring_anchors found them.
+    diag['rollFieldAnchors'] = sum(
+        1 for a, k in zip(anchors, keep) if a[5] == 'roll' and k
+    )
     diag['medianResidual'] = round(med_res, 2)
     diag['medianOffset'] = round(float(np.median(raw_offsets)), 2)
     field = AlignmentField(

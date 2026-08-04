@@ -34,12 +34,25 @@ const RAW_REVIEW_DIR = path.join(__dirname, '../uploads/omr/raw-review');
  * results). Only kept for scans that actually look questionable, so this
  * doesn't retain a raw copy of every clean scan.
  */
-function scanLooksProblematic(scan) {
+function scanLooksProblematic(scan, totalQuestions) {
   if (!scan) return true;
   if (!scan.ok) return true;
   if (scan.rollNumberComplete === false) return true;
   if (Array.isArray(scan.multiMarkedQuestions) && scan.multiMarkedQuestions.length > 0) return true;
   if (typeof scan.scanConfidence === 'number' && scan.scanConfidence < 0.75) return true;
+  // scanConfidence is an average of per-question decision confidence, which
+  // doesn't get pulled down by a bubble that's confidently blank (a hard
+  // photo — fold, shadow, blur — reads a missed mark as "clearly nothing
+  // here" just as confidently as a genuinely blank one) — so a sheet can
+  // score high confidence while a real chunk of it went unread. Only the
+  // known real paper length (not the template's max, which is often wider
+  // than what was actually printed) makes this check meaningful — without
+  // it, a short paper's trailing blank rows would falsely look problematic.
+  const n = Number(totalQuestions) || 0;
+  if (n > 0 && typeof scan.answeredCount === 'number') {
+    const unclear = n - scan.answeredCount;
+    if (unclear >= 5 && unclear / n >= 0.15) return true;
+  }
   return false;
 }
 
@@ -874,6 +887,7 @@ export async function submitTeacherOmrSheets(req, res) {
 export async function previewTeacherOmrSheet(req, res) {
   const file = req.file;
   let scan;
+  let assessmentTotalQuestions = null;
   try {
     if (!file) return res.status(400).json({ message: 'sheet image is required' });
 
@@ -885,8 +899,11 @@ export async function previewTeacherOmrSheet(req, res) {
     let assessmentTestName = null;
     const assessmentId = oid(req.body?.assessmentId);
     if (assessmentId) {
-      const assessment = await OmrAssessment.findById(assessmentId).select('program testName').lean();
+      const assessment = await OmrAssessment.findById(assessmentId)
+        .select('program testName totalQuestions')
+        .lean();
       if (assessment) {
+        assessmentTotalQuestions = Number(assessment.totalQuestions) || null;
         assessmentProgram = normalizeProgramLabel(assessment.program) || assessment.program || null;
         assessmentTestName = normalizeTestNameLabel(assessment.testName) || assessment.testName || null;
       }
@@ -949,7 +966,7 @@ export async function previewTeacherOmrSheet(req, res) {
     return res.status(500).json({ message: err.message || 'Failed to scan sheet' });
   } finally {
     if (file?.path) {
-      if (scanLooksProblematic(scan)) {
+      if (scanLooksProblematic(scan, assessmentTotalQuestions)) {
         keepRawForReview(file.path);
       } else {
         fs.unlink(file.path, () => {});

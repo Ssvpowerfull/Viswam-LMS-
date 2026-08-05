@@ -22,3 +22,4 @@ uploads/
 __pycache__/
 *.pyc
 scripts/omr/_test_fixtures/
+scripts/omr/real_samples/

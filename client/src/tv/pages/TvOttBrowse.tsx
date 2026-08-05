@@ -98,6 +98,10 @@ export default function TvOttBrowse() {
 
   const watchNow = async (video: TeacherOttVideo) => {
     if (!role) return;
+    if (offlineIds.has(video._id)) {
+      setError('Already downloaded — this video is saved on this TV. Use Play offline.');
+      return;
+    }
     setActionBusy(video._id);
     setError('');
     try {
@@ -220,7 +224,7 @@ export default function TvOttBrowse() {
                         Play offline
                       </TvFocusable>
                     ) : null}
-                    {showStream ? (
+                    {showStream && !saved ? (
                       <TvFocusable
                         className="w-full py-3 bg-emerald-500 text-[#0B1F3A] font-semibold text-sm disabled:opacity-50"
                         disabled={busy}

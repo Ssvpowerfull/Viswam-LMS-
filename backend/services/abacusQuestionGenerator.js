@@ -395,13 +395,17 @@ function buildDecimalmul() {
 }
 
 function buildDecimaldivi() {
-    // Generates numbers like 12.4 + 5.2
-    let n1 = parseFloat((Math.random() * 50 + 10).toFixed(1));
-    let n2 = randInt(2, 9);
+    // Work backward so the quotient is exact (no float rounding drift).
+    // e.g. quotient 3.2 × divisor 4 → dividend 12.8
+    const divisor = randInt(2, 9);
+    const quotientTenths = randInt(11, 99); // 1.1 … 9.9
+    const dividendTenths = quotientTenths * divisor;
+    const dividend = dividendTenths / 10;
+    const quotient = quotientTenths / 10;
     return {
-        numbers: [n1, n2],
+        numbers: [dividend, divisor],
         ops: ["÷"],
-        total: parseFloat((n1 / n2).toFixed(1)),
+        total: quotient,
         type: "decimaldivi"
     };
 }

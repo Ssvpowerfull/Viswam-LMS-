@@ -272,17 +272,20 @@ export function OttNativeApp({
   }, [streamingUi]);
 
   const activeDownloads = useMemo(() => {
-    return Object.entries(downloadProgress).map(([id, row]) => {
-      const fromCatalog = catalog.find((v) => String(v._id) === id);
-      return {
-        id,
-        title: fromCatalog?.title || 'Video',
-        percent: row.percent,
-        bytesWritten: row.bytesWritten,
-        bytesExpected: row.bytesExpected,
-      };
-    });
-  }, [catalog, downloadProgress]);
+    const finishedIds = new Set(offline.map((o) => o.contentId));
+    return Object.entries(downloadProgress)
+      .filter(([id, row]) => !(finishedIds.has(id) && (row.percent || 0) >= 100))
+      .map(([id, row]) => {
+        const fromCatalog = catalog.find((v) => String(v._id) === id);
+        return {
+          id,
+          title: fromCatalog?.title || 'Video',
+          percent: row.percent,
+          bytesWritten: row.bytesWritten,
+          bytesExpected: row.bytesExpected,
+        };
+      });
+  }, [catalog, downloadProgress, offline]);
 
   const load = useCallback(async (options?: { refresh?: boolean }) => {
     const isRefresh = options?.refresh === true;
@@ -373,9 +376,10 @@ export function OttNativeApp({
         Promise.resolve(listActiveOttDownloads(offlineScope)),
       ]);
       setDownloadProgress((prev) => {
-        const next: Record<string, DownloadProgressState> = { ...prev };
+        // Rebuild from live transfers only — drop stale completed entries.
+        const next: Record<string, DownloadProgressState> = {};
         for (const row of [...pending, ...active]) {
-          const prior = next[row.contentId];
+          const prior = prev[row.contentId];
           const bytesWritten = Math.max(prior?.bytesWritten || 0, row.bytesWritten || 0);
           const bytesExpected = Math.max(prior?.bytesExpected || 0, row.bytesExpected || 0);
           const fromBytes =
@@ -434,7 +438,11 @@ export function OttNativeApp({
   }, [load]);
 
   const offlineIds = useMemo(() => {
-    const activeIds = new Set(Object.keys(downloadProgress));
+    const activeIds = new Set(
+      Object.entries(downloadProgress)
+        .filter(([, row]) => (row.percent || 0) < 100)
+        .map(([id]) => id),
+    );
     return new Set(
       offline.filter((o) => !activeIds.has(o.contentId)).map((o) => o.contentId),
     );
@@ -804,6 +812,17 @@ export function OttNativeApp({
 
   const startStream = async (item: OttCatalogItem) => {
     const id = String(item._id);
+    if (offlineIds.has(id)) {
+      Alert.alert(
+        'Already downloaded',
+        'This video is saved on this device. Use Play offline to watch without using data.',
+        [
+          { text: 'OK', style: 'cancel' },
+          { text: 'Play offline', onPress: () => void playSavedOrAlert(id) },
+        ],
+      );
+      return;
+    }
     setStreamingId(id);
     try {
       const result = await startOttStreamSession(id, audience, item);
@@ -1352,7 +1371,7 @@ export function OttNativeApp({
                   );
                 })()}
                 <View style={styles.actionColumn}>
-                  {showStream ? (
+                  {showStream && !saved ? (
                     <ActionPressable
                       style={[Styles.btnPrimary, styles.actionBtn, styles.streamBtn]}
                       disabled={streamingId === id || isDownloading}

@@ -357,6 +357,17 @@ export function PathsOttVideoDetail({
 
   const watchOnline = async () => {
     if (streamingLoading) return;
+    if (offlineFile) {
+      Alert.alert(
+        'Already downloaded',
+        'This video is saved on this device. Use Play offline to watch without using data.',
+        [
+          { text: 'OK', style: 'cancel' },
+          { text: 'Play offline', onPress: () => void playOffline() },
+        ],
+      );
+      return;
+    }
     if (prefetchedStream) {
       setStreaming(prefetchedStream);
       return;
@@ -471,7 +482,7 @@ export function PathsOttVideoDetail({
           </View>
         ) : (
           <View style={styles.actionsCard}>
-            {showStream ? (
+            {showStream && !offlineFile ? (
               <Pressable
                 style={({ pressed }) => [
                   styles.watchBtn,

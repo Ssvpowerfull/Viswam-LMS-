@@ -22,6 +22,7 @@ import {
   emptyTeacherRods,
   formatBoardValue,
   formatTeacherAnswerDisplay,
+  rodsFromAnswerDisplay,
   type TeacherSolveStep,
 } from '@/src/lib/abacus/teacher-tool-solver';
 import { useAbacusLandscape } from '@/src/hooks/useAbacusLandscape';
@@ -53,7 +54,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
   const [stepIndex, setStepIndex] = useState(0);
   const [sessionReady, setSessionReady] = useState(false);
   const [technique, setTechnique] = useState('Ready');
-  const [answer, setAnswer] = useState('0');
+  const [answer, setAnswer] = useState('—');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [stepsAllowed, setStepsAllowed] = useState(true);
@@ -148,7 +149,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
     setStepIndex(0);
     setSessionReady(false);
     setTechnique('Ready');
-    setAnswer('0');
+    setAnswer('—');
     setStepLines([]);
     setHighlightRod(null);
     setDecimalPlaces(0);
@@ -165,11 +166,22 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
     setStepIndex(0);
     setSessionReady(false);
     setTechnique('Ready');
-    setAnswer('0');
+    setAnswer('—');
     setStepLines([]);
     setHighlightRod(null);
     setDecimalPlaces(0);
     setRods(emptyTeacherRods());
+  }, []);
+
+  const revealAnswerOnBoard = useCallback((label: string, _placesFromSteps?: number) => {
+    setAnswer(label);
+    const snapped = rodsFromAnswerDisplay(label);
+    // Always use the answer's decimal places so Answer and kit match
+    // (e.g. 62 not 62.0 with a leftover tenths bead).
+    setDecimalPlaces(snapped.decimalPlaces);
+    setRods(snapped.rods);
+    setHighlightRod(null);
+    setTechnique('Finished');
   }, []);
 
   const onQuestionChange = useCallback((next: string) => {
@@ -210,12 +222,15 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
         setStepIndex(0);
         setStepLines([]);
         setHighlightRod(null);
-        setDecimalPlaces(0);
-        setRods(emptyTeacherRods());
-        setTechnique('Answer only - step-by-step not available for this question');
         setSessionReady(false);
+        setTechnique('Answer only - step-by-step not available for this question');
         if (showAnswerNow) {
-          setAnswer(ans != null ? formatTeacherAnswerDisplay(trimmed, ans) : '0');
+          const label = ans != null ? formatTeacherAnswerDisplay(trimmed, ans) : '—';
+          revealAnswerOnBoard(label, 0);
+        } else {
+          setDecimalPlaces(0);
+          setRods(emptyTeacherRods());
+          setAnswer('—');
         }
         return [];
       }
@@ -232,19 +247,35 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
 
       setError(warning || '');
       setSteps(built);
-      setStepIndex(0);
-      setStepLines([]);
-      setHighlightRod(null);
-      setDecimalPlaces(places || 0);
-      setRods(emptyTeacherRods());
-      setTechnique('Ready');
       setSessionReady(true);
-      if (showAnswerNow && computed != null) {
-        setAnswer(formatTeacherAnswerDisplay(trimmed, computed));
+
+      const label =
+        computed != null ? formatTeacherAnswerDisplay(trimmed, computed) : '—';
+
+      if (showAnswerNow) {
+        // Answer box + abacus kit must show the same final value.
+        const final = built.length > 0 ? replayTeacherSteps(built, built.length) : null;
+        setStepLines(final?.stepLines || []);
+        setStepIndex(built.length);
+        revealAnswerOnBoard(label, places || 0);
+        // If answer snap failed (e.g. remainder form), fall back to stepped board.
+        if (label.includes('(') && final) {
+          setRods(final.rods);
+          setDecimalPlaces(places || 0);
+        }
+      } else {
+        setStepIndex(0);
+        setStepLines([]);
+        setHighlightRod(null);
+        setDecimalPlaces(places || 0);
+        setRods(emptyTeacherRods());
+        setTechnique('Ready');
+        // Keep answer hidden while stepping through — reveal on Show answer / finish.
+        setAnswer('—');
       }
       return built;
     },
-    [profile.user.category, profile.user.level],
+    [profile.user.category, profile.user.level, revealAnswerOnBoard],
   );
 
   const showAnswer = () => {
@@ -261,7 +292,9 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
     if (stepIndex >= steps.length && steps.length > 0) {
       setTechnique('Finished');
       const ans = calculateTeacherExpression(question);
-      if (ans != null) setAnswer(formatTeacherAnswerDisplay(question, ans));
+      if (ans != null) {
+        revealAnswerOnBoard(formatTeacherAnswerDisplay(question, ans), decimalPlaces);
+      }
       return;
     }
 
@@ -273,8 +306,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
       if (!built?.length) return;
       activeSteps = built;
       idx = 0;
-      const ans = calculateTeacherExpression(question);
-      if (ans != null) setAnswer(formatTeacherAnswerDisplay(question, ans));
+      // Do not reveal the answer yet — only step the kit.
     }
 
     if (idx >= activeSteps.length) return;
@@ -285,16 +317,35 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
     if (step.type === 'info') {
       setTechnique(step.tech);
       setHighlightRod(null);
-      setStepIndex(idx + 1);
+      const nextIdx = idx + 1;
+      setStepIndex(nextIdx);
+      if (nextIdx >= activeSteps.length) {
+        const ans = calculateTeacherExpression(question);
+        if (ans != null) {
+          revealAnswerOnBoard(formatTeacherAnswerDisplay(question, ans), decimalPlaces);
+        } else {
+          setTechnique('Finished');
+        }
+      }
       return;
     }
 
     setHighlightRod(step.rod);
-    setTechnique(
-      `Technique : ${step.tech}\nStep : ${step.type === 'add' ? '+' : '-'} ${step.value}`,
-    );
+    const opLabel = step.type === 'set' ? 'set' : step.type === 'add' ? '+' : '-';
+    setTechnique(`Technique : ${step.tech}\nStep : ${opLabel} ${step.value}`);
     setRods((prev) => applyTeacherStep(prev, step));
-    setStepIndex(idx + 1);
+    const nextIdx = idx + 1;
+    setStepIndex(nextIdx);
+
+    if (nextIdx >= activeSteps.length) {
+      const ans = calculateTeacherExpression(question);
+      if (ans != null) {
+        // Snap kit to the clean answer so Answer and Board match.
+        revealAnswerOnBoard(formatTeacherAnswerDisplay(question, ans), decimalPlaces);
+      } else {
+        setTechnique('Finished');
+      }
+    }
   };
 
   const previousStep = () => {
@@ -455,7 +506,7 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
                   <Text style={styles.stepsGridHint}>
                     {stepLines.length > 0
                       ? `${stepLines.length} step${stepLines.length === 1 ? '' : 's'} shown`
-                      : 'Show answer, then Previous / Next'}
+                      : 'Tap Next for steps, or Show answer for the final result'}
                   </Text>
                 </View>
                 <ScrollView

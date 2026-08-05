@@ -139,12 +139,17 @@ export function OttDownloadsLibrary({ audience }: Props) {
     ]);
     setFiles(rows);
     const active = listActiveOttDownloads(offlineScope);
+    const activeIds = new Set(active.map((r) => r.contentId));
+    const finishedIds = new Set(rows.map((r) => r.contentId));
     setDownloadProgress((prev) => {
-      const next: typeof prev = { ...prev };
-      // Pending entries cover startup/background-resume gaps; live entries
-      // override them with the latest native transfer values.
+      // Rebuild from live transfers only — never keep stale 100% rows after finalize.
+      const next: typeof prev = {};
       for (const row of [...pending, ...active]) {
-        const prior = next[row.contentId];
+        // Library already has this video and native transfer is gone → not "downloading".
+        if (finishedIds.has(row.contentId) && !activeIds.has(row.contentId)) {
+          continue;
+        }
+        const prior = prev[row.contentId];
         const bytesWritten = Math.max(prior?.bytesWritten || 0, row.bytesWritten || 0);
         const bytesExpected = Math.max(prior?.bytesExpected || 0, row.bytesExpected || 0);
         const fromBytes =
@@ -244,17 +249,22 @@ export function OttDownloadsLibrary({ audience }: Props) {
     };
   }, [loadLocal, offlineScope]);
 
-  const activeDownloads = useMemo(
-    () =>
-      Object.entries(downloadProgress).map(([id, row]) => ({
+  const activeDownloads = useMemo(() => {
+    const finishedIds = new Set(files.map((f) => f.contentId));
+    return Object.entries(downloadProgress)
+      .filter(([id, row]) => {
+        // Stuck 100% after save finished — hide from banner, show in library instead.
+        if (finishedIds.has(id) && (row.percent || 0) >= 100) return false;
+        return true;
+      })
+      .map(([id, row]) => ({
         id,
         title: row.title || 'Video',
         percent: row.percent,
         bytesWritten: row.bytesWritten,
         bytesExpected: row.bytesExpected,
-      })),
-    [downloadProgress],
-  );
+      }));
+  }, [downloadProgress, files]);
 
   const productOptions = useMemo(() => {
     const set = new Set<string>();
@@ -280,9 +290,13 @@ export function OttDownloadsLibrary({ audience }: Props) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const activeIds = new Set(Object.keys(downloadProgress));
-    // Never show an in-progress transfer as a finished Play row.
-    let rows = files.filter((f) => !activeIds.has(f.contentId));
+    // Hide only truly in-flight rows — 100% + saved must still appear as Play.
+    let rows = files.filter((f) => {
+      const progress = downloadProgress[f.contentId];
+      if (!progress) return true;
+      if ((progress.percent || 0) >= 100) return true;
+      return false;
+    });
     if (filterProduct !== 'all') {
       rows = rows.filter((f) => (f.productCode || '').toUpperCase() === filterProduct.toUpperCase());
     }

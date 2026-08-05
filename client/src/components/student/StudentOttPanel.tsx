@@ -270,6 +270,13 @@ export function StudentOttPanel() {
   const startStream = useCallback(
     async (video: TeacherOttVideo) => {
       if (!showStream) return;
+      if (localIds.has(video._id)) {
+        toast({
+          title: "Already downloaded",
+          description: 'This video is saved on this device. Tap "Play offline" to watch.',
+        });
+        return;
+      }
       setStreamBusyId(video._id);
       try {
         const res = await requestStudentOttStream(video._id);
@@ -295,7 +302,7 @@ export function StudentOttPanel() {
         setStreamBusyId(null);
       }
     },
-    [showStream, toast],
+    [localIds, showStream, toast],
   );
 
   const handleVideoDownload = async (video: TeacherOttVideo) => {
@@ -473,7 +480,7 @@ export function StudentOttPanel() {
                     </div>
                   ) : null}
                   <div className="flex gap-2 mt-auto">
-                    {showStream ? (
+                    {showStream && !onDevice ? (
                       <Button
                         type="button"
                         size="sm"

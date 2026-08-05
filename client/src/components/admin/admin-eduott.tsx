@@ -378,6 +378,13 @@ export default function AdminEduOTT() {
   const startStream = useCallback(
     async (videoId: string, title?: string) => {
       if (!showStream) return;
+      if (isDesktopApp && localIds.has(videoId)) {
+        toast({
+          title: 'Already downloaded',
+          description: 'This video is saved on this device. Tap Play offline to watch.',
+        });
+        return;
+      }
       setStreamBusyId(videoId);
       try {
         const res = await requestAdminOttStream(videoId);
@@ -403,7 +410,7 @@ export default function AdminEduOTT() {
         setStreamBusyId(null);
       }
     },
-    [showStream, toast],
+    [isDesktopApp, localIds, showStream, toast],
   );
 
   const handleVideoDownload = useCallback(
@@ -923,7 +930,7 @@ export default function AdminEduOTT() {
                                 </div>
                               ) : null}
                               <div className="flex flex-col gap-1">
-                                {showStream ? (
+                                {showStream && !onDevice ? (
                                   <Button
                                     type="button"
                                     size="sm"

@@ -98,7 +98,7 @@ export const OttStreamingVideoCard = memo(function OttStreamingVideoCard({
       </Pressable>
 
       <View style={styles.actions}>
-        {showStream ? (
+        {showStream && !saved ? (
           <Pressable
             style={[styles.actionBtn, styles.watchBtn, busy && styles.actionDisabled]}
             disabled={busy}

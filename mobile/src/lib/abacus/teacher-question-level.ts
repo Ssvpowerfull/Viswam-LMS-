@@ -4,6 +4,7 @@ import {
   normalizeTeacherInput,
   parseDecimalAddSubForSteps,
   parseDecimalMulDivForSteps,
+  decimalMulDivStepsBlockReason,
 } from '@/src/lib/abacus/teacher-tool-solver';
 
 const OPERATIONS = {
@@ -582,6 +583,7 @@ export function validateTeacherQuestionForLevel(
       return { ok: true, stepsAllowed: true };
     }
 
+    const mulDivLimit = decimalMulDivStepsBlockReason(trimmed);
     return {
       ok: true,
       stepsAllowed: false,
@@ -589,7 +591,7 @@ export function validateTeacherQuestionForLevel(
         effectiveCategory,
         effectiveLevel,
         allowsDecimals(topics)
-          ? 'Decimal expressions show the answer only.'
+          ? mulDivLimit || 'Decimal expressions show the answer only.'
           : 'Decimal numbers are above your assigned level.',
       ),
     };

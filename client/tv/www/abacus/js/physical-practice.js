@@ -364,13 +364,16 @@ type:"decimalmul"
 
 function buildDecimaldivi(){
 
-let n1=parseFloat((Math.random()*50+10).toFixed(1));
-let n2=Math.floor(Math.random()*8)+2;
+const divisor=Math.floor(Math.random()*8)+2;
+const quotientTenths=Math.floor(Math.random()*89)+11; // 1.1 … 9.9
+const dividendTenths=quotientTenths*divisor;
+const dividend=dividendTenths/10;
+const quotient=quotientTenths/10;
 
 return{
-numbers:[n1,n2],
+numbers:[dividend,divisor],
 ops:["÷"],
-total:parseFloat((n1/n2).toFixed(1)),
+total:quotient,
 type:"decimaldivi"
 };
 

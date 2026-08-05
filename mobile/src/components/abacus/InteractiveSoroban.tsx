@@ -36,8 +36,8 @@ export function getSorobanTotal(rods: RodState[], decimalPlaces = 0): string {
   const padded = raw.padStart(decimalPlaces + 1, '0');
   const split = padded.length - decimalPlaces;
   const whole = padded.slice(0, split).replace(/^0+(?=\d)/, '') || '0';
-  const frac = padded.slice(split);
-  return `${whole}.${frac}`;
+  const frac = padded.slice(split).replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : whole;
 }
 
 export function getSorobanNumeric(rods: RodState[], decimalPlaces = 0): number {

@@ -10,12 +10,19 @@ from __future__ import annotations
 
 import os
 import sys
+from typing import Callable
 
 import cv2
 import numpy as np
 
 from . import _engine as eng
 from .aruco import detect_aruco_corners
+from .bubble_shape import (
+    annotate_answer_shapes,
+    load_default_params as load_shape_params,
+    median_question_spacing,
+    question_spacing_anomaly,
+)
 from .bubble_detector import (
     bubble_fill_score,
     bubble_metrics,
@@ -148,7 +155,20 @@ def _localize_best_orientation(img, template):
     return best
 
 
-def scan(image_path, template_path, save_corrected_path=None):
+def scan(
+    image_path,
+    template_path,
+    save_corrected_path=None,
+    debug_hook: Callable[[dict], None] | None = None,
+):
+    """
+    debug_hook: optional callback invoked with the question-scoped internals
+    (warped image, gray plane, radius_px, question_centers, question_metrics,
+    decisions) right before the result payload is assembled. Used by
+    scripts/omr/debug_scan.py to render per-bubble debug overlays without
+    duplicating scan()'s pipeline. Never receives header/roll/program/testName
+    data. No-op by default — every existing caller is unaffected.
+    """
     if not os.path.exists(image_path):
         return {'ok': False, 'error': f'Image not found: {image_path}'}
 
@@ -764,6 +784,7 @@ def scan(image_path, template_path, save_corrected_path=None):
     multi_marked = []
     skipped = []
     uncertain = []
+    shape_params = load_shape_params()
 
     # Under a shaky registration (soft fallback / weak warp lock / column
     # offset), grid drift and ink bleed from a neighboring bubble can look
@@ -780,6 +801,10 @@ def scan(image_path, template_path, save_corrected_path=None):
     blank_rescue_search = 14 if (zone_aligned or align_trusted) else 0
     if blank_rescue_search and dark_map is None:
         dark_map = build_darkness_map(gray, radius_px)
+
+    # Per-sheet reference spacing for the grid-consistency sanity net —
+    # diagnostic only, never used to reclassify a bubble.
+    expected_spacing_px = median_question_spacing(question_centers)
 
     for qnum in sorted(question_metrics.keys()):
         decision = pick_winner(question_metrics[qnum], threshold, lc_gate=lc_gate)
@@ -810,6 +835,16 @@ def scan(image_path, template_path, save_corrected_path=None):
                 warnings.append(f'q{qnum}-blank-rescue')
 
         decisions[qnum] = decision
+        try:
+            annotate_answer_shapes(
+                gray, question_centers[qnum], radius_px, decision['bubbles'], shape_params
+            )
+            if question_spacing_anomaly(question_centers[qnum], expected_spacing_px):
+                warnings.append(f'q{qnum}-spacing-anomaly')
+        except Exception:
+            # Shape validation is diagnostic-additive — a failure here must
+            # never abort a scan that would otherwise have succeeded.
+            pass
         status = decision['status']
         # Legacy map: keep multi marks visible; omit uncertain guesses
         if status in ('answered', 'multi'):
@@ -962,6 +997,19 @@ def scan(image_path, template_path, save_corrected_path=None):
         warnings.append(f'uncertain-answers:{len(uncertain)}')
     if not roll_number_complete:
         warnings.append('roll-number-incomplete-teacher-may-edit')
+
+    if debug_hook is not None:
+        try:
+            debug_hook({
+                'warped': warped,
+                'gray': gray,
+                'radius_px': radius_px,
+                'question_centers': question_centers,
+                'question_metrics': question_metrics,
+                'decisions': decisions,
+            })
+        except Exception:
+            pass
 
     return build_success_payload(
         roll_number=roll_number,

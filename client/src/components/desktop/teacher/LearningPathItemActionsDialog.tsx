@@ -204,6 +204,13 @@ export function LearningPathItemActionsDialog({
 
   const startStream = async () => {
     if (!row || !contentId || !showStream) return;
+    if (onDevice) {
+      toast({
+        title: "Already downloaded",
+        description: 'This video is saved on this device. Tap "Play offline" to watch.',
+      });
+      return;
+    }
     setStreamBusy(true);
     try {
       const res =
@@ -466,7 +473,7 @@ export function LearningPathItemActionsDialog({
                     Play offline
                   </Button>
                 ) : null}
-                {showStream ? (
+                {showStream && !offlineReady ? (
                   <Button
                     type="button"
                     className="w-full bg-sky-600 hover:bg-sky-700"

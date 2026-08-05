@@ -14,6 +14,14 @@ BUBBLE_INK_VALUE = 140
 FALLBACK_ABS_THRESHOLD = 60.0
 MIN_REL_MARGIN = 12.0
 
+# Minimum printed-bubble-ring anchors (out of ~440 on the sheet) that must be
+# found somewhere on the warped page before a localization is trusted at all.
+# Corner-square detection can be fooled by cluttered backgrounds (e.g. a
+# keyboard's keys look like small dark registration squares) into reporting a
+# confident but geometrically bogus warp; near-zero ring anchors is decisive
+# evidence the warped image isn't actually the sheet, regardless of warpLock.
+RING_ANCHOR_PLAUSIBILITY_FLOOR = 3
+
 # Document detection
 DOC_MIN_AREA_FRAC = 0.08
 DOC_MAX_ASPECT_DIFF = 0.45

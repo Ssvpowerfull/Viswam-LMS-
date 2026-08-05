@@ -43,6 +43,7 @@ from .constants import (
     LOW_SCAN_CONFIDENCE_ERROR,
     MIN_ROLL_CONFIDENCE,
     MIN_SCAN_CONFIDENCE,
+    RING_ANCHOR_PLAUSIBILITY_FLOOR,
     ROLL_NUMBER_REJECT_ERROR,
     WARP_VERIFICATION_ERROR,
 )
@@ -250,6 +251,7 @@ def scan(image_path, template_path, save_corrected_path=None):
     # (folds, soft warps) which a single global offset cannot.
     align_field, align_diag = build_alignment(gray, template)
     align_trusted = False
+    ring_anchor_evidence = int(align_diag.get('anchors') or 0)
     if align_field is not None and _align_trusted(align_diag):
         align_trusted = True
         warnings.append(
@@ -261,6 +263,7 @@ def scan(image_path, template_path, save_corrected_path=None):
         # through to fast column-offset (avoid search=34; it blew the 30s
         # Node spawn timeout on phone photos).
         retry_field, retry_diag = build_alignment(gray, template, search=22)
+        ring_anchor_evidence = max(ring_anchor_evidence, int(retry_diag.get('anchors') or 0))
         if retry_field is not None and _align_trusted(retry_diag):
             align_field, align_diag = retry_field, retry_diag
             align_trusted = True
@@ -275,6 +278,7 @@ def scan(image_path, template_path, save_corrected_path=None):
             # last resort and only when the strict trust gate passes, because
             # the pink digit glyphs inside roll bubbles also darken in green.
             green_field, green_diag = build_alignment(ring_emphasis_gray(warped), template)
+            ring_anchor_evidence = max(ring_anchor_evidence, int(green_diag.get('anchors') or 0))
             if green_field is not None and _align_trusted(green_diag):
                 align_field, align_diag = green_field, green_diag
                 align_trusted = True
@@ -290,6 +294,36 @@ def scan(image_path, template_path, save_corrected_path=None):
                     )
                 align_field = None
                 warnings.append('ring-align-fallback:column-offset')
+
+    # Content-plausibility floor: a warp that is genuinely the sheet has
+    # HUNDREDS of printed bubble rings to match against, regardless of how
+    # the student filled it in (rings are print geometry, not ink). Near-zero
+    # ring anchors after three attempts (tight/wide/green-plane) means the
+    # "verified" corners were a false lock on background clutter (e.g. a
+    # keyboard's keys mimicking small registration squares) rather than the
+    # actual sheet — reject cleanly instead of feeding fallback bubble-reads
+    # essentially random pixels. ArUco locks and near-perfect warpLock are
+    # exempted: those are independent, stronger geometric signals that can
+    # legitimately coexist with a ring match washed out by blur/glare.
+    if (
+        not align_trusted
+        and ring_anchor_evidence < RING_ANCHOR_PLAUSIBILITY_FLOOR
+        and warp_lock < 0.97
+        and not method.startswith('aruco')
+    ):
+        return {
+            'ok': False,
+            'error': WARP_VERIFICATION_ERROR,
+            'warnings': warnings + [
+                'rejected-no-bubble-grid-evidence',
+                f'ring-anchor-evidence={ring_anchor_evidence}',
+            ],
+            'localizationMethod': method,
+            'warpLock': round(warp_lock, 3),
+            'qualityScore': round(qscore, 1),
+            'blurVariance': round(blur_var, 1),
+            'correctedImageSaved': bool(save_corrected_path) and os.path.exists(save_corrected_path or ''),
+        }
 
     # A page-level ring fit can be well-supported overall (answer grid is
     # dense and reliable) while having almost no direct ring evidence inside

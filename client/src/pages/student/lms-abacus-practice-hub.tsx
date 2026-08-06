@@ -6,7 +6,7 @@ export default function StudentLmsAbacusPracticeHubPage() {
   usePageTitle('Practice');
 
   return (
-    <LmsAbacusModuleLayout title="Practice" requiredRole="student">
+    <LmsAbacusModuleLayout title="Practice" wide fullBleed requiredRole="student">
       <p className="mb-4 text-sm text-slate-600">
         Choose how you want to practice — on screen, with your physical abacus, or through assigned work.
       </p>

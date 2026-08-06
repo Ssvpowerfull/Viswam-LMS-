@@ -42,7 +42,13 @@ export function AbacusTeacherChrome({ activeId, profile, children, wide }: Abacu
       }
       userName={displayName}
       userEmail={profile.user.email}
-      contentMaxWidth={wide ? 'wide' : 'centered'}
+      contentMaxWidth={
+        activeId === 'tool' || activeId === 'physical' || activeId === 'digital'
+          ? 'full'
+          : wide
+            ? 'wide'
+            : 'centered'
+      }
       mobileNavItems={navItems}
       hideMobileNav={isDesktopApp()}
     >

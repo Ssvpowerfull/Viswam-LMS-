@@ -10,6 +10,7 @@ import {
 } from '@/lib/abacus-practice-utils';
 import type { AbacusQuestionItem } from '@/lib/abacus-api';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { withFromAccount } from '@/lib/account-navigation';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 
 type Props = {
@@ -24,7 +25,7 @@ type Props = {
   saveError?: string;
   schoolName?: string;
   onRetry: () => void;
-  /** Override for "View all results" — defaults to LMS Practice hub when embedded. */
+  /** Override for "View all results" — defaults to Account → My Results. */
   resultsHref?: string;
 };
 
@@ -37,13 +38,13 @@ function formatTime(sec: number) {
 function resolveResultsHref(pathname: string, override?: string): string {
   if (override) return override;
   if (pathname.startsWith('/teacher/abacus')) {
-    return LMS_ABACUS_ROUTES.teacher.practiceResults;
+    return withFromAccount(LMS_ABACUS_ROUTES.teacher.practiceResults);
   }
   if (pathname.startsWith('/student/abacus')) {
-    return LMS_ABACUS_ROUTES.student.practiceResults;
+    return withFromAccount(LMS_ABACUS_ROUTES.student.practiceResults);
   }
-  // Standalone Abacus portal only
-  return ABACUS_ROUTES.resultsHistory;
+  // Standalone Abacus portal — results live under Account.
+  return withFromAccount(ABACUS_ROUTES.resultsHistory);
 }
 
 export function AbacusSessionResultView({

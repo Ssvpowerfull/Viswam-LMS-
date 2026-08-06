@@ -15,6 +15,10 @@ import {
   TEACHER_TOOL_LABEL,
 } from '@/lib/abacus-practice-labels';
 
+function searchParams(search = ''): URLSearchParams {
+  return new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+}
+
 export const ABACUS_TEACHER_PRIMARY_NAV: PremiumNavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, href: ABACUS_ROUTES.teacherDashboard },
   { id: 'tool', label: TEACHER_TOOL_LABEL, icon: Wrench, href: ABACUS_ROUTES.teacherTool },
@@ -58,17 +62,27 @@ export function abacusTeacherModeNavItems(isSchoolLogin = false): PremiumNavItem
 }
 
 export function abacusTeacherNavActiveId(pathname: string, search = ''): string {
+  const params = searchParams(search);
+  const fromAccount = params.get('from') === 'account';
+
   if (pathname === ABACUS_ROUTES.about) return 'about';
   if (pathname === ABACUS_ROUTES.profile) return 'profile';
   if (pathname === ABACUS_ROUTES.teacherTool) return 'tool';
+  // Practice reports opened from Account stay under Profile/Account.
+  if (
+    fromAccount &&
+    (pathname === ABACUS_ROUTES.resultsHistory || pathname === ABACUS_ROUTES.practiceResults)
+  ) {
+    return 'profile';
+  }
   if (pathname === ABACUS_ROUTES.practice || pathname === ABACUS_ROUTES.practiceResults) {
     return 'digital';
   }
   if (pathname === ABACUS_ROUTES.physicalPractice) return 'physical';
   if (pathname === ABACUS_ROUTES.teacherDashboard) {
-    const tab = new URLSearchParams(search.startsWith('?') ? search : `?${search}`).get('tab');
+    const tab = params.get('tab');
     if (tab === 'teachers') return 'teachers';
-    if (tab === 'students') return 'students';
+    if (tab === 'students') return fromAccount ? 'profile' : 'students';
     return 'overview';
   }
   return 'overview';
@@ -77,8 +91,10 @@ export function abacusTeacherNavActiveId(pathname: string, search = ''): string 
 export type AbacusTeacherDashboardTab = 'overview' | 'students' | 'teachers';
 
 export function abacusTeacherDashboardTab(pathname: string, search = ''): AbacusTeacherDashboardTab {
-  const active = abacusTeacherNavActiveId(pathname, search);
-  if (active === 'students') return 'students';
-  if (active === 'teachers') return 'teachers';
+  const params = searchParams(search);
+  if (pathname !== ABACUS_ROUTES.teacherDashboard) return 'overview';
+  const tab = params.get('tab');
+  if (tab === 'students') return 'students';
+  if (tab === 'teachers') return 'teachers';
   return 'overview';
 }

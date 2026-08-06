@@ -53,8 +53,14 @@ export async function getViewRecord(userId, schoolId, contentId, maxViews) {
       })
     ).toObject();
   } else if (row.maxViews == null && maxViews != null) {
-    await OttVideoView.updateOne({ _id: row._id }, { $set: { maxViews } });
+    // A cap is being attached to a row that accrued views while unlimited
+    // (e.g. legacy views from before this school's limit was configured).
+    // Start the cap fresh instead of counting pre-existing views against it,
+    // otherwise a heavily-watched video can become permanently locked the
+    // instant a limit is introduced.
+    await OttVideoView.updateOne({ _id: row._id }, { $set: { maxViews, totalViews: 0 } });
     row.maxViews = maxViews;
+    row.totalViews = 0;
   }
   return row;
 }

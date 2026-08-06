@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Redirect, useLocation, useSearch } from 'wouter';
 import {
-  BarChart3,
   BookOpen,
   Trophy,
-  Clock,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AbacusActionCard, AbacusStatCard } from '@/components/abacus/AbacusActionCard';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
+import { withFromAccount } from '@/lib/account-navigation';
 import { AbacusStudentChrome } from '@/components/abacus/AbacusStudentChrome';
 import {
   AbacusDashboardSkeleton,
@@ -24,7 +23,7 @@ import {
   type AbacusPracticeResult,
 } from '@/lib/abacus-api';
 
-import { formatAbacusPracticeMode, formatAbacusResultMeta, PHYSICAL_PRACTICE_LABEL } from '@/lib/abacus-practice-labels';
+import { formatAbacusPracticeMode, formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
 import { getUser } from '@/lib/auth-utils';
 import { isLmsAbacusEmbed } from '@/lib/product-access';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
@@ -90,6 +89,11 @@ export default function AbacusStudentDashboard() {
   const activeTab = abacusStudentDashboardTab(pathname, search);
   const activeNavId = abacusStudentNavActiveId(pathname, search);
 
+  // Results live under Account — send legacy ?tab=results deep links there.
+  if (activeTab === 'results') {
+    return <Redirect href={withFromAccount(ABACUS_ROUTES.resultsHistory)} />;
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen p-4 sm:p-6">
@@ -123,116 +127,73 @@ export default function AbacusStudentDashboard() {
 
   return (
     <AbacusStudentChrome activeId={activeNavId} profile={profile}>
-      {activeTab === 'overview' ? (
-        <div className="space-y-6">
-          <AbacusWelcomeBanner profile={profile} roleLabel="Student Portal" />
+      <div className="space-y-6">
+        <AbacusWelcomeBanner profile={profile} roleLabel="Student Portal" />
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <AbacusStatCard label="Assigned up to" value={ceiling} hint="Category & level ceiling" />
-            {unlocked && unlocked !== ceiling ? (
-              <AbacusStatCard
-                label="Unlocked"
-                value={unlocked}
-                hint="All prior levels in the Abacus flow"
-              />
-            ) : null}
-            <AbacusStatCard label="Total Attempts" value={stats.totalAttempts} hint="Practice & assessment" />
-            <AbacusStatCard label="Assessments" value={stats.assessments} hint="Timed tests completed" />
-            <AbacusStatCard label="Average Score" value={`${stats.avgScore}%`} hint="Across all sessions" />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <AbacusStatCard label="Assigned up to" value={ceiling} hint="Category & level ceiling" />
+          {unlocked && unlocked !== ceiling ? (
             <AbacusStatCard
-              label="Latest Score"
-              value={
-                stats.latest ? `${stats.latest.score}/${stats.latest.total}` : '—'
-              }
-              hint={stats.latest ? formatAbacusPracticeMode(stats.latest.mode) : 'No attempts yet'}
+              label="Unlocked"
+              value={unlocked}
+              hint="All prior levels in the Abacus flow"
             />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <AbacusActionCard
-              title="About Abacus"
-              description="Learn parts, finger moves, and how mental math training works."
-              icon={BookOpen}
-              href={ABACUS_ROUTES.about}
-              accent="gold"
-            />
-          </div>
-
-          {!resultsLoading && results.length > 0 ? (
-            <Card className="border-slate-200/80 bg-white/90">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base font-semibold">Recent activity</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {results.slice(0, 3).map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3"
-                  >
-                    <div>
-                      <p className="text-sm font-medium text-slate-900">
-                        {formatAbacusPracticeMode(item.mode)} · {formatAbacusResultMeta(item.category, item.level_name)}
-                      </p>
-                      <p className="text-xs text-slate-500">{formatDate(item.created_at)}</p>
-                    </div>
-                    <Badge variant="secondary" className="bg-emerald-50 text-emerald-800">
-                      {item.score}/{item.total}
-                    </Badge>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
           ) : null}
+          <AbacusStatCard label="Total Attempts" value={stats.totalAttempts} hint="Practice & assessment" />
+          <AbacusStatCard label="Assessments" value={stats.assessments} hint="Timed tests completed" />
+          <AbacusStatCard label="Average Score" value={`${stats.avgScore}%`} hint="Across all sessions" />
+          <AbacusStatCard
+            label="Latest Score"
+            value={
+              stats.latest ? `${stats.latest.score}/${stats.latest.total}` : '—'
+            }
+            hint={stats.latest ? formatAbacusPracticeMode(stats.latest.mode) : 'No attempts yet'}
+          />
         </div>
-      ) : (
-        <div className="space-y-4">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">My Results</h2>
-            <p className="text-sm text-slate-600">Your saved practice and assessment scores.</p>
-          </div>
 
-          {resultsLoading ? (
-            <AbacusDashboardSkeleton />
-          ) : results.length === 0 ? (
-            <Card className="border-dashed border-slate-200 bg-white/80">
-              <CardContent className="py-12 text-center">
-                <Trophy className="mx-auto h-10 w-10 text-slate-300" />
-                <p className="mt-3 font-medium text-slate-900">No results yet</p>
-                <p className="mt-1 text-sm text-slate-500">
-                  Start with digital practice or take an assessment to see scores here.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-3">
-              {results.map((item) => (
-                <Card key={item.id} className="border-slate-200/80 bg-white/90">
-                  <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-slate-900">
-                          {item.score}/{item.total}
-                        </span>
-                        <Badge variant="outline">{formatAbacusPracticeMode(item.mode)}</Badge>
-                      </div>
-                      <p className="text-sm text-slate-600">
-                        {formatAbacusResultMeta(item.category, item.level_name)}
-                      </p>
-                      <p className="text-xs text-slate-500">{formatDate(item.created_at)}</p>
-                    </div>
-                    {item.time_taken != null ? (
-                      <div className="flex items-center gap-1.5 text-sm text-slate-600">
-                        <Clock className="h-4 w-4" />
-                        {Math.floor(item.time_taken / 60)}m {item.time_taken % 60}s
-                      </div>
-                    ) : null}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AbacusActionCard
+            title="About Abacus"
+            description="Learn parts, finger moves, and how mental math training works."
+            icon={BookOpen}
+            href={ABACUS_ROUTES.about}
+            accent="gold"
+          />
+          <AbacusActionCard
+            title="My Results"
+            description="View practice and assessment scores in Account."
+            icon={Trophy}
+            href={withFromAccount(ABACUS_ROUTES.resultsHistory)}
+            accent="emerald"
+          />
         </div>
-      )}
+
+        {!resultsLoading && results.length > 0 ? (
+          <Card className="border-slate-200/80 bg-white/90">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base font-semibold">Recent activity</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {results.slice(0, 3).map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-slate-900">
+                      {formatAbacusPracticeMode(item.mode)} · {formatAbacusResultMeta(item.category, item.level_name)}
+                    </p>
+                    <p className="text-xs text-slate-500">{formatDate(item.created_at)}</p>
+                  </div>
+                  <Badge variant="secondary" className="bg-emerald-50 text-emerald-800">
+                    {item.score}/{item.total}
+                  </Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        ) : null}
+      </div>
     </AbacusStudentChrome>
   );
 }

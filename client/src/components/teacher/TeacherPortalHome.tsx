@@ -27,7 +27,6 @@ import {
   type TeacherProductScope,
 } from "@/lib/teacher-api";
 import { classFilterValuesMatch, subjectNameMatchesFilter } from "@/lib/subject-names";
-import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { SwitchProductCard } from "@/components/product/SwitchProductCard";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { getUser } from "@/lib/auth-utils";
@@ -503,15 +502,24 @@ export function TeacherPortalHome() {
 
           <TabsContent value="account" className="space-y-4 mt-0">
             <SwitchProductCard className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-emerald-400 hover:bg-emerald-50/40" />
-            <Card className="border-slate-200/80">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Account</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <p className="text-sm text-slate-600">{teacherEmail}</p>
-              </CardContent>
-            </Card>
-            <ChangePasswordCard />
+            <AccountScreenMobile
+              email={teacherEmail}
+              name={teacherDisplayName}
+              roleLabel="Teacher"
+              onLogout={handleLogout}
+              showUsage
+              ottAudience="teacher"
+              studentReportsHref={
+                showTeacherLmsAbacusFeatures(storedUser)
+                  ? LMS_ABACUS_ROUTES.teacher.reports
+                  : undefined
+              }
+              myReportsHref={
+                showTeacherLmsAbacusFeatures(storedUser)
+                  ? LMS_ABACUS_ROUTES.teacher.practiceResults
+                  : undefined
+              }
+            />
           </TabsContent>
         </Tabs>
       </main>

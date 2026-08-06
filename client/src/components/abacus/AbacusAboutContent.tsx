@@ -306,16 +306,13 @@ export function AbacusAboutContent({ className }: { className?: string }) {
                 <p className="abacus-about-finger-role">The &quot;Adder&quot;</p>
               </div>
             </div>
-            <figure>
-              <div className="abacus-about-media p-3">
-                <img
-                  src={ABACUS_ABOUT_IMAGES.thumb}
-                  alt="Thumb addition on earth beads"
-                  className="mx-auto max-h-[240px] w-full object-contain"
-                  loading="lazy"
-                />
-              </div>
-              <figcaption className="abacus-about-media-caption">{ABACUS_THUMB_CAPTION}</figcaption>
+            <figure className="abacus-about-media p-3">
+              <img
+                src={ABACUS_ABOUT_IMAGES.thumb}
+                alt={ABACUS_THUMB_CAPTION}
+                className="mx-auto max-h-[240px] w-full object-contain"
+                loading="lazy"
+              />
             </figure>
             <ul className="abacus-about-list mt-4">
               <li>
@@ -345,24 +342,17 @@ export function AbacusAboutContent({ className }: { className?: string }) {
             <div className="space-y-4">
               {ABACUS_INDEX_FINGER_DIAGRAMS.map((diagram, i) => (
                 <figure key={diagram.src} className="abacus-about-media">
-                  <div
-                    className="flex items-center gap-2 border-b px-3 py-2"
-                    style={{ borderColor: 'var(--aa-border)', background: 'var(--aa-surface-soft)' }}
+                  <span
+                    className="abacus-about-media-step"
+                    style={{ backgroundColor: B.emeraldDark }}
+                    aria-hidden
                   >
-                    <span
-                      className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white"
-                      style={{ backgroundColor: B.emeraldDark }}
-                    >
-                      {i + 1}
-                    </span>
-                    <figcaption className="text-[11px] font-medium leading-snug" style={{ color: 'var(--aa-text)' }}>
-                      {diagram.caption}
-                    </figcaption>
-                  </div>
+                    {i + 1}
+                  </span>
                   <div className="flex justify-center p-3">
                     <img
                       src={diagram.src}
-                      alt={diagram.alt}
+                      alt={diagram.caption}
                       className="max-h-[160px] w-full max-w-[280px] object-contain"
                       loading="lazy"
                     />

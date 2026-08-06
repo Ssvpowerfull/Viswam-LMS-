@@ -197,18 +197,18 @@ function normalizeGradientColors(colors) {
 }
 
 /**
- * Ensures every default carousel slide exists as an editable DB row.
- * Safe to call repeatedly — only inserts missing sourceKeys.
- * Also tags an untagged legacy welcome banner when possible.
+ * Seeds the default carousel only when the collection is empty (first install).
+ * Does NOT re-create banners after Super Admin deletes them — deletes must stick.
+ * Still tags a legacy welcome row that predates sourceKey.
  */
 export async function ensureDefaultDashboardBanners() {
   await DashboardBanner.updateMany({ sourceKey: '' }, { $unset: { sourceKey: '' } });
   const existing = await DashboardBanner.find({}).lean();
+
+  // Tag a legacy welcome row that was seeded before sourceKey existed.
   const bySource = new Set(
     existing.map((row) => String(row.sourceKey || '').toLowerCase()).filter(Boolean),
   );
-
-  // Tag a legacy welcome row that was seeded before sourceKey existed.
   if (!bySource.has('welcome')) {
     const legacyWelcome = existing.find((row) => {
       const title = String(row.title || '').toLowerCase();
@@ -228,13 +228,9 @@ export async function ensureDefaultDashboardBanners() {
     }
   }
 
-  const missing = DEFAULT_BANNERS.filter((banner) => !bySource.has(banner.sourceKey));
-  if (missing.length > 0) {
-    await DashboardBanner.insertMany(missing);
-  }
-
-  // Prefer managed product slides over auto-appended program promos.
-  if (missing.length > 0 || bySource.has('welcome')) {
+  // First install only — never resurrect banners Super Admin removed.
+  if (existing.length === 0) {
+    await DashboardBanner.insertMany(DEFAULT_BANNERS);
     await DashboardBanner.updateMany(
       { includeFeaturedPrograms: true },
       { includeFeaturedPrograms: false },
@@ -338,10 +334,7 @@ export async function updateDashboardBanner(id, payload = {}) {
 export async function deleteDashboardBanner(id) {
   const doc = await DashboardBanner.findByIdAndDelete(id);
   if (!doc) throw new Error('Banner not found');
-  const remaining = await DashboardBanner.countDocuments();
-  if (remaining === 0) {
-    await DashboardBanner.insertMany(DEFAULT_BANNERS);
-  }
+  // Do not re-seed defaults when the last banner is removed — empty carousel is allowed.
   return serializeBanner(doc);
 }
 

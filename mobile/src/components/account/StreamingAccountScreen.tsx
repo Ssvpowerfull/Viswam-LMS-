@@ -208,7 +208,7 @@ export function StreamingAccountScreen({
             {myReportsHref ? (
               <AccountMenuRow
                 icon="bar-chart-outline"
-                label="My Reports"
+                label="My Results"
                 subtitle="Your practice and assessment scores"
                 onPress={() => router.push(withFromAccount(myReportsHref) as Href)}
               />

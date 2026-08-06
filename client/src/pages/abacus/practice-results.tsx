@@ -60,7 +60,7 @@ export default function AbacusPracticeResultsPage() {
   const category = readStoredCategory() || String(student?.category || '').trim() || '—';
   const levelName =
     readStoredLevelName() || String(student?.level || '').trim() || '';
-  const levelLabel = formatAbacusLevelLabel(category, levelName) || levelName;
+  const levelLabel = formatAbacusLevelLabel(category, levelName);
 
   useEffect(() => {
     installAbacusBrowserApi();
@@ -109,11 +109,9 @@ export default function AbacusPracticeResultsPage() {
           Total Marks: {score} / {answers.length}
         </h1>
         <p className="text-slate-600">{formatAbacusResultMeta(category, levelName)}</p>
-        {levelLabel ? (
-          <p className="mt-1 text-base font-semibold text-[#0b1f3a]">Level: {levelLabel}</p>
-        ) : (
+        {!levelLabel ? (
           <p className="mt-1 text-sm text-amber-700">Level: not recorded for this session</p>
-        )}
+        ) : null}
         {saved ? <p className="mt-1 text-xs text-green-700">Result saved to My Results</p> : null}
         {saveError ? <p className="mt-1 text-xs text-red-600">{saveError}</p> : null}
       </div>

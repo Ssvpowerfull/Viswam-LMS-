@@ -8,7 +8,7 @@ import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 function Content() {
   const { profile } = useAbacusPortal({ role: 'student', strict: true });
   if (!profile) return null;
-  return <AbacusPracticeFlow mode="physical-practice" profile={profile} />;
+  return <AbacusPracticeFlow mode="physical-practice" profile={profile} exitHref={LMS_ABACUS_ROUTES.student.practice} />;
 }
 
 export default function StudentLmsAbacusPhysicalPage() {
@@ -16,7 +16,9 @@ export default function StudentLmsAbacusPhysicalPage() {
   return (
     <LmsAbacusModuleLayout
       title={PHYSICAL_PRACTICE_LABEL}
-      wide
+      fullBleed
+      hideChrome
+      showModeSubNav={false}
       requiredRole="student"
       backHref={LMS_ABACUS_ROUTES.student.practice}
       backLabel="Back to Practice"

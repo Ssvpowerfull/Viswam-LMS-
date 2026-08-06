@@ -8,7 +8,12 @@ import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
 function Content() {
   const { profile } = useAbacusPortal({ role: 'teacher', strict: true });
   if (!profile) return null;
-  return <AbacusTeacherToolContent profile={profile} />;
+  return (
+    <AbacusTeacherToolContent
+      profile={profile}
+      backHref={LMS_ABACUS_ROUTES.teacher.practice}
+    />
+  );
 }
 
 export default function TeacherLmsAbacusToolPage() {
@@ -16,7 +21,9 @@ export default function TeacherLmsAbacusToolPage() {
   return (
     <LmsAbacusModuleLayout
       title={TEACHER_TOOL_LABEL}
-      wide
+      fullBleed
+      hideChrome
+      showModeSubNav={false}
       requiredRole="teacher"
       backHref={LMS_ABACUS_ROUTES.teacher.practice}
       backLabel="Back to Practice"

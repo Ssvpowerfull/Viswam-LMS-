@@ -26,20 +26,29 @@ type Props = {
   title: string;
   children: React.ReactNode;
   wide?: boolean;
+  /**
+   * Edge-to-edge content (no max-width column) — use for Tutorial / Physical practice
+   * so the desktop viewport is filled instead of a centered card.
+   */
+  fullBleed?: boolean;
   requiredRole: 'student' | 'teacher';
   backHref?: string;
   backLabel?: string;
   showModeSubNav?: boolean;
+  /** Hide page chrome (back/title) when children provide their own fullscreen UI. */
+  hideChrome?: boolean;
 };
 
 export function LmsAbacusModuleLayout({
   title,
   children,
   wide,
+  fullBleed,
   requiredRole,
   backHref,
   backLabel = 'Back to Abacus',
   showModeSubNav = true,
+  hideChrome = false,
 }: Props) {
   const { loading, profile, error } = useAbacusPortal({ role: requiredRole, strict: true });
   const [pathname, setLocation] = useLocation();
@@ -91,11 +100,27 @@ export function LmsAbacusModuleLayout({
       : abacusStudentLmsNavActiveId(pathname);
   const modeNav =
     requiredRole === 'teacher' ? ABACUS_TEACHER_LMS_MODE_NAV : ABACUS_STUDENT_LMS_MODE_NAV;
-  const maxWidth = wide ? 'max-w-6xl' : 'max-w-3xl';
+  const maxWidth = fullBleed ? 'max-w-none' : wide ? 'max-w-6xl' : 'max-w-3xl';
+
+  if (hideChrome) {
+    return (
+      <div
+        className="abacus-page-shell abacus-page-shell--viewport min-h-[100dvh]"
+        style={{ backgroundColor: abacusPageBg() }}
+      >
+        {children}
+      </div>
+    );
+  }
 
   return (
-    <div className="abacus-page-shell min-h-screen pb-28" style={{ backgroundColor: abacusPageBg() }}>
-      <div className={`mx-auto w-full px-4 py-4 sm:px-6 sm:py-6 ${maxWidth}`}>
+    <div
+      className={`abacus-page-shell min-h-[100dvh] pb-28 ${fullBleed ? 'abacus-page-shell--viewport' : ''}`}
+      style={{ backgroundColor: abacusPageBg() }}
+    >
+      <div
+        className={`w-full px-4 py-4 sm:px-6 sm:py-6 ${maxWidth} ${fullBleed ? '' : 'mx-auto'}`}
+      >
         <Button
           type="button"
           variant="ghost"

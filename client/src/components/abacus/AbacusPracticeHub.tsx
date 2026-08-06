@@ -50,9 +50,9 @@ export function AbacusPracticeHub({ role }: { role: Role }) {
         ];
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-6">
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
+        <div className="border-b border-slate-100 px-4 py-3 sm:px-5 lg:px-6">
           <h2 className="text-lg font-bold text-[#0b1f3a]">Practice modes</h2>
           <p className="mt-0.5 text-sm text-slate-600">
             {role === 'teacher'

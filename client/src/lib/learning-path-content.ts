@@ -62,20 +62,52 @@ function looksLikeMediaFile(url: string): boolean {
   return VIDEO_EXT.test(String(url || '').toLowerCase());
 }
 
-export function getYouTubeEmbedUrl(rawUrl: string): string | null {
-  const url = String(rawUrl || '').trim();
-  if (!url) return null;
+/** Extract an 11-char YouTube video id from common watch / share / embed / Shorts URLs. */
+export function extractYouTubeVideoId(rawUrl: string): string | null {
+  const raw = String(rawUrl || '').trim();
+  if (!raw) return null;
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+
   try {
-    const parsed = new URL(url);
-    let videoId = parsed.searchParams.get('v');
-    if (!videoId && parsed.hostname.includes('youtu.be')) {
-      videoId = parsed.pathname.replace(/^\//, '').split('/')[0] || null;
+    const parsed = new URL(withProto);
+    const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0] || '';
+      return /^[\w-]{11}$/.test(id) ? id : null;
     }
-    if (!videoId) return null;
-    return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`;
+
+    if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com' ||
+      host.endsWith('youtube-nocookie.com')
+    ) {
+      const fromQuery = parsed.searchParams.get('v');
+      if (fromQuery && /^[\w-]{11}$/.test(fromQuery)) return fromQuery;
+
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      const markers = new Set(['embed', 'shorts', 'live', 'v', 'e']);
+      for (let i = 0; i < parts.length - 1; i += 1) {
+        if (markers.has(parts[i]) && /^[\w-]{11}$/.test(parts[i + 1])) {
+          return parts[i + 1];
+        }
+      }
+    }
   } catch {
-    return null;
+    /* fall through to regex */
   }
+
+  const match = raw.match(
+    /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:embed|shorts|live|v|e)\/|watch\?(?:[^#]*&)?v=|&v=)([a-zA-Z0-9_-]{11})/,
+  );
+  return match?.[1] || null;
+}
+
+export function getYouTubeEmbedUrl(rawUrl: string): string | null {
+  const videoId = extractYouTubeVideoId(rawUrl);
+  if (!videoId) return null;
+  return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`;
 }
 
 /** YouTube / learning_path videos (not Viswam OTT uploads). */

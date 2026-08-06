@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'wouter';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Link, useLocation } from 'wouter';
 import { AbacusPortalCatalogDropdowns } from '@/components/abacus/AbacusPortalCatalogDropdowns';
 import { AbacusPhysicalPracticeSheet } from '@/components/abacus/AbacusPhysicalPracticeSheet';
 import { AbacusQuestionPanel } from '@/components/abacus/AbacusQuestionPanel';
@@ -26,17 +27,35 @@ import {
   scoreAbacusAnswer,
   type PracticeMode,
 } from '@/lib/abacus-practice-utils';
-import { isDesktopApp } from '@/lib/is-desktop-app';
-import { cn } from '@/lib/utils';
+
+/** Mount Physical Practice on document.body so exe shells can't trap it in a centered column. */
+function PhysicalFullscreenPortal({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div className="abacus-physical-canvas" role="dialog" aria-modal="true" aria-label={label}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
 
 type Props = {
   mode: PracticeMode;
   profile: AbacusPortalProfile;
+  /** Leave physical/practice fullscreen (Back). */
+  exitHref?: string;
 };
 
 type Phase = 'intro' | 'active' | 'done';
 
-export function AbacusPracticeFlow({ mode, profile }: Props) {
+export function AbacusPracticeFlow({ mode, profile, exitHref }: Props) {
+  const [, setLocation] = useLocation();
   const [phase, setPhase] = useState<Phase>('intro');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -60,6 +79,32 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
   const showSoroban = mode === 'practice' || mode === 'assessment';
   const usesCatalogIntro =
     mode === 'practice' || mode === 'assessment' || mode === 'physical-practice';
+  const physicalFullscreen = mode === 'physical-practice';
+
+  useEffect(() => {
+    if (!physicalFullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [physicalFullscreen]);
+
+  const exitPhysical = () => {
+    if (exitHref) {
+      setLocation(exitHref);
+      return;
+    }
+    setPhase('intro');
+    setQuestionSet(null);
+    setIndex(0);
+    setScore(0);
+    setMsg('');
+    setUserAnswers([]);
+    setPhysicalAnswers([]);
+    setManualAnswer('');
+    setSaveError('');
+  };
 
   const ceilingLabel = useMemo(
     () => formatAbacusCeilingLabel(profile.user.category, profile.user.level),
@@ -282,8 +327,8 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
     const questionCount = defaultQuestionCount(mode);
     const timeLimit = assessmentTimeLimitSec(mode);
 
-    return (
-      <div className="space-y-4">
+    const introBody = (
+      <>
         <div>
           <h1 className="text-2xl font-bold text-[#0b1f3a]">{practiceIntroTitle(mode)}</h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -291,7 +336,7 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="mb-3 space-y-1">
             <p className="text-xs text-slate-500">Assigned up to {ceilingLabel}</p>
             {unlockedLabel && unlockedLabel !== ceilingLabel ? (
@@ -349,12 +394,29 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
         </div>
 
         {msg ? <p className="text-sm text-red-600">{msg}</p> : null}
-      </div>
+      </>
     );
+
+    if (physicalFullscreen) {
+      return (
+        <PhysicalFullscreenPortal label={practiceIntroTitle(mode)}>
+          <div className="abacus-physical-canvas__bar">
+            <Button type="button" variant="ghost" size="sm" onClick={exitPhysical}>
+              ← Back to Practice
+            </Button>
+          </div>
+          <div className="abacus-physical-canvas__body abacus-physical-canvas__body--pad-lg">
+            <div className="w-full max-w-none space-y-4">{introBody}</div>
+          </div>
+        </PhysicalFullscreenPortal>
+      );
+    }
+
+    return <div className="space-y-4">{introBody}</div>;
   }
 
   if (phase === 'done' && questionSet) {
-    return (
+    const resultView = (
       <AbacusSessionResultView
         mode={mode}
         score={score}
@@ -369,53 +431,68 @@ export function AbacusPracticeFlow({ mode, profile }: Props) {
         onRetry={resetSession}
       />
     );
+
+    if (physicalFullscreen) {
+      return (
+        <PhysicalFullscreenPortal label="Physical practice results">
+          <div className="abacus-physical-canvas__bar">
+            <Button type="button" variant="ghost" size="sm" onClick={exitPhysical}>
+              ← Back to Practice
+            </Button>
+          </div>
+          <div className="abacus-physical-canvas__body abacus-physical-canvas__body--pad-lg">
+            <div className="w-full max-w-none">{resultView}</div>
+          </div>
+        </PhysicalFullscreenPortal>
+      );
+    }
+
+    return resultView;
   }
 
   if (phase === 'active' && mode === 'physical-practice' && questionSet) {
-    const desktop = isDesktopApp();
     return (
-      <div className={desktop ? 'space-y-1' : 'space-y-3'}>
-        <div
-          className={cn(
-            'flex items-center justify-between gap-3',
-            desktop ? 'px-3 pt-1' : 'px-4 pt-2',
-          )}
-        >
+      <PhysicalFullscreenPortal label="Physical practice">
+        <div className="abacus-physical-canvas__bar">
           <Button type="button" variant="ghost" size="sm" onClick={resetSession}>
             ← Back
           </Button>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm font-medium" style={{ color: 'var(--m-text-muted, #475569)' }}>
             {questionSet.category} · {questionSet.levelName}
           </p>
         </div>
-        {msg ? <p className="px-4 text-sm text-red-600">{msg}</p> : null}
-        <AbacusPhysicalPracticeSheet
-          questions={questions}
-          answers={physicalAnswers}
-          allowDecimalAnswers={decimalAnswersAllowed}
-          onChangeAnswer={(i, value) => {
-            setPhysicalAnswers((prev) => {
-              const next = [...prev];
-              next[i] = decimalAnswersAllowed
-                ? sanitizeDecimalAnswerInput(value)
-                : value.replace(/[^\d]/g, '');
-              return next;
-            });
-          }}
-          onSubmit={submitPhysicalAnswers}
-          onClear={() => {
-            setPhysicalAnswers(Array(questions.length).fill(''));
-            setMsg('');
-          }}
-          busy={busy}
-        />
-      </div>
+        {msg ? (
+          <p className="shrink-0 px-4 pt-2 text-sm text-red-600 sm:px-6">{msg}</p>
+        ) : null}
+        <div className="abacus-physical-canvas__body">
+          <AbacusPhysicalPracticeSheet
+            questions={questions}
+            answers={physicalAnswers}
+            allowDecimalAnswers={decimalAnswersAllowed}
+            onChangeAnswer={(i, value) => {
+              setPhysicalAnswers((prev) => {
+                const next = [...prev];
+                next[i] = decimalAnswersAllowed
+                  ? sanitizeDecimalAnswerInput(value)
+                  : value.replace(/[^\d]/g, '');
+                return next;
+              });
+            }}
+            onSubmit={submitPhysicalAnswers}
+            onClear={() => {
+              setPhysicalAnswers(Array(questions.length).fill(''));
+              setMsg('');
+            }}
+            busy={busy}
+          />
+        </div>
+      </PhysicalFullscreenPortal>
     );
   }
 
   if (phase === 'active' && showSoroban && current && questionSet) {
     return (
-      <div className="abacus-practice-canvas fixed inset-0 z-50 flex flex-col bg-[#e8f4f0] lg:flex-row">
+      <div className="abacus-practice-canvas fixed inset-0 z-[100] flex flex-col bg-[#e8f4f0] lg:flex-row">
         <div className="abacus-practice-soroban-col flex min-h-0 flex-[3] flex-col p-2 lg:p-3">
           <LegacySorobanPanel
             resetKey={sorobanResetKey}

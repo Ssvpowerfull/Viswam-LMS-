@@ -1,6 +1,7 @@
-import { Redirect, useLocation, useSearch } from 'wouter';
+import { Link, Redirect, useLocation, useSearch } from 'wouter';
 import { BookOpen, GraduationCap, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AbacusActionCard, AbacusStatCard } from '@/components/abacus/AbacusActionCard';
 import { AbacusQuickAccessTile } from '@/components/abacus/AbacusQuickAccessTile';
@@ -12,6 +13,7 @@ import {
 } from '@/components/abacus/AbacusPortalShell';
 import { useAbacusPortal } from '@/hooks/use-abacus-portal';
 import { usePageTitle } from '@/hooks/use-page-title';
+import { isFromAccountSearch } from '@/lib/account-navigation';
 import {
   abacusTeacherDashboardTab,
   abacusTeacherNavActiveId,
@@ -34,6 +36,7 @@ export default function AbacusTeacherDashboard() {
   }
   const activeTab = abacusTeacherDashboardTab(pathname, search);
   const activeNavId = abacusTeacherNavActiveId(pathname, search);
+  const fromAccount = isFromAccountSearch(search);
 
   if (loading) {
     return (
@@ -269,9 +272,18 @@ export default function AbacusTeacherDashboard() {
         </div>
       ) : (
         <div className="space-y-4">
+          {fromAccount ? (
+            <Button asChild type="button" variant="ghost" size="sm" className="-ml-2 mb-1">
+              <Link href={ABACUS_ROUTES.profile}>← Back to Account</Link>
+            </Button>
+          ) : null}
           <div>
             <h2 className="text-xl font-bold text-slate-900">
-              {isSchoolLogin ? 'School students' : 'My students'}
+              {fromAccount
+                ? 'Student Reports'
+                : isSchoolLogin
+                  ? 'School students'
+                  : 'My students'}
             </h2>
             <p className="text-sm text-slate-600">
               {isSchoolLogin
@@ -284,6 +296,7 @@ export default function AbacusTeacherDashboard() {
             students={students}
             isSchoolLogin={isSchoolLogin}
             showReportIcon
+            defaultExpandFirstWithResults={fromAccount}
             emptyHint={
               isSchoolLogin
                 ? 'Students added in Abacus Management will appear here.'

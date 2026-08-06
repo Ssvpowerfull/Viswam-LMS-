@@ -1,4 +1,5 @@
 import { resolveMediaUrl } from '@/lib/media-url';
+import { extractYouTubeVideoId } from '@/lib/learning-path-content';
 
 export type EduOTTVideoLike = {
   thumbnailUrl?: string;
@@ -9,15 +10,7 @@ export type EduOTTVideoLike = {
 };
 
 export function extractYouTubeId(url: string): string | null {
-  if (!url) return null;
-  const regExp = /^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
-  const match = url.match(regExp);
-  if (match && match[2].length === 11) return match[2];
-  const shortMatch = url.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
-  if (shortMatch) return shortMatch[1];
-  const partialMatch = url.match(/watch\?v=([a-zA-Z0-9_-]{11})/);
-  if (partialMatch) return partialMatch[1];
-  return null;
+  return extractYouTubeVideoId(url);
 }
 
 export function resolveYouTubeUrl(video: EduOTTVideoLike): string | null {

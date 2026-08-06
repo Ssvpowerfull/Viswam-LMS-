@@ -27,12 +27,29 @@ import { useToast } from "@/hooks/use-toast";
 import { API_BASE_URL, apiFetch } from "@/lib/api-config";
 import { dedupeStudentExamResults } from "@/lib/dedupe-exam-results";
 import { LMS_ABACUS_ROUTES } from "@/lib/lms-abacus-routes";
-import { showStudentLmsAbacusFeatures } from "@/lib/product-access";
+import {
+  hasAbacusAccess,
+  isLmsAbacusEmbed,
+  isStandaloneAbacusPortal,
+  showStudentLmsAbacusFeatures,
+} from "@/lib/product-access";
+import { ABACUS_ROUTES } from "@/lib/abacus-routes";
 import {
   buildWeeklyActivityStats,
   computeProfileOverviewStats,
   getExamIdFromResult,
 } from "@/lib/profile-overview-stats";
+
+function studentAbacusMyResultsHref(
+  user: { role?: string } | null | undefined,
+): string | undefined {
+  if (!user || user.role !== "student" || !hasAbacusAccess(user)) return undefined;
+  if (isStandaloneAbacusPortal(user)) return ABACUS_ROUTES.resultsHistory;
+  if (isLmsAbacusEmbed(user) || showStudentLmsAbacusFeatures(user)) {
+    return LMS_ABACUS_ROUTES.student.practiceResults;
+  }
+  return undefined;
+}
 
 // User ID now comes from authenticated user (/api/auth/me)
 
@@ -436,11 +453,7 @@ export default function Profile() {
         email={user.email}
         roleLabel="Student"
         onLogout={signOut}
-        myReportsHref={
-          showStudentLmsAbacusFeatures(user)
-            ? LMS_ABACUS_ROUTES.student.practiceResults
-            : undefined
-        }
+        myReportsHref={studentAbacusMyResultsHref(user)}
       />
     );
   }

@@ -65,7 +65,7 @@ function resolveAbacusNavRole(location: string): "teacher" | "student" {
 
 function tabShortLabel(id: string, label: string): string {
   if (id === "tool") return "Tool";
-  if (id === "results") return "My";
+  if (id === "profile") return "Account";
   const first = label.split(" ")[0];
   return first === "Teacher" ? "Tool" : first;
 }

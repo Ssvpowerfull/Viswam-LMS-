@@ -37,7 +37,13 @@ export function AbacusStudentChrome({ activeId, profile, children, wide }: Abacu
       }
       userName={profile.user.fullName}
       userEmail={profile.user.email}
-      contentMaxWidth={wide ? 'wide' : 'centered'}
+      contentMaxWidth={
+        activeId === 'physical' || activeId === 'digital' || activeId === 'assessment'
+          ? 'full'
+          : wide
+            ? 'wide'
+            : 'centered'
+      }
       mobileNavItems={ABACUS_STUDENT_PRIMARY_NAV}
       hideMobileNav={isDesktopApp()}
     >

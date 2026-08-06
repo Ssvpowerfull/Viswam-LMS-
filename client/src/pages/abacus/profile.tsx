@@ -1,18 +1,18 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
-import { KeyRound, LogOut, BookOpen, BarChart3, School } from 'lucide-react';
+import { KeyRound, LogOut, BookOpen, BarChart3, FileText, School } from 'lucide-react';
 import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePageTitle } from '@/hooks/use-page-title';
 import { useAbacusPortal } from '@/hooks/use-abacus-portal';
+import { withFromAccount } from '@/lib/account-navigation';
 import { ABACUS_ROUTES } from '@/lib/abacus-routes';
 import { formatAbacusAccessDisplay, formatAbacusCeilingLabel } from '@/lib/abacus-access';
 import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
 import { hasViswamAccess, viswamDashboardPath } from '@/lib/product-access';
 import { installAbacusBrowserApi } from '@/lib/abacus-browser-api';
-import { useEffect } from 'react';
 
 export default function AbacusProfilePage() {
   usePageTitle('Account');
@@ -137,15 +137,32 @@ export default function AbacusProfilePage() {
               <span className="font-semibold text-slate-900">Viswam LMS</span>
             </button>
           ) : null}
-          {isStudent ? (
+          {!isStudent ? (
             <Link
-              href={ABACUS_ROUTES.resultsHistory}
+              href={withFromAccount(`${ABACUS_ROUTES.teacherDashboard}?tab=students`)}
               className="flex items-center gap-3 px-5 py-4 hover:bg-slate-50"
             >
-              <BarChart3 className="h-5 w-5 text-emerald-600" />
-              <span className="font-semibold text-slate-900">My results</span>
+              <FileText className="h-5 w-5 text-emerald-600" />
+              <div className="min-w-0 flex-1">
+                <span className="block font-semibold text-slate-900">Student Reports</span>
+                <span className="block text-xs text-slate-500">
+                  View practice and assessment reports
+                </span>
+              </div>
             </Link>
           ) : null}
+          <Link
+            href={withFromAccount(ABACUS_ROUTES.resultsHistory)}
+            className="flex items-center gap-3 px-5 py-4 hover:bg-slate-50"
+          >
+            <BarChart3 className="h-5 w-5 text-emerald-600" />
+            <div className="min-w-0 flex-1">
+              <span className="block font-semibold text-slate-900">My Results</span>
+              <span className="block text-xs text-slate-500">
+                Your practice and assessment scores
+              </span>
+            </div>
+          </Link>
           <Link href={ABACUS_ROUTES.about} className="flex items-center gap-3 px-5 py-4 hover:bg-slate-50">
             <BookOpen className="h-5 w-5 text-emerald-600" />
             <span className="font-semibold text-slate-900">About Abacus</span>

@@ -184,9 +184,14 @@ export function AbacusTeacherToolPanel({ profile, onLeave }: Props) {
     setTechnique('Finished');
   }, []);
 
-  const onQuestionChange = useCallback((next: string) => {
-    setQuestion(next);
-  }, []);
+  const onQuestionChange = useCallback(
+    (next: string) => {
+      setQuestion(next);
+      // Clear answer immediately when the question is wiped (keypad C / backspace).
+      if (!next.trim()) resetSessionUi();
+    },
+    [resetSessionUi],
+  );
 
   const beginSession = useCallback(
     (raw: string, showAnswerNow: boolean): TeacherSolveStep[] | null => {

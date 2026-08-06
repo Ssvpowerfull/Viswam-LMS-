@@ -6,7 +6,7 @@ export default function TeacherLmsAbacusPracticeHubPage() {
   usePageTitle('Practice');
 
   return (
-    <LmsAbacusModuleLayout title="Practice" requiredRole="teacher">
+    <LmsAbacusModuleLayout title="Practice" wide fullBleed requiredRole="teacher">
       <p className="mb-4 text-sm text-slate-600">
         Open the teacher tool or try practice modes at your level.
       </p>

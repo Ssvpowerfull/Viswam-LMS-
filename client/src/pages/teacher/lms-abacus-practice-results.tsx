@@ -5,12 +5,12 @@ import { usePageTitle } from '@/hooks/use-page-title';
 import { isFromAccountSearch } from '@/lib/account-navigation';
 
 export default function TeacherLmsAbacusPracticeResultsPage() {
-  usePageTitle('My results');
+  usePageTitle('My Results');
   const fromAccount = isFromAccountSearch(useSearch());
 
   return (
     <LmsAbacusModuleLayout
-      title="My results"
+      title="My Results"
       requiredRole="teacher"
       showModeSubNav={false}
       backHref={fromAccount ? '/teacher/dashboard?tab=account' : undefined}

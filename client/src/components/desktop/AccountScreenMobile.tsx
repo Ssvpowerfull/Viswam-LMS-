@@ -147,7 +147,7 @@ export function AccountScreenMobile({
               </div>
               <div className="flex-1">
                 <div className="text-sm font-bold" style={{ color: "var(--m-text)" }}>
-                  My Reports
+                  My Results
                 </div>
                 <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
                   Your practice and assessment scores

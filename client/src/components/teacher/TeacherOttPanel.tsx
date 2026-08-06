@@ -26,7 +26,6 @@ import {
   fetchTeacherOttCatalog,
   fetchTeacherOttDownloads,
   fetchTeacherOttQuota,
-  formatOttBytes,
   normalizeOttDownloadUrl,
   requestTeacherOttDownload,
   requestTeacherOttStream,
@@ -415,10 +414,11 @@ export function TeacherOttPanel({
           <div className="flex items-center gap-3">
             <HardDrive className="ott-storage__icon h-5 w-5" />
             <div>
-              <p className="ott-storage__title font-semibold">App storage (this device)</p>
+              <p className="ott-storage__title font-semibold">Offline library (this device)</p>
               <p className="ott-storage__muted text-sm">
-                {appStorage.count} video{appStorage.count === 1 ? "" : "s"} ·{" "}
-                {formatOttBytes(appStorage.bytes)} saved · unlimited replays
+                {appStorage.count} video{appStorage.count === 1 ? "" : "s"} available offline on
+                this PC · unlimited replays · your GB quota above is tracked on your account, not
+                this device
               </p>
             </div>
           </div>

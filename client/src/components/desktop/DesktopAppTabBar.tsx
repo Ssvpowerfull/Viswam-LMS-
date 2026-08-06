@@ -52,13 +52,34 @@ function detectRole(path: string, token: boolean): Role {
   return null;
 }
 
+/** Abacus practice reports opened from Account — keep Account tab active. */
+function isTeacherAbacusAccountReportPath(p: string): boolean {
+  const path = p.split("?")[0] || p;
+  return (
+    path === "/teacher/abacus/reports" ||
+    path === "/teacher/abacus/practice/results" ||
+    path.startsWith("/teacher/abacus/reports/") ||
+    path.startsWith("/teacher/abacus/practice/results/")
+  );
+}
+
+function isStudentAbacusAccountReportPath(p: string): boolean {
+  const path = p.split("?")[0] || p;
+  return (
+    path === "/student/abacus/practice/results" ||
+    path.startsWith("/student/abacus/practice/results/")
+  );
+}
+
 const STUDENT_TABS_BASE: TabItem[] = [
   { href: "/dashboard", label: "Home", icon: Home, match: (p) => p === "/dashboard" },
   {
     href: "/learning-paths",
     label: MY_PROGRAMS_LABEL,
     icon: GraduationCap,
-    match: (p) => p.startsWith("/learning-paths") || p.startsWith("/student/abacus"),
+    match: (p) =>
+      p.startsWith("/learning-paths") ||
+      (p.startsWith("/student/abacus") && !isStudentAbacusAccountReportPath(p)),
   },
   {
     href: "/student/daily-dose",
@@ -78,7 +99,12 @@ const STUDENT_TABS_BASE: TabItem[] = [
     icon: Download,
     match: (p) => p.startsWith("/edu-ott/downloads"),
   },
-  { href: "/profile", label: "Profile", icon: User, match: (p) => p === "/profile" },
+  {
+    href: "/profile",
+    label: "Account",
+    icon: User,
+    match: (p) => p === "/profile" || isStudentAbacusAccountReportPath(p),
+  },
 ];
 
 const TEACHER_TABS_BASE: TabItem[] = [
@@ -98,7 +124,9 @@ const TEACHER_TABS_BASE: TabItem[] = [
     href: "/teacher/dashboard?tab=content",
     label: "My Programs",
     icon: GraduationCap,
-    match: (p) => p.includes("tab=content") || p.startsWith("/teacher/abacus"),
+    match: (p) =>
+      p.includes("tab=content") ||
+      (p.startsWith("/teacher/abacus") && !isTeacherAbacusAccountReportPath(p)),
   },
   {
     href: "/teacher/daily-dose",
@@ -116,7 +144,7 @@ const TEACHER_TABS_BASE: TabItem[] = [
     href: "/teacher/dashboard?tab=account",
     label: "Account",
     icon: User,
-    match: (p) => p.includes("tab=account"),
+    match: (p) => p.includes("tab=account") || isTeacherAbacusAccountReportPath(p),
   },
 ];
 

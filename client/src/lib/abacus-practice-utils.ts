@@ -207,8 +207,13 @@ export function scoreAbacusAnswer(userValue: number, correct: number): boolean {
 /** Human-readable level label for results (e.g. S8 → Level 8). */
 export function formatAbacusLevelLabel(category: string, levelName: string): string {
   const raw = String(levelName || '').trim();
-  if (!raw || /^n\/?a$/i.test(raw) || raw === '-' || raw === '—') return '';
-  if (/^level\s+\d+/i.test(raw)) return raw;
+  if (!raw || /^n\/?a$/i.test(raw) || raw === '-' || raw === '—' || /^level$/i.test(raw)) {
+    return '';
+  }
+
+  // "Level 1 (...)" dropdown labels → "Level 1"
+  const alreadyLabeled = /^level\s+(\d+)/i.exec(raw);
+  if (alreadyLabeled) return `Level ${alreadyLabeled[1]}`;
 
   // Prefer code → "Level N" even if category string is missing/mismatched.
   const starJunior = /^SJ(\d)$/i.exec(raw);
@@ -226,10 +231,11 @@ export function formatAbacusLevelLabel(category: string, levelName: string): str
   return raw;
 }
 
-/** Category + level line for result screens. Always includes Level when known. */
+/** Category + level line for result screens (e.g. "Category: Juniors · Level 1"). */
 export function formatAbacusResultMeta(category: string, levelName: string): string {
   const cat = String(category || '').trim() || '—';
   const level = formatAbacusLevelLabel(category, levelName);
   if (!level) return `Category: ${cat}`;
-  return `Category: ${cat} · Level: ${level}`;
+  // level already includes "Level N" for catalog codes — don't prefix "Level:" again
+  return `Category: ${cat} · ${level}`;
 }

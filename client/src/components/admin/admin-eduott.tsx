@@ -709,10 +709,11 @@ export default function AdminEduOTT() {
             <div className="flex items-center gap-3">
               <HardDrive className="h-5 w-5 text-emerald-700" />
               <div>
-                <p className="font-semibold text-emerald-900">App storage (this device)</p>
+                <p className="font-semibold text-emerald-900">Offline library (this device)</p>
                 <p className="text-sm text-emerald-800">
-                  {appStorage.count} video{appStorage.count === 1 ? '' : 's'} ·{' '}
-                  {formatOttBytes(appStorage.bytes)} saved · unlimited replays
+                  {appStorage.count} video{appStorage.count === 1 ? '' : 's'} available offline on
+                  this PC · unlimited replays · your GB quota above is tracked on your account,
+                  not this device
                 </p>
               </div>
             </div>

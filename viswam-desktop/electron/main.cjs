@@ -292,6 +292,34 @@ function createWindow(cfg) {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   );
 
+  // YouTube Error 153 in Electron: embeds need a non-empty http(s) Referer.
+  mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
+    {
+      urls: [
+        '*://www.youtube.com/*',
+        '*://m.youtube.com/*',
+        '*://www.youtube-nocookie.com/*',
+        '*://*.googlevideo.com/*',
+      ],
+    },
+    (details, callback) => {
+      const requestHeaders = { ...details.requestHeaders };
+      if (!requestHeaders.Referer && !requestHeaders.referer) {
+        try {
+          const pageUrl = mainWindow?.webContents?.getURL?.() || '';
+          if (pageUrl.startsWith('http://') || pageUrl.startsWith('https://')) {
+            requestHeaders.Referer = `${new URL(pageUrl).origin}/`;
+          } else {
+            requestHeaders.Referer = 'https://www.youtube.com/';
+          }
+        } catch {
+          requestHeaders.Referer = 'https://www.youtube.com/';
+        }
+      }
+      callback({ requestHeaders });
+    },
+  );
+
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     if (cfg.openDevToolsOnStart) {

@@ -34,8 +34,8 @@ function PhysicalProblemCard({
   return (
     <div
       className={cn(
-        'flex flex-1 flex-col rounded-xl border-2 border-slate-200 bg-[#f8fafc]',
-        compact ? 'min-h-[108px] gap-1 p-2' : 'min-h-[130px] gap-1.5 p-2.5',
+        'flex h-full flex-col rounded-xl border-2 border-slate-200 bg-[#f8fafc]',
+        compact ? 'min-h-[120px] gap-1 p-2.5' : 'min-h-[130px] gap-1.5 p-2.5',
       )}
     >
       <p className={cn('abacus-q-label font-bold', compact ? 'text-[10px]' : 'text-xs')}>
@@ -59,14 +59,14 @@ function PhysicalProblemCard({
         placeholder={allowDecimalAnswers ? 'e.g. 12.5' : 'Answer'}
         className={cn(
           'mt-auto font-bold',
-          compact ? 'min-h-8 text-sm' : 'min-h-10 text-lg',
+          compact ? 'min-h-9 text-sm' : 'min-h-10 text-lg',
         )}
       />
     </div>
   );
 }
 
-/** All physical-practice questions on one scrollable exercise sheet. */
+/** All physical-practice questions on one full-viewport exercise sheet. */
 export function AbacusPhysicalPracticeSheet({
   questions,
   answers,
@@ -79,11 +79,11 @@ export function AbacusPhysicalPracticeSheet({
   const desktop = isDesktopApp();
 
   return (
-    <div className={cn(desktop ? 'px-3 pb-6 pt-2' : 'px-4 pb-8 pt-4')}>
+    <div className="abacus-physical-sheet">
       <p
         className={cn(
           'abacus-q-number font-bold',
-          desktop ? 'mb-2 text-sm' : 'mb-4 text-base',
+          desktop ? 'mb-3 text-sm' : 'mb-4 text-base',
         )}
       >
         Exercise Sheet · {questions.length} questions
@@ -91,8 +91,9 @@ export function AbacusPhysicalPracticeSheet({
       </p>
       <div
         className={cn(
+          'abacus-physical-sheet__grid',
           desktop
-            ? 'grid grid-cols-3 gap-2'
+            ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
             : 'flex flex-wrap gap-2.5',
         )}
       >
@@ -114,8 +115,8 @@ export function AbacusPhysicalPracticeSheet({
       </div>
       <div
         className={cn(
-          'flex flex-wrap items-center justify-center gap-3 border-t',
-          desktop ? 'mt-3 pt-3' : 'mt-5 pt-4',
+          'mt-auto flex flex-wrap items-center justify-center gap-3 border-t',
+          desktop ? 'mt-4 pt-4' : 'mt-5 pt-4',
         )}
       >
         <Button

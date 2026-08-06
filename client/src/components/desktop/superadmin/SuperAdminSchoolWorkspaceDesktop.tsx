@@ -96,13 +96,34 @@ import {
 import {
   fetchAbacusCatalog,
   fetchAbacusSchoolByLmsAdmin,
+  fetchAbacusStudents,
   fetchAbacusTeachers,
   matchAbacusTeacherByLmsLogin,
+  normalizeAbacusLoginId,
 } from '@/lib/abacus-api';
 import type { AbacusCategory } from '@/lib/abacus-types';
 import { useToast } from '@/hooks/use-toast';
 
 type TabId = 'classes' | 'students' | 'teachers';
+
+function matchAbacusPersonByLmsLogin<T extends { username?: string; email?: string }>(
+  rows: T[],
+  lms: { username?: string; email?: string },
+): T | null {
+  const keys = new Set(
+    [lms.username, lms.email]
+      .map((v) => normalizeAbacusLoginId(String(v || '')))
+      .filter(Boolean),
+  );
+  if (!keys.size) return null;
+  return (
+    rows.find((row) => {
+      const u = normalizeAbacusLoginId(String(row.username || ''));
+      const e = normalizeAbacusLoginId(String(row.email || ''));
+      return (u && keys.has(u)) || (e && keys.has(e));
+    }) || null
+  );
+}
 
 function productLabelsForClassNumber(
   classNumber: string | undefined,
@@ -1123,6 +1144,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
         schoolHasAbacus={schoolHasAbacus}
         abacusCatalog={abacusCatalog}
         abacusDefaults={abacusDefaults}
+        abacusSchoolId={abacusSchoolId}
         onClose={() => setAddStudentOpen(false)}
         onSaved={async () => {
           await load({ silent: true });
@@ -1141,6 +1163,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
         schoolHasAbacus={schoolHasAbacus}
         abacusCatalog={abacusCatalog}
         abacusDefaults={abacusDefaults}
+        abacusSchoolId={abacusSchoolId}
         onClose={() => setEditStudent(null)}
         onSaved={async () => {
           await load({ silent: true });
@@ -1157,6 +1180,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
         schoolHasAbacus={schoolHasAbacus}
         abacusCatalog={abacusCatalog}
         abacusDefaults={abacusDefaults}
+        abacusSchoolId={abacusSchoolId}
         onClose={() => setAddTeacherOpen(false)}
         onSaved={async () => {
           await load({ silent: true });
@@ -1174,6 +1198,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
         schoolHasAbacus={schoolHasAbacus}
         abacusCatalog={abacusCatalog}
         abacusDefaults={abacusDefaults}
+        abacusSchoolId={abacusSchoolId}
         onClose={() => setEditTeacher(null)}
         onSaved={async () => {
           await load({ silent: true });
@@ -1322,6 +1347,7 @@ function StudentFormDialog({
   schoolHasAbacus,
   abacusCatalog,
   abacusDefaults,
+  abacusSchoolId,
   onClose,
   onSaved,
 }: {
@@ -1335,6 +1361,7 @@ function StudentFormDialog({
   schoolHasAbacus: boolean;
   abacusCatalog: AbacusCategory[];
   abacusDefaults: { category: string; level: string };
+  abacusSchoolId?: string;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
 }) {
@@ -1367,6 +1394,7 @@ function StudentFormDialog({
   const [abacusEnabled, setAbacusEnabled] = useState(false);
   const [abacusCategory, setAbacusCategory] = useState('');
   const [abacusLevel, setAbacusLevel] = useState('');
+  const [abacusProfileReady, setAbacusProfileReady] = useState(true);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
 
@@ -1393,6 +1421,7 @@ function StudentFormDialog({
   // Do not depend on derived arrays/objects — new refs each render wipe typed input.
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     setErr('');
     setPassword('');
     if (student) {
@@ -1402,6 +1431,27 @@ function StudentFormDialog({
       setPhone(student.phone || '');
       setClassNumber(student.classNumber || '');
       setProductCode(enrollmentAssignments[0]?.productCode || '');
+      setAbacusEnabled(false);
+      setAbacusCategory(abacusDefaults.category);
+      setAbacusLevel(abacusDefaults.level);
+      const shouldLoadAbacus = !!(schoolHasAbacus && abacusSchoolId && student.username);
+      setAbacusProfileReady(!shouldLoadAbacus);
+      if (shouldLoadAbacus) {
+        void fetchAbacusStudents(abacusSchoolId)
+          .then((rows) => {
+            if (cancelled) return;
+            const match = matchAbacusPersonByLmsLogin(rows, student);
+            if (match) {
+              setAbacusEnabled(true);
+              setAbacusCategory(match.category || abacusDefaults.category);
+              setAbacusLevel(match.level || abacusDefaults.level);
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (!cancelled) setAbacusProfileReady(true);
+          });
+      }
     } else {
       setFullName('');
       setUsername('');
@@ -1412,7 +1462,11 @@ function StudentFormDialog({
       setAbacusEnabled(false);
       setAbacusCategory(abacusDefaults.category);
       setAbacusLevel(abacusDefaults.level);
+      setAbacusProfileReady(true);
     }
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: init on open/student only
   }, [open, student?.id]);
 
@@ -1445,6 +1499,14 @@ function StudentFormDialog({
       setErr('Select a licensed product.');
       return;
     }
+    if (schoolHasAbacus && !abacusProfileReady) {
+      setErr('Still loading Abacus access — wait a moment and try again.');
+      return;
+    }
+    if (schoolHasAbacus && abacusEnabled && (!abacusCategory || !abacusLevel)) {
+      setErr('Select Abacus category and level when Abacus access is on.');
+      return;
+    }
     setSaving(true);
     const payload: Record<string, unknown> = {
       fullName: fullName.trim(),
@@ -1452,11 +1514,12 @@ function StudentFormDialog({
       phone: phone.trim(),
       productCode: productCode.trim(),
       ...(email.trim() ? { email: email.trim() } : {}),
-      ...(schoolHasAbacus && abacusEnabled
-        ? { abacusEnabled: true, category: abacusCategory, level: abacusLevel }
-        : schoolHasAbacus
-          ? { abacusEnabled: false }
-          : {}),
+      ...(schoolHasAbacus
+        ? {
+            abacusEnabled,
+            ...(abacusEnabled ? { category: abacusCategory, level: abacusLevel } : {}),
+          }
+        : {}),
     };
     if (!isEdit) {
       payload.username = username.trim();
@@ -1545,6 +1608,7 @@ function TeacherFormDialog({
   schoolHasAbacus,
   abacusCatalog,
   abacusDefaults,
+  abacusSchoolId,
   onClose,
   onSaved,
 }: {
@@ -1557,6 +1621,7 @@ function TeacherFormDialog({
   schoolHasAbacus: boolean;
   abacusCatalog: AbacusCategory[];
   abacusDefaults: { category: string; level: string };
+  abacusSchoolId?: string;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
 }) {
@@ -1572,12 +1637,14 @@ function TeacherFormDialog({
   const [abacusEnabled, setAbacusEnabled] = useState(false);
   const [abacusCategory, setAbacusCategory] = useState('');
   const [abacusLevel, setAbacusLevel] = useState('');
+  const [abacusProfileReady, setAbacusProfileReady] = useState(true);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
 
   // Only reset when the dialog opens or the teacher being edited changes.
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     setErr('');
     setPassword('');
     if (teacher) {
@@ -1588,6 +1655,29 @@ function TeacherFormDialog({
       setDepartment(teacher.department || '');
       setQualifications(teacher.qualifications || '');
       setAssignRows(teacherRowsFromApi(teacher.productAssignments, schoolAssignments, products));
+      setAbacusEnabled(false);
+      setAbacusCategory(abacusDefaults.category);
+      setAbacusLevel(abacusDefaults.level);
+      const shouldLoadAbacus = !!(schoolHasAbacus && abacusSchoolId && teacher.username);
+      setAbacusProfileReady(!shouldLoadAbacus);
+      if (shouldLoadAbacus) {
+        void fetchAbacusTeachers(abacusSchoolId)
+          .then((rows) => {
+            if (cancelled) return;
+            const match =
+              matchAbacusTeacherByLmsLogin(rows, teacher) ||
+              matchAbacusPersonByLmsLogin(rows, teacher);
+            if (match) {
+              setAbacusEnabled(true);
+              setAbacusCategory(match.category || abacusDefaults.category);
+              setAbacusLevel(match.level || abacusDefaults.level);
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (!cancelled) setAbacusProfileReady(true);
+          });
+      }
     } else {
       setFullName('');
       setUsername('');
@@ -1601,7 +1691,11 @@ function TeacherFormDialog({
       setAbacusEnabled(false);
       setAbacusCategory(abacusDefaults.category);
       setAbacusLevel(abacusDefaults.level);
+      setAbacusProfileReady(true);
     }
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: init on open/teacher only
   }, [open, teacher?.id]);
 
@@ -1621,6 +1715,14 @@ function TeacherFormDialog({
       setErr('Assign at least one product with classes.');
       return;
     }
+    if (schoolHasAbacus && !abacusProfileReady) {
+      setErr('Still loading Abacus access — wait a moment and try again.');
+      return;
+    }
+    if (schoolHasAbacus && abacusEnabled && (!abacusCategory || !abacusLevel)) {
+      setErr('Select Abacus category and level when Abacus access is on.');
+      return;
+    }
     setSaving(true);
     const base: Record<string, unknown> = {
       fullName: fullName.trim(),
@@ -1628,11 +1730,12 @@ function TeacherFormDialog({
       department: department.trim() || 'General',
       qualifications: qualifications.trim(),
       ...(email.trim() ? { email: email.trim() } : {}),
-      ...(schoolHasAbacus && abacusEnabled
-        ? { abacusEnabled: true, category: abacusCategory, level: abacusLevel }
-        : schoolHasAbacus
-          ? { abacusEnabled: false }
-          : {}),
+      ...(schoolHasAbacus
+        ? {
+            abacusEnabled,
+            ...(abacusEnabled ? { category: abacusCategory, level: abacusLevel } : {}),
+          }
+        : {}),
     };
     let res;
     if (isEdit) {

@@ -40,7 +40,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api-config";
-import { isDesktopApp } from "@/lib/is-desktop-app";
+import { extractYouTubeVideoId } from "@/lib/learning-path-content";
 import {
   fetchProducts,
   fetchProductCurriculum,
@@ -75,17 +75,7 @@ type LinkRow = {
 };
 
 function youtubeVideoId(url: string): string {
-  try {
-    if (url.includes("youtu.be/")) {
-      return url.split("youtu.be/")[1]?.split(/[?&]/)[0] || "";
-    }
-    if (url.includes("youtube.com")) {
-      return new URL(url).searchParams.get("v") || "";
-    }
-  } catch {
-    /* ignore */
-  }
-  return "";
+  return extractYouTubeVideoId(url) || "";
 }
 
 function youtubeThumb(url: string, quality: "mq" | "hq" = "hq") {
@@ -1014,10 +1004,11 @@ export default function SuperAdminLearningPaths({
                 {previewEmbedId ? (
                   <iframe
                     title={preview.title}
-                    src={`https://www.youtube.com/embed/${previewEmbedId}?rel=0`}
-                    className="w-full h-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    src={`https://www.youtube.com/embed/${previewEmbedId}?rel=0&modestbranding=1`}
+                    className="w-full h-full border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                     allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
                   />
                 ) : (
                   <div className="flex items-center justify-center h-full text-white">
@@ -1039,14 +1030,12 @@ export default function SuperAdminLearningPaths({
                   )}
                 </div>
                 <div className="flex gap-2 pt-2">
-                  {!isDesktopApp() ? (
-                    <Button variant="outline" asChild>
-                      <a href={preview.fileUrl} target="_blank" rel="noreferrer">
-                        <ExternalLink className="h-4 w-4 mr-2" />
-                        Open on YouTube
-                      </a>
-                    </Button>
-                  ) : null}
+                  <Button variant="outline" asChild>
+                    <a href={preview.fileUrl} target="_blank" rel="noreferrer">
+                      <ExternalLink className="h-4 w-4 mr-2" />
+                      Open on YouTube
+                    </a>
+                  </Button>
                   {!readOnly && (
                     <>
                       <Button variant="outline" onClick={() => openEdit(preview)}>

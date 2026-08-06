@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
-import { Calculator, ChevronLeft, ChevronRight, Lightbulb, RotateCcw } from 'lucide-react';
+import { Calculator, ChevronLeft, ChevronRight, Lightbulb, RotateCcw, X } from 'lucide-react';
 import { AbacusModuleLayout } from '@/components/abacus/AbacusModuleLayout';
 import { AbacusDashboardSkeleton } from '@/components/abacus/AbacusPortalShell';
 import { useAbacusLegacyScripts, useAbacusStylesheet } from '@/hooks/use-abacus-legacy-scripts';
@@ -23,9 +23,30 @@ declare global {
 
 type TeacherToolContentProps = {
   profile: AbacusPortalProfile;
+  /** Leave fullscreen tutorial (defaults to Abacus practice hub). */
+  backHref?: string;
 };
 
-export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
+/** Reset answer / steps / board when the tutorial question is cleared. */
+function resetTutorialAnswerUi() {
+  window.clearQuestion?.();
+  const answerEl = document.getElementById('answerResult');
+  if (answerEl) answerEl.textContent = '0';
+  const techniqueEl = document.getElementById('techniqueResult');
+  if (techniqueEl) techniqueEl.textContent = 'Ready';
+  const stepListEl = document.getElementById('stepList');
+  if (stepListEl) stepListEl.innerHTML = '';
+  const errorEl = document.getElementById('errorBox');
+  if (errorEl) {
+    errorEl.textContent = '';
+    errorEl.classList.remove('att-notice');
+  }
+}
+
+export function AbacusTeacherToolContent({
+  profile: _profile,
+  backHref = ABACUS_ROUTES.practice,
+}: TeacherToolContentProps) {
   useAbacusStylesheet();
   const [, setLocation] = useLocation();
   const [question, setQuestion] = useState('');
@@ -56,6 +77,13 @@ export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
     window.initTeacherAbacusBoard?.();
   }, [loaded]);
 
+  // Keypad Clear (C) / backspace-to-empty only updates React question state —
+  // also reset answer, steps, and board so stale answers never stick.
+  useEffect(() => {
+    if (!loaded || question.trim()) return;
+    resetTutorialAnswerUi();
+  }, [question, loaded]);
+
   useEffect(() => {
     const panel = stepsPanelRef.current;
     if (!panel) return;
@@ -72,7 +100,24 @@ export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
   }, [loaded]);
 
   return (
-    <div className="abacus-teacher-tool">
+    <div
+      className="abacus-teacher-tool abacus-teacher-tool--fullscreen"
+      role="dialog"
+      aria-label={TEACHER_TOOL_LABEL}
+    >
+      <div className="att-fullscreen-bar">
+        <h1 className="att-fullscreen-title">{TEACHER_TOOL_LABEL}</h1>
+        <button
+          type="button"
+          className="att-btn att-btn-ghost att-fullscreen-close"
+          onClick={() => setLocation(backHref)}
+          aria-label="Close tutorial"
+        >
+          <X className="h-4 w-4" aria-hidden />
+          Close
+        </button>
+      </div>
+
       {!loaded && !error ? (
         <p className="att-loading text-slate-500">Loading {TEACHER_TOOL_LABEL.toLowerCase()}…</p>
       ) : null}
@@ -157,15 +202,11 @@ export function AbacusTeacherToolContent({ profile }: TeacherToolContentProps) {
                 type="button"
                 className="att-btn att-btn-outline"
                 onClick={() => {
-                  setQuestion('');
                   dismissKeypad();
-                  window.clearQuestion?.();
-                  const answerEl = document.getElementById('answerResult');
-                  if (answerEl) answerEl.textContent = '0';
-                  const techniqueEl = document.getElementById('techniqueResult');
-                  if (techniqueEl) techniqueEl.textContent = 'Ready';
-                  const stepListEl = document.getElementById('stepList');
-                  if (stepListEl) stepListEl.innerHTML = '';
+                  setQuestion('');
+                  // Empty-question effect calls clearQuestion; call it here too so
+                  // Clear still works when the field was already empty.
+                  resetTutorialAnswerUi();
                 }}
               >
                 Clear
@@ -218,7 +259,7 @@ export default function AbacusTeacherToolPage() {
 
   return (
     <AbacusModuleLayout page="teacher" title={TEACHER_TOOL_LABEL} wide requiredRole="teacher">
-      <AbacusTeacherToolContent profile={profile} />
+      <AbacusTeacherToolContent profile={profile} backHref={ABACUS_ROUTES.practice} />
     </AbacusModuleLayout>
   );
 }

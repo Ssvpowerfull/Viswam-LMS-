@@ -571,9 +571,12 @@ if(stepIndex > steps.length){
 function clearQuestion(){
 
     // 🧹 clear input + UI
-    questionBox.value = ""
-    errorBox.innerText = ""
-    stepList.innerHTML = ""
+    if (questionBox) questionBox.value = ""
+    if (errorBox) {
+      errorBox.innerText = ""
+      errorBox.classList.remove("att-notice")
+    }
+    if (stepList) stepList.innerHTML = ""
 
     // 🔄 reset logic
     steps = []
@@ -583,9 +586,9 @@ function clearQuestion(){
     // 🧮 reset abacus
     clearAbacus()
 
-    // 🧾 reset display
-    techniqueBox.innerText = "Ready"
-    answerBox.innerText = "0"
+    // 🧾 reset display — answer must clear whenever the question is cleared
+    if (techniqueBox) techniqueBox.innerText = "Ready"
+    if (answerBox) answerBox.innerText = "0"
 
 }   
 

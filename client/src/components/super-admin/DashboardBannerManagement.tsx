@@ -122,6 +122,7 @@ export default function DashboardBannerManagement() {
       toast({ title: "Delete failed", variant: "destructive" });
       return;
     }
+    setBanners((prev) => prev.filter((b) => b.id !== banner.id));
     toast({ title: "Banner deleted" });
     if (editingId === banner.id) startNew();
     void load();

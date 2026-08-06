@@ -987,14 +987,27 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
             <DialogTitle>{youtubePreview?.title || "Preview"}</DialogTitle>
           </DialogHeader>
           {youtubePreview && getYouTubeEmbedUrl(String(youtubePreview.fileUrl || "")) ? (
-            <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
-              <iframe
-                title={youtubePreview.title || "YouTube preview"}
-                src={`${getYouTubeEmbedUrl(String(youtubePreview.fileUrl || ""))}?rel=0`}
-                className="h-full w-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
+            <div className="space-y-3">
+              <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
+                <iframe
+                  title={youtubePreview.title || "YouTube preview"}
+                  src={`${getYouTubeEmbedUrl(String(youtubePreview.fileUrl || ""))}?rel=0&modestbranding=1`}
+                  className="h-full w-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+              {youtubePreview.fileUrl ? (
+                <a
+                  href={String(youtubePreview.fileUrl)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex text-sm font-semibold text-emerald-700 underline-offset-2 hover:underline"
+                >
+                  Open on YouTube
+                </a>
+              ) : null}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">No playable preview for this item.</p>

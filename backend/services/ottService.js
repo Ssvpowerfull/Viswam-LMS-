@@ -695,7 +695,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
 
   const monthKey = String(opts.monthKey || currentMonthKey()).trim();
 
-  const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg, uniqueDlAgg, uniqueStreamAgg] =
+  const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg, uniqueDlAgg, uniqueStreamAgg, userPeakAgg] =
     await Promise.all([
     School.find({ isActive: { $ne: false } })
       .select('name ottRestrictions')
@@ -743,6 +743,18 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
     OttVideoView.aggregate([
       { $group: { _id: '$schoolId', videos: { $addToSet: '$contentId' } } },
     ]),
+    // Peak per-user bytes this month — quota is per user, not school-wide.
+    OttDownload.aggregate([
+      { $match: { monthKey } },
+      { $group: { _id: { schoolId: '$schoolId', userId: '$userId' }, userBytes: { $sum: '$bytes' } } },
+      {
+        $group: {
+          _id: '$_id.schoolId',
+          peakUserBytes: { $max: '$userBytes' },
+          activeDownloadUsers: { $sum: 1 },
+        },
+      },
+    ]),
   ]);
 
   // Engagement is best-effort — never block the school download/stream report.
@@ -758,6 +770,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
   const uniqueStreamBySchool = new Map(
     uniqueStreamAgg.map((r) => [String(r._id), (r.videos || []).length]),
   );
+  const peakBySchool = new Map(userPeakAgg.map((r) => [String(r._id), r]));
 
   const schoolRows = schools.map((school) => {
     const id = String(school._id);
@@ -765,6 +778,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
     const totalDl = totalDlBySchool.get(id);
     const streams = streamBySchool.get(id);
     const watch = watchBySchool.get(id);
+    const peak = peakBySchool.get(id);
     const engagement = engagementBySchool.get(id) || {
       dau: 0,
       wau: 0,
@@ -778,8 +792,10 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
     const delivery = getDeliveryPolicy(restrictions);
     const downloadQuotaGB = limits.schoolMonthlyDownloadGB || 0;
     const quotaCapBytes = downloadQuotaGB > 0 ? downloadQuotaGB * 1024 ** 3 : 0;
+    const peakUserBytes = peak?.peakUserBytes || 0;
+    // Cap is per user — % is heaviest user's usage vs their monthly GB, not school total ÷ one user.
     const quotaUsedPercent =
-      quotaCapBytes > 0 ? Math.min(100, Math.round((monthBytes / quotaCapBytes) * 100)) : 0;
+      quotaCapBytes > 0 ? Math.min(100, Math.round((peakUserBytes / quotaCapBytes) * 100)) : 0;
     return {
       schoolId: id,
       schoolName: school.name || 'School',
@@ -799,6 +815,9 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
       wau: engagement.wau,
       mau: engagement.mau,
       downloadQuotaGB,
+      perUserMonthlyDownloadGB: downloadQuotaGB,
+      peakUserBytes,
+      activeDownloadUsers: peak?.activeDownloadUsers || 0,
       downloadsEnabled: delivery.downloadsEnabled,
       quotaUsedPercent,
     };
@@ -974,7 +993,13 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
       ? {
           monthKey: quota.monthKey,
           schoolBytesUsed: quota.schoolBytesUsed ?? quota.schoolAggregateBytesUsed ?? monthBytes,
+          schoolAggregateBytesUsed: quota.schoolAggregateBytesUsed ?? monthBytes,
           schoolMonthlyDownloadGB: quota.schoolMonthlyDownloadGB,
+          perUserMonthlyDownloadGB:
+            quota.perUserMonthlyDownloadGB ?? quota.schoolMonthlyDownloadGB,
+          peakUserBytesUsed: quota.peakUserBytesUsed || 0,
+          peakQuotaUsedPercent: quota.peakQuotaUsedPercent || 0,
+          activeDownloadUsers: quota.activeDownloadUsers || 0,
           downloadsEnabled: quota.downloadsEnabled,
           canDownloadMore: quota.canDownloadMore,
         }

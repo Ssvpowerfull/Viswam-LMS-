@@ -64,7 +64,10 @@ function SchoolUsageCard({
   const hasActivity = row.monthBytes > 0 || row.totalStreams > 0 || row.totalDownloads > 0;
   const quotaHint =
     row.downloadQuotaGB && row.downloadQuotaGB > 0
-      ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB).label
+      ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB, {
+          mode: 'schoolTotal',
+          peakPercent: row.quotaUsedPercent,
+        }).label
       : null;
 
   return (

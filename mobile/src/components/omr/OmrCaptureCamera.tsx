@@ -23,6 +23,73 @@ import * as FileSystem from 'expo-file-system/legacy';
 const QUALITY_GATE_TIMEOUT_MS = 15000;
 /** How long success / info banners stay before the shutter is live again. */
 const RESUME_DELAY_MS = 1600;
+/** Gap between one peek's response and the next firing — a self-throttling
+ * chain, not a fixed wall-clock tick, so a slow backend can't pile up
+ * requests. Sits mid-range of what a network-round-trip live guidance loop
+ * can sustain without feeling too laggy or hammering the API. */
+const PEEK_INTERVAL_MS = 750;
+/** Consecutive 'ready' peeks required before auto-capture fires.
+ * ~750ms cadence × 2 ≈ 1.5s of confirmed fill+corners+focus stability. */
+const READY_STABILITY_COUNT = 2;
+
+/**
+ * Expo `zoom` is 0..1 = fraction of the device max zoom (not optical multiplier).
+ * A mild default avoids the ultra-wide "zoomed out desk" look on multi-lens phones
+ * without pushing into soft digital zoom.
+ */
+const DEFAULT_CAMERA_ZOOM = 0.14;
+const MAX_AUTO_ZOOM = 0.32;
+const MIN_CAMERA_ZOOM = 0.08;
+/** Target document fill after auto-zoom (area fraction). */
+const TARGET_SHEET_FILL = 0.78;
+
+/** Live framing guidance text per quick-check status — same status
+ * vocabulary as RETAKE_MESSAGES below, phrased for "while aiming" rather
+ * than "after a bad capture". */
+const PEEK_STATUS_TEXT: Record<string, string> = {
+  searching: 'Align the sheet…',
+  'too-far': 'Hold the sheet in frame…',
+  'no-corners': 'Fit all 4 corners in frame',
+  partial: 'Align the sheet…',
+  dark: 'Increase lighting',
+  glare: 'Tilt slightly to reduce glare',
+  blurry: 'Hold steady…',
+  'quality-low': 'Hold steady…',
+  ready: 'Hold steady…',
+};
+
+function peekStatusText(status: string | null | undefined): string {
+  return PEEK_STATUS_TEXT[status || ''] || 'Checking…';
+}
+
+/** Prefer the built-in 1× wide (main) lens — never ultra-wide / 0.5×. */
+function pickMainLens(lenses: string[]): string | undefined {
+  if (!lenses.length) return undefined;
+  const lower = lenses.map((l) => ({ raw: l, key: l.toLowerCase() }));
+  const prefer = lower.find(
+    (l) =>
+      l.key.includes('builtinwideanglecamera') ||
+      (l.key.includes('wide') && !l.key.includes('ultra') && !l.key.includes('dual')),
+  );
+  if (prefer) return prefer.raw;
+  const avoidUltra = lower.find((l) => !l.key.includes('ultra'));
+  return (avoidUltra || lower[0]).raw;
+}
+
+/**
+ * Nudge zoom so a detected-but-small sheet grows toward TARGET_SHEET_FILL.
+ * Area scales ~zoom²; step gently and clamp to MAX_AUTO_ZOOM.
+ */
+function nextZoomForFill(currentZoom: number, fill: number | null | undefined): number {
+  const z0 = Math.max(MIN_CAMERA_ZOOM, currentZoom || DEFAULT_CAMERA_ZOOM);
+  if (fill == null || fill <= 0) return Math.max(z0, DEFAULT_CAMERA_ZOOM);
+  if (fill >= 0.70) return z0; // already comfortable
+  const ratio = TARGET_SHEET_FILL / Math.max(fill, 0.12);
+  const linear = Math.sqrt(ratio);
+  // Map optical-ish factor into expo 0..1 zoom space with a soft gain.
+  const bumped = z0 + (linear - 1) * 0.16;
+  return Math.min(MAX_AUTO_ZOOM, Math.max(DEFAULT_CAMERA_ZOOM, bumped));
+}
 
 const DEFAULT_DEBUG = false;
 
@@ -73,12 +140,14 @@ type Phase =
 
 /** Reasons the quality gate can fail, mapped to teacher-friendly text. */
 const RETAKE_MESSAGES: Record<string, string> = {
-  blurry: 'Photo is blurry — hold steady and tap again',
-  dark: 'Too dark — add light and tap again',
-  glare: 'Glare on the paper — tilt slightly and tap again',
-  partial: 'Full sheet not in frame — move back and tap again',
-  'no-corners': 'Sheet corners not visible — fit the whole sheet and tap again',
-  searching: 'Sheet not found — place the sheet in the frame and tap again',
+  blurry: 'Hold steady — then scan again.',
+  dark: 'Increase lighting — then scan again.',
+  glare: 'Reduce glare — then scan again.',
+  partial: 'Align the sheet — then scan again.',
+  'no-corners': 'Fit all 4 corners — then scan again.',
+  searching: 'Align the sheet — then scan again.',
+  'too-far': 'Keep the full sheet visible, then scan again.',
+  'quality-low': 'Scan quality is too low. Please scan again.',
 };
 
 function friendlyStatusMessage(raw: string | null | undefined): string | null {
@@ -105,6 +174,11 @@ type Props = {
   onClose: () => void;
   /** Fast quality check (blur / light / sheet in frame) — no bubble read. */
   quickCheckFn: (uri: string) => Promise<OmrQuickCheckResult>;
+  /** One tick of the LIVE framing loop — cheaper than quickCheckFn (never
+   * produces a crop). Optional: when omitted, the camera falls back to
+   * today's manual-shutter-only behavior (no live status/overlay, no
+   * auto-capture) instead of breaking. */
+  peekFn?: (uri: string, signal?: AbortSignal) => Promise<OmrQuickCheckResult>;
   /** The real scan, fired after the quality gate passes. */
   scanFn: (uri: string) => Promise<OmrScanResult>;
   /** Called once per successfully scanned sheet; the camera stays open
@@ -121,6 +195,7 @@ export function OmrCaptureCamera({
   title,
   onClose,
   quickCheckFn,
+  peekFn,
   scanFn,
   onScanned,
   capturedRollNumbers,
@@ -135,26 +210,45 @@ export function OmrCaptureCamera({
   const [showCropped, setShowCropped] = useState(false);
   const [docOverlay, setDocOverlay] = useState<OmrQuickCheckOverlay | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+  const [liveStatusText, setLiveStatusText] = useState<string | null>(null);
   const [lastRoll, setLastRoll] = useState<string | null>(null);
   const [lastStudentFound, setLastStudentFound] = useState<boolean | null>(null);
   const [capturedCount, setCapturedCount] = useState(0);
   const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
+  const [cameraZoom, setCameraZoom] = useState(DEFAULT_CAMERA_ZOOM);
+  const [selectedLens, setSelectedLens] = useState<string | undefined>(undefined);
   const [debugEnabled, setDebugEnabled] = useState(
     debugModeProp != null ? debugModeProp : DEFAULT_DEBUG,
   );
+  const cameraZoomRef = useRef(DEFAULT_CAMERA_ZOOM);
+  cameraZoomRef.current = cameraZoom;
 
   const onCameraReady = async () => {
     try {
-      const sizes = await cameraRef.current?.getAvailablePictureSizesAsync?.();
-      if (!sizes?.length) return;
-      const best = pickHighestPictureSize(sizes);
-      if (best) setPictureSize(best);
-      if (debugEnabled) {
-        // eslint-disable-next-line no-console
-        console.log(`[omr-debug] pictureSize=${best || '-'} from ${sizes.length} options`);
+      const cam = cameraRef.current;
+      const sizes = await cam?.getAvailablePictureSizesAsync?.();
+      if (sizes?.length) {
+        const best = pickHighestPictureSize(sizes);
+        if (best) setPictureSize(best);
+        if (debugEnabled) {
+          // eslint-disable-next-line no-console
+          console.log(`[omr-debug] pictureSize=${best || '-'} from ${sizes.length} options`);
+        }
       }
+      // Prefer 1× main / wide-angle lens (skip ultra-wide) when the API exists.
+      const lenses = await cam?.getAvailableLensesAsync?.();
+      if (lenses?.length) {
+        const main = pickMainLens(lenses);
+        if (main) setSelectedLens(main);
+        if (debugEnabled) {
+          // eslint-disable-next-line no-console
+          console.log(`[omr-debug] lenses=${lenses.join('|')} selected=${main || '-'}`);
+        }
+      }
+      setCameraZoom(DEFAULT_CAMERA_ZOOM);
     } catch {
-      // Device may not expose sizes — capture still works at the camera default.
+      // Device may not expose sizes/lenses — capture still works at defaults.
+      setCameraZoom(DEFAULT_CAMERA_ZOOM);
     }
   };
 
@@ -163,6 +257,12 @@ export function OmrCaptureCamera({
   const shutterLockRef = useRef(false);
   const capturedRollsRef = useRef<string[]>(capturedRollNumbers || []);
   capturedRollsRef.current = capturedRollNumbers || [];
+
+  // Live framing peek-loop bookkeeping.
+  const peekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peekAbortRef = useRef<AbortController | null>(null);
+  const peekGenerationRef = useRef(0);
+  const consecutiveReadyRef = useRef(0);
 
   useEffect(() => {
     if (debugModeProp != null) setDebugEnabled(debugModeProp);
@@ -184,6 +284,8 @@ export function OmrCaptureCamera({
     setLastRoll(null);
     setLastStudentFound(null);
     setCapturedCount(0);
+    setLiveStatusText(null);
+    setCameraZoom(DEFAULT_CAMERA_ZOOM);
     return () => {
       cancelledRef.current = true;
     };
@@ -214,9 +316,145 @@ export function OmrCaptureCamera({
     setPhase('idle');
   };
 
-  /** Quality + Adobe-style crop. Always awaits the server crop — racing it
-   * away left teachers staring at the raw desk photo. */
-  const qualityGate = async (uri: string): Promise<string | null> => {
+  /** Cancels the pending peek timer and any in-flight peek request, and
+   * clears live-guidance UI. Called whenever the loop must stop: phase
+   * leaving 'idle', the modal closing, or a manual shutter tap taking over. */
+  const stopPeekLoop = () => {
+    if (peekTimerRef.current) {
+      clearTimeout(peekTimerRef.current);
+      peekTimerRef.current = null;
+    }
+    peekAbortRef.current?.abort();
+    peekAbortRef.current = null;
+    peekGenerationRef.current += 1; // invalidates any still-in-flight response
+    consecutiveReadyRef.current = 0;
+    setLiveStatusText(null);
+  };
+
+  const schedulePeek = () => {
+    if (peekTimerRef.current) clearTimeout(peekTimerRef.current);
+    peekTimerRef.current = setTimeout(() => {
+      peekTimerRef.current = null;
+      void runPeek();
+    }, PEEK_INTERVAL_MS);
+  };
+
+  /** One tick of the live framing loop: cheap low-res still → peekFn →
+   * update live status text + quad overlay → schedule the next tick.
+   * Never triggers a capture itself in this phase — see Camera Phase 4. */
+  const runPeek = async () => {
+    if (!peekFn || cancelledRef.current) return;
+    if (phaseRef.current !== 'idle' || shutterLockRef.current) return;
+    if (!cameraRef.current) {
+      schedulePeek();
+      return;
+    }
+    const myGeneration = peekGenerationRef.current;
+    try {
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.3,
+        skipProcessing: true,
+        shutterSound: false,
+      });
+      if (
+        cancelledRef.current ||
+        phaseRef.current !== 'idle' ||
+        myGeneration !== peekGenerationRef.current
+      ) {
+        return;
+      }
+      if (!photo?.uri) {
+        schedulePeek();
+        return;
+      }
+
+      peekAbortRef.current?.abort();
+      const controller = new AbortController();
+      peekAbortRef.current = controller;
+
+      const result = await peekFn(photo.uri, controller.signal);
+      if (
+        controller.signal.aborted ||
+        cancelledRef.current ||
+        phaseRef.current !== 'idle' ||
+        myGeneration !== peekGenerationRef.current
+      ) {
+        return; // superseded by a newer peek, or the loop stopped meanwhile
+      }
+
+      if (result.overlay && (result.overlay.documentQuad || result.overlay.perspectiveQuad)) {
+        setDocOverlay(result.overlay);
+      } else {
+        setDocOverlay(null);
+      }
+      setLiveStatusText(peekStatusText(result.status));
+
+      // Auto-zoom on the main camera when the sheet is detected but small —
+      // prefer zooming over "move closer" (Adobe Scan behaviour).
+      const fillValue =
+        typeof result.fillFraction === 'number' ? result.fillFraction : undefined;
+      if (
+        fillValue != null &&
+        fillValue > 0.12 &&
+        fillValue < 0.7 &&
+        (result.sheetDetected ||
+          result.status === 'too-far' ||
+          result.status === 'partial' ||
+          result.status === 'ready' ||
+          result.status === 'no-corners' ||
+          result.status === 'searching')
+      ) {
+        const next = nextZoomForFill(cameraZoomRef.current, fillValue);
+        if (next > cameraZoomRef.current + 0.01) {
+          setCameraZoom(next);
+          if (debugEnabled) {
+            // eslint-disable-next-line no-console
+            console.log(
+              `[omr-debug] auto-zoom ${cameraZoomRef.current.toFixed(2)}→${next.toFixed(2)} fill=${fillValue}`,
+            );
+          }
+        }
+      }
+
+      if (result.status === 'ready') {
+        consecutiveReadyRef.current += 1;
+      } else {
+        consecutiveReadyRef.current = 0;
+      }
+
+      if (consecutiveReadyRef.current >= READY_STABILITY_COUNT) {
+        consecutiveReadyRef.current = 0;
+        void capturePhotoAndProcess('auto'); // stops the peek loop itself
+        return;
+      }
+
+      schedulePeek();
+    } catch {
+      // Transient capture/network hiccup — never let the loop stall.
+      if (!cancelledRef.current && phaseRef.current === 'idle') schedulePeek();
+    }
+  };
+
+  // Starts/stops the peek loop as idle-ness, visibility, and permission
+  // change. Runs only while the shutter is actually available to the
+  // teacher — no point peeking during checking/scanning/retake/etc.
+  useEffect(() => {
+    if (visible && phase === 'idle' && permission?.granted && peekFn) {
+      schedulePeek();
+    } else {
+      stopPeekLoop();
+    }
+    return () => {
+      stopPeekLoop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, phase, permission?.granted]);
+
+  /** Quality + Adobe-style crop. Returns retake reason (or null to continue)
+   * and the URI to scan (cropped flat sheet when the server produced one). */
+  const qualityGate = async (
+    uri: string,
+  ): Promise<{ retakeReason: string | null; scanUri: string; cropped: boolean }> => {
     try {
       const checkPromise = quickCheckFn(uri);
       const raced = await Promise.race([
@@ -228,12 +466,27 @@ export function OmrCaptureCamera({
       // Soft timeout: still wait for the in-flight request so we can show the crop.
       const finalCheck =
         raced.kind === 'ok' ? raced.r : await checkPromise.catch(() => null);
-      if (!finalCheck) return null;
+      if (!finalCheck) {
+        return {
+          retakeReason: 'Could not check photo — tap again',
+          scanUri: uri,
+          cropped: false,
+        };
+      }
 
       // eslint-disable-next-line no-console
       console.log(
         `[omr-crop] gate status=${finalCheck.status} crop=${finalCheck.croppedImageUrl || '-'}`,
       );
+
+      const status = finalCheck.status || '';
+      if (status === 'error') {
+        return {
+          retakeReason: finalCheck.message || 'Could not check photo — tap again',
+          scanUri: uri,
+          cropped: false,
+        };
+      }
 
       if (
         !finalCheck.croppedImageUrl &&
@@ -243,6 +496,8 @@ export function OmrCaptureCamera({
         setDocOverlay(finalCheck.overlay);
       }
 
+      // Swap the frozen preview to the perspective-cropped sheet as soon as
+      // the server has one — teachers should never keep staring at the desk.
       const cropped = await materializeCropPreview(finalCheck.croppedImageUrl);
       if (cropped) {
         setPhotoUri(cropped);
@@ -250,12 +505,36 @@ export function OmrCaptureCamera({
         setDocOverlay(null);
       }
 
-      const status = finalCheck.status || '';
-      if (status === 'ready' || status === 'error') return null;
-      if (cropped && (status === 'partial' || status === 'no-corners')) return null;
-      return RETAKE_MESSAGES[status] || finalCheck.message || 'Photo not clear — tap again';
+      if (status === 'ready') {
+        if (!cropped) {
+          return {
+            retakeReason: 'Scan quality is too low. Please scan again.',
+            scanUri: uri,
+            cropped: false,
+          };
+        }
+        return {
+          retakeReason: null,
+          scanUri: cropped,
+          cropped: true,
+        };
+      }
+      // Never send the raw camera photo to OMR — only a perspective-corrected
+      // sheet crop. Partial / no-corners frames must be rescanned.
+      return {
+        retakeReason:
+          RETAKE_MESSAGES[status] ||
+          finalCheck.message ||
+          'Scan quality is too low. Please scan again.',
+        scanUri: cropped || uri,
+        cropped: Boolean(cropped),
+      };
     } catch {
-      return null;
+      return {
+        retakeReason: 'Could not check photo — tap again',
+        scanUri: uri,
+        cropped: false,
+      };
     }
   };
 
@@ -269,6 +548,8 @@ export function OmrCaptureCamera({
     }
     if (cancelledRef.current) return;
 
+    // Prefer the final corrected crop; keep the quick-check crop on screen if
+    // the scan did not return a new one (never flash back to the desk photo).
     const corrected = await materializeCropPreview(result.correctedImageUrl);
     if (corrected) {
       setPhotoUri(corrected);
@@ -355,12 +636,21 @@ export function OmrCaptureCamera({
     backToIdle();
   };
 
-  /** The whole flow behind one shutter tap: freeze the photo on screen,
-   * check it, then either ask for a retake or go forward automatically. */
-  const onShutter = async () => {
+  /** The whole flow behind one capture — manual shutter tap OR the peek
+   * loop's auto-trigger: freeze the photo on screen, crop to sheet
+   * dimensions, then either ask for a retake or read answers. Both sources
+   * go through the exact same confirm-and-scan safety net — the peek loop
+   * only decides *when* to fire, it never skips the final quick_check/scan
+   * confirmation, so auto-capture can't be less safe than a manual tap. */
+  const capturePhotoAndProcess = async (source: 'manual' | 'auto') => {
     if (shutterLockRef.current || phaseRef.current !== 'idle') return;
     if (!cameraRef.current) return;
     shutterLockRef.current = true;
+    stopPeekLoop(); // this capture always wins over a pending/in-flight peek
+    if (debugEnabled) {
+      // eslint-disable-next-line no-console
+      console.log(`[omr-debug] capture source=${source}`);
+    }
     setBannerMessage(null);
     setPhase('checking');
     try {
@@ -374,19 +664,25 @@ export function OmrCaptureCamera({
         setPhase('retake');
         return;
       }
-      setPhotoUri(photo.uri); // frozen preview — teacher sees what was shot
+      setPhotoUri(photo.uri); // frozen preview until the crop arrives
       setShowCropped(false);
       setDocOverlay(null);
 
-      const retakeReason = await qualityGate(photo.uri);
+      const gate = await qualityGate(photo.uri);
       if (cancelledRef.current) return;
-      if (retakeReason) {
-        setBannerMessage(retakeReason);
+      if (gate.retakeReason) {
+        setBannerMessage(gate.retakeReason);
         setPhase('retake'); // photo stays frozen — teacher taps Retake
         return;
       }
 
-      await runFullScan(photo.uri);
+      // Prefer the flat cropped sheet for bubble read — never the raw scene.
+      if (!gate.cropped) {
+        setBannerMessage('Scan quality is too low. Please scan again.');
+        setPhase('retake');
+        return;
+      }
+      await runFullScan(gate.scanUri);
     } catch {
       if (!cancelledRef.current) {
         setBannerMessage('Capture failed — tap again');
@@ -396,6 +692,8 @@ export function OmrCaptureCamera({
       if (phaseRef.current === 'idle') shutterLockRef.current = false;
     }
   };
+
+  const onShutter = () => capturePhotoAndProcess('manual');
 
   const busy = phase === 'checking' || phase === 'scanning';
   const needsRetake = phase === 'retake' || phase === 'failed';
@@ -408,9 +706,10 @@ export function OmrCaptureCamera({
         ? showCropped
           ? 'Reading answers…'
           : 'Cropping sheet & reading…'
-        : capturedCount > 0
-          ? `${capturedCount} sheet${capturedCount === 1 ? '' : 's'} captured — tap for the next`
-          : 'Fit the sheet in the frame, then tap';
+        : liveStatusText ||
+          (capturedCount > 0
+            ? `${capturedCount} sheet${capturedCount === 1 ? '' : 's'} captured — tap for the next`
+            : 'Fit the sheet in the frame, then tap');
 
   const apiHostLabel = useMemo(() => {
     try {
@@ -455,9 +754,18 @@ export function OmrCaptureCamera({
           ref={cameraRef}
           style={StyleSheet.absoluteFill}
           facing="back"
+          mode="picture"
           animateShutter={false}
-          autofocus="on"
+          // expo FocusMode: "off" = continuous AF when needed; "on" = focus-once then lock.
+          autofocus="off"
+          zoom={cameraZoom}
+          selectedLens={selectedLens}
           pictureSize={pictureSize}
+          onAvailableLensesChanged={(ev) => {
+            const lenses = ev?.lenses || [];
+            const main = pickMainLens(lenses);
+            if (main && main !== selectedLens) setSelectedLens(main);
+          }}
           onCameraReady={() => void onCameraReady()}
         />
 
@@ -478,6 +786,7 @@ export function OmrCaptureCamera({
             quad={docOverlay.documentQuad || docOverlay.perspectiveQuad}
             imageWidth={docOverlay.imageWidth}
             imageHeight={docOverlay.imageHeight}
+            fit={photoUri ? 'contain' : 'cover'}
           />
         ) : null}
 

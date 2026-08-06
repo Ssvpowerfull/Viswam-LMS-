@@ -25,6 +25,9 @@ export type SchoolOttUsageRow = {
   wau?: number;
   mau?: number;
   downloadQuotaGB?: number;
+  perUserMonthlyDownloadGB?: number;
+  peakUserBytes?: number;
+  activeDownloadUsers?: number;
   downloadsEnabled?: boolean;
   quotaUsedPercent?: number;
 };

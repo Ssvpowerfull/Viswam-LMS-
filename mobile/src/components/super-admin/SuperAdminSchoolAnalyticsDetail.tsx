@@ -105,8 +105,11 @@ function QuotaUsageCard({ detail }: { detail: SchoolOttUsageDetail }) {
   const { theme } = useTheme();
   const quota = detail.quota;
   const usedBytes = quota?.schoolBytesUsed ?? detail.summary.monthBytes;
-  const quotaGB = quota?.schoolMonthlyDownloadGB;
-  const { label, percent } = formatQuotaUsage(usedBytes, quotaGB);
+  const quotaGB = quota?.perUserMonthlyDownloadGB ?? quota?.schoolMonthlyDownloadGB;
+  const { label, percent } = formatQuotaUsage(usedBytes, quotaGB, {
+    mode: 'schoolTotal',
+    peakPercent: quota?.peakQuotaUsedPercent ?? 0,
+  });
   const downloadsEnabled = quota?.downloadsEnabled !== false;
 
   return (
@@ -136,8 +139,11 @@ function QuotaUsageCard({ detail }: { detail: SchoolOttUsageDetail }) {
             />
           </View>
           <DsText variant="caption" color="muted">
-            {percent}% of monthly download quota used
-            {quota?.canDownloadMore === false ? ' · quota full' : ''}
+            {percent}% peak per-user quota used
+            {quota?.activeDownloadUsers
+              ? ` · ${quota.activeDownloadUsers} user${quota.activeDownloadUsers === 1 ? '' : 's'} downloading`
+              : ''}
+            {quota?.canDownloadMore === false ? ' · downloads off' : ''}
           </DsText>
         </>
       ) : (

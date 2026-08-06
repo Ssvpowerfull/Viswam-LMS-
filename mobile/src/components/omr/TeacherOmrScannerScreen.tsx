@@ -26,6 +26,7 @@ import {
 import {
   teacherListOmrAssessments,
   teacherQuickCheckOmrSheet,
+  teacherPeekOmrSheet,
   teacherScanOmrSheetPreview,
   teacherSubmitOmrSheets,
   type OmrAssessment,
@@ -1267,7 +1268,14 @@ export function TeacherOmrScannerScreen() {
         title={selectedAssessment?.name}
         onClose={() => setCameraOpen(false)}
         quickCheckFn={(uri) => teacherQuickCheckOmrSheet(uri)}
-        scanFn={(uri) => teacherScanOmrSheetPreview({ uri, assessmentId: assessmentId || undefined })}
+        peekFn={(uri, signal) => teacherPeekOmrSheet(uri, signal)}
+        scanFn={(uri) =>
+          teacherScanOmrSheetPreview({
+            uri,
+            assessmentId: assessmentId || undefined,
+            source: 'camera',
+          })
+        }
         onScanned={handleScanned}
         capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
       />

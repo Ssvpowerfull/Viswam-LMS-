@@ -2,8 +2,11 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 /** Template portrait ratio (canonicalWidth / canonicalHeight). */
 const FRAME_ASPECT = 1654 / 2339;
+/** Adobe Scan–style guide: large enough to aim at, not so large the user must
+ * press the phone against the desk. With ~1.2–1.5× main-camera zoom the sheet
+ * naturally fills this window at a comfortable distance. */
 const FRAME_WIDTH_FRAC = 0.78;
-const FRAME_MAX_HEIGHT_FRAC = 0.68;
+const FRAME_MAX_HEIGHT_FRAC = 0.72;
 
 /**
  * Live framing aid: dim everything outside an A4-ish portrait window so teachers
@@ -40,7 +43,7 @@ export function OmrSheetCropGuide() {
         <View style={[styles.corner, styles.tr]} />
         <View style={[styles.corner, styles.bl]} />
         <View style={[styles.corner, styles.br]} />
-        <Text style={styles.hint}>Fit the full sheet inside this frame</Text>
+        <Text style={styles.hint}>Keep the full sheet inside the frame</Text>
       </View>
     </View>
   );

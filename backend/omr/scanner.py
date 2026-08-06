@@ -68,9 +68,14 @@ WARP_VERIFICATION_ERROR = WARP_VERIFICATION_ERROR
 MIN_SCAN_CONFIDENCE = MIN_SCAN_CONFIDENCE
 
 
-def quick_check(image_path, template_path, save_corrected_path=None):
-    """Live auto-capture poll — delegated to battle-tested engine stages."""
-    return eng.quick_check(image_path, template_path, save_corrected_path=save_corrected_path)
+def quick_check(image_path, template_path, save_corrected_path=None, persist_crop=True):
+    """Live auto-capture poll — camera path only (delegates to _engine)."""
+    return eng.quick_check(
+        image_path,
+        template_path,
+        save_corrected_path=save_corrected_path,
+        persist_crop=persist_crop,
+    )
 
 
 _ROTATIONS = (

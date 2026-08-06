@@ -26,10 +26,7 @@ import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import { useHideRoleTabBar } from '@/src/navigation/tabBarVisibility';
 import {
-  confirmAdminOttDownload,
-  confirmOttDownload,
   confirmOttStreamStart,
-  confirmTeacherOttDownload,
   fetchOttCatalogMobile,
   fetchOttQuota,
   fetchOttUsage,
@@ -47,6 +44,10 @@ import {
   type OttQuotaStatus,
   type OttStreamPayload,
 } from '@/src/lib/ott-api';
+import {
+  confirmOttDownloadForQuota,
+  syncOfflineFilesToAccountQuota,
+} from '@/src/lib/ott-quota-sync';
 import { getOttContentDownloadProxyUrl, resolveMediaUrl } from '@/src/lib/media-url';
 import {
   downloadOttToDevice,
@@ -308,15 +309,16 @@ export function OttNativeApp({
             ? fetchTeacherDashboard().then((d) => d?.productScope ?? null)
             : Promise.resolve(null);
 
-      const [catalogRes, q, usageRes, scopeData] = await Promise.all([
+      const [catalogRes, q, usageRes, scopeData, syncRes] = await Promise.all([
         fetchOttCatalogMobile(audience, { bustCache: isRefresh }),
         fetchOttQuota(audience),
         fetchOttUsage(audience),
         scopePromise,
+        syncOfflineFilesToAccountQuota(audience, scope).catch(() => null),
       ]);
       if (seq !== loadSeq.current) return;
 
-      setQuota(q);
+      setQuota(syncRes?.quota || q);
       setQuotaReady(true);
       setCatalog((prev) => {
         if (catalogRes.items.length) return catalogRes.items;
@@ -327,6 +329,14 @@ export function OttNativeApp({
       setProductScope(scopeData);
       setUsage(usageRes);
       lastLoadAtRef.current = Date.now();
+      if (syncRes && syncRes.synced > 0) {
+        void fetchOttUsage(audience).then((fresh) => {
+          if (seq === loadSeq.current) setUsage(fresh);
+        });
+        void fetchOttQuota(audience).then((fresh) => {
+          if (seq === loadSeq.current && fresh) setQuota(fresh);
+        });
+      }
     } catch {
       if (seq !== loadSeq.current) return;
       setCatalogError('Could not load videos. Pull down to refresh.');
@@ -421,12 +431,20 @@ export function OttNativeApp({
         return next;
       });
       if (event.status === 'done') {
-        void load({ refresh: true });
+        const bytes = Math.max(0, event.bytesWritten || event.bytesExpected || 0);
+        if (bytes > 0) {
+          void confirmOttDownloadForQuota(audience, event.contentId, bytes).then((result) => {
+            if (result.quota) setQuota(result.quota);
+            void load({ refresh: true });
+          });
+        } else {
+          void load({ refresh: true });
+        }
       }
     });
 
     return unsub;
-  }, [offlineScope, authLoading, load]);
+  }, [offlineScope, authLoading, load, audience]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
@@ -773,16 +791,13 @@ export function OttNativeApp({
           : payload?.bytes || item.size || 0;
 
       if (!payload?.alreadyDownloaded) {
-        if (audience === 'admin') {
-          const confirm = await confirmAdminOttDownload(id, bytes);
-          const q = (confirm.data as { data?: { quota?: OttQuotaStatus } })?.data?.quota;
-          if (q) setQuota(q);
-        } else if (audience === 'teacher') {
-          const confirm = await confirmTeacherOttDownload(id, bytes);
-          const q = (confirm.data as { data?: { quota?: OttQuotaStatus } })?.data?.quota;
-          if (q) setQuota(q);
-        } else {
-          await confirmOttDownload(id, bytes);
+        const confirm = await confirmOttDownloadForQuota(audience, id, bytes);
+        if (confirm.quota) setQuota(confirm.quota);
+        if (!confirm.ok) {
+          Alert.alert(
+            'Downloaded on this device',
+            'Saved offline, but account quota sync failed. Open Viswam OTT again while online so usage is counted on your login.',
+          );
         }
       }
 

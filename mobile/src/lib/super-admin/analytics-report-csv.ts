@@ -62,7 +62,10 @@ export function buildSchoolsBreakdownCsv(
   for (const row of schools) {
     const quotaLabel =
       row.downloadQuotaGB && row.downloadQuotaGB > 0
-        ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB).label
+        ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB, {
+            mode: 'schoolTotal',
+            peakPercent: row.quotaUsedPercent,
+          }).label
         : '';
     lines.push(
       csvRow([
@@ -254,8 +257,16 @@ export function buildSchoolDetailReportCsv(
     lines.push(csvRow(['Downloads enabled', q.downloadsEnabled === false ? 'No' : 'Yes']));
     lines.push(csvRow(['Quota used', formatDataSize(used)]));
     if (cap && cap > 0) {
-      lines.push(csvRow(['Monthly quota cap (GB)', cap]));
-      lines.push(csvRow(['Quota used %', formatQuotaUsage(used, cap).percent]));
+      lines.push(csvRow(['Monthly quota cap (GB per user)', cap]));
+      lines.push(
+        csvRow([
+          'Peak per-user quota used %',
+          formatQuotaUsage(used, cap, {
+            mode: 'schoolTotal',
+            peakPercent: q.peakQuotaUsedPercent,
+          }).percent,
+        ]),
+      );
     }
     lines.push('');
   }

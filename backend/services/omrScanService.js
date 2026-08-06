@@ -1,15 +1,10 @@
-import { spawn, spawnSync } from 'child_process';
-import path from 'path';
+import { spawn } from 'child_process';
 import fs from 'fs';
-import os from 'os';
-import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { SCANNER_DIR, SCANNER_SCRIPT, TEMPLATE_PATH, pythonSpawnArgs } from './omrPythonEnv.js';
+import { isWorkerHealthy, quickCheckViaWorker, peekViaWorker } from './omrWorker.js';
 
-const SCANNER_DIR = path.join(__dirname, '../scripts/omr');
-const SCANNER_SCRIPT = path.join(SCANNER_DIR, 'omr_scanner.py');
-const TEMPLATE_PATH = path.join(SCANNER_DIR, 'omr_template.json');
+export { SCANNER_DIR, TEMPLATE_PATH };
 
 /** Physical bubble labels printed on the sheet, in on-page order. Kept in
  * sync with backend/scripts/omr/omr_template.json — used by callers that
@@ -20,120 +15,9 @@ export const OMR_TEST_NAME_LABELS = ['OT-1', 'OT-2', 'OT-3', 'OT-4', 'COT-1', 'C
 
 const SCAN_TIMEOUT_MS = 60000;
 const QUICK_CHECK_TIMEOUT_MS = 12000;
-
-let resolvedPythonBin = null;
-
-/** Windows Store `python.exe` stubs live under WindowsApps and exit 9009
- * when Python isn't installed from the Store — skip those. */
-function isWindowsStorePythonStub(binPath) {
-  const normalized = String(binPath || '').toLowerCase().replace(/\//g, '\\');
-  return normalized.includes('\\windowsapps\\');
-}
-
-function pythonLooksUsable(binPath) {
-  if (!binPath) return false;
-  if (process.platform === 'win32' && isWindowsStorePythonStub(binPath)) return false;
-  try {
-    const probe = spawnSync(binPath, ['-c', 'import cv2,numpy; print("ok")'], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 8000,
-    });
-    return probe.status === 0 && String(probe.stdout || '').includes('ok');
-  } catch {
-    return false;
-  }
-}
-
-function candidatePythonBins() {
-  const out = [];
-  const push = (value) => {
-    const v = String(value || '').trim();
-    if (v && !out.includes(v)) out.push(v);
-  };
-
-  push(process.env.OMR_PYTHON_BIN);
-  push(process.env.PYTHON_BIN);
-
-  if (process.platform === 'win32') {
-    const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-    const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
-    const roots = [
-      path.join(local, 'Programs', 'Python'),
-      path.join(programFiles, 'Python'),
-      path.join(programFiles, 'Python312'),
-      path.join(programFiles, 'Python311'),
-      path.join(programFiles, 'Python310'),
-    ];
-    for (const root of roots) {
-      if (!fs.existsSync(root)) continue;
-      try {
-        const entries = fs.readdirSync(root, { withFileTypes: true });
-        // Prefer higher versions first when scanning Python3xx folders.
-        const dirs = entries
-          .filter((e) => e.isDirectory() && /^Python3\d+/i.test(e.name))
-          .map((e) => e.name)
-          .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-        for (const dir of dirs) {
-          push(path.join(root, dir, 'python.exe'));
-        }
-        push(path.join(root, 'python.exe'));
-      } catch {
-        /* ignore unreadable roots */
-      }
-    }
-    push('py');
-    push('python');
-    push('python3');
-  } else {
-    push('python3');
-    push('python');
-  }
-
-  return out;
-}
-
-function resolvePythonBin() {
-  if (resolvedPythonBin) return resolvedPythonBin;
-
-  for (const candidate of candidatePythonBins()) {
-    if (candidate === 'py') {
-      // Windows Python launcher — prefer 3.x explicitly.
-      try {
-        const probe = spawnSync('py', ['-3', '-c', 'import cv2,numpy; print("ok")'], {
-          encoding: 'utf8',
-          windowsHide: true,
-          timeout: 8000,
-        });
-        if (probe.status === 0 && String(probe.stdout || '').includes('ok')) {
-          resolvedPythonBin = 'py';
-          return resolvedPythonBin;
-        }
-      } catch {
-        /* continue */
-      }
-      continue;
-    }
-
-    if (pythonLooksUsable(candidate)) {
-      resolvedPythonBin = candidate;
-      return resolvedPythonBin;
-    }
-  }
-
-  // Last resort: whatever PATH says (may still be the Store stub on Windows).
-  resolvedPythonBin =
-    process.env.OMR_PYTHON_BIN ||
-    process.env.PYTHON_BIN ||
-    (process.platform === 'win32' ? 'python' : 'python3');
-  return resolvedPythonBin;
-}
-
-function pythonSpawnArgs(scriptArgs) {
-  const bin = resolvePythonBin();
-  if (bin === 'py') return { bin: 'py', args: ['-3', ...scriptArgs] };
-  return { bin, args: scriptArgs };
-}
+// A peek that's still running after this long is stale anyway — a newer
+// peek from the live framing loop will supersede it within ~750ms.
+const PEEK_TIMEOUT_MS = 4000;
 
 let availabilityCache = null;
 
@@ -228,9 +112,27 @@ function runScanner(imagePath, extraArgs, timeoutMs) {
 /**
  * Full bubble-sheet read: roll number, program, test name, all 100 answers.
  * Never throws — see runScanner().
+ * Used by BOTH gallery upload and camera (after camera-prep). Do not change
+ * recognition behaviour here for camera-only work.
  */
 export function scanOmrSheet(imagePath, correctedOutputPath) {
   const extraArgs = correctedOutputPath ? ['--save-corrected', correctedOutputPath] : [];
+  return runScanner(imagePath, extraArgs, SCAN_TIMEOUT_MS);
+}
+
+/**
+ * Camera-only: Adobe Scan document prep → flat whitened JPEG.
+ * Gallery/upload must never call this. On failure, do NOT run OMR.
+ */
+export function prepareCameraOmrSheet(imagePath, preparedOutputPath) {
+  if (!preparedOutputPath) {
+    return Promise.resolve({
+      ok: false,
+      error: 'Scan quality is too low. Please scan again.',
+      status: 'error',
+    });
+  }
+  const extraArgs = ['--mode', 'camera-prep', '--save-corrected', preparedOutputPath];
   return runScanner(imagePath, extraArgs, SCAN_TIMEOUT_MS);
 }
 
@@ -239,11 +141,38 @@ export function scanOmrSheet(imagePath, correctedOutputPath) {
  * bubble read) for the live auto-capture polling loop. When
  * `correctedOutputPath` is set, also writes the Adobe-style perspective crop.
  * Never throws.
+ *
+ * Prefers the warm worker (backend/services/omrWorker.js — a single
+ * long-lived Python process, avoiding per-call interpreter/cv2/numpy import
+ * cost) when it's healthy; falls back to the existing cold-spawn path
+ * unchanged otherwise, so nothing regresses if the worker is unavailable.
  */
-export function quickCheckOmrSheet(imagePath, correctedOutputPath) {
+export async function quickCheckOmrSheet(imagePath, correctedOutputPath) {
+  if (isWorkerHealthy()) {
+    const result = await quickCheckViaWorker(imagePath, correctedOutputPath, QUICK_CHECK_TIMEOUT_MS);
+    // ok:false only means the worker call itself failed (unavailable, timed
+    // out, crashed mid-request) — any completed check (ready/dark/blurry/...)
+    // resolves with ok:true and should NOT fall through to a redundant
+    // cold-spawn re-check.
+    if (result && result.ok !== false) return result;
+  }
   const extraArgs = ['--mode', 'quick'];
   if (correctedOutputPath) extraArgs.push('--save-corrected', correctedOutputPath);
   return runScanner(imagePath, extraArgs, QUICK_CHECK_TIMEOUT_MS);
+}
+
+/**
+ * Cheap per-frame check for the live camera framing loop — no crop file is
+ * ever produced (peeks are thrown-away frames, most will never be the
+ * accepted one). Prefers the warm worker; falls back to cold-spawn
+ * `--mode peek` unchanged if the worker is unavailable. Never throws.
+ */
+export async function peekOmrSheet(imagePath) {
+  if (isWorkerHealthy()) {
+    const result = await peekViaWorker(imagePath, PEEK_TIMEOUT_MS);
+    if (result && result.ok !== false) return result;
+  }
+  return runScanner(imagePath, ['--mode', 'peek'], PEEK_TIMEOUT_MS);
 }
 
 /** Normalizes a scanned/typed program label against the fixed sheet options. */

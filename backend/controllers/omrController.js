@@ -17,6 +17,8 @@ import { toPublicMediaUrl } from '../utils/mediaUrl.js';
 import {
   scanOmrSheet,
   quickCheckOmrSheet,
+  peekOmrSheet,
+  prepareCameraOmrSheet,
   normalizeProgramLabel,
   normalizeTestNameLabel,
 } from '../services/omrScanService.js';
@@ -888,12 +890,39 @@ export async function previewTeacherOmrSheet(req, res) {
   const file = req.file;
   let scan;
   let assessmentTotalQuestions = null;
+  let preparedPath = null;
   try {
     if (!file) return res.status(400).json({ message: 'sheet image is required' });
 
     const correctedFilename = `corrected-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
     const correctedPath = path.join(CORRECTED_DIR, correctedFilename);
-    scan = await scanOmrSheet(file.path, correctedPath);
+
+    // Camera capture only: run Adobe Scan prep, then the EXISTING upload scan()
+    // on the prepared JPEG. Gallery/upload omits source (or sends anything
+    // other than "camera") and keeps the previous path byte-for-byte.
+    const isCamera = String(req.body?.source || '').toLowerCase() === 'camera';
+    let scanInputPath = file.path;
+    if (isCamera) {
+      fs.mkdirSync(CORRECTED_DIR, { recursive: true });
+      const preparedFilename = `camera-prep-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
+      preparedPath = path.join(CORRECTED_DIR, preparedFilename);
+      const prepared = await prepareCameraOmrSheet(file.path, preparedPath);
+      if (!prepared?.ok || !prepared?.croppedImageSaved || !fs.existsSync(preparedPath)) {
+        return res.json({
+          data: {
+            ok: false,
+            error: prepared?.error || prepared?.message || 'Scan quality is too low. Please scan again.',
+            qualityScores: prepared?.qualityScores,
+          },
+        });
+      }
+      scanInputPath = preparedPath;
+      if (prepared.qualityScores) {
+        console.log('[omr-camera] prep scores', JSON.stringify(prepared.qualityScores));
+      }
+    }
+
+    scan = await scanOmrSheet(scanInputPath, correctedPath);
 
     let assessmentProgram = null;
     let assessmentTestName = null;
@@ -965,6 +994,10 @@ export async function previewTeacherOmrSheet(req, res) {
     console.error('previewTeacherOmrSheet', err);
     return res.status(500).json({ message: err.message || 'Failed to scan sheet' });
   } finally {
+    if (preparedPath && preparedPath !== file?.path && fs.existsSync(preparedPath)) {
+      // Prep JPEG is intermediate — corrected crop from scan() is what we keep.
+      fs.unlink(preparedPath, () => {});
+    }
     if (file?.path) {
       if (scanLooksProblematic(scan, assessmentTotalQuestions)) {
         keepRawForReview(file.path);
@@ -1018,6 +1051,31 @@ export async function quickCheckTeacherOmrSheet(req, res) {
   } catch (err) {
     console.error('quickCheckTeacherOmrSheet', err);
     if (croppedPath && fs.existsSync(croppedPath)) fs.unlink(croppedPath, () => {});
+    return res.status(500).json({ message: err.message || 'Failed to check sheet' });
+  } finally {
+    if (file?.path) {
+      fs.unlink(file.path, () => {});
+    }
+  }
+}
+
+/**
+ * Cheap per-frame check for the LIVE camera framing loop (called ~every
+ * 750ms while the teacher aims the camera, before any full-res capture).
+ * Never produces a crop file — no CORRECTED_DIR bookkeeping at all, unlike
+ * quickCheckTeacherOmrSheet — peeked frames are thrown away regardless of
+ * outcome, so there's nothing to serve back to the client except the status/
+ * overlay JSON used to drive live status text + the live quad overlay.
+ * Always 200s with { data: {...} }; a bad frame is a normal polling outcome.
+ */
+export async function peekTeacherOmrSheet(req, res) {
+  const file = req.file;
+  try {
+    if (!file) return res.status(400).json({ message: 'sheet image is required' });
+    const result = await peekOmrSheet(file.path);
+    return res.json({ data: result });
+  } catch (err) {
+    console.error('peekTeacherOmrSheet', err);
     return res.status(500).json({ message: err.message || 'Failed to check sheet' });
   } finally {
     if (file?.path) {

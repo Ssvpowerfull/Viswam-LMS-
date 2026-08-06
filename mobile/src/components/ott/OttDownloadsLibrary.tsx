@@ -543,8 +543,9 @@ export function OttDownloadsLibrary({ audience }: Props) {
 
             {files.length > 0 ? (
               <Text style={themed.meta}>
-                {files.length} video{files.length === 1 ? '' : 's'}
-                {totalBytes > 0 ? ` · ${formatBytes(totalBytes)} on device` : ''}
+                {files.length} video{files.length === 1 ? '' : 's'} saved on this device
+                {totalBytes > 0 ? ` · ${formatBytes(totalBytes)} local storage` : ''}
+                {'\n'}Account download quota is shared across all your devices (see Account → Data usage).
               </Text>
             ) : null}
 

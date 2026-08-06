@@ -111,7 +111,10 @@ export function buildSchoolsBreakdownWorkbook(
   for (const row of schools) {
     const quotaLabel =
       row.downloadQuotaGB && row.downloadQuotaGB > 0
-        ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB).label
+        ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB, {
+            mode: 'schoolTotal',
+            peakPercent: row.quotaUsedPercent,
+          }).label
         : '';
     rows.push([
       row.schoolName,
@@ -203,8 +206,14 @@ export function buildSchoolDetailReportWorkbook(
     summaryRows.push(['Downloads enabled', q.downloadsEnabled === false ? 'No' : 'Yes']);
     summaryRows.push(['Quota used', formatDataSize(used)]);
     if (cap && cap > 0) {
-      summaryRows.push(['Monthly quota cap (GB)', cap]);
-      summaryRows.push(['Quota used %', formatQuotaUsage(used, cap).percent]);
+      summaryRows.push(['Monthly quota cap (GB per user)', cap]);
+      summaryRows.push([
+        'Peak per-user quota used %',
+        formatQuotaUsage(used, cap, {
+          mode: 'schoolTotal',
+          peakPercent: q.peakQuotaUsedPercent,
+        }).percent,
+      ]);
     }
   }
 

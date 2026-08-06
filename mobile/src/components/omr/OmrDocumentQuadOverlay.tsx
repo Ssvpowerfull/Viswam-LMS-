@@ -7,16 +7,26 @@ type Props = {
   /** Natural size of the frozen photo (from overlay.imageWidth/Height). */
   imageWidth?: number;
   imageHeight?: number;
+  /** Live camera preview usually fills the screen (cover); frozen photo uses contain. */
+  fit?: 'contain' | 'cover';
 };
 
 /**
- * Adobe Scan–style green outline drawn over a contain-fitted photo preview.
+ * Adobe Scan–style green outline drawn over camera preview / photo.
  */
-export function OmrDocumentQuadOverlay({ quad, imageWidth, imageHeight }: Props) {
+export function OmrDocumentQuadOverlay({
+  quad,
+  imageWidth,
+  imageHeight,
+  fit = 'contain',
+}: Props) {
   const { width: winW, height: winH } = useWindowDimensions();
   if (!quad || quad.length < 4 || !imageWidth || !imageHeight) return null;
 
-  const scale = Math.min(winW / imageWidth, winH / imageHeight);
+  const scale =
+    fit === 'cover'
+      ? Math.max(winW / imageWidth, winH / imageHeight)
+      : Math.min(winW / imageWidth, winH / imageHeight);
   const drawW = imageWidth * scale;
   const drawH = imageHeight * scale;
   const offsetX = (winW - drawW) / 2;

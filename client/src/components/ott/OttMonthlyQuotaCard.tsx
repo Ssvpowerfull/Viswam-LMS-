@@ -87,6 +87,24 @@ export function OttMonthlyQuotaCard({
               {formatOttBytes(quota.schoolAggregateBytesUsed ?? quota.schoolBytesUsed)}
             </p>
           </div>
+          {typeof quota.peakQuotaUsedPercent === "number" ? (
+            <div className="ott-stat rounded-lg px-3 py-2 border sm:col-span-2">
+              <p className="ott-stat__label text-[10px] font-bold uppercase tracking-wide">
+                Peak per-user quota
+              </p>
+              <p className="ott-stat__value font-bold">
+                {quota.peakQuotaUsedPercent}%
+                {quota.peakUserBytesUsed != null
+                  ? ` · ${formatOttBytes(quota.peakUserBytesUsed)}`
+                  : ""}
+                {quota.activeDownloadUsers
+                  ? ` · ${quota.activeDownloadUsers} active downloader${
+                      quota.activeDownloadUsers === 1 ? "" : "s"
+                    }`
+                  : ""}
+              </p>
+            </div>
+          ) : null}
         </div>
       ) : (
         <>

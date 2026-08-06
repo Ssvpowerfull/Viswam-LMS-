@@ -25,6 +25,9 @@ export type SchoolOttUsageRow = {
   wau?: number;
   mau?: number;
   downloadQuotaGB?: number;
+  perUserMonthlyDownloadGB?: number;
+  peakUserBytes?: number;
+  activeDownloadUsers?: number;
   downloadsEnabled?: boolean;
   quotaUsedPercent?: number;
 };
@@ -144,7 +147,12 @@ export type SchoolOttUsageDetail = {
   quota?: {
     monthKey?: string;
     schoolBytesUsed?: number;
+    schoolAggregateBytesUsed?: number;
     schoolMonthlyDownloadGB?: number;
+    perUserMonthlyDownloadGB?: number;
+    peakUserBytesUsed?: number;
+    peakQuotaUsedPercent?: number;
+    activeDownloadUsers?: number;
     downloadsEnabled?: boolean;
     canDownloadMore?: boolean;
   };
@@ -198,8 +206,19 @@ export function formatDataSize(bytes: number): string {
 export function formatQuotaUsage(
   usedBytes: number,
   quotaGB?: number,
+  opts?: { mode?: 'perUser' | 'schoolTotal'; peakPercent?: number },
 ): { label: string; percent: number } {
   const capGB = Number(quotaGB) || 0;
+  if (opts?.mode === 'schoolTotal') {
+    if (capGB <= 0) {
+      return { label: `${formatDataSize(usedBytes)} school total`, percent: 0 };
+    }
+    const percent = Math.min(100, Math.max(0, Math.round(Number(opts.peakPercent) || 0)));
+    return {
+      label: `${formatDataSize(usedBytes)} school · ${capGB} GB/user`,
+      percent,
+    };
+  }
   if (capGB <= 0) {
     return { label: formatDataSize(usedBytes), percent: 0 };
   }

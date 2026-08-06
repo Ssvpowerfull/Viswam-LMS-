@@ -151,8 +151,10 @@ router.post('/stream/start', confirmStudentOttStreamStartHandler);
 router.post('/downloads/confirm', async (req, res) => {
   try {
     const { contentId, bytes } = req.body;
-    const data = await confirmDownload(req.userId, contentId, bytes);
-    res.json({ success: true, data });
+    const result = await confirmDownload(req.userId, contentId, bytes);
+    const student = await User.findById(req.userId);
+    const quota = student ? await getQuotaStatusForStudent(student) : null;
+    res.json({ success: true, data: { ...result, quota } });
   } catch (err) {
     const status = err.status || 400;
     res.status(status).json({

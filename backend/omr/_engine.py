@@ -580,7 +580,7 @@ def _map_warped_corners_to_original(found_warped, warp_matrix_inv, img_w, img_h)
     return out
 
 
-def quick_check(image_path, template_path, save_corrected_path=None):
+def quick_check(image_path, template_path, save_corrected_path=None, persist_crop=True):
     """Lightweight per-frame check for the live auto-capture polling loop.
 
     Always returns pipeline `stages` (Document Boundary / Corner Detection /
@@ -588,7 +588,8 @@ def quick_check(image_path, template_path, save_corrected_path=None):
     `overlay` payload (normalized quads/corners) for the camera debug view.
     When `save_corrected_path` is set and a sheet quad is found, writes the
     perspective-cropped flat sheet (Adobe Scan style) for the camera preview.
-    status values: searching | no-corners | partial | dark | glare | blurry | ready
+    `persist_crop=False` skips that write (live peek frames).
+    status values: searching | no-corners | partial | dark | glare | blurry | ready | quality-low
     """
     if not os.path.exists(image_path):
         return {'ok': False, 'status': 'error', 'message': 'Image not found'}
@@ -599,6 +600,14 @@ def quick_check(image_path, template_path, save_corrected_path=None):
     # and localization falls back to a rotation-confusable legacy path.
     from .template_loader import load_template as _load_template_full
     from .template_loader import read_image_any as _read_image_any_full
+    from .camera_pipeline import (
+        CAMERA_QUALITY_ERROR,
+        COVERAGE_HARD_FLOOR,
+        coverage_score,
+        enhance_camera_document,
+        quad_fill_fraction,
+        _validate_camera_sheet,
+    )
     template = _load_template_full(template_path)
     img = _read_image_any_full(image_path)
     if img is None:
@@ -614,19 +623,26 @@ def quick_check(image_path, template_path, save_corrected_path=None):
         'cornerMarkers': [],
     }
     # Latest perspective-warped sheet (canonical size) — saved for camera crop UI.
-    crop_bgr = {'img': None}
+    crop_bgr = {'img': None, 'qualityScores': None}
 
     def _persist_crop():
         warped_img = crop_bgr.get('img')
-        if not save_corrected_path or warped_img is None:
+        if not persist_crop or not save_corrected_path or warped_img is None:
             return False
         try:
             parent = os.path.dirname(save_corrected_path)
             if parent:
                 os.makedirs(parent, exist_ok=True)
+            # Camera-only Adobe Scan enhance — upload path never hits this.
+            try:
+                out = enhance_camera_document(warped_img)['finalBgr']
+            except Exception:
+                out = warped_img
+            if out.ndim == 2:
+                out = cv2.cvtColor(out, cv2.COLOR_GRAY2BGR)
             ok = cv2.imwrite(
                 save_corrected_path,
-                warped_img,
+                out,
                 [cv2.IMWRITE_JPEG_QUALITY, 95],
             )
             return bool(ok) and os.path.exists(save_corrected_path)
@@ -639,7 +655,9 @@ def quick_check(image_path, template_path, save_corrected_path=None):
         # Ensure Ready stage reflects final outcome.
         stages[:] = [s for s in stages if s['id'] != 'ready']
         stages.append(_stage('ready', 'Ready', ready_pass, message if ready_pass else f'blocked by {blocking or status}'))
-        cropped = _persist_crop()
+        # Only write a crop for a frame that passed every live gate — never
+        # freeze a mottled desk/laptop "enhance" of a too-far capture.
+        cropped = _persist_crop() if ready_pass else False
         payload = {
             'ok': True,
             'status': status,
@@ -651,10 +669,15 @@ def quick_check(image_path, template_path, save_corrected_path=None):
             'croppedImageSaved': cropped,
             **extra,
         }
+        if crop_bgr.get('qualityScores'):
+            payload['qualityScores'] = crop_bgr['qualityScores']
+        if crop_bgr.get('fillFraction') is not None:
+            payload['fillFraction'] = crop_bgr['fillFraction']
         # Always log a compact line for server-side diagnosis.
         try:
             print(
                 f'[omr-quick] status={status} blocking={payload["blockingStage"]} '
+                f'fill={crop_bgr.get("fillFraction")} '
                 f'crop={"Y" if cropped else "N"} msg={message!r} stages='
                 + ','.join(f'{s["id"]}={"P" if s["pass"] else "F"}' for s in stages),
                 file=sys.stderr,
@@ -713,29 +736,94 @@ def quick_check(image_path, template_path, save_corrected_path=None):
     from .scanner import _localize_best_orientation
     best = _localize_best_orientation(img, template)
     loc = best[0] if best else None
+
+    # Even before a full lock, draw edges + fill guidance when we can see paper.
+    early_quad = None
+    early_fill = 0.0
+    try:
+        from .detector import find_paper_quad as _find_paper_quad_early
+        early_quad = _find_paper_quad_early(img)
+        if early_quad is None:
+            early_quad, _ = find_document_quad(img, target_aspect=W / float(H))
+        if early_quad is not None:
+            ordered_e = order_quad_points(early_quad)
+            overlay['documentQuad'] = [
+                [round(float(x) / iw, 5), round(float(y) / ih, 5)] for x, y in ordered_e
+            ]
+            early_fill = quad_fill_fraction(ordered_e, iw, ih)
+            crop_bgr['fillFraction'] = round(early_fill, 4)
+    except Exception:
+        pass
+
     if not loc or not loc.get('ok'):
         reason = (loc or {}).get('error') or 'not found'
-        doc_diag = {'found': False, 'reason': reason}
+        doc_diag = {'found': False, 'reason': reason, 'fillFraction': round(early_fill, 4)}
+        # Tiny sheet in frame with no lock — guide closer. Mid-range fill
+        # without a lock still searches (do not reject on coverage alone).
+        if early_quad is not None and early_fill < COVERAGE_HARD_FLOOR:
+            stages.append(_stage('document_boundary', 'Document Boundary', True, 'sheet visible but small'))
+            stages.append(_stage('perspective', 'Perspective', False, 'skipped — move closer'))
+            stages.append(
+                _stage('fill', 'Sheet Fill', False, f'fill={early_fill:.0%} coverage={coverage_score(early_fill):.0f}')
+            )
+            stages.append(_stage('corner_detection', 'Corner Detection', False, 'skipped'))
+            return finish(
+                'too-far',
+                'Move closer.',
+                True,
+                fillFraction=round(early_fill, 4),
+                diagnostics={'document': doc_diag, 'corners': {}},
+            )
         stages.append(_stage('document_boundary', 'Document Boundary', False, reason))
         stages.append(_stage('perspective', 'Perspective', False, 'skipped — no document quad'))
         stages.append(_stage('corner_detection', 'Corner Detection', False, 'skipped'))
         return finish(
             'searching',
-            'Searching for OMR Sheet...',
+            'Align the sheet.',
             False,
+            fillFraction=round(early_fill, 4),
             diagnostics={'document': doc_diag, 'corners': {}},
         )
 
     warped = loc['warped']
     crop_bgr['img'] = warped
-    # The raw-photo quad overlay is only a stand-in for when no crop exists
-    # yet; this path always has a real warped crop, so it stays unset and
-    # the frontend shows the crop preview directly instead.
-    matrix_inv = None
-    doc_diag = {'found': True, 'reason': loc.get('method') or 'localized', 'rotation': best[1]}
+
+    # Live green border + fill gate — always in original photo coordinates so
+    # the camera preview can draw Adobe Scan–style edges while the teacher aims.
+    # Prefer paper segmentation on busy desks; fall back to contour quad.
+    fill_frac = 0.0
+    raw_quad = None
+    try:
+        from .detector import find_paper_quad as _find_paper_quad
+        raw_quad = _find_paper_quad(img)
+        if raw_quad is None:
+            raw_quad, _raw_diag = find_document_quad(img, target_aspect=W / float(H))
+        if raw_quad is not None:
+            ordered = order_quad_points(raw_quad)
+            overlay['documentQuad'] = [
+                [round(float(x) / iw, 5), round(float(y) / ih, 5)] for x, y in ordered
+            ]
+            fill_frac = quad_fill_fraction(ordered, iw, ih)
+    except Exception:
+        pass
+    crop_bgr['fillFraction'] = round(fill_frac, 4)
+    doc_diag = {
+        'found': True,
+        'reason': loc.get('method') or 'localized',
+        'rotation': best[1],
+        'fillFraction': round(fill_frac, 4),
+    }
     stages.append(_stage('document_boundary', 'Document Boundary', True, doc_diag['reason']))
     stages.append(
         _stage('perspective', 'Perspective', True, f"warped to {W}x{H} ({doc_diag['reason']})")
+    )
+
+    # Coverage is informational here — never block a successful localization
+    # solely on fill. Combined quality (after corners) decides accept/reject;
+    # the camera auto-zooms to enlarge small sheets in the live preview.
+    cov_s = coverage_score(fill_frac if fill_frac > 0 else None)
+    stages.append(
+        _stage('fill', 'Sheet Fill', True, f'fill={fill_frac:.0%} coverageScore={cov_s:.0f}')
     )
 
     gray = cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY)
@@ -784,6 +872,7 @@ def quick_check(image_path, template_path, save_corrected_path=None):
     stages[1] = _stage('blur', 'Blur', True, f'warped var={blur_var:.1f}')
 
     # --- Corner Detection ---
+    matrix_inv = None
     refined, found, corner_diag = verify_and_refine_corners(warped, template)
     if refined is not None:
         crop_bgr['img'] = refined
@@ -869,6 +958,52 @@ def quick_check(image_path, template_path, save_corrected_path=None):
         )
 
     stages.append(_stage('corner_detection', 'Corner Detection', True, corner_diag.get('reason') or 'all 4 found'))
+
+    # Camera-only quality gate — reject before OMR rather than invent answers.
+    warp_lock = float(loc.get('warpLock') or 0.85)
+    ok_q, q_msg, q_scores = _validate_camera_sheet(
+        warped,
+        template=template,
+        corners_ok=True,
+        aligned=True,
+        warp_lock=warp_lock,
+        fill_fraction=fill_frac,
+    )
+    crop_bgr['qualityScores'] = q_scores
+    if not ok_q:
+        stages.append(_stage('quality', 'Image Quality', False, q_msg or 'failed'))
+        crop_bgr['img'] = None
+        msg = (q_msg or CAMERA_QUALITY_ERROR).strip()
+        low = msg.lower()
+        if low.startswith('move closer'):
+            status = 'too-far'
+        elif low.startswith('hold steady'):
+            status = 'blurry'
+        elif 'light' in low:
+            status = 'dark'
+        else:
+            status = 'quality-low'
+        return finish(
+            status,
+            msg or CAMERA_QUALITY_ERROR,
+            True,
+            cornersFound=CORNER_ORDER,
+            blurVariance=round(blur_var, 1),
+            brightness=round(brightness, 1),
+            qualityScores=q_scores,
+            fillFraction=round(fill_frac, 4),
+            diagnostics={'document': doc_diag, 'corners': corner_diag},
+        )
+    stages.append(
+        _stage(
+            'quality',
+            'Image Quality',
+            True,
+            f"combined={q_scores.get('combinedQuality')} "
+            f"fill={fill_frac:.0%} blur={q_scores.get('blurScore')}",
+        )
+    )
+
     return finish(
         'ready',
         'OMR Sheet Detected',
@@ -876,6 +1011,8 @@ def quick_check(image_path, template_path, save_corrected_path=None):
         cornersFound=CORNER_ORDER,
         blurVariance=round(blur_var, 1),
         brightness=round(brightness, 1),
+        qualityScores=q_scores,
+        fillFraction=round(fill_frac, 4),
         diagnostics={'document': doc_diag, 'corners': corner_diag},
     )
 

@@ -26,6 +26,9 @@ export type SchoolOttQuota = {
   schoolBytesUsed: number;
   schoolBytesRemaining: number;
   schoolBytesCap?: number | null;
+  peakUserBytesUsed?: number;
+  peakQuotaUsedPercent?: number;
+  activeDownloadUsers?: number;
   downloadsEnabled?: boolean;
   streamingEnabled?: boolean;
   ottMode?: "download" | "stream" | "hybrid";
@@ -64,7 +67,13 @@ export function formatOttBytes(bytes: number): string {
 }
 
 export function quotaUsedPercent(quota: SchoolOttQuota): number {
-  const cap = quota.schoolBytesCap ?? quota.schoolMonthlyDownloadGB * 1024 ** 3;
+  // School overview (no single school-wide cap): use peak per-user utilization.
+  if (quota.schoolBytesCap === null) {
+    return Math.min(100, Number(quota.peakQuotaUsedPercent) || 0);
+  }
+  const cap =
+    quota.schoolBytesCap ??
+    (quota.schoolMonthlyDownloadGB > 0 ? quota.schoolMonthlyDownloadGB * 1024 ** 3 : 0);
   if (!cap) return 0;
   return Math.min(100, (quota.schoolBytesUsed / cap) * 100);
 }

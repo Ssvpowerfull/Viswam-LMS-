@@ -100,7 +100,10 @@ export function buildSchoolsBreakdownPdfHtml(
   for (const row of schools) {
     const quotaLabel =
       row.downloadQuotaGB && row.downloadQuotaGB > 0
-        ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB).label
+        ? formatQuotaUsage(row.monthBytes, row.downloadQuotaGB, {
+            mode: 'schoolTotal',
+            peakPercent: row.quotaUsedPercent,
+          }).label
         : '';
     lines.push(
       `<tr><td>${esc(row.schoolName)}</td><td>${esc(monthLabel)}</td><td>${esc(formatDataSize(row.monthBytes))}</td><td>${row.monthDownloads}</td><td>${esc(quotaLabel)}</td><td>${row.downloadQuotaGB && row.downloadQuotaGB > 0 ? row.downloadQuotaGB : ''}</td><td>${row.totalStreams}</td><td>${row.watchMinutes}</td><td>${esc(formatDataSize(row.totalBytes))}</td><td>${row.totalDownloads}</td></tr>`,
@@ -205,8 +208,13 @@ export function buildSchoolDetailReportPdfHtml(
     );
     lines.push(`<tr><th>Quota used</th><td>${esc(formatDataSize(used))}</td></tr>`);
     if (cap && cap > 0) {
-      lines.push(`<tr><th>Monthly quota cap (GB)</th><td>${cap}</td></tr>`);
-      lines.push(`<tr><th>Quota used %</th><td>${formatQuotaUsage(used, cap).percent}%</td></tr>`);
+      lines.push(`<tr><th>Monthly quota cap (GB per user)</th><td>${cap}</td></tr>`);
+      lines.push(
+        `<tr><th>Peak per-user quota used %</th><td>${formatQuotaUsage(used, cap, {
+          mode: 'schoolTotal',
+          peakPercent: q.peakQuotaUsedPercent,
+        }).percent}%</td></tr>`,
+      );
     }
     lines.push('</tbody></table>');
   }

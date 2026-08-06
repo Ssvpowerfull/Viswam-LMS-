@@ -162,13 +162,25 @@ export type OmrQuickCheckOverlay = {
 
 export type OmrQuickCheckResult = {
   ok: boolean;
-  status?: 'searching' | 'no-corners' | 'partial' | 'dark' | 'glare' | 'blurry' | 'ready' | 'error';
+  status?:
+    | 'searching'
+    | 'too-far'
+    | 'no-corners'
+    | 'partial'
+    | 'dark'
+    | 'glare'
+    | 'blurry'
+    | 'quality-low'
+    | 'ready'
+    | 'error';
   message?: string;
   sheetDetected?: boolean;
   cornersFound?: string[];
   missingCorners?: string[];
   blurVariance?: number;
   brightness?: number;
+  fillFraction?: number;
+  qualityScores?: Record<string, number | boolean | number[] | null>;
   /** First failing pipeline stage id, if any. */
   blockingStage?: string | null;
   stages?: OmrQuickCheckStage[];
@@ -336,6 +348,9 @@ export type OmrScanMeta = {
 export async function teacherScanOmrSheetPreview(opts: {
   uri: string;
   assessmentId?: string;
+  /** Set only for live camera captures — triggers camera-prep before OMR.
+   * Gallery / Select photos must omit this so upload recognition is unchanged. */
+  source?: 'camera';
 }): Promise<OmrScanResult> {
   try {
     if (
@@ -352,6 +367,7 @@ export async function teacherScanOmrSheetPreview(opts: {
     const token = await getToken();
     const form = new FormData();
     if (opts.assessmentId) form.append('assessmentId', opts.assessmentId);
+    if (opts.source === 'camera') form.append('source', 'camera');
     form.append('sheet', {
       uri: opts.uri,
       name: 'sheet.jpg',
@@ -439,6 +455,75 @@ export async function teacherQuickCheckOmrSheet(uri: string): Promise<OmrQuickCh
       status: 'error',
       message: `Cannot reach OMR API (${reason}). API: ${API_BASE_URL}`,
     };
+  }
+}
+
+/** One tick of the LIVE camera framing loop (fired ~every 750ms while
+ * idling, before any full-res capture) — a cheaper cousin of
+ * teacherQuickCheckOmrSheet: no crop is ever produced server-side, this is
+ * purely for live status text + the live quad overlay. Accepts an
+ * AbortSignal so the caller can cancel a slow response once a newer peek
+ * supersedes it. Never throws — an aborted or failed request just comes
+ * back as an 'error' status so the loop can keep going; callers should
+ * check `e.name === 'AbortError'`-style signals via the signal itself
+ * before acting on an 'error' status from an aborted call. */
+export async function teacherPeekOmrSheet(
+  uri: string,
+  signal?: AbortSignal,
+): Promise<OmrQuickCheckResult> {
+  try {
+    if (
+      typeof __DEV__ !== 'undefined' &&
+      __DEV__ &&
+      process.env.EXPO_PUBLIC_FORCE_REMOTE_API !== '1' &&
+      /68\.183\.90\.4|206\.189\.179\.75/.test(API_BASE_URL)
+    ) {
+      return {
+        ok: false,
+        status: 'error',
+        message:
+          `OMR needs your local PC API, not production. Restart Metro: npx expo start -c  (now: ${API_BASE_URL})`,
+      };
+    }
+    const token = await getToken();
+    const form = new FormData();
+    form.append('sheet', {
+      uri,
+      name: 'peek.jpg',
+      type: 'image/jpeg',
+    } as unknown as Blob);
+    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/peek`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+      signal,
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      data?: OmrQuickCheckResult & { error?: string };
+      message?: string;
+    };
+    if (!res.ok) {
+      const detail = json.message || `HTTP ${res.status}`;
+      return { ok: false, status: 'error', message: `OMR peek failed (${detail})` };
+    }
+    const data = json.data;
+    if (!data) {
+      return { ok: false, status: 'error', message: 'OMR peek returned empty data' };
+    }
+    if (data.ok === false && (data.error || data.message) && !data.status) {
+      return {
+        ...data,
+        ok: false,
+        status: 'error',
+        message: data.error || data.message || 'OMR peek failed',
+      };
+    }
+    return data;
+  } catch (e) {
+    // Callers that pass `signal` should check signal.aborted before treating
+    // this as a real failure — an aborted fetch lands here too.
+    const reason = e instanceof Error ? e.message : 'Peek failed';
+    return { ok: false, status: 'error', message: `OMR peek error (${reason})` };
   }
 }
 

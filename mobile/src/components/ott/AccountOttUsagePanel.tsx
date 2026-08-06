@@ -42,7 +42,9 @@ export function AccountOttUsagePanel({ audience, embedded = false }: Props) {
       {!embedded ? (
         <>
           <Text style={styles.sectionTitle}>Data usage</Text>
-          <Text style={styles.sectionSub}>Downloads and streaming for your school account</Text>
+          <Text style={styles.sectionSub}>
+            Downloads and streaming for your login — same on every device
+          </Text>
         </>
       ) : (
         <Text style={styles.sectionSub}>Downloads and streaming for your school account</Text>

@@ -12,9 +12,6 @@ import { useAuth } from '@/src/lib/auth';
 import type { AdminLearningPathRow } from '@/src/lib/admin-api';
 import { getOttContentDownloadProxyUrl } from '@/src/lib/media-url';
 import {
-  confirmAdminOttDownload,
-  confirmTeacherOttDownload,
-  confirmOttDownload,
   confirmOttStreamStart,
   fetchOttQuota,
   requestAdminOttDownload,
@@ -27,6 +24,7 @@ import {
   type OttQuotaStatus,
   type OttStreamPayload,
 } from '@/src/lib/ott-api';
+import { confirmOttDownloadForQuota } from '@/src/lib/ott-quota-sync';
 import {
   downloadOttToDevice,
   formatBytes,
@@ -259,16 +257,9 @@ export function PathsOttVideoDetail({
           : payload.bytes || 0;
 
       if (!payload.alreadyDownloaded) {
-        if (audience === 'admin') {
-          const confirm = await confirmAdminOttDownload(contentId, bytes);
-          const q = (confirm.data as { data?: { quota?: OttQuotaStatus } })?.data?.quota;
-          if (q) setQuota(q);
-        } else if (audience === 'teacher') {
-          const confirm = await confirmTeacherOttDownload(contentId, bytes);
-          const q = (confirm.data as { data?: { quota?: OttQuotaStatus } })?.data?.quota;
-          if (q) setQuota(q);
-        } else {
-          await confirmOttDownload(contentId, bytes);
+        const confirm = await confirmOttDownloadForQuota(audience, contentId, bytes);
+        if (confirm.quota) setQuota(confirm.quota);
+        else {
           const q = await fetchOttQuota(audience);
           if (q) setQuota(q);
         }

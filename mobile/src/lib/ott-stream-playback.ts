@@ -24,7 +24,7 @@ export function shouldAttachPlaybackAuthHeaders(url: string): boolean {
   if (lower.includes('mediadelivery.net')) return false;
   if (lower.includes('/content-download')) return false;
   if (lower.includes('/uploads/')) return false;
-  return false;
+  return true;
 }
 
 export function buildBunnyEmbedHtml(embedUrl: string): string {

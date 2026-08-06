@@ -37,6 +37,7 @@ from .bubble_detector import (
 )
 from .grid_align import build_alignment
 from .grid_offset import (
+    ANSWER_COLUMNS,
     estimate_column_offsets,
     estimate_grid_offset,
     estimate_header_offset,
@@ -181,6 +182,24 @@ def scan(
     img = read_image_any(image_path)
     if img is None:
         return {'ok': False, 'error': f'Could not read image: {image_path}'}
+
+    # Pure diagnostic — does not affect recognition. Hashes the exact bytes
+    # scan() reads from disk so this can be diff'd against camera_pipeline's
+    # '[omr-trace] 05_image_sent_to_omr' hash: if they match, the file the
+    # OMR engine reads is provably identical to the file the camera pipeline
+    # wrote — not a re-encode, not a substitution, not the raw camera frame.
+    try:
+        import hashlib as _hashlib
+        with open(image_path, 'rb') as _f:
+            _bytes = _f.read()
+        _h, _w = img.shape[:2]
+        print(
+            f'[omr-trace] scan() input file={image_path} dims={_w}x{_h} '
+            f'sha256={_hashlib.sha256(_bytes).hexdigest()} bytes={len(_bytes)}',
+            file=sys.stderr,
+        )
+    except Exception:
+        pass
 
     loc, rot_name, orient_score = _localize_best_orientation(img, template)
     if not loc.get('ok'):
@@ -362,14 +381,33 @@ def scan(
     # rescue passes below (which already search wider once there's other
     # confident evidence on the sheet) pick up any residual per-photo drift.
     ROLL_ANCHOR_MIN = 15
+    ROLL_FIELD_ANCHOR_MIN = 12
     roll_use_zone_offset = False
     off_x = off_y = roll_hdr_x = roll_hdr_y = pt_hdr_x = pt_hdr_y = 0
     column_offsets: dict = {}
     roll_column_offsets: dict = {}
     zone_aligned = False
-    if align_field is not None and int(align_diag.get('rollAnchors') or 0) < ROLL_ANCHOR_MIN:
-        roll_use_zone_offset = True
-        warnings.append(f"ring-align-roll-sparse:rollAnchors={align_diag.get('rollAnchors')}")
+    if align_field is not None:
+        raw_roll_anchors = int(align_diag.get('rollAnchors') or 0)
+        # `rollAnchors` counts every ring-shaped match detect_ring_anchors found
+        # near a roll bubble — on a dense, repetitive 10-row grid a chunk of
+        # those can land on the WRONG row (see grid_align.py's own periodic-
+        # pattern warning) yet still count toward this raw total.
+        # `rollFieldAnchors` counts only the ones that are actually consistent
+        # with the homography ultimately fitted — the real test of whether
+        # align_field.map_point() can be trusted inside the roll block. A
+        # homography built mostly from anchors elsewhere on the page can be
+        # an excellent *global* fit while still being wrong there by a full
+        # row pitch; that failure mode has a high raw rollAnchors count with
+        # almost none of them surviving the fit, which the old rollAnchors-
+        # only check let straight through.
+        fitted_roll_anchors = int(align_diag.get('rollFieldAnchors') or 0)
+        if raw_roll_anchors < ROLL_ANCHOR_MIN or fitted_roll_anchors < ROLL_FIELD_ANCHOR_MIN:
+            roll_use_zone_offset = True
+            warnings.append(
+                f"ring-align-roll-sparse:rollAnchors={raw_roll_anchors}"
+                f":rollFieldAnchors={fitted_roll_anchors}"
+            )
     if align_field is None:
         # Fallback: pen-mark offsets. Drift often varies by answer column after
         # a soft phone warp, so prefer per-column medians over one global shift.
@@ -420,6 +458,54 @@ def scan(
                 warnings.append(f'roll-column-offset:{col_parts}')
         elif soft_fallback:
             warnings.append('header-offset-skipped:soft-fallback')
+    elif roll_use_zone_offset:
+        # align_field exists and is trusted for the page overall, but proved
+        # unreliable specifically inside the roll block (see rollFieldAnchors
+        # check above) — get the roll grid its own independent offset instead
+        # of falling through to the raw, uncorrected template position.
+        if warp_lock >= 0.40 and not soft_fallback:
+            zone_offsets = estimate_header_zone_offsets(header_gray, template, search=24)
+            roll_hdr_x, roll_hdr_y, n_roll = zone_offsets.get('roll', (0, 0, 0))
+            if n_roll >= 4 and (roll_hdr_x or roll_hdr_y):
+                warnings.append(f'roll-offset:{roll_hdr_x},{roll_hdr_y}:n={n_roll}')
+            else:
+                roll_hdr_x, roll_hdr_y = 0, 0
+            roll_column_offsets = estimate_roll_column_offsets(header_gray, template, search=15)
+            if roll_column_offsets:
+                col_parts = ','.join(
+                    f"{p}:{dx},{dy}" for p, (dx, dy) in sorted(roll_column_offsets.items())
+                )
+                warnings.append(f'roll-column-offset:{col_parts}')
+        else:
+            warnings.append('roll-zone-offset-skipped:weak-warp-lock-or-soft-fallback')
+
+    # Same class of bug, one level over: a global homography can fit the page
+    # well overall while barely being tested inside one 25-question answer
+    # column (fit anchors clustered elsewhere) — trusting it there anyway
+    # silently samples a neighboring row. Give sparse columns their own
+    # ring-translation offset instead of extrapolating the page homography.
+    ANSWER_FIELD_ANCHOR_MIN = 8
+    if align_field is not None:
+        col_field = align_diag.get('columnFieldAnchors') or {}
+        weak_zones = [
+            (a, b) for a, b in ANSWER_COLUMNS
+            if int(col_field.get(f'q{a}-{b}') or 0) < ANSWER_FIELD_ANCHOR_MIN
+        ]
+        if weak_zones and warp_lock >= 0.40 and not soft_fallback:
+            warnings.append(
+                'ring-align-answer-sparse:' + ','.join(f'{a}-{b}' for a, b in weak_zones)
+            )
+            zone_column_offsets, _unused_global, _n = estimate_column_offsets(
+                gray, template, search=28, step=2
+            )
+            for zone in weak_zones:
+                if zone in zone_column_offsets:
+                    column_offsets[zone] = zone_column_offsets[zone]
+            if column_offsets:
+                col_parts = ','.join(
+                    f"{a}-{b}:{dx},{dy}" for (a, b), (dx, dy) in sorted(column_offsets.items())
+                )
+                warnings.append(f'answer-zone-offset:{col_parts}')
 
     def px_header(nx, ny, zone: str = 'roll', position: int | None = None):
         x, y = px_from_norm(nx, ny, W, H)
@@ -435,6 +521,13 @@ def scan(
     def px_questions(nx, ny, qnum=None):
         x, y = px_from_norm(nx, ny, W, H)
         if align_field is not None:
+            # column_offsets only carries entries here when that specific
+            # zone was flagged sparse above — everything else still uses the
+            # (trusted) page homography.
+            if qnum is not None:
+                for (a, b), (dx, dy) in column_offsets.items():
+                    if a <= int(qnum) <= b:
+                        return x + dx, y + dy
             return align_field.map_point(x, y)
         if qnum is not None and column_offsets:
             dx, dy = offset_for_question(column_offsets, (off_x, off_y), int(qnum))

@@ -10,6 +10,7 @@ fed into the existing unchanged `scan()` / upload recognition pipeline.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -68,6 +69,206 @@ def quad_fill_fraction(quad, img_w: int, img_h: int) -> float:
         return 0.0
     area = float(cv2.contourArea(pts))
     return float(np.clip(area / float(img_w * img_h), 0.0, 1.0))
+
+
+def quad_geometry_metrics(quad, img_w: int, img_h: int) -> Optional[dict]:
+    """
+    Pre-warp geometric diagnostics for a detected document quad (corner
+    coordinates, area ratio, perspective/keystone angle) — used to log
+    exactly what localization found, not just describe it.
+    """
+    if quad is None:
+        return None
+    try:
+        pts = order_quad_points(quad).astype(float)  # tl, tr, br, bl
+    except Exception:
+        return None
+
+    def _interior_angle(a, b, c) -> float:
+        v1, v2 = a - b, c - b
+        n1, n2 = np.linalg.norm(v1), np.linalg.norm(v2)
+        if n1 < 1e-6 or n2 < 1e-6:
+            return 90.0
+        cos_a = float(np.dot(v1, v2) / (n1 * n2))
+        return float(np.degrees(np.arccos(np.clip(cos_a, -1.0, 1.0))))
+
+    angles = [
+        _interior_angle(pts[3], pts[0], pts[1]),  # at tl
+        _interior_angle(pts[0], pts[1], pts[2]),  # at tr
+        _interior_angle(pts[1], pts[2], pts[3]),  # at br
+        _interior_angle(pts[2], pts[3], pts[0]),  # at bl
+    ]
+    # 0deg = perfect rectangle; larger = more keystone/perspective skew.
+    perspective_angle = max(abs(a - 90.0) for a in angles)
+    area = float(cv2.contourArea(pts.astype(np.float32)))
+    area_ratio = area / float(max(img_w * img_h, 1))
+    names = ('tl', 'tr', 'br', 'bl')
+    return {
+        'corners': {n: [round(float(x), 1), round(float(y), 1)] for n, (x, y) in zip(names, pts)},
+        'cornerAnglesDeg': [round(a, 1) for a in angles],
+        'perspectiveAngleDeg': round(perspective_angle, 1),
+        'areaRatio': round(area_ratio, 4),
+    }
+
+
+def registration_error_px(corner_diag: Optional[dict]) -> Optional[float]:
+    """Mean pixel distance between where each registration square was
+    expected (template-projected) vs actually detected, post-warp — the
+    template alignment error. None when no per-corner diagnostics exist."""
+    if not corner_diag:
+        return None
+    per_corner = corner_diag.get('perCorner') or {}
+    dists = [
+        v.get('distancePx')
+        for v in per_corner.values()
+        if isinstance(v, dict) and isinstance(v.get('distancePx'), (int, float))
+    ]
+    if not dists:
+        return None
+    return float(sum(dists) / len(dists))
+
+
+def log_camera_metrics(stage: str, **fields) -> dict:
+    """Single structured [omr-metrics] line — corner coords, dimensions,
+    warpLock, localization confidence, area ratio, perspective angle,
+    template registration error — for every camera scan, pass or fail."""
+    payload = {'stage': stage, **fields}
+    try:
+        print(f'[omr-metrics] {json.dumps(payload, default=str)}', file=sys.stderr)
+    except Exception:
+        pass
+    return payload
+
+
+def validate_document_quad(
+    quad,
+    img_w: int,
+    img_h: int,
+    *,
+    edge_margin_frac: float = 0.01,
+    min_area_ratio: float = 0.05,
+    max_area_ratio: float = 0.995,
+) -> dict:
+    """
+    Hard-reject a detected "document" quad that is actually just the photo's
+    own frame — the classic failure where boundary detection gives up and
+    falls back to treating the whole camera frame as the page, background
+    and all. A genuine paper boundary always has *some* visible margin
+    (desk, hand, background) around it; the frame's own four corners never do.
+
+    Checks, in order:
+      1/2. quad corners coincide with the image's own corners
+      3/4/5. contour touches all four edges / bounding box == full image /
+             no margin from the border
+      6.   area ratio ~1.0 (contour == full frame, no distinguishable paper
+           boundary — background regions, not a document edge)
+    Plus reports contour solidity, rectangularity, perimeter ratio, and
+    per-edge border margins for anything that DOES pass, so a caller can log
+    or threshold on them.
+    """
+    result: dict[str, Any] = {
+        'valid': False,
+        'reason': 'no-quad',
+        'borderMarginPx': None,
+        'areaRatio': None,
+        'perimeterRatio': None,
+        'rectangularity': None,
+        'solidity': None,
+        'cornerDistToFrameCornerPx': None,
+    }
+    if quad is None or img_w <= 0 or img_h <= 0:
+        return result
+    try:
+        pts = order_quad_points(quad).astype(np.float64)  # tl, tr, br, bl
+    except Exception:
+        return result
+
+    frame_corners = np.array(
+        [[0, 0], [img_w - 1, 0], [img_w - 1, img_h - 1], [0, img_h - 1]], dtype=np.float64,
+    )
+    corner_dists = [float(np.linalg.norm(pts[i] - frame_corners[i])) for i in range(4)]
+    result['cornerDistToFrameCornerPx'] = [round(d, 2) for d in corner_dists]
+
+    tol_px = max(2.0, edge_margin_frac * min(img_w, img_h))
+
+    # 1 & 2: quad corners coincide with the image's own corners.
+    if max(corner_dists) <= tol_px:
+        result['reason'] = 'quad-is-full-frame'
+        return result
+
+    left = float(min(p[0] for p in pts))
+    right = float(img_w - 1 - max(p[0] for p in pts))
+    top = float(min(p[1] for p in pts))
+    bottom = float(img_h - 1 - max(p[1] for p in pts))
+    result['borderMarginPx'] = {
+        'left': round(left, 1), 'right': round(right, 1), 'top': round(top, 1), 'bottom': round(bottom, 1),
+    }
+    # 3, 4, 5: touches all four edges / bounding box == full image / no margin.
+    if min(left, right, top, bottom) <= tol_px and max(corner_dists) <= tol_px * 3:
+        result['reason'] = 'no-frame-margin'
+        return result
+
+    area = float(cv2.contourArea(pts.astype(np.float32)))
+    area_ratio = area / float(img_w * img_h)
+    result['areaRatio'] = round(area_ratio, 4)
+    # 6: area ~= full frame — a boundary that isn't really distinguishing
+    # paper from background, even if it isn't pinned exactly to the corners.
+    if area_ratio > max_area_ratio:
+        result['reason'] = 'area-equals-frame'
+        return result
+    if area_ratio < min_area_ratio:
+        result['reason'] = 'area-too-small'
+        return result
+
+    perim = float(cv2.arcLength(pts.astype(np.float32), True))
+    frame_perim = 2.0 * (img_w + img_h)
+    result['perimeterRatio'] = round(perim / float(frame_perim), 4) if frame_perim > 0 else None
+
+    rect = cv2.minAreaRect(pts.astype(np.float32))
+    rect_area = float(rect[1][0]) * float(rect[1][1])
+    result['rectangularity'] = round(float(np.clip(area / rect_area, 0.0, 1.0)), 4) if rect_area > 1e-3 else 0.0
+
+    hull = cv2.convexHull(pts.astype(np.float32))
+    hull_area = float(cv2.contourArea(hull))
+    result['solidity'] = round(float(np.clip(area / hull_area, 0.0, 1.0)), 4) if hull_area > 1e-3 else 0.0
+
+    result['valid'] = True
+    result['reason'] = None
+    return result
+
+
+def draw_quad_debug(
+    img_bgr,
+    quad,
+    *,
+    accepted: bool,
+    reason: Optional[str] = None,
+) -> np.ndarray:
+    """Raw frame + detected contour + accept/reject verdict, for visual
+    proof that a rejected quad really was the frame, not a paper edge."""
+    canvas = img_bgr.copy()
+    color = (0, 200, 0) if accepted else (0, 0, 255)
+    if quad is not None:
+        try:
+            pts = order_quad_points(quad).astype(int)
+            cv2.polylines(canvas, [pts.reshape(-1, 1, 2)], True, color, 6)
+            for (x, y) in pts:
+                cv2.circle(canvas, (int(x), int(y)), 12, color, -1)
+        except Exception:
+            pass
+    label = 'ACCEPTED' if accepted else f'REJECTED: {reason or "unknown"}'
+    h = canvas.shape[0]
+    font_scale = max(0.8, h / 1600.0)
+    thickness = max(2, int(font_scale * 2))
+    cv2.putText(
+        canvas, label, (20, int(50 * font_scale)), cv2.FONT_HERSHEY_SIMPLEX,
+        font_scale, (0, 0, 0), thickness + 3, cv2.LINE_AA,
+    )
+    cv2.putText(
+        canvas, label, (20, int(50 * font_scale)), cv2.FONT_HERSHEY_SIMPLEX,
+        font_scale, color, thickness, cv2.LINE_AA,
+    )
+    return canvas
 
 
 def coverage_score(fill_fraction: float | None) -> float:
@@ -219,6 +420,72 @@ def enhance_camera_document(bgr: np.ndarray) -> dict[str, Any]:
         'glareFraction': round(float(glare_frac), 4),
         'inkGray': deglared,
     }
+
+
+def _make_trace_dir(image_path: str, output_path: Optional[str]) -> str:
+    """Always-on execution trace directory (separate from the opt-in
+    OMR_DEBUG_DUMP StageDumper) — one per scan, so the exact bytes at each
+    pipeline stage can be inspected and hash-verified after the fact."""
+    base = os.path.dirname(os.path.abspath(output_path)) if output_path else os.path.dirname(os.path.abspath(image_path))
+    stem = os.path.splitext(os.path.basename(output_path or image_path))[0] or 'scan'
+    out = os.path.join(base, 'trace', stem)
+    os.makedirs(out, exist_ok=True)
+    return out
+
+
+def _trace_stage(trace_dir: Optional[str], stage_name: str, image_bgr) -> Optional[dict]:
+    """Write this stage's actual on-disk JPEG bytes and log dims + SHA-256 to
+    stderr — proof of what image reached each step, not a description of it.
+    `05_image_sent_to_omr`'s hash should be diffed against scan()'s own
+    '[omr-trace] scan() input ... sha256=' log line (backend/omr/scanner.py)
+    to confirm the OMR engine reads the exact bytes this pipeline produced."""
+    if trace_dir is None or image_bgr is None:
+        return None
+    try:
+        path = os.path.join(trace_dir, f'{stage_name}.jpg')
+        out = image_bgr
+        if out.ndim == 2:
+            out = cv2.cvtColor(out, cv2.COLOR_GRAY2BGR)
+        cv2.imwrite(path, out, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        with open(path, 'rb') as f:
+            data = f.read()
+        digest = hashlib.sha256(data).hexdigest()
+        h, w = image_bgr.shape[:2]
+        print(
+            f'[omr-trace] {stage_name} file={path} dims={w}x{h} sha256={digest} bytes={len(data)}',
+            file=sys.stderr,
+        )
+        return {
+            'stage': stage_name, 'file': path, 'width': int(w), 'height': int(h),
+            'sha256': digest, 'bytes': len(data),
+        }
+    except Exception as exc:
+        try:
+            print(f'[omr-trace] {stage_name} FAILED: {exc}', file=sys.stderr)
+        except Exception:
+            pass
+        return None
+
+
+def add_document_border(bgr: np.ndarray, margin_frac: float = 0.025) -> np.ndarray:
+    """
+    Pad a tightly-rectified sheet with a uniform near-white margin
+    (camera-only post-step — the shared warp always maps the detected quad
+    edge-to-edge with zero border, which crops registration squares flush
+    against the frame and reads like a hard crop instead of a scan).
+
+    Keeps the A4-ish aspect ratio intact (equal fraction on every side) and
+    keeps all four registration squares fully inside the page, matching
+    what a flatbed scan / Adobe Scan output looks like.
+    """
+    if bgr is None or margin_frac <= 0:
+        return bgr
+    h, w = bgr.shape[:2]
+    pad_x = max(1, int(round(w * margin_frac)))
+    pad_y = max(1, int(round(h * margin_frac)))
+    return cv2.copyMakeBorder(
+        bgr, pad_y, pad_y, pad_x, pad_x, cv2.BORDER_CONSTANT, value=(250, 250, 250),
+    )
 
 
 def _edge_map(gray: np.ndarray) -> np.ndarray:
@@ -388,6 +655,9 @@ def prepare_camera_sheet(
     dump = StageDumper(make_dump_dir(image_path, output_path))
     dump.save(1, img, name_override='01_raw')
 
+    trace_dir = _make_trace_dir(image_path, output_path)
+    _trace_stage(trace_dir, '01_raw', img)
+
     W, H = template_size(template)
     gray_raw = to_gray(img)
     edges = _edge_map(gray_raw)
@@ -432,6 +702,7 @@ def prepare_camera_sheet(
         warp_lock = 0.0
         method = 'none'
         found = {}
+        corner_diag = {}
 
         paper = find_paper_quad(img)
         quad = paper
@@ -444,7 +715,7 @@ def prepare_camera_sheet(
             warped = cv2.warpPerspective(
                 img, matrix, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE,
             )
-            refined, found, _ = verify_and_refine_corners(warped, template)
+            refined, found, corner_diag = verify_and_refine_corners(warped, template)
             if refined is not None:
                 warped = refined
                 corners_ok = True
@@ -474,6 +745,60 @@ def prepare_camera_sheet(
         warp_lock = float(loc.get('warpLock') or 0.0)
         method = loc.get('method') or 'localized'
         found = loc.get('foundCorners') or {}
+        corner_diag = (loc.get('diagnostics') or {}).get('corners') or {}
+
+    # 02: document boundary as detected, drawn on the RAW (un-warped) photo —
+    # visual proof of what region the perspective transform actually used,
+    # not a description of it.
+    detected_overlay = img.copy()
+    quad_metrics = quad_geometry_metrics(fill_q, iw, ih) if fill_q is not None else None
+    if fill_q is not None:
+        try:
+            pts = order_quad_points(fill_q).astype(int)
+            cv2.polylines(detected_overlay, [pts.reshape(-1, 1, 2)], True, (0, 255, 0), 6)
+            for (x, y) in pts:
+                cv2.circle(detected_overlay, (int(x), int(y)), 14, (0, 0, 255), -1)
+        except Exception:
+            pass
+    _trace_stage(trace_dir, '02_document_overlay', detected_overlay)
+    log_camera_metrics(
+        '02_document_overlay',
+        cornerCoordinates=(quad_metrics or {}).get('corners'),
+        pageWidthRaw=iw,
+        pageHeightRaw=ih,
+        warpLock=round(warp_lock, 3),
+        localizationConfidence=round(len(found) / 4.0, 3) if isinstance(found, dict) else 0.0,
+        areaRatio=(quad_metrics or {}).get('areaRatio', round(fill_frac, 4)),
+        perspectiveAngleDeg=(quad_metrics or {}).get('perspectiveAngleDeg'),
+        templateRegistrationErrorPx=(
+            round(e, 2) if (e := registration_error_px(corner_diag)) is not None else None
+        ),
+        method=method,
+        aligned=bool(aligned),
+        cornersOk=bool(corners_ok),
+    )
+
+    # Adobe-Scan-style page margin — never hand OMR (or the teacher preview)
+    # a sheet cropped flush to the registration squares. Quality/enhancement
+    # below all run on this padded canvas; warp_lock above was already
+    # scored on the unpadded warp, so it stays a fair signal of corner lock.
+    warped = add_document_border(warped)
+    _trace_stage(trace_dir, '03_warped', warped)
+    _wh, _ww = warped.shape[:2]
+    log_camera_metrics(
+        '03_warped',
+        pageWidth=int(_ww),
+        pageHeight=int(_wh),
+        warpLock=round(warp_lock, 3),
+        localizationConfidence=round(len(found) / 4.0, 3) if isinstance(found, dict) else 0.0,
+        areaRatio=round(fill_frac, 4),
+        templateRegistrationErrorPx=(
+            round(e, 2) if (e := registration_error_px(corner_diag)) is not None else None
+        ),
+        method=method,
+        aligned=bool(aligned),
+        cornersOk=bool(corners_ok),
+    )
 
     # Corner overlay dump
     def _draw_corners(canvas):
@@ -525,6 +850,17 @@ def prepare_camera_sheet(
 
     stages = enhance_camera_document(warped)
     final = stages['finalBgr']
+    _trace_stage(trace_dir, '04_enhanced', final)
+    _fh, _fw = final.shape[:2]
+    log_camera_metrics(
+        '04_enhanced',
+        pageWidth=int(_fw),
+        pageHeight=int(_fh),
+        warpLock=round(warp_lock, 3),
+        areaRatio=round(fill_frac, 4),
+        combinedQuality=scores.get('combinedQuality'),
+        method=method,
+    )
     dump.save(6, stages['shadowRemoved'], name_override='06_shadow_removed')
     dump.save(7, stages['binary'], name_override='07_threshold')
     dump.save(8, stages['cleaned'], name_override='08_cleaned')
@@ -543,6 +879,29 @@ def prepare_camera_sheet(
         except Exception as exc:
             print(f'[omr-camera] write failed: {exc}', file=sys.stderr)
             saved = False
+
+    if saved:
+        # Hash the EXACT bytes on disk at output_path (not a re-encode of
+        # `final` in memory) — this is the file scan() will actually open.
+        # Also copy those exact bytes into the trace dir under the name
+        # scan()'s own '[omr-trace] scan() input ... sha256=' log line can be
+        # diffed against, so identity end-to-end is provable, not asserted.
+        try:
+            with open(output_path, 'rb') as f:
+                sent_bytes = f.read()
+            sent_hash = hashlib.sha256(sent_bytes).hexdigest()
+            sent_trace_path = os.path.join(trace_dir, '05_image_sent_to_omr.jpg')
+            with open(sent_trace_path, 'wb') as f:
+                f.write(sent_bytes)
+            h_final, w_final = final.shape[:2]
+            print(
+                f'[omr-trace] 05_image_sent_to_omr file={sent_trace_path} '
+                f'outputPath={output_path} dims={w_final}x{h_final} '
+                f'sha256={sent_hash} bytes={len(sent_bytes)}',
+                file=sys.stderr,
+            )
+        except Exception as exc:
+            print(f'[omr-trace] 05_image_sent_to_omr FAILED: {exc}', file=sys.stderr)
 
     try:
         print(

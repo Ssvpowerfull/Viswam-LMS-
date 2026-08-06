@@ -23,25 +23,34 @@ import * as FileSystem from 'expo-file-system/legacy';
 const QUALITY_GATE_TIMEOUT_MS = 15000;
 /** How long success / info banners stay before the shutter is live again. */
 const RESUME_DELAY_MS = 1600;
+/** How long a failed capture (blur/dark/partial/rejected) stays on screen
+ * before the camera auto-resumes live scanning on its own — teachers should
+ * never have to tap Retake to keep going, only to skip the wait early. */
+const RETAKE_AUTO_RESUME_MS = 2200;
 /** Gap between one peek's response and the next firing — a self-throttling
  * chain, not a fixed wall-clock tick, so a slow backend can't pile up
- * requests. Sits mid-range of what a network-round-trip live guidance loop
- * can sustain without feeling too laggy or hammering the API. */
-const PEEK_INTERVAL_MS = 750;
+ * requests. Fast enough that auto-capture reaches its stability window
+ * (below) inside the ~0.5–0.8s Adobe-Scan-style hold time. */
+const PEEK_INTERVAL_MS = 400;
 /** Consecutive 'ready' peeks required before auto-capture fires.
- * ~750ms cadence × 2 ≈ 1.5s of confirmed fill+corners+focus stability. */
+ * ~400ms cadence × 2 = 800ms of confirmed fill+corners+focus stability. */
 const READY_STABILITY_COUNT = 2;
+/** Auto-capture never fires below this document fill fraction, even if the
+ * backend reports 'ready' (corners/focus/lighting can all check out on a
+ * small, far-away sheet — coverage still has to be reasonable, since with
+ * no zoom the only way up from here is the teacher physically moving
+ * closer). Well under the 70–85% comfortable target, just a floor against
+ * firing on a tiny, distant sheet. */
+const MIN_AUTO_CAPTURE_FILL = 0.45;
 
 /**
- * Expo `zoom` is 0..1 = fraction of the device max zoom (not optical multiplier).
- * A mild default avoids the ultra-wide "zoomed out desk" look on multi-lens phones
- * without pushing into soft digital zoom.
+ * Fixed native 1× — expo `zoom` is 0..1 = fraction of the device max zoom
+ * (not an optical multiplier). The camera must never zoom in/out on its
+ * own: 0 pins the selected lens (below) at its true native focal length.
+ * Framing to the target fill is the teacher's job (move closer/further),
+ * guided by OmrSheetCropGuide — never simulated with digital/software zoom.
  */
-const DEFAULT_CAMERA_ZOOM = 0.14;
-const MAX_AUTO_ZOOM = 0.32;
-const MIN_CAMERA_ZOOM = 0.08;
-/** Target document fill after auto-zoom (area fraction). */
-const TARGET_SHEET_FILL = 0.78;
+const CAMERA_ZOOM = 0;
 
 /** Live framing guidance text per quick-check status — same status
  * vocabulary as RETAKE_MESSAGES below, phrased for "while aiming" rather
@@ -76,21 +85,6 @@ function pickMainLens(lenses: string[]): string | undefined {
   return (avoidUltra || lower[0]).raw;
 }
 
-/**
- * Nudge zoom so a detected-but-small sheet grows toward TARGET_SHEET_FILL.
- * Area scales ~zoom²; step gently and clamp to MAX_AUTO_ZOOM.
- */
-function nextZoomForFill(currentZoom: number, fill: number | null | undefined): number {
-  const z0 = Math.max(MIN_CAMERA_ZOOM, currentZoom || DEFAULT_CAMERA_ZOOM);
-  if (fill == null || fill <= 0) return Math.max(z0, DEFAULT_CAMERA_ZOOM);
-  if (fill >= 0.70) return z0; // already comfortable
-  const ratio = TARGET_SHEET_FILL / Math.max(fill, 0.12);
-  const linear = Math.sqrt(ratio);
-  // Map optical-ish factor into expo 0..1 zoom space with a soft gain.
-  const bumped = z0 + (linear - 1) * 0.16;
-  return Math.min(MAX_AUTO_ZOOM, Math.max(DEFAULT_CAMERA_ZOOM, bumped));
-}
-
 const DEFAULT_DEBUG = false;
 
 /** Pull server crop to a local file so the preview always remounts (Android
@@ -112,20 +106,41 @@ async function materializeCropPreview(url: string | null | undefined): Promise<s
   return `${absolute}${absolute.includes('?') ? '&' : '?'}t=${Date.now()}`;
 }
 
-/** Prefer the largest WxH size so bubble ink stays sharp after sheet crop. */
-function pickHighestPictureSize(sizes: string[]): string | undefined {
-  let best: string | undefined;
-  let bestArea = 0;
-  for (const raw of sizes) {
-    const m = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(String(raw).trim());
-    if (!m) continue;
-    const area = Number(m[1]) * Number(m[2]);
-    if (area > bestArea) {
-      bestArea = area;
-      best = raw;
-    }
-  }
-  return best || sizes[0];
+/**
+ * Target long-edge resolution for captures — comfortably above what OMR
+ * needs (the spec's own target is ~2500–3500px tall after crop/enhance;
+ * bubble diameter only needs ~18–25px). Picking the outright *largest*
+ * available picture size (the old behavior) can select a 50MP+ mode on a
+ * modern phone, producing multi-tens-of-MB JPEGs. Those are slow to encode
+ * and upload, and on a real Wi‑Fi connection can get cut short mid-transfer
+ * — which lands at the OMR engine as a truncated, half-gray-padded photo,
+ * not a framing problem. A confirmed truncated capture (Samsung SM-S938B,
+ * forced max picture size) is exactly what surfaced this.
+ */
+const TARGET_LONG_EDGE_PX = 3200;
+
+function pickTargetPictureSize(sizes: string[]): string | undefined {
+  const parsed = sizes
+    .map((raw) => {
+      const m = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(String(raw).trim());
+      if (!m) return null;
+      const w = Number(m[1]);
+      const h = Number(m[2]);
+      return { raw, longEdge: Math.max(w, h), area: w * h };
+    })
+    .filter((v): v is { raw: string; longEdge: number; area: number } => v != null);
+  if (!parsed.length) return sizes[0];
+
+  // Smallest size whose long edge still clears the target — plenty of
+  // resolution for OMR without an oversized file.
+  const meetsTarget = parsed
+    .filter((p) => p.longEdge >= TARGET_LONG_EDGE_PX)
+    .sort((a, b) => a.area - b.area);
+  if (meetsTarget.length) return meetsTarget[0].raw;
+
+  // Small sensor / limited size list — nothing reaches the target, so take
+  // the largest available instead of under-shooting further.
+  return parsed.sort((a, b) => b.area - a.area)[0].raw;
 }
 
 type Phase =
@@ -215,20 +230,17 @@ export function OmrCaptureCamera({
   const [lastStudentFound, setLastStudentFound] = useState<boolean | null>(null);
   const [capturedCount, setCapturedCount] = useState(0);
   const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
-  const [cameraZoom, setCameraZoom] = useState(DEFAULT_CAMERA_ZOOM);
   const [selectedLens, setSelectedLens] = useState<string | undefined>(undefined);
   const [debugEnabled, setDebugEnabled] = useState(
     debugModeProp != null ? debugModeProp : DEFAULT_DEBUG,
   );
-  const cameraZoomRef = useRef(DEFAULT_CAMERA_ZOOM);
-  cameraZoomRef.current = cameraZoom;
 
   const onCameraReady = async () => {
     try {
       const cam = cameraRef.current;
       const sizes = await cam?.getAvailablePictureSizesAsync?.();
       if (sizes?.length) {
-        const best = pickHighestPictureSize(sizes);
+        const best = pickTargetPictureSize(sizes);
         if (best) setPictureSize(best);
         if (debugEnabled) {
           // eslint-disable-next-line no-console
@@ -245,10 +257,8 @@ export function OmrCaptureCamera({
           console.log(`[omr-debug] lenses=${lenses.join('|')} selected=${main || '-'}`);
         }
       }
-      setCameraZoom(DEFAULT_CAMERA_ZOOM);
     } catch {
       // Device may not expose sizes/lenses — capture still works at defaults.
-      setCameraZoom(DEFAULT_CAMERA_ZOOM);
     }
   };
 
@@ -285,16 +295,19 @@ export function OmrCaptureCamera({
     setLastStudentFound(null);
     setCapturedCount(0);
     setLiveStatusText(null);
-    setCameraZoom(DEFAULT_CAMERA_ZOOM);
     return () => {
       cancelledRef.current = true;
     };
   }, [visible]);
 
-  /** Drop the frozen photo and return to the live camera. */
-  const backToIdle = (delayMs: number = RESUME_DELAY_MS) => {
+  /** Drop the frozen photo and return to the live camera. `fromPhase` guards
+   * against a stale timer stepping on a newer capture that started in the
+   * meantime (e.g. the teacher tapped Retake and shot again before this
+   * timer fired) — it only resets if the phase it was scheduled for is
+   * still current. */
+  const backToIdle = (fromPhase: Phase, delayMs: number = RESUME_DELAY_MS) => {
     setTimeout(() => {
-      if (!cancelledRef.current) {
+      if (!cancelledRef.current && phaseRef.current === fromPhase) {
         shutterLockRef.current = false;
         setPhotoUri(null);
         setShowCropped(false);
@@ -387,36 +400,22 @@ export function OmrCaptureCamera({
       } else {
         setDocOverlay(null);
       }
-      setLiveStatusText(peekStatusText(result.status));
-
-      // Auto-zoom on the main camera when the sheet is detected but small —
-      // prefer zooming over "move closer" (Adobe Scan behaviour).
+      // No zoom on this camera — 1× only (see CAMERA_ZOOM). When the sheet
+      // reads small, tell the teacher to physically move closer instead of
+      // simulating closeness with digital/software zoom.
       const fillValue =
         typeof result.fillFraction === 'number' ? result.fillFraction : undefined;
-      if (
-        fillValue != null &&
-        fillValue > 0.12 &&
-        fillValue < 0.7 &&
-        (result.sheetDetected ||
-          result.status === 'too-far' ||
-          result.status === 'partial' ||
-          result.status === 'ready' ||
-          result.status === 'no-corners' ||
-          result.status === 'searching')
-      ) {
-        const next = nextZoomForFill(cameraZoomRef.current, fillValue);
-        if (next > cameraZoomRef.current + 0.01) {
-          setCameraZoom(next);
-          if (debugEnabled) {
-            // eslint-disable-next-line no-console
-            console.log(
-              `[omr-debug] auto-zoom ${cameraZoomRef.current.toFixed(2)}→${next.toFixed(2)} fill=${fillValue}`,
-            );
-          }
-        }
+      const tooSmall = fillValue != null && fillValue > 0 && fillValue < MIN_AUTO_CAPTURE_FILL;
+      if (tooSmall) {
+        setLiveStatusText('Move closer…');
+      } else {
+        setLiveStatusText(peekStatusText(result.status));
       }
 
-      if (result.status === 'ready') {
+      // A distant sheet can still read 'ready' (sharp, lit, corners found) —
+      // never let that alone trigger a shutter the teacher would have to
+      // retake for being too small in frame.
+      if (result.status === 'ready' && !tooSmall) {
         consecutiveReadyRef.current += 1;
       } else {
         consecutiveReadyRef.current = 0;
@@ -503,6 +502,11 @@ export function OmrCaptureCamera({
         setPhotoUri(cropped);
         setShowCropped(true);
         setDocOverlay(null);
+        // eslint-disable-next-line no-console
+        console.log(
+          `[omr-trace] UI now displaying quick-check crop: server=${finalCheck.croppedImageUrl} local=${cropped} ` +
+            `(this exact local URI is what "Reading answers…" shows, and what gets uploaded next as scanUri)`,
+        );
       }
 
       if (status === 'ready') {
@@ -540,6 +544,11 @@ export function OmrCaptureCamera({
 
   const runFullScan = async (uri: string) => {
     setPhase('scanning');
+    // eslint-disable-next-line no-console
+    console.log(
+      `[omr-trace] uploading to /omr/scan-preview (source=camera): ${uri} ` +
+        `— must be the same URI logged as "UI now displaying quick-check crop" above, never the raw capture.`,
+    );
     let result: OmrScanResult;
     try {
       result = await scanFn(uri);
@@ -556,12 +565,15 @@ export function OmrCaptureCamera({
       setShowCropped(true);
       setDocOverlay(null);
       // eslint-disable-next-line no-console
-      console.log('[omr-crop] showing corrected sheet', corrected);
+      console.log(
+        `[omr-trace] UI now displaying final corrected sheet (post-OMR): server=${result.correctedImageUrl} local=${corrected}`,
+      );
     }
 
     if (!result.ok) {
       setBannerMessage(result.error || 'Could not read this sheet');
-      setPhase('failed'); // photo stays frozen — teacher taps Retake
+      setPhase('failed'); // photo stays frozen briefly — auto-resumes, or teacher taps Retake
+      backToIdle('failed', RETAKE_AUTO_RESUME_MS);
       return;
     }
 
@@ -578,7 +590,8 @@ export function OmrCaptureCamera({
           result.error ||
             'Roll number not clear. Fill roll bubbles left-to-right (short rolls OK — leave unused columns blank).',
         );
-        setPhase('failed'); // photo stays frozen — teacher taps Retake
+        setPhase('failed'); // photo stays frozen briefly — auto-resumes, or teacher taps Retake
+        backToIdle('failed', RETAKE_AUTO_RESUME_MS);
         return;
       }
       setLastRoll(roll || null);
@@ -587,7 +600,7 @@ export function OmrCaptureCamera({
       setPhase('invalid');
       setCapturedCount((n) => n + 1);
       onScanned(result, uri);
-      backToIdle(2600);
+      backToIdle('invalid', 2600);
       return;
     }
     if (
@@ -599,13 +612,14 @@ export function OmrCaptureCamera({
         result.error ||
           'Scan confidence too low. Retake with better lighting, focus, and the sheet fully in frame.',
       );
-      setPhase('failed'); // photo stays frozen — teacher taps Retake
+      setPhase('failed'); // photo stays frozen briefly — auto-resumes, or teacher taps Retake
+      backToIdle('failed', RETAKE_AUTO_RESUME_MS);
       return;
     }
     if (capturedRollsRef.current.includes(roll)) {
       setLastRoll(roll);
       setPhase('duplicate');
-      backToIdle(2200);
+      backToIdle('duplicate', 2200);
       return;
     }
     let validationError: string | null = null;
@@ -626,14 +640,14 @@ export function OmrCaptureCamera({
       setCapturedCount((n) => n + 1);
       // Still keep the sheet — teacher can review mismatches on the list.
       onScanned(result, uri);
-      backToIdle(2600);
+      backToIdle('invalid', 2600);
       return;
     }
 
     setPhase('success');
     setCapturedCount((n) => n + 1);
     onScanned(result, uri);
-    backToIdle();
+    backToIdle('success');
   };
 
   /** The whole flow behind one capture — manual shutter tap OR the peek
@@ -662,6 +676,7 @@ export function OmrCaptureCamera({
       if (!photo?.uri) {
         setBannerMessage('Could not capture photo — tap again');
         setPhase('retake');
+        backToIdle('retake', RETAKE_AUTO_RESUME_MS);
         return;
       }
       setPhotoUri(photo.uri); // frozen preview until the crop arrives
@@ -672,7 +687,8 @@ export function OmrCaptureCamera({
       if (cancelledRef.current) return;
       if (gate.retakeReason) {
         setBannerMessage(gate.retakeReason);
-        setPhase('retake'); // photo stays frozen — teacher taps Retake
+        setPhase('retake'); // photo stays frozen briefly — auto-resumes, or teacher taps Retake
+        backToIdle('retake', RETAKE_AUTO_RESUME_MS);
         return;
       }
 
@@ -680,6 +696,7 @@ export function OmrCaptureCamera({
       if (!gate.cropped) {
         setBannerMessage('Scan quality is too low. Please scan again.');
         setPhase('retake');
+        backToIdle('retake', RETAKE_AUTO_RESUME_MS);
         return;
       }
       await runFullScan(gate.scanUri);
@@ -687,6 +704,7 @@ export function OmrCaptureCamera({
       if (!cancelledRef.current) {
         setBannerMessage('Capture failed — tap again');
         setPhase('retake');
+        backToIdle('retake', RETAKE_AUTO_RESUME_MS);
       }
     } finally {
       if (phaseRef.current === 'idle') shutterLockRef.current = false;
@@ -697,6 +715,9 @@ export function OmrCaptureCamera({
 
   const busy = phase === 'checking' || phase === 'scanning';
   const needsRetake = phase === 'retake' || phase === 'failed';
+  /** While busy and no server crop has arrived yet, cover the raw wide
+   * capture instead of showing it — see the render-side comment above. */
+  const hidingRawPhoto = busy && !showCropped;
   const statusText =
     phase === 'checking'
       ? showCropped
@@ -758,7 +779,7 @@ export function OmrCaptureCamera({
           animateShutter={false}
           // expo FocusMode: "off" = continuous AF when needed; "on" = focus-once then lock.
           autofocus="off"
-          zoom={cameraZoom}
+          zoom={CAMERA_ZOOM}
           selectedLens={selectedLens}
           pictureSize={pictureSize}
           onAvailableLensesChanged={(ev) => {
@@ -772,7 +793,13 @@ export function OmrCaptureCamera({
         {/* Guide only while live — hide once a photo is frozen for check/scan. */}
         {!photoUri && phase === 'idle' ? <OmrSheetCropGuide /> : null}
 
-        {photoUri ? (
+        {/* Never show the raw wide desk/background shot — only the flat,
+         * perspective-corrected sheet crop. Until that crop arrives, cover
+         * the raw frame with a plain "scanning" card instead (still frozen —
+         * the live camera behind it keeps moving, which would desync from
+         * the corner overlay computed for the still). On failure, the raw
+         * photo is shown so the teacher can see what went wrong. */}
+        {photoUri && !hidingRawPhoto ? (
           <Image
             key={photoUri}
             source={{ uri: photoUri }}
@@ -781,7 +808,16 @@ export function OmrCaptureCamera({
           />
         ) : null}
 
-        {!showCropped && docOverlay ? (
+        {hidingRawPhoto ? (
+          <View style={styles.scanningCover} pointerEvents="none">
+            <View style={styles.scanningCard}>
+              <ActivityIndicator color="#fff" size="large" />
+              <Text style={styles.scanningCardText}>Scanning your sheet…</Text>
+            </View>
+          </View>
+        ) : null}
+
+        {!showCropped && !hidingRawPhoto && docOverlay ? (
           <OmrDocumentQuadOverlay
             quad={docOverlay.documentQuad || docOverlay.perspectiveQuad}
             imageWidth={docOverlay.imageWidth}
@@ -923,6 +959,22 @@ export function OmrCaptureCamera({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#050A14' },
+  scanningCover: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#050A14',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 4,
+  },
+  scanningCard: {
+    alignItems: 'center',
+    gap: 14,
+  },
+  scanningCardText: {
+    color: '#F8FAFC',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

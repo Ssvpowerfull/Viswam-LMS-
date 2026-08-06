@@ -603,9 +603,13 @@ def quick_check(image_path, template_path, save_corrected_path=None, persist_cro
     from .camera_pipeline import (
         CAMERA_QUALITY_ERROR,
         COVERAGE_HARD_FLOOR,
+        _MIN_WARP_LOCK,
         coverage_score,
         enhance_camera_document,
+        log_camera_metrics,
         quad_fill_fraction,
+        quad_geometry_metrics,
+        registration_error_px,
         _validate_camera_sheet,
     )
     template = _load_template_full(template_path)
@@ -721,21 +725,52 @@ def quick_check(image_path, template_path, save_corrected_path=None, persist_cro
     stages.append(_stage('blur', 'Blur', True, f'raw var={raw_blur_var:.1f}'))
 
     # --- Document Boundary + Perspective ---
-    # Same localization cascade the full scan uses (ArUco → SIFT feature
-    # registration against the template reference → document quad +
-    # registration squares → original-corner search → paper segmentation),
-    # tried at every 90° rotation. A bespoke contour search here used to skip
-    # orientation correction entirely (a rotated capture warped straight
-    # through, sideways) and could lock onto the answer-grid's own printed
-    # border instead of the page edge — SIFT anchors to the actual template
-    # content instead of "biggest rectangle", so it doesn't make that mistake.
+    # Hierarchical multi-candidate localization (camera_localize.py):
+    # generates page-boundary candidates from several independent methods
+    # (adaptive threshold / Canny / morphology / Hough lines / edge-density
+    # / paper-color segmentation / document-contour), scores each on
+    # geometry+photometry, registers the top-K against the template
+    # independently, and ranks by a weighted combination — never trusting a
+    # single contour search's first guess. The existing ArUco/SIFT/
+    # document+corners cascade (scanner._localize_best_orientation, tried at
+    # every 90° rotation) stays in the running as one more candidate in that
+    # same ensemble (camera_localize._legacy_cascade_candidate) rather than
+    # being thrown out — it remains the most accurate single method on a
+    # well-lit, well-framed capture, and only loses the ranking when its own
+    # confidence signals are genuinely weak. Never falls back to "the
+    # largest contour" or "the image bounds" as the page — see
+    # camera_localize.py's module docstring for the full stage breakdown.
     W, H = template['canonicalWidth'], template['canonicalHeight']
-    # Deferred import: scanner.py imports this module at load time, so a
-    # top-level import here would be circular — safe once quick_check is
-    # actually called, since scanner is already fully loaded by then.
-    from .scanner import _localize_best_orientation
-    best = _localize_best_orientation(img, template)
-    loc = best[0] if best else None
+    from .camera_localize import localize_camera_document
+    debug_dir = None
+    if save_corrected_path:
+        # Stage 6 debug overlays only for the gating quick-check / final
+        # camera-prep calls, not the live peek loop (persist_crop=False) —
+        # that fires every ~400ms while aiming and would flood disk with
+        # thrown-away-frame overlays for no diagnostic benefit.
+        stem = os.path.splitext(os.path.basename(save_corrected_path))[0] or 'scan'
+        debug_dir = os.path.join(os.path.dirname(os.path.abspath(save_corrected_path)), 'trace', stem, 'localize')
+    # fast_mode for the live peek loop only (persist_crop=False fires every
+    # ~400ms while the teacher is aiming) — the full multi-method ensemble
+    # measured 0.85-11s per call depending on background complexity, which
+    # would freeze the live camera view. The gating decision (persist_crop
+    # =True) always gets the full ensemble; the client budgets up to 15s
+    # for that one call and getting it right matters more than latency.
+    hier = localize_camera_document(img, template, debug_dir=debug_dir, fast_mode=not persist_crop)
+    if hier.get('ok'):
+        loc = {
+            'ok': True,
+            'warped': hier['warped'],
+            'aligned': hier.get('aligned', True),
+            'softCornerFallback': not hier.get('cornersOk', True),
+            'foundCorners': hier.get('foundCorners') or {},
+            'warpLock': hier.get('warpLock'),
+            'method': hier.get('chosenMethod'),
+            'diagnostics': {'corners': hier.get('cornerDiag') or {}},
+        }
+    else:
+        loc = {'ok': False, 'error': hier.get('message')}
+    best = (loc, 'unknown', 0)
 
     # Even before a full lock, draw edges + fill guidance when we can see paper.
     early_quad = None
@@ -807,6 +842,17 @@ def quick_check(image_path, template_path, save_corrected_path=None, persist_cro
     except Exception:
         pass
     crop_bgr['fillFraction'] = round(fill_frac, 4)
+
+    # NOTE: a raw-quad "is this the full image frame" geometric check was
+    # tried here and reverted — find_paper_quad/find_document_quad degrade
+    # to the exact frame bounds (0px corner distance) BOTH when the detector
+    # gave up on a cluttered desk scene AND when a sheet genuinely, correctly
+    # fills ~100% of frame (a real good sample measured fillFraction=0.9985
+    # with identical 0,0,0,0 corner distances to the bad reproduction case).
+    # That geometry cannot tell the two apart in this codebase — verified by
+    # testing against both before deciding this. Template registration error
+    # (below) actually separates them: ~9px max on the good sample vs ~25px
+    # average on the bad one.
     doc_diag = {
         'found': True,
         'reason': loc.get('method') or 'localized',
@@ -960,12 +1006,82 @@ def quick_check(image_path, template_path, save_corrected_path=None, persist_cro
     stages.append(_stage('corner_detection', 'Corner Detection', True, corner_diag.get('reason') or 'all 4 found'))
 
     # Camera-only quality gate — reject before OMR rather than invent answers.
-    warp_lock = float(loc.get('warpLock') or 0.85)
+    # `warp_lock` reflects the ORIGINAL localization's confidence (before this
+    # function's own registration-square re-verification, which can be fooled
+    # by dark square-ish clutter in a busy background — a keyboard's keys,
+    # for example — landing near the expected corner positions in a bad warp).
+    # `loc.get('warpLock') or 0.85` used to silently upgrade a real 0.0 (no
+    # confidence at all) to 0.85 (high confidence), since 0.0 is falsy in
+    # Python — that let a garbage full-scene warp through as 'ready'. Use the
+    # real score, and gate on the same aligned/corners_ok signal the
+    # (already-correct) camera_pipeline.prepare_camera_sheet reject uses,
+    # instead of hardcoding both to True.
+    warp_lock = float(loc.get('warpLock') if loc.get('warpLock') is not None else 0.0)
+    aligned = bool(loc.get('aligned'))
+    soft = bool(loc.get('softCornerFallback'))
+    corners_ok = (not soft) and len(loc.get('foundCorners') or {}) >= 4
+    quad_metrics = quad_geometry_metrics(raw_quad, iw, ih) if raw_quad is not None else None
+    reg_err = registration_error_px(corner_diag)
+    # NOTE: a templateRegistrationErrorPx hard-reject (>15px) was tried here
+    # and reverted after a proper 150-image validation (49 real distinct
+    # sheets + real production review captures + controlled synthetic
+    # difficult/invalid sets — see VALIDATION_REPORT.md). Result:
+    # registration-error-alone scored AUC=0.31 (WORSE than random) at
+    # separating valid from invalid captures. The real "good" distribution
+    # ranges up to 34.9px — above the one confirmed-bad reproduction's
+    # 25.5px — so a two-example threshold (which is all that existed before
+    # this validation) does not generalize; it would have rejected a large
+    # fraction of genuinely good captures. Root cause: registration error
+    # measures whether the FOUND region aligns well to the template, not
+    # whether that region is actually the document vs. confused background —
+    # most background-heavy synthetic captures still correctly localize the
+    # real sheet and ignore the background, so this metric doesn't separate
+    # them. Kept: the warpLock/aligned/corners_ok floor below, which is an
+    # independent bug fix (a `warpLock or 0.85` bug silently upgrading a
+    # genuine 0.0 score), not a tuned threshold.
+    will_reject = bool((not aligned and warp_lock < _MIN_WARP_LOCK) or (not corners_ok and warp_lock < 0.70))
+    log_camera_metrics(
+        'quick_check.decision',
+        cornerCoordinates=(quad_metrics or {}).get('corners'),
+        pageWidthRaw=iw,
+        pageHeightRaw=ih,
+        pageWidthWarped=int(warped.shape[1]),
+        pageHeightWarped=int(warped.shape[0]),
+        warpLock=round(warp_lock, 3),
+        localizationConfidence=round(len(found) / 4.0, 3) if isinstance(found, dict) else 0.0,
+        areaRatio=(quad_metrics or {}).get('areaRatio', round(fill_frac, 4)),
+        perspectiveAngleDeg=(quad_metrics or {}).get('perspectiveAngleDeg'),
+        templateRegistrationErrorPx=round(reg_err, 2) if reg_err is not None else None,
+        method=loc.get('method'),
+        aligned=aligned,
+        cornersOk=corners_ok,
+        soft=soft,
+        willReject=will_reject,
+    )
+    if (not aligned and warp_lock < _MIN_WARP_LOCK) or (not corners_ok and warp_lock < 0.70):
+        stages.append(
+            _stage(
+                'quality',
+                'Image Quality',
+                False,
+                f'weak localization lock={warp_lock:.2f} aligned={aligned} cornersOk={corners_ok}',
+            )
+        )
+        crop_bgr['img'] = None
+        return finish(
+            'quality-low',
+            CAMERA_QUALITY_ERROR,
+            True,
+            cornersFound=CORNER_ORDER,
+            warpLock=round(warp_lock, 3),
+            fillFraction=round(fill_frac, 4),
+            diagnostics={'document': doc_diag, 'corners': corner_diag},
+        )
     ok_q, q_msg, q_scores = _validate_camera_sheet(
         warped,
         template=template,
-        corners_ok=True,
-        aligned=True,
+        corners_ok=corners_ok,
+        aligned=aligned,
         warp_lock=warp_lock,
         fill_fraction=fill_frac,
     )

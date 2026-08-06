@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 from .bubble_detector import px_from_norm
+from .grid_offset import ANSWER_COLUMNS
 from .template_loader import bubble_radius_px, template_size
 
 # Match acceptance / fitting knobs
@@ -56,8 +57,10 @@ def _iter_bubble_points(template: dict, sections: tuple = ('hdr', 'q')):
                 yield p['x'], p['y'], section
     if 'q' in sections:
         for q in template.get('questions') or []:
+            qn = int(q.get('number') or 0)
+            zone = next((f'q{a}-{b}' for a, b in ANSWER_COLUMNS if a <= qn <= b), 'question')
             for opt in q.get('options') or []:
-                yield opt['x'], opt['y'], 'question'
+                yield opt['x'], opt['y'], zone
 
 
 def detect_ring_anchors(
@@ -203,6 +206,16 @@ def build_alignment(gray: np.ndarray, template: dict, search: int = 16):
     diag['rollFieldAnchors'] = sum(
         1 for a, k in zip(anchors, keep) if a[5] == 'roll' and k
     )
+    # Same reasoning, one zone per answer-column block: a global homography
+    # can be an excellent fit overall while barely touching a given 25-
+    # question column (e.g. the fit anchors clustered elsewhere on the
+    # page) — trusting map_point() there anyway silently samples a
+    # neighboring row's bubbles. Per-column field-anchor counts let the
+    # caller fall back to that column's own ring-translation offset instead.
+    diag['columnFieldAnchors'] = {
+        f'q{a}-{b}': sum(1 for anc, k in zip(anchors, keep) if anc[5] == f'q{a}-{b}' and k)
+        for a, b in ANSWER_COLUMNS
+    }
     diag['medianResidual'] = round(med_res, 2)
     diag['medianOffset'] = round(float(np.median(raw_offsets)), 2)
     field = AlignmentField(

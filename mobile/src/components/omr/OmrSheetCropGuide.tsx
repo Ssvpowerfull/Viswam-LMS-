@@ -3,8 +3,9 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 /** Template portrait ratio (canonicalWidth / canonicalHeight). */
 const FRAME_ASPECT = 1654 / 2339;
 /** Adobe Scan–style guide: large enough to aim at, not so large the user must
- * press the phone against the desk. With ~1.2–1.5× main-camera zoom the sheet
- * naturally fills this window at a comfortable distance. */
+ * press the phone against the desk. The camera never zooms (fixed native
+ * 1×, see OmrCaptureCamera's CAMERA_ZOOM) — the teacher fills this window by
+ * physically moving closer, not by digital/software zoom. */
 const FRAME_WIDTH_FRAC = 0.78;
 const FRAME_MAX_HEIGHT_FRAC = 0.72;
 

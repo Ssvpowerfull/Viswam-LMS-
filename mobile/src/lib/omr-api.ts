@@ -115,7 +115,7 @@ export type OmrScanResult = {
   answerDetails?: Record<
     string,
     {
-      status: 'answered' | 'blank' | 'multi';
+      status: 'answered' | 'blank' | 'multi' | 'uncertain' | string;
       confidence: number;
       threshold?: number;
       marked: string[];
@@ -125,6 +125,8 @@ export type OmrScanResult = {
   answeredCount?: number;
   multiMarkedQuestions?: number[];
   skippedQuestions?: number[];
+  /** Questions the decoder flagged as too low-confidence to trust. */
+  uncertain?: number[];
   /** Overall sheet decode confidence (0..1). Scans below the server minimum are rejected. */
   scanConfidence?: number;
   questionConfidenceMean?: number;

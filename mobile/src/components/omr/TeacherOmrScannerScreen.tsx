@@ -29,6 +29,13 @@ import {
 import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
 import { processDocument } from './scanner/OmrProcessor';
+import { UnsureAnswersModal } from './scanner/UnsureAnswersModal';
+import {
+  applyTeacherMarks,
+  getUnsureQuestionNumbers,
+  waitAtLeast,
+  type OmrOption,
+} from './scanner/unsureQuestions';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -90,6 +97,28 @@ export function TeacherOmrScannerScreen() {
   const [pendingGalleryUris, setPendingGalleryUris] = useState<string[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(
     null,
+  );
+  const [galleryUnsure, setGalleryUnsure] = useState<{
+    result: OmrScanResult;
+    questions: number[];
+    resolve: (next: OmrScanResult) => void;
+  } | null>(null);
+
+  const reviewGalleryUnsure = useCallback((result: OmrScanResult) => {
+    const questions = getUnsureQuestionNumbers(result);
+    if (!questions.length) return Promise.resolve(result);
+    return new Promise<OmrScanResult>((resolve) => {
+      setGalleryUnsure({ result, questions, resolve });
+    });
+  }, []);
+
+  const finishGalleryUnsure = useCallback(
+    (next: OmrScanResult) => {
+      const pending = galleryUnsure;
+      setGalleryUnsure(null);
+      pending?.resolve(next);
+    },
+    [galleryUnsure],
   );
 
   const load = useCallback(async () => {
@@ -587,10 +616,12 @@ export function TeacherOmrScannerScreen() {
           // Same OmrProcessor call the camera path uses — no separate
           // gallery code path, so both take the exact same detect ->
           // perspective-correct -> enhance -> read pipeline.
-          const scanResult = await processDocument({
+          const started = Date.now();
+          let scanResult = await processDocument({
             uri,
             assessmentId: assessmentId || undefined,
           });
+          await waitAtLeast(started);
           if (!scanResult.ok) {
             failed += 1;
             if (errors.length < 3) {
@@ -598,6 +629,7 @@ export function TeacherOmrScannerScreen() {
             }
             continue;
           }
+          scanResult = await reviewGalleryUnsure(scanResult);
           handleScanned(scanResult, uri);
           added += 1;
           if (!scanResult.rollNumberComplete) unclearRoll += 1;
@@ -1233,8 +1265,22 @@ export function TeacherOmrScannerScreen() {
         capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
       />
 
+      <UnsureAnswersModal
+        visible={Boolean(galleryUnsure)}
+        result={galleryUnsure?.result || null}
+        questions={galleryUnsure?.questions || []}
+        onSkip={() => {
+          if (!galleryUnsure) return;
+          finishGalleryUnsure(galleryUnsure.result);
+        }}
+        onSave={(marks: Record<number, OmrOption[]>) => {
+          if (!galleryUnsure) return;
+          finishGalleryUnsure(applyTeacherMarks(galleryUnsure.result, marks));
+        }}
+      />
+
       <Modal
-        visible={pendingGalleryUris.length > 0}
+        visible={pendingGalleryUris.length > 0 && !galleryUnsure}
         animationType="slide"
         transparent
         onRequestClose={cancelPendingGallery}

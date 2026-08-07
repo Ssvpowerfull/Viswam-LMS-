@@ -57,7 +57,7 @@ from .constants import (
 )
 from .detector import localize_sheet
 from .grader import build_success_payload
-from .preprocess import enhance_for_bubbles
+from .preprocess import enhance_for_bubbles, clarity_boost_bgr
 from .quality import evaluate_quality, laplacian_variance
 from .template_loader import bubble_radius_px, load_template, read_image_any, template_size
 from .yolo_fallback import refine_uncertain_bubbles
@@ -233,6 +233,9 @@ def scan(
         except Exception:
             pass
 
+    # Clarity boost on the warped page (phone noise / soft focus) before
+    # bubble sampling — same path for camera shutter and gallery upload.
+    warped = clarity_boost_bgr(warped)
     enhanced = enhance_for_bubbles(warped)
     # Prefer blue-ink emphasis plane for pen marks on cool-lit paper.
     ink_gray = ink_emphasis_gray(warped)
@@ -902,6 +905,13 @@ def scan(
     # 20-24 regressed (starts colliding with neighboring-row content), so
     # this is an empirically found local optimum, not just "wider is safer".
     blank_rescue_search = 18 if (zone_aligned or align_trusted) else 0
+    # Low-res phone captures need a wider rescue window — bubble centers drift more.
+    try:
+        _le = max(int(img.shape[0]), int(img.shape[1]))
+        if _le < 2200:
+            blank_rescue_search = max(blank_rescue_search, 28)
+    except Exception:
+        pass
     if blank_rescue_search and dark_map is None:
         dark_map = build_darkness_map(gray, radius_px)
 
@@ -1010,6 +1020,17 @@ def scan(
 
     answered_n = len([1 for a in answers.values() if a])
     total_q = max(len(answers), 1)
+
+    # Phone / Expo Go stills under ~2200px long edge are a major accuracy risk —
+    # sampling drifts and confidence can look high while answers are wrong.
+    try:
+        img_h, img_w = int(img.shape[0]), int(img.shape[1])
+        input_long_edge = max(img_h, img_w)
+    except Exception:
+        input_long_edge = 0
+    if 0 < input_long_edge < 2200:
+        warnings.append(f'low-res-input:{img_w}x{img_h}')
+        overall_confidence = float(min(overall_confidence, 0.78))
 
     # Only reject obvious mis-reads (printed-9 snap / near-empty decode on a
     # weak soft warp). Incomplete roll + missing program is OK — teacher can type it.

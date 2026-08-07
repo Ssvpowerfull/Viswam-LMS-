@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -16,6 +16,12 @@ import { ScannerBanners } from './ScannerBanners';
 import { ScannerFooter } from './ScannerFooter';
 import { useAutoResume, useScannerState } from './ScannerStateMachine';
 import { useSheetProcessing } from './useSheetProcessing';
+import { UnsureAnswersModal } from './UnsureAnswersModal';
+import {
+  applyTeacherMarks,
+  getUnsureQuestionNumbers,
+  type OmrOption,
+} from './unsureQuestions';
 import type { Quad } from './useCornerDrag';
 
 type Props = {
@@ -25,6 +31,12 @@ type Props = {
   assessmentId?: string;
   onScanned: (result: OmrScanResult, uri: string) => void;
   capturedRollNumbers?: string[];
+};
+
+type UnsureReview = {
+  result: OmrScanResult;
+  questions: number[];
+  resolve: (next: OmrScanResult) => void;
 };
 
 /**
@@ -44,6 +56,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
 
   const cancelledRef = useRef(false);
   const shutterLockRef = useRef(false);
+  const [unsureReview, setUnsureReview] = useState<UnsureReview | null>(null);
 
   useEffect(() => {
     cancelledRef.current = !visible;
@@ -53,35 +66,55 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     };
   }, [visible]);
 
+  const reviewUnsure = useCallback((result: OmrScanResult) => {
+    const questions = getUnsureQuestionNumbers(result);
+    if (!questions.length) return Promise.resolve(result);
+    return new Promise<OmrScanResult>((resolve) => {
+      setUnsureReview({ result, questions, resolve });
+    });
+  }, []);
+
+  const finishUnsure = useCallback((next: OmrScanResult) => {
+    const pending = unsureReview;
+    setUnsureReview(null);
+    pending?.resolve(next);
+  }, [unsureReview]);
+
   const runProcess = useSheetProcessing({
     assessmentId,
     capturedRollNumbers,
     onScanned,
     dispatch,
     isCancelled: () => cancelledRef.current,
+    reviewUnsure,
   });
 
-  const detectionEnabled = visible && state.phase === 'idle' && Boolean(permission?.granted);
+  const detectionEnabled =
+    visible && state.phase === 'idle' && Boolean(permission?.granted) && !unsureReview;
   const { tick, stop: stopDetection } = useLiveDetectionLoop({ enabled: detectionEnabled, camera });
 
   const captureAndProcess = useCallback(async () => {
-    if (shutterLockRef.current || state.phase !== 'idle') return;
+    if (shutterLockRef.current || state.phase !== 'idle' || unsureReview) return;
     shutterLockRef.current = true;
     stopDetection();
     autoCapture.reset();
     try {
-      // Ensure Photo / max WxH is applied before the still (avoids ~1200px frames).
-      await camera.ensurePictureSize();
-      if (cancelledRef.current) return;
-      const photo = await camera.captureStill();
+      const photo = await camera.captureOmrStill();
       if (cancelledRef.current) return;
       if (!photo?.uri) {
-        dispatch({ type: 'FAILED', uri: null, message: 'Could not capture photo — tap again' });
+        dispatch({
+          type: 'FAILED',
+          uri: null,
+          message: 'High-res capture cancelled. Tap shutter and take the sheet with the system camera.',
+        });
         return;
       }
-      if (__DEV__ && photo.width && photo.height) {
+      if (__DEV__) {
         // eslint-disable-next-line no-console
-        console.log(`[omr-camera] still ${photo.width}x${photo.height} size=${camera.pictureSize || '-'}`);
+        console.log(
+          `[omr-camera] using ${photo.width || '?'}x${photo.height || '?'} ` +
+            `(${photo.usedSystemCamera ? 'system' : 'in-app'})`,
+        );
       }
       dispatch({ type: 'CAPTURED', uri: photo.uri });
       await runProcess(photo.uri);
@@ -90,13 +123,11 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     } finally {
       shutterLockRef.current = false;
     }
-  }, [autoCapture, camera, dispatch, runProcess, state.phase, stopDetection]);
+  }, [autoCapture, camera, dispatch, runProcess, state.phase, stopDetection, unsureReview]);
 
-  // Auto-capture: feed every live tick to the engine; fire when it says so.
   useEffect(() => {
     if (!detectionEnabled || !tick || !camera.pictureSizeReady) return;
-    const { shouldFire } = autoCapture.evaluate(tick);
-    if (shouldFire) void captureAndProcess();
+    autoCapture.evaluate(tick);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick, detectionEnabled, camera.pictureSizeReady]);
 
@@ -115,7 +146,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     void runProcess(state.photoUri, quad);
   };
 
-  const busy = state.phase === 'processing';
+  const busy = state.phase === 'processing' && !unsureReview;
   const manualAdjusting = state.phase === 'manual-adjust';
   const tooSmall = isDocumentTooSmall(tick?.fillFraction ?? null);
   const liveText = tick ? (tooSmall ? MOVE_CLOSER_TEXT : liveMessage(tick.status)) : null;
@@ -124,7 +155,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     : liveText ||
       (state.capturedCount > 0
         ? `${state.capturedCount} sheet${state.capturedCount === 1 ? '' : 's'} captured — tap for the next`
-        : 'Fit the sheet in the frame, then tap');
+        : 'Green frame = ready · tap shutter for high-res photo');
 
   let body = null;
   if (!permission) {
@@ -144,8 +175,8 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
           facing="back"
           mode="picture"
           animateShutter={false}
-          autofocus="on" // continuous autofocus
-          zoom={CAMERA_ZOOM} // no digital zoom, ever
+          autofocus="on"
+          zoom={CAMERA_ZOOM}
           selectedLens={camera.selectedLens}
           pictureSize={camera.pictureSize}
           onAvailableLensesChanged={(ev) => camera.onAvailableLensesChanged(ev?.lenses || [])}
@@ -153,7 +184,11 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
         />
 
         {state.phase === 'idle' && tick ? (
-          <CaptureOverlay overlay={tick.overlay} allCornersFound={Boolean(tick.allCornersFound)} confidence={tick.confidence} />
+          <CaptureOverlay
+            overlay={tick.overlay}
+            allCornersFound={Boolean(tick.allCornersFound)}
+            confidence={tick.confidence}
+          />
         ) : null}
 
         {state.photoUri && !manualAdjusting ? (
@@ -165,6 +200,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
             <View style={styles.busyCard}>
               <ActivityIndicator color="#fff" size="large" />
               <Text style={styles.busyCardText}>Reading your sheet…</Text>
+              <Text style={styles.busyCardSub}>Usually takes about 2–3 seconds</Text>
             </View>
           </View>
         ) : null}
@@ -190,7 +226,14 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
         {!manualAdjusting ? (
           <SafeAreaView style={StyleSheet.absoluteFill} edges={['bottom']} pointerEvents="box-none">
             <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 10 }]}>
-              <Pressable style={styles.closeBtn} onPress={onClose} accessibilityLabel="Close camera">
+              <Pressable
+                style={[styles.closeBtn, (busy || Boolean(unsureReview)) && styles.closeBtnDisabled]}
+                onPress={() => {
+                  if (busy || unsureReview) return;
+                  onClose();
+                }}
+                accessibilityLabel="Close camera"
+              >
                 <Ionicons name="close" size={22} color="#fff" />
               </Pressable>
               <View style={styles.headerText}>
@@ -206,7 +249,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
             <View style={styles.footer}>
               <ScannerFooter
                 needsRetake={state.phase === 'failed'}
-                showShutter={state.phase === 'idle'}
+                showShutter={state.phase === 'idle' && !unsureReview}
                 busy={busy}
                 statusText={statusText}
                 onShutter={() => void captureAndProcess()}
@@ -216,12 +259,35 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
             </View>
           </SafeAreaView>
         ) : null}
+
+        <UnsureAnswersModal
+          visible={Boolean(unsureReview)}
+          result={unsureReview?.result || null}
+          questions={unsureReview?.questions || []}
+          onSkip={() => {
+            if (!unsureReview) return;
+            finishUnsure(unsureReview.result);
+          }}
+          onSave={(marks: Record<number, OmrOption[]>) => {
+            if (!unsureReview) return;
+            finishUnsure(applyTeacherMarks(unsureReview.result, marks));
+          }}
+        />
       </View>
     );
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={() => {
+        if (state.phase === 'processing' || unsureReview) return;
+        onClose();
+      }}
+      statusBarTranslucent
+    >
       {body}
     </Modal>
   );
@@ -229,10 +295,25 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#050A14' },
-  busyCover: { ...StyleSheet.absoluteFillObject, backgroundColor: '#050A14', alignItems: 'center', justifyContent: 'center', zIndex: 4 },
-  busyCard: { alignItems: 'center', gap: 14 },
+  busyCover: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#050A14',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 4,
+  },
+  busyCard: { alignItems: 'center', gap: 10 },
   busyCardText: { color: '#F8FAFC', fontSize: 14, fontWeight: '700' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8, zIndex: 20 },
+  busyCardSub: { color: 'rgba(248,250,252,0.65)', fontSize: 12, fontWeight: '500' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    zIndex: 20,
+  },
+  closeBtnDisabled: { opacity: 0.35 },
   closeBtn: {
     width: 48,
     height: 48,

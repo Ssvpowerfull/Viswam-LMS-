@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
 """
-Long-lived warm worker — backend/services/omrWorker.js spawns this ONCE and
-keeps it alive, instead of Node cold-spawning omr_scanner.py per request
-(which pays Python interpreter + cv2/numpy/omr-package import cost every
-single call). This process pays that cost once at startup, then answers
-requests fast.
+Long-lived warm worker — backend/services/omrWorker.js spawns this ONCE.
 
 Protocol: one JSON object per line on stdin, one JSON object per line on
-stdout, matched by "id". A malformed or failing request replies with
-{id, ok:false, ...} and the loop keeps running — a single bad frame must
-never kill the worker.
+stdout, matched by "id".
 """
 
 from __future__ import annotations
@@ -23,16 +17,9 @@ _BACKEND = os.path.dirname(os.path.dirname(_HERE))
 if _BACKEND not in sys.path:
     sys.path.insert(0, _BACKEND)
 
-from omr import OmrProcessor, load_template  # noqa: E402
+from omr.omr_processor import OmrProcessor  # noqa: E402
 
 _processor = OmrProcessor()
-_template_cache: dict[str, dict] = {}
-
-
-def _template(path: str) -> dict:
-    if path not in _template_cache:
-        _template_cache[path] = load_template(path)
-    return _template_cache[path]
 
 
 def _handle(request: dict) -> dict:
@@ -43,10 +30,11 @@ def _handle(request: dict) -> dict:
         if mode == 'detect':
             result = _processor.detect_live(image_path)
         else:
-            template = _template(request['template_path'])
+            template_path = request['template_path']
+            _processor._template_path = template_path
             result = _processor.process(
                 image_path,
-                template,
+                template_path,
                 manual_quad=request.get('manual_quad'),
                 save_corrected_path=request.get('save_corrected_path') or None,
             )

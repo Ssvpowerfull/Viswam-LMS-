@@ -1,22 +1,30 @@
 """
-Viswam Edutech OMR package — rebuilt from scratch (contour-based document
-detection, perspective correction, enhancement, template alignment,
-roll-number/bubble detection). See README.md for the pipeline overview.
+Viswam Edutech enterprise OMR package (offline OpenCV).
 
 Public API:
-  from omr import OmrProcessor
-  from omr.template_io import load_template
+  from omr.scanner import scan, quick_check
+  from omr.template_loader import load_template
 """
 
-from .constants import MIN_SCAN_CONFIDENCE, UNCERTAIN_CONFIDENCE, VALIDATION_MESSAGES
-from .omr_processor import OmrProcessor
-from .template_io import load_template, read_image_any
+from .constants import (
+    MIN_SCAN_CONFIDENCE,
+    ROLL_NUMBER_REJECT_ERROR,
+    WARP_VERIFICATION_ERROR,
+    UNCERTAIN_CONFIDENCE,
+)
+from .confidence import pick_winner, pick_single
+from .scanner import scan, quick_check
+from .template_loader import load_template, read_image_any
 
 __all__ = [
-    'OmrProcessor',
+    'scan',
+    'quick_check',
     'load_template',
     'read_image_any',
+    'pick_winner',
+    'pick_single',
     'MIN_SCAN_CONFIDENCE',
+    'ROLL_NUMBER_REJECT_ERROR',
+    'WARP_VERIFICATION_ERROR',
     'UNCERTAIN_CONFIDENCE',
-    'VALIDATION_MESSAGES',
 ]

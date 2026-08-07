@@ -70,11 +70,18 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     stopDetection();
     autoCapture.reset();
     try {
+      // Ensure Photo / max WxH is applied before the still (avoids ~1200px frames).
+      await camera.ensurePictureSize();
+      if (cancelledRef.current) return;
       const photo = await camera.captureStill();
       if (cancelledRef.current) return;
       if (!photo?.uri) {
         dispatch({ type: 'FAILED', uri: null, message: 'Could not capture photo — tap again' });
         return;
+      }
+      if (__DEV__ && photo.width && photo.height) {
+        // eslint-disable-next-line no-console
+        console.log(`[omr-camera] still ${photo.width}x${photo.height} size=${camera.pictureSize || '-'}`);
       }
       dispatch({ type: 'CAPTURED', uri: photo.uri });
       await runProcess(photo.uri);
@@ -87,11 +94,11 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
 
   // Auto-capture: feed every live tick to the engine; fire when it says so.
   useEffect(() => {
-    if (!detectionEnabled || !tick) return;
+    if (!detectionEnabled || !tick || !camera.pictureSizeReady) return;
     const { shouldFire } = autoCapture.evaluate(tick);
     if (shouldFire) void captureAndProcess();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, detectionEnabled]);
+  }, [tick, detectionEnabled, camera.pictureSizeReady]);
 
   const openManualAdjust = () =>
     dispatch({

@@ -1,73 +1,95 @@
-"""
-Fresh threshold values for the rebuilt OMR pipeline.
+"""OMR pipeline constants — enterprise offline scanner."""
 
-These are engineering-judgment starting points, not re-derived calibration
-against real scanned sheets — the previous engine's thresholds came from
-extensive production tuning this rewrite intentionally does not carry
-forward. Expect to revisit these numbers after testing against real
-printed sheets.
-"""
+# Winner-take-all / ambiguity (0..1 confidence scale)
+AMBIGUITY_CONFIDENCE_MARGIN = 0.12
+MIN_OPTION_CONFIDENCE = 0.38
+MIN_SCAN_CONFIDENCE = 0.45
+MIN_ROLL_CONFIDENCE = 0.50
 
-from __future__ import annotations
+# Enterprise rule: do not guess below this — mark UNCERTAIN
+UNCERTAIN_CONFIDENCE = 0.80
 
-# --- Document detection -----------------------------------------------
-# A detected quad must cover at least this fraction of the frame to be
-# considered "the document" rather than background clutter.
+# Bubble ink sampling
+BUBBLE_INK_VALUE = 140
+FALLBACK_ABS_THRESHOLD = 60.0
+MIN_REL_MARGIN = 12.0
+
+# Minimum printed-bubble-ring anchors (out of ~440 on the sheet) that must be
+# found somewhere on the warped page before a localization is trusted at all.
+# Corner-square detection can be fooled by cluttered backgrounds (e.g. a
+# keyboard's keys look like small dark registration squares) into reporting a
+# confident but geometrically bogus warp; near-zero ring anchors is decisive
+# evidence the warped image isn't actually the sheet, regardless of warpLock.
+RING_ANCHOR_PLAUSIBILITY_FLOOR = 3
+
+# Document detection
+DOC_MIN_AREA_FRAC = 0.08
+DOC_MAX_ASPECT_DIFF = 0.45
+CORNER_SEARCH_RADIUS_FACTOR = 0.6
+CORNER_ORDER = ['tl', 'tr', 'br', 'bl']
+
+# Quick-check quality gates
+QUICK_MIN_BLUR_VAR = 25.0
+QUICK_DARK_MEAN = 50.0
+QUICK_GLARE_FRACTION = 0.90
+QUICK_BRIGHT_MEAN = 248.0
+
+# ArUco (optional on printed sheets — IDs for TL,TR,BR,BL)
+ARUCO_DICT_NAME = 'DICT_4X4_50'
+ARUCO_CORNER_IDS = {'tl': 0, 'tr': 1, 'br': 2, 'bl': 3}
+
+LOW_SCAN_CONFIDENCE_ERROR = (
+    'Scan confidence too low. Retake with better lighting, focus, and the sheet fully in frame.'
+)
+ROLL_NUMBER_REJECT_ERROR = (
+    'Roll number not clear. Retake with all roll-number bubbles clearly and uniquely filled.'
+)
+WARP_VERIFICATION_ERROR = (
+    'Could not lock onto the sheet corners. Flatten the paper, keep all 4 black '
+    'corner squares clearly in frame, and retake (or upload a clearer photo).'
+)
+SHEET_INCOMPLETE_ERROR = (
+    'Sheet incomplete — not all corners are visible. Move the full sheet inside the frame.'
+)
+FOLDED_SHEET_ERROR = (
+    'Sheet appears folded or creased. Flatten the sheet on a flat surface and retake.'
+)
+MOTION_BLUR_ERROR = (
+    'Motion blur detected. Hold the phone steady and wait for focus before capturing.'
+)
+
+# --- Live detect / new CLI overlay (DocumentDetector + QualityValidator) ---
+# Aliases kept so detect-live keeps working while process uses the tuned scan().
 DOC_MIN_AREA_FRACTION = 0.10
-# ...and at most this much — a quad covering ~all of the frame is almost
-# always the detector giving up and returning the photo's own border.
 DOC_MAX_AREA_FRACTION = 0.97
-
-# --- Live detection loop (fast, per-frame) ------------------------------
-LIVE_MIN_FILL_FRACTION = 0.45  # "too-far" below this even with 4 corners
-LIVE_MIN_BLUR_VARIANCE = 35.0  # Laplacian variance floor for "sharp enough"
+LIVE_MIN_FILL_FRACTION = 0.45
+LIVE_MIN_BLUR_VARIANCE = 35.0
 LIVE_MIN_BRIGHTNESS = 70.0
 LIVE_MAX_BRIGHTNESS = 245.0
-LIVE_MAX_GLARE_FRACTION = 0.12  # overexposed-pixel fraction
-LIVE_READY_STABILITY_TICKS = 2  # consecutive good ticks required to fire
-
-# --- Full post-capture quality gate -------------------------------------
+LIVE_MAX_GLARE_FRACTION = 0.12
+LIVE_READY_STABILITY_TICKS = 2
 FULL_MIN_BLUR_VARIANCE = 45.0
 FULL_MIN_BRIGHTNESS = 80.0
 FULL_MAX_BRIGHTNESS = 245.0
 FULL_MAX_GLARE_FRACTION = 0.10
 FULL_MIN_CONTRAST = 20.0
-
-# --- Template alignment --------------------------------------------------
-# Corner marker search window as a fraction of the marker's own size —
-# absorbs small warp/perspective residual error without drifting onto
-# printed content nearby.
 CORNER_SEARCH_FACTOR = 1.6
 CORNER_MIN_CONFIDENCE = 0.55
-
-# --- Bubble detection ------------------------------------------------
-BUBBLE_SEARCH_RADIUS_FACTOR = 0.6  # sample radius as a fraction of template bubble radius
+BUBBLE_SEARCH_RADIUS_FACTOR = 0.6
 BUBBLE_RING_INNER_FACTOR = 0.75
 BUBBLE_RING_OUTER_FACTOR = 1.4
-MIN_OPTION_CONFIDENCE = 0.35
-AMBIGUITY_MARGIN = 0.12
-MIN_SCAN_CONFIDENCE = 0.45
-MIN_ROLL_CONFIDENCE = 0.50
-# Enterprise rule: never silently guess below this — mark the question
-# 'uncertain' instead of trusting a low-margin winner-take-all decision.
-UNCERTAIN_CONFIDENCE = 0.80
-
-# --- Shared validation status vocabulary --------------------------------
-# The single source of truth for status codes returned by both detect_live
-# and process — the mobile QualityValidator maps these 1:1 to display text,
-# so a status added here must be added there too.
-STATUS_NO_DOCUMENT = 'no-document'  # "Paper not detected"
-STATUS_TOO_FAR = 'too-far'  # "Move closer"
-STATUS_PARTIAL_CORNERS = 'partial-corners'  # "Align the sheet / fit all 4 corners"
-STATUS_BLURRY = 'blurry'  # "Hold steady"
-STATUS_UNSTABLE = 'unstable'  # "Hold steady"
-STATUS_DARK = 'dark'  # "Too dark"
-STATUS_GLARE = 'glare'  # "Reduce glare"
-STATUS_LOW_QUALITY = 'low-quality'  # generic post-capture reject
+AMBIGUITY_MARGIN = AMBIGUITY_CONFIDENCE_MARGIN
+STATUS_NO_DOCUMENT = 'no-document'
+STATUS_TOO_FAR = 'too-far'
+STATUS_PARTIAL_CORNERS = 'partial-corners'
+STATUS_BLURRY = 'blurry'
+STATUS_UNSTABLE = 'unstable'
+STATUS_DARK = 'dark'
+STATUS_GLARE = 'glare'
+STATUS_LOW_QUALITY = 'low-quality'
 STATUS_READY = 'ready'
 STATUS_ERROR = 'error'
-
-VALIDATION_MESSAGES: dict[str, str] = {
+VALIDATION_MESSAGES = {
     STATUS_NO_DOCUMENT: 'Paper not detected',
     STATUS_TOO_FAR: 'Move closer',
     STATUS_PARTIAL_CORNERS: 'Fit all 4 corners in frame',

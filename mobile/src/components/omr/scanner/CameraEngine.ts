@@ -1,23 +1,25 @@
-import { useCallback, useState, type RefObject } from 'react';
+import { useCallback, useRef, useState, type RefObject } from 'react';
+import { Platform } from 'react-native';
 import type { CameraView } from 'expo-camera';
 
 /**
  * Camera module — device-level concerns only: lens/picture-size selection
- * (locked once, fixed aspect ratio) and taking stills. No document
- * detection, no quality gating, no scan orchestration.
+ * (locked once) and taking stills. No document detection / OMR logic.
+ *
+ * iOS Expo Camera uses named presets (Photo / High / 3840x2160 / …), not the
+ * Android WxH list. Preferring "Photo" unlocks gallery-class resolution
+ * (full still sensor). The old picker skipped "Photo" and often left the
+ * session on a low video-ish preset (~1200px tall).
  */
 
-/** Template canonical aspect ratio (portrait) — the fixed picture size is
- * chosen to match this so the capture frame never changes shape mid-session. */
+/** Template canonical aspect (portrait) — used when choosing among WxH sizes. */
 const TEMPLATE_ASPECT = 1654 / 2339;
-/** Comfortably above what OMR needs after crop/enhance — see CameraEngine
- * README note: picking the outright largest available size produces
- * multi-tens-of-MB JPEGs that are slow to encode/upload. */
-const TARGET_LONG_EDGE_PX = 3200;
+/** Soft cap so we don't encode multi-tens-of-MB stills on high-MP Androids. */
+const MAX_LONG_EDGE_PX = 4096;
+/** Prefer at least this many pixels on the long edge when WxH sizes exist. */
+const MIN_PREFERRED_LONG_EDGE_PX = 2400;
 
-/** No digital zoom, ever — expo `zoom` is 0..1 = fraction of device max
- * zoom, not an optical multiplier. Framing is the teacher's job (move
- * closer), guided by the live overlay. */
+/** No digital zoom — framing is the teacher's job. */
 export const CAMERA_ZOOM = 0;
 
 type ParsedSize = { raw: string; longEdge: number; area: number; aspectDiff: number };
@@ -32,16 +34,39 @@ function parseSize(raw: string): ParsedSize | null {
   return { raw, longEdge, area: w * h, aspectDiff: Math.abs(shortEdge / longEdge - TEMPLATE_ASPECT) };
 }
 
-/** Fixed aspect ratio: picks the picture size closest to the template's
- * aspect ratio, preferring the smallest one that still clears the target
- * resolution. Called once at camera-ready and never re-picked. */
-export function pickFixedPictureSize(sizes: string[]): string | undefined {
-  const parsed = sizes.map(parseSize).filter((v): v is ParsedSize => v != null);
-  if (!parsed.length) return sizes[0];
+function findPreset(sizes: string[], name: string): string | undefined {
+  const key = name.toLowerCase();
+  return sizes.find((s) => String(s).trim().toLowerCase() === key);
+}
 
-  const meetsTarget = parsed.filter((p) => p.longEdge >= TARGET_LONG_EDGE_PX);
-  const pool = meetsTarget.length ? meetsTarget : parsed;
-  return pool.sort((a, b) => a.aspectDiff - b.aspectDiff || a.area - b.area)[0].raw;
+/**
+ * Pick the highest-quality still size the device exposes.
+ * - iOS: prefer "Photo" (full still), then largest WxH, then "High"
+ * - Android: prefer largest WxH under the soft cap, near template aspect
+ */
+export function pickFixedPictureSize(sizes: string[]): string | undefined {
+  if (!sizes?.length) return undefined;
+
+  // Full-resolution still preset (iOS AVCaptureSession.Preset.photo).
+  const photo = findPreset(sizes, 'Photo');
+  if (photo) return photo;
+
+  const parsed = sizes.map(parseSize).filter((v): v is ParsedSize => v != null);
+  if (parsed.length) {
+    const underCap = parsed.filter((p) => p.longEdge <= MAX_LONG_EDGE_PX);
+    const pool = underCap.length ? underCap : parsed;
+    const bigEnough = pool.filter((p) => p.longEdge >= MIN_PREFERRED_LONG_EDGE_PX);
+    const candidates = bigEnough.length ? bigEnough : pool;
+    // Best aspect match, then LARGEST area (not smallest — that was the old bug).
+    candidates.sort((a, b) => a.aspectDiff - b.aspectDiff || b.area - a.area);
+    const best = candidates[0];
+    if (best && best.longEdge >= 1600) return best.raw;
+  }
+
+  const high = findPreset(sizes, 'High');
+  if (high) return high;
+
+  return parsed.sort((a, b) => b.area - a.area)[0]?.raw || sizes[0];
 }
 
 /** Prefer the built-in 1× wide (main) lens — never ultra-wide / 0.5×. */
@@ -61,35 +86,66 @@ export function pickMainLens(lenses: string[]): string | undefined {
 export type CameraEngine = {
   pictureSize: string | undefined;
   selectedLens: string | undefined;
+  /** True once we've locked a picture size (or confirmed none are available). */
+  pictureSizeReady: boolean;
+  ensurePictureSize: () => Promise<void>;
   onCameraReady: () => Promise<void>;
   onAvailableLensesChanged: (lenses: string[]) => void;
-  /** `fast: true` = cheap, low-quality still for the live detection loop,
-   * never used as OMR input. Otherwise a full-quality still — quality 1,
-   * no compression before server-side processing. */
-  captureStill: (opts?: { fast?: boolean }) => Promise<{ uri?: string } | undefined>;
+  /** `fast: true` = cheap still for live detect only. Otherwise max-quality OMR still. */
+  captureStill: (opts?: { fast?: boolean }) => Promise<{ uri?: string; width?: number; height?: number } | undefined>;
 };
 
 export function useCameraEngine(cameraRef: RefObject<CameraView | null>): CameraEngine {
-  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
+  // iOS: start on Photo immediately so the first shutter isn't stuck on .high video preset.
+  const [pictureSize, setPictureSize] = useState<string | undefined>(
+    Platform.OS === 'ios' ? 'Photo' : undefined,
+  );
   const [selectedLens, setSelectedLens] = useState<string | undefined>(undefined);
-  const [sizeLocked, setSizeLocked] = useState(false);
+  const [pictureSizeReady, setPictureSizeReady] = useState(Platform.OS === 'ios');
+  const sizeLockedRef = useRef(false);
+  const readyRef = useRef(Platform.OS === 'ios');
+  const settledOnceRef = useRef(false);
 
-  const onCameraReady = useCallback(async () => {
+  const lockPictureSize = useCallback(async () => {
     try {
       const cam = cameraRef.current;
-      if (!sizeLocked) {
+      if (!sizeLockedRef.current) {
         const sizes = await cam?.getAvailablePictureSizesAsync?.();
         if (sizes?.length) {
-          setPictureSize(pickFixedPictureSize(sizes));
-          setSizeLocked(true); // fixed for the rest of this session
+          const picked = pickFixedPictureSize(sizes);
+          if (__DEV__) {
+            // eslint-disable-next-line no-console
+            console.log(`[omr-camera] pictureSize=${picked || '-'} from [${sizes.join(', ')}]`);
+          }
+          setPictureSize(picked);
+          sizeLockedRef.current = true;
+        } else if (Platform.OS === 'ios') {
+          // Keep the Photo default when the device list is empty / unavailable.
+          sizeLockedRef.current = true;
         }
       }
       const lenses = await cam?.getAvailableLensesAsync?.();
       if (lenses?.length) setSelectedLens((prev) => prev || pickMainLens(lenses));
     } catch {
-      // Device may not expose sizes/lenses — capture still works at defaults.
+      if (Platform.OS === 'ios') sizeLockedRef.current = true;
+    } finally {
+      readyRef.current = true;
+      setPictureSizeReady(true);
     }
-  }, [cameraRef, sizeLocked]);
+  }, [cameraRef]);
+
+  const onCameraReady = useCallback(async () => {
+    await lockPictureSize();
+  }, [lockPictureSize]);
+
+  const ensurePictureSize = useCallback(async () => {
+    await lockPictureSize();
+    // First shutter: give CameraView a beat to apply pictureSize="Photo" / WxH.
+    if (!settledOnceRef.current) {
+      settledOnceRef.current = true;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }, [lockPictureSize]);
 
   const onAvailableLensesChanged = useCallback((lenses: string[]) => {
     setSelectedLens((prev) => prev || pickMainLens(lenses));
@@ -99,12 +155,31 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
     async (opts) => {
       if (!cameraRef.current) return undefined;
       if (opts?.fast) {
-        return cameraRef.current.takePictureAsync({ quality: 0.3, skipProcessing: true, shutterSound: false });
+        return cameraRef.current.takePictureAsync({
+          quality: 0.3,
+          skipProcessing: true,
+          shutterSound: false,
+        });
       }
-      return cameraRef.current.takePictureAsync({ quality: 1, shutterSound: false });
+      // Full OMR still: max JPEG quality, process for correct orientation,
+      // never skipProcessing (that path returns a small/fast preview-class frame).
+      return cameraRef.current.takePictureAsync({
+        quality: 1,
+        skipProcessing: false,
+        shutterSound: false,
+        exif: true,
+      });
     },
     [cameraRef],
   );
 
-  return { pictureSize, selectedLens, onCameraReady, onAvailableLensesChanged, captureStill };
+  return {
+    pictureSize,
+    selectedLens,
+    pictureSizeReady,
+    ensurePictureSize,
+    onCameraReady,
+    onAvailableLensesChanged,
+    captureStill,
+  };
 }

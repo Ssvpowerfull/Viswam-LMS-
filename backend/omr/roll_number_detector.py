@@ -1,5 +1,11 @@
 """RollNumberDetector — reads every roll-number digit column via
-BubbleDetector against template.rollNumber[]."""
+BubbleDetector against template.rollNumber[].
+
+Rules per column:
+  - nothing marked  → '0'
+  - one clear mark  → that digit
+  - multi / unclear → '?' (teacher must confirm)
+"""
 
 from __future__ import annotations
 
@@ -13,7 +19,7 @@ from .template_io import bubble_radius_px, template_size
 
 @dataclass
 class RollNumberResult:
-    roll_number: str  # '?' in place of any unresolved digit
+    roll_number: str  # '?' only for ambiguous columns; blank columns are '0'
     complete: bool
     confidence: float
     ambiguous_positions: list[int]
@@ -30,6 +36,7 @@ class RollNumberDetector:
         digits: list[str] = []
         confidences: list[float] = []
         ambiguous: list[int] = []
+        marked_count = 0
 
         for column in template.get('rollNumber', []):
             options = column.get('options', [])
@@ -41,13 +48,23 @@ class RollNumberDetector:
             confidences.append(decision.confidence)
             if decision.status == 'answered' and decision.index is not None:
                 digits.append(str(options[decision.index]['digit']))
+                marked_count += 1
+            elif decision.status == 'blank':
+                # Unmarked column counts as digit 0 (zero-padded roll grid).
+                digits.append('0')
             else:
+                # multi / anything else — do not guess
                 digits.append('?')
                 ambiguous.append(position)
 
-        roll_number = ''.join(digits)
         expected_digits = int(template.get('rollNumberDigits', len(digits)))
-        complete = '?' not in roll_number and len(roll_number) == expected_digits
+        # Entire grid empty → show "0", incomplete so teacher can type the real roll.
+        if marked_count == 0 and not ambiguous:
+            roll_number = '0'
+            complete = False
+        else:
+            roll_number = ''.join(digits)
+            complete = '?' not in roll_number and len(roll_number) == expected_digits
         mean_confidence = float(np.mean(confidences)) if confidences else 0.0
 
         return RollNumberResult(

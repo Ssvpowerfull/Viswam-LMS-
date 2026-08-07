@@ -14,6 +14,9 @@ const SPLASH_VC_MISSING =
 /** Legacy oversized SecureStore writes — user profile now uses AsyncStorage. */
 const SECURE_STORE_SIZE =
   /Value being stored in SecureStore is larger than 2048 bytes/i;
+/** Expo Go / New Arch: Perf Monitor is not a TurboModule — harmless lookup noise. */
+const PERF_MONITOR_TURBO_NIL =
+  /TurboModule.*RCTPerfMonitor.*returned nil|RCTPerfMonitor.*getTurboModule/i;
 
 function isIgnorableDevNoise(text: string): boolean {
   return (
@@ -22,7 +25,8 @@ function isIgnorableDevNoise(text: string): boolean {
     EXPO_GO_PUSH_REMOVED.test(text) ||
     EXOPLAYER_WRONG_THREAD.test(text) ||
     SPLASH_VC_MISSING.test(text) ||
-    SECURE_STORE_SIZE.test(text)
+    SECURE_STORE_SIZE.test(text) ||
+    PERF_MONITOR_TURBO_NIL.test(text)
   );
 }
 
@@ -36,15 +40,22 @@ export function installExpoGoNoiseFilters() {
     EXOPLAYER_WRONG_THREAD,
     SPLASH_VC_MISSING,
     SECURE_STORE_SIZE,
+    PERF_MONITOR_TURBO_NIL,
   ]);
 
   if (!__DEV__) return;
 
   const origConsoleError = console.error.bind(console);
+  const origConsoleWarn = console.warn.bind(console);
   console.error = (...args: unknown[]) => {
     const text = args.map((a) => String(a)).join(' ');
     if (isIgnorableDevNoise(text)) return;
     origConsoleError(...args);
+  };
+  console.warn = (...args: unknown[]) => {
+    const text = args.map((a) => String(a)).join(' ');
+    if (isIgnorableDevNoise(text)) return;
+    origConsoleWarn(...args);
   };
 
   // Reload/destroy can surface ExoPlayer thread errors as a RedBox HostFunction exception.

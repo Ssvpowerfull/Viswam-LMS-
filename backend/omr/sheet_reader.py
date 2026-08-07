@@ -87,7 +87,8 @@ class SheetReader:
             elif decision.status == 'multi':
                 multi_marked.append(number)
                 marked_labels = [options[i]['label'] for i in decision.marked_indices]
-                answers[key] = []
+                # Keep all marks — grader awards points only on exact key match.
+                answers[key] = marked_labels
                 answer_details[key] = {
                     'status': 'multi',
                     'confidence': decision.confidence,

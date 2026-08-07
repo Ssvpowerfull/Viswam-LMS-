@@ -1,6 +1,10 @@
 /**
  * Grade OMR answers against assessment question key.
  * answers: Record<string, string[]> | Map
+ *
+ * Multi-correct: Super Admin may set 1–4 correctAnswers on one question (A–D).
+ * Student gets marks only when their marked set matches exactly (same letters,
+ * any order). Extra/missing bubbles = wrong. Empty = skipped.
  */
 export function normalizeOmrChoice(value) {
   return String(value || '')

@@ -2,9 +2,9 @@
 """
 CLI entrypoint for the Viswam OMR scanner (Node spawns this file).
 
-Implementation lives in backend/omr/ — see omr/README.md for the pipeline
-overview: DocumentDetector -> PerspectiveCorrection -> ImageEnhancer ->
-TemplateAlignment -> RollNumberDetector -> BubbleDetector -> results.
+- detect: cheap live framing (DocumentDetector)
+- process: production-tuned scanner.scan() (ring/grid align) — same for
+  camera captures and gallery uploads.
 
 Always prints exactly one JSON object to stdout.
 """
@@ -20,7 +20,7 @@ _BACKEND = os.path.dirname(os.path.dirname(_HERE))
 if _BACKEND not in sys.path:
     sys.path.insert(0, _BACKEND)
 
-from omr import OmrProcessor, load_template  # noqa: E402
+from omr.omr_processor import OmrProcessor  # noqa: E402
 
 DEFAULT_TEMPLATE = os.path.join(_HERE, 'omr_template.json')
 
@@ -46,18 +46,18 @@ def main(argv=None) -> int:
         choices=['detect', 'process'],
         default='process',
         help="'detect': cheap live-loop check, no file writes. "
-             "'process': full pipeline (used identically for camera and gallery).",
+             "'process': full tuned pipeline (camera and gallery identical).",
     )
     parser.add_argument(
         '--manual-quad',
         default=None,
-        help='process only: "x1,y1,x2,y2,x3,y3,x4,y4" normalized corners (tl,tr,br,bl) '
-             'from the manual corner-adjustment UI, replacing automatic detection.',
+        help='process only: "x1,y1,x2,y2,x3,y3,x4,y4" normalized corners (tl,tr,br,bl).',
     )
     parser.add_argument('--save-corrected', default=None)
     args = parser.parse_args(argv)
 
     processor = OmrProcessor()
+    processor._template_path = args.template
 
     if args.mode == 'detect':
         result = processor.detect_live(args.image_path)
@@ -68,10 +68,9 @@ def main(argv=None) -> int:
             result = {'ok': False, 'status': 'error', 'message': f'Invalid --manual-quad: {exc}'}
             print(json.dumps(result))
             return 0
-        template = load_template(args.template)
         result = processor.process(
             args.image_path,
-            template,
+            args.template,
             manual_quad=manual_quad,
             save_corrected_path=args.save_corrected,
         )

@@ -2,7 +2,9 @@
 
 # Winner-take-all / ambiguity (0..1 confidence scale)
 AMBIGUITY_CONFIDENCE_MARGIN = 0.12
-MIN_OPTION_CONFIDENCE = 0.38
+# Loosened from 0.38 — was flagging clearly-filled bubbles on good-quality
+# scans as blank/uncertain. Needs re-validation against real scan data.
+MIN_OPTION_CONFIDENCE = 0.32
 MIN_SCAN_CONFIDENCE = 0.45
 MIN_ROLL_CONFIDENCE = 0.50
 

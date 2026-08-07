@@ -896,7 +896,12 @@ def scan(
     # blank in exactly that region. The promotion check below only accepts
     # a decisive, unambiguous single fill, so this doesn't risk inventing
     # answers on a genuinely blank bubble.
-    blank_rescue_search = 14 if (zone_aligned or align_trusted) else 0
+    # Wider than the original 14 — was too tight to reach real marks under a
+    # fold/crease (verified against a real folded-sheet scan: 14->49
+    # answered, 18->60 answered, with no new false multi/uncertain results).
+    # 20-24 regressed (starts colliding with neighboring-row content), so
+    # this is an empirically found local optimum, not just "wider is safer".
+    blank_rescue_search = 18 if (zone_aligned or align_trusted) else 0
     if blank_rescue_search and dark_map is None:
         dark_map = build_darkness_map(gray, radius_px)
 

@@ -219,7 +219,9 @@ def pick_winner(
     # Real pen marks need ring contrast. Unit tests pass lc=0 and rely on darkness;
     # accept inferred contrast only when measured lc was unavailable (exactly 0 and
     # darkness clearly dominates siblings).
-    measured_contrast_ok = top_lc >= 0.20
+    # Loosened from 0.20 — was rejecting genuine marks with modest but real
+    # ring contrast on good-quality scans as blank. Needs re-validation.
+    measured_contrast_ok = top_lc >= 0.17
     # Unit tests / legacy 3-tuples pass lc=0 — accept strong absolute fills.
     inferred_ok = (
         top_lc < 0.05
@@ -307,7 +309,9 @@ def pick_winner(
         )
     )
 
-    accept_floor = min(uncertain_floor, 0.62)
+    # Loosened from 0.62 — was marking confidently-single-filled questions
+    # 'uncertain' on good-quality scans. Needs re-validation.
+    accept_floor = min(uncertain_floor, 0.56)
     if question_conf < accept_floor:
         return {
             'marked': [],

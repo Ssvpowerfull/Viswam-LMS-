@@ -2,22 +2,17 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 
 import { SCANNER_DIR, SCANNER_SCRIPT, TEMPLATE_PATH, pythonSpawnArgs } from './omrPythonEnv.js';
-import { isWorkerHealthy, quickCheckViaWorker, peekViaWorker } from './omrWorker.js';
+import { detectLiveViaWorker, isWorkerHealthy, processViaWorker } from './omrWorker.js';
 
 export { SCANNER_DIR, TEMPLATE_PATH };
 
 /** Physical bubble labels printed on the sheet, in on-page order. Kept in
- * sync with backend/scripts/omr/omr_template.json — used by callers that
- * need the fixed option lists without invoking Python (e.g. building the
- * Super Admin Program/Test Name pickers). */
+ * sync with backend/scripts/omr/omr_template.json. */
 export const OMR_PROGRAM_LABELS = ['Eduapt', 'Risers+', 'Winners+', 'Prime+', 'Risers 1.0', 'Winners 1.0'];
 export const OMR_TEST_NAME_LABELS = ['OT-1', 'OT-2', 'OT-3', 'OT-4', 'COT-1', 'COT-2', 'GT-1'];
 
-const SCAN_TIMEOUT_MS = 60000;
-const QUICK_CHECK_TIMEOUT_MS = 12000;
-// A peek that's still running after this long is stale anyway — a newer
-// peek from the live framing loop will supersede it within ~750ms.
-const PEEK_TIMEOUT_MS = 4000;
+const PROCESS_TIMEOUT_MS = 20000;
+const DETECT_TIMEOUT_MS = 4000;
 
 let availabilityCache = null;
 
@@ -30,9 +25,8 @@ export function isScannerAvailable() {
 }
 
 /**
- * Spawns omr_scanner.py against an uploaded sheet image and parses its JSON
- * stdout. Never throws — always resolves to { ok: true, ...fields } or
- * { ok: false, error }, so callers can fall back to manual entry.
+ * Spawns omr_scanner.py and parses its JSON stdout. Never throws — always
+ * resolves to { ok: true, ...fields } or { ok: false, error }.
  */
 function runScanner(imagePath, extraArgs, timeoutMs) {
   return new Promise((resolve) => {
@@ -100,8 +94,7 @@ function runScanner(imagePath, extraArgs, timeoutMs) {
         return;
       }
       try {
-        const parsed = JSON.parse(jsonLine);
-        resolve(parsed);
+        resolve(JSON.parse(jsonLine));
       } catch {
         resolve({ ok: false, error: `OMR scanner returned invalid JSON: ${jsonLine.slice(0, 300)}` });
       }
@@ -110,69 +103,42 @@ function runScanner(imagePath, extraArgs, timeoutMs) {
 }
 
 /**
- * Full bubble-sheet read: roll number, program, test name, all 100 answers.
- * Never throws — see runScanner().
- * Used by BOTH gallery upload and camera (after camera-prep). Do not change
- * recognition behaviour here for camera-only work.
+ * Cheap live-detection check for the camera's live overlay loop. Never
+ * persists any file. Prefers the warm worker; falls back to a cold spawn
+ * when the worker is unavailable.
  */
-export function scanOmrSheet(imagePath, correctedOutputPath) {
-  const extraArgs = correctedOutputPath ? ['--save-corrected', correctedOutputPath] : [];
-  return runScanner(imagePath, extraArgs, SCAN_TIMEOUT_MS);
-}
-
-/**
- * Camera-only: Adobe Scan document prep → flat whitened JPEG.
- * Gallery/upload must never call this. On failure, do NOT run OMR.
- */
-export function prepareCameraOmrSheet(imagePath, preparedOutputPath) {
-  if (!preparedOutputPath) {
-    return Promise.resolve({
-      ok: false,
-      error: 'Scan quality is too low. Please scan again.',
-      status: 'error',
-    });
-  }
-  const extraArgs = ['--mode', 'camera-prep', '--save-corrected', preparedOutputPath];
-  return runScanner(imagePath, extraArgs, SCAN_TIMEOUT_MS);
-}
-
-/**
- * Fast per-frame check (document/corner detection + blur/lighting only, no
- * bubble read) for the live auto-capture polling loop. When
- * `correctedOutputPath` is set, also writes the Adobe-style perspective crop.
- * Never throws.
- *
- * Prefers the warm worker (backend/services/omrWorker.js — a single
- * long-lived Python process, avoiding per-call interpreter/cv2/numpy import
- * cost) when it's healthy; falls back to the existing cold-spawn path
- * unchanged otherwise, so nothing regresses if the worker is unavailable.
- */
-export async function quickCheckOmrSheet(imagePath, correctedOutputPath) {
+export async function detectLive(imagePath) {
   if (isWorkerHealthy()) {
-    const result = await quickCheckViaWorker(imagePath, correctedOutputPath, QUICK_CHECK_TIMEOUT_MS);
-    // ok:false only means the worker call itself failed (unavailable, timed
-    // out, crashed mid-request) — any completed check (ready/dark/blurry/...)
-    // resolves with ok:true and should NOT fall through to a redundant
-    // cold-spawn re-check.
+    const result = await detectLiveViaWorker(imagePath, DETECT_TIMEOUT_MS);
     if (result && result.ok !== false) return result;
   }
-  const extraArgs = ['--mode', 'quick'];
+  return runScanner(imagePath, ['--mode', 'detect'], DETECT_TIMEOUT_MS);
+}
+
+/**
+ * The full pipeline — perspective-correct, template-align, enhance,
+ * read roll number + bubbles, validate, assemble results. Used identically
+ * for camera captures and gallery uploads; `manualQuad` (4 normalized
+ * [x,y] points) replaces automatic document detection when supplied.
+ */
+export async function processOmrSheet(imagePath, { manualQuad, correctedOutputPath } = {}) {
+  const manualQuadArg = Array.isArray(manualQuad) && manualQuad.length === 4
+    ? manualQuad.map(([x, y]) => `${x},${y}`).join(',')
+    : null;
+
+  if (isWorkerHealthy()) {
+    const result = await processViaWorker(
+      imagePath,
+      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath },
+      PROCESS_TIMEOUT_MS,
+    );
+    if (result && result.ok !== false) return result;
+  }
+
+  const extraArgs = [];
+  if (manualQuadArg) extraArgs.push('--manual-quad', manualQuadArg);
   if (correctedOutputPath) extraArgs.push('--save-corrected', correctedOutputPath);
-  return runScanner(imagePath, extraArgs, QUICK_CHECK_TIMEOUT_MS);
-}
-
-/**
- * Cheap per-frame check for the live camera framing loop — no crop file is
- * ever produced (peeks are thrown-away frames, most will never be the
- * accepted one). Prefers the warm worker; falls back to cold-spawn
- * `--mode peek` unchanged if the worker is unavailable. Never throws.
- */
-export async function peekOmrSheet(imagePath) {
-  if (isWorkerHealthy()) {
-    const result = await peekViaWorker(imagePath, PEEK_TIMEOUT_MS);
-    if (result && result.ok !== false) return result;
-  }
-  return runScanner(imagePath, ['--mode', 'peek'], PEEK_TIMEOUT_MS);
+  return runScanner(imagePath, extraArgs, PROCESS_TIMEOUT_MS);
 }
 
 /** Normalizes a scanned/typed program label against the fixed sheet options. */

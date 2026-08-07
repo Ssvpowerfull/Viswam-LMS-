@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useRef } from 'react';
+import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { OmrScanResult } from '@/src/lib/omr-api';
+import { CAMERA_ZOOM, useCameraEngine } from './CameraEngine';
+import { useLiveDetectionLoop } from './useLiveDetectionLoop';
+import { isDocumentTooSmall, useAutoCaptureEngine } from './AutoCaptureEngine';
+import { liveMessage, MOVE_CLOSER_TEXT } from './QualityValidator';
+import { CaptureOverlay } from './CaptureOverlay';
+import { ManualCornerEditor } from './ManualCornerEditor';
+import { PermissionGate } from './PermissionGate';
+import { ScannerBanners } from './ScannerBanners';
+import { ScannerFooter } from './ScannerFooter';
+import { useAutoResume, useScannerState } from './ScannerStateMachine';
+import { useSheetProcessing } from './useSheetProcessing';
+import type { Quad } from './useCornerDrag';
+
+type Props = {
+  visible: boolean;
+  title?: string;
+  onClose: () => void;
+  assessmentId?: string;
+  onScanned: (result: OmrScanResult, uri: string) => void;
+  capturedRollNumbers?: string[];
+};
+
+/**
+ * Composition root: wires CameraEngine (device), the live detection loop +
+ * AutoCaptureEngine (when to fire), OmrProcessor (the server pipeline, via
+ * useSheetProcessing), and ScannerStateMachine (phase/result
+ * classification) into the capture UI. Owns no image-processing logic.
+ */
+export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onScanned, capturedRollNumbers }: Props) {
+  const insets = useSafeAreaInsets();
+  const [permission, requestPermission] = useCameraPermissions();
+  const cameraRef = useRef<CameraView>(null);
+  const camera = useCameraEngine(cameraRef);
+  const autoCapture = useAutoCaptureEngine();
+  const [state, dispatch] = useScannerState();
+  useAutoResume(state.phase, dispatch);
+
+  const cancelledRef = useRef(false);
+  const shutterLockRef = useRef(false);
+
+  useEffect(() => {
+    cancelledRef.current = !visible;
+    if (visible) shutterLockRef.current = false;
+    return () => {
+      cancelledRef.current = true;
+    };
+  }, [visible]);
+
+  const runProcess = useSheetProcessing({
+    assessmentId,
+    capturedRollNumbers,
+    onScanned,
+    dispatch,
+    isCancelled: () => cancelledRef.current,
+  });
+
+  const detectionEnabled = visible && state.phase === 'idle' && Boolean(permission?.granted);
+  const { tick, stop: stopDetection } = useLiveDetectionLoop({ enabled: detectionEnabled, camera });
+
+  const captureAndProcess = useCallback(async () => {
+    if (shutterLockRef.current || state.phase !== 'idle') return;
+    shutterLockRef.current = true;
+    stopDetection();
+    autoCapture.reset();
+    try {
+      const photo = await camera.captureStill();
+      if (cancelledRef.current) return;
+      if (!photo?.uri) {
+        dispatch({ type: 'FAILED', uri: null, message: 'Could not capture photo — tap again' });
+        return;
+      }
+      dispatch({ type: 'CAPTURED', uri: photo.uri });
+      await runProcess(photo.uri);
+    } catch {
+      if (!cancelledRef.current) dispatch({ type: 'FAILED', uri: null, message: 'Capture failed — tap again' });
+    } finally {
+      shutterLockRef.current = false;
+    }
+  }, [autoCapture, camera, dispatch, runProcess, state.phase, stopDetection]);
+
+  // Auto-capture: feed every live tick to the engine; fire when it says so.
+  useEffect(() => {
+    if (!detectionEnabled || !tick) return;
+    const { shouldFire } = autoCapture.evaluate(tick);
+    if (shouldFire) void captureAndProcess();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, detectionEnabled]);
+
+  const openManualAdjust = () =>
+    dispatch({
+      type: 'OPEN_MANUAL_ADJUST',
+      seed: {
+        quad: tick?.overlay?.documentQuad ?? null,
+        imageWidth: tick?.overlay?.imageWidth,
+        imageHeight: tick?.overlay?.imageHeight,
+      },
+    });
+  const confirmManualAdjust = (quad: Quad) => {
+    if (!state.photoUri) return;
+    dispatch({ type: 'CAPTURED', uri: state.photoUri });
+    void runProcess(state.photoUri, quad);
+  };
+
+  const busy = state.phase === 'processing';
+  const manualAdjusting = state.phase === 'manual-adjust';
+  const tooSmall = isDocumentTooSmall(tick?.fillFraction ?? null);
+  const liveText = tick ? (tooSmall ? MOVE_CLOSER_TEXT : liveMessage(tick.status)) : null;
+  const statusText = busy
+    ? 'Reading your sheet…'
+    : liveText ||
+      (state.capturedCount > 0
+        ? `${state.capturedCount} sheet${state.capturedCount === 1 ? '' : 's'} captured — tap for the next`
+        : 'Fit the sheet in the frame, then tap');
+
+  let body = null;
+  if (!permission) {
+    body = (
+      <View style={styles.root}>
+        <ActivityIndicator color="#fff" />
+      </View>
+    );
+  } else if (!permission.granted) {
+    body = <PermissionGate onRequest={() => void requestPermission()} onCancel={onClose} />;
+  } else {
+    body = (
+      <View style={styles.root}>
+        <CameraView
+          ref={cameraRef}
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          mode="picture"
+          animateShutter={false}
+          autofocus="on" // continuous autofocus
+          zoom={CAMERA_ZOOM} // no digital zoom, ever
+          selectedLens={camera.selectedLens}
+          pictureSize={camera.pictureSize}
+          onAvailableLensesChanged={(ev) => camera.onAvailableLensesChanged(ev?.lenses || [])}
+          onCameraReady={() => void camera.onCameraReady()}
+        />
+
+        {state.phase === 'idle' && tick ? (
+          <CaptureOverlay overlay={tick.overlay} allCornersFound={Boolean(tick.allCornersFound)} confidence={tick.confidence} />
+        ) : null}
+
+        {state.photoUri && !manualAdjusting ? (
+          <Image key={state.photoUri} source={{ uri: state.photoUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+        ) : null}
+
+        {busy ? (
+          <View style={styles.busyCover} pointerEvents="none">
+            <View style={styles.busyCard}>
+              <ActivityIndicator color="#fff" size="large" />
+              <Text style={styles.busyCardText}>Reading your sheet…</Text>
+            </View>
+          </View>
+        ) : null}
+
+        {manualAdjusting && state.photoUri ? (
+          <ManualCornerEditor
+            photoUri={state.photoUri}
+            seedFrom={state.manualSeed?.quad}
+            imageWidth={state.manualSeed?.imageWidth}
+            imageHeight={state.manualSeed?.imageHeight}
+            onConfirm={confirmManualAdjust}
+            onCancel={() => dispatch({ type: 'CANCEL_MANUAL_ADJUST' })}
+          />
+        ) : null}
+
+        <LinearGradient
+          colors={['rgba(5,10,20,0.72)', 'transparent', 'transparent', 'rgba(5,10,20,0.78)']}
+          locations={[0, 0.22, 0.72, 1]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        {!manualAdjusting ? (
+          <SafeAreaView style={StyleSheet.absoluteFill} edges={['bottom']} pointerEvents="box-none">
+            <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 10 }]}>
+              <Pressable style={styles.closeBtn} onPress={onClose} accessibilityLabel="Close camera">
+                <Ionicons name="close" size={22} color="#fff" />
+              </Pressable>
+              <View style={styles.headerText}>
+                <Text style={styles.headerTitle} numberOfLines={1}>
+                  {title || 'OMR Scanner'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.spacer} pointerEvents="none" />
+            <ScannerBanners banner={state.banner} />
+
+            <View style={styles.footer}>
+              <ScannerFooter
+                needsRetake={state.phase === 'failed'}
+                showShutter={state.phase === 'idle'}
+                busy={busy}
+                statusText={statusText}
+                onShutter={() => void captureAndProcess()}
+                onRetake={() => dispatch({ type: 'RETAKE' })}
+                onAdjustCorners={openManualAdjust}
+              />
+            </View>
+          </SafeAreaView>
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
+      {body}
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#050A14' },
+  busyCover: { ...StyleSheet.absoluteFillObject, backgroundColor: '#050A14', alignItems: 'center', justifyContent: 'center', zIndex: 4 },
+  busyCard: { alignItems: 'center', gap: 14 },
+  busyCardText: { color: '#F8FAFC', fontSize: 14, fontWeight: '700' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 8, zIndex: 20 },
+  closeBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(8,14,28,0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  headerText: {
+    flex: 1,
+    borderRadius: 16,
+    backgroundColor: 'rgba(8,14,28,0.55)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  headerTitle: { color: '#F8FAFC', fontSize: 15, fontWeight: '700', letterSpacing: 0.2 },
+  spacer: { flex: 1 },
+  footer: { alignItems: 'center', paddingHorizontal: 20, paddingBottom: 24, gap: 14 },
+});

@@ -1,117 +1,102 @@
-# Enterprise OMR (OpenCV, offline)
-#
-# Package layout:
-#   backend/omr/
-#     detector.py         sheet localization (ArUco → document+corners)
-#     preprocess.py       CLAHE, shadow removal, adaptive threshold
-#     aruco.py            ArUco detect / warp / orientation
-#     bubble_detector.py  template-grid fill + darkness metrics
-#     confidence.py       winner-take-all + UNCERTAIN (<80%)
-#     quality.py          blur / lighting / fold / motion checks
-#     grader.py           JSON assembly (legacy + enterprise)
-#     template_loader.py  template + EXIF image load
-#     yolo_fallback.py    optional YOLOv8 refine (disabled by default)
-#     scanner.py          orchestrator
-#     _engine.py          legacy document/corner warp + quick_check stages
-#
-# CLI (spawned by Node omrScanService.js):
-#   backend/scripts/omr/omr_scanner.py <image> [--mode full|quick] [--template ...]
-#
-# Template + reference artwork remain in scripts/omr/ for calibration continuity.
+# OMR engine (OpenCV, offline)
+
+Package layout (`backend/omr/`):
+
+| Module | Responsibility |
+|---|---|
+| `document_detector.py` | **DocumentDetector** — largest plausible 4-corner quad in a frame (Canny + contours), full-res `detect()` and cheap `detect_live()` |
+| `perspective_correction.py` | **PerspectiveCorrection** — warp the detected/manual quad to a canonical rectangle + minimal margin |
+| `template_alignment.py` | **TemplateAlignment** — locates the 4 printed corner-marker squares near their expected positions, applies a small residual-correction warp |
+| `image_enhancer.py` | **ImageEnhancer** — shadow removal, adaptive threshold, brightness normalization, CLAHE contrast, sharpen, white background |
+| `bubble_detector.py` | **BubbleDetector** — the one generic fill/darkness sampling + winner-take-all `decide()` primitive, used for every bubble on the sheet |
+| `roll_number_detector.py` | **RollNumberDetector** — reads all roll digits via BubbleDetector against `template.rollNumber[]` |
+| `sheet_reader.py` | reads Program / Test-Name / questions via BubbleDetector, assembles answers/answerDetails/multi-marked/skipped/uncertain |
+| `quality_validator.py` | **QualityValidator** — blur/brightness/glare/contrast/corner checks, shared status vocabulary for both the live loop and the full gate |
+| `omr_processor.py` | **OmrProcessor** — the pipeline orchestrator (`detect_live()`, `process()`) |
+| `results.py` | assembles the final JSON payload (field names Node/mobile consume) |
+| `geometry.py`, `template_io.py`, `constants.py` | shared quad/point math, template+image I/O, thresholds |
+
+CLI (spawned by Node `omrScanService.js`): `backend/scripts/omr/omr_scanner.py <image> --mode detect|process [--manual-quad ...] [--save-corrected ...]`.
+Warm worker: `backend/scripts/omr/omr_worker.py` (same two modes over a stdin/stdout JSON protocol, avoids per-call Python cold-start).
+
+Template + reference artwork remain in `scripts/omr/` — `omr_template.json` describes the physical sheet layout (bubble coordinates, corner-marker positions) and is data, not part of the CV pipeline.
 
 ## Architecture
 
 ```
-Camera (Expo)
-  → quick_check (~1s poll): lighting / blur / document / corners
-  → full scan on auto-capture
-       → localize_sheet (ArUco if present, else registration squares)
-       → enhance_for_bubbles (CLAHE + shadow + best threshold)
-       → bubble metrics (fill + darkness + confidence)
-       → UNCERTAIN if confidence < 80%
-       → JSON → Node → grade vs answer key
+Camera / gallery upload
+  → detect_live (live loop only, ~400ms cadence): DocumentDetector.detect_live
+       + QualityValidator quick checks → status + live polygon overlay
+  → process (one call, camera and gallery identical):
+       DocumentDetector.detect  (or client-supplied manual quad)
+       → PerspectiveCorrection.warp_to_document
+       → TemplateAlignment.align       (corner-marker verification/refinement)
+       → QualityValidator.validate_full  (reject here if not ok)
+       → ImageEnhancer.enhance
+       → RollNumberDetector.read + sheet_reader.read  (BubbleDetector under both)
+       → results.build_success_payload → JSON
 ```
 
-## Output (enterprise fields + backward compatible)
+There is no camera/gallery branching anywhere in this pipeline — both call
+`OmrProcessor.process()` identically.
+
+## Shared status vocabulary
+
+`constants.py`'s `STATUS_*` / `VALIDATION_MESSAGES` are the single source of
+truth for both the JSON `status` field and the mobile app's display text
+(`mobile/src/components/omr/scanner/QualityValidator.ts`): `no-document`,
+`too-far`, `partial-corners`, `blurry`, `unstable`, `dark`, `glare`,
+`low-quality`, `ready`, `error`. Adding a status requires updating both
+places.
+
+## Output (field names are a stable contract)
 
 ```json
 {
   "ok": true,
   "rollNumber": "1234567890",
+  "rollNumberComplete": true,
   "program": "Eduapt",
   "testName": "OT-1",
   "answers": { "1": ["A"], "2": [] },
-  "answersDetailed": [
-    { "question": 1, "answer": "A", "confidence": 99.2, "status": "answered" },
-    { "question": 2, "answer": "UNCERTAIN", "confidence": 72.1, "status": "uncertain" }
-  ],
+  "answerDetails": { "1": { "status": "answered", "confidence": 0.92, "marked": ["A"], "bubbles": {} } },
   "warnings": [],
-  "qualityScore": 97,
-  "scanConfidence": 0.91,
-  "localizationMethod": "document+corners",
-  "uncertain": [2]
+  "qualityScore": 81.5,
+  "qualityChecks": { "blurVariance": 147.9, "brightness": 173.3, "contrast": 44.9 },
+  "scanConfidence": 0.73,
+  "answeredCount": 87,
+  "multiMarkedQuestions": [],
+  "skippedQuestions": [12],
+  "uncertain": [5, 9],
+  "correctedImageSaved": true
 }
 ```
 
-`answers` stays a map for Node grading. Uncertain / multi / blank questions use `[]`
-so the grader does not invent marks.
-
-## ArUco (optional on physical sheets)
-
-Print DICT_4X4_50 markers with IDs:
-- 0 = top-left, 1 = top-right, 2 = bottom-right, 3 = bottom-left
-
-Current Viswam sheets use black corner squares — the pipeline **falls back**
-automatically. Add ArUco to new print runs for stronger orientation lock.
+`answers` stays a map for Node grading; blank/multi-marked questions use
+`[]` so the grader never invents marks. These field names are consumed
+directly by `backend/controllers/omrController.js` and the mobile app —
+don't rename without updating both.
 
 ## Node integration
 
-Unchanged: `backend/services/omrScanService.js` spawns
-`scripts/omr/omr_scanner.py`. Set `OMR_PYTHON_BIN` if needed.
+`backend/services/omrScanService.js` exposes `detectLive(imagePath)` and
+`processOmrSheet(imagePath, { manualQuad, correctedOutputPath })`, preferring
+the warm worker (`omrWorker.js`) and falling back to a cold `omr_scanner.py`
+spawn. Set `OMR_PYTHON_BIN` if Python isn't auto-detected.
 
-## Performance targets
+## Design notes / deliberate scope
 
-| Mode | Budget | Notes |
-|------|--------|-------|
-| quick_check | ≤ 200–400 ms | no bubble read |
-| full scan | ≤ 1 s | canonical 1654×2339 |
-| throughput | 100k/day | horizontal scale Node workers; one Python child per scan |
-
-Optimizations already applied:
-- work-size document detect before full warp
-- Gaussian denoise instead of NLMeans on canonical pages
-- YOLO never loaded unless `OMR_YOLO_FALLBACK=1`
-
-For high QPS: run a sticky Python worker pool (or Redis queue + N scanner
-processes) instead of cold-spawning per request.
-
-## Mobile capture (Expo) — recommended upgrades
-
-1. **Live edge overlay** — draw `quickCheck.overlay.documentQuad` on CameraView
-2. **Sheet guide** — keep A4 portrait mask; require all 4 corners inside
-3. **Auto-capture** — already: stable ready ticks → capture (keep)
-4. **Stability** — accelerometer / gyro gate before firing
-5. **Focus lock** — `CameraView` `autofocus="on"` then lock after ready
-6. **Exposure lock** — reduce flicker on white paper (platform APIs / animate)
-7. **Best timing** — capture on 2nd consecutive `ready` with blurVariance rising
+- No SIFT feature-matching or ArUco-marker fallback — a single contour-based
+  detector, matching a standard Adobe-Scan-style pipeline. A raw camera
+  frame always has visible desk/background around the sheet, so a clean
+  quad is expected; gallery uploads that are already tightly cropped (no
+  visible border) fall back to enhancing the full image instead of
+  rejecting (see `document_detector.py` reasons + `omr_processor.py`).
+- Thresholds in `constants.py` are engineering-judgment starting points, not
+  calibration re-derived from production data — expect to revisit them
+  after testing against real printed sheets.
 
 ## Error handling
 
-Scanner never throws to Node — always `{ ok: false, error, ... }`.
-User-facing reasons: lighting, blur, glare, incomplete corners, roll unclear.
-
-## Tests
-
-```bash
-cd backend/scripts/omr
-python test_omr_scanner.py
-```
-
-## YOLO fallback (optional)
-
-```bash
-export OMR_YOLO_FALLBACK=1
-export OMR_YOLO_WEIGHTS=/path/to/bubbles_yolov8n.pt
-```
-
-Without trained weights the stub is a no-op; OpenCV remains primary.
+The engine never throws to Node — always `{ ok: false, status, error, ... }`
+on rejection, `{ ok: true, ... }` on success.

@@ -2,9 +2,9 @@
 """
 CLI entrypoint for the Viswam OMR scanner (Node spawns this file).
 
-Implementation lives in the enterprise package: backend/omr/
-  aruco / preprocess / detector / bubble_detector / confidence /
-  quality / grader / scanner
+Implementation lives in backend/omr/ — see omr/README.md for the pipeline
+overview: DocumentDetector -> PerspectiveCorrection -> ImageEnhancer ->
+TemplateAlignment -> RollNumberDetector -> BubbleDetector -> results.
 
 Always prints exactly one JSON object to stdout.
 """
@@ -15,89 +15,66 @@ import json
 import os
 import sys
 
-# Allow `import omr` whether cwd is scripts/omr, backend/, or repo root.
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _BACKEND = os.path.dirname(os.path.dirname(_HERE))
 if _BACKEND not in sys.path:
     sys.path.insert(0, _BACKEND)
 
-from omr import (  # noqa: E402
-    MIN_SCAN_CONFIDENCE,
-    ROLL_NUMBER_REJECT_ERROR,
-    WARP_VERIFICATION_ERROR,
-    load_template,
-    pick_winner,
-    quick_check,
-    read_image_any,
-    scan,
-)
-from omr.camera_pipeline import prepare_camera_sheet  # noqa: E402
-from omr.confidence import pick_single  # noqa: E402
+from omr import OmrProcessor, load_template  # noqa: E402
 
 DEFAULT_TEMPLATE = os.path.join(_HERE, 'omr_template.json')
 
-# Re-exports used by test_omr_scanner.py
-__all__ = [
-    'scan',
-    'quick_check',
-    'load_template',
-    'read_image_any',
-    'pick_winner',
-    'pick_single',
-    'MIN_SCAN_CONFIDENCE',
-    'ROLL_NUMBER_REJECT_ERROR',
-    'WARP_VERIFICATION_ERROR',
-    'DEFAULT_TEMPLATE',
-]
+
+def _parse_manual_quad(raw: str | None) -> list[list[float]] | None:
+    """'x1,y1,x2,y2,x3,y3,x4,y4' (normalized 0..1) -> [[x1,y1],...]."""
+    if not raw:
+        return None
+    nums = [float(v) for v in raw.split(',')]
+    if len(nums) != 8:
+        raise ValueError('expected 8 numbers (x1,y1,x2,y2,x3,y3,x4,y4)')
+    return [[nums[i], nums[i + 1]] for i in range(0, 8, 2)]
 
 
-def main(argv=None):
+def main(argv=None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(description='OMR bubble-sheet scanner')
+    parser = argparse.ArgumentParser(description='OMR document scanner')
     parser.add_argument('image_path')
     parser.add_argument('--template', default=DEFAULT_TEMPLATE)
     parser.add_argument(
         '--mode',
-        choices=['full', 'quick', 'peek', 'camera-prep'],
-        default='full',
+        choices=['detect', 'process'],
+        default='process',
+        help="'detect': cheap live-loop check, no file writes. "
+             "'process': full pipeline (used identically for camera and gallery).",
+    )
+    parser.add_argument(
+        '--manual-quad',
+        default=None,
+        help='process only: "x1,y1,x2,y2,x3,y3,x4,y4" normalized corners (tl,tr,br,bl) '
+             'from the manual corner-adjustment UI, replacing automatic detection.',
     )
     parser.add_argument('--save-corrected', default=None)
     args = parser.parse_args(argv)
 
-    if args.mode == 'peek':
-        # Live framing loop: never persists a crop (thrown-away frames), so
-        # --save-corrected is intentionally ignored here.
-        result = quick_check(
+    processor = OmrProcessor()
+
+    if args.mode == 'detect':
+        result = processor.detect_live(args.image_path)
+    else:
+        try:
+            manual_quad = _parse_manual_quad(args.manual_quad)
+        except Exception as exc:
+            result = {'ok': False, 'status': 'error', 'message': f'Invalid --manual-quad: {exc}'}
+            print(json.dumps(result))
+            return 0
+        template = load_template(args.template)
+        result = processor.process(
             args.image_path,
-            args.template,
-            save_corrected_path=None,
-            persist_crop=False,
-        )
-    elif args.mode == 'quick':
-        result = quick_check(
-            args.image_path,
-            args.template,
+            template,
+            manual_quad=manual_quad,
             save_corrected_path=args.save_corrected,
         )
-    elif args.mode == 'camera-prep':
-        # Camera capture only — produce Adobe-Scan JPEG for the existing
-        # upload scan() pipeline. Gallery/upload never uses this mode.
-        if not args.save_corrected:
-            result = {
-                'ok': False,
-                'error': 'camera-prep requires --save-corrected',
-                'status': 'error',
-            }
-        else:
-            result = prepare_camera_sheet(
-                args.image_path,
-                args.template,
-                args.save_corrected,
-                require_corners=True,
-            )
-    else:
-        result = scan(args.image_path, args.template, save_corrected_path=args.save_corrected)
 
     print(json.dumps(result, ensure_ascii=False))
     return 0

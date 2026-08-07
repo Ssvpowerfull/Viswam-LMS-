@@ -82,8 +82,6 @@ function startWorker() {
     }
   });
 
-  // Errors surface via the 'exit' event below (spawn failures are caught
-  // above; runtime stdio errors on a live child still end in 'exit').
   proc.on('error', () => {});
 
   proc.on('exit', () => {
@@ -121,35 +119,22 @@ function sendRequest(payload, timeoutMs) {
   });
 }
 
-/**
- * Warm-worker equivalent of omrScanService.js's quickCheckOmrSheet(). Same
- * resolved shape ({ok:true, status, ...} or {ok:false, error}), never
- * throws. Callers should check isWorkerHealthy() first and fall back to the
- * cold-spawn path when it's false.
- */
-export function quickCheckViaWorker(imagePath, correctedOutputPath, timeoutMs) {
-  return sendRequest(
-    {
-      mode: 'quick',
-      image_path: imagePath,
-      template_path: TEMPLATE_PATH,
-      save_corrected_path: correctedOutputPath || null,
-    },
-    timeoutMs,
-  );
+/** Warm-worker "detect" — the live camera loop's cheap per-frame check.
+ * Never persists a file. Never throws. */
+export function detectLiveViaWorker(imagePath, timeoutMs) {
+  return sendRequest({ mode: 'detect', image_path: imagePath }, timeoutMs);
 }
 
-/**
- * Warm-worker "peek" — a cheap, throwaway-frame check for the live framing
- * loop. Never persists a crop file (mode:'peek' on the Python side skips
- * that I/O entirely). Never throws.
- */
-export function peekViaWorker(imagePath, timeoutMs) {
+/** Warm-worker "process" — the full pipeline, same shape as
+ * omrScanService.js's processOmrSheet(). Never throws. */
+export function processViaWorker(imagePath, { manualQuad, correctedOutputPath } = {}, timeoutMs) {
   return sendRequest(
     {
-      mode: 'peek',
+      mode: 'process',
       image_path: imagePath,
       template_path: TEMPLATE_PATH,
+      manual_quad: Array.isArray(manualQuad) && manualQuad.length === 4 ? manualQuad : null,
+      save_corrected_path: correctedOutputPath || null,
     },
     timeoutMs,
   );

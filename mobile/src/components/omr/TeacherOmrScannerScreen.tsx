@@ -25,16 +25,14 @@ import {
 } from '@/src/lib/teacher-api';
 import {
   teacherListOmrAssessments,
-  teacherQuickCheckOmrSheet,
-  teacherPeekOmrSheet,
-  teacherScanOmrSheetPreview,
   teacherSubmitOmrSheets,
   type OmrAssessment,
   type OmrScanMeta,
   type OmrScanResult,
   type OmrSheetAnswers,
 } from '@/src/lib/omr-api';
-import { OmrCaptureCamera } from './OmrCaptureCamera';
+import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
+import { processDocument } from './scanner/OmrProcessor';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -626,7 +624,10 @@ export function TeacherOmrScannerScreen() {
         const uri = uris[i];
         setUploadProgress({ done: i, total: uris.length });
         try {
-          const scanResult = await teacherScanOmrSheetPreview({
+          // Same OmrProcessor call the camera path uses — no separate
+          // gallery code path, so both take the exact same detect ->
+          // perspective-correct -> enhance -> read pipeline.
+          const scanResult = await processDocument({
             uri,
             assessmentId: assessmentId || undefined,
           });
@@ -1263,19 +1264,11 @@ export function TeacherOmrScannerScreen() {
         </ScrollView>
       )}
 
-      <OmrCaptureCamera
+      <OmrDocumentScanner
         visible={cameraOpen}
         title={selectedAssessment?.name}
         onClose={() => setCameraOpen(false)}
-        quickCheckFn={(uri) => teacherQuickCheckOmrSheet(uri)}
-        peekFn={(uri, signal) => teacherPeekOmrSheet(uri, signal)}
-        scanFn={(uri) =>
-          teacherScanOmrSheetPreview({
-            uri,
-            assessmentId: assessmentId || undefined,
-            source: 'camera',
-          })
-        }
+        assessmentId={assessmentId || undefined}
         onScanned={handleScanned}
         capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
       />

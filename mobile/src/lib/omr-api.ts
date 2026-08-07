@@ -96,7 +96,12 @@ export type OmrSheetResult = {
 export type OmrScanResult = {
   ok: boolean;
   error?: string;
+  /** Set on a rejected capture (quality gate / no document found) — the
+   * same status vocabulary as the live-detection loop. */
+  status?: string;
   aligned?: boolean;
+  qualityScore?: number;
+  qualityScores?: Record<string, number | boolean | null>;
   rollNumber?: string;
   rollNumberComplete?: boolean;
   rollNumberConfidence?: number;
@@ -135,63 +140,39 @@ export type OmrScanResult = {
   studentName?: string | null;
 };
 
-/** One tick of the live auto-capture polling loop — no bubble read, just
- * "is a sheet visible / are the corner marks found / focus & lighting ok". */
-export type OmrQuickCheckStage = {
-  id: string;
-  label: string;
-  pass: boolean;
-  detail?: string;
-};
+/** Shared validation status vocabulary — must match
+ * backend/omr/constants.py's STATUS_* / VALIDATION_MESSAGES exactly, since
+ * mobile's QualityValidator maps these 1:1 to display text. */
+export type OmrValidationStatus =
+  | 'no-document'
+  | 'too-far'
+  | 'partial-corners'
+  | 'blurry'
+  | 'unstable'
+  | 'dark'
+  | 'glare'
+  | 'low-quality'
+  | 'ready'
+  | 'error';
 
-export type OmrQuickCheckOverlay = {
-  imageWidth?: number;
-  imageHeight?: number;
+export type OmrLiveOverlay = {
+  imageWidth: number;
+  imageHeight: number;
   /** Normalized 0..1 quad corners [tl,tr,br,bl]. */
-  documentQuad?: number[][] | null;
-  perspectiveQuad?: number[][] | null;
-  cornerMarkers?: Array<{
-    id: string;
-    x: number;
-    y: number;
-    found: boolean;
-    detectedX?: number;
-    detectedY?: number;
-  }>;
+  documentQuad: number[][];
 };
 
-export type OmrQuickCheckResult = {
+/** One tick of the live document-detection loop (POST /omr/detect-live) —
+ * cheap, no file writes, drives the live polygon overlay + auto-capture. */
+export type OmrLiveDetectionResult = {
   ok: boolean;
-  status?:
-    | 'searching'
-    | 'too-far'
-    | 'no-corners'
-    | 'partial'
-    | 'dark'
-    | 'glare'
-    | 'blurry'
-    | 'quality-low'
-    | 'ready'
-    | 'error';
+  status?: OmrValidationStatus;
   message?: string;
-  sheetDetected?: boolean;
-  cornersFound?: string[];
-  missingCorners?: string[];
-  blurVariance?: number;
-  brightness?: number;
-  fillFraction?: number;
-  qualityScores?: Record<string, number | boolean | number[] | null>;
-  /** First failing pipeline stage id, if any. */
-  blockingStage?: string | null;
-  stages?: OmrQuickCheckStage[];
-  overlay?: OmrQuickCheckOverlay;
-  /** Adobe Scan–style perspective-cropped sheet (flat JPEG on the server). */
-  croppedImageUrl?: string;
-  croppedImageSaved?: boolean;
-  diagnostics?: {
-    document?: Record<string, unknown>;
-    corners?: Record<string, unknown>;
-  };
+  cornersFound?: number; // 0..4
+  allCornersFound?: boolean;
+  confidence?: number; // 0..1
+  fillFraction?: number; // 0..1
+  overlay?: OmrLiveOverlay | null;
 };
 
 function idOf(row: Partial<OmrAssessment> | null | undefined): string {
@@ -342,38 +323,40 @@ export type OmrScanMeta = {
   warnings?: string[];
 };
 
-/** Scans a single freshly-captured sheet photo and returns the detected
- * roll number / program / test name / answers for review before submit.
- * Never throws on a bad/unreadable scan — check `ok` on the result. */
-export async function teacherScanOmrSheetPreview(opts: {
+function isLocalDevRequired(): string | null {
+  if (
+    typeof __DEV__ !== 'undefined' &&
+    __DEV__ &&
+    process.env.EXPO_PUBLIC_FORCE_REMOTE_API !== '1' &&
+    /68\.183\.90\.4|206\.189\.179\.75/.test(API_BASE_URL)
+  ) {
+    return `OMR needs your local PC API, not production. Restart Metro: npx expo start -c  (now: ${API_BASE_URL})`;
+  }
+  return null;
+}
+
+/**
+ * The full OMR pipeline on a single sheet photo — perspective-correct,
+ * template-align, enhance, read roll number + bubbles, validate. Used
+ * identically for a camera capture and a gallery upload; pass `manualQuad`
+ * only when the teacher hand-placed corners after auto-detection failed.
+ * Never throws — check `ok` on the result.
+ */
+export async function teacherProcessOmrSheet(opts: {
   uri: string;
   assessmentId?: string;
-  /** Set only for live camera captures — triggers camera-prep before OMR.
-   * Gallery / Select photos must omit this so upload recognition is unchanged. */
-  source?: 'camera';
+  manualQuad?: number[][];
 }): Promise<OmrScanResult> {
+  const devError = isLocalDevRequired();
+  if (devError) return { ok: false, error: devError };
   try {
-    if (
-      typeof __DEV__ !== 'undefined' &&
-      __DEV__ &&
-      process.env.EXPO_PUBLIC_FORCE_REMOTE_API !== '1' &&
-      /68\.183\.90\.4|206\.189\.179\.75/.test(API_BASE_URL)
-    ) {
-      return {
-        ok: false,
-        error: `OMR needs your local PC API, not production. Restart Metro: npx expo start -c  (now: ${API_BASE_URL})`,
-      };
-    }
     const token = await getToken();
     const form = new FormData();
     if (opts.assessmentId) form.append('assessmentId', opts.assessmentId);
-    if (opts.source === 'camera') form.append('source', 'camera');
-    form.append('sheet', {
-      uri: opts.uri,
-      name: 'sheet.jpg',
-      type: 'image/jpeg',
-    } as unknown as Blob);
-    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/scan-preview`, {
+    if (opts.manualQuad?.length === 4) form.append('manualQuad', JSON.stringify(opts.manualQuad));
+    form.append('sheet', { uri: opts.uri, name: 'sheet.jpg', type: 'image/jpeg' } as unknown as Blob);
+
+    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/process`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: form,
@@ -388,142 +371,47 @@ export async function teacherScanOmrSheetPreview(opts: {
   }
 }
 
-/** One tick of the live auto-capture polling loop. Cheap/fast — no bubble
- * read. Never throws; a network hiccup just comes back as an 'error' status
- * so the polling loop can keep going instead of crashing the camera. */
-export async function teacherQuickCheckOmrSheet(uri: string): Promise<OmrQuickCheckResult> {
-  try {
-    if (
-      typeof __DEV__ !== 'undefined' &&
-      __DEV__ &&
-      process.env.EXPO_PUBLIC_FORCE_REMOTE_API !== '1' &&
-      /68\.183\.90\.4|206\.189\.179\.75/.test(API_BASE_URL)
-    ) {
-      return {
-        ok: false,
-        status: 'error',
-        message:
-          `OMR needs your local PC API, not production. Restart Metro: npx expo start -c  (now: ${API_BASE_URL})`,
-      };
-    }
-    const token = await getToken();
-    const form = new FormData();
-    form.append('sheet', {
-      uri,
-      name: 'check.jpg',
-      type: 'image/jpeg',
-    } as unknown as Blob);
-    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/quick-check`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form,
-    });
-    const json = (await res.json().catch(() => ({}))) as {
-      data?: OmrQuickCheckResult & { error?: string };
-      message?: string;
-    };
-    if (!res.ok) {
-      const detail = json.message || `HTTP ${res.status}`;
-      return {
-        ok: false,
-        status: 'error',
-        message: `OMR check failed (${detail}). API: ${API_BASE_URL}`,
-      };
-    }
-    const data = json.data;
-    if (!data) {
-      return {
-        ok: false,
-        status: 'error',
-        message: `OMR check returned empty data. API: ${API_BASE_URL}`,
-      };
-    }
-    // Python scanner soft-failure: { ok:false, error } without a camera status
-    if (data.ok === false && (data.error || data.message) && !data.status) {
-      return {
-        ...data,
-        ok: false,
-        status: 'error',
-        message: data.error || data.message || 'OMR scanner failed',
-      };
-    }
-    return data;
-  } catch (e) {
-    const reason = e instanceof Error ? e.message : 'Check failed';
-    return {
-      ok: false,
-      status: 'error',
-      message: `Cannot reach OMR API (${reason}). API: ${API_BASE_URL}`,
-    };
-  }
-}
-
-/** One tick of the LIVE camera framing loop (fired ~every 750ms while
- * idling, before any full-res capture) — a cheaper cousin of
- * teacherQuickCheckOmrSheet: no crop is ever produced server-side, this is
- * purely for live status text + the live quad overlay. Accepts an
- * AbortSignal so the caller can cancel a slow response once a newer peek
- * supersedes it. Never throws — an aborted or failed request just comes
- * back as an 'error' status so the loop can keep going; callers should
- * check `e.name === 'AbortError'`-style signals via the signal itself
- * before acting on an 'error' status from an aborted call. */
-export async function teacherPeekOmrSheet(
+/**
+ * One tick of the live document-detection loop — cheap, no file writes,
+ * drives the live polygon overlay and the auto-capture decision. Accepts an
+ * AbortSignal so a superseded tick can be cancelled. Never throws — a
+ * network hiccup comes back as an 'error' status so the loop keeps going.
+ */
+export async function teacherDetectLiveOmrSheet(
   uri: string,
   signal?: AbortSignal,
-): Promise<OmrQuickCheckResult> {
+): Promise<OmrLiveDetectionResult> {
+  const devError = isLocalDevRequired();
+  if (devError) return { ok: false, status: 'error', message: devError };
   try {
-    if (
-      typeof __DEV__ !== 'undefined' &&
-      __DEV__ &&
-      process.env.EXPO_PUBLIC_FORCE_REMOTE_API !== '1' &&
-      /68\.183\.90\.4|206\.189\.179\.75/.test(API_BASE_URL)
-    ) {
-      return {
-        ok: false,
-        status: 'error',
-        message:
-          `OMR needs your local PC API, not production. Restart Metro: npx expo start -c  (now: ${API_BASE_URL})`,
-      };
-    }
     const token = await getToken();
     const form = new FormData();
-    form.append('sheet', {
-      uri,
-      name: 'peek.jpg',
-      type: 'image/jpeg',
-    } as unknown as Blob);
-    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/peek`, {
+    form.append('sheet', { uri, name: 'live.jpg', type: 'image/jpeg' } as unknown as Blob);
+
+    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/detect-live`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: form,
       signal,
     });
     const json = (await res.json().catch(() => ({}))) as {
-      data?: OmrQuickCheckResult & { error?: string };
+      data?: OmrLiveDetectionResult & { error?: string };
       message?: string;
     };
     if (!res.ok) {
-      const detail = json.message || `HTTP ${res.status}`;
-      return { ok: false, status: 'error', message: `OMR peek failed (${detail})` };
+      return { ok: false, status: 'error', message: json.message || `HTTP ${res.status}` };
     }
     const data = json.data;
-    if (!data) {
-      return { ok: false, status: 'error', message: 'OMR peek returned empty data' };
-    }
+    if (!data) return { ok: false, status: 'error', message: 'Empty response' };
     if (data.ok === false && (data.error || data.message) && !data.status) {
-      return {
-        ...data,
-        ok: false,
-        status: 'error',
-        message: data.error || data.message || 'OMR peek failed',
-      };
+      return { ...data, ok: false, status: 'error', message: data.error || data.message || 'Detection failed' };
     }
     return data;
   } catch (e) {
-    // Callers that pass `signal` should check signal.aborted before treating
-    // this as a real failure — an aborted fetch lands here too.
-    const reason = e instanceof Error ? e.message : 'Peek failed';
-    return { ok: false, status: 'error', message: `OMR peek error (${reason})` };
+    // Callers that pass `signal` should check signal.aborted before
+    // treating this as a real failure — an aborted fetch lands here too.
+    const reason = e instanceof Error ? e.message : 'Detection failed';
+    return { ok: false, status: 'error', message: reason };
   }
 }
 

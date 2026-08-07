@@ -45,9 +45,8 @@ import {
   submitTeacherOmrSheets,
   listTeacherOmrResults,
   updateOmrSheetResult as updateTeacherOmrSheet,
-  previewTeacherOmrSheet,
-  quickCheckTeacherOmrSheet,
-  peekTeacherOmrSheet,
+  processTeacherOmrSheet,
+  detectLiveTeacherOmrSheet,
 } from '../controllers/omrController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
@@ -2144,19 +2143,14 @@ router.post(
   submitTeacherOmrSheets,
 );
 router.post(
-  '/omr/scan-preview',
+  '/omr/process',
   omrSheetUploadTeacher.single('sheet'),
-  previewTeacherOmrSheet,
+  processTeacherOmrSheet,
 );
 router.post(
-  '/omr/quick-check',
+  '/omr/detect-live',
   omrSheetUploadTeacher.single('sheet'),
-  quickCheckTeacherOmrSheet,
-);
-router.post(
-  '/omr/peek',
-  omrSheetUploadTeacher.single('sheet'),
-  peekTeacherOmrSheet,
+  detectLiveTeacherOmrSheet,
 );
 router.put('/omr/sheets/:sheetId', updateTeacherOmrSheet);
 

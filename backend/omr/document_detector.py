@@ -1,0 +1,138 @@
+"""
+DocumentDetector — finds the largest plausible four-corner document quad in
+a frame, ignoring background. Deliberately a single, simple technique
+(Canny edges -> contours -> largest sane quad) rather than the previous
+engine's multi-fallback approach (SIFT feature registration, ArUco
+markers) — see the project plan for why that tradeoff was made.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from .constants import DOC_MAX_AREA_FRACTION, DOC_MIN_AREA_FRACTION
+from .geometry import (
+    Quad,
+    is_roughly_rectangular,
+    order_quad_points,
+    quad_area,
+    scale_quad,
+    touches_frame_border,
+)
+
+# Downscale targets — detection accuracy barely changes below these widths
+# (edges are still crisp) but runtime drops a lot, which matters most for
+# the live loop running several times a second.
+LIVE_WORK_WIDTH = 640
+FULL_WORK_WIDTH = 1400
+
+
+@dataclass
+class Detection:
+    quad: Quad | None
+    """0..1 heuristic confidence — combines contour area ratio and how
+    cleanly it approximated to exactly 4 points."""
+    confidence: float
+    """0 (nothing found), a partial count when a document-shaped contour
+    existed but didn't resolve to exactly 4 corners, or 4 (clean quad)."""
+    corners_found: int
+    fill_fraction: float
+    reason: str | None  # 'no-document' | 'partial-corners' | None (on success)
+
+
+class DocumentDetector:
+    def __init__(
+        self,
+        *,
+        min_area_fraction: float = DOC_MIN_AREA_FRACTION,
+        max_area_fraction: float = DOC_MAX_AREA_FRACTION,
+    ):
+        self.min_area_fraction = min_area_fraction
+        self.max_area_fraction = max_area_fraction
+
+    def detect(self, bgr: np.ndarray) -> Detection:
+        """Full-resolution pass — used right after a still is captured (or a
+        gallery photo is uploaded), before perspective correction."""
+        return self._run(bgr, FULL_WORK_WIDTH)
+
+    def detect_live(self, bgr: np.ndarray) -> Detection:
+        """Cheap pass for the live camera loop, called several times a
+        second while the teacher frames the sheet."""
+        return self._run(bgr, LIVE_WORK_WIDTH)
+
+    # -- internals ---------------------------------------------------
+
+    def _run(self, bgr: np.ndarray, work_width: int) -> Detection:
+        h, w = bgr.shape[:2]
+        if w <= 0 or h <= 0:
+            return Detection(None, 0.0, 0, 0.0, reason='no-document')
+
+        scale = min(1.0, work_width / float(w))
+        work = (
+            cv2.resize(bgr, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+            if scale < 1.0
+            else bgr
+        )
+        quad, confidence, partial_points = self._find_quad(work)
+
+        if quad is not None:
+            if scale < 1.0:
+                quad = scale_quad(quad, work.shape[1], work.shape[0], w, h)
+            fill = float(quad_area(quad) / float(w * h))
+            return Detection(quad, confidence, 4, fill, reason=None)
+
+        if partial_points > 0:
+            return Detection(None, 0.0, min(partial_points, 3), 0.0, reason='partial-corners')
+        return Detection(None, 0.0, 0, 0.0, reason='no-document')
+
+    def _find_quad(self, bgr: np.ndarray) -> tuple[Quad | None, float, int]:
+        h, w = bgr.shape[:2]
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        edges = cv2.Canny(blurred, 40, 120)
+        edges = cv2.dilate(edges, np.ones((5, 5), np.uint8), iterations=2)
+        edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+
+        contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
+            return None, 0.0, 0
+
+        frame_area = float(w * h)
+        best_quad: Quad | None = None
+        best_score = 0.0
+        best_partial_points = 0
+
+        for c in sorted(contours, key=cv2.contourArea, reverse=True)[:8]:
+            area = cv2.contourArea(c)
+            if area <= 0:
+                continue
+            area_frac = area / frame_area
+            if area_frac < self.min_area_fraction or area_frac > self.max_area_fraction:
+                continue
+
+            peri = cv2.arcLength(c, True)
+            approx = cv2.approxPolyDP(c, 0.02 * peri, True)
+            n_points = len(approx)
+            if n_points != 4:
+                best_partial_points = max(best_partial_points, min(n_points, 3))
+                continue
+
+            quad = order_quad_points(approx.reshape(4, 2))
+            if touches_frame_border(quad, w, h):
+                continue
+            if not is_roughly_rectangular(quad):
+                best_partial_points = max(best_partial_points, 3)
+                continue
+
+            score = area_frac
+            if score > best_score:
+                best_score = score
+                best_quad = quad
+
+        if best_quad is None:
+            return None, 0.0, best_partial_points
+        confidence = float(np.clip(best_score / self.max_area_fraction, 0.0, 1.0))
+        return best_quad, confidence, 4

@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   BANNER_GRADIENT_PRESETS,
   BANNER_ICON_OPTIONS,
+  BANNER_IMAGE_SIZE_HINT,
   bannerIconToLucide,
   createDashboardBanner,
   deleteDashboardBanner,
@@ -238,6 +239,9 @@ export default function DashboardBannerManagement() {
         </div>
         <div className="space-y-2">
           <Label>Banner image (optional)</Label>
+          <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+            Recommended size: <span className="font-semibold text-slate-900">{BANNER_IMAGE_SIZE_HINT}</span>
+          </p>
           <Input
             type="file"
             accept="image/*"

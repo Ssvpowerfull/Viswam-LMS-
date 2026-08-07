@@ -10,6 +10,7 @@ import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import {
   BANNER_GRADIENT_PRESETS,
   BANNER_ICON_OPTIONS,
+  BANNER_IMAGE_SIZE_HINT,
   createDashboardBanner,
   deleteDashboardBanner,
   listDashboardBannersAdmin,
@@ -311,6 +312,10 @@ export function SuperAdminBannerManager() {
           placeholder="https://example.com/banner.jpg or /uploads/dashboard-banners/..."
           autoCapitalize="none"
         />
+        <View style={styles.sizeHintBox}>
+          <Text style={styles.sizeHintLabel}>Recommended size</Text>
+          <Text style={styles.sizeHintValue}>{BANNER_IMAGE_SIZE_HINT}</Text>
+        </View>
         <View style={styles.uploadRow}>
           <SaButton
             label={uploadingImage ? 'Uploading image…' : 'Upload banner image'}
@@ -480,6 +485,17 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   previewCtaText: { color: colors.navy, fontWeight: '700', fontSize: 13 },
+  sizeHintBox: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: 'rgba(15,23,42,0.04)',
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  sizeHintLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '600', marginBottom: 2 },
+  sizeHintValue: { color: colors.text, fontSize: 14, fontWeight: '700' },
   uploadRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.xs },
   uploadHint: { color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm },
   fieldLabel: { fontWeight: '700', color: colors.text, fontSize: 13, marginTop: spacing.sm, marginBottom: 6 },

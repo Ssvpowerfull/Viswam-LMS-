@@ -15,10 +15,8 @@ import {
 import { getTeacherProductAssignments } from '../services/teacherProductScope.js';
 import { toPublicMediaUrl } from '../utils/mediaUrl.js';
 import {
-  scanOmrSheet,
-  quickCheckOmrSheet,
-  peekOmrSheet,
-  prepareCameraOmrSheet,
+  detectLive,
+  processOmrSheet,
   normalizeProgramLabel,
   normalizeTestNameLabel,
 } from '../services/omrScanService.js';
@@ -878,51 +876,42 @@ export async function submitTeacherOmrSheets(req, res) {
 }
 
 /**
- * Runs the CV bubble scanner on a single freshly-captured sheet photo and
- * returns the detected roll number / program / test name / answers for the
- * teacher to review before final submit. The raw upload is deleted for
- * clean scans; for questionable ones (failed, incomplete roll, multi-marks,
- * low confidence) it's kept in uploads/omr/raw-review/ so a reported
- * misread can be re-diagnosed against the actual source photo rather than
- * the already-warped corrected image.
+ * Runs the full OMR pipeline (perspective-correct -> template-align ->
+ * enhance -> read roll number + bubbles -> validate) on a single sheet
+ * photo and returns the result for the teacher to review before final
+ * submit. Camera captures and gallery uploads take the exact same path —
+ * no source-based branching — per the rebuilt pipeline's design (see
+ * backend/omr/omr_processor.py). The raw upload is deleted for clean
+ * scans; for questionable ones (failed, incomplete roll, multi-marks, low
+ * confidence) it's kept in uploads/omr/raw-review/ so a reported misread
+ * can be re-diagnosed against the actual source photo.
  */
-export async function previewTeacherOmrSheet(req, res) {
+export async function processTeacherOmrSheet(req, res) {
   const file = req.file;
   let scan;
   let assessmentTotalQuestions = null;
-  let preparedPath = null;
   try {
     if (!file) return res.status(400).json({ message: 'sheet image is required' });
 
+    fs.mkdirSync(CORRECTED_DIR, { recursive: true });
     const correctedFilename = `corrected-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
     const correctedPath = path.join(CORRECTED_DIR, correctedFilename);
 
-    // Camera capture only: run Adobe Scan prep, then the EXISTING upload scan()
-    // on the prepared JPEG. Gallery/upload omits source (or sends anything
-    // other than "camera") and keeps the previous path byte-for-byte.
-    const isCamera = String(req.body?.source || '').toLowerCase() === 'camera';
-    let scanInputPath = file.path;
-    if (isCamera) {
-      fs.mkdirSync(CORRECTED_DIR, { recursive: true });
-      const preparedFilename = `camera-prep-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
-      preparedPath = path.join(CORRECTED_DIR, preparedFilename);
-      const prepared = await prepareCameraOmrSheet(file.path, preparedPath);
-      if (!prepared?.ok || !prepared?.croppedImageSaved || !fs.existsSync(preparedPath)) {
-        return res.json({
-          data: {
-            ok: false,
-            error: prepared?.error || prepared?.message || 'Scan quality is too low. Please scan again.',
-            qualityScores: prepared?.qualityScores,
-          },
-        });
-      }
-      scanInputPath = preparedPath;
-      if (prepared.qualityScores) {
-        console.log('[omr-camera] prep scores', JSON.stringify(prepared.qualityScores));
+    let manualQuad = null;
+    if (req.body?.manualQuad) {
+      try {
+        const parsed = JSON.parse(req.body.manualQuad);
+        if (Array.isArray(parsed) && parsed.length === 4) manualQuad = parsed;
+      } catch {
+        // Malformed payload — fall through to automatic detection.
       }
     }
 
-    scan = await scanOmrSheet(scanInputPath, correctedPath);
+    scan = await processOmrSheet(file.path, { manualQuad, correctedOutputPath: correctedPath });
+
+    const correctedImageUrl = scan?.correctedImageSaved
+      ? absoluteUploadUrl(req, `/uploads/omr/corrected/${correctedFilename}`)
+      : undefined;
 
     let assessmentProgram = null;
     let assessmentTestName = null;
@@ -940,18 +929,15 @@ export async function previewTeacherOmrSheet(req, res) {
 
     if (!scan.ok) {
       console.warn(
-        '[omr-preview] fail',
-        scan.error || 'unreadable',
-        `roll=${scan.rollNumber || '-'}`,
-        `answered=${scan.answeredCount ?? '-'}`,
-        `lock=${scan.warpLock ?? '-'}`,
-        `method=${scan.localizationMethod || '-'}`,
+        '[omr-process] fail',
+        scan.status || 'unreadable',
+        scan.error || scan.message || '-',
       );
-      return res.json({ data: { ok: false, error: scan.error || 'Could not read sheet' } });
+      return res.json({ data: { ...scan, correctedImageUrl } });
     }
 
     console.log(
-      '[omr-preview]',
+      '[omr-process]',
       `roll=${scan.rollNumber || '-'} complete=${scan.rollNumberComplete}`,
       `program=${scan.program || '-'} test=${scan.testName || '-'}`,
       `conf=${scan.scanConfidence} answered=${scan.answeredCount}`,
@@ -965,9 +951,6 @@ export async function previewTeacherOmrSheet(req, res) {
         scan.testName &&
         normalizeTestNameLabel(scan.testName) !== assessmentTestName,
     );
-    const correctedImageUrl = scan.correctedImageSaved
-      ? absoluteUploadUrl(req, `/uploads/omr/corrected/${correctedFilename}`)
-      : undefined;
 
     let studentFound = null;
     let studentName = null;
@@ -991,13 +974,9 @@ export async function previewTeacherOmrSheet(req, res) {
       },
     });
   } catch (err) {
-    console.error('previewTeacherOmrSheet', err);
+    console.error('processTeacherOmrSheet', err);
     return res.status(500).json({ message: err.message || 'Failed to scan sheet' });
   } finally {
-    if (preparedPath && preparedPath !== file?.path && fs.existsSync(preparedPath)) {
-      // Prep JPEG is intermediate — corrected crop from scan() is what we keep.
-      fs.unlink(preparedPath, () => {});
-    }
     if (file?.path) {
       if (scanLooksProblematic(scan, assessmentTotalQuestions)) {
         keepRawForReview(file.path);
@@ -1009,73 +988,20 @@ export async function previewTeacherOmrSheet(req, res) {
 }
 
 /**
- * Fast per-frame check for the live auto-capture polling loop — no bubble
- * read, just "is a sheet visible / are the corner marks found / is the
- * lighting and focus good enough". Also returns an Adobe Scan–style
- * perspective-cropped sheet URL when the document boundary is found.
+ * Cheap per-frame check for the LIVE camera framing loop, called several
+ * times a second while the teacher aims the camera before any full
+ * capture. Never persists a file — thrown-away frames don't need disk I/O.
  * Always 200s with { data: {...} }; a bad frame is a normal polling
  * outcome, not an HTTP error.
  */
-export async function quickCheckTeacherOmrSheet(req, res) {
-  const file = req.file;
-  let croppedPath = null;
-  try {
-    if (!file) return res.status(400).json({ message: 'sheet image is required' });
-    fs.mkdirSync(CORRECTED_DIR, { recursive: true });
-    const croppedFilename = `crop-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`;
-    croppedPath = path.join(CORRECTED_DIR, croppedFilename);
-    const result = await quickCheckOmrSheet(file.path, croppedPath);
-    const croppedSaved = Boolean(result?.croppedImageSaved) && fs.existsSync(croppedPath);
-    if (!croppedSaved && croppedPath && fs.existsSync(croppedPath)) {
-      fs.unlink(croppedPath, () => {});
-      croppedPath = null;
-    }
-    const croppedImageUrl = croppedSaved
-      ? absoluteUploadUrl(req, `/uploads/omr/corrected/${croppedFilename}`)
-      : undefined;
-    if (croppedImageUrl) {
-      console.log('[omr-crop] quick-check crop ready', croppedImageUrl);
-    } else {
-      console.warn(
-        '[omr-crop] quick-check produced no crop',
-        `status=${result?.status || '-'}`,
-        `savedFlag=${result?.croppedImageSaved}`,
-      );
-    }
-    return res.json({
-      data: {
-        ...result,
-        croppedImageUrl,
-      },
-    });
-  } catch (err) {
-    console.error('quickCheckTeacherOmrSheet', err);
-    if (croppedPath && fs.existsSync(croppedPath)) fs.unlink(croppedPath, () => {});
-    return res.status(500).json({ message: err.message || 'Failed to check sheet' });
-  } finally {
-    if (file?.path) {
-      fs.unlink(file.path, () => {});
-    }
-  }
-}
-
-/**
- * Cheap per-frame check for the LIVE camera framing loop (called ~every
- * 750ms while the teacher aims the camera, before any full-res capture).
- * Never produces a crop file — no CORRECTED_DIR bookkeeping at all, unlike
- * quickCheckTeacherOmrSheet — peeked frames are thrown away regardless of
- * outcome, so there's nothing to serve back to the client except the status/
- * overlay JSON used to drive live status text + the live quad overlay.
- * Always 200s with { data: {...} }; a bad frame is a normal polling outcome.
- */
-export async function peekTeacherOmrSheet(req, res) {
+export async function detectLiveTeacherOmrSheet(req, res) {
   const file = req.file;
   try {
     if (!file) return res.status(400).json({ message: 'sheet image is required' });
-    const result = await peekOmrSheet(file.path);
+    const result = await detectLive(file.path);
     return res.json({ data: result });
   } catch (err) {
-    console.error('peekTeacherOmrSheet', err);
+    console.error('detectLiveTeacherOmrSheet', err);
     return res.status(500).json({ message: err.message || 'Failed to check sheet' });
   } finally {
     if (file?.path) {

@@ -12,7 +12,6 @@ import {
   normalizeOmrAnswerList,
   parseAnswerKeyCsv,
 } from '../services/omrService.js';
-import { getTeacherProductAssignments } from '../services/teacherProductScope.js';
 import { toPublicMediaUrl } from '../utils/mediaUrl.js';
 import {
   detectLive,
@@ -588,34 +587,16 @@ async function findStudentByRollNumber(schoolAdminId, rollNumber) {
 
 export async function listTeacherOmrAssessments(req, res) {
   try {
-    const teacherId = req.user.id || req.user._id || req.user.userId || req.teacherId;
     const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
     if (!schoolAdminId) {
       return res.json({ data: [] });
     }
 
-    // Teachers live in the Teacher collection (not User).
-    const teacherDoc = await Teacher.findById(teacherId)
-      .select('productAssignments assignedClassIds adminId')
-      .lean();
-    const assignments = await getTeacherProductAssignments(teacherDoc || req.user, { strict: true });
-    const productCodes = [
-      ...new Set((assignments || []).map((a) => String(a.productCode || '').toUpperCase()).filter(Boolean)),
-    ];
-    const classNumbers = [
-      ...new Set(
-        (assignments || []).flatMap((a) =>
-          (a.classLicenses || []).map((c) => String(c.classNumber || '').trim()).filter(Boolean),
-        ),
-      ),
-    ];
-
     const { productCodesMatchCatalog } = await import('../utils/productCatalogMatch.js');
-    const { expandProductCodesForCatalogLookup } = await import('../services/productLicenseService.js');
-    const expandedProductCodes = expandProductCodesForCatalogLookup(productCodes);
 
-    // Published + assigned to this school, OR published with no school list yet
-    // (so a paper is visible after Confirm & Save even before schools are picked).
+    // Visibility gate = Super Admin "Assign schools" on the published paper.
+    // Do not also require the teacher's product-scope assignment — that blocked
+    // papers that were intentionally assigned to the school in OMR.
     const rows = await OmrAssessment.find({
       status: 'published',
       $or: [
@@ -636,18 +617,6 @@ export async function listTeacherOmrAssessments(req, res) {
     const filtered = rows.filter((row) => {
       const rowProduct = String(row.productCode || '').trim().toUpperCase();
       const rowClass = String(row.classNumber || '').trim();
-
-      // Prefer teacher product scope when present; otherwise show school-targeted papers.
-      if (productCodes.length) {
-        const allowed =
-          productCodes.some((code) => productCodesMatchCatalog(code, rowProduct)) ||
-          expandedProductCodes.some((code) => String(code).toUpperCase() === rowProduct);
-        if (!allowed) return false;
-      }
-
-      if (classNumbers.length && rowClass && !classNumbers.includes(rowClass)) {
-        return false;
-      }
 
       if (queryProduct) {
         const ok =

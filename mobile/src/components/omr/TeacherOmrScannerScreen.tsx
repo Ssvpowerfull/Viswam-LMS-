@@ -19,11 +19,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { useAuth } from '@/src/lib/auth';
 import {
-  fetchTeacherDashboard,
-  type TeacherDashboardData,
-  type TeacherProductScope,
-} from '@/src/lib/teacher-api';
-import {
   teacherListOmrAssessments,
   teacherSubmitOmrSheets,
   type OmrAssessment,
@@ -31,6 +26,7 @@ import {
   type OmrScanResult,
   type OmrSheetAnswers,
 } from '@/src/lib/omr-api';
+import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
 import { processDocument } from './scanner/OmrProcessor';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -39,6 +35,7 @@ import { layout, spacing } from '@/src/design-system/tokens/spacing';
 type Step = 'program' | 'class' | 'section' | 'assessment' | 'scan';
 
 const OMR_OPTIONS = ['A', 'B', 'C', 'D'] as const;
+const SECTION_OPTIONS = ['A', 'B', 'C', 'D', 'E'] as const;
 
 type CapturedSheet = {
   id: string;
@@ -78,7 +75,6 @@ export function TeacherOmrScannerScreen() {
   const { colors, isDark } = useAppAppearance();
 
   const [loading, setLoading] = useState(true);
-  const [dashboard, setDashboard] = useState<TeacherDashboardData | null>(null);
   const [omrCatalog, setOmrCatalog] = useState<OmrAssessment[]>([]);
   const [step, setStep] = useState<Step>('program');
   const [productCode, setProductCode] = useState<string | null>(null);
@@ -99,11 +95,7 @@ export function TeacherOmrScannerScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [data, published] = await Promise.all([
-        fetchTeacherDashboard(),
-        teacherListOmrAssessments().catch(() => [] as OmrAssessment[]),
-      ]);
-      setDashboard(data);
+      const published = await teacherListOmrAssessments().catch(() => [] as OmrAssessment[]);
       setOmrCatalog(published);
     } finally {
       setLoading(false);
@@ -115,11 +107,9 @@ export function TeacherOmrScannerScreen() {
   }, [load]);
 
   const products = useMemo(() => {
-    const scope: TeacherProductScope | null | undefined = dashboard?.productScope;
-    const scopeByCode = new Map(
-      (scope?.products || []).map((p) => [String(p.productCode || '').trim().toUpperCase(), p]),
-    );
-
+    // Source of truth: published OMR papers Super Admin assigned to this school
+    // (API already gates by targetSchoolAdminIds). Do not invent programs from
+    // teacher product-scope alone.
     const byCode = new Map<
       string,
       { code: string; name: string; classes: Set<string> }
@@ -129,44 +119,42 @@ export function TeacherOmrScannerScreen() {
       const code = String(a.productCode || '').trim();
       if (!code) continue;
       const key = code.toUpperCase();
-      const scoped = scopeByCode.get(key);
-      const existing = byCode.get(key);
-      if (!existing) {
-        byCode.set(key, {
+      // Collapse catalog aliases (RISERS ↔ IIT_RISERS) into one program row.
+      let matchedKey = key;
+      for (const [existingKey, existing] of byCode) {
+        if (
+          productCodesMatchCatalog(
+            existing.code,
+            code,
+            a.productName,
+            existing.name,
+          )
+        ) {
+          matchedKey = existingKey;
+          break;
+        }
+      }
+      if (!byCode.has(matchedKey)) {
+        byCode.set(matchedKey, {
           code,
-          name: scoped?.productName || a.productName || code,
+          name: a.productName || code,
           classes: new Set(),
         });
       }
       const classNum = String(a.classNumber || '').trim();
-      if (classNum) byCode.get(key)!.classes.add(classNum);
+      if (classNum) byCode.get(matchedKey)!.classes.add(classNum);
     }
 
-    // If teacher has scoped class slots for a program, prefer those that also have papers.
     return Array.from(byCode.values())
-      .map((p) => {
-        const scoped = scopeByCode.get(p.code.toUpperCase());
-        const scopedClasses = new Set(
-          (scoped?.slots || [])
-            .map((s) => String(s.classNumber || '').trim())
-            .filter(Boolean),
-        );
-        const classes = Array.from(p.classes)
-          .filter((c) => (scopedClasses.size ? scopedClasses.has(c) : true))
-          .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
-        // If scope filtered everything out (code alias mismatch), keep OMR classes.
-        const finalClasses =
-          classes.length > 0
-            ? classes
-            : Array.from(p.classes).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
-        return {
-          code: p.code,
-          name: p.name,
-          classes: finalClasses,
-        };
-      })
+      .map((p) => ({
+        code: p.code,
+        name: p.name,
+        classes: Array.from(p.classes).sort(
+          (a, b) => Number(a) - Number(b) || a.localeCompare(b),
+        ),
+      }))
       .filter((p) => p.classes.length > 0);
-  }, [dashboard, omrCatalog]);
+  }, [omrCatalog]);
 
   const selectedProduct = products.find((p) => p.code === productCode) || null;
 
@@ -175,36 +163,8 @@ export function TeacherOmrScannerScreen() {
     return [];
   }, [selectedProduct]);
 
-  const sectionOptions = useMemo(() => {
-    const fromAssessments = Array.from(
-      new Set(
-        omrCatalog
-          .filter((a) => {
-            if (productCode && String(a.productCode || '').toUpperCase() !== String(productCode).toUpperCase()) {
-              return false;
-            }
-            if (classNumber && String(a.classNumber || '') !== classNumber) return false;
-            return true;
-          })
-          .flatMap((a) =>
-            Array.isArray(a.sections) && a.sections.length
-              ? a.sections.map((s) => String(s).trim().toUpperCase())
-              : [],
-          )
-          .filter(Boolean),
-      ),
-    ).sort();
-    if (fromAssessments.length) return fromAssessments;
-
-    const rows = (dashboard?.assignedClasses || []).filter((c) => {
-      if (classNumber && String(c.classNumber || '') !== classNumber) return false;
-      return true;
-    });
-    const fromAssigned = Array.from(
-      new Set(rows.map((c) => String(c.section || '').trim().toUpperCase()).filter(Boolean)),
-    ).sort();
-    return fromAssigned.length ? fromAssigned : ['A', 'B', 'C'];
-  }, [classNumber, dashboard, omrCatalog, productCode]);
+  // Fixed defaults — section is a free choice for grading, not gated by assignment data.
+  const sectionOptions = SECTION_OPTIONS;
 
   const selectedAssessment = assessments.find((a) => a.id === assessmentId) || null;
   const totalQuestions = Math.max(1, Number(selectedAssessment?.totalQuestions) || 1);
@@ -854,13 +814,13 @@ export function TeacherOmrScannerScreen() {
 
           {step === 'program' ? (
             <>
-              <Text style={styles.sectionLabel}>Programs with OMR papers</Text>
+              <Text style={styles.sectionLabel}>Assigned OMR programs</Text>
               {products.length === 0 ? (
                 <View style={styles.empty}>
                   <Text style={styles.emptyTitle}>No OMR programs yet</Text>
                   <Text style={styles.emptySub}>
-                    Only programs assigned to you that have a published OMR assessment for your school
-                    appear here. Ask Super Admin to publish a paper and assign your school.
+                    Super Admin must publish an OMR paper and assign your school under Assign
+                    schools. Only those papers appear here.
                   </Text>
                 </View>
               ) : (
@@ -868,7 +828,7 @@ export function TeacherOmrScannerScreen() {
                   renderChoice(
                     p.code,
                     p.name,
-                    `${p.classes.length} class${p.classes.length === 1 ? '' : 'es'} with papers`,
+                    `${p.classes.length} class${p.classes.length === 1 ? '' : 'es'}`,
                     'library-outline',
                     () => {
                       setProductCode(p.code);

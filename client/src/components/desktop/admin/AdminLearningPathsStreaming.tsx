@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Redirect, useSearch } from "wouter";
+import { Redirect, useLocation, useSearch } from "wouter";
 import {
   filterOutAbacusLearningPathRows,
   filterOutAbacusProducts,
@@ -15,7 +15,7 @@ import type { LearningPathContentRow } from "@/lib/learning-path-groups";
 import type { TeacherProductScope } from "@/lib/teacher-api";
 import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
-import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
+import { adminProgramsTabUrl, MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
 import { LMS_ABACUS_ROUTES } from "@/lib/lms-abacus-routes";
 import { VdHero, VdSectionTitle } from "@/components/desktop/ui/premium";
 
@@ -42,9 +42,20 @@ function writeCache(rows: LearningPathContentRow[]) {
 }
 
 export default function AdminLearningPathsStreaming() {
+  const [, setLocation] = useLocation();
   const search = useSearch();
   const q = search.startsWith("?") ? search.slice(1) : search;
   const initialProductCode = new URLSearchParams(q).get("product")?.trim() || undefined;
+
+  const onProductCodeChange = useCallback(
+    (productCode: string | null) => {
+      const next = adminProgramsTabUrl(productCode || undefined);
+      const cur = `${window.location.pathname}${window.location.search}`;
+      if (cur === next) return;
+      setLocation(next);
+    },
+    [setLocation],
+  );
 
   // Legacy deep-links used My Programs ?product=ABACUS — Abacus has its own hub now.
   if (initialProductCode && isAbacusProductRef(initialProductCode)) {
@@ -184,6 +195,7 @@ export default function AdminLearningPathsStreaming() {
         loading={loading}
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
         onOpen={(row) => setPreview(row)}
+        onProductCodeChange={onProductCodeChange}
         pathsAudience="admin"
         licensedScope={licensedScope}
         folderReferenceItems={rows}

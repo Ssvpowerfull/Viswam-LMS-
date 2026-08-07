@@ -82,8 +82,11 @@ export function AbacusProgramHub({ role }: Props) {
         : studentProgramsTabUrl();
 
   return (
-    <div className="abacus-page-shell min-h-screen pb-28" style={{ backgroundColor: abacusPageBg() }}>
-      <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-6 sm:py-6">
+    <div
+      className="abacus-page-shell abacus-page-shell--viewport min-h-[100dvh] pb-28"
+      style={{ backgroundColor: abacusPageBg() }}
+    >
+      <div className="w-full max-w-none px-4 py-4 sm:px-6 sm:py-6">
         <Button
           type="button"
           variant="ghost"
@@ -107,7 +110,7 @@ export function AbacusProgramHub({ role }: Props) {
           </p>
         </header>
 
-        <div className="grid gap-3 sm:grid-cols-1">
+        <div className="grid gap-3 sm:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
           <AbacusActionCard
             title="About Abacus"
             description="Study guide for parts, finger technique, and soroban basics."

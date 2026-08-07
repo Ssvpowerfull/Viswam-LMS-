@@ -60,9 +60,9 @@ export function AbacusPracticeResultsSection({
   }, []);
 
   return (
-    <section id="practice-results" className="scroll-mt-24">
+    <section id="practice-results" className="w-full scroll-mt-24">
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
+        <div className="border-b border-slate-100 px-4 py-3 sm:px-5 lg:px-6">
           <h2 className="text-lg font-bold text-[#0b1f3a]">My results</h2>
           <p className="mt-0.5 text-sm text-slate-600">
             Scores from practice and assessment sessions on this account.
@@ -70,11 +70,11 @@ export function AbacusPracticeResultsSection({
         </div>
 
         {loading ? (
-          <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-5">Loading results…</p>
+          <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-5 lg:px-6">Loading results…</p>
         ) : null}
 
         {!loading && rows.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-5">
+          <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-5 lg:px-6">
             No results yet. Finish a practice session to see scores here.
           </p>
         ) : null}
@@ -87,7 +87,7 @@ export function AbacusPracticeResultsSection({
               return (
                 <li
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 lg:px-6"
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="text-base font-bold text-[#0b1f3a] sm:text-lg">

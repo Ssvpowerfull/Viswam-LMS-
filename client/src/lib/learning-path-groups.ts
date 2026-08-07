@@ -9,6 +9,7 @@ export type LearningPathContentRow = {
   type?: string;
   fileUrl?: string;
   fileUrls?: string[];
+  youtubeUrl?: string;
   downloadUrl?: string;
   streamVideoId?: string;
   classNumber?: string;

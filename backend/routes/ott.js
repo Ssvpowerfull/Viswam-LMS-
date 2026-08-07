@@ -274,3 +274,19 @@ export async function superAdminSchoolOttWatchLogHandler(req, res) {
     });
   }
 }
+
+export async function superAdminInactiveOttUsersHandler(req, res) {
+  try {
+    const { getInactiveOttUsers } = await import('../services/ottService.js');
+    const raw = Number(req.query.days);
+    const inactiveDays = raw === 15 ? 15 : 7;
+    const data = await getInactiveOttUsers({
+      inactiveDays,
+      schoolId: req.query.schoolId,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Super admin inactive OTT users:', err);
+    res.status(500).json({ success: false, message: 'Failed to load inactive users report' });
+  }
+}

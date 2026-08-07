@@ -10,7 +10,7 @@ import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
 import { hasViswamAccess, switchToViswamPortal } from '@/lib/product-access';
 import { isDesktopApp } from '@/lib/is-desktop-app';
-import { useLocation } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 
 type AbacusTeacherChromeProps = {
   activeId: string;
@@ -21,12 +21,16 @@ type AbacusTeacherChromeProps = {
 
 export function AbacusTeacherChrome({ activeId, profile, children, wide }: AbacusTeacherChromeProps) {
   const [, setLocation] = useLocation();
+  const search = useSearch();
   const isSchoolLogin = profile.user.isSchoolLogin === true;
   const navItems = abacusTeacherNavItems(isSchoolLogin);
   const canReturnToViswam = hasViswamAccess(getUser());
   const displayName = isSchoolLogin
     ? profile.school?.name || profile.user.fullName
     : profile.user.fullName;
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const isStudentsOrReports =
+    activeId === 'students' || (activeId === 'profile' && params.get('tab') === 'students');
 
   return (
     <PremiumDashboardShell
@@ -43,7 +47,10 @@ export function AbacusTeacherChrome({ activeId, profile, children, wide }: Abacu
       userName={displayName}
       userEmail={profile.user.email}
       contentMaxWidth={
-        activeId === 'tool' || activeId === 'physical' || activeId === 'digital'
+        activeId === 'tool' ||
+        activeId === 'physical' ||
+        activeId === 'digital' ||
+        isStudentsOrReports
           ? 'full'
           : wide
             ? 'wide'

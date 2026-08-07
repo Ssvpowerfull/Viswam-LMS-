@@ -151,6 +151,7 @@ function userUsageSectionLines(
       'Username/Email',
       identityHeader,
       'Last Login',
+      'No. of days active (≥10 min)',
       'Total Watch Time (min)',
       'Videos Started',
       'Videos Completed',
@@ -176,6 +177,7 @@ function userUsageSectionLines(
             [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join('-') ||
             '',
         formatWhen(u.lastLoginAt),
+        u.daysActiveOver10Min ?? 0,
         u.totalWatchMinutes ?? 0,
         u.videosStarted ?? 0,
         u.videosCompleted ?? 0,

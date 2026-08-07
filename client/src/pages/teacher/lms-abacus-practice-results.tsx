@@ -11,6 +11,8 @@ export default function TeacherLmsAbacusPracticeResultsPage() {
   return (
     <LmsAbacusModuleLayout
       title="My Results"
+      wide
+      fullBleed
       requiredRole="teacher"
       showModeSubNav={false}
       backHref={fromAccount ? '/teacher/dashboard?tab=account' : undefined}

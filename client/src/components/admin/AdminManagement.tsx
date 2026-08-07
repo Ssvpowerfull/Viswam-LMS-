@@ -405,6 +405,11 @@ export default function AdminManagement({
   const [newSchoolAbacus, setNewSchoolAbacus] = useState({ category: "", level: "" });
   const [editSchoolAbacus, setEditSchoolAbacus] = useState({ category: "", level: "" });
   const [editSchoolAbacusEnabled, setEditSchoolAbacusEnabled] = useState(false);
+  // True while we're confirming this school's real Abacus link status against the
+  // dedicated Abacus record. Saving before this resolves must not be allowed to
+  // treat a stale/default "off" guess as the admin's real intent — that's what was
+  // silently deleting Abacus access on unrelated edits.
+  const [editAbacusStatusLoading, setEditAbacusStatusLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const abacusCatalogProduct = useMemo(
     () => catalogProducts.find(isAbacusCatalogProduct),
@@ -1204,7 +1209,9 @@ export default function AdminManagement({
     setIsEditDialogOpen(true);
     const hasAbacusProduct = schoolHasAbacusProduct(admin);
     setEditSchoolAbacusEnabled(hasAbacusProduct);
+    setEditAbacusStatusLoading(false);
     if (admin.id) {
+      setEditAbacusStatusLoading(true);
       fetchAbacusSchoolByLmsAdmin(admin.id)
         .then((linked) => {
           if (linked?.category) {
@@ -1223,7 +1230,8 @@ export default function AdminManagement({
             setEditSchoolAbacusEnabled(false);
             setEditSchoolAbacus({ category: "", level: "" });
           }
-        });
+        })
+        .finally(() => setEditAbacusStatusLoading(false));
     }
   };
 
@@ -1277,6 +1285,15 @@ export default function AdminManagement({
       toast({
         title: "Error",
         description: "Invalid school ID",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (editAbacusStatusLoading) {
+      toast({
+        title: "Still checking Abacus status",
+        description: "Confirming this school's Abacus setup — try Save again in a moment.",
         variant: "destructive",
       });
       return;
@@ -3542,14 +3559,16 @@ export default function AdminManagement({
               >
                 Cancel
               </Button>
-              <Button onClick={handleUpdateAdmin} disabled={isUpdatingAdmin}>
+              <Button onClick={handleUpdateAdmin} disabled={isUpdatingAdmin || editAbacusStatusLoading}>
                 {isUpdatingAdmin
                   ? editOnly
                     ? "Saving..."
                     : "Updating..."
-                  : editOnly
-                    ? "Save school"
-                    : "Update School"}
+                  : editAbacusStatusLoading
+                    ? "Checking Abacus status..."
+                    : editOnly
+                      ? "Save school"
+                      : "Update School"}
               </Button>
             </div>
         </DialogShell>

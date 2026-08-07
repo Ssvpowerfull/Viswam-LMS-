@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import {
+  buildInactiveUsersCsv,
   buildSchoolDetailReportCsv,
   buildSchoolsBreakdownCsv,
   saveCsvReportFile,
@@ -27,13 +28,17 @@ import {
 } from "@/lib/super-admin/analytics-report-xlsx";
 import { saveXlsxReportFile } from "@/lib/desktop/save-report-file";
 import {
+  fetchInactiveOttUsers,
   fetchSchoolOttUsageDetail,
   fetchSchoolOttWatchLog,
   fetchSchoolsOttUsageAnalytics,
   formatDataSize,
   formatMonthKey,
   formatWatch,
+  currentOttMonthKey,
   resetSchoolOttQuota,
+  type InactiveOttUserRow,
+  type InactiveOttUsersReport,
   type SchoolOttUsageDetail,
   type SchoolOttUsageRow,
   type SchoolOttUserUsageRow,
@@ -42,6 +47,9 @@ import {
 } from "@/lib/super-admin/school-ott-analytics";
 import { useToast } from "@/hooks/use-toast";
 import { SaPageHeader, SaStatCard, SuperAdminBackBar } from "./ui";
+
+type ReportTab = "schools" | "inactive";
+type InactiveThreshold = 7 | 15;
 
 function SchoolUsageCard({
   row,
@@ -174,17 +182,276 @@ function Divider() {
   return <div className="mx-2 self-stretch" style={{ width: 1, background: "var(--m-border)" }} />;
 }
 
-function MonthPill({ label }: { label: string }) {
+function ReportMonthPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (monthKey: string) => void;
+}) {
+  const max = currentOttMonthKey();
   return (
-    <div
-      className="mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5"
+    <label
+      className="mb-3 inline-flex max-w-full flex-wrap items-center gap-2 rounded-full px-3 py-1.5"
       style={{ background: "rgba(26,53,87,0.08)" }}
     >
-      <CalendarDays className="h-3.5 w-3.5" style={{ color: "#1A3557" }} />
+      <CalendarDays className="h-3.5 w-3.5 shrink-0" style={{ color: "#1A3557" }} />
       <span className="text-xs font-bold" style={{ color: "#1A3557" }}>
-        {label}
+        Report month
       </span>
+      <input
+        type="month"
+        value={value}
+        max={max}
+        onChange={(e) => {
+          const next = String(e.target.value || "").trim();
+          if (/^\d{4}-\d{2}$/.test(next)) onChange(next);
+        }}
+        className="rounded-md border-0 bg-white/80 px-2 py-0.5 text-xs font-bold outline-none"
+        style={{ color: "#1A3557" }}
+        aria-label="Select report month"
+      />
+      <span className="text-[11px] font-semibold" style={{ color: "rgba(26,53,87,0.7)" }}>
+        {formatMonthKey(value)}
+      </span>
+    </label>
+  );
+}
+
+function ReportTabBar({
+  value,
+  onChange,
+}: {
+  value: ReportTab;
+  onChange: (tab: ReportTab) => void;
+}) {
+  const tabs: { id: ReportTab; label: string }[] = [
+    { id: "schools", label: "School usage" },
+    { id: "inactive", label: "Inactive users" },
+  ];
+  return (
+    <div
+      className="mb-4 flex gap-1 rounded-2xl border p-1"
+      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+    >
+      {tabs.map((tab) => {
+        const active = value === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onChange(tab.id)}
+            className="flex-1 rounded-xl px-3 py-2 text-sm font-bold transition-colors"
+            style={{
+              background: active ? "rgba(26,53,87,0.12)" : "transparent",
+              color: active ? "#1A3557" : "var(--m-text-muted)",
+            }}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
     </div>
+  );
+}
+
+function InactiveUserCard({ row }: { row: InactiveOttUserRow }) {
+  return (
+    <div
+      className="mb-2 rounded-2xl border p-3.5"
+      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-bold" style={{ color: "var(--m-text)" }}>
+            {row.name}
+          </div>
+          <div className="text-xs capitalize" style={{ color: "var(--m-text-muted)" }}>
+            {row.role} · {row.schoolName}
+          </div>
+          <div className="mt-1 text-xs" style={{ color: "var(--m-text-muted)" }}>
+            {row.email || row.username || "—"}
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="text-sm font-extrabold" style={{ color: "#C0392B" }}>
+            {row.neverActive ? "Never active" : `${row.daysInactive ?? "—"}d inactive`}
+          </div>
+          <div className="text-[11px]" style={{ color: "var(--m-text-muted)" }}>
+            Last OTT: {row.neverActive ? "—" : formatWhen(row.lastActiveAt)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InactiveUsersReportPanel() {
+  const { toast } = useToast();
+  const [threshold, setThreshold] = useState<InactiveThreshold>(7);
+  const [loading, setLoading] = useState(true);
+  const [report, setReport] = useState<InactiveOttUsersReport | null>(null);
+  const [query, setQuery] = useState("");
+  const [exporting, setExporting] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setReport(await fetchInactiveOttUsers(threshold));
+    setLoading(false);
+  }, [threshold]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    const rows = report?.users ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.schoolName.toLowerCase().includes(q) ||
+        (u.email || "").toLowerCase().includes(q) ||
+        (u.username || "").toLowerCase().includes(q),
+    );
+  }, [report?.users, query]);
+
+  const exportCsv = async () => {
+    if (!report || exporting) return;
+    setExporting(true);
+    try {
+      const csv = buildInactiveUsersCsv(report);
+      const filename = `ott-inactive-users-${report.inactiveDays}d.csv`;
+      const res = await saveCsvReportFile(filename, csv);
+      if (res.cancelled) return;
+      if (!res.ok) {
+        toast({
+          title: "Download failed",
+          description: res.message || "Could not save the report.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Report saved", description: "Inactive users CSV saved." });
+    } catch {
+      toast({
+        title: "Download failed",
+        description: "Could not save the report.",
+        variant: "destructive",
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <label
+          className="inline-flex items-center gap-2 rounded-full px-3 py-1.5"
+          style={{ background: "rgba(26,53,87,0.08)" }}
+        >
+          <Users className="h-3.5 w-3.5" style={{ color: "#1A3557" }} />
+          <span className="text-xs font-bold" style={{ color: "#1A3557" }}>
+            Threshold
+          </span>
+          <select
+            value={threshold}
+            onChange={(e) => setThreshold(Number(e.target.value) === 15 ? 15 : 7)}
+            className="rounded-md border-0 bg-white/80 px-2 py-0.5 text-xs font-bold outline-none"
+            style={{ color: "#1A3557" }}
+            aria-label="Inactive threshold"
+          >
+            <option value={7}>Inactive ≥ 1 week</option>
+            <option value={15}>Inactive ≥ 15 days</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={() => void exportCsv()}
+          disabled={!report?.users.length || exporting}
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold disabled:opacity-60"
+          style={{ background: "rgba(26,53,87,0.08)", color: "#1A3557" }}
+        >
+          {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          Export CSV
+        </button>
+      </div>
+
+      <p className="mb-4 text-xs" style={{ color: "var(--m-text-muted)" }}>
+        Users with no OTT watch, stream, or download activity in the selected window — the inverse of
+        DAU/WAU-style engagement.
+      </p>
+
+      {loading ? (
+        <div className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
+          Loading inactive users…
+        </div>
+      ) : !report ? (
+        <EmptyRow text="Could not load inactive users. Try again later." />
+      ) : (
+        <>
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <SaStatCard
+              label="Inactive users"
+              value={report.inactiveCount.toLocaleString()}
+              hint={threshold === 15 ? "No activity ≥ 15 days" : "No activity ≥ 1 week"}
+              icon={Users}
+              accent="navy"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="Enrolled users"
+              value={report.totalEnrolled.toLocaleString()}
+              hint="Active student & teacher accounts"
+              icon={Users}
+              accent="sky"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="Never active"
+              value={report.users.filter((u) => u.neverActive).length.toLocaleString()}
+              hint="No OTT activity recorded"
+              icon={Clock}
+              accent="gold"
+              valueSingleLine
+            />
+          </div>
+
+          <div className="relative mb-4">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+              style={{ color: "var(--m-text-muted)" }}
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name, school, email"
+              className="w-full rounded-2xl border py-3 pl-9 pr-3 text-sm outline-none"
+              style={{
+                background: "var(--m-surface)",
+                borderColor: "var(--m-border)",
+                color: "var(--m-text)",
+              }}
+            />
+          </div>
+
+          <SectionTitle title="Inactive users" count={filtered.length} />
+          {filtered.length === 0 ? (
+            <EmptyRow
+              text={
+                query
+                  ? "No users match your search."
+                  : "No inactive users for this threshold."
+              }
+            />
+          ) : (
+            filtered.map((u) => <InactiveUserCard key={`${u.role}-${u.userId}`} row={u} />)
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -231,8 +498,10 @@ function UserDetailCard({ row }: { row: SchoolOttUserUsageRow }) {
           {row.email || row.username || "—"} · {userIdentityLine(row)}
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-          Last login: {formatWhen(row.lastLoginAt)} · Watch {formatWatch(row.totalWatchMinutes ?? 0)} ·{" "}
-          {row.videosStarted ?? 0} started · {row.videosCompleted ?? 0} completed ({row.completionRate ?? 0}%)
+          Last login: {formatWhen(row.lastLoginAt)} ·{" "}
+          {(row.daysActiveOver10Min ?? 0).toLocaleString()} active days (≥10 min) · Watch{" "}
+          {formatWatch(row.totalWatchMinutes ?? 0)} · {row.videosStarted ?? 0} started ·{" "}
+          {row.videosCompleted ?? 0} completed ({row.completionRate ?? 0}%)
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
           Last watched: {row.lastWatchedTitle || "—"}
@@ -279,10 +548,14 @@ function WatchLogCard({ row }: { row: SchoolOttWatchLogRow }) {
 function SchoolDetail({
   schoolId,
   schoolName,
+  monthKey,
+  onMonthKeyChange,
   onBack,
 }: {
   schoolId: string;
   schoolName: string;
+  monthKey: string;
+  onMonthKeyChange: (monthKey: string) => void;
   onBack: () => void;
 }) {
   const { toast } = useToast();
@@ -295,22 +568,23 @@ function SchoolDetail({
   const load = useCallback(async () => {
     setLoading(true);
     const [usage, log] = await Promise.all([
-      fetchSchoolOttUsageDetail(schoolId),
-      fetchSchoolOttWatchLog(schoolId),
+      fetchSchoolOttUsageDetail(schoolId, monthKey),
+      fetchSchoolOttWatchLog(schoolId, monthKey),
     ]);
     setDetail(usage);
     setWatchLog(log?.rows || []);
     setLoading(false);
-  }, [schoolId]);
+  }, [schoolId, monthKey]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   const handleReset = async () => {
-    if (!window.confirm("Reset this school's counted downloads for the current month?")) return;
+    const monthLabel = formatMonthKey(monthKey);
+    if (!window.confirm(`Reset this school's counted downloads for ${monthLabel}?`)) return;
     setResetting(true);
-    const res = await resetSchoolOttQuota(schoolId);
+    const res = await resetSchoolOttQuota(schoolId, monthKey);
     setResetting(false);
     toast({
       title: res.ok ? "Quota reset" : "Reset failed",
@@ -388,7 +662,7 @@ function SchoolDetail({
       </p>
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-        <MonthPill label={`${formatMonthKey(detail?.monthKey || "")} quota period`} />
+        <ReportMonthPicker value={monthKey} onChange={onMonthKeyChange} />
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -420,7 +694,7 @@ function SchoolDetail({
         </div>
       </div>
       <p className="mb-4 text-xs" style={{ color: "var(--m-text-muted)" }}>
-        Clears counted downloads for {formatMonthKey(detail?.monthKey || "")} only — streams are not affected.
+        Clears counted downloads for {formatMonthKey(monthKey)} only — streams are not affected.
       </p>
 
       {loading ? (
@@ -643,6 +917,8 @@ function EmptyRow({ text }: { text: string }) {
 /* ── Main analytics screen ── */
 export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   const { toast } = useToast();
+  const [reportTab, setReportTab] = useState<ReportTab>("schools");
+  const [monthKey, setMonthKey] = useState(currentOttMonthKey);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<SchoolsOttUsageAnalytics | null>(null);
   const [query, setQuery] = useState("");
@@ -665,10 +941,11 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   });
 
   const load = useCallback(async () => {
+    if (reportTab !== "schools") return;
     setLoading(true);
-    setData(await fetchSchoolsOttUsageAnalytics());
+    setData(await fetchSchoolsOttUsageAnalytics(monthKey));
     setLoading(false);
-  }, []);
+  }, [monthKey, reportTab]);
 
   useEffect(() => {
     void load();
@@ -690,8 +967,8 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     setDownloadingSchoolId(row.schoolId);
     try {
       const [detail, watchLog] = await Promise.all([
-        fetchSchoolOttUsageDetail(row.schoolId),
-        fetchSchoolOttWatchLog(row.schoolId),
+        fetchSchoolOttUsageDetail(row.schoolId, monthKey),
+        fetchSchoolOttWatchLog(row.schoolId, monthKey),
       ]);
       if (!detail) {
         toast({
@@ -732,8 +1009,8 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     setDownloadingSchoolIdXlsx(row.schoolId);
     try {
       const [detail, watchLog] = await Promise.all([
-        fetchSchoolOttUsageDetail(row.schoolId),
-        fetchSchoolOttWatchLog(row.schoolId),
+        fetchSchoolOttUsageDetail(row.schoolId, monthKey),
+        fetchSchoolOttWatchLog(row.schoolId, monthKey),
       ]);
       if (!detail) {
         toast({
@@ -824,21 +1101,15 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     }
   };
 
-  if (selected) {
+  if (selected && reportTab === "schools") {
     return (
       <SchoolDetail
         schoolId={selected.id}
         schoolName={selected.name}
+        monthKey={monthKey}
+        onMonthKeyChange={setMonthKey}
         onBack={() => setSelected(null)}
       />
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="vd-content px-4 py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
-        Loading analytics…
-      </div>
     );
   }
 
@@ -852,9 +1123,25 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
         subtitle="Super-admin OTT reports — downloads, streams & engagement (MAU/WAU/DAU)"
       />
 
+      <ReportTabBar value={reportTab} onChange={setReportTab} />
+
+      {reportTab === "inactive" ? (
+        <InactiveUsersReportPanel />
+      ) : (
+        <>
+      <ReportMonthPicker value={monthKey} onChange={setMonthKey} />
+
+      {loading ? (
+        <div className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
+          Loading analytics…
+        </div>
+      ) : (
+        <>
       {platform ? (
         <>
-          <MonthPill label={`${formatMonthKey(data?.monthKey || "")} · download quota period`} />
+          <p className="mb-3 text-xs" style={{ color: "var(--m-text-muted)" }}>
+            Showing {formatMonthKey(data?.monthKey || monthKey)} · download quota period
+          </p>
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <SaStatCard
               label="Downloaded this month"
@@ -1003,6 +1290,10 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
             downloadingXlsx={downloadingSchoolIdXlsx === row.schoolId}
           />
         ))
+      )}
+        </>
+      )}
+        </>
       )}
     </div>
   );

@@ -82,6 +82,7 @@ export type TeacherLearningSubject = {
     title?: string;
     fileUrl?: string;
     fileUrls?: string[];
+    youtubeUrl?: string;
     contentType?: string;
     type?: string;
     contentChannel?: string;
@@ -132,6 +133,7 @@ export function flattenTeacherLearningPathPayload(data: unknown[]): LearningPath
           type: r.type || r.contentType,
           fileUrl: r.fileUrl,
           fileUrls: r.fileUrls,
+          youtubeUrl: r.youtubeUrl,
           classNumber:
             r.classNumber ||
             (typeof r.subject === "object" ? r.subject?.classNumber : undefined),
@@ -161,6 +163,7 @@ export function flattenTeacherLearningPathPayload(data: unknown[]): LearningPath
         type: it.type || it.contentType,
         fileUrl: it.fileUrl,
         fileUrls: it.fileUrls,
+        youtubeUrl: it.youtubeUrl,
         classNumber: it.classNumber || subj.classNumber,
         productCode: it.productCode || subj.productCode,
         contentChannel: it.contentChannel,

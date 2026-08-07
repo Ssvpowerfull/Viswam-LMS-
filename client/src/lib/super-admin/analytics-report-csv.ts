@@ -1,6 +1,7 @@
 import {
   formatDataSize,
   formatMonthKey,
+  type InactiveOttUsersReport,
   type SchoolOttUsageDetail,
   type SchoolOttUsageRow,
   type SchoolOttUserUsageRow,
@@ -61,6 +62,7 @@ function userUsageSectionLines(
     "Username/Email",
     identityHeader,
     "Last Login",
+    "No. of days active (≥10 min)",
     "Total Watch Time (min)",
     "Videos Started",
     "Videos Completed",
@@ -85,6 +87,7 @@ function userUsageSectionLines(
             [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join("-") ||
             "",
         formatWhen(u.lastLoginAt),
+        u.daysActiveOver10Min ?? 0,
         u.totalWatchMinutes ?? 0,
         u.videosStarted ?? 0,
         u.videosCompleted ?? 0,
@@ -281,6 +284,46 @@ export function buildSchoolDetailReportCsv(
     lines.push(...watchLogSectionLines(watchLog));
   }
 
+  return `${lines.join("\n")}\n`;
+}
+
+export function buildInactiveUsersCsv(report: InactiveOttUsersReport): string {
+  const threshold =
+    report.inactiveDays === 15 ? "Inactive ≥ 15 days" : "Inactive ≥ 1 week";
+  const lines: string[] = [
+    csvRow(["Inactive users report"]),
+    csvRow(["Threshold", threshold, `${report.inactiveDays} days`]),
+    csvRow(["Cutoff (UTC)", report.since]),
+    csvRow(["Enrolled users", report.totalEnrolled]),
+    csvRow(["Inactive users", report.inactiveCount]),
+    "",
+    csvRow([
+      "Name",
+      "Role",
+      "School",
+      "Email",
+      "Username",
+      "Last OTT activity",
+      "Days inactive",
+      "Last login",
+      "Never active",
+    ]),
+  ];
+  for (const u of report.users) {
+    lines.push(
+      csvRow([
+        u.name,
+        u.role,
+        u.schoolName,
+        u.email,
+        u.username || "",
+        u.neverActive ? "Never" : formatWhen(u.lastActiveAt),
+        u.neverActive ? "" : u.daysInactive ?? "",
+        formatWhen(u.lastLoginAt),
+        u.neverActive ? "Yes" : "No",
+      ]),
+    );
+  }
   return `${lines.join("\n")}\n`;
 }
 

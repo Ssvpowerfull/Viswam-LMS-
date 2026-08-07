@@ -94,6 +94,8 @@ export type SchoolOttUserUsageRow = {
   videosStarted?: number;
   videosCompleted?: number;
   completionRate?: number;
+  /** Calendar days in the report month with ≥10 min OTT watch time. */
+  daysActiveOver10Min?: number;
   lastWatchedTitle?: string;
   lastWatchedAt?: string | null;
   assignedClass?: {
@@ -120,6 +122,28 @@ export type SchoolOttWatchLogRow = {
 export type SchoolOttWatchLog = {
   schoolId: string;
   rows: SchoolOttWatchLogRow[];
+};
+
+export type InactiveOttUserRow = {
+  userId: string;
+  role: 'student' | 'teacher' | string;
+  name: string;
+  email: string;
+  username?: string;
+  schoolId: string;
+  schoolName: string;
+  lastActiveAt?: string | null;
+  lastLoginAt?: string | null;
+  daysInactive?: number | null;
+  neverActive?: boolean;
+};
+
+export type InactiveOttUsersReport = {
+  inactiveDays: number;
+  since: string;
+  totalEnrolled: number;
+  inactiveCount: number;
+  users: InactiveOttUserRow[];
 };
 
 export type SchoolOttUsageDetail = {
@@ -176,6 +200,16 @@ export async function fetchSchoolOttWatchLog(
   const id = String(schoolId || '').trim();
   if (!id) return null;
   const res = await saFetch<SchoolOttWatchLog>(`/api/super-admin/ott/schools/${id}/watch-log`);
+  return res.ok && res.data ? res.data : null;
+}
+
+export async function fetchInactiveOttUsers(
+  inactiveDays: 7 | 15 = 7,
+): Promise<InactiveOttUsersReport | null> {
+  const days = inactiveDays === 15 ? 15 : 7;
+  const res = await saFetch<InactiveOttUsersReport>(
+    `/api/super-admin/ott/inactive-users?days=${days}`,
+  );
   return res.ok && res.data ? res.data : null;
 }
 

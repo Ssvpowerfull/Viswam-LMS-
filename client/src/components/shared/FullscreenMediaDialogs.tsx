@@ -55,46 +55,92 @@ export function FullscreenDocumentDialog({
   );
 }
 
+function youtubeEmbedSrc(playbackUrl: string): string {
+  if (playbackUrl.includes("?")) {
+    return playbackUrl.includes("rel=") ? playbackUrl : `${playbackUrl}&rel=0`;
+  }
+  return `${playbackUrl}?rel=0`;
+}
+
 export function FullscreenVideoDialog({
   open,
   title,
   playbackUrl,
+  externalWatchUrl,
   onClose,
 }: {
   open: boolean;
   title: string;
   playbackUrl: string | null;
+  /** Original YouTube watch/share URL — shown as fallback (opens system browser in the exe). */
+  externalWatchUrl?: string | null;
   onClose: () => void;
 }) {
-  const isYoutube = !!playbackUrl?.includes("youtube.com/embed");
+  const isYoutube =
+    !!playbackUrl &&
+    (playbackUrl.includes("youtube.com/embed") ||
+      playbackUrl.includes("youtube-nocookie.com/embed"));
+
+  // Match super-admin Paths preview: mid-size dialog + aspect-video iframe (reliable in exe).
+  if (isYoutube) {
+    const watchHref =
+      String(externalWatchUrl || "").trim() ||
+      String(playbackUrl || "").replace("/embed/", "/watch?v=");
+    return (
+      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="z-[70] max-w-3xl gap-0 overflow-hidden p-0 sm:rounded-xl">
+          <div className="space-y-3 p-4 sm:p-5">
+            <DialogHeader>
+              <DialogTitle className="pr-8 text-left text-lg leading-snug">
+                {title || "Video"}
+              </DialogTitle>
+            </DialogHeader>
+            {playbackUrl ? (
+              <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
+                <iframe
+                  title={title || "Video"}
+                  src={youtubeEmbedSrc(playbackUrl)}
+                  className="h-full w-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+            ) : (
+              <p className="py-8 text-center text-sm text-slate-500">Video unavailable.</p>
+            )}
+            {watchHref ? (
+              <a
+                href={watchHref}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex text-sm font-semibold text-emerald-700 underline-offset-2 hover:underline"
+              >
+                Open on YouTube
+              </a>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={FULLSCREEN_PLAYER_DIALOG}>
         <PlayerChrome title={title || "Video"} onClose={onClose}>
           {playbackUrl ? (
-            isYoutube ? (
-              <iframe
-                title={title || "Video"}
-                src={playbackUrl.includes("?") ? `${playbackUrl}&rel=0` : `${playbackUrl}?rel=0`}
-                className="absolute inset-0 h-full w-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                allowFullScreen
-                referrerPolicy="strict-origin-when-cross-origin"
-              />
-            ) : (
-              <video
-                key={playbackUrl}
-                src={playbackUrl}
-                className="absolute inset-0 h-full w-full bg-black object-contain"
-                controls
-                controlsList="nodownload noplaybackrate"
-                disablePictureInPicture
-                autoPlay
-                playsInline
-                onContextMenu={(e) => e.preventDefault()}
-              />
-            )
+            <video
+              key={playbackUrl}
+              src={playbackUrl}
+              className="absolute inset-0 h-full w-full bg-black object-contain"
+              controls
+              controlsList="nodownload noplaybackrate"
+              disablePictureInPicture
+              autoPlay
+              playsInline
+              onContextMenu={(e) => e.preventDefault()}
+            />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-white/70">
               Video unavailable.

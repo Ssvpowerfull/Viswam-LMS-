@@ -213,7 +213,8 @@ function UserUsageRow({ row }: { row: SchoolOttUserUsageRow }) {
           Last login: {formatWhen(row.lastLoginAt)}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          Watch {formatWatch(row.totalWatchMinutes ?? 0)} · {row.videosStarted ?? 0} started ·{' '}
+          {(row.daysActiveOver10Min ?? 0).toLocaleString()} active days (≥10 min) · Watch{' '}
+          {formatWatch(row.totalWatchMinutes ?? 0)} · {row.videosStarted ?? 0} started ·{' '}
           {row.videosCompleted ?? 0} completed ({row.completionRate ?? 0}%)
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>

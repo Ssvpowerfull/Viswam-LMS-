@@ -16,7 +16,7 @@ import type { TeacherProductScope } from "@/lib/teacher-api";
 import { StreamingLearningPathsBrowse } from "@/components/super-admin/StreamingLearningPathsBrowse";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { LearningPathItemActionsDialog } from "@/components/desktop/teacher/LearningPathItemActionsDialog";
-import { MY_PROGRAMS_LABEL } from "@/lib/desktop/paths-navigation";
+import { MY_PROGRAMS_LABEL, teacherProgramsTabUrl } from "@/lib/desktop/paths-navigation";
 import { openLicensedProgram } from "@/lib/lms-abacus-navigation";
 import { getUser } from "@/lib/auth-utils";
 import { hasAbacusAccess } from "@/lib/product-access";
@@ -165,6 +165,16 @@ export default function TeacherLearningPathsStreaming({
     [setLocation],
   );
 
+  const onProductCodeChange = useCallback(
+    (productCode: string | null) => {
+      const next = teacherProgramsTabUrl(productCode || undefined);
+      const cur = `${window.location.pathname}${window.location.search}`;
+      if (cur === next) return;
+      setLocation(next);
+    },
+    [setLocation],
+  );
+
   return (
     <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
       <StreamingLearningPathsBrowse
@@ -181,6 +191,7 @@ export default function TeacherLearningPathsStreaming({
         loadingLabel={`Loading ${MY_PROGRAMS_LABEL.toLowerCase()}…`}
         onOpen={(row) => setPreview(row)}
         onSelectProduct={onSelectProduct}
+        onProductCodeChange={onProductCodeChange}
         pathsAudience="teacher"
         licensedScope={licensedScope}
         folderReferenceItems={rows}

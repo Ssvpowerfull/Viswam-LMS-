@@ -119,6 +119,8 @@ export type SchoolOttUserUsageRow = {
   videosStarted: number;
   videosCompleted: number;
   completionRate: number;
+  /** Calendar days in the report month with ≥10 min OTT watch time. */
+  daysActiveOver10Min?: number;
   lastWatchedTitle?: string;
   lastWatchedAt?: string | null;
   assignedClass?: {
@@ -153,9 +155,47 @@ export type SchoolOttWatchLog = {
   rows: SchoolOttWatchLogRow[];
 };
 
-export async function fetchSchoolsOttUsageAnalytics(): Promise<SchoolsOttUsageAnalytics | null> {
+export type InactiveOttUserRow = {
+  userId: string;
+  role: "student" | "teacher" | string;
+  name: string;
+  email: string;
+  username?: string;
+  schoolId: string;
+  schoolName: string;
+  lastActiveAt?: string | null;
+  lastLoginAt?: string | null;
+  daysInactive?: number | null;
+  neverActive?: boolean;
+};
+
+export type InactiveOttUsersReport = {
+  inactiveDays: number;
+  since: string;
+  totalEnrolled: number;
+  inactiveCount: number;
+  users: InactiveOttUserRow[];
+};
+
+/** UTC calendar month key matching backend `currentMonthKey` (YYYY-MM). */
+export function currentOttMonthKey(date = new Date()): string {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+function withMonthQuery(path: string, monthKey?: string): string {
+  const key = String(monthKey || "").trim();
+  if (!key) return path;
+  const sep = path.includes("?") ? "&" : "?";
+  return `${path}${sep}monthKey=${encodeURIComponent(key)}`;
+}
+
+export async function fetchSchoolsOttUsageAnalytics(
+  monthKey?: string,
+): Promise<SchoolsOttUsageAnalytics | null> {
   try {
-    const res = await apiFetch("/api/super-admin/ott/schools/usage-analytics");
+    const res = await apiFetch(withMonthQuery("/api/super-admin/ott/schools/usage-analytics", monthKey));
     if (!res.ok) return null;
     const json = await res.json();
     return (json?.data as SchoolsOttUsageAnalytics) || null;
@@ -166,11 +206,12 @@ export async function fetchSchoolsOttUsageAnalytics(): Promise<SchoolsOttUsageAn
 
 export async function fetchSchoolOttUsageDetail(
   schoolId: string,
+  monthKey?: string,
 ): Promise<SchoolOttUsageDetail | null> {
   const id = String(schoolId || "").trim();
   if (!id) return null;
   try {
-    const res = await apiFetch(`/api/super-admin/ott/schools/${id}/usage-detail`);
+    const res = await apiFetch(withMonthQuery(`/api/super-admin/ott/schools/${id}/usage-detail`, monthKey));
     if (!res.ok) return null;
     const json = await res.json();
     return (json?.data as SchoolOttUsageDetail) || null;
@@ -181,11 +222,12 @@ export async function fetchSchoolOttUsageDetail(
 
 export async function fetchSchoolOttUsersUsage(
   schoolId: string,
+  monthKey?: string,
 ): Promise<SchoolOttUsersUsage | null> {
   const id = String(schoolId || "").trim();
   if (!id) return null;
   try {
-    const res = await apiFetch(`/api/super-admin/ott/schools/${id}/users-usage`);
+    const res = await apiFetch(withMonthQuery(`/api/super-admin/ott/schools/${id}/users-usage`, monthKey));
     if (!res.ok) return null;
     const json = await res.json();
     return (json?.data as SchoolOttUsersUsage) || null;
@@ -196,11 +238,12 @@ export async function fetchSchoolOttUsersUsage(
 
 export async function fetchSchoolOttWatchLog(
   schoolId: string,
+  monthKey?: string,
 ): Promise<SchoolOttWatchLog | null> {
   const id = String(schoolId || "").trim();
   if (!id) return null;
   try {
-    const res = await apiFetch(`/api/super-admin/ott/schools/${id}/watch-log`);
+    const res = await apiFetch(withMonthQuery(`/api/super-admin/ott/schools/${id}/watch-log`, monthKey));
     if (!res.ok) return null;
     const json = await res.json();
     return (json?.data as SchoolOttWatchLog) || null;
@@ -211,18 +254,36 @@ export async function fetchSchoolOttWatchLog(
 
 export async function resetSchoolOttQuota(
   schoolId: string,
+  monthKey?: string,
 ): Promise<{ ok: boolean; message?: string }> {
   const id = String(schoolId || "").trim();
   if (!id) return { ok: false, message: "Invalid school" };
   try {
+    const body: { monthKey?: string } = {};
+    const key = String(monthKey || "").trim();
+    if (key) body.monthKey = key;
     const res = await apiFetch(`/api/super-admin/ott/schools/${id}/quota/reset`, {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(body),
     });
     const json = await res.json().catch(() => ({}));
     return { ok: res.ok, message: json?.message };
   } catch {
     return { ok: false, message: "Reset failed" };
+  }
+}
+
+export async function fetchInactiveOttUsers(
+  inactiveDays: 7 | 15 = 7,
+): Promise<InactiveOttUsersReport | null> {
+  const days = inactiveDays === 15 ? 15 : 7;
+  try {
+    const res = await apiFetch(`/api/super-admin/ott/inactive-users?days=${days}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return (json?.data as InactiveOttUsersReport) || null;
+  } catch {
+    return null;
   }
 }
 

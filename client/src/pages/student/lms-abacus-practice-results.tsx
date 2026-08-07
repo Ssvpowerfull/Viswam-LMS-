@@ -11,6 +11,8 @@ export default function StudentLmsAbacusPracticeResultsPage() {
   return (
     <LmsAbacusModuleLayout
       title="My Results"
+      wide
+      fullBleed
       requiredRole="student"
       showModeSubNav={false}
       backHref={fromAccount ? '/profile' : undefined}

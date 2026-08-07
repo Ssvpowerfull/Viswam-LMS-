@@ -94,6 +94,12 @@ type Props = {
   keepEmptyProducts?: boolean;
   /** Return true to handle navigation externally (skip drill-down). */
   onSelectProduct?: (productCode: string) => boolean;
+  /**
+   * Keep the dashboard/programs URL in sync with the open program (`product=` query).
+   * Pass `null` when returning to the all-programs list so a stale deep-link cannot
+   * reopen the wrong program after video/focus catalog refresh.
+   */
+  onProductCodeChange?: (productCode: string | null) => void;
   /** Show centered loading state inside the browse shell. */
   loading?: boolean;
   loadingLabel?: string;
@@ -352,6 +358,7 @@ export function StreamingLearningPathsBrowse({
   initialProductCode,
   keepEmptyProducts = false,
   onSelectProduct,
+  onProductCodeChange,
   loading = false,
   loadingLabel,
   pathsAudience,
@@ -373,6 +380,8 @@ export function StreamingLearningPathsBrowse({
   const [query, setQuery] = useState("");
   /** User backed out of a ?product= deep-link — don't re-apply until the query changes. */
   const deepLinkDismissedRef = useRef(false);
+  /** Last deep-link program we applied — skip re-applying on catalog refresh. */
+  const appliedDeepLinkRef = useRef<string | null>(String(initialProductCode || "").trim() || null);
 
   useEffect(() => {
     if (!pathsAudience) {
@@ -502,12 +511,31 @@ export function StreamingLearningPathsBrowse({
 
   useEffect(() => {
     deepLinkDismissedRef.current = false;
+    appliedDeepLinkRef.current = null;
   }, [initialProductCode]);
 
   useEffect(() => {
     const code = String(initialProductCode || "").trim();
     if (!code || deepLinkDismissedRef.current) return;
-    const resolved = resolveProductGroupCatalogCode(code, productGroups) ?? code;
+
+    const resolved =
+      productGroups.length > 0
+        ? (resolveProductGroupCatalogCode(code, productGroups) ?? code)
+        : code;
+
+    // Same deep-link already applied — keep folder/topic drill-down across catalog refresh
+    // (focus after closing a video must not jump to another program or wipe the folder).
+    if (
+      appliedDeepLinkRef.current === resolved ||
+      appliedDeepLinkRef.current === code
+    ) {
+      if (productGroups.length) {
+        setSelectedProductCode((prev) => (prev === resolved ? prev : resolved));
+      }
+      return;
+    }
+
+    appliedDeepLinkRef.current = resolved;
     setSelectedProductCode(resolved);
     setSelectedGroupKey(null);
     setSelectedSubjectKey(null);
@@ -518,9 +546,11 @@ export function StreamingLearningPathsBrowse({
   const selectProduct = (code: string) => {
     if (onSelectProduct?.(code)) return;
     deepLinkDismissedRef.current = false;
+    appliedDeepLinkRef.current = code;
     setSelectedProductCode(code);
     setCurrentFolderId(null);
     setQuery("");
+    onProductCodeChange?.(code);
   };
 
   const selectedProduct = useMemo(
@@ -662,12 +692,14 @@ export function StreamingLearningPathsBrowse({
 
   const goProducts = () => {
     deepLinkDismissedRef.current = true;
+    appliedDeepLinkRef.current = null;
     setSelectedProductCode(null);
     setSelectedGroupKey(null);
     setSelectedSubjectKey(null);
     setSelectedChapterKey(null);
     setCurrentFolderId(null);
     setQuery("");
+    onProductCodeChange?.(null);
   };
 
   const goClasses = () => {

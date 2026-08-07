@@ -72,19 +72,19 @@ export function AbacusSessionResultView({
       : 'Result Sheet';
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="w-full space-y-6 pb-10">
       <div>
-        <h1 className="text-2xl font-bold text-[#0b1f3a]">{title}</h1>
+        <h1 className="abacus-q-number text-2xl font-bold">{title}</h1>
         {schoolName ? <p className="mt-1 text-sm text-slate-600">{schoolName}</p> : null}
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+      <div className="abacus-light-surface rounded-xl border border-slate-200 p-6 text-center shadow-sm">
         <p
           className={`text-xs font-bold uppercase ${isAssessment ? 'text-red-600' : 'text-emerald-700'}`}
         >
           {isAssessment ? 'Assignment Test' : practiceModeLabel(mode)}
         </p>
-        <p className="mt-2 text-2xl font-extrabold text-[#0b1f3a]">
+        <p className="abacus-q-number mt-2 text-2xl font-extrabold">
           Total marks: {score} / {total}
         </p>
         <p className="mt-1 text-sm text-slate-600">{formatAbacusResultMeta(category, levelName)}</p>
@@ -98,7 +98,7 @@ export function AbacusSessionResultView({
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2.5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {questions.map((q, i) => {
           const correct = Number(q.total);
           const user = userAnswers[i];
@@ -106,10 +106,10 @@ export function AbacusSessionResultView({
           return (
             <div
               key={`${q.index}-${i}`}
-              className="flex min-h-[120px] w-[48%] min-w-[148px] flex-1 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3"
+              className="abacus-light-surface flex min-h-[120px] min-w-0 flex-col justify-between rounded-xl border border-slate-200 p-3"
             >
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-500">Question {i + 1}</span>
+                <span className="abacus-q-label text-[10px] font-bold">Question {i + 1}</span>
                 <span className={`text-sm font-extrabold ${ok ? 'text-emerald-600' : 'text-red-600'}`}>
                   {user == null ? '—' : ok ? '✔' : '✘'}
                 </span>
@@ -117,8 +117,8 @@ export function AbacusSessionResultView({
               <div className="mb-2 flex-grow">
                 <AbacusQuestionText question={q} variant="compact" />
               </div>
-              <p className="text-xs text-slate-800">Your: {user ?? '—'}</p>
-              <p className="text-xs text-slate-800">Ans: {correct}</p>
+              <p className="abacus-on-light-card-text text-xs font-medium">Your: {user ?? '—'}</p>
+              <p className="abacus-on-light-card-text text-xs font-medium">Ans: {correct}</p>
             </div>
           );
         })}

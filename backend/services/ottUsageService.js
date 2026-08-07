@@ -2,10 +2,14 @@ import mongoose from 'mongoose';
 import OttDownload from '../models/OttDownload.js';
 import OttVideoView from '../models/OttVideoView.js';
 import OttWatchProgress from '../models/OttWatchProgress.js';
+import OttDailyActivity from '../models/OttDailyActivity.js';
 import Content from '../models/Content.js';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
 import { currentMonthKey } from './ottDownloadService.js';
+
+/** Same threshold as school-level engagement reports (OttDailyActivity). */
+const ACTIVE_DAY_SECONDS = 10 * 60;
 
 async function titleMapForContentIds(contentIds) {
   const ids = [...new Set(contentIds.map((id) => String(id)).filter((id) => mongoose.Types.ObjectId.isValid(id)))];
@@ -141,7 +145,7 @@ function formatClassAndSection(cls) {
   return num || sec || '';
 }
 
-function watchFieldsFromAgg(watch) {
+function watchFieldsFromAgg(watch, daysActiveOver10Min = 0) {
   const totalWatchSeconds = Number(watch?.totalWatchSeconds) || 0;
   const videosStarted = Number(watch?.videosStarted) || 0;
   const videosCompleted = Number(watch?.videosCompleted) || 0;
@@ -153,6 +157,7 @@ function watchFieldsFromAgg(watch) {
     completionRate: videosStarted > 0 ? Math.round((videosCompleted / videosStarted) * 100) : 0,
     lastWatchedTitle: watch?.lastWatchedTitle || '',
     lastWatchedAt: watch?.lastWatchedAt || null,
+    daysActiveOver10Min: Number(daysActiveOver10Min) || 0,
   };
 }
 
@@ -213,23 +218,42 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   ];
 
   let watchAgg = [];
+  let daysActiveAgg = [];
   if (allUserObjectIds.length) {
-    watchAgg = await OttWatchProgress.aggregate([
-      { $match: { userId: { $in: allUserObjectIds } } },
-      { $sort: { lastWatchedAt: -1 } },
-      {
-        $group: {
-          _id: '$userId',
-          totalWatchSeconds: { $sum: '$watchTimeSeconds' },
-          videosStarted: { $sum: 1 },
-          videosCompleted: {
-            $sum: { $cond: [{ $eq: ['$completed', true] }, 1, 0] },
+    [watchAgg, daysActiveAgg] = await Promise.all([
+      OttWatchProgress.aggregate([
+        { $match: { userId: { $in: allUserObjectIds } } },
+        { $sort: { lastWatchedAt: -1 } },
+        {
+          $group: {
+            _id: '$userId',
+            totalWatchSeconds: { $sum: '$watchTimeSeconds' },
+            videosStarted: { $sum: 1 },
+            videosCompleted: {
+              $sum: { $cond: [{ $eq: ['$completed', true] }, 1, 0] },
+            },
+            lastWatchedAt: { $max: '$lastWatchedAt' },
+            lastWatchedTitle: { $first: '$title' },
+            lastWatchedContentId: { $first: '$contentId' },
           },
-          lastWatchedAt: { $max: '$lastWatchedAt' },
-          lastWatchedTitle: { $first: '$title' },
-          lastWatchedContentId: { $first: '$contentId' },
         },
-      },
+      ]),
+      OttDailyActivity.aggregate([
+        {
+          $match: {
+            schoolId: sid,
+            userId: { $in: allUserObjectIds },
+            watchSeconds: { $gte: ACTIVE_DAY_SECONDS },
+            dayKey: { $gte: `${monthKey}-01`, $lte: `${monthKey}-31` },
+          },
+        },
+        {
+          $group: {
+            _id: '$userId',
+            daysActiveOver10Min: { $sum: 1 },
+          },
+        },
+      ]),
     ]);
 
     const missingTitleIds = watchAgg
@@ -249,6 +273,9 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   const streamByUser = new Map(streamAgg.map((r) => [String(r._id), r]));
   const monthByUser = new Map(monthDownloadAgg.map((r) => [String(r._id), r]));
   const watchByUser = new Map(watchAgg.map((r) => [String(r._id), r]));
+  const daysActiveByUser = new Map(
+    daysActiveAgg.map((r) => [String(r._id), Number(r.daysActiveOver10Min) || 0]),
+  );
 
   const users = [];
 
@@ -257,7 +284,7 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
     const dl = downloadByUser.get(id);
     const st = streamByUser.get(id);
     const mo = monthByUser.get(id);
-    const watch = watchFieldsFromAgg(watchByUser.get(id));
+    const watch = watchFieldsFromAgg(watchByUser.get(id), daysActiveByUser.get(id) || 0);
     const cls = s.assignedClass;
     users.push({
       userId: id,
@@ -290,7 +317,7 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
     const dl = downloadByUser.get(id);
     const st = streamByUser.get(id);
     const mo = monthByUser.get(id);
-    const watch = watchFieldsFromAgg(watchByUser.get(id));
+    const watch = watchFieldsFromAgg(watchByUser.get(id), daysActiveByUser.get(id) || 0);
     const subjectNames = (t.subjects || [])
       .map((sub) => (typeof sub === 'object' ? sub?.name : null))
       .filter(Boolean);
@@ -389,10 +416,18 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
     .map((id) => new mongoose.Types.ObjectId(id));
 
   if (!userIds.length) {
-    return { schoolId: String(schoolId), rows: [] };
+    return { schoolId: String(schoolId), rows: [], monthKey: String(opts.monthKey || '').trim() || undefined };
   }
 
-  const progressRows = await OttWatchProgress.find({ userId: { $in: userIds } })
+  const monthKey = String(opts.monthKey || '').trim();
+  const progressQuery = { userId: { $in: userIds } };
+  if (/^\d{4}-\d{2}$/.test(monthKey)) {
+    const start = new Date(`${monthKey}-01T00:00:00.000Z`);
+    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+    progressQuery.lastWatchedAt = { $gte: start, $lt: end };
+  }
+
+  const progressRows = await OttWatchProgress.find(progressQuery)
     .sort({ lastWatchedAt: -1 })
     .lean();
 
@@ -422,6 +457,7 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
 
   return {
     schoolId: String(schoolId),
+    monthKey: monthKey || undefined,
     rows,
   };
 }

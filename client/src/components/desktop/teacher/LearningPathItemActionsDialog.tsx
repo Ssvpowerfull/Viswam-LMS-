@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, ExternalLink, FileSpreadsheet, FileText, Loader2, Play, Tv } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +66,8 @@ function rowToItem(row: LearningPathContentRow): LearningPathItem {
     title: row.title,
     type: row.type,
     fileUrl: row.fileUrl,
+    fileUrls: row.fileUrls,
+    youtubeUrl: row.youtubeUrl,
     contentChannel: row.contentChannel,
     subject,
   };
@@ -201,6 +203,10 @@ export function LearningPathItemActionsDialog({
 
   // Hide the actions card while a player is open so it does not sit beside the video.
   const playerOpen = !!streaming || !!localPlayer || !!offlinePlayer || !!youtubeEmbed;
+  // Radix fires onOpenChange(false) when we hide the actions dialog for the player.
+  // A stale playerOpen=false closure would call onClose() and unmount the player (row→null).
+  const playerOpenRef = useRef(playerOpen);
+  playerOpenRef.current = playerOpen;
 
   const startStream = async () => {
     if (!row || !contentId || !showStream) return;
@@ -225,6 +231,7 @@ export function LearningPathItemActionsDialog({
         });
         return;
       }
+      playerOpenRef.current = true;
       setStreaming({
         ...res.data,
         title: res.data.title || row.title || "Video",
@@ -324,18 +331,33 @@ export function LearningPathItemActionsDialog({
       return;
     }
     // Use the offline player (same as Downloads tab) — stream modal rejects /ott/play URLs.
+    playerOpenRef.current = true;
     setOfflinePlayer({ title: row.title || "Video", url });
   };
 
   const watchYoutubeOrFile = () => {
     if (!item) return;
-    const embed = getYouTubeEmbedUrl(item.fileUrl || "");
+    const playback = contentPlaybackUrl(item);
+    const embed = getYouTubeEmbedUrl(playback);
     if (embed) {
+      // Mark player open before state commit so a synchronous Dialog onOpenChange
+      // cannot treat this as a user dismiss of the actions sheet.
+      playerOpenRef.current = true;
       setYoutubeEmbed(embed);
       return;
     }
-    if (item.fileUrl) {
-      setLocalPlayer({ title: row?.title || "Video", url: item.fileUrl });
+    // Never hand a YouTube URL to the OTT stream player — it cannot play embeds.
+    if (/youtube\.com|youtu\.be/i.test(playback)) {
+      toast({
+        title: "Cannot play YouTube video",
+        description: "This YouTube link could not be opened. Ask admin to re-save the video URL.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (playback) {
+      playerOpenRef.current = true;
+      setLocalPlayer({ title: row?.title || "Video", url: playback });
       return;
     }
     toast({
@@ -389,7 +411,8 @@ export function LearningPathItemActionsDialog({
         open={open && !playerOpen}
         onOpenChange={(o) => {
           // Ignore dismiss while swapping to the player; Back restores this dialog.
-          if (!o && !playerOpen) onClose();
+          // Use a ref — Radix may call this with a stale render's playerOpen=false.
+          if (!o && !playerOpenRef.current) onClose();
         }}
       >
         <DialogContent
@@ -586,7 +609,8 @@ export function LearningPathItemActionsDialog({
       <FullscreenVideoDialog
         open={!!youtubeEmbed}
         title={row.title || "Video"}
-        playbackUrl={youtubeEmbed ? `${youtubeEmbed}?rel=0` : null}
+        playbackUrl={youtubeEmbed}
+        externalWatchUrl={contentPlaybackUrl(item) || null}
         onClose={() => setYoutubeEmbed(null)}
       />
     </>

@@ -1009,3 +1009,192 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
     streamedVideos,
   };
 }
+
+/**
+ * Inverse of DAU/WAU-style engagement: enrolled students/teachers with no OTT
+ * activity (watch / stream / download / daily watch) in the last N days.
+ * Presets: 7 (1 week) and 15 days.
+ */
+export async function getInactiveOttUsers(opts = {}) {
+  const rawDays = Number(opts.inactiveDays);
+  const inactiveDays = rawDays === 15 ? 15 : 7;
+  // Match engagement windows: WAU uses daysAgoUtc(6) for a 7-day inclusive window.
+  const since = daysAgoUtc(inactiveDays - 1);
+  const now = Date.now();
+  const schoolFilter = opts.schoolId && mongoose.Types.ObjectId.isValid(String(opts.schoolId))
+    ? new mongoose.Types.ObjectId(String(opts.schoolId))
+    : null;
+
+  const School = (await import('../models/School.js')).default;
+  const OttDownload = (await import('../models/OttDownload.js')).default;
+  const OttVideoView = (await import('../models/OttVideoView.js')).default;
+
+  const studentQuery = {
+    role: 'student',
+    isActive: { $ne: false },
+    schoolId: schoolFilter || { $ne: null },
+  };
+  const [students, teachers, schools] = await Promise.all([
+    User.find(studentQuery)
+      .select('fullName username email lastLogin schoolId')
+      .lean(),
+    Teacher.find({ isActive: { $ne: false } })
+      .select('fullName username email lastLogin adminId')
+      .lean(),
+    School.find(schoolFilter ? { _id: schoolFilter } : { isActive: { $ne: false } })
+      .select('name')
+      .lean(),
+  ]);
+
+  const schoolNameById = new Map(schools.map((s) => [String(s._id), s.name || 'School']));
+
+  const adminIds = [
+    ...new Set(teachers.map((t) => (t.adminId ? String(t.adminId) : '')).filter(Boolean)),
+  ].filter((id) => mongoose.Types.ObjectId.isValid(id));
+  const admins = adminIds.length
+    ? await User.find({ _id: { $in: adminIds.map((id) => new mongoose.Types.ObjectId(id)) } })
+        .select('schoolId')
+        .lean()
+    : [];
+  const schoolByAdminId = new Map(
+    admins.map((a) => [String(a._id), a.schoolId ? String(a.schoolId) : '']),
+  );
+
+  /** @type {Map<string, { userId: string, role: string, name: string, email: string, username?: string, schoolId: string, schoolName: string, lastLoginAt: Date|null }>} */
+  const roster = new Map();
+
+  for (const s of students) {
+    const sid = s.schoolId ? String(s.schoolId) : '';
+    if (!sid || (schoolFilter && sid !== String(schoolFilter))) continue;
+    roster.set(String(s._id), {
+      userId: String(s._id),
+      role: 'student',
+      name: s.fullName || s.username || 'Student',
+      email: s.email || '',
+      username: s.username || '',
+      schoolId: sid,
+      schoolName: schoolNameById.get(sid) || 'School',
+      lastLoginAt: s.lastLogin || null,
+    });
+  }
+
+  for (const t of teachers) {
+    const sid = t.adminId ? schoolByAdminId.get(String(t.adminId)) || '' : '';
+    if (!sid || (schoolFilter && sid !== String(schoolFilter))) continue;
+    roster.set(String(t._id), {
+      userId: String(t._id),
+      role: 'teacher',
+      name: t.fullName || t.username || 'Teacher',
+      email: t.email || '',
+      username: t.username || '',
+      schoolId: sid,
+      schoolName: schoolNameById.get(sid) || 'School',
+      lastLoginAt: t.lastLogin || null,
+    });
+  }
+
+  const missingSchoolIds = [
+    ...new Set(
+      [...roster.values()]
+        .map((r) => r.schoolId)
+        .filter((id) => id && !schoolNameById.has(id) && mongoose.Types.ObjectId.isValid(id)),
+    ),
+  ];
+  if (missingSchoolIds.length) {
+    const extra = await School.find({ _id: { $in: missingSchoolIds } }).select('name').lean();
+    for (const s of extra) {
+      schoolNameById.set(String(s._id), s.name || 'School');
+    }
+    for (const row of roster.values()) {
+      if (schoolNameById.has(row.schoolId)) {
+        row.schoolName = schoolNameById.get(row.schoolId);
+      }
+    }
+  }
+
+  if (!roster.size) {
+    return {
+      inactiveDays,
+      since: since.toISOString(),
+      totalEnrolled: 0,
+      inactiveCount: 0,
+      users: [],
+    };
+  }
+
+  const lastActiveByUser = new Map();
+  const bump = (userId, at) => {
+    if (!userId || !at) return;
+    const uid = String(userId);
+    if (!roster.has(uid)) return;
+    const t = at instanceof Date ? at : new Date(at);
+    if (Number.isNaN(t.getTime())) return;
+    const prev = lastActiveByUser.get(uid);
+    if (!prev || t > prev) lastActiveByUser.set(uid, t);
+  };
+
+  const [watchRows, streamRows, downloadRows, dailyRows] = await Promise.all([
+    OttWatchProgress.aggregate([
+      { $group: { _id: '$userId', at: { $max: '$lastWatchedAt' } } },
+    ]),
+    OttVideoView.aggregate([
+      ...(schoolFilter ? [{ $match: { schoolId: schoolFilter } }] : []),
+      { $group: { _id: '$userId', at: { $max: '$lastViewedAt' } } },
+    ]),
+    OttDownload.aggregate([
+      ...(schoolFilter ? [{ $match: { schoolId: schoolFilter } }] : []),
+      { $group: { _id: '$userId', at: { $max: '$createdAt' } } },
+    ]),
+    OttDailyActivity.aggregate([
+      {
+        $match: {
+          watchSeconds: { $gt: 0 },
+          ...(schoolFilter ? { schoolId: schoolFilter } : {}),
+        },
+      },
+      { $group: { _id: '$userId', dayKey: { $max: '$dayKey' } } },
+    ]),
+  ]);
+
+  for (const row of watchRows) bump(row._id, row.at);
+  for (const row of streamRows) bump(row._id, row.at);
+  for (const row of downloadRows) bump(row._id, row.at);
+  for (const row of dailyRows) {
+    if (!row?.dayKey) continue;
+    bump(row._id, new Date(`${row.dayKey}T00:00:00.000Z`));
+  }
+
+  const users = [];
+  for (const [uid, meta] of roster) {
+    const lastActiveAt = lastActiveByUser.get(uid) || null;
+    const isInactive = !lastActiveAt || lastActiveAt < since;
+    if (!isInactive) continue;
+    const daysInactive = lastActiveAt
+      ? Math.floor((now - lastActiveAt.getTime()) / 86400000)
+      : null;
+    users.push({
+      ...meta,
+      lastActiveAt: lastActiveAt ? lastActiveAt.toISOString() : null,
+      lastLoginAt: meta.lastLoginAt ? new Date(meta.lastLoginAt).toISOString() : null,
+      daysInactive,
+      neverActive: !lastActiveAt,
+    });
+  }
+
+  users.sort((a, b) => {
+    if (a.neverActive !== b.neverActive) return a.neverActive ? 1 : -1;
+    const da = a.daysInactive ?? 0;
+    const db = b.daysInactive ?? 0;
+    if (db !== da) return db - da;
+    return String(a.schoolName).localeCompare(String(b.schoolName))
+      || String(a.name).localeCompare(String(b.name));
+  });
+
+  return {
+    inactiveDays,
+    since: since.toISOString(),
+    totalEnrolled: roster.size,
+    inactiveCount: users.length,
+    users,
+  };
+}

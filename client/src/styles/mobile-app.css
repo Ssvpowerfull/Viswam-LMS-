@@ -1892,6 +1892,41 @@
   color: #0b1f3a !important;
 }
 
+/*
+ * Light exercise / result cards must keep cream fills + dark ink in the student
+ * exe (forced dark shell). Without this, global dark remaps can wash out prompts.
+ */
+.abacus-light-surface {
+  background-color: #f8fafc !important;
+  color: #0b1f3a;
+}
+
+.viswam-desktop-dark .abacus-light-surface,
+.viswam-desktop-app.viswam-desktop-dark .abacus-light-surface {
+  background-color: #f8fafc !important;
+  color: #0b1f3a !important;
+  border-color: #cbd5e1 !important;
+}
+
+.viswam-desktop-dark .abacus-light-surface .abacus-q-label,
+.viswam-desktop-app.viswam-desktop-dark .abacus-light-surface .abacus-q-label {
+  color: #64748b !important;
+}
+
+.viswam-desktop-dark .abacus-light-surface .abacus-q-number,
+.viswam-desktop-dark .abacus-light-surface .abacus-on-light-card-text,
+.viswam-desktop-app.viswam-desktop-dark .abacus-light-surface .abacus-q-number,
+.viswam-desktop-app.viswam-desktop-dark .abacus-light-surface .abacus-on-light-card-text {
+  color: #0b1f3a !important;
+}
+
+.viswam-desktop-dark .abacus-light-surface input,
+.viswam-desktop-app.viswam-desktop-dark .abacus-light-surface input {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0b1f3a !important;
+}
+
 .viswam-desktop-dark .abacus-page-shell .bg-emerald-50,
 .viswam-desktop-dark .abacus-page-shell .bg-emerald-50\/80,
 .viswam-desktop-app.viswam-desktop-dark .abacus-page-shell .bg-emerald-50,
@@ -1946,9 +1981,10 @@
 }
 
 /*
- * Abacus digital practice: mint/cream panels stay light while global dark-mode
- * remaps navy text (#0b1f3a) → light. That made questions / "Value:" invisible.
- * Theme the practice canvas surfaces to dark so remapped text stays readable.
+ * Abacus digital practice: mint/cream panels stay light in the web shell while
+ * the student exe forces a dark shell and remaps those panes to --m-surface.
+ * Question prompts use .abacus-on-light-card-text (navy); dark panes override
+ * that ink to --m-text below so contrast stays readable.
  */
 
 /**
@@ -2037,6 +2073,16 @@
   background-color: var(--m-surface) !important;
   border-color: var(--m-border) !important;
   color: var(--m-text);
+}
+
+/*
+ * Digital practice panes are themed dark in the exe, but question prompts still
+ * use .abacus-on-light-card-text (forced navy). Remap ink to the dark-surface
+ * text token so the math is visible again.
+ */
+.viswam-desktop-dark .abacus-practice-question-pane .abacus-on-light-card-text,
+.viswam-desktop-app.viswam-desktop-dark .abacus-practice-question-pane .abacus-on-light-card-text {
+  color: var(--m-text) !important;
 }
 
 .viswam-desktop-dark .abacus-practice-canvas .abacus-practice-soroban-panel,

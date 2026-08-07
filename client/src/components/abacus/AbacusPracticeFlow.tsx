@@ -28,8 +28,8 @@ import {
   type PracticeMode,
 } from '@/lib/abacus-practice-utils';
 
-/** Mount Physical Practice on document.body so exe shells can't trap it in a centered column. */
-function PhysicalFullscreenPortal({
+/** Mount practice canvases on document.body so exe shells can't trap them in a centered column. */
+function AbacusFullscreenPortal({
   label,
   children,
 }: {
@@ -80,17 +80,18 @@ export function AbacusPracticeFlow({ mode, profile, exitHref }: Props) {
   const usesCatalogIntro =
     mode === 'practice' || mode === 'assessment' || mode === 'physical-practice';
   const physicalFullscreen = mode === 'physical-practice';
+  const sessionFullscreen = physicalFullscreen || phase === 'active' || phase === 'done';
 
   useEffect(() => {
-    if (!physicalFullscreen) return;
+    if (!sessionFullscreen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prev;
     };
-  }, [physicalFullscreen]);
+  }, [sessionFullscreen]);
 
-  const exitPhysical = () => {
+  const exitFullscreenSession = () => {
     if (exitHref) {
       setLocation(exitHref);
       return;
@@ -399,16 +400,16 @@ export function AbacusPracticeFlow({ mode, profile, exitHref }: Props) {
 
     if (physicalFullscreen) {
       return (
-        <PhysicalFullscreenPortal label={practiceIntroTitle(mode)}>
+        <AbacusFullscreenPortal label={practiceIntroTitle(mode)}>
           <div className="abacus-physical-canvas__bar">
-            <Button type="button" variant="ghost" size="sm" onClick={exitPhysical}>
+            <Button type="button" variant="ghost" size="sm" onClick={exitFullscreenSession}>
               ← Back to Practice
             </Button>
           </div>
           <div className="abacus-physical-canvas__body abacus-physical-canvas__body--pad-lg">
             <div className="w-full max-w-none space-y-4">{introBody}</div>
           </div>
-        </PhysicalFullscreenPortal>
+        </AbacusFullscreenPortal>
       );
     }
 
@@ -432,27 +433,23 @@ export function AbacusPracticeFlow({ mode, profile, exitHref }: Props) {
       />
     );
 
-    if (physicalFullscreen) {
-      return (
-        <PhysicalFullscreenPortal label="Physical practice results">
-          <div className="abacus-physical-canvas__bar">
-            <Button type="button" variant="ghost" size="sm" onClick={exitPhysical}>
-              ← Back to Practice
-            </Button>
-          </div>
-          <div className="abacus-physical-canvas__body abacus-physical-canvas__body--pad-lg">
-            <div className="w-full max-w-none">{resultView}</div>
-          </div>
-        </PhysicalFullscreenPortal>
-      );
-    }
-
-    return resultView;
+    return (
+      <AbacusFullscreenPortal label="Practice results">
+        <div className="abacus-physical-canvas__bar">
+          <Button type="button" variant="ghost" size="sm" onClick={exitFullscreenSession}>
+            ← Back to Practice
+          </Button>
+        </div>
+        <div className="abacus-physical-canvas__body abacus-physical-canvas__body--pad-lg">
+          <div className="w-full max-w-none">{resultView}</div>
+        </div>
+      </AbacusFullscreenPortal>
+    );
   }
 
   if (phase === 'active' && mode === 'physical-practice' && questionSet) {
     return (
-      <PhysicalFullscreenPortal label="Physical practice">
+      <AbacusFullscreenPortal label="Physical practice">
         <div className="abacus-physical-canvas__bar">
           <Button type="button" variant="ghost" size="sm" onClick={resetSession}>
             ← Back
@@ -486,7 +483,7 @@ export function AbacusPracticeFlow({ mode, profile, exitHref }: Props) {
             busy={busy}
           />
         </div>
-      </PhysicalFullscreenPortal>
+      </AbacusFullscreenPortal>
     );
   }
 

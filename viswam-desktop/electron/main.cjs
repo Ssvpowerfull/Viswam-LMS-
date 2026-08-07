@@ -292,30 +292,30 @@ function createWindow(cfg) {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   );
 
-  // YouTube Error 153 in Electron: embeds need a non-empty http(s) Referer.
-  mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
+  // YouTube Error 153 in Electron: embeds require a public https Referer.
+  // Bundled UI is served from http://127.0.0.1 — never send that as Referer.
+  const youtubeReferer = (() => {
+    const configured = String(cfg.webAppUrl || '').trim().replace(/\/$/, '');
+    if (configured.startsWith('https://')) return `${configured}/`;
+    return 'https://www.youtube.com/';
+  })();
+  const viswamSession = mainWindow.webContents.session;
+  viswamSession.setPermissionRequestHandler((_wc, _perm, callback) => {
+    callback(true);
+  });
+  viswamSession.webRequest.onBeforeSendHeaders(
     {
       urls: [
-        '*://www.youtube.com/*',
-        '*://m.youtube.com/*',
-        '*://www.youtube-nocookie.com/*',
+        '*://*.youtube.com/*',
+        '*://*.youtube-nocookie.com/*',
+        '*://*.youtu.be/*',
         '*://*.googlevideo.com/*',
       ],
     },
     (details, callback) => {
       const requestHeaders = { ...details.requestHeaders };
-      if (!requestHeaders.Referer && !requestHeaders.referer) {
-        try {
-          const pageUrl = mainWindow?.webContents?.getURL?.() || '';
-          if (pageUrl.startsWith('http://') || pageUrl.startsWith('https://')) {
-            requestHeaders.Referer = `${new URL(pageUrl).origin}/`;
-          } else {
-            requestHeaders.Referer = 'https://www.youtube.com/';
-          }
-        } catch {
-          requestHeaders.Referer = 'https://www.youtube.com/';
-        }
-      }
+      requestHeaders.Referer = youtubeReferer;
+      requestHeaders.referer = youtubeReferer;
       callback({ requestHeaders });
     },
   );

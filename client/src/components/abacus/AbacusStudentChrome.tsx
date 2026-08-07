@@ -5,6 +5,7 @@ import {
   ABACUS_STUDENT_MODE_NAV,
   ABACUS_STUDENT_PRIMARY_NAV,
 } from '@/lib/abacus-student-nav';
+import { ABACUS_ROUTES } from '@/lib/abacus-routes';
 import { abacusLogout } from '@/lib/abacus-logout';
 import { getUser } from '@/lib/auth-utils';
 import { hasViswamAccess, switchToViswamPortal } from '@/lib/product-access';
@@ -20,8 +21,10 @@ type AbacusStudentChromeProps = {
 };
 
 export function AbacusStudentChrome({ activeId, profile, children, wide }: AbacusStudentChromeProps) {
-  const [, setLocation] = useLocation();
+  const [pathname, setLocation] = useLocation();
   const canReturnToViswam = hasViswamAccess(getUser());
+  const isResultsPage =
+    pathname === ABACUS_ROUTES.resultsHistory || pathname === ABACUS_ROUTES.practiceResults;
 
   return (
     <PremiumDashboardShell
@@ -38,7 +41,10 @@ export function AbacusStudentChrome({ activeId, profile, children, wide }: Abacu
       userName={profile.user.fullName}
       userEmail={profile.user.email}
       contentMaxWidth={
-        activeId === 'physical' || activeId === 'digital' || activeId === 'assessment'
+        activeId === 'physical' ||
+        activeId === 'digital' ||
+        activeId === 'assessment' ||
+        isResultsPage
           ? 'full'
           : wide
             ? 'wide'

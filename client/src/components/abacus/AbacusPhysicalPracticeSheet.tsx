@@ -22,30 +22,33 @@ function PhysicalProblemCard({
   value,
   onChange,
   allowDecimalAnswers,
-  compact,
+  large,
 }: {
   question: AbacusQuestionItem;
   questionNumber: number;
   value: string;
   onChange: (value: string) => void;
   allowDecimalAnswers?: boolean;
-  compact?: boolean;
+  /** Exe / desktop — larger type for readability. */
+  large?: boolean;
 }) {
   return (
     <div
       className={cn(
-        'flex h-full flex-col rounded-xl border-2 border-slate-200 bg-[#f8fafc]',
-        compact ? 'min-h-[120px] gap-1 p-2.5' : 'min-h-[130px] gap-1.5 p-2.5',
+        'abacus-light-surface flex h-full flex-col rounded-xl border-2 border-slate-200',
+        large ? 'min-h-[168px] gap-2 p-3.5' : 'min-h-[130px] gap-1.5 p-2.5',
       )}
     >
-      <p className={cn('abacus-q-label font-bold', compact ? 'text-[10px]' : 'text-xs')}>
+      <p className={cn('abacus-q-label shrink-0 font-bold', large ? 'text-sm' : 'text-xs')}>
         Q{questionNumber}
       </p>
-      <AbacusQuestionText
-        question={question}
-        variant={compact ? 'dense' : 'compact'}
-        align="right"
-      />
+      <div className="shrink-0">
+        <AbacusQuestionText
+          question={question}
+          variant={large ? 'sheet' : 'compact'}
+          align="right"
+        />
+      </div>
       <Input
         value={value}
         onChange={(e) =>
@@ -58,8 +61,8 @@ function PhysicalProblemCard({
         inputMode={allowDecimalAnswers ? 'decimal' : 'numeric'}
         placeholder={allowDecimalAnswers ? 'e.g. 12.5' : 'Answer'}
         className={cn(
-          'mt-auto font-bold',
-          compact ? 'min-h-9 text-sm' : 'min-h-10 text-lg',
+          'mt-auto shrink-0 font-bold',
+          large ? 'min-h-11 text-xl' : 'min-h-10 text-lg',
         )}
       />
     </div>
@@ -83,7 +86,7 @@ export function AbacusPhysicalPracticeSheet({
       <p
         className={cn(
           'abacus-q-number font-bold',
-          desktop ? 'mb-3 text-sm' : 'mb-4 text-base',
+          desktop ? 'mb-3 text-base' : 'mb-4 text-base',
         )}
       >
         Exercise Sheet · {questions.length} questions
@@ -93,7 +96,7 @@ export function AbacusPhysicalPracticeSheet({
         className={cn(
           'abacus-physical-sheet__grid',
           desktop
-            ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+            ? 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5'
             : 'flex flex-wrap gap-2.5',
         )}
       >
@@ -107,7 +110,7 @@ export function AbacusPhysicalPracticeSheet({
               questionNumber={i + 1}
               value={answers[i] ?? ''}
               allowDecimalAnswers={allowDecimalAnswers}
-              compact={desktop}
+              large={desktop}
               onChange={(v) => onChangeAnswer(i, v)}
             />
           </div>

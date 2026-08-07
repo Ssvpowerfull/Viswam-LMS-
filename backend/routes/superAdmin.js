@@ -14,7 +14,7 @@ import {
   superAdminHasModule,
   resolveSuperAdminModuleId,
 } from '../utils/superAdminModules.js';
-import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler, superAdminSchoolUsersOttUsageHandler, superAdminSchoolOttWatchLogHandler } from './ott.js';
+import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler, superAdminSchoolUsersOttUsageHandler, superAdminSchoolOttWatchLogHandler, superAdminInactiveOttUsersHandler } from './ott.js';
 import productRoutes, { superAdminProductRouter } from './products.js';
 import {
   listChannelContentHandler,
@@ -614,6 +614,7 @@ router.get('/analytics', getAnalytics);
 router.get('/analytics/realtime', getRealTimeAnalytics);
 router.get('/ott/analytics', superAdminOttAnalyticsHandler);
 router.get('/ott/schools/usage-analytics', superAdminSchoolsOttUsageHandler);
+router.get('/ott/inactive-users', superAdminInactiveOttUsersHandler);
 
 router.post('/products/upload-poster', (req, res, next) => {
   productPosterUpload.single('poster')(req, res, (err) => {

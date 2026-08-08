@@ -1044,15 +1044,24 @@ export async function patchLmsPersonAbacusAccess(lmsAdminId, role, body) {
     throw new Error('School admin not found');
   }
 
+  // Both branches below used to `return null` — a silent no-op. Neither
+  // caller (adminController.js updateTeacher/updateStudent) checks this
+  // function's return value, so the request still finished with a "success"
+  // response while Abacus access was never actually granted. Throwing here
+  // routes the failure through the callers' existing try/catch (which
+  // already maps a thrown Error to a 400 with the message), so the admin
+  // sees why instead of a false "Teacher/Student updated successfully."
   const productCodes = (admin.productCodes || []).map((c) => String(c || '').trim().toUpperCase());
   if (!productCodes.some((c) => /ABACUS/.test(c))) {
-    return null;
+    throw new Error(
+      'This school does not have Abacus licensed yet — add the Abacus product to the school before enabling it for individual logins.',
+    );
   }
 
   const category = String(body.category || '').trim();
   const level = String(body.level || '').trim();
   if (!category || !level) {
-    return null;
+    throw new Error('Abacus category and level are required when Abacus access is enabled');
   }
 
   const categories = await getCatalogCategories();

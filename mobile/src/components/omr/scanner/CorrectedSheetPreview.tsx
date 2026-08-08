@@ -20,11 +20,14 @@ export function CorrectedSheetPreview({ previewUri, onRetake, onScanSheet }: Pro
     <View style={styles.root}>
       <Image key={previewUri} source={{ uri: previewUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
 
-      <SafeAreaView style={StyleSheet.absoluteFill} edges={['top', 'bottom']} pointerEvents="box-none">
+      <SafeAreaView style={styles.overlay} edges={['top', 'bottom']} pointerEvents="box-none">
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Sheet detected</Text>
           <Text style={styles.headerSub}>Check all 4 corners and the full sheet are visible</Text>
         </View>
+
+        {/* Keeps the action bar pinned to the bottom without stretching the buttons. */}
+        <View style={styles.spacer} pointerEvents="none" />
 
         <View style={styles.footer}>
           <Pressable style={styles.retakeBtn} onPress={onRetake} accessibilityLabel="Retake photo">
@@ -43,6 +46,10 @@ export function CorrectedSheetPreview({ previewUri, onRetake, onScanSheet }: Pro
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#050A14' },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'flex-start',
+  },
   header: {
     marginHorizontal: 20,
     marginTop: 16,
@@ -55,16 +62,17 @@ const styles = StyleSheet.create({
   },
   headerTitle: { color: '#F8FAFC', fontSize: 16, fontWeight: '800' },
   headerSub: { color: 'rgba(248,250,252,0.75)', fontSize: 12, fontWeight: '500', marginTop: 2 },
+  spacer: { flex: 1 },
   footer: {
-    flex: 1,
-    justifyContent: 'flex-end',
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
     paddingHorizontal: 20,
     paddingBottom: 24,
   },
   retakeBtn: {
     flex: 1,
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -72,19 +80,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(226,232,240,0.14)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.24)',
-    paddingVertical: 16,
-    borderRadius: 16,
+    borderRadius: 14,
   },
-  retakeBtnText: { color: '#F8FAFC', fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
+  retakeBtnText: { color: '#F8FAFC', fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
   scanBtn: {
-    flex: 1,
+    flex: 1.15,
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     backgroundColor: '#FFFFFF',
-    paddingVertical: 16,
-    borderRadius: 16,
+    borderRadius: 14,
   },
-  scanBtnText: { color: '#0B1220', fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
+  scanBtnText: { color: '#0B1220', fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
 });

@@ -39,6 +39,7 @@ from .grid_align import build_alignment
 from .grid_offset import (
     ANSWER_COLUMNS,
     estimate_column_offsets,
+    estimate_column_shear,
     estimate_grid_offset,
     estimate_header_offset,
     estimate_header_zone_offsets,
@@ -131,13 +132,39 @@ def _localize_best_orientation(img, template):
 
     The legacy corner-locked warp is used whenever ring alignment trusts it —
     exactly the pre-existing behavior for every photo that already worked.
-    The SIFT feature warp and rotations only rescue photos the legacy cascade
-    genuinely fails on (busy backgrounds, heavy folds, sideways captures).
+    The SIFT feature warp only rescues photos the legacy cascade genuinely
+    fails on (busy backgrounds, heavy folds, sideways captures).
+
+    SIFT used to be tried only on the first (rot=None) candidate, on the
+    theory that "SIFT is rotation-invariant, so one attempt covers all
+    rotations." That's true for finding correspondences, but not for what
+    this function actually needs: the RING-VALIDATED WARP QUALITY at each
+    candidate still differs by rotation, because the similarity/homography
+    model SIFT fits and the corner ordering downstream both depend on the
+    orientation it was handed. Verified on a real low-quality capture
+    (debug-report/review-1786193910780): legacy corner-detection on the
+    correct orientation scored only 34 ring-inliers (not trusted), while
+    SIFT features on that SAME orientation — never reached before, because
+    it was rotation index 2 of 4 and SIFT was gated to index 0 only —
+    scored 50 and produced a dramatically more accurate scan (70 vs 30
+    answers, 0.90 vs 0.51 confidence).
+
+    Fix, cost-bounded: legacy's own (untrusted) score still reliably points
+    at the right rotation directionally even when too weak to trust outright
+    (34 for the correct one vs 29/0/0 for the other three, in that same
+    case) — so after the legacy pass, SIFT gets exactly ONE extra try, on
+    whichever rotation legacy scored highest, plus the pre-existing SIFT-on-
+    rot=None try if that wasn't already it. At most 2 extra SIFT calls
+    total (often 1, since rot=None is frequently also legacy's best), not
+    up to 4 — keeps this well inside the 20s PROCESS_TIMEOUT_MS in
+    omrScanService.js. Well-aligned photos still exit at the first
+    `trusted` legacy hit exactly as before, no added cost at all.
     """
     best = None
+    legacy_best_rot = None
+    legacy_best_score = float('-inf')
     for rot, rot_name in _ROTATIONS:
         cand = img if rot is None else cv2.rotate(img, rot)
-
         loc = localize_sheet(cand, template, mode='legacy')
         if loc.get('ok'):
             trusted, score = _ring_verdict(loc, template)
@@ -145,19 +172,32 @@ def _localize_best_orientation(img, template):
             trusted, score = False, -1
         if best is None or score > best[2]:
             best = (loc, rot_name, score)
+        if score > legacy_best_score:
+            legacy_best_score, legacy_best_rot = score, (rot, rot_name)
         if trusted:
-            break
+            return best
 
-        # Legacy warp can't lock the grid — try the SIFT rescue path.
-        # SIFT is rotation-invariant, so one attempt covers all rotations.
-        if rot is None:
-            feat_loc = localize_sheet(cand, template, mode='features')
-            if feat_loc.get('ok'):
-                feat_trusted, feat_score = _ring_verdict(feat_loc, template)
-                if feat_score > best[2]:
-                    best = (feat_loc, 'features', feat_score)
-                if feat_trusted:
-                    break
+    def _try_features(rot, rot_name):
+        cand = img if rot is None else cv2.rotate(img, rot)
+        feat_loc = localize_sheet(cand, template, mode='features')
+        if not feat_loc.get('ok'):
+            return None
+        feat_trusted, feat_score = _ring_verdict(feat_loc, template)
+        feat_label = 'features' if rot_name == 'none' else f'features+{rot_name}'
+        return feat_loc, feat_label, feat_score, feat_trusted
+
+    candidates = [(None, 'none')]
+    if legacy_best_rot is not None and legacy_best_rot[1] != 'none':
+        candidates.append(legacy_best_rot)
+    for rot, rot_name in candidates:
+        result = _try_features(rot, rot_name)
+        if result is None:
+            continue
+        feat_loc, feat_label, feat_score, feat_trusted = result
+        if feat_score > best[2]:
+            best = (feat_loc, feat_label, feat_score)
+        if feat_trusted:
+            break
     return best
 
 
@@ -166,6 +206,7 @@ def scan(
     template_path,
     save_corrected_path=None,
     debug_hook: Callable[[dict], None] | None = None,
+    header_debug_hook: Callable[[dict], None] | None = None,
 ):
     """
     debug_hook: optional callback invoked with the question-scoped internals
@@ -174,6 +215,13 @@ def scan(
     scripts/omr/debug_scan.py to render per-bubble debug overlays without
     duplicating scan()'s pipeline. Never receives header/roll/program/testName
     data. No-op by default — every existing caller is unaffected.
+
+    header_debug_hook: separate, explicitly opt-in callback carrying
+    roll/program/testName sample points + scores, kept structurally apart
+    from debug_hook above (same reasoning as its docstring: question-scoped
+    debug tooling must never accidentally start receiving roll-number data).
+    Only wired by scripts/omr/debug_scan.py's --header-debug flag. No-op by
+    default.
     """
     if not os.path.exists(image_path):
         print(f'[omr-debug] FAILURE_REASON=image-not-found path={image_path}', file=sys.stderr, flush=True)
@@ -443,6 +491,7 @@ def scan(
                 f"ring-align-roll-sparse:rollAnchors={raw_roll_anchors}"
                 f":rollFieldAnchors={fitted_roll_anchors}"
             )
+    column_shear: dict = {}
     if align_field is None:
         # Fallback: pen-mark offsets. Drift often varies by answer column after
         # a soft phone warp, so prefer per-column medians over one global shift.
@@ -456,6 +505,25 @@ def scan(
                 f"{a}-{b}:{dx},{dy}" for (a, b), (dx, dy) in sorted(column_offsets.items())
             )
             warnings.append(f'column-offset:global={off_x},{off_y}:n={n_strong}:{col_parts}')
+
+            # A single flat offset per zone still assumes the residual warp
+            # is a pure translation — a small rotation/shear (common on a
+            # hand-held phone photo) shows up as one column drifting further
+            # from its offset-corrected position the further down the page
+            # it is, while the others stay roughly flat. Try a per-row
+            # linear model for each zone that got a flat offset; only
+            # replaces it when the finer-grained fit is itself confident
+            # (see estimate_column_shear's own guards) — otherwise the flat
+            # offset already computed above is untouched.
+            for zone in list(column_offsets.keys()):
+                shear = estimate_column_shear(gray, template, zone, search=28)
+                if shear is not None:
+                    (ax, bx, ay, by_), n_bands = shear
+                    column_shear[zone] = (ax, bx, ay, by_)
+                    warnings.append(
+                        f'column-shear:{zone[0]}-{zone[1]}:'
+                        f'dx(y)={ax:.1f}+{bx:.4f}y:dy(y)={ay:.1f}+{by_:.4f}y:bands={n_bands}'
+                    )
         else:
             off_x, off_y, n_strong = estimate_grid_offset(gray, template, search=28, step=2)
             if n_strong >= 8 and (off_x or off_y):
@@ -479,6 +547,18 @@ def scan(
             if n_pt >= 3 and (pt_hdr_x or pt_hdr_y):
                 warnings.append(f'program-test-offset:{pt_hdr_x},{pt_hdr_y}:n={n_pt}')
             else:
+                # NOTE: tried borrowing the roll zone's offset here on the
+                # theory that same-header-band implies same local drift.
+                # Verified WRONG against a real sheet (debug-report review-
+                # 1786188171137): roll's offset was only (-6,-1) — nowhere
+                # near the ~20-25px gap actually visible between the Program
+                # circle markers and the true ink (confirmed via
+                # 05_header_overlay.jpg) — and applying it flipped the
+                # result from honest "not detected" to a confident WRONG
+                # label (snapped onto an unrelated print mark). Reverted:
+                # per-request policy is never trade detection-count for
+                # accuracy. See scripts/omr/debug_scan.py for the tooling to
+                # re-investigate a real per-zone search-radius fix.
                 pt_hdr_x, pt_hdr_y = 0, 0
 
             # Even the roll-wide offset (fit across all 100 roll bubbles) can
@@ -565,6 +645,9 @@ def scan(
                         return x + dx, y + dy
             return align_field.map_point(x, y)
         if qnum is not None and column_offsets:
+            for (a, b), (ax, bx, ay, by_) in column_shear.items():
+                if a <= int(qnum) <= b:
+                    return int(round(x + ax + bx * y)), int(round(y + ay + by_ * y))
             dx, dy = offset_for_question(column_offsets, (off_x, off_y), int(qnum))
             return x + dx, y + dy
         return x + off_x, y + off_y
@@ -630,8 +713,10 @@ def scan(
     # the glyph (garbage rolls full of 7/8/9s), while 0 loses drifted marks.
     hdr_search = 4 if (align_trusted or roll_hdr_x or roll_hdr_y or pt_hdr_x or pt_hdr_y) else 0
     roll_positions = []
+    roll_pixel_positions = []
     for pos in sorted(template['rollNumber'], key=lambda p: p['position']):
         opts = []
+        pix = []
         position = pos['position']
         for opt in pos['options']:
             fill_ratio, darkness, local_contrast = header_metrics(
@@ -641,9 +726,14 @@ def scan(
             all_scores.append(score)
             header_scores.append(score)
             opts.append((str(opt['digit']), score))
+            if header_debug_hook is not None:
+                cx, cy = px_header(opt['x'], opt['y'], position=position)
+                pix.append((str(opt['digit']), int(cx), int(cy)))
         roll_positions.append(opts)
+        roll_pixel_positions.append(pix)
 
     program_opts = []
+    program_pixel_positions = []
     for p in template['program']:
         fill_ratio, darkness, local_contrast = header_metrics(
             p['x'], p['y'], search=hdr_search, zone='programTest'
@@ -652,8 +742,12 @@ def scan(
         all_scores.append(score)
         header_scores.append(score)
         program_opts.append((p['label'], score))
+        if header_debug_hook is not None:
+            cx, cy = px_header(p['x'], p['y'], zone='programTest')
+            program_pixel_positions.append((p['label'], int(cx), int(cy)))
 
     testname_opts = []
+    testname_pixel_positions = []
     for p in template['testName']:
         fill_ratio, darkness, local_contrast = header_metrics(
             p['x'], p['y'], search=hdr_search, zone='programTest'
@@ -662,6 +756,9 @@ def scan(
         all_scores.append(score)
         header_scores.append(score)
         testname_opts.append((p['label'], score))
+        if header_debug_hook is not None:
+            cx, cy = px_header(p['x'], p['y'], zone='programTest')
+            testname_pixel_positions.append((p['label'], int(cx), int(cy)))
 
     # Ring-anchored centers make a small ink search safe (off-center fills);
     # column-offset centres are close enough for a modest search too.
@@ -701,6 +798,26 @@ def scan(
         # Blank / lightly marked header — keep threshold strict so printed
         # digit rings don't become a fake roll like 0000000000.
         header_threshold = float(max(threshold, 70.0))
+
+    if header_debug_hook is not None:
+        try:
+            header_debug_hook({
+                'header_gray': header_gray,
+                'roll_positions': roll_positions,
+                'roll_pixel_positions': roll_pixel_positions,
+                'program_opts': program_opts,
+                'program_pixel_positions': program_pixel_positions,
+                'testname_opts': testname_opts,
+                'testname_pixel_positions': testname_pixel_positions,
+                'header_threshold': header_threshold,
+                'answer_threshold': threshold,
+                'radius_px': radius_px,
+                'align_trusted': align_trusted,
+                'warp_lock': warp_lock,
+                'zone_aligned': zone_aligned,
+            })
+        except Exception:
+            pass
 
     def decode_roll(positions, thr):
         digits, confs, amb = [], [], []
@@ -978,6 +1095,20 @@ def scan(
                 decision = retry
                 question_metrics[qnum] = opts
                 warnings.append(f'q{qnum}-blank-rescue')
+            # NOTE: tried a second-chance centroid-based re-centering rescue
+            # here (bubble_metrics_centroid) — it correctly fixed the 3 known
+            # real misses on the debug-report/review-1786188171137 sheet
+            # (Q21/53/70), but wiring it into the full pass also promoted 26
+            # OTHER questions, at least 2 of which (Q95, Q96 — verified via
+            # scripts/omr/debug_scan.py's colored crops) were printed
+            # structural lines near the bottom of the answer grid (a box
+            # border), not student ink. Neither an area/aspect cap nor a
+            # local-brightness cap reliably separated those from genuine
+            # fills. Reverted rather than ship a change that turns 3 honest
+            # "not detected" answers into 3 correct + ~26 wrong-but-confident
+            # ones — see the reverted diff in session history for the
+            # approach if this gets revisited with more sample sheets and a
+            # template-aware exclusion for printed box borders.
 
         decisions[qnum] = decision
         try:
@@ -1184,6 +1315,7 @@ def scan(
                 'question_centers': question_centers,
                 'question_metrics': question_metrics,
                 'decisions': decisions,
+                'threshold': threshold,
             })
         except Exception:
             pass

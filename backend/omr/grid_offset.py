@@ -183,6 +183,116 @@ def estimate_grid_offset(
     return dx, dy, len(offsets)
 
 
+def estimate_column_shear(
+    gray: np.ndarray,
+    template: dict,
+    zone: tuple[int, int],
+    search: int = 28,
+    n_bands: int = 3,
+) -> tuple[tuple[float, float, float, float], int] | None:
+    """
+    Fits a per-row LINEAR drift model (dx(y), dy(y)) for one answer zone,
+    instead of estimate_column_offsets' single flat (dx, dy) for the whole
+    ~25-question zone.
+
+    A single flat offset is a genuine geometric mismatch when the residual
+    warp isn't a pure translation but includes a small rotation/shear —
+    verified on a real capture (debug-report/review-1786207952424): column D
+    in zone 51-75 drifted linearly from +7px to +17px in x across 15 rows
+    while columns A-C sat at a roughly constant (but under-corrected) -10px,
+    -14px offset — a shape no single (dx, dy) can represent, however well
+    it's estimated. Splitting the zone into row-bands and independently
+    ring-correlating each (same technique as estimate_column_offsets, just
+    at finer granularity) recovers that per-row trend directly — the same
+    idea already used for roll-number row-pitch calibration a few hundred
+    lines below in scanner.py (fit y(row) via lstsq from confidently-read
+    anchors).
+
+    Returns ((ax, bx, ay, by), n_bands_used) where dx(y) = ax + bx*y and
+    dy(y) = ay + by*y (y in template pixel space) — or None if fewer than 2
+    bands independently locked confidently, or the fitted slope extrapolates
+    to an implausible drift across the zone (not enough evidence for a
+    trend; caller should keep using the flat per-zone offset instead).
+    """
+    W, H = template_size(template)
+    rad = bubble_radius_px(template)
+    kernel = _make_ring_kernel(rad)
+    q0, q1 = zone
+    qnums = list(range(q0, q1 + 1))
+    if len(qnums) < n_bands * 2:
+        return None
+    band_size = max(2, len(qnums) // n_bands)
+    bands = [qnums[i : i + band_size] for i in range(0, len(qnums), band_size)]
+    if len(bands) > n_bands and len(bands[-1]) < band_size // 2:
+        bands[-2] = bands[-2] + bands[-1]
+        bands = bands[:-1]
+
+    by_q = {int(q.get('number') or 0): q for q in template.get('questions') or []}
+
+    samples: list[tuple[float, float, float, float]] = []  # (mean_y, dx, dy, score)
+    for band_qnums in bands:
+        pts: list[tuple[int, int]] = []
+        ys: list[int] = []
+        for qn in band_qnums:
+            q = by_q.get(qn)
+            if not q:
+                continue
+            for opt in q.get('options') or []:
+                x, y = px_from_norm(opt['x'], opt['y'], W, H)
+                pts.append((x, y))
+                ys.append(y)
+        if len(pts) < 8:
+            continue
+        tx, ty, sc = _best_ring_translation(gray, pts, rad, search=search)
+        origin = _mean_ring_score(gray, kernel, pts, 0, 0)
+        if origin is None:
+            origin = -1.0
+        confident = (sc >= origin + 0.012 and (abs(tx) > 1 or abs(ty) > 1)) or (
+            sc >= 0.02 and abs(tx) + abs(ty) <= 3
+        )
+        if not confident:
+            continue
+        samples.append((float(np.mean(ys)), float(tx), float(ty), float(sc)))
+
+    # Require every band to individually clear a real correlation floor —
+    # the acceptance gate above ("clear improvement over identity") is far
+    # too permissive at these scores (0.05-0.08 range) to trust a 2-3-point
+    # line fit; a genuinely weak-signal band can still pass it. Verified on
+    # a real capture (debug-report/review-1786207952424, zone 51-75):
+    # bands scored 0.08/0.05/0.05 with origins near 0 — technically
+    # "confident" by the flat-offset threshold, but one of the three
+    # (tx=+24) was a wrong lock next to two consistent ones (tx=-29,-20),
+    # and without this floor the fitted line extrapolated a ~76px swing
+    # across the zone versus the ~10-25px actually measured by hand — the
+    # fix made results WORSE (63->59 answers) before this guard was added.
+    strong = [(y, dx, dy) for (y, dx, dy, sc) in samples if sc >= 0.10]
+    if len(strong) < 2:
+        return None
+
+    ys_arr = np.array([s[0] for s in strong])
+    dxs = np.array([s[1] for s in strong])
+    dys = np.array([s[2] for s in strong])
+    bx, ax = np.polyfit(ys_arr, dxs, 1)
+    by_slope, ay = np.polyfit(ys_arr, dys, 1)
+
+    # Sanity bound: reject an implausible extrapolated slope (e.g. a noisy
+    # fit through only 2-3 points) — cap at roughly what a genuinely warped
+    # phone photo can plausibly produce across one answer zone's height.
+    y_span = float(ys_arr.max() - ys_arr.min()) or 1.0
+    if abs(bx) * y_span > 40 or abs(by_slope) * y_span > 40:
+        return None
+
+    # Consistency check: every band actually used must sit close to the
+    # fitted line — a real linear trend explains all of them at once; an
+    # outlier band forcing the slope shows up as a large residual here.
+    predicted_dx = ax + bx * ys_arr
+    predicted_dy = ay + by_slope * ys_arr
+    if np.max(np.abs(dxs - predicted_dx)) > 8 or np.max(np.abs(dys - predicted_dy)) > 8:
+        return None
+
+    return (float(ax), float(bx), float(ay), float(by_slope)), len(strong)
+
+
 def estimate_column_offsets(
     gray: np.ndarray,
     template: dict,

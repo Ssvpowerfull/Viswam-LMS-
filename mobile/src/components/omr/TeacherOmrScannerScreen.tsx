@@ -1042,7 +1042,11 @@ export function TeacherOmrScannerScreen() {
                   ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
                   renderItem={({ item, index }) => {
                     const marked = answeredCount(item.answers, totalQuestions);
-                    const unclearCount = Math.max(0, totalQuestions - marked);
+                    // Blank count (paper total − answered) — these read as
+                    // unmarked, not as ambiguous. Genuinely ambiguous reads
+                    // are a separate, engine-reported signal: scanResult.uncertain.
+                    const blankCount = Math.max(0, totalQuestions - marked);
+                    const trueUncertainCount = item.scanResult.uncertain?.length ?? 0;
                     // A photo-quality issue (fold, shadow) plus a sizeable gap in an
                     // otherwise-mostly-filled sheet usually means real marks were
                     // missed reading the sheet, not that the student left them blank —
@@ -1051,7 +1055,7 @@ export function TeacherOmrScannerScreen() {
                       /possible-fold|uneven-shadow|image-may-be-blurry/.test(w),
                     );
                     const showGapWarning =
-                      unclearCount >= 5 && unclearCount / totalQuestions >= 0.1 && marked > 0;
+                      blankCount >= 5 && blankCount / totalQuestions >= 0.1 && marked > 0;
                     const assessmentProgram = selectedProduct?.name || selectedAssessment?.productName || null;
                     const programMismatch =
                       !!item.program &&
@@ -1125,6 +1129,14 @@ export function TeacherOmrScannerScreen() {
                               </Text>
                             </View>
                           ) : null}
+                          {trueUncertainCount > 0 ? (
+                            <View style={styles.detailPill}>
+                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                                {trueUncertainCount} question{trueUncertainCount === 1 ? '' : 's'} ambiguous —
+                                needs manual review
+                              </Text>
+                            </View>
+                          ) : null}
                           {item.scanResult.studentFound === false ? (
                             <View style={styles.detailPill}>
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
@@ -1135,8 +1147,8 @@ export function TeacherOmrScannerScreen() {
                           {showGapWarning ? (
                             <View style={styles.detailPill}>
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
-                                {unclearCount} question{unclearCount === 1 ? '' : 's'} unclear —
-                                check against the sheet
+                                {blankCount} question{blankCount === 1 ? '' : 's'} read blank —
+                                check the sheet if they were actually answered
                               </Text>
                             </View>
                           ) : null}

@@ -11,7 +11,14 @@ export { SCANNER_DIR, TEMPLATE_PATH };
 export const OMR_PROGRAM_LABELS = ['Eduapt', 'Risers+', 'Winners+', 'Prime+', 'Risers 1.0', 'Winners 1.0'];
 export const OMR_TEST_NAME_LABELS = ['OT-1', 'OT-2', 'OT-3', 'OT-4', 'COT-1', 'COT-2', 'GT-1'];
 
-const PROCESS_TIMEOUT_MS = 20000;
+// Raised from 20s: _localize_best_orientation can now spend up to 2 extra
+// SIFT-feature attempts (~3-4s each) rescuing photos where legacy corner
+// detection can't confidently place any of the 4 rotation candidates (see
+// its docstring in omr/scanner.py) — measured worst case ~17s on a real
+// low-quality capture, too close to the old 20s ceiling for safety margin
+// on slower hardware. Mobile's fetch() has no client-side timeout, so this
+// is safe to raise without a corresponding client-side change.
+const PROCESS_TIMEOUT_MS = 30000;
 const DETECT_TIMEOUT_MS = 4000;
 
 let availabilityCache = null;

@@ -325,16 +325,17 @@ export async function createChannelContentHandler(req, res) {
       publishSchedule: channel === 'ott' ? publishSchedule : undefined,
     });
 
+    // System push on the phone (Expo) for students/teachers/admins who can see this content.
+    void import('../services/pushNotificationService.js')
+      .then(({ notifyNewProgramContent }) => notifyNewProgramContent(doc))
+      .catch((pushErr) => console.error('[PUSH] create notify failed:', pushErr));
+
     let provision = null;
     if (channel === 'ott') {
       provision = {
         status: 'processing',
         warnings: ['Cloud streaming setup is running in the background. Video is saved to catalog.'],
       };
-      // System push on the phone (Expo) for students/teachers who can see this video.
-      void import('../services/pushNotificationService.js')
-        .then(({ notifyNewOttVideo }) => notifyNewOttVideo(doc))
-        .catch((pushErr) => console.error('[PUSH] create notify failed:', pushErr));
       void (async () => {
         try {
           const { provisionOttVideoAssets, applyOttProvisionToContent } = await import(

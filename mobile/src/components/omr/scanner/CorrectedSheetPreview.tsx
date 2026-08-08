@@ -1,0 +1,90 @@
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+type Props = {
+  previewUri: string;
+  onRetake: () => void;
+  onScanSheet: () => void;
+};
+
+/**
+ * Shown after capture, before the sheet is committed: the server-corrected
+ * (perspective-warped) image, full-frame, so the teacher can verify all four
+ * corners/the whole sheet came through before any answer is accepted. Scan
+ * Sheet commits the result already returned alongside correction — it does
+ * not capture again or call the server a second time.
+ */
+export function CorrectedSheetPreview({ previewUri, onRetake, onScanSheet }: Props) {
+  return (
+    <View style={styles.root}>
+      <Image key={previewUri} source={{ uri: previewUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+
+      <SafeAreaView style={StyleSheet.absoluteFill} edges={['top', 'bottom']} pointerEvents="box-none">
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Sheet detected</Text>
+          <Text style={styles.headerSub}>Check all 4 corners and the full sheet are visible</Text>
+        </View>
+
+        <View style={styles.footer}>
+          <Pressable style={styles.retakeBtn} onPress={onRetake} accessibilityLabel="Retake photo">
+            <Ionicons name="camera-reverse-outline" size={20} color="#F8FAFC" />
+            <Text style={styles.retakeBtnText}>Retake</Text>
+          </Pressable>
+          <Pressable style={styles.scanBtn} onPress={onScanSheet} accessibilityLabel="Confirm and scan sheet">
+            <Ionicons name="checkmark-circle" size={20} color="#0B1220" />
+            <Text style={styles.scanBtnText}>Scan Sheet</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#050A14' },
+  header: {
+    marginHorizontal: 20,
+    marginTop: 16,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: 'rgba(8,14,28,0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  headerTitle: { color: '#F8FAFC', fontSize: 16, fontWeight: '800' },
+  headerSub: { color: 'rgba(248,250,252,0.75)', fontSize: 12, fontWeight: '500', marginTop: 2 },
+  footer: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+  retakeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(226,232,240,0.14)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.24)',
+    paddingVertical: 16,
+    borderRadius: 16,
+  },
+  retakeBtnText: { color: '#F8FAFC', fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
+  scanBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 16,
+    borderRadius: 16,
+  },
+  scanBtnText: { color: '#0B1220', fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
+});

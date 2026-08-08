@@ -21,7 +21,7 @@ export function PushNotificationsBootstrap() {
 
   useEffect(() => {
     if (loading || Platform.OS === 'web') return;
-    if (!user || !['student', 'teacher'].includes(user.role)) {
+    if (!user || !['student', 'teacher', 'admin'].includes(user.role)) {
       registeredForUser.current = null;
       return;
     }

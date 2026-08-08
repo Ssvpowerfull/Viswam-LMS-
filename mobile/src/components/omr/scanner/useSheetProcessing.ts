@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import { Image } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { OmrScanResult } from '@/src/lib/omr-api';
 import { resolveMediaUrl } from '@/src/lib/media-url';
@@ -7,6 +8,10 @@ import { retakeMessage } from './QualityValidator';
 import type { ScannerAction } from './ScannerStateMachine';
 import type { Quad } from './useCornerDrag';
 import { waitAtLeast } from './unsureQuestions';
+
+/** Statuses where document/corner detection itself is what failed — the
+ * teacher needs a framing-specific message, not a generic quality one. */
+const CORNER_FAILURE_STATUSES = new Set(['no-document', 'partial-corners']);
 
 /** Downloads a server-produced image to a local file so the preview always
  * remounts (Android often keeps showing the previous file:// capture when
@@ -25,6 +30,33 @@ async function materializePreview(url: string | null | undefined): Promise<strin
     // fall through to a cache-busted remote URL below
   }
   return `${absolute}${absolute.includes('?') ? '&' : '?'}t=${Date.now()}`;
+}
+
+function imageSize(uri: string): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    Image.getSize(
+      uri,
+      (width, height) => resolve({ width, height }),
+      () => resolve(null),
+    );
+  });
+}
+
+/** Logs the actual perspective-corrected image dimensions read back off the
+ * downloaded preview file — not assumed, not copied from the capture step. */
+async function logCorrection(previewUri: string, hasCorrectedImage: boolean) {
+  if (!hasCorrectedImage) {
+    // eslint-disable-next-line no-console
+    console.log('[omr-correction] cornerDetection=failure');
+    return;
+  }
+  const size = await imageSize(previewUri);
+  const aspectRatio = size && size.height ? (size.width / size.height).toFixed(3) : '?';
+  // eslint-disable-next-line no-console
+  console.log(
+    `[omr-correction] width=${size?.width ?? '?'} height=${size?.height ?? '?'} ` +
+      `aspectRatio=${aspectRatio} cornerDetection=success`,
+  );
 }
 
 type Params = {
@@ -117,7 +149,16 @@ export function useSheetProcessing({
     [dispatch, isCancelled, onScanned, reviewUnsure],
   );
 
-  const runProcess = useCallback(
+  /**
+   * Capture → server pipeline, one call. OMR processing currently occurs
+   * during this same request as perspective correction (see the
+   * ARCHITECTURE NOTE in OmrProcessor.ts for why splitting that is deferred).
+   * The UI delays committing/displaying the result until the teacher taps
+   * Scan Sheet on the corrected preview — it hands the already-corrected
+   * preview + already-decoded result to the confirm-correction screen. No
+   * second network call happens on accept.
+   */
+  const runCapture = useCallback(
     async (uri: string, manualQuad?: Quad) => {
       const started = Date.now();
       let result: OmrScanResult;
@@ -130,17 +171,33 @@ export function useSheetProcessing({
       if (isCancelled()) return;
 
       const previewUri = (await materializePreview(result.correctedImageUrl)) || uri;
+      await logCorrection(previewUri, Boolean(result.correctedImageUrl));
 
       if (!result.ok) {
-        const message = retakeMessage(result.status) || result.error || 'Could not read this sheet';
+        const cornersMissing =
+          CORNER_FAILURE_STATUSES.has(String(result.status || '')) ||
+          (Array.isArray(result.missingCorners) && result.missingCorners.length > 0);
+        const message = cornersMissing
+          ? "Couldn't detect the complete sheet. Please fit all 4 corners and try again."
+          : retakeMessage(result.status) || result.error || 'Could not read this sheet';
         dispatch({ type: 'FAILED', uri: previewUri, message });
         return;
       }
 
-      await commit(result, uri, previewUri);
+      dispatch({ type: 'CORRECTION_READY', correction: { result, previewUri, rawUri: uri } });
     },
-    [assessmentId, commit, dispatch, isCancelled],
+    [assessmentId, dispatch, isCancelled],
   );
 
-  return runProcess;
+  /** Teacher tapped "Scan Sheet" on the corrected-preview screen — commits
+   * the result already fetched by runCapture. */
+  const confirmCorrection = useCallback(
+    async (correction: { result: OmrScanResult; previewUri: string; rawUri: string }) => {
+      dispatch({ type: 'ACCEPT_CORRECTION' });
+      await commit(correction.result, correction.rawUri, correction.previewUri);
+    },
+    [commit, dispatch],
+  );
+
+  return { runCapture, confirmCorrection };
 }

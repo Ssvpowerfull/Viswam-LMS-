@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -34,7 +34,7 @@ function formatTime(totalSeconds: number) {
 }
 
 /**
- * Owned playback chrome: title/back and scrubber share one visibility state (no native ExoPlayer race).
+ * Title + back stay visible while playing. Scrubber / transport auto-hide on tap timeout.
  */
 export function OttPlaybackControls({
   title,
@@ -54,31 +54,88 @@ export function OttPlaybackControls({
   });
   const barWidthRef = useRef(0);
   const scrubbingRef = useRef(false);
+  const [scrubPositionSeconds, setScrubPositionSeconds] = useState<number | null>(null);
+  const lastSeekAtRef = useRef(0);
+  const pendingSeekRef = useRef<number | null>(null);
+  const seekThrottleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Native seekTo() is expensive on local files — committing one per touch-move event
+  // during a long drag can put expo-video into a fatal error state. Coalesce drag seeks
+  // to one every ~150ms; the thumb/time still track every touch-move for smooth visuals.
+  const SEEK_THROTTLE_MS = 150;
+
+  useEffect(() => {
+    return () => {
+      if (seekThrottleTimerRef.current) clearTimeout(seekThrottleTimerRef.current);
+    };
+  }, []);
+
+  const displayPositionSeconds =
+    scrubbingRef.current && scrubPositionSeconds != null ? scrubPositionSeconds : positionSeconds;
   const progress =
-    durationSeconds > 0 ? Math.min(1, Math.max(0, positionSeconds / durationSeconds)) : 0;
+    durationSeconds > 0 ? Math.min(1, Math.max(0, displayPositionSeconds / durationSeconds)) : 0;
+
+  const commitSeek = useCallback(
+    (seconds: number) => {
+      lastSeekAtRef.current = Date.now();
+      pendingSeekRef.current = null;
+      onSeek(seconds);
+    },
+    [onSeek],
+  );
 
   const seekFromEvent = useCallback(
-    (e: GestureResponderEvent) => {
+    (e: GestureResponderEvent, commitImmediately = false) => {
       if (durationSeconds <= 0 || barWidthRef.current <= 0) return;
       const x = e.nativeEvent.locationX;
       const ratio = Math.min(1, Math.max(0, x / barWidthRef.current));
-      onSeek(ratio * durationSeconds);
+      const seconds = ratio * durationSeconds;
+      setScrubPositionSeconds(seconds);
+
+      if (commitImmediately) {
+        if (seekThrottleTimerRef.current) {
+          clearTimeout(seekThrottleTimerRef.current);
+          seekThrottleTimerRef.current = null;
+        }
+        commitSeek(seconds);
+        return;
+      }
+
+      pendingSeekRef.current = seconds;
+      const elapsed = Date.now() - lastSeekAtRef.current;
+      if (elapsed >= SEEK_THROTTLE_MS) {
+        commitSeek(seconds);
+      } else if (!seekThrottleTimerRef.current) {
+        seekThrottleTimerRef.current = setTimeout(() => {
+          seekThrottleTimerRef.current = null;
+          if (pendingSeekRef.current != null) commitSeek(pendingSeekRef.current);
+        }, SEEK_THROTTLE_MS - elapsed);
+      }
     },
-    [durationSeconds, onSeek],
+    [durationSeconds, commitSeek],
   );
+
+  const flushPendingSeek = useCallback(() => {
+    if (seekThrottleTimerRef.current) {
+      clearTimeout(seekThrottleTimerRef.current);
+      seekThrottleTimerRef.current = null;
+    }
+    if (pendingSeekRef.current != null) commitSeek(pendingSeekRef.current);
+    setScrubPositionSeconds(null);
+  }, [commitSeek]);
 
   return (
     <View style={styles.root} pointerEvents="box-none">
       <Pressable style={styles.tapCatcher} onPress={toggleChrome} accessibilityLabel="Toggle controls" />
 
+      {/* Always show title + back while the player is open. */}
+      <VideoPlayerTopChrome title={title} onClose={onClose} compact visible />
+      {topRight}
+
       <View
         style={[styles.layer, !chromeVisible && styles.layerHidden]}
         pointerEvents={chromeVisible ? 'box-none' : 'none'}
       >
-        <VideoPlayerTopChrome title={title} onClose={onClose} compact visible />
-        {topRight}
-
         <View style={styles.centerWrap} pointerEvents="box-none">
           <View style={styles.centerRow}>
             <Pressable
@@ -149,7 +206,7 @@ export function OttPlaybackControls({
               <Ionicons name={playing ? 'pause' : 'play'} size={26} color="#fff" />
             </Pressable>
 
-            <Text style={styles.time}>{formatTime(positionSeconds)}</Text>
+            <Text style={styles.time}>{formatTime(displayPositionSeconds)}</Text>
 
             <View
               style={styles.trackHit}
@@ -160,15 +217,17 @@ export function OttPlaybackControls({
               onMoveShouldSetResponder={() => true}
               onResponderGrant={(e) => {
                 scrubbingRef.current = true;
-                seekFromEvent(e);
+                seekFromEvent(e, true);
               }}
-              onResponderMove={seekFromEvent}
+              onResponderMove={(e) => seekFromEvent(e)}
               onResponderRelease={() => {
                 scrubbingRef.current = false;
+                flushPendingSeek();
                 showChrome();
               }}
               onResponderTerminate={() => {
                 scrubbingRef.current = false;
+                flushPendingSeek();
                 showChrome();
               }}
             >
@@ -184,7 +243,7 @@ export function OttPlaybackControls({
             <Text style={styles.time}>
               -
               {formatTime(
-                durationSeconds > 0 ? Math.max(0, durationSeconds - positionSeconds) : 0,
+                durationSeconds > 0 ? Math.max(0, durationSeconds - displayPositionSeconds) : 0,
               )}
             </Text>
           </View>

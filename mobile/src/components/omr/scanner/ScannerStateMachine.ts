@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef } from 'react';
+import type { OmrScanResult } from '@/src/lib/omr-api';
 
 /**
  * ScannerStateMachine — a useReducer-based state machine (discriminated
@@ -12,10 +13,20 @@ export type ScannerPhase =
   | 'idle'
   | 'processing'
   | 'manual-adjust'
+  | 'confirm-correction'
   | 'success'
   | 'duplicate'
   | 'invalid'
   | 'failed';
+
+/** The already-fetched result awaiting the teacher's Retake/Scan Sheet
+ * decision on the perspective-corrected preview. No second network call is
+ * made on confirm — the scan already ran server-side alongside correction. */
+export type PendingCorrection = {
+  result: OmrScanResult;
+  previewUri: string;
+  rawUri: string;
+};
 
 export type BannerKind = 'success' | 'warn' | 'danger';
 
@@ -33,6 +44,7 @@ export type ScannerState = {
   lastStudentFound: boolean | null;
   capturedCount: number;
   manualSeed: ManualSeed | null;
+  pendingCorrection: PendingCorrection | null;
 };
 
 const initialState: ScannerState = {
@@ -43,10 +55,13 @@ const initialState: ScannerState = {
   lastStudentFound: null,
   capturedCount: 0,
   manualSeed: null,
+  pendingCorrection: null,
 };
 
 export type ScannerAction =
   | { type: 'CAPTURED'; uri: string }
+  | { type: 'CORRECTION_READY'; correction: PendingCorrection }
+  | { type: 'ACCEPT_CORRECTION' }
   | { type: 'SUCCESS'; uri: string; roll: string | null; studentFound: boolean | null }
   | { type: 'INVALID'; uri: string; roll: string | null; studentFound: boolean | null; message: string }
   | { type: 'DUPLICATE'; roll: string }
@@ -64,7 +79,17 @@ function rollBanner(roll: string | null, studentFound: boolean | null): string {
 export function scannerReducer(state: ScannerState, action: ScannerAction): ScannerState {
   switch (action.type) {
     case 'CAPTURED':
-      return { ...state, phase: 'processing', photoUri: action.uri, banner: null };
+      return { ...state, phase: 'processing', photoUri: action.uri, banner: null, pendingCorrection: null };
+    case 'CORRECTION_READY':
+      return {
+        ...state,
+        phase: 'confirm-correction',
+        photoUri: action.correction.previewUri,
+        banner: null,
+        pendingCorrection: action.correction,
+      };
+    case 'ACCEPT_CORRECTION':
+      return { ...state, phase: 'processing', banner: null };
     case 'SUCCESS':
       return {
         ...state,

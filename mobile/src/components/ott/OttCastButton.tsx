@@ -1,4 +1,4 @@
-import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Dimensions, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -122,10 +122,20 @@ export function OttCastButton({
 
   if (!visible) return null;
 
-  const anchor = {
-    top: Math.max(insets.top, 10) + 6,
-    right: Math.max(insets.right, 10) + 8,
-  };
+  const anchor = (() => {
+    const { width, height } = Dimensions.get('window');
+    const fakeLandscape = height > width;
+    if (fakeLandscape) {
+      return {
+        top: Math.max(insets.left, insets.right, 12) + 4,
+        right: Math.max(insets.top, 10) + 8,
+      };
+    }
+    return {
+      top: Math.max(insets.top, 10) + 6,
+      right: Math.max(insets.right, 10) + 8,
+    };
+  })();
 
   const castUrl = isCastableStreamUrl(mediaUrl) ? mediaUrl : null;
   const googleCastReady = isGoogleCastNativeAvailable();

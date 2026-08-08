@@ -1104,7 +1104,13 @@ export function TeacherOmrScannerScreen() {
                               </Text>
                             </View>
                           ) : null}
-                          {typeof item.scanResult.scanConfidence === 'number' ? (
+                          {item.scanResult.manuallyVerified ? (
+                            <View style={styles.detailPill}>
+                              <Text style={[styles.detailPillText, { color: colors.accent }]}>
+                                ✓ Teacher-verified
+                              </Text>
+                            </View>
+                          ) : typeof item.scanResult.scanConfidence === 'number' ? (
                             <View style={styles.detailPill}>
                               <Text style={styles.detailPillText}>
                                 Confidence: {Math.round(item.scanResult.scanConfidence * 100)}%

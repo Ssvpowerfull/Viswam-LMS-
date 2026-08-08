@@ -27,7 +27,7 @@ export const ABACUS_INDEX_FINGER_DIAGRAMS = [
   {
     src: ABACUS_ABOUT_IMAGES.indexHeaven,
     alt: 'Heaven bead movement with index finger',
-    caption: 'Addition / subtraction of Heaven beads with Index Finger',
+    caption: 'Subtraction of Heaven beads with Index Finger',
   },
   {
     src: ABACUS_ABOUT_IMAGES.indexAddition,

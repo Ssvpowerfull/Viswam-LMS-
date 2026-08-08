@@ -1,13 +1,15 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { Platform } from 'react-native';
 import type { CameraView } from 'expo-camera';
-import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 
 /**
  * Camera module — device-level concerns only.
  *
- * Live preview: CameraView. OMR shutter: always the system camera so stills
- * match gallery resolution (Expo Go often caps in-app stills ~1200px).
+ * Live preview and OMR shutter both use the in-app CameraView. There is no
+ * OS-camera fallback: the OMR capture flow never leaves OmrDocumentScanner.
+ * If the in-app still comes back under MIN_OMR_LONG_EDGE_PX, capture fails
+ * with a "resolution too low, retake" error — the caller stays in-app.
  */
 
 /** Template canonical aspect (portrait) — used when choosing among WxH sizes. */
@@ -29,9 +31,21 @@ export type CapturedStill = {
   uri: string;
   width?: number;
   height?: number;
-  /** True when we used the OS camera because in-app still was too small. */
-  usedSystemCamera?: boolean;
 };
+
+/** Thrown by captureOmrStill when the in-app still is under the accuracy
+ * floor — callers must show a retake message, never fall back to another
+ * camera. */
+export class LowResolutionCaptureError extends Error {
+  width?: number;
+  height?: number;
+  constructor(width?: number, height?: number) {
+    super('Image resolution is too low. Please capture again.');
+    this.name = 'LowResolutionCaptureError';
+    this.width = width;
+    this.height = height;
+  }
+}
 
 type ParsedSize = { raw: string; longEdge: number; area: number; aspectDiff: number };
 
@@ -91,24 +105,14 @@ export function longEdgeOf(width?: number, height?: number): number {
   return Math.max(width, height);
 }
 
-/** System camera — same full-resolution pipeline as gallery upload. */
-export async function captureViaSystemCamera(): Promise<CapturedStill | null> {
-  const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (!permission.granted) return null;
-  const picked = await ImagePicker.launchCameraAsync({
-    mediaTypes: ['images'],
-    quality: 1,
-    allowsEditing: false,
-    exif: true,
-  });
-  if (picked.canceled || !picked.assets?.[0]?.uri) return null;
-  const asset = picked.assets[0];
-  return {
-    uri: asset.uri,
-    width: asset.width,
-    height: asset.height,
-    usedSystemCamera: true,
-  };
+async function fileSizeKb(uri: string): Promise<number | null> {
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    if (!info.exists || typeof info.size !== 'number') return null;
+    return Math.round(info.size / 1024);
+  } catch {
+    return null;
+  }
 }
 
 export type CameraEngine = {
@@ -121,8 +125,8 @@ export type CameraEngine = {
   /** Live-loop only — cheap, may be tiny. Never feed to OMR process. */
   captureStill: (opts?: { fast?: boolean }) => Promise<CapturedStill | undefined>;
   /**
-   * OMR shutter still. Uses in-app CameraView first; if Expo Go / the device
-   * returns a low-res frame, opens the system camera for a gallery-class shot.
+   * OMR shutter still — always the in-app CameraView, never the OS camera.
+   * Throws LowResolutionCaptureError if the still is under the accuracy floor.
    */
   captureOmrStill: () => Promise<CapturedStill | undefined>;
 };
@@ -206,22 +210,31 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
   );
 
   const captureOmrStill = useCallback(async () => {
-    // Always use the OS camera for the OMR still. In-app Expo CameraView
-    // stills are often capped (~1200px) in Expo Go and that destroys accuracy.
-    // Live preview stays on CameraView; shutter = gallery-class capture.
     await ensurePictureSize();
-    const sys = await captureViaSystemCamera();
-    if (sys?.uri) {
-      if (__DEV__) {
-        // eslint-disable-next-line no-console
-        console.log(
-          `[omr-camera] system still ${sys.width || '?'}x${sys.height || '?'} (forced high-res shutter)`,
-        );
-      }
-      return sys;
+    if (!cameraRef.current) return undefined;
+
+    const shot = await cameraRef.current.takePictureAsync({
+      quality: 1,
+      skipProcessing: false,
+      shutterSound: false,
+      exif: true,
+    });
+    if (!shot?.uri) return undefined;
+
+    const longEdge = longEdgeOf(shot.width, shot.height);
+    const sizeKb = await fileSizeKb(shot.uri);
+    // eslint-disable-next-line no-console
+    console.log(
+      `[omr-camera] captured width=${shot.width ?? '?'} height=${shot.height ?? '?'} ` +
+        `longEdge=${longEdge} fileSize=${sizeKb != null ? `${sizeKb}KB` : '?'}`,
+    );
+
+    if (longEdge < MIN_OMR_LONG_EDGE_PX) {
+      throw new LowResolutionCaptureError(shot.width, shot.height);
     }
-    return undefined;
-  }, [ensurePictureSize]);
+
+    return { uri: shot.uri, width: shot.width, height: shot.height };
+  }, [cameraRef, ensurePictureSize]);
 
   return {
     pictureSize,

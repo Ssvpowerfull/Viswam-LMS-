@@ -226,6 +226,16 @@ def scan(
     if rot_name != 'none':
         warnings_early.append(f'auto-rotated:{rot_name}:inliers={orient_score}')
 
+    # ARCHITECTURE NOTE: this is the earliest point a "corrected image" could
+    # be returned to a caller, but it is NOT yet a verified warp — the
+    # content-plausibility check below (ring-anchor evidence, ~line 355) can
+    # still reject this exact warp as a false corner lock, and that check
+    # itself depends on bubble-grid template knowledge. There is no clean
+    # geometry-only seam between "perspective correction" and "OMR reading"
+    # in this function; splitting them into two callable stages means
+    # threading warped/gray/align_field/warnings state across two calls. Not
+    # done — see mobile/src/components/omr/scanner/OmrProcessor.ts for the
+    # client-side compensation (delay commit, not delay decode).
     if save_corrected_path:
         try:
             os.makedirs(os.path.dirname(save_corrected_path) or '.', exist_ok=True)

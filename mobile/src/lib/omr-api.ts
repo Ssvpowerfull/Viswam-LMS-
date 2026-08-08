@@ -99,6 +99,9 @@ export type OmrScanResult = {
   /** Set on a rejected capture (quality gate / no document found) — the
    * same status vocabulary as the live-detection loop. */
   status?: string;
+  /** Present (non-empty) when the full-scan pipeline couldn't lock onto all
+   * four paper corners — e.g. ['tl', 'br']. */
+  missingCorners?: string[];
   aligned?: boolean;
   qualityScore?: number;
   qualityScores?: Record<string, number | boolean | null>;
@@ -129,6 +132,8 @@ export type OmrScanResult = {
   uncertain?: number[];
   /** Overall sheet decode confidence (0..1). Scans below the server minimum are rejected. */
   scanConfidence?: number;
+  /** True once every question the scanner flagged as multi/uncertain has been resolved by a teacher. */
+  manuallyVerified?: boolean;
   questionConfidenceMean?: number;
   warnings?: string[];
   assessmentProgram?: string | null;

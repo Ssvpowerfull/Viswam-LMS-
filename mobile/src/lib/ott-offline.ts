@@ -1086,7 +1086,29 @@ async function upsertPendingDownload(pending: PendingOttDownload): Promise<void>
     return;
   }
   const map = await readPendingDownloads();
-  map[downloadJobKey(pending.scope, pending.contentId)] = pending;
+  const key = downloadJobKey(pending.scope, pending.contentId);
+  // Every in-memory layer (coalesceProgress, component state) already
+  // guards bytesWritten/bytesExpected against going backward, but those
+  // guards live in memory that gets wiped on app restart / entry
+  // recreation — the NEXT resume reseeds itself straight from this
+  // persisted record (see job.bytesExpected reads around
+  // resumeParkedOttDownloads/spawnResumeForJob). If this write ever
+  // persisted a smaller value than what was already on disk (a stale
+  // progress tick, a race between two in-flight writes), the resumed
+  // download would visibly show a smaller "of X MB" than the user saw
+  // before — the bug this fixes. Enforce the same monotonic guarantee at
+  // the one place a resume actually reads from.
+  const existing = map[key];
+  const merged: PendingOttDownload =
+    existing && existing.contentId === pending.contentId
+      ? {
+          ...pending,
+          bytesWritten: Math.max(existing.bytesWritten || 0, pending.bytesWritten || 0),
+          bytesExpected: Math.max(existing.bytesExpected || 0, pending.bytesExpected || 0),
+          percent: Math.max(existing.percent || 0, pending.percent || 0),
+        }
+      : pending;
+  map[key] = merged;
   await writePendingDownloads(map);
 }
 

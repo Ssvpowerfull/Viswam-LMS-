@@ -1,6 +1,7 @@
 import PushDevice from '../models/PushDevice.js';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
+import Class from '../models/Class.js';
 import { isOttContentVisibleNow } from '../utils/ottPublishSchedule.js';
 import { normalizeProductCode } from '../constants/products.js';
 
@@ -118,23 +119,27 @@ function classNumbersMatch(a, b) {
 }
 
 /**
- * Notify licensed students (and teachers) about a new OTT video.
+ * Notify licensed students, teachers, and school admins about new program
+ * content (an OTT video or a learning-path video).
  * Fire-and-forget safe — never throws to callers.
  */
-export async function notifyNewOttVideo(content) {
+export async function notifyNewProgramContent(content) {
   try {
-    if (!content || content.contentChannel !== 'ott') return { sent: 0 };
-    if (!isOttContentVisibleNow(content)) {
-      console.log('[PUSH] Skip OTT notify — not visible yet (publish schedule)', String(content._id));
+    if (!content || !['ott', 'learning_path'].includes(content.contentChannel)) {
+      return { sent: 0 };
+    }
+    if (content.contentChannel === 'ott' && !isOttContentVisibleNow(content)) {
+      console.log('[PUSH] Skip notify — not visible yet (publish schedule)', String(content._id));
       return { sent: 0, skipped: 'scheduled' };
     }
 
     const productCode = content.productCode || '';
+    const normalizedProductCode = normalizeProductCode(productCode);
     const classNumber = content.classNumber || '';
     const title = String(content.title || 'New video').trim() || 'New video';
 
     const devices = await PushDevice.find({
-      role: { $in: ['student', 'teacher'] },
+      role: { $in: ['student', 'teacher', 'admin'] },
     })
       .select('userId role expoPushToken')
       .lean();
@@ -147,8 +152,11 @@ export async function notifyNewOttVideo(content) {
     const teacherIds = [
       ...new Set(devices.filter((d) => d.role === 'teacher').map((d) => String(d.userId))),
     ];
+    const adminDeviceUserIds = [
+      ...new Set(devices.filter((d) => d.role === 'admin').map((d) => String(d.userId))),
+    ];
 
-    const [students, teachers] = await Promise.all([
+    const [students, teachers, licensedAdminIds] = await Promise.all([
       studentIds.length
         ? User.find({
             _id: { $in: studentIds },
@@ -165,6 +173,13 @@ export async function notifyNewOttVideo(content) {
           })
             .select('_id productAssignments')
             .lean()
+        : [],
+      // School admins: notify every admin licensed for this product (whole school,
+      // not scoped to one class — an admin oversees all classes under their license).
+      adminDeviceUserIds.length && normalizedProductCode
+        ? Class.find({ productCode: normalizedProductCode, isActive: { $ne: false } }).distinct(
+            'assignedAdmin',
+          )
         : [],
     ]);
 
@@ -185,6 +200,11 @@ export async function notifyNewOttVideo(content) {
       allowedUserIds.add(String(t._id));
     }
 
+    const licensedAdminIdSet = new Set(licensedAdminIds.map(String));
+    for (const adminId of adminDeviceUserIds) {
+      if (licensedAdminIdSet.has(adminId)) allowedUserIds.add(adminId);
+    }
+
     if (!allowedUserIds.size) return { sent: 0 };
 
     const bodyParts = [];
@@ -200,7 +220,7 @@ export async function notifyNewOttVideo(content) {
         title: 'New video available',
         body: `${title}${subtitle}`,
         data: {
-          type: 'ott_video',
+          type: content.contentChannel === 'ott' ? 'ott_video' : 'learning_path_video',
           contentId: String(content._id),
           productCode,
           classNumber,
@@ -210,13 +230,14 @@ export async function notifyNewOttVideo(content) {
       }));
 
     const result = await sendExpoPushMessages(messages);
-    console.log('[PUSH] OTT video notify', String(content._id), {
+    console.log('[PUSH] program content notify', String(content._id), {
+      channel: content.contentChannel,
       recipients: messages.length,
       sent: result.sent,
     });
     return result;
   } catch (err) {
-    console.error('[PUSH] notifyNewOttVideo failed:', err?.message || err);
+    console.error('[PUSH] notifyNewProgramContent failed:', err?.message || err);
     return { sent: 0, error: String(err?.message || err) };
   }
 }

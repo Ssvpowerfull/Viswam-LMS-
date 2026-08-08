@@ -1125,11 +1125,27 @@ export const updateAdmin = async (req, res) => {
       );
     }
 
-    if (schoolProfileTouched && updatedSchool) {
+    // Only revoke the Abacus portal (deactivates every teacher/student profile
+    // under it) when the super admin EXPLICITLY edited the product list AND
+    // that edit actually dropped Abacus — never as an inferred side effect of
+    // an unrelated field edit (contact info, active toggle, etc.) that happens
+    // to also touch `board`/`primaryProductCode`. schoolProfileTouched alone
+    // was too broad a gate for a destructive action; see the ARCHITECTURE
+    // NOTE in schoolService.js buildSchoolFieldsFromBody for the companion
+    // fix (that function no longer treats board/primaryProductCode as "replace
+    // the whole product list" either — this check is defense in depth on top
+    // of that, not a substitute for it).
+    const productsExplicitlyTouched =
+      req.body.productAssignments !== undefined || req.body.productCodes !== undefined;
+    if (productsExplicitlyTouched && updatedSchool) {
       const { normalizeProductCode } = await import('../constants/products.js');
-      const codes = (updatedSchool.productCodes || []).map((c) => normalizeProductCode(c));
-      const hasAbacus = codes.some((c) => c === 'ABACUS');
-      if (!hasAbacus) {
+      const hadAbacusBefore = (school?.productCodes || [])
+        .map((c) => normalizeProductCode(c))
+        .some((c) => c === 'ABACUS');
+      const hasAbacusNow = (updatedSchool.productCodes || [])
+        .map((c) => normalizeProductCode(c))
+        .some((c) => c === 'ABACUS');
+      if (hadAbacusBefore && !hasAbacusNow) {
         const { revokeAbacusPortalForLmsAdmin } = await import('../services/abacusService.js');
         await revokeAbacusPortalForLmsAdmin(adminId);
       }

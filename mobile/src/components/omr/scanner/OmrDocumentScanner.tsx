@@ -5,11 +5,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { OmrScanResult } from '@/src/lib/omr-api';
-import { CAMERA_ZOOM, useCameraEngine } from './CameraEngine';
+import { CAMERA_ZOOM, LowResolutionCaptureError, useCameraEngine } from './CameraEngine';
 import { useLiveDetectionLoop } from './useLiveDetectionLoop';
 import { isDocumentTooSmall, useAutoCaptureEngine } from './AutoCaptureEngine';
 import { liveMessage, MOVE_CLOSER_TEXT } from './QualityValidator';
 import { CaptureOverlay } from './CaptureOverlay';
+import { CorrectedSheetPreview } from './CorrectedSheetPreview';
 import { ManualCornerEditor } from './ManualCornerEditor';
 import { PermissionGate } from './PermissionGate';
 import { ScannerBanners } from './ScannerBanners';
@@ -80,7 +81,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     pending?.resolve(next);
   }, [unsureReview]);
 
-  const runProcess = useSheetProcessing({
+  const { runCapture, confirmCorrection } = useSheetProcessing({
     assessmentId,
     capturedRollNumbers,
     onScanned,
@@ -102,28 +103,20 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
       const photo = await camera.captureOmrStill();
       if (cancelledRef.current) return;
       if (!photo?.uri) {
-        dispatch({
-          type: 'FAILED',
-          uri: null,
-          message: 'High-res capture cancelled. Tap shutter and take the sheet with the system camera.',
-        });
+        dispatch({ type: 'FAILED', uri: null, message: 'Capture failed — tap again' });
         return;
       }
-      if (__DEV__) {
-        // eslint-disable-next-line no-console
-        console.log(
-          `[omr-camera] using ${photo.width || '?'}x${photo.height || '?'} ` +
-            `(${photo.usedSystemCamera ? 'system' : 'in-app'})`,
-        );
-      }
       dispatch({ type: 'CAPTURED', uri: photo.uri });
-      await runProcess(photo.uri);
-    } catch {
-      if (!cancelledRef.current) dispatch({ type: 'FAILED', uri: null, message: 'Capture failed — tap again' });
+      await runCapture(photo.uri);
+    } catch (e) {
+      if (!cancelledRef.current) {
+        const message = e instanceof LowResolutionCaptureError ? e.message : 'Capture failed — tap again';
+        dispatch({ type: 'FAILED', uri: null, message });
+      }
     } finally {
       shutterLockRef.current = false;
     }
-  }, [autoCapture, camera, dispatch, runProcess, state.phase, stopDetection, unsureReview]);
+  }, [autoCapture, camera, dispatch, runCapture, state.phase, stopDetection, unsureReview]);
 
   useEffect(() => {
     if (!detectionEnabled || !tick || !camera.pictureSizeReady) return;
@@ -143,11 +136,12 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
   const confirmManualAdjust = (quad: Quad) => {
     if (!state.photoUri) return;
     dispatch({ type: 'CAPTURED', uri: state.photoUri });
-    void runProcess(state.photoUri, quad);
+    void runCapture(state.photoUri, quad);
   };
 
   const busy = state.phase === 'processing' && !unsureReview;
   const manualAdjusting = state.phase === 'manual-adjust';
+  const showingCorrection = state.phase === 'confirm-correction' && Boolean(state.pendingCorrection);
   const tooSmall = isDocumentTooSmall(tick?.fillFraction ?? null);
   const liveText = tick ? (tooSmall ? MOVE_CLOSER_TEXT : liveMessage(tick.status)) : null;
   const statusText = busy
@@ -191,7 +185,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
           />
         ) : null}
 
-        {state.photoUri && !manualAdjusting ? (
+        {state.photoUri && !manualAdjusting && !showingCorrection ? (
           <Image key={state.photoUri} source={{ uri: state.photoUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
         ) : null}
 
@@ -216,6 +210,16 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
           />
         ) : null}
 
+        {showingCorrection && state.pendingCorrection ? (
+          <CorrectedSheetPreview
+            previewUri={state.pendingCorrection.previewUri}
+            onRetake={() => dispatch({ type: 'RETAKE' })}
+            onScanSheet={() => {
+              if (state.pendingCorrection) void confirmCorrection(state.pendingCorrection);
+            }}
+          />
+        ) : null}
+
         <LinearGradient
           colors={['rgba(5,10,20,0.72)', 'transparent', 'transparent', 'rgba(5,10,20,0.78)']}
           locations={[0, 0.22, 0.72, 1]}
@@ -223,7 +227,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
           pointerEvents="none"
         />
 
-        {!manualAdjusting ? (
+        {!manualAdjusting && !showingCorrection ? (
           <SafeAreaView style={StyleSheet.absoluteFill} edges={['bottom']} pointerEvents="box-none">
             <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 10 }]}>
               <Pressable
@@ -283,7 +287,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
       animationType="slide"
       presentationStyle="fullScreen"
       onRequestClose={() => {
-        if (state.phase === 'processing' || unsureReview) return;
+        if (state.phase === 'processing' || state.phase === 'confirm-correction' || unsureReview) return;
         onClose();
       }}
       statusBarTranslucent

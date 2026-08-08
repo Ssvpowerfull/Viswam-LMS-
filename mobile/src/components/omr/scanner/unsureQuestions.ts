@@ -53,14 +53,20 @@ export function applyTeacherMarks(
   }
 
   const answeredCount = Object.values(answers).filter((v) => Array.isArray(v) && v.length > 0).length;
+  const remainingMulti = [...multi].sort((a, b) => a - b);
+  const remainingUncertain = [...uncertain].sort((a, b) => a - b);
 
   return {
     ...result,
     answers,
     answerDetails: details,
-    multiMarkedQuestions: [...multi].sort((a, b) => a - b),
-    uncertain: [...uncertain].sort((a, b) => a - b),
+    multiMarkedQuestions: remainingMulti,
+    uncertain: remainingUncertain,
     answeredCount,
+    // Every question the scanner couldn't trust now has a teacher-confirmed
+    // answer — don't keep reporting the stale pre-review scan confidence as
+    // if it still applies.
+    manuallyVerified: Object.keys(marks).length > 0 && remainingMulti.length === 0 && remainingUncertain.length === 0,
   };
 }
 

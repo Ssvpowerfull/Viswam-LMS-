@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import {
+  BackHandler,
+  Dimensions,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
@@ -15,7 +24,12 @@ import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import type { OttProgressAudience } from '@/src/lib/ott-api';
 
+/** When window is still portrait, OttLandscapeStage rotates — skip notch padding that crops the frame. */
 function playbackSafeInsets(insets: { top: number; bottom: number; left: number; right: number }) {
+  const { width, height } = Dimensions.get('window');
+  if (height > width) {
+    return { top: 0, bottom: 0, left: 0, right: 0 };
+  }
   return {
     top: Math.max(insets.top, 0),
     bottom: Math.max(insets.bottom, 0),
@@ -23,6 +37,12 @@ function playbackSafeInsets(insets: { top: number; bottom: number; left: number;
     right: Math.max(insets.right, 0),
   };
 }
+
+// Auto-recovery budget for the expo-video "briefly errors after a local-file seek" quirk.
+const MAX_SEEK_RECOVER_ATTEMPTS = 3;
+// If playback stays stable this long after a recovery, reset the budget — a genuinely
+// broken file re-errors well before this, so it still surfaces the fatal UI promptly.
+const RECOVER_STABLE_RESET_MS = 4000;
 
 type Props = {
   file: OfflineOttFile;
@@ -61,6 +81,7 @@ export function OttOfflineVideoPlayer({
   const seekRecoverAttemptsRef = useRef(0);
   const resumeAfterRecoverRef = useRef(0);
   const positionSecondsRef = useRef(0);
+  const recoverResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackUri = toPlaybackUri(file.localUri);
   const castingAllowed = allowCasting || !screenProtectionEnabled;
   useOttScreenProtection(screenProtectionEnabled);
@@ -85,7 +106,17 @@ export function OttOfflineVideoPlayer({
     seekRecoverAttemptsRef.current = 0;
     resumeAfterRecoverRef.current = 0;
     positionSecondsRef.current = 0;
+    if (recoverResetTimerRef.current) {
+      clearTimeout(recoverResetTimerRef.current);
+      recoverResetTimerRef.current = null;
+    }
   }, [file.contentId, playbackUri]);
+
+  useEffect(() => {
+    return () => {
+      if (recoverResetTimerRef.current) clearTimeout(recoverResetTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -122,14 +153,24 @@ export function OttOfflineVideoPlayer({
     playbackEngagedRef.current = false;
     seekRecoverAttemptsRef.current = 0;
     resumeAfterRecoverRef.current = 0;
+    if (recoverResetTimerRef.current) {
+      clearTimeout(recoverResetTimerRef.current);
+      recoverResetTimerRef.current = null;
+    }
     setReplayKey((k) => k + 1);
     landscapeFallbackRef.current = false;
   }, []);
 
   const handlePlaybackError = useCallback((_message?: string) => {
     // Seek/forward on a local file can briefly put expo-video into error even after
-    // successful start. Remount once and resume instead of showing a fatal redownload UI.
-    if (playbackEngagedRef.current && seekRecoverAttemptsRef.current < 1) {
+    // successful start (rapid scrubbing is the common trigger). Remount and resume instead
+    // of showing a fatal redownload UI. The budget resets after a stretch of stable playback,
+    // so a genuinely broken file still surfaces the error quickly; it won't retry forever.
+    if (recoverResetTimerRef.current) {
+      clearTimeout(recoverResetTimerRef.current);
+      recoverResetTimerRef.current = null;
+    }
+    if (playbackEngagedRef.current && seekRecoverAttemptsRef.current < MAX_SEEK_RECOVER_ATTEMPTS) {
       seekRecoverAttemptsRef.current += 1;
       resumeAfterRecoverRef.current = Math.max(0, positionSecondsRef.current);
       setLoadError(null);
@@ -213,6 +254,13 @@ export function OttOfflineVideoPlayer({
                   videoRef.current?.seekTo(resumeAt);
                   if (shouldPlay) videoRef.current?.play();
                 });
+              }
+              if (seekRecoverAttemptsRef.current > 0) {
+                if (recoverResetTimerRef.current) clearTimeout(recoverResetTimerRef.current);
+                recoverResetTimerRef.current = setTimeout(() => {
+                  recoverResetTimerRef.current = null;
+                  seekRecoverAttemptsRef.current = 0;
+                }, RECOVER_STABLE_RESET_MS);
               }
             }}
             onPlayingChange={(playing) => {

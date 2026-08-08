@@ -1,4 +1,14 @@
-import { Platform, Pressable, StatusBar, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Dimensions,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -17,6 +27,22 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
+/**
+ * Top inset for player chrome.
+ * When the window is still portrait (fake-landscape rotate stage), the notch sits on a
+ * physical side — prefer left/right insets so we don't double-pad the video top.
+ */
+function chromeTopPad(insets: { top: number; left: number; right: number }) {
+  const { width, height } = Dimensions.get('window');
+  const fakeLandscape = height > width;
+  if (fakeLandscape) {
+    return Math.max(insets.left, insets.right, 12) + 4;
+  }
+  return (
+    Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0, 10) + 6
+  );
+}
+
 /** Floating top bar - always below notch/status bar, above video WebViews. */
 export function VideoPlayerTopChrome({
   title,
@@ -29,8 +55,7 @@ export function VideoPlayerTopChrome({
 }: Props) {
   const insets = useSafeAreaInsets();
   const light = variant === 'light';
-  const topPad =
-    Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0, 10) + 6;
+  const topPad = chromeTopPad(insets);
   const sidePad = Math.max(insets.left, insets.right, 10);
 
   if (!visible) return null;
@@ -49,7 +74,7 @@ export function VideoPlayerTopChrome({
         ]}
         pointerEvents="box-none"
       >
-        <View style={styles.compactRow} pointerEvents="box-none">
+        <View style={[styles.compactRow, light && styles.compactRowLight]} pointerEvents="box-none">
           <Pressable
             onPress={onClose}
             hitSlop={14}
@@ -96,7 +121,7 @@ export function VideoPlayerTopChrome({
           <Text style={[styles.closeText, light && styles.closeTextLight]}>{closeLabel}</Text>
         </Pressable>
         <Text style={[styles.title, light && styles.titleLight]} numberOfLines={2}>
-          {title || 'Video'}
+          {title?.trim() || 'Video'}
         </Text>
       </View>
     </View>
@@ -116,6 +141,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     minHeight: 44,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  compactRowLight: {
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
   },
   compactBack: {
     width: 44,
@@ -123,7 +155,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.58)',
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.22)',
   },

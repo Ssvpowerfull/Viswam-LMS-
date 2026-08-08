@@ -255,12 +255,16 @@ export function buildSchoolFieldsFromBody(body, { existingSchool = null } = {}) 
     isAsliPrepExclusive: rawExclusive,
   } = body || {};
 
+  // Only the structured list fields (productAssignments / productCodes) count as
+  // "caller wants to replace the whole product list" — board/primaryProductCode
+  // alone are legacy convenience fields that many smaller edit forms (contact
+  // info, active toggle, etc.) include incidentally without re-sending the
+  // school's full product list. Treating those as a full-replacement signal
+  // silently dropped previously-licensed products (Abacus included) whenever
+  // such a form saved — see the ARCHITECTURE NOTE where this is consumed in
+  // superAdminController.js's updateAdmin.
   const explicitProducts =
-    body?.productAssignments !== undefined ||
-    body?.productCodes !== undefined ||
-    rawPrimary !== undefined ||
-    primaryProduct !== undefined ||
-    board !== undefined;
+    body?.productAssignments !== undefined || body?.productCodes !== undefined;
 
   let productAssignments = explicitProducts
     ? normalizeProductAssignments(body)

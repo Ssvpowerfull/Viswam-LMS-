@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   ActivityIndicator,
   BackHandler,
+  Dimensions,
   Platform,
   Pressable,
   StatusBar,
@@ -33,8 +34,16 @@ import {
   shouldAttachPlaybackAuthHeaders,
 } from '@/src/lib/ott-stream-playback';
 
-/** Safe insets for the playback stage. Top uses RN insets only — ExpoStatusBar hidden clears the status bar. */
+/**
+ * Safe insets for the playback stage.
+ * When the window is still portrait, OttLandscapeStage rotates the surface — extra top
+ * padding there crops the video under a fake letterbox.
+ */
 function playbackSafeInsets(insets: { top: number; bottom: number; left: number; right: number }) {
+  const { width, height } = Dimensions.get('window');
+  if (height > width) {
+    return { top: 0, bottom: 0, left: 0, right: 0 };
+  }
   return {
     top: Math.max(insets.top, 0),
     bottom: Math.max(insets.bottom, 0),

@@ -18,7 +18,7 @@ type Props = {
 type Size = { width: number; height: number };
 
 /**
- * On iOS, when the OS refuses to rotate (rotation lock, react-native-screens conflicts),
+ * When the OS refuses to rotate (rotation lock / Android + react-native-screens conflicts),
  * render playback rotated 90° so video always appears landscape-fullscreen.
  *
  * Size the rotated child from the parent’s measured layout — not Dimensions alone —
@@ -68,7 +68,10 @@ export function OttLandscapeStage({ active, children, style }: Props) {
     );
   };
 
-  const visualLandscape = active && Platform.OS === 'ios' && !physicalLandscape;
+  // Phones that refuse OS rotation (common on Android + some iOS locks) still need a
+  // landscape playback surface — otherwise contain letterboxing crops the frame.
+  const visualLandscape =
+    active && !physicalLandscape && !Platform.isTV && (Platform.OS === 'ios' || Platform.OS === 'android');
   const layout = parentSize ?? windowSize;
 
   if (!visualLandscape) {

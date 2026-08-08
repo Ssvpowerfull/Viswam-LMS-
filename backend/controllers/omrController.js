@@ -854,6 +854,15 @@ export async function submitTeacherOmrSheets(req, res) {
  * scans; for questionable ones (failed, incomplete roll, multi-marks, low
  * confidence) it's kept in uploads/omr/raw-review/ so a reported misread
  * can be re-diagnosed against the actual source photo.
+ *
+ * ARCHITECTURE NOTE: OMR processing (bubble/roll decoding) currently occurs
+ * during this same request as perspective correction — there's no separate
+ * correction-only endpoint. backend/omr/scanner.py's scan() has no clean
+ * geometry-only seam to split on (see the ARCHITECTURE NOTE at its
+ * save_corrected_path write) without threading internal state across two
+ * calls. The mobile client compensates by delaying commit/display of the
+ * already-decoded answers until the teacher confirms correctedImageUrl on a
+ * preview screen — see mobile/.../omr/scanner/OmrProcessor.ts.
  */
 export async function processTeacherOmrSheet(req, res) {
   const file = req.file;

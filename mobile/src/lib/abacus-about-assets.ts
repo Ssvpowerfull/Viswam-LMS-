@@ -27,7 +27,7 @@ export const ABACUS_INDEX_FINGER_DIAGRAMS = [
   },
   {
     source: ABACUS_ABOUT_IMAGES.indexHeaven,
-    caption: 'Addition / subtraction of Heaven beads with Index Finger',
+    caption: 'Subtraction of Heaven beads with Index Finger',
   },
   {
     source: ABACUS_ABOUT_IMAGES.indexAddition,

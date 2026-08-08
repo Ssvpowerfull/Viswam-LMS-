@@ -128,9 +128,10 @@ export function OttPlaybackControls({
     <View style={styles.root} pointerEvents="box-none">
       <Pressable style={styles.tapCatcher} onPress={toggleChrome} accessibilityLabel="Toggle controls" />
 
-      {/* Always show title + back while the player is open. */}
-      <VideoPlayerTopChrome title={title} onClose={onClose} compact visible />
-      {topRight}
+      {/* Title/back and cast share the scrubber's auto-hide clock (chromeVisible) —
+          same layer, not pinned open. */}
+      <VideoPlayerTopChrome title={title} onClose={onClose} compact visible={chromeVisible} />
+      {chromeVisible ? topRight : null}
 
       <View
         style={[styles.layer, !chromeVisible && styles.layerHidden]}

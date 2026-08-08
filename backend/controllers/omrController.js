@@ -885,11 +885,22 @@ export async function processTeacherOmrSheet(req, res) {
       }
     }
 
+    console.log(`[omr-debug] API_REQUEST_START file=${file.path} size=${file.size} manualQuad=${manualQuad ? 'yes' : 'no'}`);
     scan = await processOmrSheet(file.path, { manualQuad, correctedOutputPath: correctedPath });
+    console.log(
+      `[omr-debug] SCAN_RESULT ok=${scan?.ok} status=${scan?.status ?? '-'} error=${scan?.error ?? '-'} ` +
+        `missingCorners=${JSON.stringify(scan?.missingCorners || [])} correctedImageSaved=${scan?.correctedImageSaved} ` +
+        `warpLock=${scan?.warpLock ?? '-'} qualityScore=${scan?.qualityScore ?? '-'} scanConfidence=${scan?.scanConfidence ?? '-'} ` +
+        `answeredCount=${scan?.answeredCount ?? '-'} uncertainCount=${Array.isArray(scan?.uncertain) ? scan.uncertain.length : '-'}`,
+    );
 
     const correctedImageUrl = scan?.correctedImageSaved
       ? absoluteUploadUrl(req, `/uploads/omr/corrected/${correctedFilename}`)
       : undefined;
+    console.log(
+      `[omr-debug] correctedImageUrl=${correctedImageUrl ? 'present' : 'missing'}` +
+        (correctedImageUrl ? ` type=${correctedImageUrl.startsWith('http') ? 'absolute-url' : 'relative-path'}` : ''),
+    );
 
     let assessmentProgram = null;
     let assessmentTestName = null;
@@ -910,6 +921,9 @@ export async function processTeacherOmrSheet(req, res) {
         '[omr-process] fail',
         scan.status || 'unreadable',
         scan.error || scan.message || '-',
+      );
+      console.log(
+        `[omr-debug] API_RESPONSE_STATUS=${scan.status ?? '-'} API_RESPONSE_ERROR=${scan.error ?? scan.message ?? '-'} HTTP=200`,
       );
       return res.json({ data: { ...scan, correctedImageUrl } });
     }

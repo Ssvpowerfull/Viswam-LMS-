@@ -80,6 +80,10 @@ function runScanner(imagePath, extraArgs, timeoutMs) {
       settled = true;
       clearTimeout(timer);
 
+      // Cold-spawn stderr carries [omr-debug]/[omr-trace] prints too — echo
+      // them regardless of outcome, not just on the no-output failure path.
+      if (stderr.trim()) process.stderr.write(stderr);
+
       const jsonLine = stdout.trim().split('\n').filter(Boolean).pop();
       if (!jsonLine) {
         const stderrText = stderr.trim().slice(0, 500);
@@ -127,18 +131,28 @@ export async function processOmrSheet(imagePath, { manualQuad, correctedOutputPa
     : null;
 
   if (isWorkerHealthy()) {
+    console.log('[omr-debug] PROCESS_START path=warm-worker');
     const result = await processViaWorker(
       imagePath,
       { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath },
       PROCESS_TIMEOUT_MS,
     );
+    console.log(
+      `[omr-debug] WORKER_RESULT ok=${result?.ok} status=${result?.status ?? '-'} error=${result?.error ?? '-'}`,
+    );
     if (result && result.ok !== false) return result;
+    console.log('[omr-debug] WORKER_RESULT_DISCARDED_FALLING_BACK_TO_COLD_SPAWN reason=worker-returned-ok-false');
   }
 
+  console.log('[omr-debug] PROCESS_START path=cold-spawn');
   const extraArgs = [];
   if (manualQuadArg) extraArgs.push('--manual-quad', manualQuadArg);
   if (correctedOutputPath) extraArgs.push('--save-corrected', correctedOutputPath);
-  return runScanner(imagePath, extraArgs, PROCESS_TIMEOUT_MS);
+  const coldResult = await runScanner(imagePath, extraArgs, PROCESS_TIMEOUT_MS);
+  console.log(
+    `[omr-debug] COLD_SPAWN_RESULT ok=${coldResult?.ok} status=${coldResult?.status ?? '-'} error=${coldResult?.error ?? '-'}`,
+  );
+  return coldResult;
 }
 
 /** Normalizes a scanned/typed program label against the fixed sheet options. */

@@ -176,11 +176,13 @@ def scan(
     data. No-op by default — every existing caller is unaffected.
     """
     if not os.path.exists(image_path):
+        print(f'[omr-debug] FAILURE_REASON=image-not-found path={image_path}', file=sys.stderr, flush=True)
         return {'ok': False, 'error': f'Image not found: {image_path}'}
 
     template = load_template(template_path)
     img = read_image_any(image_path)
     if img is None:
+        print(f'[omr-debug] FAILURE_REASON=could-not-read-image path={image_path}', file=sys.stderr, flush=True)
         return {'ok': False, 'error': f'Could not read image: {image_path}'}
 
     # Pure diagnostic — does not affect recognition. Hashes the exact bytes
@@ -203,6 +205,12 @@ def scan(
 
     loc, rot_name, orient_score = _localize_best_orientation(img, template)
     if not loc.get('ok'):
+        print(
+            f"[omr-debug] FAILURE_REASON=localization-failed error={loc.get('error') or WARP_VERIFICATION_ERROR} "
+            f"missingCorners={loc.get('missingCorners') or []} method={loc.get('method')}",
+            file=sys.stderr,
+            flush=True,
+        )
         return {
             'ok': False,
             'error': loc.get('error') or WARP_VERIFICATION_ERROR,
@@ -265,6 +273,7 @@ def scan(
     # Reject near-black / finger-over-lens captures early
     warped_mean = float(np.mean(gray))
     if warped_mean < 55:
+        print(f'[omr-debug] FAILURE_REASON=too-dark warpedMean={warped_mean:.1f} threshold=55', file=sys.stderr, flush=True)
         return {
             'ok': False,
             'error': (
@@ -294,6 +303,12 @@ def scan(
 
     # Soft quality reject only for catastrophic lighting/blur on warped sheet
     if q_reject and qscore < 40:
+        print(
+            f'[omr-debug] FAILURE_REASON=quality-reject qualityReason={q_reject} qualityScore={qscore:.1f} '
+            f'blurVariance={blur_var:.1f}',
+            file=sys.stderr,
+            flush=True,
+        )
         return {
             'ok': False,
             'error': q_reject,
@@ -368,6 +383,13 @@ def scan(
         and warp_lock < 0.97
         and not method.startswith('aruco')
     ):
+        print(
+            f'[omr-debug] FAILURE_REASON=warp-verification-failed ringAnchorEvidence={ring_anchor_evidence} '
+            f'floor={RING_ANCHOR_PLAUSIBILITY_FLOOR} warpLock={warp_lock:.3f} alignTrusted={align_trusted} '
+            f'method={method}',
+            file=sys.stderr,
+            flush=True,
+        )
         return {
             'ok': False,
             'error': WARP_VERIFICATION_ERROR,
@@ -1054,6 +1076,13 @@ def scan(
         or (answered_n < 3 and overall_confidence < 0.45)
     )
     if garbage:
+        print(
+            f'[omr-debug] FAILURE_REASON=garbage-decode rollNines={roll_nines} weakSoftLock={weak_soft_lock} '
+            f'answeredCount={answered_n} overallConfidence={overall_confidence:.3f} warpLock={warp_lock:.3f} '
+            f'softFallback={soft_fallback}',
+            file=sys.stderr,
+            flush=True,
+        )
         return {
             'ok': False,
             'error': (
@@ -1093,6 +1122,12 @@ def scan(
             'ambiguous': 'Some roll columns have more than one bubble filled.',
             'low-confidence': 'Roll bubbles are too light or unclear.',
         }.get(reason, 'Roll number not clear.')
+        print(
+            f'[omr-debug] FAILURE_REASON=roll-unreadable reason={reason} rollNumberComplete={roll_number_complete} '
+            f'answeredCount={answered_n} minAnswersToKeep={min_answers_to_keep}',
+            file=sys.stderr,
+            flush=True,
+        )
         return {
             'ok': False,
             'error': f'{detail} Read: {hint}. Fill all used roll columns clearly (left to right).',
@@ -1112,6 +1147,12 @@ def scan(
         }
 
     if overall_confidence < MIN_SCAN_CONFIDENCE and answered_n == 0:
+        print(
+            f'[omr-debug] FAILURE_REASON=low-scan-confidence overallConfidence={overall_confidence:.3f} '
+            f'minRequired={MIN_SCAN_CONFIDENCE} answeredCount={answered_n}',
+            file=sys.stderr,
+            flush=True,
+        )
         return {
             'ok': False,
             'error': LOW_SCAN_CONFIDENCE_ERROR,
@@ -1147,6 +1188,12 @@ def scan(
         except Exception:
             pass
 
+    print(
+        f'[omr-debug] SCAN_SUCCESS rollNumberComplete={roll_number_complete} answeredCount={answered_n} '
+        f'uncertainCount={len(uncertain)} overallConfidence={overall_confidence:.3f} warpLock={warp_lock:.3f}',
+        file=sys.stderr,
+        flush=True,
+    )
     return build_success_payload(
         roll_number=roll_number,
         roll_mean_conf=roll_mean_conf,

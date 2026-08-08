@@ -48,6 +48,8 @@ async function logCorrection(previewUri: string, hasCorrectedImage: boolean) {
   if (!hasCorrectedImage) {
     // eslint-disable-next-line no-console
     console.log('[omr-correction] cornerDetection=failure');
+    // eslint-disable-next-line no-console
+    console.log('[omr-debug] previewImageSource=original');
     return;
   }
   const size = await imageSize(previewUri);
@@ -56,6 +58,11 @@ async function logCorrection(previewUri: string, hasCorrectedImage: boolean) {
   console.log(
     `[omr-correction] width=${size?.width ?? '?'} height=${size?.height ?? '?'} ` +
       `aspectRatio=${aspectRatio} cornerDetection=success`,
+  );
+  // eslint-disable-next-line no-console
+  console.log(
+    `[omr-debug] CORRECTION_PREVIEW_DIMENSIONS width=${size?.width ?? '?'} height=${size?.height ?? '?'}\n` +
+      `[omr-debug] previewImageSource=corrected`,
   );
 }
 
@@ -143,6 +150,8 @@ export function useSheetProcessing({
         return;
       }
 
+      // eslint-disable-next-line no-console
+      console.log('[omr-debug] FINAL_SUCCESS');
       dispatch({ type: 'SUCCESS', uri: previewUri, roll, studentFound: finalResult.studentFound ?? null });
       onScanned(finalResult, uri);
     },
@@ -160,26 +169,48 @@ export function useSheetProcessing({
    */
   const runCapture = useCallback(
     async (uri: string, manualQuad?: Quad) => {
+      // eslint-disable-next-line no-console
+      console.log(`[omr-debug] PROCESS_START uri=${uri} manualQuad=${manualQuad ? 'yes' : 'no'}`);
       const started = Date.now();
       let result: OmrScanResult;
       try {
         result = await processDocument({ uri, assessmentId, manualQuad });
       } catch (e) {
+        // eslint-disable-next-line no-console
+        console.log(
+          `[omr-debug] EXCEPTION name=${e instanceof Error ? e.name : 'Unknown'} ` +
+            `message=${e instanceof Error ? e.message : String(e)} ` +
+            `stack=${e instanceof Error ? e.stack : '-'}`,
+        );
         result = { ok: false, error: e instanceof Error ? e.message : 'Could not read this sheet' };
       }
       await waitAtLeast(started);
       if (isCancelled()) return;
 
+      // eslint-disable-next-line no-console
+      console.log('[omr-debug] CORRECTION_PREVIEW_START');
       const previewUri = (await materializePreview(result.correctedImageUrl)) || uri;
       await logCorrection(previewUri, Boolean(result.correctedImageUrl));
+      // eslint-disable-next-line no-console
+      console.log('[omr-debug] CORRECTION_PREVIEW_READY');
+
+      const missingCorners = Array.isArray(result.missingCorners) ? result.missingCorners : [];
+      // eslint-disable-next-line no-console
+      console.log(
+        `[omr-debug] cornersDetected=${missingCorners.length === 0} missingCorners=${JSON.stringify(missingCorners)}`,
+      );
 
       if (!result.ok) {
         const cornersMissing =
-          CORNER_FAILURE_STATUSES.has(String(result.status || '')) ||
-          (Array.isArray(result.missingCorners) && result.missingCorners.length > 0);
+          CORNER_FAILURE_STATUSES.has(String(result.status || '')) || missingCorners.length > 0;
         const message = cornersMissing
           ? "Couldn't detect the complete sheet. Please fit all 4 corners and try again."
           : retakeMessage(result.status) || result.error || 'Could not read this sheet';
+        // eslint-disable-next-line no-console
+        console.log(
+          `[omr-debug] FAILED_BRANCH status=${result.status ?? '-'} cornersMissing=${cornersMissing} ` +
+            `backendError=${result.error ?? '-'} chosenUiMessage="${message}"`,
+        );
         dispatch({ type: 'FAILED', uri: previewUri, message });
         return;
       }
@@ -193,6 +224,8 @@ export function useSheetProcessing({
    * the result already fetched by runCapture. */
   const confirmCorrection = useCallback(
     async (correction: { result: OmrScanResult; previewUri: string; rawUri: string }) => {
+      // eslint-disable-next-line no-console
+      console.log('[omr-debug] CONFIRM_CORRECTION');
       dispatch({ type: 'ACCEPT_CORRECTION' });
       await commit(correction.result, correction.rawUri, correction.previewUri);
     },

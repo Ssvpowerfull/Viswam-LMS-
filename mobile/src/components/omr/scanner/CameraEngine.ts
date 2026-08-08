@@ -210,8 +210,14 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
   );
 
   const captureOmrStill = useCallback(async () => {
+    // eslint-disable-next-line no-console
+    console.log('[omr-debug] CAPTURE_START');
     await ensurePictureSize();
-    if (!cameraRef.current) return undefined;
+    if (!cameraRef.current) {
+      // eslint-disable-next-line no-console
+      console.log('[omr-debug] CAPTURE_FAILED reason=no-camera-ref');
+      return undefined;
+    }
 
     const shot = await cameraRef.current.takePictureAsync({
       quality: 1,
@@ -219,17 +225,24 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
       shutterSound: false,
       exif: true,
     });
-    if (!shot?.uri) return undefined;
+    if (!shot?.uri) {
+      // eslint-disable-next-line no-console
+      console.log('[omr-debug] CAPTURE_FAILED reason=no-uri-from-takePictureAsync');
+      return undefined;
+    }
 
     const longEdge = longEdgeOf(shot.width, shot.height);
     const sizeKb = await fileSizeKb(shot.uri);
     // eslint-disable-next-line no-console
     console.log(
-      `[omr-camera] captured width=${shot.width ?? '?'} height=${shot.height ?? '?'} ` +
+      `[omr-debug] CAPTURE_SUCCESS\n` +
+        `[omr-debug] CAPTURE_DIMENSIONS width=${shot.width ?? '?'} height=${shot.height ?? '?'} ` +
         `longEdge=${longEdge} fileSize=${sizeKb != null ? `${sizeKb}KB` : '?'}`,
     );
 
     if (longEdge < MIN_OMR_LONG_EDGE_PX) {
+      // eslint-disable-next-line no-console
+      console.log(`[omr-debug] CAPTURE_FAILED reason=LowResolutionCaptureError longEdge=${longEdge} min=${MIN_OMR_LONG_EDGE_PX}`);
       throw new LowResolutionCaptureError(shot.width, shot.height);
     }
 

@@ -363,17 +363,36 @@ export async function teacherProcessOmrSheet(opts: {
     if (opts.manualQuad?.length === 4) form.append('manualQuad', JSON.stringify(opts.manualQuad));
     form.append('sheet', { uri: opts.uri, name: 'sheet.jpg', type: 'image/jpeg' } as unknown as Blob);
 
+    // eslint-disable-next-line no-console
+    console.log(`[omr-debug] API_REQUEST_START url=${API_BASE_URL}/api/teacher/omr/process`);
     const res = await fetch(`${API_BASE_URL}/api/teacher/omr/process`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: form,
     });
+    // eslint-disable-next-line no-console
+    console.log(`[omr-debug] API_RESPONSE status=${res.status}`);
     const json = (await res.json().catch(() => ({}))) as { data?: OmrScanResult; message?: string };
     if (!res.ok || !json.data) {
+      // eslint-disable-next-line no-console
+      console.log(`[omr-debug] API_RESPONSE_ERROR httpNotOk=${!res.ok} noData=${!json.data} message=${json.message || '-'}`);
       return { ok: false, error: json.message || `Failed to scan sheet (API: ${API_BASE_URL})` };
     }
-    return json.data;
+    const d = json.data;
+    // eslint-disable-next-line no-console
+    console.log(
+      `[omr-debug] API_RESPONSE_HAS_CORRECTED_IMAGE=${Boolean(d.correctedImageUrl)} ` +
+        `API_RESPONSE_MISSING_CORNERS=${JSON.stringify(d.missingCorners || [])} ` +
+        `API_RESPONSE_ANSWER_COUNT=${d.answeredCount ?? Object.keys(d.answers || {}).length} ` +
+        `API_RESPONSE_UNCERTAIN_COUNT=${Array.isArray(d.uncertain) ? d.uncertain.length : 0} ` +
+        `API_RESPONSE_STATUS=${d.status ?? '-'} ` +
+        `API_RESPONSE_OK=${d.ok} ` +
+        `API_RESPONSE_ERROR=${d.error ?? '-'}`,
+    );
+    return d;
   } catch (e) {
+    // eslint-disable-next-line no-console
+    console.log(`[omr-debug] EXCEPTION name=${e instanceof Error ? e.name : 'Unknown'} message=${e instanceof Error ? e.message : String(e)}`);
     return { ok: false, error: e instanceof Error ? e.message : 'Failed to scan sheet' };
   }
 }

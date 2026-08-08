@@ -10,6 +10,7 @@ OmrProcessor — thin orchestrator used by omr_scanner.py / omr_worker.py.
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 
 from .document_detector import DocumentDetector
@@ -102,18 +103,34 @@ class OmrProcessor:
                 write_jpeg(tmp_warped, warped)
                 scan_input = tmp_warped
 
+            print(f'[omr-debug] PROCESS_START image={scan_input}', file=sys.stderr, flush=True)
             result = scan(
                 scan_input,
                 template_path,
                 save_corrected_path=save_corrected_path,
             )
+            print(
+                f"[omr-debug] SCAN_RAW_RESULT ok={result.get('ok')} status={result.get('status', '-')} "
+                f"error={result.get('error', '-')} missingCorners={result.get('missingCorners', [])}",
+                file=sys.stderr,
+                flush=True,
+            )
             # Normalize legacy error shape for the mobile client.
             if not result.get('ok') and result.get('error') and not result.get('message'):
+                had_status = bool(result.get('status'))
                 result = {
                     **result,
                     'status': result.get('status') or 'error',
                     'message': result.get('error'),
                 }
+                if not had_status:
+                    print(
+                        f"[omr-debug] STATUS_DEFAULTED_TO_ERROR original_status=None -> 'error' "
+                        f"(scan() failure branch did not set a status field; backendError=\"{result.get('error')}\" "
+                        f"is being discarded client-side in favor of the generic 'error' status message)",
+                        file=sys.stderr,
+                        flush=True,
+                    )
             return result
         finally:
             if tmp_warped and os.path.exists(tmp_warped):

@@ -60,6 +60,13 @@ function startWorker() {
     respawnAttempt = 0;
   }, HEALTHY_RUN_RESET_MS);
 
+  proc.stderr.on('data', (chunk) => {
+    // Worker's stderr carries [omr-debug]/[omr-trace] prints (see
+    // omr_processor.py / scanner.py) — surface them so the warm-worker path
+    // (the default, healthy path) isn't a debugging black hole.
+    process.stderr.write(chunk);
+  });
+
   proc.stdout.on('data', (chunk) => {
     stdoutBuf += chunk.toString('utf8');
     let idx;

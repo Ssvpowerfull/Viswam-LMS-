@@ -36,6 +36,11 @@ import {
   waitAtLeast,
   type OmrOption,
 } from './scanner/unsureQuestions';
+import {
+  assertOmrResolution,
+  LowResolutionCaptureError,
+  MIN_OMR_LONG_EDGE_PX,
+} from './scanner/CameraEngine';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -582,7 +587,36 @@ export function TeacherOmrScannerScreen() {
         exif: true,
       });
       if (picked.canceled || !picked.assets?.length) return;
-      setPendingGalleryUris(picked.assets.map((a) => a.uri).filter(Boolean));
+
+      const accepted: string[] = [];
+      let skippedLowRes = 0;
+      for (const asset of picked.assets) {
+        if (!asset?.uri) continue;
+        try {
+          await assertOmrResolution(asset.uri, asset.width, asset.height);
+          accepted.push(asset.uri);
+        } catch (e) {
+          if (e instanceof LowResolutionCaptureError) skippedLowRes += 1;
+          else skippedLowRes += 1;
+        }
+      }
+
+      if (!accepted.length) {
+        Alert.alert(
+          'Photos too small',
+          `Every selected photo is under ${MIN_OMR_LONG_EDGE_PX}px on the long edge. ` +
+            'OMR needs a full-resolution camera photo (not a compressed chat image). Retake and upload again.',
+        );
+        return;
+      }
+      if (skippedLowRes > 0) {
+        Alert.alert(
+          'Some photos skipped',
+          `${skippedLowRes} photo(s) were too low-resolution and were skipped. ` +
+            `${accepted.length} will be scanned.`,
+        );
+      }
+      setPendingGalleryUris(accepted);
     } catch (e) {
       Alert.alert('Upload failed', e instanceof Error ? e.message : 'Could not open gallery');
     }
@@ -598,7 +632,7 @@ export function TeacherOmrScannerScreen() {
     setUploadProgress(null);
   };
 
-  const confirmPendingGallery = async () => {
+    const confirmPendingGallery = async () => {
     if (uploading || pendingGalleryUris.length === 0) return;
     const uris = [...pendingGalleryUris];
     setUploading(true);
@@ -606,7 +640,11 @@ export function TeacherOmrScannerScreen() {
     let added = 0;
     let failed = 0;
     let unclearRoll = 0;
+    let duplicates = 0;
     const errors: string[] = [];
+    const seenRolls = new Set(
+      sheets.map((s) => s.rollNumber.trim()).filter(Boolean),
+    );
 
     try {
       for (let i = 0; i < uris.length; i++) {
@@ -616,6 +654,7 @@ export function TeacherOmrScannerScreen() {
           // Same OmrProcessor call the camera path uses — no separate
           // gallery code path, so both take the exact same detect ->
           // perspective-correct -> enhance -> read pipeline.
+          await assertOmrResolution(uri);
           const started = Date.now();
           let scanResult = await processDocument({
             uri,
@@ -629,14 +668,29 @@ export function TeacherOmrScannerScreen() {
             }
             continue;
           }
+          const roll = (scanResult.rollNumber || '').trim();
+          if (roll && scanResult.rollNumberComplete && seenRolls.has(roll)) {
+            duplicates += 1;
+            if (errors.length < 3) {
+              errors.push(`Duplicate roll ${roll} — sheet ${i + 1} skipped`);
+            }
+            continue;
+          }
           scanResult = await reviewGalleryUnsure(scanResult);
           handleScanned(scanResult, uri);
+          if (roll) seenRolls.add(roll);
           added += 1;
           if (!scanResult.rollNumberComplete) unclearRoll += 1;
         } catch (e) {
           failed += 1;
           if (errors.length < 3) {
-            errors.push(e instanceof Error ? e.message : `Sheet ${i + 1} failed`);
+            const msg =
+              e instanceof LowResolutionCaptureError
+                ? e.message
+                : e instanceof Error
+                  ? e.message
+                  : `Sheet ${i + 1} failed`;
+            errors.push(msg);
           }
         }
         setUploadProgress({ done: i + 1, total: uris.length });
@@ -649,6 +703,7 @@ export function TeacherOmrScannerScreen() {
 
     const parts = [`${added} sheet(s) added.`];
     if (unclearRoll) parts.push(`${unclearRoll} need roll number typed.`);
+    if (duplicates) parts.push(`${duplicates} duplicate roll(s) skipped.`);
     if (failed) parts.push(`${failed} failed.`);
     if (errors.length) parts.push(errors.join('\n'));
     Alert.alert(added ? 'Upload complete' : 'Upload failed', parts.join(' '));

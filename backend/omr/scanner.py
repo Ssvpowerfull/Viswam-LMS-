@@ -49,6 +49,7 @@ from .grid_offset import (
 from .confidence import pick_single, pick_winner, finalize_roll_number
 from .constants import (
     FALLBACK_ABS_THRESHOLD,
+    LOW_RES_INPUT_ERROR,
     LOW_SCAN_CONFIDENCE_ERROR,
     MIN_ROLL_CONFIDENCE,
     MIN_SCAN_CONFIDENCE,
@@ -232,6 +233,26 @@ def scan(
     if img is None:
         print(f'[omr-debug] FAILURE_REASON=could-not-read-image path={image_path}', file=sys.stderr, flush=True)
         return {'ok': False, 'error': f'Could not read image: {image_path}'}
+
+    # Hard reject low-res inputs before decode — sampling drifts and answers
+    # look "confident" while being jumbled (Expo stills ~1200px are the usual case).
+    try:
+        _h0, _w0 = int(img.shape[0]), int(img.shape[1])
+        _le0 = max(_h0, _w0)
+    except Exception:
+        _h0, _w0, _le0 = 0, 0, 0
+    if 0 < _le0 < 2200:
+        print(
+            f'[omr-debug] FAILURE_REASON=low-res-input dims={_w0}x{_h0} longEdge={_le0}',
+            file=sys.stderr,
+            flush=True,
+        )
+        return {
+            'ok': False,
+            'status': 'low-quality',
+            'error': LOW_RES_INPUT_ERROR,
+            'warnings': [f'low-res-input:{_w0}x{_h0}'],
+        }
 
     # Pure diagnostic — does not affect recognition. Hashes the exact bytes
     # scan() reads from disk so this can be diff'd against camera_pipeline's
@@ -831,7 +852,10 @@ def scan(
                 scores = [s for _, s in opts]
                 med = float(np.median(scores))
                 top = max(scores)
-                if top < 1.8 * max(med, 1.0):
+                # Digit 0 needs a harder dominance gate — empty printed rings
+                # latch onto "0" and invent leading zeros like 0000345145.
+                need = 2.45 if label == '0' else 1.8
+                if top < need * max(med, 1.0):
                     label, conf, ambiguous = None, 0.0, False
             if label is None:
                 digits.append('_')
@@ -855,9 +879,11 @@ def scan(
     # boundary detection) is a weaker proxy for warp trust than warp_lock
     # itself, so it's no longer required here. Still never run on soft
     # fallbacks / blank sheets — micro-search would hit printed glyphs.
+    # Also skip when roll ring anchors are sparse — recovery invents digits.
     filled_n = sum(1 for d in roll_digits if d != '_')
     if (
         (not soft_fallback)
+        and (not roll_use_zone_offset)
         and filled_n >= 3
         and '_' in roll_digits
         and warp_lock >= 0.55
@@ -871,18 +897,23 @@ def scan(
                 opts.append((str(opt['digit']), float(d * (0.65 + 0.35 * lc))))
             label, conf, ambiguous = pick_single(opts, header_threshold)
             if label is not None and not ambiguous and conf >= 0.7:
+                # Never invent a weak leading/trailing 0 into a blank column.
+                if label == '0' and conf < 0.85:
+                    continue
                 roll_digits[idx] = label
                 roll_confidences[idx] = conf
                 warnings.append(f'roll-number-position-{idx + 1}-recovered')
 
-    # Viswam rolls are ALWAYS 10 digits. When 7+ columns already read
-    # cleanly, the remaining blanks MUST contain a mark. Find the single
-    # darkest blob in the whole column strip, then assign it to the CLOSEST
-    # digit row — per-option searching misattributes a mark to the neighbor
-    # row when the local warp drifts half a pitch. A truly blank column has
-    # no dominant blob and stays blank.
+    # Viswam rolls are often shorter than 10 digits. Only force-fill blanks
+    # toward 10 when the roll grid itself is well anchored — otherwise this
+    # invents zeros into empty leading columns.
     filled_n = sum(1 for d in roll_digits if d != '_')
-    if (not soft_fallback) and 7 <= filled_n < 10 and warp_lock >= 0.55:
+    if (
+        (not soft_fallback)
+        and (not roll_use_zone_offset)
+        and 7 <= filled_n < 10
+        and warp_lock >= 0.55
+    ):
         hdr_dark_map = build_darkness_map(header_gray, radius_px)
         positions_sorted = sorted(template['rollNumber'], key=lambda p: p['position'])
 
@@ -978,6 +1009,17 @@ def scan(
             roll_number_complete = True
             roll_ambiguous_positions = list(raw_info.get('ambiguousPositions') or [])
             warnings.append('roll-number-recovered-raw-fallback')
+
+    # Sparse roll ring anchors + middling confidence → don't trust invented
+    # digits (e.g. 0000345145 / 3101345145). Apply AFTER raw-fallback too.
+    # Teacher can type the roll; answers are still kept.
+    if (
+        roll_number_complete
+        and roll_use_zone_offset
+        and roll_mean_conf < 0.95
+    ):
+        roll_number_complete = False
+        warnings.append('roll-number-sparse-untrusted')
 
     # Defer hard reject until after answer decode — short/unclear roll can still
     # keep answer bubbles for the teacher to attach a typed roll number.
@@ -1184,8 +1226,9 @@ def scan(
     answered_n = len([1 for a in answers.values() if a])
     total_q = max(len(answers), 1)
 
-    # Phone / Expo Go stills under ~2200px long edge are a major accuracy risk —
-    # sampling drifts and confidence can look high while answers are wrong.
+    # Phone / Expo Go stills under ~2200px long edge are rejected at intake
+    # (see early return after read_image_any). Keep a soft cap only if a
+    # caller bypasses that path somehow.
     try:
         img_h, img_w = int(img.shape[0]), int(img.shape[1])
         input_long_edge = max(img_h, img_w)

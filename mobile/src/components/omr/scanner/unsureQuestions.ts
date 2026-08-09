@@ -4,15 +4,22 @@ const OPTIONS = ['A', 'B', 'C', 'D'] as const;
 export type OmrOption = (typeof OPTIONS)[number];
 export { OPTIONS as OMR_CHOICE_OPTIONS };
 
-/** Questions the scanner could not trust — teacher should mark these. */
+/** Keep the review popup short — teachers should only fix a few misses. */
+export const MAX_UNSURE_QUESTIONS = 3;
+
+/**
+ * Questions the scanner could not recognise (multi / uncertain only).
+ * Blank student answers are left blank — never forced into this popup.
+ * Marking here is optional; Skip keeps the scan as-is.
+ */
 export function getUnsureQuestionNumbers(result: OmrScanResult): number[] {
   const set = new Set<number>();
 
-  for (const q of result.multiMarkedQuestions || []) {
+  for (const q of result.uncertain || []) {
     const n = Number(q);
     if (Number.isFinite(n) && n >= 1) set.add(n);
   }
-  for (const q of result.uncertain || []) {
+  for (const q of result.multiMarkedQuestions || []) {
     const n = Number(q);
     if (Number.isFinite(n) && n >= 1) set.add(n);
   }
@@ -25,7 +32,17 @@ export function getUnsureQuestionNumbers(result: OmrScanResult): number[] {
     if (status === 'multi' || status === 'uncertain') set.add(n);
   }
 
-  return [...set].sort((a, b) => a - b);
+  // Uncertain first (couldn't read), then multi — never blanks.
+  const uncertain: number[] = [];
+  const multi: number[] = [];
+  for (const n of [...set].sort((a, b) => a - b)) {
+    const status = String(details[String(n)]?.status || '');
+    const inUncertain = (result.uncertain || []).map(Number).includes(n) || status === 'uncertain';
+    if (inUncertain) uncertain.push(n);
+    else multi.push(n);
+  }
+
+  return [...uncertain, ...multi].slice(0, MAX_UNSURE_QUESTIONS);
 }
 
 export function applyTeacherMarks(
@@ -63,10 +80,8 @@ export function applyTeacherMarks(
     multiMarkedQuestions: remainingMulti,
     uncertain: remainingUncertain,
     answeredCount,
-    // Every question the scanner couldn't trust now has a teacher-confirmed
-    // answer — don't keep reporting the stale pre-review scan confidence as
-    // if it still applies.
-    manuallyVerified: Object.keys(marks).length > 0 && remainingMulti.length === 0 && remainingUncertain.length === 0,
+    manuallyVerified:
+      Object.keys(marks).length > 0 && remainingMulti.length === 0 && remainingUncertain.length === 0,
   };
 }
 

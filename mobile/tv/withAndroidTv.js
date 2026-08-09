@@ -5,6 +5,8 @@ const TV_FEATURES = [
   { name: 'android.hardware.touchscreen', required: 'false' },
   { name: 'android.hardware.faketouch', required: 'false' },
   { name: 'android.hardware.microphone', required: 'false' },
+  { name: 'android.hardware.camera', required: 'false' },
+  { name: 'android.hardware.screen.portrait', required: 'false' },
 ];
 
 function ensureUsesFeature(manifest, name, required) {

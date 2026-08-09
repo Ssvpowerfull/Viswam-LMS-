@@ -49,7 +49,7 @@ export function UnsureAnswersModal({ visible, result, questions, onSkip, onSave 
             {student ? ` · ${student}` : ''}
           </Text>
           <Text style={styles.sub}>
-            We couldn&apos;t read these questions clearly. Mark them now, or skip and fix later.
+            We couldn&apos;t recognise these clearly. Optional — mark them now, or Skip to keep the scan.
           </Text>
 
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
@@ -80,7 +80,7 @@ export function UnsureAnswersModal({ visible, result, questions, onSkip, onSave 
 
           <View style={styles.actions}>
             <Pressable style={styles.skipBtn} onPress={onSkip}>
-              <Text style={styles.skipText}>Skip for now</Text>
+              <Text style={styles.skipText}>Skip</Text>
             </Pressable>
             <Pressable style={styles.saveBtn} onPress={() => onSave(marks)}>
               <Text style={styles.saveText}>Save marks</Text>

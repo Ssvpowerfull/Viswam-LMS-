@@ -43,6 +43,10 @@ ARUCO_CORNER_IDS = {'tl': 0, 'tr': 1, 'br': 2, 'bl': 3}
 LOW_SCAN_CONFIDENCE_ERROR = (
     'Scan confidence too low. Retake with better lighting, focus, and the sheet fully in frame.'
 )
+LOW_RES_INPUT_ERROR = (
+    'Photo resolution is too low for accurate OMR. Use the full phone camera '
+    '(not a compressed chat image). The long edge must be at least 2200px.'
+)
 ROLL_NUMBER_REJECT_ERROR = (
     'Roll number not clear. Retake with all roll-number bubbles clearly and uniquely filled.'
 )

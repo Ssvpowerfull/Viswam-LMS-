@@ -103,7 +103,11 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
       const photo = await camera.captureOmrStill();
       if (cancelledRef.current) return;
       if (!photo?.uri) {
-        dispatch({ type: 'FAILED', uri: null, message: 'Capture failed — tap again' });
+        dispatch({
+          type: 'FAILED',
+          uri: null,
+          message: 'High-res capture cancelled. Tap shutter and photograph the sheet with the system camera.',
+        });
         return;
       }
       dispatch({ type: 'CAPTURED', uri: photo.uri });
@@ -119,10 +123,11 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
   }, [autoCapture, camera, dispatch, runCapture, state.phase, stopDetection, unsureReview]);
 
   useEffect(() => {
-    if (!detectionEnabled || !tick || !camera.pictureSizeReady) return;
-    autoCapture.evaluate(tick);
+    // Live loop is framing-only. OMR shutter opens the system camera manually —
+    // never auto-fire (would yank the teacher into OS camera mid-frame).
+    if (!detectionEnabled) autoCapture.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, detectionEnabled, camera.pictureSizeReady]);
+  }, [detectionEnabled]);
 
   const openManualAdjust = () =>
     dispatch({
@@ -149,7 +154,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     : liveText ||
       (state.capturedCount > 0
         ? `${state.capturedCount} sheet${state.capturedCount === 1 ? '' : 's'} captured — tap for the next`
-        : 'Green frame = ready · tap shutter for high-res photo');
+        : 'Frame the sheet · tap shutter for full-quality camera');
 
   let body = null;
   if (!permission) {

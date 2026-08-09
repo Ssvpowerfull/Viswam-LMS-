@@ -109,6 +109,21 @@ def finalize_roll_number(
 
     used = raw[first : last + 1]
     used_conf = confidences[first : last + 1]
+
+    # Phantom leading zeros: empty columns often latch onto the printed "0"
+    # ring. Strip a leading run of 0s when there are 2+ of them, or when a
+    # single leading 0 is clearly weaker than the rest of the roll.
+    n_lead = 0
+    while n_lead < len(used) and used[n_lead] == '0':
+        n_lead += 1
+    if 0 < n_lead < len(used):
+        lead_c = float(np.mean(used_conf[:n_lead])) if used_conf else 0.0
+        rest_c = float(np.mean(used_conf[n_lead:])) if used_conf[n_lead:] else 0.0
+        if n_lead >= 2 or lead_c < rest_c - 0.08 or lead_c < min_confidence + 0.10:
+            used = used[n_lead:]
+            used_conf = used_conf[n_lead:]
+            first = first + n_lead
+
     display = ''.join(used)
 
     if '_' in used:
@@ -276,26 +291,39 @@ def pick_winner(
             break
 
     if len(marked) >= 2:
-        # Drop the weakest if the pack is uneven (misalignment often lights 3–4
-        # options weakly). Keep only fills within a tighter band of the top.
-        tight = [
-            label
-            for label in marked
-            for lab, conf, fill, dark, *_rest in ranked
-            if lab == label and dark >= top_dark * 0.82 and (top_conf - conf) <= ambiguity_margin * 2.5
-        ]
-        if len(tight) >= 2:
-            marked = tight
-        multi_conf = float(min(top_conf, 1.0 - max(0.0, top_conf - (ranked[1][1] if len(ranked) > 1 else 0.0))))
-        return {
-            'marked': marked,
-            'answer': None,
-            'status': 'multi',
-            'confidence': round(multi_conf, 4),
-            'confidencePct': round(multi_conf * 100, 1),
-            'threshold': round(threshold, 4),
-            'bubbles': bubbles,
-        }
+        # True multi needs TWO strong pen fills. Misaligned grids often light
+        # 2–4 options weakly and used to flood the teacher "unsure" popup.
+        strong_multi = []
+        for label in marked:
+            for lab, conf, fill, dark, _state, lc, eff in ranked:
+                if lab != label:
+                    continue
+                if (
+                    fill >= 0.42
+                    and dark >= top_dark * 0.90
+                    and lc >= max(lc_gate, 0.28)
+                    and (top_conf - conf) <= ambiguity_margin * 1.8
+                ):
+                    strong_multi.append(label)
+                break
+
+        if len(strong_multi) >= 2:
+            # Genuine multi-mark (2–4 strong fills). Weak bleed no longer counts.
+            multi_conf = float(
+                min(top_conf, 1.0 - max(0.0, top_conf - (ranked[1][1] if len(ranked) > 1 else 0.0)))
+            )
+            return {
+                'marked': strong_multi,
+                'answer': None,
+                'status': 'multi',
+                'confidence': round(multi_conf, 4),
+                'confidencePct': round(multi_conf * 100, 1),
+                'threshold': round(threshold, 4),
+                'bubbles': bubbles,
+            }
+
+        # Second option was only a bleed / soft neighbor — keep top alone.
+        marked = [top_label]
 
     margin = top_conf - second_conf
     consistency = float(np.clip(0.35 * top_fill + 0.65 * max(top_lc, top_eff * 0.5), 0, 1))

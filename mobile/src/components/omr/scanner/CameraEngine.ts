@@ -1,15 +1,16 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
-import { Platform } from 'react-native';
+import { Image, Platform } from 'react-native';
 import type { CameraView } from 'expo-camera';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as ImagePicker from 'expo-image-picker';
 
 /**
  * Camera module — device-level concerns only.
  *
- * Live preview and OMR shutter both use the in-app CameraView. There is no
- * OS-camera fallback: the OMR capture flow never leaves OmrDocumentScanner.
- * If the in-app still comes back under MIN_OMR_LONG_EDGE_PX, capture fails
- * with a "resolution too low, retake" error — the caller stays in-app.
+ * Live preview uses in-app CameraView (cheap detect loop).
+ * OMR shutter opens the **system camera** so stills match gallery quality
+ * (~3000px+). In-app Expo stills often land ~1200×1600 and jumble answers.
+ * Anything under MIN_OMR_LONG_EDGE_PX is rejected — never decoded as OK.
  */
 
 /** Template canonical aspect (portrait) — used when choosing among WxH sizes. */
@@ -33,18 +34,50 @@ export type CapturedStill = {
   height?: number;
 };
 
-/** Thrown by captureOmrStill when the in-app still is under the accuracy
- * floor — callers must show a retake message, never fall back to another
- * camera. */
+/** Thrown when a still/upload is under the accuracy floor. */
 export class LowResolutionCaptureError extends Error {
   width?: number;
   height?: number;
   constructor(width?: number, height?: number) {
-    super('Image resolution is too low. Please capture again.');
+    super(
+      'Photo resolution is too low for accurate OMR. Use the full phone camera ' +
+        '(not a compressed chat screenshot). Retake so the sheet fills the frame.',
+    );
     this.name = 'LowResolutionCaptureError';
     this.width = width;
     this.height = height;
   }
+}
+
+/** Resolve width/height for a local image URI (gallery assets sometimes omit size). */
+export function getImageSize(uri: string): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    Image.getSize(
+      uri,
+      (width, height) => resolve({ width, height }),
+      () => resolve(null),
+    );
+  });
+}
+
+/** Throws LowResolutionCaptureError when long edge is known and below the floor. */
+export async function assertOmrResolution(
+  uri: string,
+  width?: number,
+  height?: number,
+): Promise<{ width?: number; height?: number }> {
+  let w = width;
+  let h = height;
+  if (!w || !h) {
+    const size = await getImageSize(uri);
+    w = size?.width;
+    h = size?.height;
+  }
+  const longEdge = longEdgeOf(w, h);
+  if (longEdge > 0 && longEdge < MIN_OMR_LONG_EDGE_PX) {
+    throw new LowResolutionCaptureError(w, h);
+  }
+  return { width: w, height: h };
 }
 
 type ParsedSize = { raw: string; longEdge: number; area: number; aspectDiff: number };
@@ -211,43 +244,48 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
 
   const captureOmrStill = useCallback(async () => {
     // eslint-disable-next-line no-console
-    console.log('[omr-debug] CAPTURE_START');
+    console.log('[omr-debug] CAPTURE_START mode=system-camera');
+    // Keep preview picture-size ready for live detect; OMR still comes from OS camera.
     await ensurePictureSize();
-    if (!cameraRef.current) {
+
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
       // eslint-disable-next-line no-console
-      console.log('[omr-debug] CAPTURE_FAILED reason=no-camera-ref');
-      return undefined;
+      console.log('[omr-debug] CAPTURE_FAILED reason=camera-permission-denied');
+      throw new Error('Camera permission is required to scan OMR sheets.');
     }
 
-    const shot = await cameraRef.current.takePictureAsync({
+    const picked = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
       quality: 1,
-      skipProcessing: false,
-      shutterSound: false,
+      allowsEditing: false,
       exif: true,
     });
-    if (!shot?.uri) {
+    if (picked.canceled || !picked.assets?.length) {
       // eslint-disable-next-line no-console
-      console.log('[omr-debug] CAPTURE_FAILED reason=no-uri-from-takePictureAsync');
+      console.log('[omr-debug] CAPTURE_FAILED reason=system-camera-cancelled');
       return undefined;
     }
 
-    const longEdge = longEdgeOf(shot.width, shot.height);
-    const sizeKb = await fileSizeKb(shot.uri);
+    const asset = picked.assets[0];
+    if (!asset?.uri) {
+      // eslint-disable-next-line no-console
+      console.log('[omr-debug] CAPTURE_FAILED reason=no-uri-from-system-camera');
+      return undefined;
+    }
+
+    const sized = await assertOmrResolution(asset.uri, asset.width, asset.height);
+    const longEdge = longEdgeOf(sized.width, sized.height);
+    const sizeKb = await fileSizeKb(asset.uri);
     // eslint-disable-next-line no-console
     console.log(
-      `[omr-debug] CAPTURE_SUCCESS\n` +
-        `[omr-debug] CAPTURE_DIMENSIONS width=${shot.width ?? '?'} height=${shot.height ?? '?'} ` +
+      `[omr-debug] CAPTURE_SUCCESS mode=system-camera\n` +
+        `[omr-debug] CAPTURE_DIMENSIONS width=${sized.width ?? '?'} height=${sized.height ?? '?'} ` +
         `longEdge=${longEdge} fileSize=${sizeKb != null ? `${sizeKb}KB` : '?'}`,
     );
 
-    if (longEdge < MIN_OMR_LONG_EDGE_PX) {
-      // eslint-disable-next-line no-console
-      console.log(`[omr-debug] CAPTURE_FAILED reason=LowResolutionCaptureError longEdge=${longEdge} min=${MIN_OMR_LONG_EDGE_PX}`);
-      throw new LowResolutionCaptureError(shot.width, shot.height);
-    }
-
-    return { uri: shot.uri, width: shot.width, height: shot.height };
-  }, [cameraRef, ensurePictureSize]);
+    return { uri: asset.uri, width: sized.width, height: sized.height };
+  }, [ensurePictureSize]);
 
   return {
     pictureSize,

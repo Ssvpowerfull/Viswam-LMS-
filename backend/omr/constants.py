@@ -44,8 +44,8 @@ LOW_SCAN_CONFIDENCE_ERROR = (
     'Scan confidence too low. Retake with better lighting, focus, and the sheet fully in frame.'
 )
 LOW_RES_INPUT_ERROR = (
-    'Photo resolution is too low for accurate OMR. Use the full phone camera '
-    '(not a compressed chat image). The long edge must be at least 2200px.'
+    'Photo is hard to read (low resolution). Retake closer with good light, '
+    'or upload a clearer full-size photo of the sheet.'
 )
 ROLL_NUMBER_REJECT_ERROR = (
     'Roll number not clear. Retake with all roll-number bubbles clearly and uniquely filled.'

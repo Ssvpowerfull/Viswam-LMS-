@@ -234,25 +234,20 @@ def scan(
         print(f'[omr-debug] FAILURE_REASON=could-not-read-image path={image_path}', file=sys.stderr, flush=True)
         return {'ok': False, 'error': f'Could not read image: {image_path}'}
 
-    # Hard reject low-res inputs before decode — sampling drifts and answers
-    # look "confident" while being jumbled (Expo stills ~1200px are the usual case).
+    # Soft note only — do NOT hard-reject low-res inputs. In-app Expo stills
+    # and many gallery uploads are ~1200–2000px; rejecting them broke scan/upload.
     try:
         _h0, _w0 = int(img.shape[0]), int(img.shape[1])
         _le0 = max(_h0, _w0)
     except Exception:
         _h0, _w0, _le0 = 0, 0, 0
-    if 0 < _le0 < 2200:
+    low_res_input = 0 < _le0 < 2200
+    if low_res_input:
         print(
-            f'[omr-debug] FAILURE_REASON=low-res-input dims={_w0}x{_h0} longEdge={_le0}',
+            f'[omr-debug] WARN low-res-input dims={_w0}x{_h0} longEdge={_le0} (processing anyway)',
             file=sys.stderr,
             flush=True,
         )
-        return {
-            'ok': False,
-            'status': 'low-quality',
-            'error': LOW_RES_INPUT_ERROR,
-            'warnings': [f'low-res-input:{_w0}x{_h0}'],
-        }
 
     # Pure diagnostic — does not affect recognition. Hashes the exact bytes
     # scan() reads from disk so this can be diff'd against camera_pipeline's
@@ -1226,9 +1221,8 @@ def scan(
     answered_n = len([1 for a in answers.values() if a])
     total_q = max(len(answers), 1)
 
-    # Phone / Expo Go stills under ~2200px long edge are rejected at intake
-    # (see early return after read_image_any). Keep a soft cap only if a
-    # caller bypasses that path somehow.
+    # Phone / Expo Go stills under ~2200px long edge — soft warn + confidence
+    # cap only. Never hard-reject (in-app scanner + gallery must still work).
     try:
         img_h, img_w = int(img.shape[0]), int(img.shape[1])
         input_long_edge = max(img_h, img_w)

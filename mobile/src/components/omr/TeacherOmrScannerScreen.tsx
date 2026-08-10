@@ -36,11 +36,6 @@ import {
   waitAtLeast,
   type OmrOption,
 } from './scanner/unsureQuestions';
-import {
-  assertOmrResolution,
-  LowResolutionCaptureError,
-  MIN_OMR_LONG_EDGE_PX,
-} from './scanner/CameraEngine';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -587,36 +582,9 @@ export function TeacherOmrScannerScreen() {
         exif: true,
       });
       if (picked.canceled || !picked.assets?.length) return;
-
-      const accepted: string[] = [];
-      let skippedLowRes = 0;
-      for (const asset of picked.assets) {
-        if (!asset?.uri) continue;
-        try {
-          await assertOmrResolution(asset.uri, asset.width, asset.height);
-          accepted.push(asset.uri);
-        } catch (e) {
-          if (e instanceof LowResolutionCaptureError) skippedLowRes += 1;
-          else skippedLowRes += 1;
-        }
-      }
-
-      if (!accepted.length) {
-        Alert.alert(
-          'Photos too small',
-          `Every selected photo is under ${MIN_OMR_LONG_EDGE_PX}px on the long edge. ` +
-            'OMR needs a full-resolution camera photo (not a compressed chat image). Retake and upload again.',
-        );
-        return;
-      }
-      if (skippedLowRes > 0) {
-        Alert.alert(
-          'Some photos skipped',
-          `${skippedLowRes} photo(s) were too low-resolution and were skipped. ` +
-            `${accepted.length} will be scanned.`,
-        );
-      }
-      setPendingGalleryUris(accepted);
+      // Accept all selected images — do not hard-block on resolution (that
+      // broke gallery upload). Server still warns on soft/low-res scans.
+      setPendingGalleryUris(picked.assets.map((a) => a.uri).filter(Boolean));
     } catch (e) {
       Alert.alert('Upload failed', e instanceof Error ? e.message : 'Could not open gallery');
     }
@@ -654,7 +622,6 @@ export function TeacherOmrScannerScreen() {
           // Same OmrProcessor call the camera path uses — no separate
           // gallery code path, so both take the exact same detect ->
           // perspective-correct -> enhance -> read pipeline.
-          await assertOmrResolution(uri);
           const started = Date.now();
           let scanResult = await processDocument({
             uri,
@@ -684,13 +651,7 @@ export function TeacherOmrScannerScreen() {
         } catch (e) {
           failed += 1;
           if (errors.length < 3) {
-            const msg =
-              e instanceof LowResolutionCaptureError
-                ? e.message
-                : e instanceof Error
-                  ? e.message
-                  : `Sheet ${i + 1} failed`;
-            errors.push(msg);
+            errors.push(e instanceof Error ? e.message : `Sheet ${i + 1} failed`);
           }
         }
         setUploadProgress({ done: i + 1, total: uris.length });

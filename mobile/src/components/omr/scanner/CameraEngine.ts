@@ -2,15 +2,12 @@ import { useCallback, useRef, useState, type RefObject } from 'react';
 import { Image, Platform } from 'react-native';
 import type { CameraView } from 'expo-camera';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as ImagePicker from 'expo-image-picker';
 
 /**
  * Camera module — device-level concerns only.
  *
- * Live preview uses in-app CameraView (cheap detect loop).
- * OMR shutter opens the **system camera** so stills match gallery quality
- * (~3000px+). In-app Expo stills often land ~1200×1600 and jumble answers.
- * Anything under MIN_OMR_LONG_EDGE_PX is rejected — never decoded as OK.
+ * Live preview and OMR shutter both use the in-app CameraView.
+ * Never redirects to the OS/system camera — teachers stay inside the scanner.
  */
 
 /** Template canonical aspect (portrait) — used when choosing among WxH sizes. */
@@ -20,10 +17,10 @@ const MAX_LONG_EDGE_PX = 4096;
 /** Prefer at least this many pixels on the long edge when WxH sizes exist. */
 const MIN_PREFERRED_LONG_EDGE_PX = 2400;
 /**
- * Below this, bubble sampling drifts and accuracy collapses (~79% / wrong
- * answers with falsely high confidence). Gallery shots are typically 3000+.
+ * Soft quality hint only. In-app Expo stills are often ~1200–1600px; do not
+ * hard-block capture (that broke scanner + upload). Gallery may still warn.
  */
-export const MIN_OMR_LONG_EDGE_PX = 2200;
+export const MIN_OMR_LONG_EDGE_PX = 1600;
 
 /** No digital zoom — framing is the teacher's job. */
 export const CAMERA_ZOOM = 0;
@@ -34,14 +31,14 @@ export type CapturedStill = {
   height?: number;
 };
 
-/** Thrown when a still/upload is under the accuracy floor. */
+/** Thrown when a still/upload is under a soft quality floor (gallery only). */
 export class LowResolutionCaptureError extends Error {
   width?: number;
   height?: number;
   constructor(width?: number, height?: number) {
     super(
-      'Photo resolution is too low for accurate OMR. Use the full phone camera ' +
-        '(not a compressed chat screenshot). Retake so the sheet fills the frame.',
+      'This photo looks too small/compressed for a reliable OMR read. ' +
+        'Pick a full-resolution camera photo of the sheet (not a chat screenshot).',
     );
     this.name = 'LowResolutionCaptureError';
     this.width = width;
@@ -159,7 +156,6 @@ export type CameraEngine = {
   captureStill: (opts?: { fast?: boolean }) => Promise<CapturedStill | undefined>;
   /**
    * OMR shutter still — always the in-app CameraView, never the OS camera.
-   * Throws LowResolutionCaptureError if the still is under the accuracy floor.
    */
   captureOmrStill: () => Promise<CapturedStill | undefined>;
 };
@@ -244,48 +240,39 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
 
   const captureOmrStill = useCallback(async () => {
     // eslint-disable-next-line no-console
-    console.log('[omr-debug] CAPTURE_START mode=system-camera');
-    // Keep preview picture-size ready for live detect; OMR still comes from OS camera.
+    console.log('[omr-debug] CAPTURE_START mode=in-app-camera');
     await ensurePictureSize();
-
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
+    if (!cameraRef.current) {
       // eslint-disable-next-line no-console
-      console.log('[omr-debug] CAPTURE_FAILED reason=camera-permission-denied');
-      throw new Error('Camera permission is required to scan OMR sheets.');
+      console.log('[omr-debug] CAPTURE_FAILED reason=no-camera-ref');
+      return undefined;
     }
 
-    const picked = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
+    const shot = await cameraRef.current.takePictureAsync({
       quality: 1,
-      allowsEditing: false,
+      skipProcessing: false,
+      shutterSound: false,
       exif: true,
     });
-    if (picked.canceled || !picked.assets?.length) {
+    if (!shot?.uri) {
       // eslint-disable-next-line no-console
-      console.log('[omr-debug] CAPTURE_FAILED reason=system-camera-cancelled');
+      console.log('[omr-debug] CAPTURE_FAILED reason=no-uri-from-takePictureAsync');
       return undefined;
     }
 
-    const asset = picked.assets[0];
-    if (!asset?.uri) {
-      // eslint-disable-next-line no-console
-      console.log('[omr-debug] CAPTURE_FAILED reason=no-uri-from-system-camera');
-      return undefined;
-    }
-
-    const sized = await assertOmrResolution(asset.uri, asset.width, asset.height);
-    const longEdge = longEdgeOf(sized.width, sized.height);
-    const sizeKb = await fileSizeKb(asset.uri);
+    const longEdge = longEdgeOf(shot.width, shot.height);
+    const sizeKb = await fileSizeKb(shot.uri);
     // eslint-disable-next-line no-console
     console.log(
-      `[omr-debug] CAPTURE_SUCCESS mode=system-camera\n` +
-        `[omr-debug] CAPTURE_DIMENSIONS width=${sized.width ?? '?'} height=${sized.height ?? '?'} ` +
+      `[omr-debug] CAPTURE_SUCCESS mode=in-app-camera\n` +
+        `[omr-debug] CAPTURE_DIMENSIONS width=${shot.width ?? '?'} height=${shot.height ?? '?'} ` +
         `longEdge=${longEdge} fileSize=${sizeKb != null ? `${sizeKb}KB` : '?'}`,
     );
 
-    return { uri: asset.uri, width: sized.width, height: sized.height };
-  }, [ensurePictureSize]);
+    // Do not hard-reject in-app stills — Expo/Android often return ~1200–1600px.
+    // Server applies clarity boost + soft low-res warning instead.
+    return { uri: shot.uri, width: shot.width, height: shot.height };
+  }, [cameraRef, ensurePictureSize]);
 
   return {
     pictureSize,

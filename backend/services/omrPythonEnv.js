@@ -3,9 +3,14 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// omrWorker starts at import time (before index.js dotenv). Load .env here so
+// OMR_PYTHON_BIN is available when resolvePythonBin() first runs.
+dotenv.config({ path: path.join(__dirname, '../.env') });
 
 export const SCANNER_DIR = path.join(__dirname, '../scripts/omr');
 export const SCANNER_SCRIPT = path.join(SCANNER_DIR, 'omr_scanner.py');

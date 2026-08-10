@@ -316,8 +316,8 @@ def scan(
             pass
 
     # Clarity boost on the warped page (phone noise / soft focus) before
-    # bubble sampling — same path for camera shutter and gallery upload.
-    warped = clarity_boost_bgr(warped)
+    # bubble sampling — stronger for low-res in-app stills.
+    warped = clarity_boost_bgr(warped, strong=low_res_input)
     enhanced = enhance_for_bubbles(warped)
     # Prefer blue-ink emphasis plane for pen marks on cool-lit paper.
     ink_gray = ink_emphasis_gray(warped)
@@ -334,20 +334,16 @@ def scan(
     W, H = template_size(template)
     radius_px = bubble_radius_px(template)
 
-    # Reject near-black / finger-over-lens captures early
+    # Near-black / finger-over-lens — warn only. Hard-reject here became the
+    # generic mobile "Scan quality is too low" banner on usable sheets.
     warped_mean = float(np.mean(gray))
     if warped_mean < 55:
-        print(f'[omr-debug] FAILURE_REASON=too-dark warpedMean={warped_mean:.1f} threshold=55', file=sys.stderr, flush=True)
-        return {
-            'ok': False,
-            'error': (
-                'Image is too dark to read. Use brighter lighting, hold the phone '
-                'steady, and make sure nothing is covering the camera lens.'
-            ),
-            'qualityScore': 5.0,
-            'warnings': ['too-dark-capture', f'warped-mean={warped_mean:.1f}'],
-            'localizationMethod': method,
-        }
+        warnings_early.append(f'too-dark-capture:warped-mean={warped_mean:.1f}')
+        print(
+            f'[omr-debug] WARN too-dark warpedMean={warped_mean:.1f} (processing anyway)',
+            file=sys.stderr,
+            flush=True,
+        )
 
     quality_report = evaluate_quality(quality_gray, corners_ok=True, aligned=aligned)
     qscore = quality_report['qualityScore']
@@ -365,22 +361,17 @@ def scan(
     if blur_var < 30:
         warnings.append('image-may-be-blurry')
 
-    # Soft quality reject only for catastrophic lighting/blur on warped sheet
+    # Soft quality note only — never hard-reject here. Phone captures often
+    # score <40 on glare/shadow while bubbles are still readable; rejecting
+    # them shows up in the app as a useless "Scan quality is too low" banner.
     if q_reject and qscore < 40:
+        warnings.append(f'quality-soft:{q_reject}')
         print(
-            f'[omr-debug] FAILURE_REASON=quality-reject qualityReason={q_reject} qualityScore={qscore:.1f} '
-            f'blurVariance={blur_var:.1f}',
+            f'[omr-debug] WARN quality-soft qualityReason={q_reject} qualityScore={qscore:.1f} '
+            f'blurVariance={blur_var:.1f} (processing anyway)',
             file=sys.stderr,
             flush=True,
         )
-        return {
-            'ok': False,
-            'error': q_reject,
-            'qualityScore': round(qscore, 1),
-            'warnings': warnings,
-            'blurVariance': round(blur_var, 1),
-            'localizationMethod': method,
-        }
 
     # Primary alignment: snap every sample point to the printed bubble rings.
     # Works on blank sheets and corrects drift that varies across the page
@@ -456,6 +447,7 @@ def scan(
         )
         return {
             'ok': False,
+            'status': 'partial-corners',
             'error': WARP_VERIFICATION_ERROR,
             'warnings': warnings + [
                 'rejected-no-bubble-grid-evidence',
@@ -783,6 +775,9 @@ def scan(
     # neighboring option / grid line into a false Multiple Marked. Blank rows
     # get a wider exclusive rescue pass below (≤ half bubble spacing).
     ink_search = 8 if align_trusted else (4 if zone_aligned else 0)
+    # In-app Expo stills drift more — widen first-pass ink snap a bit.
+    if low_res_input:
+        ink_search = max(ink_search, 10 if align_trusted else (6 if zone_aligned else 4))
     dark_map = build_darkness_map(gray, radius_px) if ink_search else None
     question_centers: dict[int, list[tuple[str, int, int]]] = {}
     for q in template['questions']:
@@ -1232,16 +1227,14 @@ def scan(
         warnings.append(f'low-res-input:{img_w}x{img_h}')
         overall_confidence = float(min(overall_confidence, 0.78))
 
-    # Only reject obvious mis-reads (printed-9 snap / near-empty decode on a
-    # weak soft warp). Incomplete roll + missing program is OK — teacher can type it.
-    # Usable warp-lock (≥0.55) with a few answers should not hard-fail.
+    # Only reject near-empty nonsense on a broken soft warp. If we already
+    # decoded a useful number of answers, keep the sheet (teacher can fix roll).
     roll_nines = (roll_number or '').count('9') >= 5
     weak_soft_lock = warp_lock < 0.55
-    garbage = soft_fallback and (
+    garbage = soft_fallback and answered_n < 8 and (
         roll_nines
-        or (weak_soft_lock and answered_n < 12 and overall_confidence < 0.55)
-        or (weak_soft_lock and answered_n < 8)
-        or (answered_n < 3 and overall_confidence < 0.45)
+        or (weak_soft_lock and answered_n < 5 and overall_confidence < 0.50)
+        or (answered_n < 3 and overall_confidence < 0.40)
     )
     if garbage:
         print(
@@ -1253,6 +1246,7 @@ def scan(
         )
         return {
             'ok': False,
+            'status': 'no-document',
             'error': (
                 'Photo is too tilted or cropped to read reliably. '
                 'Retake with the full sheet flat, all 4 black corners visible, and good light.'

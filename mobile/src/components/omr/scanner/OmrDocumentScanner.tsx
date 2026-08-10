@@ -148,7 +148,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     : liveText ||
       (state.capturedCount > 0
         ? `${state.capturedCount} sheet${state.capturedCount === 1 ? '' : 's'} captured — tap for the next`
-        : 'Frame the sheet · hold steady · tap shutter');
+        : 'Fill the frame · hold steady · tap shutter');
 
   let body = null;
   if (!permission) {

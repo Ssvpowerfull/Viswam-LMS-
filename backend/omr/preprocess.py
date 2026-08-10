@@ -119,15 +119,19 @@ def best_threshold(gray: np.ndarray) -> tuple[str, np.ndarray]:
     return best_name, best_bin
 
 
-def clarity_boost_bgr(bgr: np.ndarray) -> np.ndarray:
+def clarity_boost_bgr(bgr: np.ndarray, *, strong: bool = False) -> np.ndarray:
     """Extra clarity pass for phone captures before bubble reading.
 
     - Mild denoise (sensor noise)
     - Local contrast / unsharp so filled bubbles stand out from rings
     Does not invent marks — keeps absolute darkness usable for scoring.
+
+    `strong=True` for low-res in-app stills (~1200–2000px) where soft focus
+    otherwise collapses bubble contrast.
     """
     if bgr is None or bgr.size == 0:
         return bgr
+    amount = 0.40 if strong else 0.28
     out = auto_white_balance(bgr) if bgr.ndim == 3 else bgr
     if out.ndim == 3:
         # Denoise in luminance only so chroma noise doesn't smear ink edges.
@@ -138,10 +142,10 @@ def clarity_boost_bgr(bgr: np.ndarray) -> np.ndarray:
             l = cv2.fastNlMeansDenoising(l, None, h=4, templateWindowSize=7, searchWindowSize=15)
         else:
             l = cv2.GaussianBlur(l, (3, 3), 0)
-        l = local_contrast_enhance(l, amount=0.28)
+        l = local_contrast_enhance(l, amount=amount)
         out = cv2.cvtColor(cv2.merge([l, a, b]), cv2.COLOR_LAB2BGR)
     else:
-        out = local_contrast_enhance(cv2.GaussianBlur(out, (3, 3), 0), amount=0.28)
+        out = local_contrast_enhance(cv2.GaussianBlur(out, (3, 3), 0), amount=amount)
     return out
 
 

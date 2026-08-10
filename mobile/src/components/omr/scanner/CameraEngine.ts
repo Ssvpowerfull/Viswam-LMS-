@@ -97,24 +97,29 @@ function findPreset(sizes: string[], name: string): string | undefined {
 export function pickFixedPictureSize(sizes: string[]): string | undefined {
   if (!sizes?.length) return undefined;
 
-  const photo = findPreset(sizes, 'Photo');
-  if (photo) return photo;
-
+  // Prefer explicit WxH sizes by largest area. Named presets like "Photo" on
+  // some Expo/Android builds silently return preview-sized stills (~1200px)
+  // which wreck OMR — only use them as a last resort.
   const parsed = sizes.map(parseSize).filter((v): v is ParsedSize => v != null);
   if (parsed.length) {
     const underCap = parsed.filter((p) => p.longEdge <= MAX_LONG_EDGE_PX);
     const pool = underCap.length ? underCap : parsed;
-    const bigEnough = pool.filter((p) => p.longEdge >= MIN_PREFERRED_LONG_EDGE_PX);
-    const candidates = bigEnough.length ? bigEnough : pool;
-    candidates.sort((a, b) => a.aspectDiff - b.aspectDiff || b.area - a.area);
-    const best = candidates[0];
-    if (best && best.longEdge >= 1600) return best.raw;
+    const tiers = [
+      pool.filter((p) => p.longEdge >= 3000),
+      pool.filter((p) => p.longEdge >= 2400),
+      pool.filter((p) => p.longEdge >= 1920),
+      pool.filter((p) => p.longEdge >= 1600),
+      pool,
+    ];
+    for (const tier of tiers) {
+      if (!tier.length) continue;
+      // Largest area first; break ties with template-like aspect.
+      tier.sort((a, b) => b.area - a.area || a.aspectDiff - b.aspectDiff);
+      return tier[0].raw;
+    }
   }
 
-  const high = findPreset(sizes, 'High');
-  if (high) return high;
-
-  return parsed.sort((a, b) => b.area - a.area)[0]?.raw || sizes[0];
+  return findPreset(sizes, 'Photo') || findPreset(sizes, 'High') || sizes[0];
 }
 
 export function pickMainLens(lenses: string[]): string | undefined {
@@ -205,8 +210,8 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
     await lockPictureSize();
     if (!settledOnceRef.current) {
       settledOnceRef.current = true;
-      // Session preset switch needs a short settle before the first still.
-      await new Promise((r) => setTimeout(r, 280));
+      // Session preset switch needs a settle before the first still.
+      await new Promise((r) => setTimeout(r, 450));
     }
   }, [lockPictureSize]);
 
@@ -248,6 +253,11 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
       return undefined;
     }
 
+    // Live-detect stills are stopped by the caller; give AF a moment to lock
+    // on the sheet before the OMR still (reduces soft/blurry bubble samples).
+    await new Promise((r) => setTimeout(r, 420));
+    if (!cameraRef.current) return undefined;
+
     const shot = await cameraRef.current.takePictureAsync({
       quality: 1,
       skipProcessing: false,
@@ -266,13 +276,12 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
     console.log(
       `[omr-debug] CAPTURE_SUCCESS mode=in-app-camera\n` +
         `[omr-debug] CAPTURE_DIMENSIONS width=${shot.width ?? '?'} height=${shot.height ?? '?'} ` +
-        `longEdge=${longEdge} fileSize=${sizeKb != null ? `${sizeKb}KB` : '?'}`,
+        `longEdge=${longEdge} fileSize=${sizeKb != null ? `${sizeKb}KB` : '?'} ` +
+        `pictureSize=${pictureSize || '-'}`,
     );
 
-    // Do not hard-reject in-app stills — Expo/Android often return ~1200–1600px.
-    // Server applies clarity boost + soft low-res warning instead.
     return { uri: shot.uri, width: shot.width, height: shot.height };
-  }, [cameraRef, ensurePictureSize]);
+  }, [cameraRef, ensurePictureSize, pictureSize]);
 
   return {
     pictureSize,

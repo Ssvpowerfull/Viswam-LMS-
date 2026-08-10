@@ -47,17 +47,34 @@ unzip -o -q /root/viswam-backend-deploy.zip
 # nano .env
 
 npm install --omit=dev
+# OMR bubble scanner (Python)
+apt-get install -y python3 python3-pip 2>/dev/null || true
+python3 -m pip install -r requirements.txt
 pm2 delete viswam-api 2>/dev/null || true
 pm2 start index.js --name viswam-api
 pm2 save
 pm2 startup
 ufw allow 5000/tcp
 curl http://127.0.0.1:5000/api/health
+curl http://127.0.0.1:5000/api/health/omr
+python3 -c "import cv2,numpy; print('omr-python-ok')"
 ```
 
 ## Step 3 — MongoDB Atlas
 
 Network Access → Add IP: `68.183.90.4`
+
+## Fix “No module named numpy” (OMR upload fails)
+
+On the droplet console:
+
+```bash
+cd /var/www/viswam-backend
+python3 -m pip install -r requirements.txt
+pm2 restart viswam-api
+python3 -c "import cv2,numpy; print('ok', numpy.__version__)"
+curl -s http://127.0.0.1:5000/api/health/omr
+```
 
 ## `.env` on server
 
@@ -73,3 +90,4 @@ Copy values from `E:\Vishwam LMS\backend\.env` on your PC.
 ## Test
 
 Browser or PC: `http://68.183.90.4:5000/api/health`
+OMR Python: `http://68.183.90.4:5000/api/health/omr` (should show `pythonOk: true`)

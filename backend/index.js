@@ -1075,8 +1075,31 @@ app.delete(
 );
 
 // OMR assessments — explicit routes avoid 404 if sub-router order/load differs (same pattern as calendar / path folders)
-app.get('/api/health/omr', (_req, res) => {
-  res.json({ ok: true, service: 'omr-assessments', ts: new Date().toISOString() });
+app.get('/api/health/omr', async (_req, res) => {
+  let pythonOk = false;
+  let pythonDetail = 'not-checked';
+  try {
+    const { spawnSync } = await import('child_process');
+    const { pythonSpawnArgs } = await import('./services/omrPythonEnv.js');
+    const { bin: pyBin, args } = pythonSpawnArgs([
+      '-c',
+      'import cv2,numpy; print("ok", numpy.__version__)',
+    ]);
+    const probe = spawnSync(pyBin, args, { encoding: 'utf8', timeout: 8000, windowsHide: true });
+    pythonOk = probe.status === 0 && String(probe.stdout || '').includes('ok');
+    pythonDetail = pythonOk
+      ? String(probe.stdout || '').trim()
+      : String(probe.stderr || probe.stdout || `exit ${probe.status}`).slice(0, 240);
+  } catch (e) {
+    pythonDetail = e instanceof Error ? e.message : String(e);
+  }
+  res.json({
+    ok: true,
+    service: 'omr-assessments',
+    pythonOk,
+    pythonDetail,
+    ts: new Date().toISOString(),
+  });
 });
 app.get('/api/super-admin/omr/assessments', verifyToken, verifySuperAdmin, (req, res, next) => {
   console.log('📋 OMR list hit', {

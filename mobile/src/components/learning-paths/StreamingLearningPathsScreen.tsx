@@ -1618,12 +1618,10 @@ export function StreamingLearningPathsScreen({
                     />
                   ))}
                 </View>
-              ) : folderChildGroups.length === 0 ? (
-                <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
               ) : null
             }
             ListEmptyComponent={
-              folderItems.length === 0 ? (
+              folderItems.length === 0 && folderChildGroups.length === 0 ? (
                 <Text style={[styles.empty, themeStyles.empty]}>No content in this folder yet.</Text>
               ) : null
             }

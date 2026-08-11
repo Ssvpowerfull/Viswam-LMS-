@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Content from '../models/Content.js';
+import PathTopicFolder from '../models/PathTopicFolder.js';
 import ProductPeriod from '../models/ProductPeriod.js';
 import User from '../models/User.js';
 import {
@@ -110,6 +111,27 @@ async function loadLicensedPathFolderContentRows(assignments, idsOnly) {
       if (normalized) lookupCodes.add(normalized);
     }
   }
+
+  // Include stored spellings that catalog-match (e.g. IIT___RISERS ↔ IIT_RISERS).
+  // Folders already do this via resolveFolderProductCodes; content lookup must too
+  // or My Programs shows empty chapter folders while Super Admin still sees videos.
+  const [storedContentCodes, storedFolderCodes] = await Promise.all([
+    Content.distinct('productCode', {
+      pathTopicFolderId: { $exists: true, $type: 'objectId' },
+      isActive: { $ne: false },
+    }),
+    PathTopicFolder.distinct('productCode'),
+  ]);
+  for (const raw of [...storedContentCodes, ...storedFolderCodes]) {
+    const normalized = normalizeProductCode(raw);
+    if (!normalized) continue;
+    if (codes.some((code) => productCodesMatchCatalog(code, raw))) {
+      lookupCodes.add(normalized);
+      const exact = String(raw || '').trim();
+      if (exact) lookupCodes.add(exact);
+    }
+  }
+
   const codeList = [...lookupCodes];
 
   const contentQuery = {

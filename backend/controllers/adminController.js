@@ -191,6 +191,7 @@ export const createStudent = async (req, res) => {
       phone,
       section: rawSection,
       productCode: rawProductCode,
+      rollNumber: rawRollNumber,
     } = req.body;
     
     // Get admin ID from request (set by extractAdminId middleware)
@@ -352,6 +353,7 @@ export const createStudent = async (req, res) => {
       fullName: String(fullName).trim(),
       classNumber: parsedClass || String(classNumber).trim(),
       phone: normalizePhoneTenDigits(phone),
+      rollNumber: rawRollNumber != null ? String(rawRollNumber).trim() : '',
       role: 'student',
       board: admin.board,
       primaryProductCode: productCode,
@@ -424,18 +426,21 @@ export const createStudent = async (req, res) => {
 export const updateStudent = async (req, res) => {
   try {
     const { id } = req.params;
-    const { fullName, classNumber, phone, isActive, category, level } = req.body;
+    const { fullName, classNumber, phone, isActive, category, level, rollNumber } = req.body;
     const adminId = req.adminId;
-    
+
     // Build update filter
     const filter = { _id: id, role: 'student' };
     if (adminId) {
       filter.assignedAdmin = adminId;
     }
-    
+
+    const update = { fullName, classNumber, phone, isActive };
+    if (rollNumber != null) update.rollNumber = String(rollNumber).trim();
+
     const updatedStudent = await User.findOneAndUpdate(
       filter,
-      { fullName, classNumber, phone, isActive },
+      update,
       { new: true }
     ).select('-password');
     
@@ -3851,7 +3856,7 @@ export const uploadStudentsCsv = async (req, res) => {
       message: error.message || 'Failed to process CSV file',
       hint: error.message?.includes('product')
         ? 'Assign book products and max students to the school in School Management (super admin)'
-        : 'Required: name, username, password, classnumber, section, productcode. Optional: phone, email',
+        : 'Required: name, username, password, classnumber, section, productcode. Optional: phone, email, rollnumber',
     });
   }
 };

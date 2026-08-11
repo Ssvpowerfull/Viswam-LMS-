@@ -2,10 +2,10 @@ import { downloadTextFile } from '@/lib/download-text-file';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 
 export const STUDENT_CSV_HEADERS =
-  'name,username,password,classnumber,section,productcode,phone,email';
+  'name,username,password,classnumber,section,productcode,phone,email,rollnumber';
 
 export const STUDENT_CSV_EXAMPLE_ROW =
-  'John Doe,johndoe,MyPass123,7,A,VISWAM_PRIME,9876543210,john@school.com';
+  'John Doe,johndoe,MyPass123,7,A,VISWAM_PRIME,9876543210,john@school.com,101';
 
 export const STUDENT_CSV_TEMPLATE_FILENAME = 'students-template.csv';
 

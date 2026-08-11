@@ -20,10 +20,10 @@ import {
 } from '../utils/loginIdentity.js';
 
 export const STUDENT_CSV_HEADERS =
-  'name,username,password,classnumber,section,productcode,phone,email';
+  'name,username,password,classnumber,section,productcode,phone,email,rollnumber';
 
 export const STUDENT_CSV_EXAMPLE_ROW =
-  'John Doe,johndoe,MyPass123,7,A,VISWAM_PRIME,9876543210,john@school.com';
+  'John Doe,johndoe,MyPass123,7,A,VISWAM_PRIME,9876543210,john@school.com,101';
 
 export function buildStudentCsvTemplateContent() {
   return `${STUDENT_CSV_HEADERS}\n${STUDENT_CSV_EXAMPLE_ROW}\n`;
@@ -38,6 +38,8 @@ const HEADER_ALIASES = {
   book: 'productcode',
   login: 'username',
   userid: 'username',
+  rollno: 'rollnumber',
+  roll: 'rollnumber',
 };
 
 export function parseCSVLine(line) {
@@ -336,6 +338,7 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
             : undefined,
         classNumber: classNumber || 'Unassigned',
         phone: normalizePhoneTenDigits(row.phone),
+        rollNumber: String(row.rollnumber || '').trim(),
         password: hashedPassword,
         role: 'student',
         isActive: true,
@@ -353,6 +356,7 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
         username: newUser.username,
         email: newUser.email,
         classNumber: newUser.classNumber,
+        rollNumber: newUser.rollNumber,
         section,
         productCode,
         class: assignedClass

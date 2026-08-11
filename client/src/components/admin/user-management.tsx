@@ -88,6 +88,7 @@ interface Student {
   classNumber: string;
   /** Section from linked class (CSV / manual add), e.g. A, B */
   section?: string;
+  rollNumber?: string;
   phone?: string;
   status: 'active' | 'inactive';
   createdAt: string;
@@ -147,6 +148,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
     email: '',
     classNumber: '',
     section: 'A',
+    rollNumber: '',
     phone: '',
     password: '',
     productCode: '',
@@ -165,6 +167,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
     username: '',
     email: '',
     classNumber: '',
+    rollNumber: '',
     phone: '',
     isActive: true,
     abacusEnabled: false,
@@ -397,6 +400,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
           user.assignedClass?.section ||
           (typeof user.assignedClass === 'object' ? user.assignedClass?.section : '') ||
           '',
+        rollNumber: user.rollNumber || '',
         phone: user.phone || '',
         status: (user.isActive ? 'active' : 'inactive') as 'active' | 'inactive',
         createdAt: user.createdAt || new Date().toISOString(),
@@ -475,6 +479,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
             : {}),
           classNumber: newStudent.classNumber.trim(),
           section: 'A',
+          ...(newStudent.rollNumber.trim() ? { rollNumber: newStudent.rollNumber.trim() } : {}),
           phone: newStudent.phone.trim(),
           password: newStudent.password.trim(),
           productCode: newStudent.productCode,
@@ -508,6 +513,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
           email: '',
           classNumber: '',
           section: 'A',
+          rollNumber: '',
           phone: '',
           password: '',
           productCode: schoolProducts[0]?.code || '',
@@ -805,6 +811,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
       username: student.username || '',
       email: student.email || '',
       classNumber: student.classNumber || '',
+      rollNumber: student.rollNumber || '',
       phone: student.phone || '',
       isActive: student.status === 'active',
       abacusEnabled,
@@ -850,6 +857,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
         body: JSON.stringify({
           fullName: editStudent.name.trim(),
           classNumber: editStudent.classNumber.trim(),
+          rollNumber: editStudent.rollNumber.trim(),
           phone: editStudent.phone.trim(),
           isActive: editStudent.isActive,
           ...(schoolHasAbacus
@@ -1144,6 +1152,9 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
               {student.name || 'Unknown Student'}
             </h4>
             <p className="text-slate-600 text-xs truncate font-mono">{student.username || student.email || 'No username'}</p>
+            {student.rollNumber ? (
+              <p className="text-slate-500 text-[10px] truncate font-mono mt-0.5">Roll No: {student.rollNumber}</p>
+            ) : null}
             {student.registrationNumber ? (
               <p className="text-slate-500 text-[10px] truncate font-mono mt-0.5">{student.registrationNumber}</p>
             ) : null}
@@ -1540,7 +1551,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
                         <div>
                           <p className="font-medium text-slate-900">CSV template</p>
                           <p className="text-sm text-slate-600">
-                            name, username, password, classnumber, section, productcode (+ optional phone, email)
+                            name, username, password, classnumber, section, productcode (+ optional phone, email, rollnumber)
                           </p>
                         </div>
                       </div>
@@ -1692,6 +1703,18 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
                     className={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}
                     required
                     placeholder={newStudentUsesAbacusProduct ? 'e.g. 1, 2, 3 (licensed level)' : 'e.g. 7, 8, 10'}
+                  />
+                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="rollNumber" className="text-xs sm:text-sm font-medium text-slate-800">
+                          Roll Number <span className="text-slate-500">(optional)</span>
+                        </Label>
+                  <Input
+                    id="rollNumber"
+                    value={newStudent.rollNumber}
+                    onChange={(e) => setNewStudent({ ...newStudent, rollNumber: e.target.value })}
+                    className={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}
+                    placeholder="e.g. 101"
                   />
                 </div>
                     </div>
@@ -2144,7 +2167,18 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
                 className="border-emerald-200 focus:border-emerald-400"
               />
             </div>
-            
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-rollNumber" className="text-[var(--brand-navy)]">Roll Number</Label>
+              <Input
+                id="edit-rollNumber"
+                value={editStudent.rollNumber}
+                onChange={(e) => setEditStudent({ ...editStudent, rollNumber: e.target.value })}
+                placeholder="Enter roll number (used to match scanned OMR sheets)"
+                className="border-emerald-200 focus:border-emerald-400"
+              />
+            </div>
+
             <div className="space-y-2">
               <Label htmlFor="edit-phone" className="text-[var(--brand-navy)]">Phone Number</Label>
               <Input

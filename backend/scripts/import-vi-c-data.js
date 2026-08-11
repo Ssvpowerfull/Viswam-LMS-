@@ -238,6 +238,7 @@ async function importData() {
           isActive: true,
           classNumber: `${CLASS_NUMBER}${CLASS_SECTION}`,
           phone: phone ? phone.toString().trim() : '',
+          rollNumber: rollNumber ? rollNumber.toString().trim() : '',
           assignedAdmin: adminId,
           assignedClass: classId,
           board: adminBoard,

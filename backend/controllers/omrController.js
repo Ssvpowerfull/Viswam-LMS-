@@ -568,18 +568,19 @@ async function resolveSchoolAdminIdForTeacher(teacherUser) {
   if (!teacherId) return null;
   const teacher = await Teacher.findById(teacherId).select('adminId').lean();
   if (teacher?.adminId) return oid(teacher.adminId);
-  const full = await User.findById(teacherId).select('adminId').lean();
-  return full?.adminId ? oid(full.adminId) : null;
+  const full = await User.findById(teacherId).select('assignedAdmin').lean();
+  return full?.assignedAdmin ? oid(full.assignedAdmin) : null;
 }
 
-/** Looks up a student within a school by roll number (or username/studentId
+/** Looks up a student within a school by roll number (or username
  * fallback), for the "Student not found" / roll-number validation step. */
 async function findStudentByRollNumber(schoolAdminId, rollNumber) {
   if (!schoolAdminId || !rollNumber) return null;
+  const rn = String(rollNumber).trim();
   return User.findOne({
     role: 'student',
-    adminId: schoolAdminId,
-    $or: [{ rollNumber }, { username: rollNumber }, { studentId: rollNumber }],
+    assignedAdmin: schoolAdminId,
+    $or: [{ rollNumber: rn.toUpperCase() }, { username: rn }],
   })
     .select('_id fullName')
     .lean();
@@ -1030,8 +1031,8 @@ export async function updateOmrSheetResult(req, res) {
     } else if (sheet.rollNumber && !sheet.studentId) {
       const student = await User.findOne({
         role: 'student',
-        adminId: sheet.schoolAdminId,
-        $or: [{ rollNumber: sheet.rollNumber }, { username: sheet.rollNumber }],
+        assignedAdmin: sheet.schoolAdminId,
+        $or: [{ rollNumber: String(sheet.rollNumber).trim().toUpperCase() }, { username: sheet.rollNumber }],
       })
         .select('_id fullName')
         .lean();

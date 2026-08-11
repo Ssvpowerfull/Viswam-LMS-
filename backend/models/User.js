@@ -39,6 +39,13 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: 'Unassigned'
   },
+  /** School-assigned roll number, used to match scanned OMR sheets to a student within their school. */
+  rollNumber: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    default: '',
+  },
   phone: {
     type: String,
     default: ''
@@ -324,6 +331,7 @@ userSchema.index({ role: 1, board: 1 }); // Compound index for role + board quer
 userSchema.index({ role: 1, isActive: 1 }); // For active user queries
 userSchema.index({ role: 1, assignedAdmin: 1, isActive: 1 }); // Compound for admin's active students
 userSchema.index({ assignedClass: 1 }); // For class-based queries
+userSchema.index({ assignedAdmin: 1, rollNumber: 1 }); // OMR roll-number lookup within a school
 userSchema.index({ username: 1 });
 userSchema.index({ registrationNumber: 1 }, { unique: true, sparse: true });
 userSchema.index({ assignedAdmin: 1, generatedAt: -1 });

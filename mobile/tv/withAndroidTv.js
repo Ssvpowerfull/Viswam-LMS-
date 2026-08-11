@@ -1,4 +1,11 @@
-const { withAndroidManifest, withMainActivity, AndroidConfig } = require('@expo/config-plugins');
+const fs = require('fs');
+const path = require('path');
+const {
+  withAndroidManifest,
+  withDangerousMod,
+  withMainActivity,
+  AndroidConfig,
+} = require('@expo/config-plugins');
 
 const TV_FEATURES = [
   { name: 'android.software.leanback', required: 'false' },
@@ -9,16 +16,68 @@ const TV_FEATURES = [
   { name: 'android.hardware.screen.portrait', required: 'false' },
 ];
 
-function ensureUsesFeature(manifest, name, required) {
-  if (!manifest['uses-feature']) manifest['uses-feature'] = [];
-  const existing = manifest['uses-feature'].find((f) => f.$?.['android:name'] === name);
+/** Android TV banner is 320×180 dp — density folders below hold the matching PNGs. */
+const TV_BANNER_DENSITIES = [
+  'drawable-mdpi',
+  'drawable-hdpi',
+  'drawable-xhdpi',
+  'drawable-xxhdpi',
+  'drawable-xxxhdpi',
+];
+
+function ensureUsesFeature(androidManifest, name, required) {
+  // cfg.modResults shape is `{ manifest: { ... } }` — features belong under that node.
+  const root = androidManifest?.manifest ?? androidManifest;
+  if (!root['uses-feature']) root['uses-feature'] = [];
+  const existing = root['uses-feature'].find((f) => f.$?.['android:name'] === name);
   if (existing) {
     existing.$['android:required'] = required;
     return;
   }
-  manifest['uses-feature'].push({
+  root['uses-feature'].push({
     $: { 'android:name': name, 'android:required': required },
   });
+}
+
+/**
+ * Copy dedicated 16:9 TV launcher banners into android/app/src/main/res.
+ * Source of truth lives under mobile/assets/tv/ (survives `expo prebuild`):
+ *   assets/tv/drawable-xhdpi/tv_banner.png, etc.
+ * Regenerate with: python mobile/scripts/generate-tv-banner.py
+ */
+function withAndroidTvBannerAssets(config) {
+  return withDangerousMod(config, [
+    'android',
+    async (cfg) => {
+      const projectRoot = cfg.modRequest.projectRoot;
+      const assetTvRoot = path.join(projectRoot, 'assets', 'tv');
+      const resRoot = path.join(cfg.modRequest.platformProjectRoot, 'app', 'src', 'main', 'res');
+      const masterBanner = path.join(assetTvRoot, 'tv_banner.png');
+
+      let copied = 0;
+      for (const density of TV_BANNER_DENSITIES) {
+        const source = path.join(assetTvRoot, density, 'tv_banner.png');
+        const fallback = masterBanner;
+        const from = fs.existsSync(source) ? source : fallback;
+        if (!fs.existsSync(from)) continue;
+
+        const destDir = path.join(resRoot, density);
+        fs.mkdirSync(destDir, { recursive: true });
+        fs.copyFileSync(from, path.join(destDir, 'tv_banner.png'));
+        copied += 1;
+      }
+
+      const xhdpiBanner = path.join(resRoot, 'drawable-xhdpi', 'tv_banner.png');
+      if (!fs.existsSync(xhdpiBanner)) {
+        throw new Error(
+          'Android TV banner missing after copy. Expected assets/tv/drawable-xhdpi/tv_banner.png ' +
+            `(copied=${copied}). Run: python mobile/scripts/generate-tv-banner.py`,
+        );
+      }
+
+      return cfg;
+    },
+  ]);
 }
 
 /**
@@ -108,6 +167,8 @@ function withAndroidTvRemoteKeys(config) {
 }
 
 function withAndroidTv(config) {
+  config = withAndroidTvBannerAssets(config);
+
   const withManifest = withAndroidManifest(config, (cfg) => {
     const manifest = cfg.modResults;
     const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
@@ -116,11 +177,11 @@ function withAndroidTv(config) {
       ensureUsesFeature(manifest, feature.name, feature.required);
     }
 
-    if (!app.$['android:banner']) {
-      app.$['android:banner'] = '@drawable/tv_banner';
-    }
+    // Always set a dedicated TV banner (never reuse the square launcher icon).
+    app.$['android:banner'] = '@drawable/tv_banner';
 
-    const mainActivity = AndroidConfig.Manifest.getMainActivityOrThrow(app);
+    // Must pass the full manifest object (not the <application> node).
+    const mainActivity = AndroidConfig.Manifest.getMainActivityOrThrow(manifest);
     if (!mainActivity['intent-filter']) mainActivity['intent-filter'] = [];
 
     const launcherFilter = mainActivity['intent-filter'].find((filter) =>

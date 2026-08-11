@@ -47,6 +47,7 @@ import {
   updateOmrSheetResult as updateTeacherOmrSheet,
   processTeacherOmrSheet,
   detectLiveTeacherOmrSheet,
+  getTeacherOmrLeaderboard,
 } from '../controllers/omrController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
@@ -2137,6 +2138,7 @@ const omrSheetUploadTeacher = multer({
 
 router.get('/omr/assessments', listTeacherOmrAssessments);
 router.get('/omr/assessments/:id/results', listTeacherOmrResults);
+router.get('/omr/assessments/:id/leaderboard', getTeacherOmrLeaderboard);
 router.post(
   '/omr/assessments/:id/sheets',
   omrSheetUploadTeacher.array('sheets', 80),

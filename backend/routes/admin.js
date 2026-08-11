@@ -29,6 +29,8 @@ import { listLicensedPathTopicFoldersHandler } from '../controllers/pathTopicFol
 import {
   listAdminOmrAssessments,
   listAdminOmrResults,
+  getAdminOmrLeaderboard,
+  getAdminOmrSchoolSummary,
 } from '../controllers/omrController.js';
 import { cleanCsvCell } from '../utils/csv-encoding.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
@@ -488,5 +490,7 @@ router.get('/teacher-work-diary', async (req, res) => {
 
 router.get('/omr/assessments', listAdminOmrAssessments);
 router.get('/omr/assessments/:id/results', listAdminOmrResults);
+router.get('/omr/assessments/:id/leaderboard', getAdminOmrLeaderboard);
+router.get('/omr/school-summary', getAdminOmrSchoolSummary);
 
 export default router;

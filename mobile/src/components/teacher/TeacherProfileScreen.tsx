@@ -14,6 +14,7 @@ export function TeacherProfileScreen() {
       myReportsHref={abacus ? '/teacher/abacus/practice/results' : null}
       omrScannerHref="/teacher/omr"
       omrResultsHref="/teacher/omr-results"
+      omrLeaderboardHref="/teacher/omr-leaderboard"
     />
   );
 }

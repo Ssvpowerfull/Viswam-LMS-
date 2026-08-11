@@ -24,6 +24,7 @@ export function StudentProfileScreen() {
       roleCaption="Student"
       myReportsHref={myReportsHref}
       omrResultsHref="/student/omr"
+      omrLeaderboardHref="/student/omr-leaderboard"
     />
   );
 }

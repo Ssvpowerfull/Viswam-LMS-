@@ -70,6 +70,7 @@ import {
   deleteOmrAssessment,
   listOmrResults,
   getOmrAnalytics,
+  getOmrSchoolLeaderboard,
   updateOmrSheetResult,
 } from './controllers/omrController.js';
 import { uploadSchoolsCsv, downloadSchoolsCsvTemplate } from './controllers/superAdminController.js';
@@ -1115,6 +1116,7 @@ app.put('/api/super-admin/omr/assessments/:id', verifyToken, verifySuperAdmin, u
 app.delete('/api/super-admin/omr/assessments/:id', verifyToken, verifySuperAdmin, deleteOmrAssessment);
 app.get('/api/super-admin/omr/assessments/:id/results', verifyToken, verifySuperAdmin, listOmrResults);
 app.get('/api/super-admin/omr/assessments/:id/analytics', verifyToken, verifySuperAdmin, getOmrAnalytics);
+app.get('/api/super-admin/omr/assessments/:id/school-leaderboard', verifyToken, verifySuperAdmin, getOmrSchoolLeaderboard);
 app.put('/api/super-admin/omr/sheets/:sheetId', verifyToken, verifySuperAdmin, updateOmrSheetResult);
 
 const superAdminCsvUpload = multer({

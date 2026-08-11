@@ -30,6 +30,7 @@ import {
   OMR_TEST_NAME_LABELS,
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
+  saGetOmrSchoolLeaderboard,
   saImportOmrAnswerKey,
   saListOmrAssessments,
   saListOmrResults,
@@ -37,6 +38,7 @@ import {
   saUploadOmrQuestionPaper,
   type OmrAssessment,
   type OmrQuestion,
+  type OmrSchoolLeaderboardEntry,
   type OmrSheetResult,
 } from '@/src/lib/omr-api';
 import { OmrSheetDetailModal } from '@/src/components/omr/OmrResultsViews';
@@ -194,6 +196,10 @@ export function SuperAdminOmrManager() {
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
+  const [resultsView, setResultsView] = useState<'all' | 'bySchool'>('all');
+  const [schoolLeaderboard, setSchoolLeaderboard] = useState<OmrSchoolLeaderboardEntry[]>([]);
+  const [schoolBoardLoading, setSchoolBoardLoading] = useState(false);
+  const [schoolBoardLoaded, setSchoolBoardLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Expo DocumentPicker rejects if a second pick starts while one is open. */
   const pickingRef = useRef(false);
@@ -592,11 +598,29 @@ export function SuperAdminOmrManager() {
     try {
       const data = await saListOmrResults(row.id);
       setResults(data);
+      setResultsView('all');
+      setSchoolLeaderboard([]);
+      setSchoolBoardLoaded(false);
       setMode('results');
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Failed to load results');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const openSchoolLeaderboard = async () => {
+    setResultsView('bySchool');
+    if (schoolBoardLoaded || !selected) return;
+    setSchoolBoardLoading(true);
+    try {
+      const data = await saGetOmrSchoolLeaderboard(selected.id);
+      setSchoolLeaderboard(data.schools);
+      setSchoolBoardLoaded(true);
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Failed to load school leaderboard');
+    } finally {
+      setSchoolBoardLoading(false);
     }
   };
 
@@ -728,13 +752,58 @@ export function SuperAdminOmrManager() {
         <View>
           <SaButton label="Back" variant="outline" onPress={() => setMode('list')} />
           <View style={{ height: 12 }} />
-          {results.length === 0 ? (
+          <View style={styles.actions}>
+            <SaButton
+              label="All Results"
+              variant={resultsView === 'all' ? 'primary' : 'outline'}
+              onPress={() => setResultsView('all')}
+            />
+            <SaButton
+              label="By School"
+              variant={resultsView === 'bySchool' ? 'primary' : 'outline'}
+              onPress={() => void openSchoolLeaderboard()}
+            />
+          </View>
+          <View style={{ height: 12 }} />
+          {resultsView === 'bySchool' ? (
+            schoolBoardLoading ? (
+              <ActivityIndicator color={colors.navy} style={{ marginTop: 20 }} />
+            ) : schoolLeaderboard.length === 0 ? (
+              <Text style={styles.meta}>No scanned sheets yet across any school for this assessment.</Text>
+            ) : (
+              schoolLeaderboard.map((s) => (
+                <View key={s.schoolAdminId} style={styles.row}>
+                  <Text style={styles.cardTitle}>
+                    #{s.rank} · {s.schoolName}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {s.sheetsCount} sheet{s.sheetsCount === 1 ? '' : 's'} · Average {s.averagePercentage}%
+                  </Text>
+                  {s.topper ? (
+                    <Text style={styles.meta}>
+                      Topper: {s.topper.studentName || (s.topper.rollNumber ? `Roll ${s.topper.rollNumber}` : 'Student')}
+                      {s.topper.classNumber ? ` · Class ${s.topper.classNumber}` : ''}
+                      {s.topper.section ? `-${s.topper.section}` : ''}
+                      {s.topper.rollNumber ? ` · Roll ${s.topper.rollNumber}` : ''} ·{' '}
+                      {s.topper.marksObtained}/{s.topper.totalMarks} · {s.topper.percentage}%
+                    </Text>
+                  ) : null}
+                </View>
+              ))
+            )
+          ) : results.length === 0 ? (
             <Text style={styles.meta}>No scanned sheets yet for this assessment.</Text>
           ) : (
             results.map((r) => (
               <Pressable key={r.id} style={styles.row} onPress={() => setDetailSheet(r)}>
                 <Text style={styles.cardTitle}>
                   {r.studentName || r.rollNumber || 'Sheet'} · {r.percentage ?? 0}%
+                </Text>
+                <Text style={styles.meta}>
+                  {r.schoolName || 'Unknown school'}
+                  {r.classNumber ? ` · Class ${r.classNumber}` : ''}
+                  {r.section ? `-${r.section}` : ''}
+                  {r.rollNumber ? ` · Roll ${r.rollNumber}` : ''}
                 </Text>
                 <Text style={styles.meta}>
                   Marks {r.marksObtained ?? 0}/{r.totalMarks ?? 0} · Correct {r.correctCount ?? 0} ·

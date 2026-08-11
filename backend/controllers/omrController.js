@@ -244,6 +244,64 @@ async function recomputeRanks(assessmentId) {
   if (ops.length) await OmrSheetResult.bulkWrite(ops, { ordered: false });
 }
 
+const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+
+function toLeaderboardEntry(sheet, marksObtained, totalMarks, percentage) {
+  return {
+    sheetId: String(sheet._id),
+    studentId: sheet.studentId ? String(sheet.studentId) : null,
+    studentName: sheet.studentName || null,
+    rollNumber: sheet.rollNumber || null,
+    classNumber: sheet.classNumber || null,
+    section: sheet.section || null,
+    marksObtained: Math.round((Number(marksObtained) || 0) * 100) / 100,
+    totalMarks: Number(totalMarks) || 0,
+    percentage: round1(percentage),
+  };
+}
+
+function rankEntries(entries) {
+  return [...entries]
+    .sort((a, b) => b.percentage - a.percentage || b.marksObtained - a.marksObtained)
+    .map((e, idx) => ({ ...e, rank: idx + 1 }));
+}
+
+/**
+ * Builds an Overall leaderboard (ranked by percentage/marks across the whole
+ * paper) plus a Subject-wise leaderboard (ranked within just the questions
+ * tagged with each subject) from a set of graded sheets for one assessment.
+ * Always computed fresh from current OmrSheetResult rows — no separate
+ * "publish" step, so it reflects the latest submitted/edited results automatically.
+ */
+function computeOmrLeaderboard(sheets, assessment) {
+  const questions = Array.isArray(assessment?.questions) ? assessment.questions : [];
+
+  const overallEntries = rankEntries(
+    sheets.map((s) => toLeaderboardEntry(s, s.marksObtained, s.totalMarks ?? assessment?.totalMarks, s.percentage)),
+  );
+  const overall = { topper: overallEntries[0] || null, entries: overallEntries };
+
+  const subjects = [...new Set(questions.map((q) => String(q.subject || '').trim()).filter(Boolean))];
+
+  if (!subjects.length) {
+    const label = assessment?.subject || 'Overall';
+    return { overall, bySubject: [{ subject: label, topper: overall.topper, entries: overall.entries }] };
+  }
+
+  const bySubject = subjects.map((subject) => {
+    const subjectQuestions = questions.filter((q) => String(q.subject || '').trim() === subject);
+    const entries = rankEntries(
+      sheets.map((s) => {
+        const graded = gradeOmrAnswers({ questions: subjectQuestions }, s.answers);
+        return toLeaderboardEntry(s, graded.marksObtained, graded.totalMarks, graded.percentage);
+      }),
+    );
+    return { subject, topper: entries[0] || null, entries };
+  });
+
+  return { overall, bySubject };
+}
+
 function applyGradeToSheet(sheet, assessment, answersObj) {
   const graded = gradeOmrAnswers(assessment, answersObj);
   sheet.answers = answersObj;
@@ -479,6 +537,20 @@ export async function importOmrAnswerKey(req, res) {
   }
 }
 
+/** Batch-resolves schoolAdminId -> school display name, for surfacing school
+ * identity on cross-school (super admin) OMR views — mirrors the
+ * role:'admin' + $in + schoolName lookup used for the school-assignment picker. */
+async function resolveSchoolNames(rowsOrIds, key = 'schoolAdminId') {
+  const ids = Array.isArray(rowsOrIds)
+    ? [...new Set(rowsOrIds.map((r) => (typeof r === 'string' ? r : String(r?.[key] || ''))).filter(Boolean))]
+    : [];
+  if (!ids.length) return new Map();
+  const schools = await User.find({ _id: { $in: ids }, role: 'admin' })
+    .select('schoolName fullName')
+    .lean();
+  return new Map(schools.map((s) => [String(s._id), s.schoolName || s.fullName || 'School']));
+}
+
 export async function listOmrResults(req, res) {
   try {
     const assessmentId = oid(req.params.id || req.query.assessmentId);
@@ -493,7 +565,13 @@ export async function listOmrResults(req, res) {
     if (req.query.section) filter.section = String(req.query.section).toUpperCase();
 
     const rows = await OmrSheetResult.find(filter).sort({ percentage: -1, createdAt: -1 }).limit(2000);
-    return res.json({ data: rows.map((r) => serializeSheet(r, req)) });
+    const schoolNames = await resolveSchoolNames(rows);
+    return res.json({
+      data: rows.map((r) => ({
+        ...serializeSheet(r, req),
+        schoolName: schoolNames.get(String(r.schoolAdminId)) || null,
+      })),
+    });
   } catch (err) {
     console.error('listOmrResults', err);
     return res.status(500).json({ message: 'Failed to list results' });
@@ -541,6 +619,9 @@ export async function getOmrAnalytics(req, res) {
         section: v.section,
       }));
 
+    const schoolNames = await resolveSchoolNames(rows);
+    const bySchoolWithNames = avg(bySchool).map((s) => ({ ...s, schoolName: schoolNames.get(s.key) || null }));
+
     return res.json({
       data: {
         assessment: serializeAssessment(assessment, req),
@@ -548,7 +629,7 @@ export async function getOmrAnalytics(req, res) {
         averagePercentage: rows.length
           ? Math.round((rows.reduce((s, r) => s + (r.percentage || 0), 0) / rows.length) * 10) / 10
           : 0,
-        bySchool: avg(bySchool),
+        bySchool: bySchoolWithNames,
         byClass: avg(byClass),
         bySection: avg(bySection),
       },
@@ -556,6 +637,63 @@ export async function getOmrAnalytics(req, res) {
   } catch (err) {
     console.error('getOmrAnalytics', err);
     return res.status(500).json({ message: 'Failed to load analytics' });
+  }
+}
+
+/** Cross-school leaderboard for one assessment — ranks every school that has
+ * scanned sheets by average percentage, with each school's topper. Distinct
+ * from recomputeRanks' rankSchool (which is an intra-school rank), and from
+ * the per-school "school results" summary (which is scoped to one admin's
+ * own school across many assessments) — this ranks many schools against
+ * each other on a single assessment. */
+export async function getOmrSchoolLeaderboard(req, res) {
+  try {
+    const assessmentId = oid(req.params.id);
+    if (!assessmentId) return res.status(400).json({ message: 'id required' });
+    const assessment = await OmrAssessment.findById(assessmentId).lean();
+    if (!assessment) return res.status(404).json({ message: 'Assessment not found' });
+
+    const sheets = await OmrSheetResult.find({
+      assessmentId,
+      status: { $in: ['processed', 'manual'] },
+    })
+      .select('schoolAdminId studentId studentName rollNumber classNumber section marksObtained totalMarks percentage')
+      .lean();
+
+    const schoolNames = await resolveSchoolNames(sheets);
+
+    const bySchool = new Map();
+    for (const s of sheets) {
+      const key = String(s.schoolAdminId);
+      if (!bySchool.has(key)) bySchool.set(key, []);
+      bySchool.get(key).push(s);
+    }
+
+    const schools = [...bySchool.entries()]
+      .map(([schoolAdminId, rows]) => {
+        const topper = rankEntries(
+          rows.map((r) => toLeaderboardEntry(r, r.marksObtained, r.totalMarks, r.percentage)),
+        )[0] || null;
+        return {
+          schoolAdminId,
+          schoolName: schoolNames.get(schoolAdminId) || 'School',
+          sheetsCount: rows.length,
+          averagePercentage: round1(rows.reduce((s, r) => s + (r.percentage || 0), 0) / rows.length),
+          topper,
+        };
+      })
+      .sort((a, b) => b.averagePercentage - a.averagePercentage || b.sheetsCount - a.sheetsCount)
+      .map((s, idx) => ({ ...s, rank: idx + 1 }));
+
+    return res.json({
+      data: {
+        assessment: serializeAssessment(assessment, req),
+        schools,
+      },
+    });
+  } catch (err) {
+    console.error('getOmrSchoolLeaderboard', err);
+    return res.status(500).json({ message: 'Failed to load school leaderboard' });
   }
 }
 
@@ -680,6 +818,101 @@ export async function listAdminOmrResults(req, res) {
   } catch (err) {
     console.error('listAdminOmrResults', err);
     return res.status(500).json({ message: 'Failed to list results' });
+  }
+}
+
+export async function getAdminOmrLeaderboard(req, res) {
+  try {
+    const schoolAdminId = oid(req.user.id || req.user._id);
+    const assessmentId = oid(req.params.id);
+    if (!assessmentId) return res.status(400).json({ message: 'assessmentId required' });
+
+    const assessment = await OmrAssessment.findById(assessmentId).lean();
+    if (
+      !assessment ||
+      !Array.isArray(assessment.targetSchoolAdminIds) ||
+      !assessment.targetSchoolAdminIds.some((id) => String(id) === String(schoolAdminId))
+    ) {
+      return res.status(404).json({ message: 'Assessment not found' });
+    }
+
+    const filter = { assessmentId, schoolAdminId, status: { $in: ['processed', 'manual'] } };
+    if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
+    if (req.query.section) filter.section = String(req.query.section).toUpperCase();
+
+    const sheets = await OmrSheetResult.find(filter).limit(2000).lean();
+    return res.json({
+      data: {
+        assessment: serializeAssessment(assessment, req),
+        ...computeOmrLeaderboard(sheets, assessment),
+      },
+    });
+  } catch (err) {
+    console.error('getAdminOmrLeaderboard', err);
+    return res.status(500).json({ message: 'Failed to load leaderboard' });
+  }
+}
+
+/** School-wide results summary across every assessment published to this admin's school. */
+export async function getAdminOmrSchoolSummary(req, res) {
+  try {
+    const schoolAdminId = oid(req.user.id || req.user._id);
+    if (!schoolAdminId) return res.status(400).json({ message: 'Admin id required' });
+
+    const assessments = await OmrAssessment.find({
+      status: { $in: ['published', 'closed'] },
+      targetSchoolAdminIds: schoolAdminId,
+    })
+      .select('name subject classNumber examDate totalMarks')
+      .sort({ examDate: -1, updatedAt: -1 })
+      .lean();
+
+    const assessmentIds = assessments.map((a) => a._id);
+    const sheets = assessmentIds.length
+      ? await OmrSheetResult.find({
+          assessmentId: { $in: assessmentIds },
+          schoolAdminId,
+          status: { $in: ['processed', 'manual'] },
+        })
+          .select('assessmentId studentName rollNumber classNumber section marksObtained totalMarks percentage')
+          .lean()
+      : [];
+
+    const byAssessment = new Map();
+    for (const s of sheets) {
+      const key = String(s.assessmentId);
+      if (!byAssessment.has(key)) byAssessment.set(key, []);
+      byAssessment.get(key).push(s);
+    }
+
+    const assessmentSummaries = assessments.map((a) => {
+      const rows = byAssessment.get(String(a._id)) || [];
+      const sorted = rankEntries(rows.map((r) => toLeaderboardEntry(r, r.marksObtained, r.totalMarks, r.percentage)));
+      return {
+        assessmentId: String(a._id),
+        name: a.name,
+        subject: a.subject,
+        classNumber: a.classNumber,
+        examDate: a.examDate,
+        sheetsCount: rows.length,
+        averagePercentage: rows.length ? round1(rows.reduce((s, r) => s + (r.percentage || 0), 0) / rows.length) : 0,
+        topper: sorted[0] || null,
+      };
+    });
+
+    return res.json({
+      data: {
+        totalAssessments: assessments.length,
+        totalSheets: sheets.length,
+        overallAveragePercentage: sheets.length
+          ? round1(sheets.reduce((s, r) => s + (r.percentage || 0), 0) / sheets.length)
+          : 0,
+        assessments: assessmentSummaries,
+      },
+    });
+  } catch (err) {
+    console.error('getAdminOmrSchoolSummary', err);
+    return res.status(500).json({ message: 'Failed to load school summary' });
   }
 }
 
@@ -1080,6 +1313,52 @@ export async function listStudentOmrResults(req, res) {
   }
 }
 
+/** Students may only view the leaderboard for an assessment they have a
+ * (processed/manual) result on — same access boundary as their results list. */
+export async function getStudentOmrLeaderboard(req, res) {
+  try {
+    const studentId = oid(req.user.id || req.user._id);
+    const assessmentId = oid(req.params.id);
+    if (!assessmentId) return res.status(400).json({ message: 'assessment id required' });
+
+    const ownSheet = await OmrSheetResult.findOne({
+      assessmentId,
+      studentId,
+      status: { $in: ['processed', 'manual'] },
+    })
+      .select('schoolAdminId')
+      .lean();
+    if (!ownSheet) return res.status(404).json({ message: 'No result found for this assessment' });
+
+    const assessment = await OmrAssessment.findById(assessmentId).lean();
+    if (!assessment) return res.status(404).json({ message: 'Assessment not found' });
+
+    const filter = {
+      assessmentId,
+      schoolAdminId: ownSheet.schoolAdminId,
+      status: { $in: ['processed', 'manual'] },
+    };
+    if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
+    if (req.query.section) filter.section = String(req.query.section).toUpperCase();
+
+    const sheets = await OmrSheetResult.find(filter).limit(2000).lean();
+    const leaderboard = computeOmrLeaderboard(sheets, assessment);
+    const markMe = (entries) => entries.map((e) => ({ ...e, isMe: e.studentId === String(studentId) }));
+    leaderboard.overall.entries = markMe(leaderboard.overall.entries);
+    leaderboard.bySubject = leaderboard.bySubject.map((s) => ({ ...s, entries: markMe(s.entries) }));
+
+    return res.json({
+      data: {
+        assessment: serializeAssessment(assessment, req),
+        ...leaderboard,
+      },
+    });
+  } catch (err) {
+    console.error('getStudentOmrLeaderboard', err);
+    return res.status(500).json({ message: 'Failed to load leaderboard' });
+  }
+}
+
 export async function listTeacherOmrResults(req, res) {
   try {
     const assessmentId = oid(req.params.id);
@@ -1094,5 +1373,31 @@ export async function listTeacherOmrResults(req, res) {
   } catch (err) {
     console.error('listTeacherOmrResults', err);
     return res.status(500).json({ message: 'Failed to list results' });
+  }
+}
+
+export async function getTeacherOmrLeaderboard(req, res) {
+  try {
+    const assessmentId = oid(req.params.id);
+    if (!assessmentId) return res.status(400).json({ message: 'assessment id required' });
+    const assessment = await OmrAssessment.findById(assessmentId).lean();
+    if (!assessment) return res.status(404).json({ message: 'Assessment not found' });
+
+    const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
+    const filter = { assessmentId, status: { $in: ['processed', 'manual'] } };
+    if (schoolAdminId) filter.schoolAdminId = schoolAdminId;
+    if (req.query.section) filter.section = String(req.query.section).toUpperCase();
+    if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
+
+    const sheets = await OmrSheetResult.find(filter).limit(2000).lean();
+    return res.json({
+      data: {
+        assessment: serializeAssessment(assessment, req),
+        ...computeOmrLeaderboard(sheets, assessment),
+      },
+    });
+  } catch (err) {
+    console.error('getTeacherOmrLeaderboard', err);
+    return res.status(500).json({ message: 'Failed to load leaderboard' });
   }
 }

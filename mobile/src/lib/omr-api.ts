@@ -1,5 +1,5 @@
 import { saFetch } from '@/src/lib/super-admin/fetch';
-import { apiFetch, API_BASE_URL, getToken, unwrapApiRows } from '@/src/lib/api';
+import { apiFetch, API_BASE_URL, getToken, unwrapApiData, unwrapApiRows } from '@/src/lib/api';
 
 const SA = '/api/super-admin';
 
@@ -56,6 +56,8 @@ export type OmrSheetResult = {
   studentFound?: boolean;
   classNumber?: string;
   section?: string;
+  /** School display name — set only on cross-school (super admin) result views. */
+  schoolName?: string | null;
   imageUrl: string;
   correctedImageUrl?: string;
   answers?: Record<string, string[]>;
@@ -182,6 +184,68 @@ export type OmrLiveDetectionResult = {
   overlay?: OmrLiveOverlay | null;
 };
 
+export type OmrLeaderboardEntry = {
+  sheetId: string;
+  studentId: string | null;
+  studentName: string | null;
+  rollNumber: string | null;
+  classNumber: string | null;
+  section: string | null;
+  marksObtained: number;
+  totalMarks: number;
+  percentage: number;
+  rank: number;
+  /** Set only in the student-facing leaderboard, to highlight their own row. */
+  isMe?: boolean;
+};
+
+export type OmrLeaderboardSection = {
+  topper: OmrLeaderboardEntry | null;
+  entries: OmrLeaderboardEntry[];
+};
+
+export type OmrSubjectLeaderboard = OmrLeaderboardSection & { subject: string };
+
+export type OmrLeaderboard = {
+  assessment: OmrAssessment;
+  overall: OmrLeaderboardSection;
+  bySubject: OmrSubjectLeaderboard[];
+};
+
+export type OmrSchoolAssessmentSummary = {
+  assessmentId: string;
+  name: string;
+  subject?: string;
+  classNumber?: string;
+  examDate?: string;
+  sheetsCount: number;
+  averagePercentage: number;
+  topper: OmrLeaderboardEntry | null;
+};
+
+export type OmrSchoolSummary = {
+  totalAssessments: number;
+  totalSheets: number;
+  overallAveragePercentage: number;
+  assessments: OmrSchoolAssessmentSummary[];
+};
+
+/** Cross-school ranking for one assessment — how every school that scanned
+ * sheets for this paper compares against the others. Super admin only. */
+export type OmrSchoolLeaderboardEntry = {
+  schoolAdminId: string;
+  schoolName: string;
+  sheetsCount: number;
+  averagePercentage: number;
+  topper: OmrLeaderboardEntry | null;
+  rank: number;
+};
+
+export type OmrSchoolLeaderboard = {
+  assessment: OmrAssessment;
+  schools: OmrSchoolLeaderboardEntry[];
+};
+
 function idOf(row: Partial<OmrAssessment> | null | undefined): string {
   return String(row?.id || row?._id || '');
 }
@@ -299,6 +363,12 @@ export async function saListOmrResults(assessmentId: string): Promise<OmrSheetRe
   const res = await saFetch<OmrSheetResult[]>(`${SA}/omr/assessments/${assessmentId}/results`);
   if (!res.ok) throw new Error(res.message || 'Failed to list results');
   return res.data || [];
+}
+
+export async function saGetOmrSchoolLeaderboard(assessmentId: string): Promise<OmrSchoolLeaderboard> {
+  const res = await saFetch<OmrSchoolLeaderboard>(`${SA}/omr/assessments/${assessmentId}/school-leaderboard`);
+  if (!res.ok) throw new Error(res.message || 'Failed to load school leaderboard');
+  return res.data as OmrSchoolLeaderboard;
 }
 
 export async function teacherListOmrAssessments(params?: {
@@ -520,4 +590,69 @@ export async function studentListOmrResults(): Promise<OmrSheetResult[]> {
   const res = await apiFetch('/api/student/omr/results');
   if (!res.ok) throw new Error(res.message || 'Failed to load results');
   return unwrapApiRows<OmrSheetResult>(res.data);
+}
+
+function leaderboardQuery(params?: { classNumber?: string; section?: string }): string {
+  const q = new URLSearchParams();
+  if (params?.classNumber) q.set('classNumber', params.classNumber);
+  if (params?.section) q.set('section', params.section);
+  const qs = q.toString();
+  return qs ? `?${qs}` : '';
+}
+
+function normalizeOmrLeaderboard(payload: unknown): OmrLeaderboard {
+  const data = unwrapApiData<OmrLeaderboard>(payload);
+  if (!data?.overall) throw new Error('Failed to load leaderboard');
+  return {
+    ...data,
+    overall: {
+      topper: data.overall.topper ?? null,
+      entries: Array.isArray(data.overall.entries) ? data.overall.entries : [],
+    },
+    bySubject: Array.isArray(data.bySubject) ? data.bySubject : [],
+  };
+}
+
+export async function adminGetOmrLeaderboard(
+  assessmentId: string,
+  params?: { classNumber?: string; section?: string },
+): Promise<OmrLeaderboard> {
+  const res = await apiFetch(
+    `/api/admin/omr/assessments/${assessmentId}/leaderboard${leaderboardQuery(params)}`,
+  );
+  if (!res.ok) throw new Error(res.message || 'Failed to load leaderboard');
+  return normalizeOmrLeaderboard(res.data);
+}
+
+export async function teacherGetOmrLeaderboard(
+  assessmentId: string,
+  params?: { classNumber?: string; section?: string },
+): Promise<OmrLeaderboard> {
+  const res = await apiFetch(
+    `/api/teacher/omr/assessments/${assessmentId}/leaderboard${leaderboardQuery(params)}`,
+  );
+  if (!res.ok) throw new Error(res.message || 'Failed to load leaderboard');
+  return normalizeOmrLeaderboard(res.data);
+}
+
+export async function studentGetOmrLeaderboard(
+  assessmentId: string,
+  params?: { classNumber?: string; section?: string },
+): Promise<OmrLeaderboard> {
+  const res = await apiFetch(
+    `/api/student/omr/assessments/${assessmentId}/leaderboard${leaderboardQuery(params)}`,
+  );
+  if (!res.ok) throw new Error(res.message || 'Failed to load leaderboard');
+  return normalizeOmrLeaderboard(res.data);
+}
+
+export async function adminGetOmrSchoolSummary(): Promise<OmrSchoolSummary> {
+  const res = await apiFetch('/api/admin/omr/school-summary');
+  if (!res.ok) throw new Error(res.message || 'Failed to load school summary');
+  const data = unwrapApiData<OmrSchoolSummary>(res.data);
+  if (!data) throw new Error('Failed to load school summary');
+  return {
+    ...data,
+    assessments: Array.isArray(data.assessments) ? data.assessments : [],
+  };
 }

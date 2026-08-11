@@ -28,7 +28,7 @@ import { API_BASE_URL } from '@/src/lib/api';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout } from '@/src/design-system/tokens/spacing';
 
-function formatPct(n?: number) {
+export function formatPct(n?: number) {
   if (n == null || Number.isNaN(n)) return '—';
   return `${Math.round(n * 10) / 10}%`;
 }
@@ -38,7 +38,7 @@ function fullImageUrl(imageUrl?: string) {
   return /^https?:\/\//i.test(imageUrl) ? imageUrl : `${API_BASE_URL}${imageUrl}`;
 }
 
-function useOmrAccountBack(accountHref: string) {
+export function useOmrAccountBack(accountHref: string) {
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromAccount = isFromAccountParam(from);
@@ -181,7 +181,7 @@ function rankLine(r: OmrSheetResult) {
   return parts.join(' · ') || null;
 }
 
-function useOmrStyles() {
+export function useOmrStyles() {
   const { colors, isDark } = useAppAppearance();
   const styles = useMemo(
     () =>
@@ -235,7 +235,7 @@ function useOmrStyles() {
   return { colors, styles };
 }
 
-function ScreenChrome({
+export function ScreenChrome({
   title,
   subtitle,
   onBack,
@@ -321,7 +321,7 @@ function ResultCard({ row, onPress }: { row: OmrSheetResult; onPress?: () => voi
   );
 }
 
-function AssessmentPickCard({
+export function AssessmentPickCard({
   row,
   onPress,
 }: {

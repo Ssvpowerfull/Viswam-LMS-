@@ -70,7 +70,13 @@ export function networkErrorMessage(raw: string | null | undefined): string | nu
   if (/Cannot reach|Network request failed|Failed to fetch/i.test(t)) {
     return 'Cannot reach the API. Confirm the backend is running on your PC and you are on the same Wi‑Fi.';
   }
-  if (/Python|OMR|cv2|OpenCV/i.test(t)) {
+  // Only rewrite real engine/runtime failures — do not match every string that
+  // merely contains "OMR" (that hid useful scan errors behind this banner).
+  if (
+    /Failed to run OMR|OMR scanner produced no output|OMR scanner returned invalid JSON|python was not found|No module named ['\"]?cv2|import cv2|OpenCV/i.test(
+      t,
+    )
+  ) {
     return 'Scanner engine is not ready on the server. Check Python/OpenCV on the backend.';
   }
   return t.replace(/\s*API:\s*https?:\/\/\S+/i, '').trim() || t;

@@ -25,9 +25,36 @@ function isWindowsStorePythonStub(binPath) {
   return normalized.includes('\\windowsapps\\');
 }
 
+/** Normalize env paths (forward slashes / quoted values from .env). */
+function normalizeBinPath(value) {
+  let v = String(value || '').trim().replace(/^["']|["']$/g, '');
+  if (!v) return '';
+  // dotenv can mangle unquoted Windows backslashes — accept forward slashes.
+  if (/^[A-Za-z]:[\\/]/.test(v) || v.startsWith('\\\\') || v.startsWith('/')) {
+    try {
+      v = path.normalize(v);
+    } catch {
+      /* keep raw */
+    }
+  }
+  return v;
+}
+
+function pathExistsAsFile(binPath) {
+  const v = String(binPath || '');
+  // Named commands on PATH (py / python) are not absolute files.
+  if (!v.includes('\\') && !v.includes('/') && !/^[A-Za-z]:/.test(v)) return true;
+  try {
+    return fs.existsSync(v) && fs.statSync(v).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function pythonLooksUsable(binPath) {
   if (!binPath) return false;
   if (process.platform === 'win32' && isWindowsStorePythonStub(binPath)) return false;
+  if (!pathExistsAsFile(binPath)) return false;
   try {
     const probe = spawnSync(binPath, ['-c', 'import cv2,numpy; print("ok")'], {
       encoding: 'utf8',
@@ -43,9 +70,15 @@ function pythonLooksUsable(binPath) {
 function candidatePythonBins() {
   const out = [];
   const push = (value) => {
-    const v = String(value || '').trim();
+    const v = normalizeBinPath(value);
     if (v && !out.includes(v)) out.push(v);
   };
+
+  // On Windows prefer the launcher first — absolute Python312 paths often go
+  // missing after reinstalls and then surface as spawn ENOENT in the app.
+  if (process.platform === 'win32') {
+    push('py');
+  }
 
   push(process.env.OMR_PYTHON_BIN);
   push(process.env.PYTHON_BIN);
@@ -64,7 +97,6 @@ function candidatePythonBins() {
       if (!fs.existsSync(root)) continue;
       try {
         const entries = fs.readdirSync(root, { withFileTypes: true });
-        // Prefer higher versions first when scanning Python3xx folders.
         const dirs = entries
           .filter((e) => e.isDirectory() && /^Python3\d+/i.test(e.name))
           .map((e) => e.name)
@@ -77,10 +109,12 @@ function candidatePythonBins() {
         /* ignore unreadable roots */
       }
     }
-    push('py');
     push('python');
     push('python3');
   } else {
+    // Prefer the DigitalOcean OMR venv when present (production droplet).
+    push('/opt/omr-venv/bin/python');
+    push('/opt/omr-venv/bin/python3');
     push('python3');
     push('python');
   }
@@ -93,7 +127,6 @@ export function resolvePythonBin() {
 
   for (const candidate of candidatePythonBins()) {
     if (candidate === 'py') {
-      // Windows Python launcher — prefer 3.x explicitly.
       try {
         const probe = spawnSync('py', ['-3', '-c', 'import cv2,numpy; print("ok")'], {
           encoding: 'utf8',
@@ -102,6 +135,7 @@ export function resolvePythonBin() {
         });
         if (probe.status === 0 && String(probe.stdout || '').includes('ok')) {
           resolvedPythonBin = 'py';
+          console.log('[omr-python] using launcher: py -3');
           return resolvedPythonBin;
         }
       } catch {
@@ -112,16 +146,20 @@ export function resolvePythonBin() {
 
     if (pythonLooksUsable(candidate)) {
       resolvedPythonBin = candidate;
+      console.log(`[omr-python] using: ${candidate}`);
       return resolvedPythonBin;
     }
   }
 
-  // Last resort: whatever PATH says (may still be the Store stub on Windows).
-  resolvedPythonBin =
-    process.env.OMR_PYTHON_BIN ||
-    process.env.PYTHON_BIN ||
-    (process.platform === 'win32' ? 'python' : 'python3');
+  // Last resort: named command only (never a missing absolute path → ENOENT).
+  resolvedPythonBin = process.platform === 'win32' ? 'py' : 'python3';
+  console.warn(`[omr-python] fallback (unverified): ${resolvedPythonBin}`);
   return resolvedPythonBin;
+}
+
+/** Clear cached bin after spawn ENOENT so the next request re-probes. */
+export function resetPythonBinCache() {
+  resolvedPythonBin = null;
 }
 
 export function pythonSpawnArgs(scriptArgs) {

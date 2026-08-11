@@ -1,7 +1,7 @@
 import { spawn } from 'child_process';
 import fs from 'fs';
 
-import { SCANNER_DIR, SCANNER_SCRIPT, TEMPLATE_PATH, pythonSpawnArgs } from './omrPythonEnv.js';
+import { SCANNER_DIR, SCANNER_SCRIPT, TEMPLATE_PATH, pythonSpawnArgs, resetPythonBinCache } from './omrPythonEnv.js';
 import { detectLiveViaWorker, isWorkerHealthy, processViaWorker } from './omrWorker.js';
 
 export { SCANNER_DIR, TEMPLATE_PATH };
@@ -35,7 +35,7 @@ export function isScannerAvailable() {
  * Spawns omr_scanner.py and parses its JSON stdout. Never throws — always
  * resolves to { ok: true, ...fields } or { ok: false, error }.
  */
-function runScanner(imagePath, extraArgs, timeoutMs) {
+function runScanner(imagePath, extraArgs, timeoutMs, { retried = false } = {}) {
   return new Promise((resolve) => {
     if (!isScannerAvailable()) {
       resolve({ ok: false, error: 'OMR scanner script not available on this server' });
@@ -52,6 +52,11 @@ function runScanner(imagePath, extraArgs, timeoutMs) {
     try {
       child = spawn(pythonBin, args, { windowsHide: true });
     } catch (err) {
+      if (!retried && err?.code === 'ENOENT') {
+        resetPythonBinCache();
+        resolve(runScanner(imagePath, extraArgs, timeoutMs, { retried: true }));
+        return;
+      }
       resolve({ ok: false, error: `Failed to start Python (${pythonBin}): ${err.message}` });
       return;
     }
@@ -76,6 +81,14 @@ function runScanner(imagePath, extraArgs, timeoutMs) {
 
     child.on('error', (err) => {
       if (settled) return;
+      // Stale absolute path (common after Python reinstall) — re-probe once.
+      if (!retried && err?.code === 'ENOENT') {
+        settled = true;
+        clearTimeout(timer);
+        resetPythonBinCache();
+        resolve(runScanner(imagePath, extraArgs, timeoutMs, { retried: true }));
+        return;
+      }
       settled = true;
       clearTimeout(timer);
       const hint = err.code === 'ENOENT' ? ` (is "${pythonBin}" installed and on PATH?)` : '';
@@ -96,7 +109,7 @@ function runScanner(imagePath, extraArgs, timeoutMs) {
         const stderrText = stderr.trim().slice(0, 500);
         const storeHint =
           /python was not found|microsoft store|app execution aliases/i.test(stderrText)
-            ? ' Set OMR_PYTHON_BIN to your real Python path (e.g. %LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe).'
+            ? ' Set OMR_PYTHON_BIN to your real Python path (use forward slashes), e.g. C:/Users/YOU/AppData/Local/Programs/Python/Python312/python.exe.'
             : '';
         resolve({
           ok: false,

@@ -147,7 +147,11 @@ function withAndroidTvRemoteKeys(config) {
       }
     }
 
-    if (!source.includes('AndroidTvLandscape')) {
+    // Skip if already present (marker or hand-written equivalent) to avoid duplicate vals.
+    const hasTvLandscape =
+      source.includes('AndroidTvLandscape') ||
+      source.includes('SCREEN_ORIENTATION_SENSOR_LANDSCAPE');
+    if (!hasTvLandscape) {
       const onCreateAnchor = '  override fun onCreate(savedInstanceState: Bundle?) {';
       const orientationSetup = `
     // @generated begin AndroidTvLandscape

@@ -27,10 +27,6 @@ class MainActivity : ReactActivity() {
       requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
     // @generated end AndroidTvLandscape
-    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-    if (uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    }
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.
@@ -39,10 +35,9 @@ class MainActivity : ReactActivity() {
     SplashScreenManager.registerOnActivity(this)
     // @generated end expo-splashscreen
     super.onCreate(null)
-// @generated begin react-native-google-cast-onCreate - expo prebuild (DO NOT MODIFY) sync-489050f2bf9933a98bbd9d93137016ae14c22faa
+    // @generated begin react-native-google-cast-onCreate - expo prebuild (DO NOT MODIFY) sync-489050f2bf9933a98bbd9d93137016ae14c22faa
     RNGCCastContext.getSharedInstance(this)
-// @generated end react-native-google-cast-onCreate
-    RNGCCastContext.getSharedInstance(this)
+    // @generated end react-native-google-cast-onCreate
   }
 
   /**

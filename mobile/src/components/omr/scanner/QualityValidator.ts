@@ -37,7 +37,9 @@ const RETAKE_MESSAGES: Record<OmrValidationStatus, string> = {
 
 function normalize(status: string | null | undefined): OmrValidationStatus | null {
   if (!status) return null;
-  return status in LIVE_MESSAGES ? (status as OmrValidationStatus) : null;
+  // Backend camera pipeline historically used "quality-low".
+  const key = status === 'quality-low' ? 'low-quality' : status;
+  return key in LIVE_MESSAGES ? (key as OmrValidationStatus) : null;
 }
 
 /** Short phrase shown live, under the shutter, while framing the sheet. */

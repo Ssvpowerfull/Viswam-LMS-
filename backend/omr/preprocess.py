@@ -119,6 +119,28 @@ def best_threshold(gray: np.ndarray) -> tuple[str, np.ndarray]:
     return best_name, best_bin
 
 
+def upscale_for_omr(bgr: np.ndarray, *, target_long_edge: int = 2800) -> tuple[np.ndarray, float]:
+    """Upscale small phone stills so corner/bubble detectors have enough pixels.
+
+    In-app Expo captures are often ~1200–1600px on the long edge. Without
+    upscaling, ring-anchor matching and bubble sampling fail even when the
+    sheet is clearly visible. Returns (image, scale_applied).
+    """
+    if bgr is None or bgr.size == 0:
+        return bgr, 1.0
+    h, w = int(bgr.shape[0]), int(bgr.shape[1])
+    long_edge = max(h, w)
+    if long_edge <= 0 or long_edge >= target_long_edge:
+        return bgr, 1.0
+    scale = float(target_long_edge) / float(long_edge)
+    # Cap extreme blow-ups of tiny thumbnails (chat screenshots).
+    scale = min(scale, 2.75)
+    if scale <= 1.05:
+        return bgr, 1.0
+    out = cv2.resize(bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    return out, scale
+
+
 def clarity_boost_bgr(bgr: np.ndarray, *, strong: bool = False) -> np.ndarray:
     """Extra clarity pass for phone captures before bubble reading.
 

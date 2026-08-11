@@ -44,23 +44,17 @@ from .template_loader import bubble_radius_px, load_template, read_image_any, te
 CAMERA_QUALITY_ERROR = 'Scan quality is too low. Please scan again.'
 
 # Camera-only gates (do not touch upload constants).
-_MIN_BLUR_VAR = 25.0
-_MIN_BRIGHTNESS = 65.0
-_MAX_BRIGHTNESS = 250.0
-_MIN_WARP_LOCK = 0.45
-_MIN_BUBBLE_DIAMETER_PX = 8.0
-_MIN_SHORT_SIDE = 700
-# Coverage is scored, not a hard gate. Tiny islands only matter when corners
-# were NOT locked — if all four corners are found, coverage alone must never
-# reject (camera zoom / framing handles making the sheet larger).
-COVERAGE_HARD_FLOOR = 0.28
-# Combined 0..100 quality must clear this to auto-capture / run OMR. Kept in
-# line with scanner.py's own soft-only floor (qscore < 40 is a warning, not a
-# reject, downstream) — this pre-decode gate should only stop captures the
-# decode step has no chance on, not ones it can still work with.
-MIN_COMBINED_QUALITY = 38.0
+MIN_COMBINED_QUALITY = 32.0
 # Kept for callers that still import the old name — no longer a hard reject.
 MIN_SHEET_FILL_FRAC = 0.60
+
+_MIN_BLUR_VAR = 18.0
+_MIN_BRIGHTNESS = 55.0
+_MAX_BRIGHTNESS = 252.0
+_MIN_WARP_LOCK = 0.40
+_MIN_BUBBLE_DIAMETER_PX = 6.0
+_MIN_SHORT_SIDE = 600
+COVERAGE_HARD_FLOOR = 0.22
 
 
 def quad_fill_fraction(quad, img_w: int, img_h: int) -> float:

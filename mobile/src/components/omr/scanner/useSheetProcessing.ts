@@ -203,9 +203,12 @@ export function useSheetProcessing({
       if (!result.ok) {
         const cornersMissing =
           CORNER_FAILURE_STATUSES.has(String(result.status || '')) || missingCorners.length > 0;
+        // Prefer the server's concrete error — unknown statuses used to always
+        // collapse to the generic "Scan quality is too low" banner.
+        const backendError = String(result.error || result.message || '').trim();
         const message = cornersMissing
           ? "Couldn't detect the complete sheet. Please fit all 4 corners and try again."
-          : retakeMessage(result.status) || result.error || 'Could not read this sheet';
+          : backendError || retakeMessage(result.status) || 'Could not read this sheet';
         // eslint-disable-next-line no-console
         console.log(
           `[omr-debug] FAILED_BRANCH status=${result.status ?? '-'} cornersMissing=${cornersMissing} ` +

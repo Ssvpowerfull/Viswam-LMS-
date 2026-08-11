@@ -162,6 +162,9 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
   } else {
     body = (
       <View style={styles.root}>
+        {/* Keep camera mounted for fast retake, but hide it once a still is on
+            screen — otherwise landscape photos letterbox and the live preview
+            bleeds through as fake “tiled” stripes. */}
         <CameraView
           ref={cameraRef}
           style={StyleSheet.absoluteFill}
@@ -175,6 +178,9 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
           onAvailableLensesChanged={(ev) => camera.onAvailableLensesChanged(ev?.lenses || [])}
           onCameraReady={() => void camera.onCameraReady()}
         />
+        {state.photoUri || showingCorrection || manualAdjusting ? (
+          <View style={[StyleSheet.absoluteFill, styles.stillCover]} pointerEvents="none" />
+        ) : null}
 
         {state.phase === 'idle' && tick ? (
           <CaptureOverlay
@@ -185,7 +191,12 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
         ) : null}
 
         {state.photoUri && !manualAdjusting && !showingCorrection ? (
-          <Image key={state.photoUri} source={{ uri: state.photoUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+          <Image
+            key={state.photoUri}
+            source={{ uri: state.photoUri }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="contain"
+          />
         ) : null}
 
         {busy ? (
@@ -298,6 +309,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#050A14' },
+  stillCover: { backgroundColor: '#050A14' },
   busyCover: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: '#050A14',

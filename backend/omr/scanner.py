@@ -59,7 +59,7 @@ from .constants import (
 )
 from .detector import localize_sheet
 from .grader import build_success_payload
-from .preprocess import enhance_for_bubbles, clarity_boost_bgr
+from .preprocess import enhance_for_bubbles, clarity_boost_bgr, upscale_for_omr
 from .quality import evaluate_quality, laplacian_variance
 from .template_loader import bubble_radius_px, load_template, read_image_any, template_size
 from .yolo_fallback import refine_uncertain_bubbles
@@ -248,6 +248,14 @@ def scan(
             file=sys.stderr,
             flush=True,
         )
+        img, up_scale = upscale_for_omr(img, target_long_edge=2800)
+        if up_scale > 1.05:
+            _h0, _w0 = int(img.shape[0]), int(img.shape[1])
+            print(
+                f'[omr-debug] UPSCALE applied scale={up_scale:.2f} -> dims={_w0}x{_h0}',
+                file=sys.stderr,
+                flush=True,
+            )
 
     # Pure diagnostic — does not affect recognition. Hashes the exact bytes
     # scan() reads from disk so this can be diff'd against camera_pipeline's
@@ -432,12 +440,28 @@ def scan(
     # essentially random pixels. ArUco locks and near-perfect warpLock are
     # exempted: those are independent, stronger geometric signals that can
     # legitimately coexist with a ring match washed out by blur/glare.
-    if (
+    #
+    # Soften for distant phone stills: a decent warpLock with document corners
+    # is enough to attempt decode — ring match often fails when the sheet is
+    # small in frame even though bubbles are still readable after upscale.
+    weak_ring_evidence = (
         not align_trusted
         and ring_anchor_evidence < RING_ANCHOR_PLAUSIBILITY_FLOOR
         and warp_lock < 0.97
         and not method.startswith('aruco')
-    ):
+    )
+    if weak_ring_evidence and warp_lock >= 0.55 and aligned:
+        warnings.append(
+            f'ring-anchor-soft:{ring_anchor_evidence}:warp={warp_lock:.2f}:continuing'
+        )
+        print(
+            f'[omr-debug] WARN ring-anchor-soft evidence={ring_anchor_evidence} '
+            f'floor={RING_ANCHOR_PLAUSIBILITY_FLOOR} warpLock={warp_lock:.3f} (processing anyway)',
+            file=sys.stderr,
+            flush=True,
+        )
+        weak_ring_evidence = False
+    if weak_ring_evidence:
         print(
             f'[omr-debug] FAILURE_REASON=warp-verification-failed ringAnchorEvidence={ring_anchor_evidence} '
             f'floor={RING_ANCHOR_PLAUSIBILITY_FLOOR} warpLock={warp_lock:.3f} alignTrusted={align_trusted} '
@@ -1309,20 +1333,31 @@ def scan(
         }
 
     if overall_confidence < MIN_SCAN_CONFIDENCE and answered_n == 0:
+        # Soft warn for empty low-confidence reads — still return a result so
+        # the teacher can Adjust corners / retake with a concrete preview,
+        # instead of a dead-end "quality too low" banner with no sheet data.
         print(
-            f'[omr-debug] FAILURE_REASON=low-scan-confidence overallConfidence={overall_confidence:.3f} '
-            f'minRequired={MIN_SCAN_CONFIDENCE} answeredCount={answered_n}',
+            f'[omr-debug] WARN low-scan-confidence overallConfidence={overall_confidence:.3f} '
+            f'minRequired={MIN_SCAN_CONFIDENCE} answeredCount={answered_n} (returning soft fail)',
             file=sys.stderr,
             flush=True,
         )
         return {
             'ok': False,
-            'error': LOW_SCAN_CONFIDENCE_ERROR,
+            'status': 'low-quality',
+            'error': (
+                'Could not read answers clearly. Move closer so the sheet fills more of the frame, '
+                'hold steady, then retake — or use Adjust corners.'
+            ),
+            'message': (
+                'Could not read answers clearly. Move closer so the sheet fills more of the frame, '
+                'hold steady, then retake — or use Adjust corners.'
+            ),
             'scanConfidence': round(overall_confidence, 3),
             'rollNumber': roll_number,
             'rollNumberComplete': roll_number_complete,
             'rollNumberConfidence': round(roll_mean_conf, 3),
-            'warnings': warnings,
+            'warnings': warnings + ['low-scan-confidence'],
             'aligned': aligned,
             'localizationMethod': method,
             'cornersVerified': True,

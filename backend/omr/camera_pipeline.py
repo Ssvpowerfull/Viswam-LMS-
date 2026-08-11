@@ -48,14 +48,17 @@ _MIN_BLUR_VAR = 25.0
 _MIN_BRIGHTNESS = 65.0
 _MAX_BRIGHTNESS = 250.0
 _MIN_WARP_LOCK = 0.45
-_MIN_BUBBLE_DIAMETER_PX = 10.0
-_MIN_SHORT_SIDE = 800
+_MIN_BUBBLE_DIAMETER_PX = 8.0
+_MIN_SHORT_SIDE = 700
 # Coverage is scored, not a hard gate. Tiny islands only matter when corners
 # were NOT locked — if all four corners are found, coverage alone must never
 # reject (camera zoom / framing handles making the sheet larger).
 COVERAGE_HARD_FLOOR = 0.28
-# Combined 0..100 quality must clear this to auto-capture / run OMR.
-MIN_COMBINED_QUALITY = 55.0
+# Combined 0..100 quality must clear this to auto-capture / run OMR. Kept in
+# line with scanner.py's own soft-only floor (qscore < 40 is a warning, not a
+# reject, downstream) — this pre-decode gate should only stop captures the
+# decode step has no chance on, not ones it can still work with.
+MIN_COMBINED_QUALITY = 38.0
 # Kept for callers that still import the old name — no longer a hard reject.
 MIN_SHEET_FILL_FRAC = 0.60
 

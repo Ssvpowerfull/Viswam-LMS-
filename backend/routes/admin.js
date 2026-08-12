@@ -31,6 +31,8 @@ import {
   listAdminOmrResults,
   getAdminOmrLeaderboard,
   getAdminOmrSchoolSummary,
+  listAdminOmrTestReports,
+  getAdminOmrTestReport,
 } from '../controllers/omrController.js';
 import { cleanCsvCell } from '../utils/csv-encoding.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
@@ -492,5 +494,7 @@ router.get('/omr/assessments', listAdminOmrAssessments);
 router.get('/omr/assessments/:id/results', listAdminOmrResults);
 router.get('/omr/assessments/:id/leaderboard', getAdminOmrLeaderboard);
 router.get('/omr/school-summary', getAdminOmrSchoolSummary);
+router.get('/omr/test-reports', listAdminOmrTestReports);
+router.get('/omr/test-report', getAdminOmrTestReport);
 
 export default router;

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  BackHandler,
   Image,
   Modal,
   Pressable,
@@ -14,15 +16,22 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  adminGetOmrTestReport,
   adminListOmrAssessments,
   adminListOmrResults,
+  adminListOmrTestReports,
   studentListOmrResults,
+  teacherGetOmrTestReport,
   teacherListOmrAssessments,
   teacherListOmrResults,
+  teacherListOmrTestReports,
   type OmrAssessment,
   type OmrQuestion,
   type OmrSheetResult,
+  type OmrTestReport,
+  type OmrTestReportGroup,
 } from '@/src/lib/omr-api';
+import { downloadOmrTestReportCsv } from '@/src/lib/omr-test-report-csv';
 import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { API_BASE_URL } from '@/src/lib/api';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -252,12 +261,25 @@ export function ScreenChrome({
 }) {
   const { colors, styles } = useOmrStyles();
   const router = useRouter();
+  const handleBack = useCallback(() => {
+    if (onBack) onBack();
+    else router.back();
+  }, [onBack, router]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleBack]);
+
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Pressable
           style={styles.backBtn}
-          onPress={onBack || (() => router.back())}
+          onPress={handleBack}
           accessibilityLabel="Back"
         >
           <Ionicons name="chevron-back" size={22} color={colors.text} />
@@ -404,19 +426,194 @@ export function StudentOmrResultsScreen() {
   );
 }
 
+function ModeToggle({
+  mode,
+  onChange,
+}: {
+  mode: 'subject' | 'report';
+  onChange: (mode: 'subject' | 'report') => void;
+}) {
+  const { colors, isDark } = useAppAppearance();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+        overflow: 'hidden',
+        marginBottom: 4,
+      }}
+    >
+      {(['subject', 'report'] as const).map((m) => (
+        <Pressable
+          key={m}
+          onPress={() => onChange(m)}
+          style={{
+            flex: 1,
+            paddingVertical: 10,
+            alignItems: 'center',
+            backgroundColor: mode === m ? colors.accent : isDark ? 'rgba(255,255,255,0.06)' : colors.surface,
+          }}
+        >
+          <Text style={{ color: mode === m ? '#fff' : colors.text, fontWeight: '700', fontSize: 13 }}>
+            {m === 'subject' ? 'By Subject' : 'Test Report'}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function TestReportGroupCard({ row, onPress }: { row: OmrTestReportGroup; onPress: () => void }) {
+  const { colors, styles } = useOmrStyles();
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      <View style={styles.row}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.cardTitle}>{row.name}</Text>
+          <Text style={styles.cardMeta}>
+            {[
+              row.classNumber ? `Class ${row.classNumber}` : null,
+              row.program || null,
+              row.subjects.join(', '),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      </View>
+    </Pressable>
+  );
+}
+
+const reportTableStyles = StyleSheet.create({
+  row: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 8 },
+  headerRow: { borderBottomWidth: 1 },
+  cell: { width: 90, paddingHorizontal: 6, fontSize: 12 },
+  rollCell: { width: 120 },
+  headerText: { fontWeight: '800' },
+});
+
+/** Combined subject-by-subject table for one Test Name + Program, matching
+ * the paper test-tracking sheet — Roll No, one column per subject, Total,
+ * %, Rank — plus a CSV export of the same layout. */
+function TestReportTable({ report }: { report: OmrTestReport }) {
+  const { colors, styles } = useOmrStyles();
+  const [downloading, setDownloading] = useState(false);
+
+  const onDownload = async () => {
+    setDownloading(true);
+    try {
+      await downloadOmrTestReportCsv(report);
+    } catch (e) {
+      Alert.alert('Download failed', e instanceof Error ? e.message : 'Could not save the CSV.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <View style={{ gap: 10 }}>
+      <Pressable
+        onPress={onDownload}
+        disabled={downloading}
+        style={({ pressed }) => [
+          styles.card,
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            opacity: downloading ? 0.6 : pressed ? 0.88 : 1,
+          },
+        ]}
+      >
+        <Ionicons name="download-outline" size={18} color={colors.accent} />
+        <Text style={[styles.cardTitle, { color: colors.accent }]}>
+          {downloading ? 'Saving…' : 'Download CSV'}
+        </Text>
+      </Pressable>
+
+      {report.rows.length === 0 ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>No results yet</Text>
+          <Text style={styles.emptySub}>No scanned sheets found for this test.</Text>
+        </View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator>
+          <View>
+            <View style={[reportTableStyles.row, reportTableStyles.headerRow, { borderColor: colors.border }]}>
+              <Text
+                style={[reportTableStyles.cell, reportTableStyles.rollCell, reportTableStyles.headerText, { color: colors.text }]}
+              >
+                Roll No
+              </Text>
+              {report.subjects.map((subject) => (
+                <Text
+                  key={subject}
+                  style={[reportTableStyles.cell, reportTableStyles.headerText, { color: colors.text }]}
+                >
+                  {subject}
+                </Text>
+              ))}
+              <Text style={[reportTableStyles.cell, reportTableStyles.headerText, { color: colors.text }]}>Total</Text>
+              <Text style={[reportTableStyles.cell, reportTableStyles.headerText, { color: colors.text }]}>%</Text>
+              <Text style={[reportTableStyles.cell, reportTableStyles.headerText, { color: colors.text }]}>Rank</Text>
+            </View>
+            {report.rows.map((row, idx) => (
+              <View
+                key={row.rollNumber || idx}
+                style={[
+                  reportTableStyles.row,
+                  { borderColor: colors.border, backgroundColor: idx % 2 ? colors.surface : 'transparent' },
+                ]}
+              >
+                <Text
+                  style={[reportTableStyles.cell, reportTableStyles.rollCell, { color: colors.text }]}
+                  numberOfLines={2}
+                >
+                  {row.rollNumber || '—'}
+                  {row.studentName ? `\n${row.studentName}` : ''}
+                </Text>
+                {report.subjects.map((subject) => (
+                  <Text key={subject} style={[reportTableStyles.cell, { color: colors.textMuted }]}>
+                    {row.marks[subject]?.obtained ?? '—'}
+                  </Text>
+                ))}
+                <Text style={[reportTableStyles.cell, { color: colors.text, fontWeight: '700' }]}>{row.total}</Text>
+                <Text style={[reportTableStyles.cell, { color: colors.textMuted }]}>{formatPct(row.percentage)}</Text>
+                <Text style={[reportTableStyles.cell, { color: colors.accent, fontWeight: '700' }]}>#{row.rank}</Text>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
 function AssessmentResultsHub({
   title,
   loadAssessments,
   loadResults,
   accountHref,
+  loadTestReportGroups,
+  loadTestReport,
 }: {
   title: string;
   loadAssessments: () => Promise<OmrAssessment[]>;
   loadResults: (assessmentId: string) => Promise<OmrSheetResult[]>;
   accountHref: string;
+  loadTestReportGroups: () => Promise<OmrTestReportGroup[]>;
+  loadTestReport: (
+    group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+  ) => Promise<OmrTestReport>;
 }) {
   const { styles } = useOmrStyles();
   const onBackToAccount = useOmrAccountBack(accountHref);
+  const [mode, setMode] = useState<'subject' | 'report'>('subject');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [assessments, setAssessments] = useState<OmrAssessment[]>([]);
@@ -424,6 +621,12 @@ function AssessmentResultsHub({
   const [results, setResults] = useState<OmrSheetResult[]>([]);
   const [resultsLoading, setResultsLoading] = useState(false);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
+
+  const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
+  const [reportGroupsLoading, setReportGroupsLoading] = useState(true);
+  const [selectedGroup, setSelectedGroup] = useState<OmrTestReportGroup | null>(null);
+  const [report, setReport] = useState<OmrTestReport | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
 
   const load = useCallback(
     async (soft?: boolean) => {
@@ -441,9 +644,29 @@ function AssessmentResultsHub({
     [loadAssessments],
   );
 
+  const loadReportGroups = useCallback(
+    async (soft?: boolean) => {
+      if (soft) setRefreshing(true);
+      else setReportGroupsLoading(true);
+      try {
+        setReportGroups(await loadTestReportGroups());
+      } catch {
+        setReportGroups([]);
+      } finally {
+        setReportGroupsLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [loadTestReportGroups],
+  );
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (mode === 'report' && !selectedGroup) void loadReportGroups();
+  }, [mode, selectedGroup, loadReportGroups]);
 
   const openResults = async (row: OmrAssessment) => {
     setSelected(row);
@@ -456,6 +679,44 @@ function AssessmentResultsHub({
       setResultsLoading(false);
     }
   };
+
+  const openReport = async (group: OmrTestReportGroup) => {
+    setSelectedGroup(group);
+    setReportLoading(true);
+    try {
+      setReport(await loadTestReport(group));
+    } catch {
+      setReport(null);
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
+  if (mode === 'report' && selectedGroup) {
+    return (
+      <ScreenChrome
+        title={selectedGroup.name}
+        subtitle={selectedGroup.testName || 'Combined test report'}
+        onBack={() => {
+          setSelectedGroup(null);
+          setReport(null);
+        }}
+        refreshing={refreshing}
+        onRefresh={() => void openReport(selectedGroup)}
+      >
+        {reportLoading ? (
+          <ActivityIndicator />
+        ) : report ? (
+          <TestReportTable report={report} />
+        ) : (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>Couldn't load report</Text>
+            <Text style={styles.emptySub}>Pull to refresh and try again.</Text>
+          </View>
+        )}
+      </ScreenChrome>
+    );
+  }
 
   if (selected) {
     return (
@@ -492,23 +753,39 @@ function AssessmentResultsHub({
   return (
     <ScreenChrome
       title={title}
-      subtitle="Choose an assessment"
+      subtitle={mode === 'subject' ? 'Choose an assessment' : 'Choose a test'}
       onBack={onBackToAccount}
       refreshing={refreshing}
-      onRefresh={() => void load(true)}
+      onRefresh={() => (mode === 'subject' ? void load(true) : void loadReportGroups(true))}
     >
-      {loading ? (
+      <ModeToggle mode={mode} onChange={setMode} />
+      {mode === 'subject' ? (
+        loading ? (
+          <ActivityIndicator />
+        ) : assessments.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>No OMR assessments</Text>
+            <Text style={styles.emptySub}>
+              Super Admin must publish an assessment and assign your school first.
+            </Text>
+          </View>
+        ) : (
+          assessments.map((a) => (
+            <AssessmentPickCard key={a.id} row={a} onPress={() => void openResults(a)} />
+          ))
+        )
+      ) : reportGroupsLoading ? (
         <ActivityIndicator />
-      ) : assessments.length === 0 ? (
+      ) : reportGroups.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>No OMR assessments</Text>
+          <Text style={styles.emptyTitle}>No test reports yet</Text>
           <Text style={styles.emptySub}>
-            Super Admin must publish an assessment and assign your school first.
+            Reports appear once subject papers sharing a Test Name are published and scanned.
           </Text>
         </View>
       ) : (
-        assessments.map((a) => (
-          <AssessmentPickCard key={a.id} row={a} onPress={() => void openResults(a)} />
+        reportGroups.map((g) => (
+          <TestReportGroupCard key={g.key} row={g} onPress={() => void openReport(g)} />
         ))
       )}
     </ScreenChrome>
@@ -522,6 +799,8 @@ export function AdminOmrResultsScreen() {
       accountHref="/admin/profile"
       loadAssessments={adminListOmrAssessments}
       loadResults={adminListOmrResults}
+      loadTestReportGroups={adminListOmrTestReports}
+      loadTestReport={adminGetOmrTestReport}
     />
   );
 }
@@ -533,6 +812,8 @@ export function TeacherOmrResultsScreen() {
       accountHref="/teacher/profile"
       loadAssessments={() => teacherListOmrAssessments()}
       loadResults={(id) => teacherListOmrResults(id)}
+      loadTestReportGroups={teacherListOmrTestReports}
+      loadTestReport={teacherGetOmrTestReport}
     />
   );
 }

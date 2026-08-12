@@ -99,7 +99,7 @@ def finalize_roll_number(
 
     if first < 0 or last < 0:
         return {
-            'rollNumber': '0' if not any(d != '_' for d in raw) else ''.join(raw),
+            'rollNumber': '',
             'display': ''.join(raw),
             'confidence': 0.0,
             'complete': False,
@@ -111,15 +111,16 @@ def finalize_roll_number(
     used_conf = confidences[first : last + 1]
 
     # Phantom leading zeros: empty columns often latch onto the printed "0"
-    # ring. Strip a leading run of 0s when there are 2+ of them, or when a
-    # single leading 0 is clearly weaker than the rest of the roll.
+    # ring. Only strip a *weak* leading run — never eat real interior zeros
+    # inside rolls like 2600016054 (those are not leading).
     n_lead = 0
     while n_lead < len(used) and used[n_lead] == '0':
         n_lead += 1
     if 0 < n_lead < len(used):
         lead_c = float(np.mean(used_conf[:n_lead])) if used_conf else 0.0
         rest_c = float(np.mean(used_conf[n_lead:])) if used_conf[n_lead:] else 0.0
-        if n_lead >= 2 or lead_c < rest_c - 0.08 or lead_c < min_confidence + 0.10:
+        # Require clearly weaker leading zeros (or 3+ phantom zeros).
+        if n_lead >= 3 or lead_c < rest_c - 0.15 or lead_c < min_confidence:
             used = used[n_lead:]
             used_conf = used_conf[n_lead:]
             first = first + n_lead
@@ -231,27 +232,22 @@ def pick_winner(
 
     threshold = adaptive_option_threshold([c for _, c, _, _, _, _, _ in scored], darkness_threshold)
 
-    # Real pen marks need ring contrast. Unit tests pass lc=0 and rely on darkness;
-    # accept inferred contrast only when measured lc was unavailable (exactly 0 and
-    # darkness clearly dominates siblings).
-    # Loosened from 0.20 — was rejecting genuine marks with modest but real
-    # ring contrast on good-quality scans as blank. Needs re-validation.
-    measured_contrast_ok = top_lc >= 0.17
-    # Unit tests / legacy 3-tuples pass lc=0 — accept strong absolute fills.
+    # Real answers must look like a filled bubble — not a tick, cross, center
+    # dot, or stray ink speck. Require both ring contrast and enough of the
+    # disk covered by ink (fill_ratio).
+    MIN_ANSWER_FILL = 0.28
+    measured_contrast_ok = top_lc >= 0.17 and top_fill >= MIN_ANSWER_FILL
+    # Unit tests / legacy 3-tuples pass lc=0 — accept only strong absolute fills.
     inferred_ok = (
         top_lc < 0.05
         and top_eff >= 0.45
         and top_fill >= 0.35
         and top_dark >= darkness_threshold * 1.15
     )
-    # Soft center-dot marks: modest ring contrast but clear sibling dominance.
-    soft_single_ok = (
-        top_lc >= 0.18
-        and top_dark >= 40.0
-        and top_dark >= second_dark + 8.0
-        and (second_lc < 0.14 or second_dark < top_dark * 0.65)
-    )
-    if top_conf < threshold or not (measured_contrast_ok or inferred_ok or soft_single_ok):
+    # Intentionally NO soft-dot path: a dark center speck with low fill_ratio
+    # must not count as an answer (user rule: ticks/crosses/dots/random ink
+    # are not answers).
+    if top_conf < threshold or top_fill < MIN_ANSWER_FILL or not (measured_contrast_ok or inferred_ok):
         blank_conf = float(np.clip(1.0 - top_conf, 0.0, 1.0))
         status = 'erased' if top_state == 'erased' else 'blank'
         return {
@@ -264,22 +260,31 @@ def pick_winner(
             'bubbles': bubbles,
         }
 
-    def _option_clearly_filled(conf, fill, dark, lc, eff) -> bool:
+    def _option_clearly_filled(conf, fill, dark, lc, eff, contrast_floor=None) -> bool:
+        floor = lc_gate if contrast_floor is None else contrast_floor
         if conf < threshold:
             return False
+        # Area coverage gate — rejects ticks/dots that only darken a few pixels.
+        if fill < MIN_ANSWER_FILL:
+            return False
         contrast_ok = (
-            lc >= lc_gate
+            lc >= floor
             or (lc < 0.05 and fill >= 0.35 and dark >= darkness_threshold * 1.15)
-            or (eff >= 0.45 and fill >= 0.35 and dark >= darkness_threshold * 1.15)
+            or (eff >= 0.40 and fill >= 0.35 and dark >= darkness_threshold * 1.10)
         )
-        return contrast_ok and fill >= 0.25 and dark >= darkness_threshold * 0.82
+        return contrast_ok and dark >= darkness_threshold * 0.82
+
+    # Softer contrast floor when collecting multi peers — zone_aligned used to
+    # raise lc_gate to 0.35 and drop real second fills (Q11–13) that still had
+    # clear ink (lc ~0.28–0.34).
+    multi_contrast_floor = min(lc_gate, 0.22)
 
     # Collect every option that is a genuine strong fill and near-parity with
     # the darkest one. Supports Super Admin keys with 2, 3, or 4 correct
     # answers (A–D). Weak neighbor-bleed fills are excluded by the parity bar.
     marked: list[str] = []
     for label, conf, fill, dark, _state, lc, eff in ranked:
-        if not _option_clearly_filled(conf, fill, dark, lc, eff):
+        if not _option_clearly_filled(conf, fill, dark, lc, eff, multi_contrast_floor):
             continue
         # Must look about as dark/confident as the top mark — not a faint bleed.
         if dark < top_dark * 0.78:
@@ -291,24 +296,27 @@ def pick_winner(
             break
 
     if len(marked) >= 2:
-        # True multi needs TWO strong pen fills. Misaligned grids often light
-        # 2–4 options weakly and used to flood the teacher "unsure" popup.
+        # True multi needs TWO real pen fills. Misaligned grids can light
+        # neighbors weakly — require fill+dark parity, but don't demand the
+        # ultra-high local-contrast bar that was dropping real multi marks
+        # in column 1 (Q11–13) while still catching Q31+/Q51+.
         strong_multi = []
+        multi_lc_floor = max(multi_contrast_floor, 0.16)
         for label in marked:
             for lab, conf, fill, dark, _state, lc, eff in ranked:
                 if lab != label:
                     continue
                 if (
-                    fill >= 0.42
-                    and dark >= top_dark * 0.90
-                    and lc >= max(lc_gate, 0.28)
-                    and (top_conf - conf) <= ambiguity_margin * 1.8
+                    fill >= 0.34
+                    and dark >= top_dark * 0.78
+                    and (lc >= multi_lc_floor or (eff >= 0.40 and fill >= 0.38))
+                    and (top_conf - conf) <= max(ambiguity_margin * 2.5, 0.28)
                 ):
                     strong_multi.append(label)
                 break
 
         if len(strong_multi) >= 2:
-            # Genuine multi-mark (2–4 strong fills). Weak bleed no longer counts.
+            # Genuine multi-mark (2–4 strong fills).
             multi_conf = float(
                 min(top_conf, 1.0 - max(0.0, top_conf - (ranked[1][1] if len(ranked) > 1 else 0.0)))
             )
@@ -321,6 +329,33 @@ def pick_winner(
                 'threshold': round(threshold, 4),
                 'bubbles': bubbles,
             }
+
+        # Two+ options already cleared _option_clearly_filled with dark parity.
+        # Prefer reporting multi over silently keeping only the top (that hid
+        # real multi-bubbled rows like Q11–13 / Q33 on phone photos).
+        if len(marked) >= 2 and top_fill >= 0.32 and top_dark >= darkness_threshold * 0.85:
+            peer_ok = 0
+            for lab, conf, fill, dark, _state, lc, eff in ranked:
+                if lab not in marked:
+                    continue
+                if fill >= 0.32 and dark >= top_dark * 0.72:
+                    peer_ok += 1
+            if peer_ok >= 2:
+                multi_conf = float(
+                    min(
+                        top_conf,
+                        1.0 - max(0.0, top_conf - (ranked[1][1] if len(ranked) > 1 else 0.0)),
+                    )
+                )
+                return {
+                    'marked': marked[:4],
+                    'answer': None,
+                    'status': 'multi',
+                    'confidence': round(multi_conf, 4),
+                    'confidencePct': round(multi_conf * 100, 1),
+                    'threshold': round(threshold, 4),
+                    'bubbles': bubbles,
+                }
 
         # Second option was only a bleed / soft neighbor — keep top alone.
         marked = [top_label]
@@ -341,6 +376,27 @@ def pick_winner(
     # 'uncertain' on good-quality scans. Needs re-validation.
     accept_floor = min(uncertain_floor, 0.56)
     if question_conf < accept_floor:
+        # Only flag 'uncertain' when there is a clear pen-like mark that we
+        # still cannot accept. Print noise / grid drift → blank (no teacher
+        # popup). Teachers should only be interrupted for real misreads.
+        looks_like_partial_ink = (
+            top_fill >= 0.38
+            and top_lc >= 0.28
+            and top_dark >= max(48.0, darkness_threshold * 1.05)
+            and top_conf >= max(threshold * 0.85, 0.40)
+        )
+        if not looks_like_partial_ink:
+            blank_conf = float(np.clip(1.0 - top_conf, 0.0, 1.0))
+            return {
+                'marked': [],
+                'answer': None,
+                'status': 'blank',
+                'confidence': round(blank_conf, 4),
+                'confidencePct': round(blank_conf * 100, 1),
+                'threshold': round(threshold, 4),
+                'bubbles': bubbles,
+                'candidate': top_label,
+            }
         return {
             'marked': [],
             'answer': None,

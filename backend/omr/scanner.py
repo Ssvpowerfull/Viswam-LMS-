@@ -866,9 +866,10 @@ def scan(
                 scores = [s for _, s in opts]
                 med = float(np.median(scores))
                 top = max(scores)
-                # Digit 0 needs a harder dominance gate — empty printed rings
-                # latch onto "0" and invent leading zeros like 0000345145.
-                need = 2.45 if label == '0' else 1.8
+                # Digit 0 needs a slightly harder dominance gate — empty printed
+                # rings latch onto "0". Still keep it mild enough for real
+                # Viswam rolls like 2600016054 that legitimately contain zeros.
+                need = 2.05 if label == '0' else 1.8
                 if top < need * max(med, 1.0):
                     label, conf, ambiguous = None, 0.0, False
             if label is None:
@@ -1024,16 +1025,17 @@ def scan(
             roll_ambiguous_positions = list(raw_info.get('ambiguousPositions') or [])
             warnings.append('roll-number-recovered-raw-fallback')
 
-    # Sparse roll ring anchors + middling confidence → don't trust invented
-    # digits (e.g. 0000345145 / 3101345145). Apply AFTER raw-fallback too.
-    # Teacher can type the roll; answers are still kept.
-    if (
-        roll_number_complete
-        and roll_use_zone_offset
-        and roll_mean_conf < 0.95
-    ):
-        roll_number_complete = False
-        warnings.append('roll-number-sparse-untrusted')
+    # Sparse roll ring anchors used to invalidate complete rolls below 0.95
+    # confidence — that flagged real Viswam 10-digit rolls (e.g. 2600016054)
+    # as "unclear" even when digits were read correctly. Only distrust short
+    # / mostly-zero invents from a sparse lock.
+    if roll_number_complete and roll_use_zone_offset:
+        digits_only = ''.join(ch for ch in str(roll_number) if ch.isdigit())
+        mostly_zero = len(digits_only) >= 4 and digits_only.count('0') >= max(4, len(digits_only) - 2)
+        short_or_weak = len(digits_only) < 6 or roll_mean_conf < 0.55
+        if mostly_zero or short_or_weak:
+            roll_number_complete = False
+            warnings.append('roll-number-sparse-untrusted')
 
     # Defer hard reject until after answer decode — short/unclear roll can still
     # keep answer bubbles for the teacher to attach a typed roll number.
@@ -1095,7 +1097,7 @@ def scan(
     # Under a shaky registration (soft fallback / weak warp lock / column
     # offset), grid drift and ink bleed from a neighboring bubble can look
     # like a second fill. Raise the local-contrast bar for Multiple Marked.
-    lc_gate = 0.35 if zone_aligned else (0.30 if (soft_fallback or warp_lock < 0.55) else 0.20)
+    lc_gate = 0.26 if zone_aligned else (0.24 if (soft_fallback or warp_lock < 0.55) else 0.20)
     # Wider exclusive rescue for blank rows after a column-offset lock.
     # Half of A–B spacing is ~27px; 14 stays clear of neighbor centers.
     # Also run this when align_field succeeded: a homography that's a good
@@ -1173,9 +1175,43 @@ def scan(
             )
             if question_spacing_anomaly(question_centers[qnum], expected_spacing_px):
                 warnings.append(f'q{qnum}-spacing-anomaly')
+
+            # Enforce the shape verdict on marks the intensity path accepted —
+            # a tick / cross / center-dot / scribble / hollow-ring can be "dark
+            # enough" by intensity alone but fails circularity/solidity/
+            # completeness. Reject those as non-answers (blank), never invent
+            # a mark — only narrow an already-accepted one.
+            marked_labels = list(decision.get('marked') or [])
+            if marked_labels and decision['status'] in ('answered', 'multi'):
+                bubbles = decision['bubbles']
+                disputed = [
+                    lbl
+                    for lbl in marked_labels
+                    if bubbles.get(lbl, {}).get('finalState') != 'filled'
+                ]
+                if disputed:
+                    reason_bits = [
+                        f"{lbl}:{'+'.join(bubbles.get(lbl, {}).get('shapeReasons') or []) or 'shape-mismatch'}"
+                        for lbl in disputed
+                    ]
+                    warnings.append(f"q{qnum}-shape-rejected:{','.join(reason_bits)}")
+                    confirmed = [lbl for lbl in marked_labels if lbl not in disputed]
+                    if not confirmed:
+                        # Tick/cross/dot/random ink → not an answer.
+                        decision['status'] = 'blank'
+                        decision['marked'] = []
+                        decision['confidence'] = round(min(float(decision.get('confidence') or 0), 0.25), 4)
+                    elif len(confirmed) == 1:
+                        decision['status'] = 'answered'
+                        decision['marked'] = confirmed
+                    else:
+                        decision['status'] = 'multi'
+                        decision['marked'] = confirmed
+                    decisions[qnum] = decision
         except Exception:
-            # Shape validation is diagnostic-additive — a failure here must
-            # never abort a scan that would otherwise have succeeded.
+            # Shape validation must never abort a scan that would otherwise
+            # have succeeded — any failure here just leaves the intensity-only
+            # decision in place.
             pass
         status = decision['status']
         # Keep every clearly marked option. Grading awards marks only when the

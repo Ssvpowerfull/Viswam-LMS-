@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -19,6 +19,7 @@ import {
   SaMessage,
   SectionTitle,
 } from '@/src/components/super-admin/form-ui';
+import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import {
   ClassBasedCatalogBlock,
   LevelBasedCatalogBlock,
@@ -40,6 +41,7 @@ import {
   type ProductCatalogEdit,
   type ProductMetaEdit,
 } from '@/src/lib/super-admin/products';
+import { PRODUCT_GROUP_OPTIONS, normalizeProductGroup } from '@/src/lib/product-groups';
 import { invalidateAdminContentCache } from '@/src/lib/admin-api';
 import { invalidateTeacherContentCache } from '@/src/lib/teacher-api';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
@@ -65,6 +67,7 @@ export function SuperAdminProductsManager() {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [createProductGroup, setCreateProductGroup] = useState('');
   const [createPosterUrl, setCreatePosterUrl] = useState('');
   const [createPosterPreviewUri, setCreatePosterPreviewUri] = useState('');
   const [uploadingCreatePoster, setUploadingCreatePoster] = useState(false);
@@ -143,11 +146,22 @@ export function SuperAdminProductsManager() {
     setCode('');
     setName('');
     setDescription('');
+    setCreateProductGroup('');
     setCreatePosterUrl('');
     setCreatePosterPreviewUri('');
     setForm(emptyProductCatalogEdit());
     setShowCreate(false);
   };
+
+  const productsByGroup = useMemo(() => {
+    const map = new Map<string, Product[]>();
+    for (const p of products) {
+      const group = normalizeProductGroup(p.productGroup) || 'Other';
+      if (!map.has(group)) map.set(group, []);
+      map.get(group)!.push(p);
+    }
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [products]);
 
   const handleCreate = async () => {
     if (!code.trim() || !name.trim()) {
@@ -165,6 +179,7 @@ export function SuperAdminProductsManager() {
       code: code.trim().toUpperCase().replace(/\s+/g, '_'),
       name: name.trim(),
       description: description.trim(),
+      productGroup: createProductGroup.trim() || undefined,
       posterUrl: createPosterUrl.trim() || undefined,
       ...buildProductSavePayload(form),
     });
@@ -210,6 +225,7 @@ export function SuperAdminProductsManager() {
     const res = await updateProduct(p.code, {
       name: meta.name.trim(),
       description: meta.description.trim(),
+      productGroup: meta.productGroup.trim() || '',
       posterUrl: meta.posterUrl.trim() || '',
       periodUseSubtopics: meta.periodUseSubtopics,
       ...buildProductSavePayload(edit),
@@ -283,6 +299,12 @@ export function SuperAdminProductsManager() {
           <SaPanel title="New product">
             <SaField label="Code" value={code} onChangeText={setCode} placeholder="e.g. IT_PRIDE" />
             <SaField label="Name" value={name} onChangeText={setName} placeholder="Display name" />
+            <OttFilterDropdown
+              label="Product group"
+              value={createProductGroup}
+              options={PRODUCT_GROUP_OPTIONS.map((g) => ({ value: g, label: g }))}
+              onChange={(g) => setCreateProductGroup(g || '')}
+            />
             <SaField
               label="Description"
               value={description}
@@ -364,7 +386,12 @@ export function SuperAdminProductsManager() {
           categories - same as web.
         </Text>
 
-        {products.map((p) => {
+        {productsByGroup.map(([group, groupProducts]) => (
+          <View key={group} style={{ gap: spacing.sm, marginBottom: spacing.md }}>
+            <Text style={styles.groupHeading}>
+              {group} ({groupProducts.length})
+            </Text>
+            {groupProducts.map((p) => {
           const levelBased = isLevelBasedProduct(p);
           const edit = editCatalog[p.code] || productToEdit(p);
           const meta = editMeta[p.code] || productToMetaEdit(p);
@@ -389,6 +416,17 @@ export function SuperAdminProductsManager() {
                         value={meta.name}
                         onChangeText={(name) =>
                           setEditMeta((m) => ({ ...m, [p.code]: { ...meta, name } }))
+                        }
+                      />
+                      <OttFilterDropdown
+                        label="Product group"
+                        value={meta.productGroup || ''}
+                        options={PRODUCT_GROUP_OPTIONS.map((g) => ({ value: g, label: g }))}
+                        onChange={(productGroup) =>
+                          setEditMeta((m) => ({
+                            ...m,
+                            [p.code]: { ...meta, productGroup: productGroup || '' },
+                          }))
                         }
                       />
                       <SaField
@@ -464,6 +502,9 @@ export function SuperAdminProductsManager() {
                   ) : (
                     <>
                       <Text style={styles.title}>{p.name}</Text>
+                      {normalizeProductGroup(p.productGroup) ? (
+                        <Text style={styles.groupBadge}>{normalizeProductGroup(p.productGroup)}</Text>
+                      ) : null}
                       {p.description ? <Text style={styles.sub}>{p.description}</Text> : null}
                     </>
                   )}
@@ -531,6 +572,8 @@ export function SuperAdminProductsManager() {
             </View>
           );
         })}
+          </View>
+        ))}
         {!products.length ? <Text style={styles.empty}>No products yet.</Text> : null}
       </ScrollView>
 
@@ -574,6 +617,26 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: 48 },
   refreshHint: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginBottom: 4 },
   desc: { fontSize: 12, color: colors.textMuted, marginBottom: 12, lineHeight: 18 },
+  groupHeading: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginTop: 8,
+  },
+  groupBadge: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.emerald,
+    backgroundColor: colors.surfaceLight,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
   miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 4 },
   productCard: {
     marginBottom: 16,

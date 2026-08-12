@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,15 @@ import {
   getProductClassNumbers,
   getProductLevelNumbers,
 } from "@/lib/products";
+import { PRODUCT_GROUP_OPTIONS, normalizeProductGroup } from "@/lib/product-groups";
+import { ACADEMIC_STREAM_OPTIONS } from "@/lib/academic-streams";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { API_BASE_URL } from "@/lib/api-config";
 import { resolveProductPosterUrl } from "@/lib/media-url";
 import { SuperAdminPageHeader } from "@/components/super-admin/premium";
@@ -52,6 +61,7 @@ export type ProductCatalogEdit = {
 export type ProductMetaEdit = {
   name: string;
   description: string;
+  productGroup: string;
   periodUseSubtopics: boolean;
   posterUrl: string;
 };
@@ -60,6 +70,7 @@ function productToMetaEdit(p: Product): ProductMetaEdit {
   return {
     name: p.name || "",
     description: p.description || "",
+    productGroup: normalizeProductGroup(p.productGroup) || "",
     periodUseSubtopics: !!p.periodUseSubtopics,
     posterUrl: p.posterUrl || "",
   };
@@ -232,6 +243,14 @@ function SubjectTagsEditor({
     if (!trimmed || subjects.some((s) => s.toLowerCase() === trimmed.toLowerCase())) return;
     onChange([...subjects, trimmed]);
   };
+  const addAllCombinations = () => {
+    const existing = new Set(subjects.map((s) => s.toLowerCase()));
+    const next = [...subjects];
+    for (const stream of ACADEMIC_STREAM_OPTIONS) {
+      if (!existing.has(stream.toLowerCase())) next.push(stream);
+    }
+    onChange(next);
+  };
   return (
     <div className="space-y-2">
       {title ? <p className="text-xs font-medium text-[var(--brand-navy)]">{title}</p> : null}
@@ -240,6 +259,33 @@ function SubjectTagsEditor({
         emptyHint="No subjects yet."
         onRemove={(n) => onChange(subjects.filter((s) => s !== n))}
       />
+      <div className="flex flex-wrap gap-1.5">
+        {ACADEMIC_STREAM_OPTIONS.map((stream) => {
+          const selected = subjects.some((s) => s.toLowerCase() === stream.toLowerCase());
+          return (
+            <Button
+              key={stream}
+              type="button"
+              size="sm"
+              variant={selected ? "default" : "outline"}
+              className="h-7 rounded-full px-2.5 text-[11px]"
+              disabled={selected}
+              onClick={() => add(stream)}
+            >
+              {stream}
+            </Button>
+          );
+        })}
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="h-7 rounded-full px-2.5 text-[11px]"
+          onClick={addAllCombinations}
+        >
+          Add all combinations
+        </Button>
+      </div>
       <TagInputRow placeholder="Subject name, press Enter" onAdd={add} />
     </div>
   );
@@ -439,13 +485,29 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
   const [editCatalog, setEditCatalog] = useState<Record<string, ProductCatalogEdit>>({});
   const [editMeta, setEditMeta] = useState<Record<string, ProductMetaEdit>>({});
   const [form, setForm] = useState<ProductCatalogEdit>(emptyForm());
-  const [formMeta, setFormMeta] = useState({ code: "", name: "", description: "", posterUrl: "" });
+  const [formMeta, setFormMeta] = useState({
+    code: "",
+    name: "",
+    description: "",
+    productGroup: "",
+    posterUrl: "",
+  });
   const [uploadingCreatePoster, setUploadingCreatePoster] = useState(false);
   const [uploadingEditPosterCode, setUploadingEditPosterCode] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
+  const productsByGroup = useMemo(() => {
+    const map = new Map<string, Product[]>();
+    for (const p of products) {
+      const group = normalizeProductGroup(p.productGroup) || "Other";
+      if (!map.has(group)) map.set(group, []);
+      map.get(group)!.push(p);
+    }
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [products]);
+
   const resetCreateForm = () => {
-    setFormMeta({ code: "", name: "", description: "", posterUrl: "" });
+    setFormMeta({ code: "", name: "", description: "", productGroup: "", posterUrl: "" });
     setForm(emptyForm());
     setShowCreate(false);
   };
@@ -492,6 +554,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
         code: formMeta.code.trim().toUpperCase().replace(/\s+/g, "_"),
         name: formMeta.name.trim(),
         description: formMeta.description.trim(),
+        productGroup: formMeta.productGroup.trim() || undefined,
         posterUrl: formMeta.posterUrl.trim() || undefined,
         isPremium: true,
         ...buildSavePayload(form),
@@ -500,7 +563,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
     setCreating(false);
     if (res.ok) {
       invalidateAdminProductWorkspaceCache();
-      setFormMeta({ code: "", name: "", description: "", posterUrl: "" });
+      setFormMeta({ code: "", name: "", description: "", productGroup: "", posterUrl: "" });
       setForm(emptyForm());
       setShowCreate(false);
       toast({ title: "Product created" });
@@ -540,6 +603,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
     const result = await updateProduct(p.code, {
       name: meta.name.trim(),
       description: meta.description.trim(),
+      productGroup: meta.productGroup.trim() || "",
       posterUrl: meta.posterUrl.trim() || "",
       periodUseSubtopics: meta.periodUseSubtopics,
       ...buildSavePayload(edit),
@@ -603,7 +667,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <Label>Code</Label>
               <Input
@@ -619,6 +683,24 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
                 value={formMeta.name}
                 onChange={(e) => setFormMeta({ ...formMeta, name: e.target.value })}
               />
+            </div>
+            <div>
+              <Label>Product group</Label>
+              <Select
+                value={formMeta.productGroup || undefined}
+                onValueChange={(productGroup) => setFormMeta({ ...formMeta, productGroup })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="e.g. Risers, Winners" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRODUCT_GROUP_OPTIONS.map((g) => (
+                    <SelectItem key={g} value={g}>
+                      {g}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label>Description</Label>
@@ -747,8 +829,8 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
         <div className="space-y-1">
           <h2 className="text-base font-bold text-slate-900">Product catalog ({products.length})</h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            Class-based: add class numbers and subjects. Level-based: add level numbers and optional
-            categories — same as mobile.
+            Assign a <strong>Product group</strong> (Risers, Winners, …). For subjects, use stream
+            combinations M · MP · MBIC · MBIPC · MPC · MBC or type custom names.
           </p>
         </div>
       ) : null}
@@ -758,8 +840,17 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
           <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
         </div>
       ) : (
-        <div className={cn("grid gap-4", embedded ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-3")}>
-          {products.map((p) => {
+        <div className="space-y-8">
+          {productsByGroup.map(([group, groupProducts]) => (
+            <section key={group} className="space-y-3">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold uppercase tracking-wide text-slate-500">{group}</h3>
+                <Badge variant="secondary" className="rounded-full text-[10px]">
+                  {groupProducts.length}
+                </Badge>
+              </div>
+              <div className={cn("grid gap-4", embedded ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-3")}>
+                {groupProducts.map((p) => {
             const levelBased = isLevelBasedProduct(p);
             const edit = editCatalog[p.code] || productToEdit(p);
             const meta = editMeta[p.code] || productToMetaEdit(p);
@@ -800,6 +891,29 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
                               }))
                             }
                           />
+                        </div>
+                        <div>
+                          <Label>Product group</Label>
+                          <Select
+                            value={meta.productGroup || undefined}
+                            onValueChange={(productGroup) =>
+                              setEditMeta((m) => ({
+                                ...m,
+                                [p.code]: { ...meta, productGroup },
+                              }))
+                            }
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="e.g. Risers, Winners" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {PRODUCT_GROUP_OPTIONS.map((g) => (
+                                <SelectItem key={g} value={g}>
+                                  {g}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
                         <div>
                           <Label>Description</Label>
@@ -891,9 +1005,16 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
                         </div>
                       </div>
                     ) : (
-                      <CardTitle className="min-w-0 flex-1 text-base leading-snug text-[var(--brand-navy)] line-clamp-2">
-                        {p.name}
-                      </CardTitle>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <CardTitle className="text-base leading-snug text-[var(--brand-navy)] line-clamp-2">
+                          {p.name}
+                        </CardTitle>
+                        {normalizeProductGroup(p.productGroup) ? (
+                          <Badge variant="outline" className="rounded-full text-[10px]">
+                            {normalizeProductGroup(p.productGroup)}
+                          </Badge>
+                        ) : null}
+                      </div>
                     )}
                     {!isEditing ? (
                       <div className="flex shrink-0 items-center gap-1">
@@ -1049,6 +1170,9 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
               </Card>
             );
           })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
     </div>

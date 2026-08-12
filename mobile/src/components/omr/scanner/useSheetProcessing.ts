@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { Image } from 'react-native';
+import { Alert, Image } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { OmrScanResult } from '@/src/lib/omr-api';
 import { resolveMediaUrl } from '@/src/lib/media-url';
@@ -12,6 +12,13 @@ import { waitAtLeast } from './unsureQuestions';
 /** Statuses where document/corner detection itself is what failed — the
  * teacher needs a framing-specific message, not a generic quality one. */
 const CORNER_FAILURE_STATUSES = new Set(['no-document', 'partial-corners']);
+
+function showDuplicateRollWarning(roll: string, alreadyOnServer: boolean) {
+  const detail = alreadyOnServer
+    ? `Roll ${roll} already has a submitted result for this exam. This sheet was not added.`
+    : `Roll ${roll} was already scanned in this batch. This sheet was not added.`;
+  Alert.alert('Already scanned', detail, [{ text: 'OK' }]);
+}
 
 /** Downloads a server-produced image to a local file so the preview always
  * remounts (Android often keeps showing the previous file:// capture when
@@ -125,8 +132,13 @@ export function useSheetProcessing({
         return;
       }
 
-      if (rollsRef.current.includes(roll)) {
+      const rollKey = roll.toUpperCase();
+      const alreadyCaptured = rollsRef.current.some(
+        (r) => String(r || '').trim().toUpperCase() === rollKey,
+      );
+      if (finalResult.alreadyScanned || alreadyCaptured) {
         dispatch({ type: 'DUPLICATE', roll });
+        showDuplicateRollWarning(roll, Boolean(finalResult.alreadyScanned));
         return;
       }
 

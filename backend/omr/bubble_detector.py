@@ -219,7 +219,9 @@ def classify_bubble(
     conf: float,
     local_contrast: float = 0.0,
 ) -> str:
-    if conf >= 0.55 and (fill_ratio >= 0.28 or local_contrast >= 0.28):
+    # Require real area coverage — a dark tick/dot can raise darkness/conf
+    # without filling the bubble. Those must stay partial/empty, not 'filled'.
+    if conf >= 0.55 and fill_ratio >= 0.30 and (fill_ratio >= 0.35 or local_contrast >= 0.28):
         return 'filled'
     if fill_ratio >= 0.18 and darkness < darkness_threshold * 0.7 and local_contrast < 0.20:
         return 'erased'

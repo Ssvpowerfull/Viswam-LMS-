@@ -17,6 +17,8 @@ export type Product = {
   code: string;
   name: string;
   description?: string;
+  /** Superadmin family group e.g. Risers, Winners, Prime, Abacus */
+  productGroup?: string;
   posterUrl?: string;
   isPremium?: boolean;
   structureType?: ProductStructureType;
@@ -104,6 +106,7 @@ export function getProductCatalogTags(product?: Product | null): string[] {
 export type ProductMetaEdit = {
   name: string;
   description: string;
+  productGroup: string;
   periodUseSubtopics: boolean;
   posterUrl: string;
 };
@@ -112,6 +115,7 @@ export function productToMetaEdit(p: Product): ProductMetaEdit {
   return {
     name: p.name || '',
     description: p.description || '',
+    productGroup: p.productGroup || '',
     periodUseSubtopics: !!p.periodUseSubtopics,
     posterUrl: p.posterUrl || '',
   };

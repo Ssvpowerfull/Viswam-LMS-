@@ -46,14 +46,14 @@ class ShapeParams:
     crop_pad_factor: float = 2.0
     disk_radius_factor: float = 0.85
     min_area_frac: float = 0.05
-    circularity_min: float = 0.55
-    solidity_min: float = 0.55
-    completeness_min: float = 0.45
-    radius_ratio_lo: float = 0.45
-    radius_ratio_hi: float = 1.80
-    position_tol_factor: float = 0.60
-    max_components_for_valid: int = 3
-    min_largest_component_frac: float = 0.40
+    circularity_min: float = 0.58
+    solidity_min: float = 0.62
+    completeness_min: float = 0.50
+    radius_ratio_lo: float = 0.55
+    radius_ratio_hi: float = 1.70
+    position_tol_factor: float = 0.55
+    max_components_for_valid: int = 2
+    min_largest_component_frac: float = 0.50
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -274,10 +274,9 @@ def classify_with_shape(
     largest_frac = shape.get('largestComponentFrac', 0.0)
 
     # A contour CAN be found (and even pass min-area) without it being a real
-    # mark — e.g. the printed bubble ring itself, or a paper-texture fragment.
-    # shape_plausible is the single gate for "this crop shows a real, complete
-    # ink fill", independent of *why* it might fail (no contour at all, or a
-    # found-but-hollow/off-position/wrong-size one all fail it the same way).
+    # filled bubble — e.g. a tick, cross/X, center-dot, scribble, or the
+    # printed ring itself. shape_plausible is the gate for "this crop shows a
+    # real, largely-filled ink disk".
     shape_plausible = (
         contour_found
         and circ >= params.circularity_min
@@ -290,25 +289,53 @@ def classify_with_shape(
         (n_components - 1) > params.max_components_for_valid
         and largest_frac < params.min_largest_component_frac
     )
+    # Tick / slash / thin scribble: elongated low-solidity ink.
+    tick_like = contour_found and (circ < 0.40 or sol < 0.45) and comp < 0.55
+    # Cross / X: multiple components or very low solidity with decent ink area.
+    cross_like = contour_found and (
+        (n_components >= 2 and sol < 0.55)
+        or (circ < 0.35 and sol < 0.50 and comp >= 0.25)
+    )
+    # Center-dot / random speck: tiny blob vs expected bubble disk.
+    radius_ratio = float(shape.get('radiusRatio') or 0.0)
+    dot_like = contour_found and (
+        (comp < 0.35 and radius_ratio < 0.70)
+        or (radius_ratio < 0.50 and circ >= 0.50)
+    )
 
     if intensity_state == 'filled':
-        if shape_plausible:
+        if shape_plausible and not fragmented and not tick_like and not cross_like and not dot_like:
             return 'filled', ['shape-confirmed']
+        if tick_like:
+            reasons.append('tick-or-slash-mark')
+            return 'invalid', reasons
+        if cross_like:
+            reasons.append('cross-or-x-mark')
+            return 'invalid', reasons
+        if dot_like:
+            reasons.append('dot-or-speck-mark')
+            return 'invalid', reasons
         if fragmented:
             reasons.append('fragmented-ink-implausible-shape')
             return 'invalid', reasons
         reasons.append('no-contour-but-intensity-filled' if not contour_found else 'shape-below-threshold')
-        return 'uncertain', reasons
+        # Intensity thought it was filled but shape disagrees → not an answer.
+        return 'invalid', reasons
 
     # 'empty' / 'erased' / 'partial' (and any other/unknown intensity state):
-    # treated uniformly — a weak or marginal intensity read (often printed-
-    # ring noise, not real ink) only gets promoted to 'uncertain' if shape
-    # evidence actually shows a coherent blob; otherwise it resolves to
-    # 'empty' rather than flooding the uncertain bucket with print artifacts.
-    if shape_plausible:
+    # never promote ticks/dots/crosses into answers. Only a coherent filled
+    # disk can disagree with a weak intensity read (→ uncertain for review).
+    if shape_plausible and not tick_like and not cross_like and not dot_like and not fragmented:
         reasons.append('shape-shows-coherent-blob-intensity-disagrees')
         return 'uncertain', reasons
-    reasons.append('no-contour-empty-ok' if not contour_found else 'shape-weak-empty-ok')
+    if tick_like:
+        reasons.append('tick-or-slash-ignored')
+    elif cross_like:
+        reasons.append('cross-or-x-ignored')
+    elif dot_like:
+        reasons.append('dot-or-speck-ignored')
+    else:
+        reasons.append('no-contour-empty-ok' if not contour_found else 'shape-weak-empty-ok')
     return 'empty', reasons
 
 

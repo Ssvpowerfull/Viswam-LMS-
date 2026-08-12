@@ -4,44 +4,71 @@ const OPTIONS = ['A', 'B', 'C', 'D'] as const;
 export type OmrOption = (typeof OPTIONS)[number];
 export { OPTIONS as OMR_CHOICE_OPTIONS };
 
-/** Keep the review popup short — teachers should only fix a few misses. */
+/** Keep the review popup short — teachers should only fix a few real misses. */
 export const MAX_UNSURE_QUESTIONS = 3;
 
+type BubbleDetail = {
+  fillRatio?: number;
+  darkness?: number;
+  confidence?: number;
+  localContrast?: number;
+};
+
 /**
- * Questions the scanner could not recognise (multi / uncertain only).
- * Blank student answers are left blank — never forced into this popup.
- * Marking here is optional; Skip keeps the scan as-is.
+ * True only when a bubble looks like a real pen mark that the decoder still
+ * failed to accept — not print noise / empty ring / grid drift.
+ */
+function looksLikeMisreadInk(bubbles: Record<string, BubbleDetail> | undefined): boolean {
+  if (!bubbles) return false;
+  return Object.values(bubbles).some((b) => {
+    const fill = Number(b?.fillRatio) || 0;
+    const lc = Number(b?.localContrast) || 0;
+    const dark = Number(b?.darkness) || 0;
+    const conf = Number(b?.confidence) || 0;
+    return fill >= 0.36 && lc >= 0.26 && dark >= 48 && conf >= 0.38;
+  });
+}
+
+/**
+ * Questions that were not detected correctly and need teacher review:
+ * - multi-mark (two+ strong fills), or
+ * - uncertain with clear pen-like ink that the engine still rejected
+ *
+ * Blank / empty / noisy rows never open this popup.
  */
 export function getUnsureQuestionNumbers(result: OmrScanResult): number[] {
-  const set = new Set<number>();
-
-  for (const q of result.uncertain || []) {
-    const n = Number(q);
-    if (Number.isFinite(n) && n >= 1) set.add(n);
-  }
-  for (const q of result.multiMarkedQuestions || []) {
-    const n = Number(q);
-    if (Number.isFinite(n) && n >= 1) set.add(n);
-  }
-
   const details = result.answerDetails || {};
-  for (const [key, detail] of Object.entries(details)) {
-    const n = Number(key);
-    if (!Number.isFinite(n) || n < 1) continue;
-    const status = String(detail?.status || '');
-    if (status === 'multi' || status === 'uncertain') set.add(n);
-  }
-
-  // Uncertain first (couldn't read), then multi — never blanks.
   const uncertain: number[] = [];
   const multi: number[] = [];
-  for (const n of [...set].sort((a, b) => a - b)) {
-    const status = String(details[String(n)]?.status || '');
-    const inUncertain = (result.uncertain || []).map(Number).includes(n) || status === 'uncertain';
-    if (inUncertain) uncertain.push(n);
-    else multi.push(n);
+  const seen = new Set<number>();
+
+  const consider = (raw: unknown, preferStatus?: string) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 1 || seen.has(n)) return;
+    const detail = details[String(n)];
+    const status = String(preferStatus || detail?.status || '').toLowerCase();
+
+    if (status === 'multi') {
+      seen.add(n);
+      multi.push(n);
+      return;
+    }
+    if (status === 'uncertain' && looksLikeMisreadInk(detail?.bubbles)) {
+      seen.add(n);
+      uncertain.push(n);
+    }
+  };
+
+  for (const q of result.multiMarkedQuestions || []) consider(q, 'multi');
+  for (const q of result.uncertain || []) consider(q, 'uncertain');
+
+  for (const [key, detail] of Object.entries(details)) {
+    const status = String(detail?.status || '').toLowerCase();
+    if (status === 'multi' || status === 'uncertain') consider(key, status);
   }
 
+  uncertain.sort((a, b) => a - b);
+  multi.sort((a, b) => a - b);
   return [...uncertain, ...multi].slice(0, MAX_UNSURE_QUESTIONS);
 }
 

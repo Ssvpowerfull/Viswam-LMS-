@@ -10,11 +10,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -29,7 +30,6 @@ import { useToast } from '@/hooks/use-toast';
 import { fetchProducts, type Product } from '@/lib/products';
 import {
   downloadOmrAnswerKeyTemplate,
-  fetchOmrSchoolPicker,
   OMR_PROGRAM_LABELS,
   OMR_TEST_NAME_LABELS,
   parseAnswerKeyCsvClient,
@@ -43,11 +43,15 @@ import {
   saUploadOmrQuestionPaper,
   type OmrAssessment,
   type OmrQuestion,
-  type OmrSchoolOption,
   type OmrSheetResult,
 } from '@/lib/omr-api';
+import {
+  ACADEMIC_STREAM_OPTIONS,
+  academicStreamLabel,
+} from '@/lib/academic-streams';
+import { normalizeProductGroup } from '@/lib/product-groups';
 
-const STREAM_OPTIONS = ['MPC', 'BIPC', 'MEC', 'CEC', 'MBIPC', 'General'];
+const STREAM_OPTIONS = [...ACADEMIC_STREAM_OPTIONS];
 
 type Mode = 'list' | 'form' | 'results';
 
@@ -62,7 +66,6 @@ type FormState = {
   examDate: string;
   durationMinutes: string;
   totalMarks: string;
-  selectedSchoolIds: string[];
   questions: OmrQuestion[];
   keyFileName: string;
 };
@@ -79,14 +82,9 @@ function emptyForm(productCode = ''): FormState {
     examDate: '',
     durationMinutes: '30',
     totalMarks: '50',
-    selectedSchoolIds: [],
     questions: [],
     keyFileName: '',
   };
-}
-
-function schoolLabel(s: OmrSchoolOption) {
-  return s.schoolName || s.fullName || s.name || s.username || s.email || s._id.slice(-6);
 }
 
 export default function OmrAssessmentManagement() {
@@ -96,9 +94,6 @@ export default function OmrAssessmentManagement() {
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<OmrAssessment[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [schools, setSchools] = useState<OmrSchoolOption[]>([]);
-  const [schoolsLoading, setSchoolsLoading] = useState(false);
-  const [schoolSearch, setSchoolSearch] = useState('');
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
   const [form, setForm] = useState<FormState>(() => emptyForm());
@@ -109,6 +104,23 @@ export default function OmrAssessmentManagement() {
     marks: '',
     negativeMarks: '',
   });
+  /** Chosen on create before the assessment has an id — uploaded right after save. */
+  const [pendingPaperFile, setPendingPaperFile] = useState<File | null>(null);
+
+  const productGroupsForSelect = useMemo(() => {
+    const map = new Map<string, Product[]>();
+    for (const p of products) {
+      const group = normalizeProductGroup(p.productGroup) || 'Other';
+      if (!map.has(group)) map.set(group, []);
+      map.get(group)!.push(p);
+    }
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [products]);
+
+  const selectedProgramLabel = useMemo(() => {
+    const product = products.find((p) => p.code === form.productCode);
+    return product?.name || form.productCode || 'the selected program';
+  }, [products, form.productCode]);
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -134,42 +146,20 @@ export default function OmrAssessmentManagement() {
     }
   }, [toast]);
 
-  const ensureSchools = useCallback(async () => {
-    if (schools.length) return;
-    setSchoolsLoading(true);
-    try {
-      const list = await fetchOmrSchoolPicker();
-      setSchools(list);
-    } catch (e) {
-      toast({
-        title: 'Schools failed to load',
-        description: e instanceof Error ? e.message : 'Could not load schools',
-        variant: 'destructive',
-      });
-    } finally {
-      setSchoolsLoading(false);
-    }
-  }, [schools.length, toast]);
-
   useEffect(() => {
     void loadList();
   }, [loadList]);
 
-  const filteredSchools = useMemo(() => {
-    const q = schoolSearch.trim().toLowerCase();
-    if (!q) return schools;
-    return schools.filter((s) => schoolLabel(s).toLowerCase().includes(q));
-  }, [schools, schoolSearch]);
-
   const openCreate = () => {
     setSelected(null);
+    setPendingPaperFile(null);
     setForm(emptyForm(products[0]?.code || ''));
     setMode('form');
-    void ensureSchools();
   };
 
   const openEdit = (row: OmrAssessment) => {
     setSelected(row);
+    setPendingPaperFile(null);
     setForm({
       name: row.name || '',
       examName: row.examName || '',
@@ -181,12 +171,10 @@ export default function OmrAssessmentManagement() {
       examDate: row.examDate ? String(row.examDate).slice(0, 10) : '',
       durationMinutes: String(row.durationMinutes || 30),
       totalMarks: String(row.totalMarks || 0),
-      selectedSchoolIds: (row.targetSchoolAdminIds || []).map(String),
       questions: row.questions || [],
       keyFileName: row.questions?.length ? `Saved key (${row.questions.length} Q)` : '',
     });
     setMode('form');
-    void ensureSchools();
   };
 
   const openResults = async (row: OmrAssessment) => {
@@ -270,11 +258,17 @@ export default function OmrAssessmentManagement() {
   };
 
   const onPaperFile = async (file: File | null) => {
-    if (!file || !selected?.id) return;
+    if (!file) return;
+    if (!selected?.id) {
+      setPendingPaperFile(file);
+      toast({ title: 'Question paper ready', description: `${file.name} will upload when you save` });
+      return;
+    }
     setBusy(true);
     try {
       const updated = await saUploadOmrQuestionPaper(selected.id, file);
       setSelected(updated);
+      setPendingPaperFile(null);
       toast({ title: 'Question paper uploaded' });
     } catch (e) {
       toast({
@@ -322,16 +316,35 @@ export default function OmrAssessmentManagement() {
       totalMarks: Number(form.totalMarks) || 0,
       questions: qs,
       answerKeyText: questionsToCsv(qs),
-      targetSchoolAdminIds: form.selectedSchoolIds,
       publish,
       status: publish ? 'published' : 'draft',
     };
     setBusy(true);
     try {
+      let assessmentId = selected?.id || '';
       if (selected?.id) {
         await saUpdateOmrAssessment(selected.id, body);
       } else {
-        await saCreateOmrAssessment(body);
+        const created = await saCreateOmrAssessment(body);
+        assessmentId = created.id;
+      }
+      if (pendingPaperFile && assessmentId) {
+        try {
+          await saUploadOmrQuestionPaper(assessmentId, pendingPaperFile);
+          setPendingPaperFile(null);
+        } catch (paperErr) {
+          toast({
+            title: publish ? 'Published (paper upload failed)' : 'Draft saved (paper upload failed)',
+            description:
+              paperErr instanceof Error
+                ? paperErr.message
+                : 'Open the paper to retry question paper upload',
+            variant: 'destructive',
+          });
+          await loadList();
+          setMode('list');
+          return;
+        }
       }
       await loadList();
       setMode('list');
@@ -345,15 +358,6 @@ export default function OmrAssessmentManagement() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const toggleSchool = (id: string) => {
-    setForm((f) => {
-      const set = new Set(f.selectedSchoolIds);
-      if (set.has(id)) set.delete(id);
-      else set.add(id);
-      return { ...f, selectedSchoolIds: Array.from(set) };
-    });
   };
 
   const openEditQuestion = (q: OmrQuestion) => {
@@ -469,7 +473,13 @@ export default function OmrAssessmentManagement() {
               {form.questions.length || 0} questions · {selected?.status === 'published' ? 'Published' : 'Draft'}
             </p>
           </div>
-          <Button variant="outline" onClick={() => setMode('list')}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setPendingPaperFile(null);
+              setMode('list');
+            }}
+          >
             Back to list
           </Button>
         </div>
@@ -482,7 +492,7 @@ export default function OmrAssessmentManagement() {
               <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="6th Risers+ OT-1 MBIPC"
+                placeholder="6th Risers+ OT-1 MPC"
               />
             </div>
             <div className="space-y-1.5">
@@ -541,28 +551,39 @@ export default function OmrAssessmentManagement() {
                   <SelectValue placeholder="Select program" />
                 </SelectTrigger>
                 <SelectContent>
-                  {products.map((p) => (
-                    <SelectItem key={p.code} value={p.code}>
-                      {p.name || p.code}
-                    </SelectItem>
+                  {productGroupsForSelect.map(([group, items]) => (
+                    <SelectGroup key={group}>
+                      <SelectLabel>{group}</SelectLabel>
+                      {items.map((p) => (
+                        <SelectItem key={p.code} value={p.code}>
+                          {p.name || p.code}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Stream</Label>
+              <Label>Stream / subject combination</Label>
               <Select
                 value={form.stream || undefined}
                 onValueChange={(stream) => setForm({ ...form, stream })}
                 disabled={!form.productCode}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder={form.productCode ? 'Select stream' : 'Select a program first'} />
+                  <SelectValue
+                    placeholder={
+                      form.productCode
+                        ? 'Select M, MP, MBIC, MBIPC, MPC, or MBC'
+                        : 'Select a program first'
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {STREAM_OPTIONS.map((s) => (
                     <SelectItem key={s} value={s}>
-                      {s}
+                      {academicStreamLabel(s)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -618,63 +639,50 @@ export default function OmrAssessmentManagement() {
         </section>
 
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
-          <h3 className="text-base font-bold text-slate-900">Assign schools</h3>
-          <Input
-            value={schoolSearch}
-            onChange={(e) => setSchoolSearch(e.target.value)}
-            placeholder="Search schools…"
-            onFocus={() => void ensureSchools()}
-          />
-          <p className="text-xs text-slate-500">
-            {schoolsLoading
-              ? 'Loading schools…'
-              : `${filteredSchools.length} of ${schools.length}${
-                  form.selectedSchoolIds.length
-                    ? ` · ${form.selectedSchoolIds.length} selected`
-                    : ''
-                }`}
+          <h3 className="text-base font-bold text-slate-900">School access</h3>
+          <p className="text-sm text-slate-600">
+            Schools licensed for <span className="font-semibold text-slate-900">{selectedProgramLabel}</span>{' '}
+            automatically receive this OMR exam when it is published. Teachers and school admins
+            see it in OMR Assignments based on their school&apos;s programs — no manual school
+            selection.
           </p>
-          <div className="max-h-52 overflow-y-auto rounded-xl border p-2">
-            {schoolsLoading && !schools.length ? (
-              <div className="flex items-center justify-center py-8 text-slate-500">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Loading…
-              </div>
-            ) : filteredSchools.length === 0 ? (
-              <p className="py-4 text-center text-sm text-slate-500">
-                {schoolSearch.trim() ? 'No schools match.' : 'No schools available.'}
-              </p>
-            ) : (
-              filteredSchools.map((s) => (
-                <label
-                  key={s._id}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50"
-                >
-                  <Checkbox
-                    checked={form.selectedSchoolIds.includes(s._id)}
-                    onCheckedChange={() => toggleSchool(s._id)}
-                  />
-                  <span>{schoolLabel(s)}</span>
-                </label>
-              ))
-            )}
-          </div>
         </section>
 
-        {selected ? (
-          <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
-            <h3 className="text-base font-bold text-slate-900">Question paper</h3>
-            <Input
-              type="file"
-              accept="application/pdf,image/*"
-              onChange={(e) => void onPaperFile(e.target.files?.[0] || null)}
-              disabled={busy}
-            />
-            {selected.questionPaperUrl ? (
-              <p className="truncate text-xs text-slate-500">Paper: {selected.questionPaperUrl}</p>
-            ) : null}
-          </section>
-        ) : null}
+        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+          <h3 className="text-base font-bold text-slate-900">Question paper</h3>
+          <p className="text-sm text-slate-500">
+            Upload a PDF or image now
+            {selected?.id
+              ? ' — it attaches immediately.'
+              : ' — it uploads automatically when you save this paper.'}
+          </p>
+          <Input
+            type="file"
+            accept="application/pdf,image/*"
+            onChange={(e) => {
+              void onPaperFile(e.target.files?.[0] || null);
+              e.target.value = '';
+            }}
+            disabled={busy}
+          />
+          {pendingPaperFile ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+              <p className="truncate text-xs text-emerald-900">Ready: {pendingPaperFile.name}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setPendingPaperFile(null)}
+                disabled={busy}
+              >
+                Clear
+              </Button>
+            </div>
+          ) : null}
+          {selected?.questionPaperUrl ? (
+            <p className="truncate text-xs text-slate-500">Paper: {selected.questionPaperUrl}</p>
+          ) : null}
+        </section>
 
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
           <h3 className="text-base font-bold text-slate-900">Key Uploading</h3>
@@ -820,7 +828,8 @@ export default function OmrAssessmentManagement() {
         <div>
           <h2 className="text-xl font-bold text-slate-900">OMR Assessments</h2>
           <p className="text-sm text-slate-500">
-            Create papers, upload answer keys, and assign schools (super admin only).
+            Create papers and upload answer keys. Schools with the selected program get access
+            automatically.
           </p>
         </div>
         <Button onClick={openCreate}>
@@ -851,8 +860,7 @@ export default function OmrAssessmentManagement() {
                   {row.status}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  {row.totalQuestions} Q · {row.totalMarks} marks ·{' '}
-                  {(row.targetSchoolAdminIds || []).length} schools
+                  {row.totalQuestions} Q · {row.totalMarks} marks · Program schools
                 </p>
               </button>
               <div className="mt-3 flex flex-wrap gap-2">

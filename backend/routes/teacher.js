@@ -48,6 +48,8 @@ import {
   processTeacherOmrSheet,
   detectLiveTeacherOmrSheet,
   getTeacherOmrLeaderboard,
+  listTeacherOmrTestReports,
+  getTeacherOmrTestReport,
 } from '../controllers/omrController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
@@ -2129,7 +2131,7 @@ const omrSheetStorageTeacher = multer.diskStorage({
 
 const omrSheetUploadTeacher = multer({
   storage: omrSheetStorageTeacher,
-  limits: { fileSize: 15 * 1024 * 1024 },
+  limits: { fileSize: 15 * 1024 * 1024, files: 200 },
   fileFilter: (req, file, cb) => {
     if (String(file.mimetype || '').startsWith('image/')) cb(null, true);
     else cb(new Error('Only image files are allowed'), false);
@@ -2139,9 +2141,11 @@ const omrSheetUploadTeacher = multer({
 router.get('/omr/assessments', listTeacherOmrAssessments);
 router.get('/omr/assessments/:id/results', listTeacherOmrResults);
 router.get('/omr/assessments/:id/leaderboard', getTeacherOmrLeaderboard);
+router.get('/omr/test-reports', listTeacherOmrTestReports);
+router.get('/omr/test-report', getTeacherOmrTestReport);
 router.post(
   '/omr/assessments/:id/sheets',
-  omrSheetUploadTeacher.array('sheets', 80),
+  omrSheetUploadTeacher.array('sheets', 200),
   submitTeacherOmrSheets,
 );
 router.post(

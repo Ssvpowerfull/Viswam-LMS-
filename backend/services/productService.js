@@ -9,6 +9,11 @@ import {
   productCodeToLegacyBoard,
 } from '../constants/products.js';
 import {
+  CATALOG_KEY_TO_PRODUCT_GROUP,
+  normalizeProductGroup,
+} from '../constants/productGroups.js';
+import { matchPlatformProduct } from '../utils/productCatalogMatch.js';
+import {
   saveProductClassLicenses,
   assignProductsToAdmin,
   buildWorkspaceWithCapacity,
@@ -16,6 +21,16 @@ import {
   assertCanEnrollStudentInClass,
   getClassCapacityStatus,
 } from './productLicenseService.js';
+
+function resolveProductGroup(code, name, explicit) {
+  const fromPayload = normalizeProductGroup(explicit);
+  if (fromPayload) return fromPayload;
+  const hit = matchPlatformProduct(code, name);
+  if (hit?.key && CATALOG_KEY_TO_PRODUCT_GROUP[hit.key]) {
+    return CATALOG_KEY_TO_PRODUCT_GROUP[hit.key];
+  }
+  return '';
+}
 
 export {
   assertCanEnrollStudentInClass,
@@ -73,19 +88,24 @@ export async function seedProductsIfEmpty() {
 
 export async function listProducts({ activeOnly = true } = {}) {
   const q = activeOnly ? { isActive: true } : {};
-  return Product.find(q).sort({ sortOrder: 1, name: 1 }).lean();
+  const rows = await Product.find(q).sort({ sortOrder: 1, name: 1 }).lean();
+  return rows.map((p) => ({
+    ...p,
+    productGroup: resolveProductGroup(p.code, p.name, p.productGroup),
+  }));
 }
 
 /** Active catalog rows for dashboard “21st Century Skills” (excludes deleted/inactive). */
 export async function listActiveCatalogProductsBrief() {
   const products = await Product.find({ isActive: { $ne: false } })
-    .select('code name structureType posterUrl updatedAt sortOrder')
+    .select('code name structureType productGroup posterUrl updatedAt sortOrder')
     .sort({ sortOrder: 1, name: 1 })
     .lean();
   return products.map((p) => ({
     productCode: p.code,
     productName: p.name || p.code,
     structureType: p.structureType || 'class_based',
+    productGroup: resolveProductGroup(p.code, p.name, p.productGroup),
     posterUrl: p.posterUrl ? String(p.posterUrl).trim() : undefined,
     updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : undefined,
     sortOrder: Number(p.sortOrder) || 0,
@@ -106,10 +126,12 @@ export async function createProduct(payload) {
   const catalogClassNumbers = normalizeClassNumbers(payload.catalogClassNumbers);
   assertClassBasedHasClasses(structureType, catalogClassNumbers);
   assertLevelBasedHasLevels(structureType, catalogClassNumbers);
+  const name = payload.name || code;
   const doc = await Product.create({
     code,
-    name: payload.name || code,
+    name,
     description: payload.description || '',
+    productGroup: resolveProductGroup(code, name, payload.productGroup),
     posterUrl: String(payload.posterUrl || '').trim(),
     isPremium: !!payload.isPremium,
     allowedContentTypes: payload.allowedContentTypes || DEFAULT_PRODUCTS[0].allowedContentTypes,
@@ -219,6 +241,11 @@ export async function updateProduct(code, payload) {
   if (!doc) throw new Error('Product not found');
   if (payload.name !== undefined) doc.name = payload.name;
   if (payload.description !== undefined) doc.description = payload.description;
+  if (payload.productGroup !== undefined) {
+    doc.productGroup = resolveProductGroup(doc.code, payload.name ?? doc.name, payload.productGroup);
+  } else if (!doc.productGroup) {
+    doc.productGroup = resolveProductGroup(doc.code, doc.name, '');
+  }
   if (payload.posterUrl !== undefined) doc.posterUrl = String(payload.posterUrl || '').trim();
   if (payload.isPremium !== undefined) doc.isPremium = !!payload.isPremium;
   if (payload.allowedContentTypes !== undefined) {

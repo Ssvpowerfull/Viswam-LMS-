@@ -2,29 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
 import { SaButton, SaDateField, SaField, SectionTitle } from '@/src/components/super-admin/form-ui';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
-import {
-  fetchSchoolAdminsForPicker,
-  hydrateSchoolAdminsCache,
-  peekSchoolAdminsCache,
-  type SchoolAdmin,
-} from '@/src/lib/super-admin/admins';
 import {
   OMR_PROGRAM_LABELS,
   OMR_TEST_NAME_LABELS,
@@ -44,6 +35,10 @@ import {
 import { OmrSheetDetailModal } from '@/src/components/omr/OmrResultsViews';
 import { colors, radius, spacing } from '@/src/theme';
 import { saveCsvToDevice } from '@/src/lib/save-csv-download';
+import { ACADEMIC_STREAM_OPTIONS, academicStreamLabel } from '@/src/lib/academic-streams';
+import { normalizeProductGroup } from '@/src/lib/product-groups';
+
+const STREAM_OPTIONS = [...ACADEMIC_STREAM_OPTIONS];
 
 const ANSWER_KEY_CSV_TEMPLATE = `Subject,Question,Answer,Marks,Negative
 Math,1,A,4,1
@@ -52,10 +47,6 @@ Physics,3,C,4,1
 Physics,4,D,4,1
 Chemistry,5,A|B,4,1
 `;
-
-function schoolLabel(s: SchoolAdmin) {
-  return s.schoolName || s.name || s.username || s.email || String(s._id).slice(-6);
-}
 
 type Mode = 'list' | 'create' | 'detail' | 'results';
 
@@ -72,8 +63,6 @@ type EditDraft = {
   marks: string;
   negativeMarks: string;
 };
-
-const STREAM_OPTIONS = ['MPC', 'BIPC', 'MEC', 'CEC', 'MBIPC', 'General'];
 
 function normalizeChoice(value: string): string {
   return String(value || '')
@@ -190,9 +179,6 @@ export function SuperAdminOmrManager() {
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<OmrAssessment[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [schools, setSchools] = useState<SchoolAdmin[]>(() => peekSchoolAdminsCache() || []);
-  const [schoolsLoading, setSchoolsLoading] = useState(false);
-  const schoolsLoadRef = useRef<Promise<void> | null>(null);
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
@@ -216,50 +202,43 @@ export function SuperAdminOmrManager() {
   const [durationMinutes, setDurationMinutes] = useState('30');
   const [totalQuestions, setTotalQuestions] = useState('50');
   const [totalMarks, setTotalMarks] = useState('50');
-  const [selectedSchoolIds, setSelectedSchoolIds] = useState<string[]>([]);
   const [questions, setQuestions] = useState<OmrQuestion[]>([]);
   const [keyOptions, setKeyOptions] = useState<AnswerKeyOption[]>([]);
   const [selectedKeyId, setSelectedKeyId] = useState('');
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
-  const [schoolsOpen, setSchoolsOpen] = useState(false);
-  const [schoolSearch, setSchoolSearch] = useState('');
-  const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const [pendingPaper, setPendingPaper] = useState<{
+    uri: string;
+    name: string;
+    mimeType?: string;
+  } | null>(null);
 
-  const filteredSchools = useMemo(() => {
-    const q = schoolSearch.trim().toLowerCase();
-    if (!q) return schools;
-    return schools.filter((s) => schoolLabel(s).toLowerCase().includes(q));
-  }, [schools, schoolSearch]);
+  const selectedProgramLabel = useMemo(() => {
+    const product = products.find((p) => p.code === productCode);
+    return product?.name || productCode || 'the selected program';
+  }, [products, productCode]);
 
-  const schoolsTriggerLabel = useMemo(() => {
-    if (!selectedSchoolIds.length) return 'Select schools';
-    if (selectedSchoolIds.length === 1) {
-      const one = schools.find((s) => String(s._id) === selectedSchoolIds[0]);
-      return one ? schoolLabel(one) : '1 school selected';
-    }
-    if (selectedSchoolIds.length === schools.length && schools.length > 0) {
-      return `All schools (${schools.length})`;
-    }
-    return `${selectedSchoolIds.length} schools selected`;
-  }, [selectedSchoolIds, schools]);
-
-  const allFilteredSelected =
-    filteredSchools.length > 0 &&
-    filteredSchools.every((s) => selectedSchoolIds.includes(String(s._id)));
-
-  const toggleAllFiltered = () => {
-    if (allFilteredSelected) {
-      const remove = new Set(filteredSchools.map((s) => String(s._id)));
-      setSelectedSchoolIds((prev) => prev.filter((id) => !remove.has(id)));
-      return;
-    }
-    setSelectedSchoolIds((prev) => {
-      const next = new Set(prev);
-      for (const s of filteredSchools) next.add(String(s._id));
-      return [...next];
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (editDraft) {
+        setEditDraft(null);
+        return true;
+      }
+      if (detailSheet) {
+        setDetailSheet(null);
+        return true;
+      }
+      if (mode === 'create' || mode === 'detail' || mode === 'results') {
+        setMode('list');
+        setSelected(null);
+        setPendingPaper(null);
+        setResults([]);
+        setDetailSheet(null);
+        return true;
+      }
+      return false;
     });
-  };
+    return () => sub.remove();
+  }, [detailSheet, editDraft, mode]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -278,36 +257,9 @@ export function SuperAdminOmrManager() {
     }
   }, [productCode]);
 
-  const ensureSchoolsLoaded = useCallback(async () => {
-    if (schoolsLoadRef.current) return schoolsLoadRef.current;
-    schoolsLoadRef.current = (async () => {
-      try {
-        if (!schools.length) {
-          const cached = await hydrateSchoolAdminsCache();
-          if (cached?.length) setSchools(cached);
-        }
-        setSchoolsLoading(true);
-        const admins = await fetchSchoolAdminsForPicker();
-        if (admins.length) setSchools(admins);
-      } catch {
-        // Keep cached / empty list; picker still usable if cache hit.
-      } finally {
-        setSchoolsLoading(false);
-        schoolsLoadRef.current = null;
-      }
-    })();
-    return schoolsLoadRef.current;
-  }, [schools.length]);
-
   useEffect(() => {
     void load();
   }, [load]);
-
-  useEffect(() => {
-    void hydrateSchoolAdminsCache().then((cached) => {
-      if (cached?.length) setSchools((prev) => (prev.length ? prev : cached));
-    });
-  }, []);
 
   const applyQuestions = (next: OmrQuestion[], keyLabel: string) => {
     const id = `key-${Date.now()}`;
@@ -335,21 +287,21 @@ export function SuperAdminOmrManager() {
     setDurationMinutes('30');
     setTotalQuestions('50');
     setTotalMarks('50');
-    setSelectedSchoolIds([]);
     setQuestions([]);
     setKeyOptions([]);
     setSelectedKeyId('');
     setSelected(null);
     setEditDraft(null);
+    setPendingPaper(null);
   };
 
   const openCreate = () => {
     resetForm();
     setMode('create');
-    void ensureSchoolsLoaded();
   };
 
   const openDetail = (row: OmrAssessment) => {
+    setPendingPaper(null);
     setSelected(row);
     setName(row.name);
     setExamName(row.examName || '');
@@ -363,7 +315,6 @@ export function SuperAdminOmrManager() {
     setDurationMinutes(String(row.durationMinutes || 30));
     setTotalQuestions(String(row.totalQuestions));
     setTotalMarks(String(row.totalMarks));
-    setSelectedSchoolIds((row.targetSchoolAdminIds || []).map(String));
     const qs = row.questions || [];
     setQuestions(qs);
     if (qs.length) {
@@ -375,13 +326,6 @@ export function SuperAdminOmrManager() {
       setSelectedKeyId('');
     }
     setMode('detail');
-    void ensureSchoolsLoaded();
-  };
-
-  const toggleSchool = (id: string) => {
-    setSelectedSchoolIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
   };
 
   const buildBody = (publish: boolean) => {
@@ -411,7 +355,6 @@ export function SuperAdminOmrManager() {
       totalMarks: Number(totalMarks) || 0,
       questions: qs,
       answerKeyText: questionsToCsv(qs),
-      targetSchoolAdminIds: selectedSchoolIds,
       publish,
     };
   };
@@ -421,13 +364,6 @@ export function SuperAdminOmrManager() {
       Alert.alert('Missing fields', 'Title and program are required');
       return;
     }
-    if (publish && selectedSchoolIds.length === 0) {
-      Alert.alert(
-        'Select schools',
-        'Choose at least one school so teachers can see this OMR assessment.',
-      );
-      return;
-    }
     if (!classNumber.trim()) {
       Alert.alert('Missing class', 'Class number is required');
       return;
@@ -435,13 +371,37 @@ export function SuperAdminOmrManager() {
     setBusy(true);
     try {
       const body = buildBody(publish);
+      let assessmentId = selected?.id || '';
       if (mode === 'create') {
-        await saCreateOmrAssessment(body);
+        const created = await saCreateOmrAssessment(body);
+        assessmentId = created.id;
       } else if (selected?.id) {
         await saUpdateOmrAssessment(selected.id, {
           ...body,
           status: publish ? 'published' : 'draft',
         });
+        assessmentId = selected.id;
+      }
+      if (pendingPaper && assessmentId) {
+        try {
+          await saUploadOmrQuestionPaper(
+            assessmentId,
+            pendingPaper.uri,
+            pendingPaper.name,
+            pendingPaper.mimeType,
+          );
+          setPendingPaper(null);
+        } catch (paperErr) {
+          Alert.alert(
+            'Saved, but paper upload failed',
+            paperErr instanceof Error
+              ? paperErr.message
+              : 'Open the assessment to retry question paper upload',
+          );
+          await load();
+          setMode('list');
+          return;
+        }
       }
       await load();
       setMode('list');
@@ -495,7 +455,7 @@ export function SuperAdminOmrManager() {
   };
 
   const uploadPaper = async () => {
-    if (!selected?.id || busy || pickingRef.current) return;
+    if (busy || pickingRef.current) return;
     let asset: DocumentPicker.DocumentPickerAsset | null;
     try {
       asset = await pickDocument({
@@ -506,6 +466,17 @@ export function SuperAdminOmrManager() {
       return;
     }
     if (!asset) return;
+
+    if (!selected?.id) {
+      setPendingPaper({
+        uri: asset.uri,
+        name: asset.name || 'paper.pdf',
+        mimeType: asset.mimeType,
+      });
+      Alert.alert('Question paper ready', `${asset.name || 'File'} will upload when you save`);
+      return;
+    }
+
     setBusy(true);
     try {
       const updated = await saUploadOmrQuestionPaper(
@@ -515,6 +486,7 @@ export function SuperAdminOmrManager() {
         asset.mimeType,
       );
       setSelected(updated);
+      setPendingPaper(null);
       await load();
       Alert.alert('Uploaded', 'Question paper attached');
     } catch (e) {
@@ -693,7 +665,7 @@ export function SuperAdminOmrManager() {
 
   const screenSubtitle =
     mode === 'list'
-      ? 'Create papers, upload answer keys, assign schools'
+      ? 'Create papers, upload answer keys; schools get program access'
       : mode === 'results'
         ? selected?.name || 'Results'
         : formSubtitle;
@@ -731,8 +703,7 @@ export function SuperAdminOmrManager() {
                   <Text style={styles.badgeText}>{row.status.toUpperCase()}</Text>
                 </View>
                 <Text style={styles.meta}>
-                  {row.totalQuestions} Q · {row.totalMarks} marks ·{' '}
-                  {(row.targetSchoolAdminIds || []).length} schools
+                  {row.totalQuestions} Q · {row.totalMarks} marks · Program schools
                   {row.examName ? ` · ${row.examName}` : ''}
                 </Text>
                 {row.program || row.testName ? (
@@ -831,7 +802,7 @@ export function SuperAdminOmrManager() {
           <SaButton label="Back to list" variant="outline" onPress={() => setMode('list')} />
 
           <SectionTitle>Paper Details</SectionTitle>
-          <SaField label="Title" value={name} onChangeText={setName} placeholder="6th Risers+ OT-1 MBIPC" />
+          <SaField label="Title" value={name} onChangeText={setName} placeholder="6th Risers+ OT-1 MPC" />
           <View style={styles.twoCol}>
             <View style={styles.col}>
               <SaField label="Exam Name" value={examName} onChangeText={setExamName} placeholder="OT-1" />
@@ -872,7 +843,18 @@ export function SuperAdminOmrManager() {
             value={productCode}
             options={
               products.length
-                ? products.map((p) => ({ value: p.code, label: p.name || p.code }))
+                ? [...products]
+                    .sort((a, b) =>
+                      String(normalizeProductGroup(a.productGroup) || 'Other').localeCompare(
+                        String(normalizeProductGroup(b.productGroup) || 'Other'),
+                      ),
+                    )
+                    .map((p) => ({
+                      value: p.code,
+                      label: normalizeProductGroup(p.productGroup)
+                        ? `[${normalizeProductGroup(p.productGroup)}] ${p.name || p.code}`
+                        : p.name || p.code,
+                    }))
                 : [{ value: '', label: 'No programs available' }]
             }
             onChange={(code) => {
@@ -882,12 +864,12 @@ export function SuperAdminOmrManager() {
             }}
           />
           <OttFilterDropdown
-            label="Stream (e.g. MPC, BIPC)"
+            label="Stream / subject combination"
             value={productCode ? stream : ''}
             options={
               !productCode
                 ? [{ value: '', label: 'Select a program first' }]
-                : STREAM_OPTIONS.map((s) => ({ value: s, label: s }))
+                : STREAM_OPTIONS.map((s) => ({ value: s, label: academicStreamLabel(s) }))
             }
             onChange={(s) => {
               if (!productCode || !s) return;
@@ -920,44 +902,41 @@ export function SuperAdminOmrManager() {
             onChange={(t) => setTestName(t)}
           />
 
-          <SectionTitle>Assign schools</SectionTitle>
-          <Text style={styles.dropdownLabel}>Schools</Text>
-          <Pressable
-            style={styles.dropdownTrigger}
-            onPress={() => {
-              setSchoolSearch('');
-              setSchoolsOpen(true);
-              void ensureSchoolsLoaded();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Schools: ${schoolsTriggerLabel}`}
-          >
-            <Text style={styles.dropdownTriggerText} numberOfLines={1}>
-              {schoolsTriggerLabel}
-            </Text>
-            <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
-          </Pressable>
-          {selectedSchoolIds.length > 0 ? (
-            <Text style={styles.meta}>
-              {selectedSchoolIds.length} of {schools.length} schools assigned
-            </Text>
-          ) : (
-            <Text style={styles.meta}>Optional — leave empty to assign later</Text>
-          )}
+          <SectionTitle>School access</SectionTitle>
+          <Text style={styles.meta}>
+            Schools licensed for {selectedProgramLabel} automatically receive this OMR exam when
+            published. Teachers and school admins see it in OMR Assignments based on their
+            school's programs — no manual school selection.
+          </Text>
 
-          {mode === 'detail' && selected ? (
-            <>
-              <SectionTitle>Question paper</SectionTitle>
+          <SectionTitle>Question paper</SectionTitle>
+          <Text style={styles.meta}>
+            Upload a PDF or image now
+            {selected?.id
+              ? ' — it attaches immediately.'
+              : ' — it uploads automatically when you save this paper.'}
+          </Text>
+          <SaButton
+            label="Upload PDF / image"
+            variant="outline"
+            onPress={() => void uploadPaper()}
+            disabled={busy}
+          />
+          {pendingPaper ? (
+            <View style={styles.pendingPaperRow}>
+              <Text style={styles.meta} numberOfLines={2}>
+                Ready: {pendingPaper.name}
+              </Text>
               <SaButton
-                label="Upload PDF / image"
+                label="Clear"
                 variant="outline"
-                onPress={() => void uploadPaper()}
+                onPress={() => setPendingPaper(null)}
                 disabled={busy}
               />
-              {selected.questionPaperUrl ? (
-                <Text style={styles.meta}>Paper: {selected.questionPaperUrl}</Text>
-              ) : null}
-            </>
+            </View>
+          ) : null}
+          {selected?.questionPaperUrl ? (
+            <Text style={styles.meta}>Paper: {selected.questionPaperUrl}</Text>
           ) : null}
 
           <SectionTitle>Key Uploading</SectionTitle>
@@ -1084,97 +1063,6 @@ export function SuperAdminOmrManager() {
           </View>
         </View>
       </Modal>
-
-      <Modal
-        visible={schoolsOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSchoolsOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setSchoolsOpen(false)} />
-          <View
-            style={[
-              styles.schoolSheet,
-              {
-                maxHeight: windowHeight * 0.78,
-                paddingBottom: Math.max(insets.bottom, 12),
-              },
-            ]}
-          >
-            <View style={styles.schoolSheetHead}>
-              <Text style={styles.modalTitle}>Assign schools</Text>
-              <Pressable onPress={() => setSchoolsOpen(false)} hitSlop={10}>
-                <Ionicons name="close" size={22} color={colors.textMuted} />
-              </Pressable>
-            </View>
-
-            <View style={styles.searchWrap}>
-              <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                style={styles.searchInput}
-                value={schoolSearch}
-                onChangeText={setSchoolSearch}
-                placeholder="Search schools…"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
-
-            <View style={styles.schoolToolbar}>
-              <Text style={styles.meta}>
-                {schoolsLoading && schools.length > 0 ? 'Refreshing… · ' : ''}
-                {filteredSchools.length} of {schools.length}
-                {selectedSchoolIds.length ? ` · ${selectedSchoolIds.length} selected` : ''}
-              </Text>
-              <Pressable onPress={toggleAllFiltered} hitSlop={8} disabled={!filteredSchools.length}>
-                <Text style={styles.selectAllText}>
-                  {allFilteredSelected ? 'Clear filtered' : 'Select all'}
-                </Text>
-              </Pressable>
-            </View>
-
-            <ScrollView
-              style={{ maxHeight: windowHeight * 0.48 }}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator
-            >
-              {schoolsLoading && schools.length === 0 ? (
-                <View style={{ paddingVertical: 28, alignItems: 'center' }}>
-                  <ActivityIndicator color={colors.navy} />
-                  <Text style={[styles.meta, { marginTop: 10 }]}>Loading schools…</Text>
-                </View>
-              ) : filteredSchools.length === 0 ? (
-                <Text style={[styles.meta, { paddingHorizontal: 16, paddingVertical: 20 }]}>
-                  {schoolSearch.trim() ? 'No schools match your search.' : 'No schools available.'}
-                </Text>
-              ) : (
-                filteredSchools.map((s) => {
-                  const id = String(s._id);
-                  const on = selectedSchoolIds.includes(id);
-                  return (
-                    <Pressable key={id} style={styles.schoolRow} onPress={() => toggleSchool(id)}>
-                      <Ionicons
-                        name={on ? 'checkbox' : 'square-outline'}
-                        size={22}
-                        color={on ? colors.emerald : colors.textMuted}
-                      />
-                      <Text style={styles.schoolName} numberOfLines={2}>
-                        {schoolLabel(s)}
-                      </Text>
-                    </Pressable>
-                  );
-                })
-              )}
-            </ScrollView>
-
-            <View style={styles.schoolDoneWrap}>
-              <SaButton label="Done" onPress={() => setSchoolsOpen(false)} />
-            </View>
-          </View>
-        </View>
-      </Modal>
     </SuperAdminNativeScreen>
   );
 }
@@ -1195,6 +1083,14 @@ const styles = StyleSheet.create({
   },
   cardTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
   meta: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
+  pendingPaperRow: {
+    gap: 8,
+    padding: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceLight,
+  },
   badge: {
     alignSelf: 'flex-start',
     paddingHorizontal: 8,
@@ -1206,83 +1102,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   twoCol: { flexDirection: 'row', gap: 10 },
   col: { flex: 1 },
-  dropdownLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  dropdownTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    minHeight: 42,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    marginBottom: 6,
-  },
-  dropdownTriggerText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  schoolSheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  schoolSheetHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 10,
-  },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: colors.text,
-  },
-  schoolToolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 6,
-  },
-  selectAllText: { color: colors.navy, fontWeight: '700', fontSize: 13 },
-  schoolRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  schoolName: { flex: 1, fontSize: 14, color: colors.text, fontWeight: '500' },
-  schoolDoneWrap: { paddingHorizontal: 16, paddingTop: 10 },
   uploadCard: {
     borderRadius: radius.md,
     borderWidth: 1,

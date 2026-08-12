@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   FlatList,
   Image,
   Modal,
@@ -20,11 +21,13 @@ import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { useAuth } from '@/src/lib/auth';
 import {
   teacherListOmrAssessments,
+  teacherListOmrResults,
   teacherSubmitOmrSheets,
   type OmrAssessment,
   type OmrScanMeta,
   type OmrScanResult,
   type OmrSheetAnswers,
+  type OmrSheetResult,
 } from '@/src/lib/omr-api';
 import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
@@ -73,6 +76,23 @@ function answeredCount(answers: OmrSheetAnswers, totalQuestions: number) {
   return n;
 }
 
+/** Show "unclear" only when the roll is missing/short/placeholder — not when
+ * a full Viswam-style roll was read but complete=false from a soft backend flag. */
+function rollNeedsManualCheck(sheet: CapturedSheet): boolean {
+  const roll = String(sheet.rollNumber || '').trim();
+  const digits = roll.replace(/\D/g, '');
+  if (!digits || digits === '0') return true;
+  if (digits.length >= 6) return false;
+  return sheet.scanResult?.rollNumberComplete === false;
+}
+
+function sortedMultiMarked(result: OmrScanResult | undefined): number[] {
+  const raw = result?.multiMarkedQuestions || [];
+  return [...new Set(raw.map(Number).filter((n) => Number.isFinite(n) && n >= 1))].sort(
+    (a, b) => a - b,
+  );
+}
+
 /** Teacher OMR hub: Program → Class → Section → Assessment → Scan (no bottom-nav entry). */
 export function TeacherOmrScannerScreen() {
   const router = useRouter();
@@ -91,8 +111,13 @@ export function TeacherOmrScannerScreen() {
   const [assessments, setAssessments] = useState<OmrAssessment[]>([]);
   const [assessmentsLoading, setAssessmentsLoading] = useState(false);
   const [sheets, setSheets] = useState<CapturedSheet[]>([]);
+  /** Rolls already submitted for this assessment at this school (hard-block duplicates). */
+  const [existingScannedRolls, setExistingScannedRolls] = useState<string[]>([]);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitProgress, setSubmitProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
   const [uploading, setUploading] = useState(false);
   const [pendingGalleryUris, setPendingGalleryUris] = useState<string[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(
@@ -136,9 +161,8 @@ export function TeacherOmrScannerScreen() {
   }, [load]);
 
   const products = useMemo(() => {
-    // Source of truth: published OMR papers Super Admin assigned to this school
-    // (API already gates by targetSchoolAdminIds). Do not invent programs from
-    // teacher product-scope alone.
+    // Source of truth: published OMR papers for programs licensed to this school
+    // (API gates by school product licenses ↔ assessment.productCode).
     const byCode = new Map<
       string,
       { code: string; name: string; classes: Set<string> }
@@ -220,6 +244,32 @@ export function TeacherOmrScannerScreen() {
       cancelled = true;
     };
   }, [step, productCode, classNumber, section]);
+
+  useEffect(() => {
+    if (!assessmentId || assessmentId === 'demo') {
+      setExistingScannedRolls([]);
+      return;
+    }
+    let cancelled = false;
+    void teacherListOmrResults(assessmentId)
+      .then((rows) => {
+        if (cancelled) return;
+        const rolls = [
+          ...new Set(
+            rows
+              .map((r) => String(r.rollNumber || '').trim().toUpperCase())
+              .filter(Boolean),
+          ),
+        ];
+        setExistingScannedRolls(rolls);
+      })
+      .catch(() => {
+        if (!cancelled) setExistingScannedRolls([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assessmentId]);
 
   const styles = useMemo(
     () =>
@@ -511,13 +561,35 @@ export function TeacherOmrScannerScreen() {
     selectedAssessment?.name,
   ].filter(Boolean) as string[];
 
-  const goBackStep = () => {
+  const leaveOmrScreen = useCallback(() => {
+    if (fromAccount) {
+      router.replace('/teacher/profile');
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/teacher/profile');
+  }, [fromAccount, router]);
+
+  const goBackStep = useCallback(() => {
+    if (cameraOpen) {
+      setCameraOpen(false);
+      return;
+    }
+    if (galleryUnsure) {
+      finishGalleryUnsure(galleryUnsure.result);
+      return;
+    }
+    if (pendingGalleryUris.length > 0 && !uploading) {
+      setPendingGalleryUris([]);
+      return;
+    }
     if (step === 'scan') {
       setStep('assessment');
       return;
     }
     if (step === 'assessment') {
       setAssessmentId(null);
+      setSheets([]);
       setStep('section');
       return;
     }
@@ -531,12 +603,24 @@ export function TeacherOmrScannerScreen() {
       setStep('program');
       return;
     }
-    if (fromAccount) {
-      router.replace('/teacher/profile');
-      return;
-    }
-    router.back();
-  };
+    leaveOmrScreen();
+  }, [
+    cameraOpen,
+    finishGalleryUnsure,
+    galleryUnsure,
+    leaveOmrScreen,
+    pendingGalleryUris.length,
+    step,
+    uploading,
+  ]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      goBackStep();
+      return true;
+    });
+    return () => sub.remove();
+  }, [goBackStep]);
 
   const updateSheet = (id: string, patch: Partial<CapturedSheet>) => {
     setSheets((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
@@ -611,7 +695,12 @@ export function TeacherOmrScannerScreen() {
     let duplicates = 0;
     const errors: string[] = [];
     const seenRolls = new Set(
-      sheets.map((s) => s.rollNumber.trim()).filter(Boolean),
+      [
+        ...existingScannedRolls,
+        ...sheets.map((s) => s.rollNumber.trim()),
+      ]
+        .map((r) => r.toUpperCase())
+        .filter(Boolean),
     );
 
     try {
@@ -636,16 +725,28 @@ export function TeacherOmrScannerScreen() {
             continue;
           }
           const roll = (scanResult.rollNumber || '').trim();
-          if (roll && scanResult.rollNumberComplete && seenRolls.has(roll)) {
+          const rollKey = roll.toUpperCase();
+          if (
+            roll &&
+            scanResult.rollNumberComplete &&
+            (scanResult.alreadyScanned || seenRolls.has(rollKey))
+          ) {
             duplicates += 1;
             if (errors.length < 3) {
-              errors.push(`Duplicate roll ${roll} — sheet ${i + 1} skipped`);
+              errors.push(`Already scanned · Roll ${roll} — sheet ${i + 1} skipped`);
             }
+            Alert.alert(
+              'Already scanned',
+              scanResult.alreadyScanned
+                ? `Roll ${roll} already has a submitted result for this exam. Sheet ${i + 1} was skipped.`
+                : `Roll ${roll} was already scanned in this batch. Sheet ${i + 1} was skipped.`,
+              [{ text: 'OK' }],
+            );
             continue;
           }
           scanResult = await reviewGalleryUnsure(scanResult);
           handleScanned(scanResult, uri);
-          if (roll) seenRolls.add(roll);
+          if (rollKey) seenRolls.add(rollKey);
           added += 1;
           if (!scanResult.rollNumberComplete) unclearRoll += 1;
         } catch (e) {
@@ -664,7 +765,7 @@ export function TeacherOmrScannerScreen() {
 
     const parts = [`${added} sheet(s) added.`];
     if (unclearRoll) parts.push(`${unclearRoll} need roll number typed.`);
-    if (duplicates) parts.push(`${duplicates} duplicate roll(s) skipped.`);
+    if (duplicates) parts.push(`${duplicates} already-scanned roll(s) skipped.`);
     if (failed) parts.push(`${failed} failed.`);
     if (errors.length) parts.push(errors.join('\n'));
     Alert.alert(added ? 'Upload complete' : 'Upload failed', parts.join(' '));
@@ -711,6 +812,34 @@ export function TeacherOmrScannerScreen() {
       return;
     }
 
+    const alreadyInDb = sheets.filter((s) =>
+      existingScannedRolls.includes(s.rollNumber.trim().toUpperCase()),
+    );
+    if (alreadyInDb.length) {
+      const rolls = [
+        ...new Set(alreadyInDb.map((s) => s.rollNumber.trim()).filter(Boolean)),
+      ];
+      Alert.alert(
+        'Already scanned',
+        `Roll ${rolls.join(', ')} already has a result for this exam. Remove those sheet(s) before submitting.`,
+      );
+      return;
+    }
+
+    const rollCounts = new Map<string, number>();
+    for (const s of sheets) {
+      const key = s.rollNumber.trim().toUpperCase();
+      rollCounts.set(key, (rollCounts.get(key) || 0) + 1);
+    }
+    const batchDupes = [...rollCounts.entries()].filter(([, n]) => n > 1).map(([r]) => r);
+    if (batchDupes.length) {
+      Alert.alert(
+        'Duplicate rolls',
+        `Roll ${batchDupes.join(', ')} appears more than once in this batch. Keep only one sheet per roll.`,
+      );
+      return;
+    }
+
     const withAnswers = sheets.filter((s) => answeredCount(s.answers, totalQuestions) > 0);
     if (!withAnswers.length) {
       Alert.alert(
@@ -721,6 +850,7 @@ export function TeacherOmrScannerScreen() {
     }
 
     setSubmitting(true);
+    setSubmitProgress({ done: 0, total: sheets.length });
     try {
       const result = await teacherSubmitOmrSheets({
         assessmentId,
@@ -740,6 +870,7 @@ export function TeacherOmrScannerScreen() {
           warnings: s.scanResult?.warnings,
         })),
         correctedImageUrls: sheets.map((s) => s.scanResult?.correctedImageUrl),
+        onProgress: setSubmitProgress,
       });
 
       const graded = result.sheets.filter((s) => s.status === 'manual' || s.status === 'processed');
@@ -749,6 +880,18 @@ export function TeacherOmrScannerScreen() {
               (graded.reduce((sum, s) => sum + (Number(s.percentage) || 0), 0) / graded.length) * 10,
             ) / 10
           : null;
+
+      const markSubmittedLocally = () => {
+        setSheets([]);
+        setExistingScannedRolls((prev) => [
+          ...new Set([
+            ...prev,
+            ...result.sheets
+              .map((s) => String(s.rollNumber || '').trim().toUpperCase())
+              .filter(Boolean),
+          ]),
+        ]);
+      };
 
       Alert.alert(
         'Submitted & graded',
@@ -761,14 +904,14 @@ export function TeacherOmrScannerScreen() {
           {
             text: 'View results',
             onPress: () => {
-              setSheets([]);
+              markSubmittedLocally();
               router.push('/teacher/omr-results');
             },
           },
           {
             text: 'Done',
             onPress: () => {
-              setSheets([]);
+              markSubmittedLocally();
               if (fromAccount) router.replace('/teacher/profile');
               else router.back();
             },
@@ -776,9 +919,32 @@ export function TeacherOmrScannerScreen() {
         ],
       );
     } catch (e) {
-      Alert.alert('Submit failed', e instanceof Error ? e.message : 'Could not upload sheets');
+      const err = e as Error & {
+        alreadyScannedRolls?: string[];
+        status?: number;
+        partialSheets?: OmrSheetResult[];
+        submittedCount?: number;
+      };
+      if (err.partialSheets?.length) {
+        const doneRolls = new Set(
+          err.partialSheets
+            .map((s) => String(s.rollNumber || '').trim().toUpperCase())
+            .filter(Boolean),
+        );
+        setSheets((prev) =>
+          prev.filter((s) => !doneRolls.has(s.rollNumber.trim().toUpperCase())),
+        );
+        setExistingScannedRolls((prev) => [...new Set([...prev, ...doneRolls])]);
+        Alert.alert('Partial submit', err.message);
+      } else {
+        Alert.alert(
+          err.status === 409 || err.alreadyScannedRolls?.length ? 'Already scanned' : 'Submit failed',
+          err instanceof Error ? err.message : 'Could not upload sheets',
+        );
+      }
     } finally {
       setSubmitting(false);
+      setSubmitProgress(null);
     }
   };
 
@@ -1117,7 +1283,7 @@ export function TeacherOmrScannerScreen() {
                               {item.testName ? `Test: ${item.testName}` : 'Test: not detected'}
                             </Text>
                           </View>
-                          {!item.scanResult.rollNumberComplete ? (
+                          {rollNeedsManualCheck(item) ? (
                             <View style={styles.detailPill}>
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
                                 Roll number unclear — please check
@@ -1137,11 +1303,11 @@ export function TeacherOmrScannerScreen() {
                               </Text>
                             </View>
                           ) : null}
-                          {(item.scanResult.multiMarkedQuestions?.length ?? 0) > 0 ? (
+                          {sortedMultiMarked(item.scanResult).length > 0 ? (
                             <View style={styles.detailPill}>
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
                                 Multiple marked: Q
-                                {item.scanResult.multiMarkedQuestions!.join(', Q')}
+                                {sortedMultiMarked(item.scanResult).join(', Q')}
                               </Text>
                             </View>
                           ) : null}
@@ -1279,7 +1445,14 @@ export function TeacherOmrScannerScreen() {
                   disabled={submitting || sheets.length === 0}
                 >
                   {submitting ? (
-                    <ActivityIndicator color="#0B1220" />
+                    <View style={{ alignItems: 'center', gap: 4 }}>
+                      <ActivityIndicator color="#0B1220" />
+                      <Text style={[styles.primaryBtnText, { fontSize: 11 }]}>
+                        {submitProgress
+                          ? `${submitProgress.done}/${submitProgress.total}`
+                          : 'Uploading…'}
+                      </Text>
+                    </View>
                   ) : (
                     <Text style={styles.primaryBtnText}>Submit & grade</Text>
                   )}
@@ -1296,7 +1469,10 @@ export function TeacherOmrScannerScreen() {
         onClose={() => setCameraOpen(false)}
         assessmentId={assessmentId || undefined}
         onScanned={handleScanned}
-        capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
+        capturedRollNumbers={[
+          ...existingScannedRolls,
+          ...sheets.map((s) => s.rollNumber).filter(Boolean),
+        ]}
       />
 
       <UnsureAnswersModal

@@ -75,6 +75,7 @@ const SuperAdminOttAccessMobile = lazy(() => import("@/components/desktop/supera
 const OttSchoolAccessPanel = lazy(() => import("@/components/super-admin/OttSchoolAccessPanel"));
 const SuperAdminContentStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminContentStudioMobile"));
 const SuperAdminProductsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminProductsMobile"));
+const SuperAdminOmrMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOmrMobile"));
 const SuperAdminModulesMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminModulesMobile"));
 const SuperAdminPathsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminPathsMobile"));
 const SuperAdminLearningPaths = lazy(() => import("@/components/super-admin/super-admin-learning-paths"));
@@ -1023,6 +1024,13 @@ export default function SuperAdminDashboard() {
         );
         break;
       case "omr-assessments":
+        if (DESKTOP_APP) {
+          return (
+            <Suspense fallback={lazySectionFallback}>
+              <SuperAdminOmrMobile onBack={backToModules} />
+            </Suspense>
+          );
+        }
         body = (
           <Suspense fallback={lazySectionFallback}>
             <OmrAssessmentManagement />

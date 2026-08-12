@@ -17,6 +17,8 @@ export type Product = {
   code: string;
   name: string;
   description?: string;
+  /** Superadmin family group e.g. Risers, Winners, Prime, Abacus */
+  productGroup?: string;
   posterUrl?: string;
   isPremium?: boolean;
   allowedContentTypes?: string[];
@@ -398,6 +400,7 @@ export async function updateProduct(
       Product,
       | "name"
       | "description"
+      | "productGroup"
       | "posterUrl"
       | "catalogClassNumbers"
       | "sameSubjectsForAllClasses"

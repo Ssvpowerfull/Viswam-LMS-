@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -80,6 +80,19 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     setUnsureReview(null);
     pending?.resolve(next);
   }, [unsureReview]);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (unsureReview) {
+        finishUnsure(unsureReview.result);
+        return true;
+      }
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, unsureReview, finishUnsure, onClose]);
 
   const { runCapture, confirmCorrection } = useSheetProcessing({
     assessmentId,

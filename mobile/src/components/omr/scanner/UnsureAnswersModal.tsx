@@ -49,7 +49,8 @@ export function UnsureAnswersModal({ visible, result, questions, onSkip, onSave 
             {student ? ` · ${student}` : ''}
           </Text>
           <Text style={styles.sub}>
-            We couldn&apos;t recognise these clearly. Optional — mark them now, or Skip to keep the scan.
+            Only questions we couldn&apos;t read correctly. Mark the right option, or Skip to keep
+            the scan.
           </Text>
 
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>

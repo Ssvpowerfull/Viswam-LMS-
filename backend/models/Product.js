@@ -19,6 +19,15 @@ const productSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    /**
+     * Superadmin product family for grouping (e.g. Risers, Winners, Prime, Abacus).
+     * Used in catalog pickers and Superadmin Products UI.
+     */
+    productGroup: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     /** Dashboard / catalog poster image URL (uploaded via super-admin). */
     posterUrl: {
       type: String,

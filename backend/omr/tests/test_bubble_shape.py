@@ -128,9 +128,25 @@ def run():
     shape = shape_signals(canvas, CENTER, CENTER, RADIUS, params)
     final_state, reasons = classify_with_shape('partial', shape, params)
     check('partial-no-contour/classified-empty', final_state == 'empty', (final_state, reasons))
-    # But a 'filled' claim with zero shape evidence is a real conflict -> uncertain
+    # But a 'filled' claim with zero shape evidence is not an answer → invalid
     final_state, reasons = classify_with_shape('filled', shape, params)
-    check('filled-no-contour/classified-uncertain', final_state == 'uncertain', (final_state, reasons))
+    check('filled-no-contour/classified-invalid', final_state == 'invalid', (final_state, reasons))
+
+    # --- Case 6c: small center-dot must not classify as filled ---
+    canvas = blank_canvas()
+    cv2.circle(canvas, (CENTER, CENTER), max(2, int(RADIUS * 0.22)), 25, -1)
+    shape = shape_signals(canvas, CENTER, CENTER, RADIUS, params)
+    final_state, reasons = classify_with_shape('filled', shape, params)
+    check('dot/not-filled', final_state != 'filled', (final_state, reasons))
+
+    # --- Case 6d: cross/X mark must not classify as filled ---
+    canvas = blank_canvas()
+    half = int(round(RADIUS * 1.1))
+    cv2.line(canvas, (CENTER - half, CENTER - half), (CENTER + half, CENTER + half), 25, 3)
+    cv2.line(canvas, (CENTER - half, CENTER + half), (CENTER + half, CENTER - half), 25, 3)
+    shape = shape_signals(canvas, CENTER, CENTER, RADIUS, params)
+    final_state, reasons = classify_with_shape('filled', shape, params)
+    check('cross/not-filled', final_state != 'filled', (final_state, reasons))
 
     # --- Case 7: annotate_answer_shapes wiring - additive, existing keys kept ---
     canvas = draw_filled_disk(blank_canvas(), CENTER, CENTER, RADIUS * params.disk_radius_factor * 0.95)

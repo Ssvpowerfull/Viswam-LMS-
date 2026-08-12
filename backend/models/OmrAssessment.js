@@ -31,7 +31,7 @@ const omrAssessmentSchema = new mongoose.Schema(
     program: { type: String, trim: true },
     /** Exact "Test Name" bubble label on the physical sheet (see omrScanService.OMR_TEST_NAME_LABELS). */
     testName: { type: String, trim: true },
-    /** Academic stream e.g. MPC, BIPC, MBIPC */
+    /** Academic stream / combination e.g. M, MP, MBIC, MBIPC, MPC, MBC */
     stream: { type: String, trim: true, uppercase: true },
     examDate: { type: Date },
     durationMinutes: { type: Number, min: 1, default: 30 },
@@ -45,7 +45,10 @@ const omrAssessmentSchema = new mongoose.Schema(
     },
     questionPaperImages: [{ type: String, trim: true }],
     questions: { type: [omrQuestionSchema], default: [] },
-    /** School admin User ids this assessment is published to. */
+    /**
+     * Legacy manual school list — visibility is now program-based via productCode
+     * matching each school's licensed products. Kept for older records only.
+     */
     targetSchoolAdminIds: [
       {
         type: mongoose.Schema.Types.ObjectId,

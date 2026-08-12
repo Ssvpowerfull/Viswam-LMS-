@@ -6,6 +6,7 @@ import {
   normalizeClassNumber,
   type ProductCatalogEdit,
 } from '@/src/lib/super-admin/products';
+import { ACADEMIC_STREAM_OPTIONS } from '@/src/lib/academic-streams';
 import { colors, radius, spacing } from '@/src/theme';
 
 function TagChips({
@@ -118,6 +119,14 @@ function SubjectTagsEditor({
     if (!trimmed || subjects.some((s) => s.toLowerCase() === trimmed.toLowerCase())) return;
     onChange([...subjects, trimmed]);
   };
+  const addAllCombinations = () => {
+    const existing = new Set(subjects.map((s) => s.toLowerCase()));
+    const next = [...subjects];
+    for (const stream of ACADEMIC_STREAM_OPTIONS) {
+      if (!existing.has(stream.toLowerCase())) next.push(stream);
+    }
+    onChange(next);
+  };
   return (
     <View style={styles.block}>
       {title ? <Text style={styles.blockSubtitle}>{title}</Text> : null}
@@ -126,6 +135,26 @@ function SubjectTagsEditor({
         emptyHint="No subjects yet."
         onRemove={(n) => onChange(subjects.filter((s) => s !== n))}
       />
+      <View style={styles.chipRow}>
+        {ACADEMIC_STREAM_OPTIONS.map((stream) => {
+          const selected = subjects.some((s) => s.toLowerCase() === stream.toLowerCase());
+          return (
+            <Pressable
+              key={stream}
+              disabled={selected}
+              onPress={() => add(stream)}
+              style={[styles.quickChip, selected && styles.quickChipSelected]}
+            >
+              <Text style={[styles.quickChipText, selected && styles.quickChipTextSelected]}>
+                {stream}
+              </Text>
+            </Pressable>
+          );
+        })}
+        <Pressable onPress={addAllCombinations} style={styles.quickChipAll}>
+          <Text style={styles.quickChipAllText}>Add all</Text>
+        </Pressable>
+      </View>
       <TagInputRow placeholder="Subject name" onAdd={add} />
     </View>
   );
@@ -313,6 +342,29 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   chipText: { fontSize: 12, fontWeight: '600', color: colors.navy },
+  quickChip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: colors.surface,
+  },
+  quickChipSelected: {
+    backgroundColor: colors.emerald,
+    borderColor: colors.emerald,
+  },
+  quickChipText: { fontSize: 11, fontWeight: '700', color: colors.navy },
+  quickChipTextSelected: { color: '#fff' },
+  quickChipAll: {
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  quickChipAllText: { fontSize: 11, fontWeight: '700', color: colors.emerald },
   tagInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   tagInput: {
     flex: 1,

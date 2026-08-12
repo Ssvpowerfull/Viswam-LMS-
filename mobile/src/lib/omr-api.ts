@@ -124,7 +124,10 @@ export type OmrScanResult = {
       confidence: number;
       threshold?: number;
       marked: string[];
-      bubbles: Record<string, { fillRatio: number; darkness: number; confidence: number }>;
+      bubbles: Record<
+        string,
+        { fillRatio: number; darkness: number; confidence: number; localContrast?: number }
+      >;
     }
   >;
   answeredCount?: number;
@@ -147,6 +150,8 @@ export type OmrScanResult = {
   /** null = roll number wasn't clear enough to look up; false = looked up, no match. */
   studentFound?: boolean | null;
   studentName?: string | null;
+  /** True when this roll already has a submitted sheet for the assessment at this school. */
+  alreadyScanned?: boolean;
 };
 
 /** Shared validation status vocabulary — must match
@@ -229,6 +234,37 @@ export type OmrSchoolSummary = {
   overallAveragePercentage: number;
   assessments: OmrSchoolAssessmentSummary[];
 };
+
+/** One test sheet's worth of subject papers (e.g. Maths/Physics/Chemistry/Biology
+ * OT-1) that share the same testName + program + classNumber bubbles, so their
+ * per-subject results can be merged into one combined report row per student —
+ * matching the physical test-tracking sheet. */
+export type OmrTestReportGroup = {
+  key: string;
+  /** Same "Title" the assignment was created with in Super Admin — shown the
+   * same way the per-subject picker already shows OmrAssessment.name. */
+  name: string;
+  testName: string;
+  program: string;
+  classNumber: string;
+  examDate?: string | null;
+  subjects: string[];
+  assessmentIds: string[];
+};
+
+export type OmrTestReportRow = {
+  rollNumber: string | null;
+  studentName: string | null;
+  classNumber: string | null;
+  section: string | null;
+  marks: Record<string, { obtained: number; total: number }>;
+  total: number;
+  totalPossible: number;
+  percentage: number;
+  rank: number;
+};
+
+export type OmrTestReport = OmrTestReportGroup & { rows: OmrTestReportRow[] };
 
 /** Cross-school ranking for one assessment — how every school that scanned
  * sheets for this paper compares against the others. Super admin only. */
@@ -511,7 +547,10 @@ export async function teacherDetectLiveOmrSheet(
   }
 }
 
-export async function teacherSubmitOmrSheets(opts: {
+/** Max images per submit request — large single POSTs fail on mobile with "Network request failed". */
+const OMR_SUBMIT_CHUNK_SIZE = 5;
+
+type TeacherSubmitOmrSheetsOpts = {
   assessmentId: string;
   uris: string[];
   classNumber?: string;
@@ -523,9 +562,17 @@ export async function teacherSubmitOmrSheets(opts: {
   testNamesList?: (string | null | undefined)[];
   scanMetaList?: OmrScanMeta[];
   correctedImageUrls?: (string | null | undefined)[];
-}): Promise<{ batchId: string; sheets: OmrSheetResult[] }> {
+  /** Shared across chunked uploads so one teacher submit stays one logical batch. */
+  batchId?: string;
+  onProgress?: (info: { done: number; total: number }) => void;
+};
+
+async function teacherSubmitOmrSheetsChunk(
+  opts: TeacherSubmitOmrSheetsOpts,
+): Promise<{ batchId: string; sheets: OmrSheetResult[] }> {
   const token = await getToken();
   const form = new FormData();
+  if (opts.batchId) form.append('batchId', opts.batchId);
   if (opts.classNumber) form.append('classNumber', opts.classNumber);
   if (opts.section) form.append('section', opts.section);
   if (opts.rollNumbers?.length) form.append('rollNumbers', JSON.stringify(opts.rollNumbers));
@@ -554,9 +601,107 @@ export async function teacherSubmitOmrSheets(opts: {
   const json = (await res.json().catch(() => ({}))) as {
     data?: { batchId: string; sheets: OmrSheetResult[] };
     message?: string;
+    alreadyScannedRolls?: string[];
   };
-  if (!res.ok || !json.data) throw new Error(json.message || 'Failed to submit sheets');
+  if (!res.ok || !json.data) {
+    const err = new Error(json.message || 'Failed to submit sheets') as Error & {
+      alreadyScannedRolls?: string[];
+      status?: number;
+    };
+    err.alreadyScannedRolls = Array.isArray(json.alreadyScannedRolls)
+      ? json.alreadyScannedRolls
+      : undefined;
+    err.status = res.status;
+    throw err;
+  }
   return json.data;
+}
+
+function isTransientSubmitNetworkError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /Network request failed|Failed to fetch|network error|timeout|timed out/i.test(msg);
+}
+
+async function sleep(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Submit scanned sheets. Automatically chunks large batches (e.g. 77+) into
+ * small multipart uploads so mobile networks don't abort the request.
+ */
+export async function teacherSubmitOmrSheets(
+  opts: TeacherSubmitOmrSheetsOpts,
+): Promise<{ batchId: string; sheets: OmrSheetResult[] }> {
+  const total = opts.uris.length;
+  if (!total) {
+    throw new Error('At least one sheet image is required');
+  }
+
+  const batchId = opts.batchId || `batch_${Date.now()}`;
+  const allSheets: OmrSheetResult[] = [];
+  const slice = <T,>(arr: T[] | undefined, start: number, end: number): T[] | undefined =>
+    arr?.length ? arr.slice(start, end) : undefined;
+
+  for (let start = 0; start < total; start += OMR_SUBMIT_CHUNK_SIZE) {
+    const end = Math.min(start + OMR_SUBMIT_CHUNK_SIZE, total);
+    const chunkOpts: TeacherSubmitOmrSheetsOpts = {
+      assessmentId: opts.assessmentId,
+      batchId,
+      classNumber: opts.classNumber,
+      section: opts.section,
+      uris: opts.uris.slice(start, end),
+      rollNumbers: slice(opts.rollNumbers, start, end),
+      answersList: slice(opts.answersList, start, end),
+      programsList: slice(opts.programsList, start, end),
+      testNamesList: slice(opts.testNamesList, start, end),
+      scanMetaList: slice(opts.scanMetaList, start, end),
+      correctedImageUrls: slice(opts.correctedImageUrls, start, end),
+    };
+
+    let part: { batchId: string; sheets: OmrSheetResult[] } | null = null;
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        part = await teacherSubmitOmrSheetsChunk(chunkOpts);
+        break;
+      } catch (e) {
+        lastErr = e;
+        // Don't retry 4xx business errors (duplicate rolls, validation).
+        const status = (e as { status?: number })?.status;
+        if (status && status >= 400 && status < 500) throw e;
+        if (!isTransientSubmitNetworkError(e) || attempt === 2) break;
+        await sleep(700 * (attempt + 1));
+      }
+    }
+
+    if (!part) {
+      const baseMsg =
+        lastErr instanceof Error ? lastErr.message : 'Failed to submit sheets';
+      if (allSheets.length) {
+        const err = new Error(
+          `Uploaded ${allSheets.length} of ${total} sheets, then failed (${baseMsg}). Remaining sheets are still on this device — tap Submit again for the rest.`,
+        ) as Error & {
+          alreadyScannedRolls?: string[];
+          status?: number;
+          partialSheets?: OmrSheetResult[];
+          submittedCount?: number;
+        };
+        err.partialSheets = allSheets;
+        err.submittedCount = allSheets.length;
+        err.status = (lastErr as { status?: number })?.status;
+        err.alreadyScannedRolls = (lastErr as { alreadyScannedRolls?: string[] })
+          ?.alreadyScannedRolls;
+        throw err;
+      }
+      throw lastErr instanceof Error ? lastErr : new Error(baseMsg);
+    }
+
+    allSheets.push(...(part.sheets || []));
+    opts.onProgress?.({ done: end, total });
+  }
+
+  return { batchId, sheets: allSheets };
 }
 
 export async function teacherListOmrResults(
@@ -655,4 +800,44 @@ export async function adminGetOmrSchoolSummary(): Promise<OmrSchoolSummary> {
     ...data,
     assessments: Array.isArray(data.assessments) ? data.assessments : [],
   };
+}
+
+function testReportQuery(group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>): string {
+  const q = new URLSearchParams();
+  q.set('testName', group.testName);
+  q.set('program', group.program || '');
+  q.set('classNumber', group.classNumber || '');
+  return `?${q.toString()}`;
+}
+
+export async function teacherListOmrTestReports(): Promise<OmrTestReportGroup[]> {
+  const res = await apiFetch('/api/teacher/omr/test-reports');
+  if (!res.ok) throw new Error(res.message || 'Failed to load test reports');
+  return unwrapApiRows<OmrTestReportGroup>(res.data);
+}
+
+export async function teacherGetOmrTestReport(
+  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+): Promise<OmrTestReport> {
+  const res = await apiFetch(`/api/teacher/omr/test-report${testReportQuery(group)}`);
+  if (!res.ok) throw new Error(res.message || 'Failed to load test report');
+  const data = unwrapApiData<OmrTestReport>(res.data);
+  if (!data) throw new Error('Failed to load test report');
+  return { ...data, rows: Array.isArray(data.rows) ? data.rows : [] };
+}
+
+export async function adminListOmrTestReports(): Promise<OmrTestReportGroup[]> {
+  const res = await apiFetch('/api/admin/omr/test-reports');
+  if (!res.ok) throw new Error(res.message || 'Failed to load test reports');
+  return unwrapApiRows<OmrTestReportGroup>(res.data);
+}
+
+export async function adminGetOmrTestReport(
+  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+): Promise<OmrTestReport> {
+  const res = await apiFetch(`/api/admin/omr/test-report${testReportQuery(group)}`);
+  if (!res.ok) throw new Error(res.message || 'Failed to load test report');
+  const data = unwrapApiData<OmrTestReport>(res.data);
+  if (!data) throw new Error('Failed to load test report');
+  return { ...data, rows: Array.isArray(data.rows) ? data.rows : [] };
 }

@@ -1038,6 +1038,12 @@ def scan(
             roll_mean_conf = float(raw_info['confidence'])
             roll_number_complete = True
             roll_ambiguous_positions = list(raw_info.get('ambiguousPositions') or [])
+            # Keep the per-position digit/confidence arrays in sync with the
+            # decode that actually won — otherwise the per-digit UI would
+            # show the stale (incomplete) first-pass read next to a roll
+            # number string that came from this raw retry instead.
+            roll_digits = raw_digits
+            roll_confidences = raw_confs
             warnings.append('roll-number-recovered-raw-fallback')
 
     # Sparse roll ring anchors used to invalidate complete rolls below 0.95
@@ -1051,6 +1057,34 @@ def scan(
         if mostly_zero or short_or_weak:
             roll_number_complete = False
             warnings.append('roll-number-sparse-untrusted')
+
+    # Per-position detail for the mobile digit-verification UI: what was
+    # read at each of the 10 roll columns, its own confidence, and whether
+    # it needs teacher attention. `status` lets the client highlight only
+    # the specific digit(s) at fault instead of the whole field:
+    #   'unmarked'       — no bubble cleared the mark threshold in this column
+    #   'ambiguous'      — more than one bubble filled in this column
+    #   'low-confidence' — a single bubble read, but below the accept bar
+    #   'confident'      — read cleanly
+    roll_ambiguous_set = set(roll_ambiguous_positions or [])
+    roll_number_digits = []
+    for idx, d in enumerate(roll_digits):
+        position = idx + 1
+        conf = float(roll_confidences[idx]) if idx < len(roll_confidences) else 0.0
+        if d == '_':
+            status, digit = 'unmarked', None
+        elif position in roll_ambiguous_set:
+            status, digit = 'ambiguous', d
+        elif conf < MIN_ROLL_CONFIDENCE:
+            status, digit = 'low-confidence', d
+        else:
+            status, digit = 'confident', d
+        roll_number_digits.append({
+            'position': position,
+            'digit': digit,
+            'confidence': round(conf, 3),
+            'status': status,
+        })
 
     # Defer hard reject until after answer decode — short/unclear roll can still
     # keep answer bubbles for the teacher to attach a typed roll number.
@@ -1331,6 +1365,7 @@ def scan(
             'rollNumberComplete': False,
             'rollNumberConfidence': round(roll_mean_conf, 3),
             'rollNumberAmbiguousPositions': roll_ambiguous_positions,
+            'rollNumberDigits': roll_number_digits,
             'program': program_label,
             'testName': testname_label,
             'answeredCount': answered_n,
@@ -1372,6 +1407,7 @@ def scan(
             'rollNumberComplete': False,
             'rollNumberConfidence': round(roll_mean_conf, 3),
             'rollNumberAmbiguousPositions': roll_ambiguous_positions,
+            'rollNumberDigits': roll_number_digits,
             'warnings': warnings,
             'aligned': aligned,
             'localizationMethod': method,
@@ -1408,6 +1444,8 @@ def scan(
             'rollNumber': roll_number,
             'rollNumberComplete': roll_number_complete,
             'rollNumberConfidence': round(roll_mean_conf, 3),
+            'rollNumberAmbiguousPositions': roll_ambiguous_positions,
+            'rollNumberDigits': roll_number_digits,
             'warnings': warnings + ['low-scan-confidence'],
             'aligned': aligned,
             'localizationMethod': method,
@@ -1448,6 +1486,7 @@ def scan(
         roll_mean_conf=roll_mean_conf,
         roll_number_complete=roll_number_complete,
         roll_ambiguous_positions=roll_ambiguous_positions,
+        roll_number_digits=roll_number_digits,
         program_label=program_label,
         program_conf=program_conf,
         testname_label=testname_label,

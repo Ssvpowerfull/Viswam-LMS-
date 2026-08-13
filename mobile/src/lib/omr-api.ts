@@ -94,6 +94,16 @@ export type OmrSheetResult = {
   } | null;
 };
 
+/** One roll-number column as read by the scanner. */
+export type RollNumberDigit = {
+  /** 1-indexed column, left to right. */
+  position: number;
+  /** The digit read at this column, or null when no bubble cleared threshold. */
+  digit: string | null;
+  confidence: number;
+  status: 'confident' | 'low-confidence' | 'ambiguous' | 'unmarked';
+};
+
 /** Result of scanning a single captured sheet, before it's submitted. */
 export type OmrScanResult = {
   ok: boolean;
@@ -111,6 +121,8 @@ export type OmrScanResult = {
   rollNumberComplete?: boolean;
   rollNumberConfidence?: number;
   rollNumberAmbiguousPositions?: number[];
+  /** Per-column detail (1-indexed) for the roll-number digit strip. */
+  rollNumberDigits?: RollNumberDigit[];
   program?: string | null;
   programConfidence?: number;
   testName?: string | null;

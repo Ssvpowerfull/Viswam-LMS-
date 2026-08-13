@@ -30,6 +30,7 @@ def build_success_payload(
     quality_checks: dict | None = None,
     roll_number_complete: bool = True,
     roll_ambiguous_positions: list | None = None,
+    roll_number_digits: list | None = None,
 ):
     enterprise_answers = [
         to_enterprise_answer(int(q), decisions[int(q)])
@@ -55,6 +56,7 @@ def build_success_payload(
         'rollNumberComplete': bool(roll_number_complete),
         'rollNumberConfidence': round(roll_mean_conf, 3),
         'rollNumberAmbiguousPositions': list(roll_ambiguous_positions or []),
+        'rollNumberDigits': list(roll_number_digits or []),
         'program': program_label,
         'programConfidence': round(program_conf, 3),
         'testName': testname_label,

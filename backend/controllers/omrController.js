@@ -442,7 +442,11 @@ export async function updateOmrAssessment(req, res) {
     if (body.examName != null) doc.examName = String(body.examName).trim() || undefined;
     if (body.program != null) doc.program = normalizeProgramLabel(body.program) || undefined;
     if (body.testName != null) doc.testName = normalizeTestNameLabel(body.testName) || undefined;
-    if (body.stream != null) doc.stream = String(body.stream).trim().toUpperCase() || undefined;
+    if (body.stream != null) {
+      const streamVal = String(body.stream).trim().toUpperCase();
+      if (streamVal) doc.stream = streamVal;
+      else doc.set('stream', undefined);
+    }
     if (body.examDate != null) doc.examDate = body.examDate ? new Date(body.examDate) : undefined;
     if (body.durationMinutes != null) doc.durationMinutes = Number(body.durationMinutes) || doc.durationMinutes;
     if (body.totalQuestions != null) doc.totalQuestions = Number(body.totalQuestions) || doc.totalQuestions;

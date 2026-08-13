@@ -117,15 +117,50 @@ export function allowedAcademicStreamsFromLicense(licensedSubjects) {
  * @param {string[]|null|undefined} licensedSubjects from classLicenses.subjects
  */
 export function isOmrStreamLicensedForSchool(streamOrSubject, licensedSubjects) {
-  const allowed = allowedAcademicStreamsFromLicense(licensedSubjects);
-  if (allowed == null) return true; // no subject restriction on license
-  const stream = normalizeAcademicStream(streamOrSubject);
-  if (!stream) return true; // legacy papers without stream stay visible
-  return allowed.has(stream);
+  if (!licensedSubjects || !Array.isArray(licensedSubjects) || !licensedSubjects.length) {
+    return true; // no subject restriction on license
+  }
+  const raw = String(streamOrSubject || '').trim();
+  if (!raw || raw.toUpperCase() === 'GENERAL') return true; // legacy papers
+
+  const stream = normalizeAcademicStream(raw);
+  const allowedStreams = allowedAcademicStreamsFromLicense(licensedSubjects);
+  if (
+    allowedStreams &&
+    ACADEMIC_STREAM_OPTIONS.includes(stream) &&
+    allowedStreams.has(stream)
+  ) {
+    return true;
+  }
+
+  // Catalog / individual subject name match (e.g. Mathematics, Physics, EEL topic).
+  const wantKeys = new Set(
+    [plainSubjectKey(raw), plainSubjectKey(String(raw).split(/[—–\-]/)[0] || '')].filter(
+      Boolean,
+    ),
+  );
+  for (const lic of licensedSubjects) {
+    const licRaw = String(lic || '').trim();
+    if (!licRaw) continue;
+    const licKeys = [
+      plainSubjectKey(licRaw),
+      plainSubjectKey(String(licRaw).split(/[—–\-]/)[0] || ''),
+      plainSubjectKey(normalizeAcademicStream(licRaw)),
+    ].filter(Boolean);
+    if (licKeys.some((k) => wantKeys.has(k))) return true;
+  }
+
+  return false;
 }
 
 export function filterAcademicStreamOptions(licensedSubjects) {
   const allowed = allowedAcademicStreamsFromLicense(licensedSubjects);
   if (allowed == null) return [...ACADEMIC_STREAM_OPTIONS];
   return ACADEMIC_STREAM_OPTIONS.filter((s) => allowed.has(s));
+}
+
+/** True when value is one of the fixed academic stream combination codes. */
+export function isAcademicStreamCode(value) {
+  const stream = normalizeAcademicStream(value);
+  return ACADEMIC_STREAM_OPTIONS.includes(stream);
 }

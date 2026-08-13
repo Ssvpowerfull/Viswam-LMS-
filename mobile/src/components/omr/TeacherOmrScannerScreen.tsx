@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +28,7 @@ import {
   type OmrScanResult,
   type OmrSheetAnswers,
   type OmrSheetResult,
+  type RollNumberDigit,
 } from '@/src/lib/omr-api';
 import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
@@ -94,6 +95,120 @@ function sortedMultiMarked(result: OmrScanResult | undefined): number[] {
   const raw = result?.multiMarkedQuestions || [];
   return [...new Set(raw.map(Number).filter((n) => Number.isFinite(n) && n >= 1))].sort(
     (a, b) => a - b,
+  );
+}
+
+/** Mirrors the backend's finalize_roll_number trim/gap rule: leading and
+ * trailing empty columns are dropped, but a gap between two filled columns
+ * keeps the roll incomplete (never invents a digit for it). */
+function rollFromDigitBoxes(boxes: string[]): { rollNumber: string; complete: boolean } {
+  const first = boxes.findIndex((d) => d !== '');
+  if (first < 0) return { rollNumber: '', complete: false };
+  let last = first;
+  boxes.forEach((d, i) => {
+    if (d !== '') last = i;
+  });
+  const used = boxes.slice(first, last + 1);
+  return { rollNumber: used.join(''), complete: used.every((d) => d !== '') };
+}
+
+/** Positions (1-indexed) the scanner couldn't confidently read — used to
+ * tell the teacher exactly which digit(s) to check instead of a blanket
+ * "unclear" message. */
+function rollProblemPositions(digits: RollNumberDigit[] | undefined): number[] {
+  if (!digits?.length) return [];
+  return digits.filter((d) => d.status !== 'confident').map((d) => d.position);
+}
+
+const digitBoxStyles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
+  box: {
+    width: 28,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    textAlign: 'center',
+    fontSize: 15,
+    fontWeight: '700',
+    padding: 0,
+  },
+});
+
+/** Ten-box roll-number entry seeded from the scanner's per-column read.
+ * Boxes for columns the scanner flagged (unmarked / ambiguous / low-
+ * confidence) are outlined so the teacher can see exactly which digit(s)
+ * to verify or correct, instead of guessing across the whole field. */
+function RollDigitStrip({
+  digits,
+  value,
+  onChange,
+  colors,
+  isDark,
+}: {
+  digits: RollNumberDigit[] | undefined;
+  value: string;
+  onChange: (value: string) => void;
+  colors: ReturnType<typeof useAppAppearance>['colors'];
+  isDark: boolean;
+}) {
+  const count = digits?.length || 10;
+  const [boxes, setBoxes] = useState<string[]>(() => {
+    if (digits?.length) return digits.map((d) => d.digit ?? '');
+    const chars = value.replace(/[^0-9]/g, '').split('');
+    return Array.from({ length: count }, (_, i) => chars[i] ?? '');
+  });
+  const refs = useRef<Array<TextInput | null>>([]);
+
+  const setDigit = (i: number, char: string) => {
+    setBoxes((prev) => {
+      const next = [...prev];
+      next[i] = char;
+      onChange(rollFromDigitBoxes(next).rollNumber);
+      return next;
+    });
+  };
+
+  return (
+    <View style={digitBoxStyles.row}>
+      {boxes.map((d, i) => {
+        const status = digits?.[i]?.status;
+        const flagged = status === 'ambiguous' || status === 'low-confidence' || (status === 'unmarked' && !d);
+        const borderColor = flagged
+          ? status === 'unmarked'
+            ? colors.danger
+            : colors.accent
+          : colors.border;
+        return (
+          <TextInput
+            key={i}
+            ref={(r) => {
+              refs.current[i] = r;
+            }}
+            value={d}
+            onChangeText={(text) => {
+              const clean = text.replace(/[^0-9]/g, '').slice(-1);
+              setDigit(i, clean);
+              if (clean && i < count - 1) refs.current[i + 1]?.focus();
+            }}
+            onKeyPress={(e) => {
+              if (e.nativeEvent.key === 'Backspace' && !boxes[i] && i > 0) {
+                refs.current[i - 1]?.focus();
+              }
+            }}
+            keyboardType="number-pad"
+            maxLength={1}
+            style={[
+              digitBoxStyles.box,
+              {
+                borderColor,
+                backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : colors.bg,
+                color: colors.text,
+              },
+            ]}
+          />
+        );
+      })}
+    </View>
   );
 }
 
@@ -1313,15 +1428,25 @@ export function TeacherOmrScannerScreen() {
                               read
                               {totalQuestions ? ` (paper: ${totalQuestions} Q)` : ''}
                             </Text>
-                            <TextInput
-                              style={styles.rollInput}
-                              value={item.rollNumber}
-                              onChangeText={(text) => updateSheet(item.id, { rollNumber: text })}
-                              placeholder="Roll number"
-                              placeholderTextColor={colors.textMuted}
-                              autoCapitalize="characters"
-                              autoCorrect={false}
-                            />
+                            {item.scanResult.rollNumberDigits?.length ? (
+                              <RollDigitStrip
+                                digits={item.scanResult.rollNumberDigits}
+                                value={item.rollNumber}
+                                onChange={(next) => updateSheet(item.id, { rollNumber: next })}
+                                colors={colors}
+                                isDark={isDark}
+                              />
+                            ) : (
+                              <TextInput
+                                style={styles.rollInput}
+                                value={item.rollNumber}
+                                onChangeText={(text) => updateSheet(item.id, { rollNumber: text })}
+                                placeholder="Roll number"
+                                placeholderTextColor={colors.textMuted}
+                                autoCapitalize="characters"
+                                autoCorrect={false}
+                              />
+                            )}
                           </View>
                         </View>
 
@@ -1339,7 +1464,12 @@ export function TeacherOmrScannerScreen() {
                           {rollNeedsManualCheck(item) ? (
                             <View style={styles.detailPill}>
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
-                                Roll number unclear — please check
+                                {(() => {
+                                  const positions = rollProblemPositions(item.scanResult.rollNumberDigits);
+                                  return positions.length
+                                    ? `Check digit${positions.length > 1 ? 's' : ''} ${positions.join(', ')} — unclear`
+                                    : 'Roll number unclear — please check';
+                                })()}
                               </Text>
                             </View>
                           ) : null}

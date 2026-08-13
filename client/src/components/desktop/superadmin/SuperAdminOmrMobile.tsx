@@ -5,12 +5,12 @@ const OmrAssessmentManagement = lazy(
   () => import("@/components/super-admin/omr-assessment-management"),
 );
 
-/** Desktop (.exe) OMR Assessments — Program grouping + M/MP/MBIC/MBIPC/MPC/MBC streams. */
+/** Desktop (.exe) OMR Assessments — any product + stream or catalog subject. */
 export default function SuperAdminOmrMobile({ onBack }: { onBack?: () => void }) {
   return (
     <SuperAdminPageShell
       title="OMR Assessments"
-      subtitle="Programs grouped (Risers, Winners, …). Streams: M, MP, MBIC, MBIPC, MPC, MBC."
+      subtitle="Assign by program/product and stream or individual subject from the product catalog."
       onBack={onBack}
       showBack={Boolean(onBack)}
     >

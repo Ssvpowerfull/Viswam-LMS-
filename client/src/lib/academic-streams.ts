@@ -120,9 +120,73 @@ export function isOmrStreamLicensedForSchool(
   streamOrSubject?: string | null,
   licensedSubjects?: string[] | null,
 ): boolean {
-  const allowed = allowedAcademicStreamsFromLicense(licensedSubjects);
-  if (allowed == null) return true;
-  const stream = normalizeAcademicStream(streamOrSubject);
-  if (!stream) return true;
-  return allowed.has(stream);
+  if (!licensedSubjects?.length) return true;
+  const raw = String(streamOrSubject || '').trim();
+  if (!raw || raw.toUpperCase() === 'GENERAL') return true;
+
+  const stream = normalizeAcademicStream(raw);
+  const allowedStreams = allowedAcademicStreamsFromLicense(licensedSubjects);
+  if (
+    allowedStreams &&
+    (ACADEMIC_STREAM_OPTIONS as readonly string[]).includes(stream) &&
+    allowedStreams.has(stream)
+  ) {
+    return true;
+  }
+
+  const wantKeys = new Set(
+    [plainSubjectKey(raw), plainSubjectKey(String(raw).split(/[—–\-]/)[0] || '')].filter(
+      Boolean,
+    ),
+  );
+  for (const lic of licensedSubjects) {
+    const licRaw = String(lic || '').trim();
+    if (!licRaw) continue;
+    const licKeys = [
+      plainSubjectKey(licRaw),
+      plainSubjectKey(String(licRaw).split(/[—–\-]/)[0] || ''),
+      plainSubjectKey(normalizeAcademicStream(licRaw)),
+    ].filter(Boolean);
+    if (licKeys.some((k) => wantKeys.has(k))) return true;
+  }
+  return false;
+}
+
+export function isAcademicStreamCode(value?: string | null): boolean {
+  const stream = normalizeAcademicStream(value);
+  return (ACADEMIC_STREAM_OPTIONS as readonly string[]).includes(stream);
+}
+
+/** Options for OMR assignment second dropdown: catalog streams and/or subjects. */
+export function buildOmrAssignmentOptions(
+  catalogTags: string[],
+  opts?: { includeStreamFallback?: boolean; subjectFallback?: string[] },
+): { value: string; label: string; kind: 'stream' | 'subject' }[] {
+  const seen = new Set<string>();
+  const out: { value: string; label: string; kind: 'stream' | 'subject' }[] = [];
+  const add = (value: string, kind: 'stream' | 'subject') => {
+    const trimmed = String(value || '').trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      value: trimmed,
+      label: kind === 'stream' ? academicStreamLabel(trimmed) : trimmed,
+      kind,
+    });
+  };
+
+  for (const tag of catalogTags || []) {
+    add(tag, isAcademicStreamCode(tag) ? 'stream' : 'subject');
+  }
+
+  if (!out.length && opts?.includeStreamFallback) {
+    for (const s of ACADEMIC_STREAM_OPTIONS) add(s, 'stream');
+  }
+  if (!out.length && opts?.subjectFallback?.length) {
+    for (const s of opts.subjectFallback) add(s, 'subject');
+  }
+
+  return out;
 }

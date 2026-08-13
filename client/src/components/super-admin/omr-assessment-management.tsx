@@ -27,7 +27,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { fetchProducts, type Product } from '@/lib/products';
+import { fetchProducts, getSubjectsForClass, SUBJECT_PRESETS, type Product } from '@/lib/products';
 import {
   downloadOmrAnswerKeyTemplate,
   OMR_PROGRAM_LABELS,
@@ -46,12 +46,29 @@ import {
   type OmrSheetResult,
 } from '@/lib/omr-api';
 import {
-  ACADEMIC_STREAM_OPTIONS,
+  downloadOmrAnswerKeyTemplate,
+  OMR_PROGRAM_LABELS,
+  OMR_TEST_NAME_LABELS,
+  parseAnswerKeyCsvClient,
+  questionsToCsv,
+  saCreateOmrAssessment,
+  saDeleteOmrAssessment,
+  saImportOmrAnswerKeyFile,
+  saListOmrAssessments,
+  saListOmrResults,
+  saUpdateOmrAssessment,
+  saUploadOmrQuestionPaper,
+  type OmrAssessment,
+  type OmrQuestion,
+  type OmrSheetResult,
+} from '@/lib/omr-api';
+import {
   academicStreamLabel,
+  buildOmrAssignmentOptions,
+  isAcademicStreamCode,
+  normalizeAcademicStream,
 } from '@/lib/academic-streams';
 import { normalizeProductGroup } from '@/lib/product-groups';
-
-const STREAM_OPTIONS = [...ACADEMIC_STREAM_OPTIONS];
 
 type Mode = 'list' | 'form' | 'results';
 
@@ -61,7 +78,8 @@ type FormState = {
   program: string;
   testName: string;
   productCode: string;
-  stream: string;
+  /** Catalog tag: academic stream code (MPC…) or individual subject name. */
+  assignmentTag: string;
   classNumber: string;
   examDate: string;
   durationMinutes: string;
@@ -77,7 +95,7 @@ function emptyForm(productCode = ''): FormState {
     program: '',
     testName: '',
     productCode,
-    stream: '',
+    assignmentTag: '',
     classNumber: '8',
     examDate: '',
     durationMinutes: '30',
@@ -85,6 +103,19 @@ function emptyForm(productCode = ''): FormState {
     questions: [],
     keyFileName: '',
   };
+}
+
+function isProgramStyleGroup(product?: Product | null): boolean {
+  const group = normalizeProductGroup(product?.productGroup);
+  return group === 'Risers' || group === 'Winners' || group === 'Prime';
+}
+
+function assignmentTagFromRow(row: OmrAssessment): string {
+  const stream = normalizeAcademicStream(row.stream);
+  if (stream && isAcademicStreamCode(stream)) return stream;
+  const subject = String(row.subject || '').trim();
+  if (subject && subject.toUpperCase() !== 'GENERAL') return subject;
+  return stream || '';
 }
 
 export default function OmrAssessmentManagement() {
@@ -121,6 +152,35 @@ export default function OmrAssessmentManagement() {
     const product = products.find((p) => p.code === form.productCode);
     return product?.name || form.productCode || 'the selected program';
   }, [products, form.productCode]);
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.code === form.productCode) || null,
+    [products, form.productCode],
+  );
+
+  const assignmentOptions = useMemo(() => {
+    const catalog = getSubjectsForClass(selectedProduct, form.classNumber);
+    const programStyle = isProgramStyleGroup(selectedProduct);
+    const opts = buildOmrAssignmentOptions(catalog, {
+      includeStreamFallback: programStyle,
+      subjectFallback: programStyle ? undefined : SUBJECT_PRESETS,
+    });
+    const tag = form.assignmentTag.trim();
+    if (tag && !opts.some((o) => o.value.toLowerCase() === tag.toLowerCase())) {
+      opts.push({
+        value: tag,
+        label: isAcademicStreamCode(tag) ? academicStreamLabel(tag) : tag,
+        kind: isAcademicStreamCode(tag) ? 'stream' : 'subject',
+      });
+    }
+    return opts;
+  }, [selectedProduct, form.classNumber, form.assignmentTag]);
+
+  const assignmentLabel = (value: string) => {
+    const hit = assignmentOptions.find((o) => o.value === value);
+    if (hit) return hit.label;
+    return isAcademicStreamCode(value) ? academicStreamLabel(value) : value;
+  };
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -166,7 +226,7 @@ export default function OmrAssessmentManagement() {
       program: row.program || '',
       testName: row.testName || '',
       productCode: row.productCode || '',
-      stream: (row.stream || '').toUpperCase(),
+      assignmentTag: assignmentTagFromRow(row),
       classNumber: row.classNumber || '',
       examDate: row.examDate ? String(row.examDate).slice(0, 10) : '',
       durationMinutes: String(row.durationMinutes || 30),
@@ -285,7 +345,15 @@ export default function OmrAssessmentManagement() {
     if (!form.name.trim() || !form.productCode.trim()) {
       toast({
         title: 'Missing fields',
-        description: 'Title and program are required',
+        description: 'Title and program / product are required',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!form.assignmentTag.trim()) {
+      toast({
+        title: 'Missing stream / subject',
+        description: 'Select a stream or subject for this question paper',
         variant: 'destructive',
       });
       return;
@@ -300,16 +368,18 @@ export default function OmrAssessmentManagement() {
             marks: 1,
             negativeMarks: 0,
           }));
+    const tag = form.assignmentTag.trim();
+    const streamCode = isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
     const body = {
       name: form.name.trim(),
       examName: form.examName.trim() || undefined,
       program: form.program.trim() || undefined,
       testName: form.testName.trim() || undefined,
-      stream: form.stream.trim() || undefined,
+      stream: streamCode || '',
       productCode: form.productCode,
       productName: product?.name,
       classNumber: form.classNumber.trim() || '8',
-      subject: form.stream.trim() || 'General',
+      subject: tag || 'General',
       examDate: form.examDate.trim() || undefined,
       durationMinutes: Number(form.durationMinutes) || 30,
       totalQuestions: qs.length,
@@ -539,16 +609,22 @@ export default function OmrAssessmentManagement() {
         </section>
 
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
-          <h3 className="text-base font-bold text-slate-900">Program & Stream</h3>
+          <h3 className="text-base font-bold text-slate-900">Program / product &amp; subject</h3>
+          <p className="text-xs text-slate-500">
+            Pick any product (IIT programs or individual-subject products). Then choose a stream
+            combination or a catalog subject from that product.
+          </p>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Program</Label>
+              <Label>Program / product</Label>
               <Select
                 value={form.productCode}
-                onValueChange={(code) => setForm({ ...form, productCode: code, stream: '' })}
+                onValueChange={(code) =>
+                  setForm({ ...form, productCode: code, assignmentTag: '' })
+                }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select program" />
+                  <SelectValue placeholder="Select program or product" />
                 </SelectTrigger>
                 <SelectContent>
                   {productGroupsForSelect.map(([group, items]) => (
@@ -565,25 +641,27 @@ export default function OmrAssessmentManagement() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Stream / subject combination</Label>
+              <Label>Stream or subject</Label>
               <Select
-                value={form.stream || undefined}
-                onValueChange={(stream) => setForm({ ...form, stream })}
+                value={form.assignmentTag || undefined}
+                onValueChange={(assignmentTag) => setForm({ ...form, assignmentTag })}
                 disabled={!form.productCode}
               >
                 <SelectTrigger>
                   <SelectValue
                     placeholder={
                       form.productCode
-                        ? 'Select M, MP, MBIC, MBIPC, MPC, or MBC'
-                        : 'Select a program first'
+                        ? assignmentOptions.length
+                          ? 'Select stream or subject'
+                          : 'No catalog tags on this product'
+                        : 'Select a program / product first'
                     }
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  {STREAM_OPTIONS.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {academicStreamLabel(s)}
+                  {assignmentOptions.map((opt) => (
+                    <SelectItem key={`${opt.kind}:${opt.value}`} value={opt.value}>
+                      {opt.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -641,10 +719,19 @@ export default function OmrAssessmentManagement() {
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
           <h3 className="text-base font-bold text-slate-900">School access</h3>
           <p className="text-sm text-slate-600">
-            Schools licensed for <span className="font-semibold text-slate-900">{selectedProgramLabel}</span>{' '}
+            Schools licensed for <span className="font-semibold text-slate-900">{selectedProgramLabel}</span>
+            {form.assignmentTag ? (
+              <>
+                {' '}
+                with{' '}
+                <span className="font-semibold text-slate-900">
+                  {assignmentLabel(form.assignmentTag)}
+                </span>
+              </>
+            ) : null}{' '}
             automatically receive this OMR exam when it is published. Teachers and school admins
-            see it in OMR Assignments based on their school&apos;s programs — no manual school
-            selection.
+            see it in OMR Assignments based on their school&apos;s programs and subjects — no
+            manual school selection.
           </p>
         </section>
 
@@ -853,14 +940,19 @@ export default function OmrAssessmentManagement() {
                 <p className="font-bold text-slate-900">{row.name}</p>
                 <p className="text-sm text-slate-500">
                   {row.productCode}
-                  {row.stream ? ` · ${row.stream}` : ''} · Class {row.classNumber}
+                  {row.stream
+                    ? ` · ${academicStreamLabel(row.stream)}`
+                    : row.subject
+                      ? ` · ${row.subject}`
+                      : ''}{' '}
+                  · Class {row.classNumber}
                   {row.examName ? ` · ${row.examName}` : ''}
                 </p>
                 <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">
                   {row.status}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  {row.totalQuestions} Q · {row.totalMarks} marks · Program schools
+                  {row.totalQuestions} Q · {row.totalMarks} marks · Licensed schools
                 </p>
               </button>
               <div className="mt-3 flex flex-wrap gap-2">

@@ -103,6 +103,18 @@ export function getProductCatalogTags(product?: Product | null): string[] {
   return product?.catalogSubjects || [];
 }
 
+export const SUBJECT_PRESETS = [
+  'Mathematics',
+  'Science',
+  'English',
+  'Hindi',
+  'Social Studies',
+  'Abacus',
+  'Physics',
+  'Chemistry',
+  'Biology',
+];
+
 export type ProductMetaEdit = {
   name: string;
   description: string;

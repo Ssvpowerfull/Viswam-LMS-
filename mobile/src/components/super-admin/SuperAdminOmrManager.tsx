@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
 import { SaButton, SaDateField, SaField, SectionTitle } from '@/src/components/super-admin/form-ui';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
-import { fetchProducts, type Product } from '@/src/lib/super-admin/products';
+import { fetchProducts, getSubjectsForClass, SUBJECT_PRESETS, type Product } from '@/src/lib/super-admin/products';
 import {
   OMR_PROGRAM_LABELS,
   OMR_TEST_NAME_LABELS,
@@ -35,10 +35,26 @@ import {
 import { OmrSheetDetailModal } from '@/src/components/omr/OmrResultsViews';
 import { colors, radius, spacing } from '@/src/theme';
 import { saveCsvToDevice } from '@/src/lib/save-csv-download';
-import { ACADEMIC_STREAM_OPTIONS, academicStreamLabel } from '@/src/lib/academic-streams';
+import {
+  academicStreamLabel,
+  buildOmrAssignmentOptions,
+  isAcademicStreamCode,
+  normalizeAcademicStream,
+} from '@/src/lib/academic-streams';
 import { normalizeProductGroup } from '@/src/lib/product-groups';
 
-const STREAM_OPTIONS = [...ACADEMIC_STREAM_OPTIONS];
+function isProgramStyleGroup(product?: Product | null): boolean {
+  const group = normalizeProductGroup(product?.productGroup);
+  return group === 'Risers' || group === 'Winners' || group === 'Prime';
+}
+
+function assignmentTagFromRow(row: OmrAssessment): string {
+  const stream = normalizeAcademicStream(row.stream);
+  if (stream && isAcademicStreamCode(stream)) return stream;
+  const subject = String(row.subject || '').trim();
+  if (subject && subject.toUpperCase() !== 'GENERAL') return subject;
+  return stream || '';
+}
 
 const ANSWER_KEY_CSV_TEMPLATE = `Subject,Question,Answer,Marks,Negative
 Math,1,A,4,1
@@ -195,9 +211,8 @@ export function SuperAdminOmrManager() {
   const [program, setProgram] = useState('');
   const [testName, setTestName] = useState('');
   const [productCode, setProductCode] = useState('');
-  const [stream, setStream] = useState('');
+  const [assignmentTag, setAssignmentTag] = useState('');
   const [classNumber, setClassNumber] = useState('8');
-  const [subject, setSubject] = useState('');
   const [examDate, setExamDate] = useState('');
   const [durationMinutes, setDurationMinutes] = useState('30');
   const [totalQuestions, setTotalQuestions] = useState('50');
@@ -216,6 +231,35 @@ export function SuperAdminOmrManager() {
     const product = products.find((p) => p.code === productCode);
     return product?.name || productCode || 'the selected program';
   }, [products, productCode]);
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.code === productCode) || null,
+    [products, productCode],
+  );
+
+  const assignmentOptions = useMemo(() => {
+    const catalog = getSubjectsForClass(selectedProduct, classNumber);
+    const programStyle = isProgramStyleGroup(selectedProduct);
+    const opts = buildOmrAssignmentOptions(catalog, {
+      includeStreamFallback: programStyle,
+      subjectFallback: programStyle ? undefined : SUBJECT_PRESETS,
+    });
+    const tag = assignmentTag.trim();
+    if (tag && !opts.some((o) => o.value.toLowerCase() === tag.toLowerCase())) {
+      opts.push({
+        value: tag,
+        label: isAcademicStreamCode(tag) ? academicStreamLabel(tag) : tag,
+        kind: isAcademicStreamCode(tag) ? 'stream' : 'subject',
+      });
+    }
+    return opts;
+  }, [selectedProduct, classNumber, assignmentTag]);
+
+  const assignmentLabel = (value: string) => {
+    const hit = assignmentOptions.find((o) => o.value === value);
+    if (hit) return hit.label;
+    return isAcademicStreamCode(value) ? academicStreamLabel(value) : value;
+  };
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -280,9 +324,8 @@ export function SuperAdminOmrManager() {
     setExamName('');
     setProgram('');
     setTestName('');
-    setStream('');
+    setAssignmentTag('');
     setClassNumber('8');
-    setSubject('');
     setExamDate('');
     setDurationMinutes('30');
     setTotalQuestions('50');
@@ -308,9 +351,8 @@ export function SuperAdminOmrManager() {
     setProgram(row.program || '');
     setTestName(row.testName || '');
     setProductCode(row.productCode);
-    setStream((row.stream || '').toUpperCase());
+    setAssignmentTag(assignmentTagFromRow(row));
     setClassNumber(row.classNumber);
-    setSubject(row.subject);
     setExamDate(row.examDate ? String(row.examDate).slice(0, 10) : '');
     setDurationMinutes(String(row.durationMinutes || 30));
     setTotalQuestions(String(row.totalQuestions));
@@ -330,11 +372,13 @@ export function SuperAdminOmrManager() {
 
   const buildBody = (publish: boolean) => {
     const product = products.find((p) => p.code === productCode);
+    const tag = assignmentTag.trim();
+    const streamCode = isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
     const qs = questions.length
       ? questions
       : Array.from({ length: Number(totalQuestions) || 1 }, (_, i) => ({
           number: i + 1,
-          subject: subject.trim() || undefined,
+          subject: tag || undefined,
           correctAnswers: ['A'],
           marks: 1,
           negativeMarks: 0,
@@ -344,11 +388,11 @@ export function SuperAdminOmrManager() {
       examName: examName.trim() || undefined,
       program: program.trim() || undefined,
       testName: testName.trim() || undefined,
-      stream: stream.trim() || undefined,
+      stream: streamCode || '',
       productCode,
       productName: product?.name,
       classNumber: classNumber.trim(),
-      subject: subject.trim() || stream.trim() || 'General',
+      subject: tag || 'General',
       examDate: examDate.trim() || undefined,
       durationMinutes: Number(durationMinutes) || 30,
       totalQuestions: qs.length || Number(totalQuestions) || 1,
@@ -361,7 +405,11 @@ export function SuperAdminOmrManager() {
 
   const save = async (publish: boolean) => {
     if (!name.trim() || !productCode.trim()) {
-      Alert.alert('Missing fields', 'Title and program are required');
+      Alert.alert('Missing fields', 'Title and program / product are required');
+      return;
+    }
+    if (!assignmentTag.trim()) {
+      Alert.alert('Missing stream / subject', 'Select a stream or subject for this question paper');
       return;
     }
     if (!classNumber.trim()) {
@@ -538,7 +586,7 @@ export function SuperAdminOmrManager() {
       }
       const withSubject = parsed.map((q) => ({
         ...q,
-        subject: q.subject || subject.trim() || undefined,
+        subject: q.subject || assignmentTag.trim() || undefined,
       }));
       applyQuestions(withSubject, fileName);
 
@@ -697,13 +745,18 @@ export function SuperAdminOmrManager() {
                 <Text style={styles.cardTitle}>{row.name}</Text>
                 <Text style={styles.meta}>
                   {row.productCode}
-                  {row.stream ? ` · ${row.stream}` : ''} · Class {row.classNumber} · {row.subject}
+                  {row.stream
+                    ? ` · ${academicStreamLabel(row.stream)}`
+                    : row.subject
+                      ? ` · ${row.subject}`
+                      : ''}{' '}
+                  · Class {row.classNumber}
                 </Text>
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{row.status.toUpperCase()}</Text>
                 </View>
                 <Text style={styles.meta}>
-                  {row.totalQuestions} Q · {row.totalMarks} marks · Program schools
+                  {row.totalQuestions} Q · {row.totalMarks} marks · Licensed schools
                   {row.examName ? ` · ${row.examName}` : ''}
                 </Text>
                 {row.program || row.testName ? (
@@ -837,9 +890,13 @@ export function SuperAdminOmrManager() {
             </View>
           </View>
 
-          <SectionTitle>Program & Stream</SectionTitle>
+          <SectionTitle>Program / product & subject</SectionTitle>
+          <Text style={styles.meta}>
+            Pick any product (IIT programs or individual-subject products). Then choose a stream
+            combination or a catalog subject from that product.
+          </Text>
           <OttFilterDropdown
-            label="Program"
+            label="Program / product"
             value={productCode}
             options={
               products.length
@@ -855,26 +912,27 @@ export function SuperAdminOmrManager() {
                         ? `[${normalizeProductGroup(p.productGroup)}] ${p.name || p.code}`
                         : p.name || p.code,
                     }))
-                : [{ value: '', label: 'No programs available' }]
+                : [{ value: '', label: 'No products available' }]
             }
             onChange={(code) => {
               if (!code) return;
               setProductCode(code);
-              setStream('');
+              setAssignmentTag('');
             }}
           />
           <OttFilterDropdown
-            label="Stream / subject combination"
-            value={productCode ? stream : ''}
+            label="Stream or subject"
+            value={productCode ? assignmentTag : ''}
             options={
               !productCode
-                ? [{ value: '', label: 'Select a program first' }]
-                : STREAM_OPTIONS.map((s) => ({ value: s, label: academicStreamLabel(s) }))
+                ? [{ value: '', label: 'Select a program / product first' }]
+                : assignmentOptions.length
+                  ? assignmentOptions.map((o) => ({ value: o.value, label: o.label }))
+                  : [{ value: '', label: 'No catalog tags on this product' }]
             }
-            onChange={(s) => {
-              if (!productCode || !s) return;
-              setStream(s);
-              setSubject(s);
+            onChange={(tag) => {
+              if (!productCode || !tag) return;
+              setAssignmentTag(tag);
             }}
           />
 
@@ -904,9 +962,10 @@ export function SuperAdminOmrManager() {
 
           <SectionTitle>School access</SectionTitle>
           <Text style={styles.meta}>
-            Schools licensed for {selectedProgramLabel} automatically receive this OMR exam when
-            published. Teachers and school admins see it in OMR Assignments based on their
-            school's programs — no manual school selection.
+            Schools licensed for {selectedProgramLabel}
+            {assignmentTag ? ` with ${assignmentLabel(assignmentTag)}` : ''} automatically receive
+            this OMR exam when published. Teachers and school admins see it in OMR Assignments based
+            on their school's programs and subjects — no manual school selection.
           </Text>
 
           <SectionTitle>Question paper</SectionTitle>

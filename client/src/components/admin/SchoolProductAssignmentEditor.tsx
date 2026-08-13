@@ -24,6 +24,7 @@ import {
   isLevelBasedProduct,
   type Product,
 } from "@/lib/products";
+import { academicStreamLabel } from "@/lib/academic-streams";
 import { cn } from "@/lib/utils";
 
 export type ClassStrengthSlot = {
@@ -368,7 +369,7 @@ function ClassSubjectMultiSelect({
               <li key={name}>
                 <label className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-slate-50 cursor-pointer text-sm">
                   <Checkbox checked={checked} onCheckedChange={() => toggle(name)} />
-                  <span>{name}</span>
+                  <span>{academicStreamLabel(name)}</span>
                 </label>
               </li>
             );
@@ -471,6 +472,7 @@ export function SchoolProductAssignmentEditor({
         <p className="text-xs text-slate-500 mt-1.5 max-w-3xl">
           Enter a default count, then pick products — or use Apply to fill every class/level slot at
           once. Choose products and enter max students per slot and select which subjects (or
+          stream combinations like M, MP, MPC) each class can access.
           categories) this school licenses.
         </p>
       </div>

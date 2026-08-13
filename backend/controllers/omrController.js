@@ -19,8 +19,10 @@ import {
   normalizeProgramLabel,
   normalizeTestNameLabel,
 } from '../services/omrScanService.js';
-import { resolveProductCodesForAdmin } from '../services/productLicenseService.js';
+import { resolveProductCodesForAdmin, getProductAssignmentsForAdmin } from '../services/productLicenseService.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
+import { licensedSubjectsForClass } from '../utils/licensedCatalogSubjects.js';
+import { isOmrStreamLicensedForSchool } from '../constants/academicStreams.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -399,12 +401,12 @@ export async function listOmrAssessments(req, res) {
 
     const rows = await OmrAssessment.find(filter).sort({ updatedAt: -1 }).limit(500).lean();
 
-    // Optional school filter: exams for programs licensed to that school.
+    // Optional school filter: exams for programs + stream combinations licensed to that school.
     if (req.query.schoolAdminId) {
       const id = oid(req.query.schoolAdminId);
       if (id) {
-        const schoolProducts = await loadSchoolProductCodes(id);
-        const matched = rows.filter((row) => assessmentMatchesSchoolProducts(row, schoolProducts));
+        const access = await loadSchoolProductAccess(id);
+        const matched = rows.filter((row) => assessmentMatchesSchoolAccess(row, access));
         return res.json({ data: matched.map((r) => serializeAssessment(r, req)) });
       }
     }
@@ -722,6 +724,26 @@ function assessmentMatchesSchoolProducts(assessment, schoolProductCodes) {
   });
 }
 
+/**
+ * Product match + stream/subject combination match against school classLicenses.subjects
+ * (e.g. IIT Risers licensed only for MPC → only MPC OMR papers).
+ */
+function assessmentMatchesSchoolAccess(assessment, schoolAccess) {
+  const codes = schoolAccess?.codes || [];
+  const assignments = schoolAccess?.assignments || [];
+  if (!assessmentMatchesSchoolProducts(assessment, codes)) return false;
+
+  const licensedSubjects = licensedSubjectsForClass(
+    assignments,
+    assessment.productCode,
+    assessment.classNumber,
+  );
+  return isOmrStreamLicensedForSchool(
+    assessment.stream || assessment.subject,
+    licensedSubjects,
+  );
+}
+
 async function loadSchoolProductCodes(adminId) {
   if (!adminId) return [];
   try {
@@ -732,10 +754,27 @@ async function loadSchoolProductCodes(adminId) {
   }
 }
 
+async function loadSchoolProductAccess(adminId) {
+  if (!adminId) return { codes: [], assignments: [] };
+  try {
+    const [codes, assignments] = await Promise.all([
+      resolveProductCodesForAdmin(adminId),
+      getProductAssignmentsForAdmin(adminId),
+    ]);
+    return {
+      codes: Array.isArray(codes) ? codes : [],
+      assignments: Array.isArray(assignments) ? assignments : [],
+    };
+  } catch (err) {
+    console.error('loadSchoolProductAccess', err);
+    return { codes: [], assignments: [] };
+  }
+}
+
 async function schoolCanAccessOmrAssessment(adminId, assessment) {
   if (!adminId || !assessment) return false;
-  const codes = await loadSchoolProductCodes(adminId);
-  return assessmentMatchesSchoolProducts(assessment, codes);
+  const access = await loadSchoolProductAccess(adminId);
+  return assessmentMatchesSchoolAccess(assessment, access);
 }
 
 function normalizeOmrRoll(roll) {
@@ -871,27 +910,27 @@ function buildTestReportRows(assessments, sheets) {
   return rows.map((row, idx) => ({ ...row, rank: idx + 1 }));
 }
 
-/** Teacher-visible published assessments — program-based (school product licenses). */
+/** Teacher-visible published assessments — program + licensed stream combinations. */
 async function loadTeacherVisibleAssessments(req) {
   const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
   if (!schoolAdminId) return { schoolAdminId: null, assessments: [] };
-  const schoolProducts = await loadSchoolProductCodes(schoolAdminId);
-  if (!schoolProducts.length) return { schoolAdminId, assessments: [] };
+  const access = await loadSchoolProductAccess(schoolAdminId);
+  if (!access.codes.length) return { schoolAdminId, assessments: [] };
   const rows = await OmrAssessment.find({ status: 'published' })
     .sort({ examDate: -1, updatedAt: -1 })
     .lean();
   return {
     schoolAdminId,
-    assessments: rows.filter((row) => assessmentMatchesSchoolProducts(row, schoolProducts)),
+    assessments: rows.filter((row) => assessmentMatchesSchoolAccess(row, access)),
   };
 }
 
-/** Admin-visible published/closed assessments — same program-based gate. */
+/** Admin-visible published/closed assessments — same program + stream gate. */
 async function loadAdminVisibleAssessments(req) {
   const schoolAdminId = oid(req.user.id || req.user._id);
   if (!schoolAdminId) return { schoolAdminId: null, assessments: [] };
-  const schoolProducts = await loadSchoolProductCodes(schoolAdminId);
-  if (!schoolProducts.length) return { schoolAdminId, assessments: [] };
+  const access = await loadSchoolProductAccess(schoolAdminId);
+  if (!access.codes.length) return { schoolAdminId, assessments: [] };
   const rows = await OmrAssessment.find({
     status: { $in: ['published', 'closed'] },
   })
@@ -899,7 +938,7 @@ async function loadAdminVisibleAssessments(req) {
     .lean();
   return {
     schoolAdminId,
-    assessments: rows.filter((row) => assessmentMatchesSchoolProducts(row, schoolProducts)),
+    assessments: rows.filter((row) => assessmentMatchesSchoolAccess(row, access)),
   };
 }
 
@@ -1004,9 +1043,9 @@ export async function listTeacherOmrAssessments(req, res) {
       return res.json({ data: [] });
     }
 
-    // Visibility = school's licensed programs match the assessment productCode.
-    const schoolProducts = await loadSchoolProductCodes(schoolAdminId);
-    if (!schoolProducts.length) return res.json({ data: [] });
+    // Visibility = school's licensed programs + stream combinations (e.g. MPC only).
+    const access = await loadSchoolProductAccess(schoolAdminId);
+    if (!access.codes.length) return res.json({ data: [] });
 
     const rows = await OmrAssessment.find({ status: 'published' })
       .sort({ examDate: -1, updatedAt: -1 })
@@ -1019,7 +1058,7 @@ export async function listTeacherOmrAssessments(req, res) {
     const querySection = req.query.section ? String(req.query.section).trim().toUpperCase() : null;
 
     const filtered = rows.filter((row) => {
-      if (!assessmentMatchesSchoolProducts(row, schoolProducts)) return false;
+      if (!assessmentMatchesSchoolAccess(row, access)) return false;
 
       const rowProduct = String(row.productCode || '').trim().toUpperCase();
       const rowClass = String(row.classNumber || '').trim();
@@ -1047,8 +1086,8 @@ export async function listTeacherOmrAssessments(req, res) {
 export async function listAdminOmrAssessments(req, res) {
   try {
     const schoolAdminId = oid(req.user.id || req.user._id);
-    const schoolProducts = await loadSchoolProductCodes(schoolAdminId);
-    if (!schoolProducts.length) return res.json({ data: [] });
+    const access = await loadSchoolProductAccess(schoolAdminId);
+    if (!access.codes.length) return res.json({ data: [] });
 
     const filter = { status: { $in: ['published', 'closed'] } };
     if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
@@ -1059,7 +1098,7 @@ export async function listAdminOmrAssessments(req, res) {
       : null;
 
     const filtered = rows.filter((row) => {
-      if (!assessmentMatchesSchoolProducts(row, schoolProducts)) return false;
+      if (!assessmentMatchesSchoolAccess(row, access)) return false;
       if (queryProduct) {
         const rowProduct = String(row.productCode || '').trim().toUpperCase();
         const ok =
@@ -1133,8 +1172,8 @@ export async function getAdminOmrSchoolSummary(req, res) {
     const schoolAdminId = oid(req.user.id || req.user._id);
     if (!schoolAdminId) return res.status(400).json({ message: 'Admin id required' });
 
-    const schoolProducts = await loadSchoolProductCodes(schoolAdminId);
-    if (!schoolProducts.length) {
+    const access = await loadSchoolProductAccess(schoolAdminId);
+    if (!access.codes.length) {
       return res.json({
         data: {
           totalAssessments: 0,
@@ -1148,11 +1187,11 @@ export async function getAdminOmrSchoolSummary(req, res) {
     const allAssessments = await OmrAssessment.find({
       status: { $in: ['published', 'closed'] },
     })
-      .select('name subject classNumber examDate totalMarks productCode')
+      .select('name subject stream classNumber examDate totalMarks productCode')
       .sort({ examDate: -1, updatedAt: -1 })
       .lean();
     const assessments = allAssessments.filter((a) =>
-      assessmentMatchesSchoolProducts(a, schoolProducts),
+      assessmentMatchesSchoolAccess(a, access),
     );
 
     const assessmentIds = assessments.map((a) => a._id);

@@ -895,6 +895,21 @@ def scan(
     # itself, so it's no longer required here. Still never run on soft
     # fallbacks / blank sheets — micro-search would hit printed glyphs.
     # Also skip when roll ring anchors are sparse — recovery invents digits.
+    #
+    # Search radius: a homography that clears the roll-anchor sufficiency
+    # gate (scanner.py's ROLL_ANCHOR_MIN/ROLL_FIELD_ANCHOR_MIN check above)
+    # can still be measurably off *within* the roll block specifically — the
+    # anchor count gate only guards against too few anchors, not anchors
+    # clustered off to one side of the block while the far columns drift.
+    # Reproduced on a real compressed capture: columns near the middle of
+    # the grid decoded cleanly while columns at both edges scored near-zero
+    # (not just "unmarked" — the sample point itself had landed off the true
+    # ink) under the old 8px search. Roll digit rows are ~35px apart
+    # (grid_offset.estimate_roll_column_offsets' own docstring), so widening
+    # to 16px stays safely under half that pitch — enough room to recover
+    # the drifted edge columns without risking a lock onto the adjacent
+    # digit row. Matches the search radius already used by the raw-fallback
+    # whole-roll retry further below.
     filled_n = sum(1 for d in roll_digits if d != '_')
     if (
         (not soft_fallback)
@@ -908,7 +923,7 @@ def scan(
                 continue
             opts = []
             for opt in pos['options']:
-                fr, d, lc = header_metrics(opt['x'], opt['y'], search=8, position=pos['position'])
+                fr, d, lc = header_metrics(opt['x'], opt['y'], search=16, position=pos['position'])
                 opts.append((str(opt['digit']), float(d * (0.65 + 0.35 * lc))))
             label, conf, ambiguous = pick_single(opts, header_threshold)
             if label is not None and not ambiguous and conf >= 0.7:

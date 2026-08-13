@@ -8,17 +8,11 @@ import { retakeMessage } from './QualityValidator';
 import type { ScannerAction } from './ScannerStateMachine';
 import type { Quad } from './useCornerDrag';
 import { waitAtLeast } from './unsureQuestions';
+import type { RollConflictDecision } from './RollConflictModal';
 
 /** Statuses where document/corner detection itself is what failed — the
  * teacher needs a framing-specific message, not a generic quality one. */
 const CORNER_FAILURE_STATUSES = new Set(['no-document', 'partial-corners']);
-
-function showDuplicateRollWarning(roll: string, alreadyOnServer: boolean) {
-  const detail = alreadyOnServer
-    ? `Roll ${roll} already has a submitted result for this exam. This sheet was not added.`
-    : `Roll ${roll} was already scanned in this batch. This sheet was not added.`;
-  Alert.alert('Already scanned', detail, [{ text: 'OK' }]);
-}
 
 /** Downloads a server-produced image to a local file so the preview always
  * remounts (Android often keeps showing the previous file:// capture when
@@ -73,14 +67,26 @@ async function logCorrection(previewUri: string, hasCorrectedImage: boolean) {
   );
 }
 
+function isRollTaken(roll: string, rolls: string[]): boolean {
+  const key = roll.trim().toUpperCase();
+  if (!key) return false;
+  return rolls.some((r) => String(r || '').trim().toUpperCase() === key);
+}
+
 type Params = {
   assessmentId?: string;
   capturedRollNumbers?: string[];
+  /** Rolls already submitted for this exam at this school. */
+  existingScannedRolls?: string[];
   onScanned: (result: OmrScanResult, uri: string) => void;
   dispatch: React.Dispatch<ScannerAction>;
   isCancelled: () => boolean;
-  /** Optional gate: review unsure questions before committing the sheet. */
   reviewUnsure?: (result: OmrScanResult) => Promise<OmrScanResult>;
+  /** When roll conflicts, let teacher edit roll or discard. */
+  reviewRollConflict?: (
+    roll: string,
+    alreadyOnServer: boolean,
+  ) => Promise<RollConflictDecision>;
 };
 
 /**
@@ -91,13 +97,17 @@ type Params = {
 export function useSheetProcessing({
   assessmentId,
   capturedRollNumbers,
+  existingScannedRolls,
   onScanned,
   dispatch,
   isCancelled,
   reviewUnsure,
+  reviewRollConflict,
 }: Params) {
   const rollsRef = useRef<string[]>(capturedRollNumbers || []);
   rollsRef.current = capturedRollNumbers || [];
+  const existingRef = useRef<string[]>(existingScannedRolls || []);
+  existingRef.current = existingScannedRolls || [];
 
   const commit = useCallback(
     async (result: OmrScanResult, uri: string, previewUri: string) => {
@@ -107,7 +117,7 @@ export function useSheetProcessing({
       }
       if (isCancelled()) return;
 
-      const roll = finalResult.rollNumber?.trim() || null;
+      let roll = finalResult.rollNumber?.trim() || null;
       const hasAnswers = Object.values(finalResult.answers || {}).some(
         (opts) => Array.isArray(opts) && opts.length > 0,
       );
@@ -132,19 +142,59 @@ export function useSheetProcessing({
         return;
       }
 
-      const rollKey = roll.toUpperCase();
-      const alreadyCaptured = rollsRef.current.some(
-        (r) => String(r || '').trim().toUpperCase() === rollKey,
-      );
-      if (finalResult.alreadyScanned || alreadyCaptured) {
+      let rollKey = roll.toUpperCase();
+      let alreadyCaptured = isRollTaken(roll, rollsRef.current);
+      let alreadyOnServer =
+        Boolean(finalResult.alreadyScanned) || isRollTaken(roll, existingRef.current);
+
+      if (alreadyOnServer || alreadyCaptured) {
         dispatch({ type: 'DUPLICATE', roll });
-        showDuplicateRollWarning(roll, Boolean(finalResult.alreadyScanned));
-        return;
+        if (!reviewRollConflict) {
+          Alert.alert(
+            'Already scanned',
+            alreadyOnServer
+              ? `Roll ${roll} already has a submitted result for this exam. This sheet was not added.`
+              : `Roll ${roll} was already scanned in this batch. This sheet was not added.`,
+            [{ text: 'OK' }],
+          );
+          return;
+        }
+
+        const decision = await reviewRollConflict(roll, alreadyOnServer);
+        if (isCancelled()) return;
+        if (decision === 'discard') return;
+
+        const edited = decision.roll.trim();
+        if (!edited) return;
+        const editedKey = edited.toUpperCase();
+        const stillTaken =
+          isRollTaken(edited, rollsRef.current) || isRollTaken(edited, existingRef.current);
+        if (stillTaken) {
+          Alert.alert(
+            'Still a duplicate',
+            `Roll ${edited} is already used. Discarded this sheet — try again with a different roll.`,
+            [{ text: 'OK' }],
+          );
+          return;
+        }
+
+        roll = edited;
+        rollKey = editedKey;
+        finalResult = {
+          ...finalResult,
+          rollNumber: edited,
+          rollNumberComplete: true,
+          alreadyScanned: false,
+          studentFound: null,
+        };
+        alreadyCaptured = false;
+        alreadyOnServer = false;
       }
 
       let mismatch: string | null = null;
-      if (finalResult.studentFound === false) mismatch = `Student not found for roll number ${roll}.`;
-      else if (finalResult.programMismatch) {
+      if (finalResult.studentFound === false) {
+        mismatch = `Student not found for roll number ${roll}.`;
+      } else if (finalResult.programMismatch) {
         mismatch = `Program mismatch — scanned "${finalResult.program}", expected "${finalResult.assessmentProgram}".`;
       } else if (finalResult.testNameMismatch) {
         mismatch = `Test name mismatch — scanned "${finalResult.testName}", expected "${finalResult.assessmentTestName}".`;
@@ -164,10 +214,15 @@ export function useSheetProcessing({
 
       // eslint-disable-next-line no-console
       console.log('[omr-debug] FINAL_SUCCESS');
-      dispatch({ type: 'SUCCESS', uri: previewUri, roll, studentFound: finalResult.studentFound ?? null });
+      dispatch({
+        type: 'SUCCESS',
+        uri: previewUri,
+        roll,
+        studentFound: finalResult.studentFound ?? null,
+      });
       onScanned(finalResult, uri);
     },
-    [dispatch, isCancelled, onScanned, reviewUnsure],
+    [dispatch, isCancelled, onScanned, reviewRollConflict, reviewUnsure],
   );
 
   /**
@@ -215,8 +270,6 @@ export function useSheetProcessing({
       if (!result.ok) {
         const cornersMissing =
           CORNER_FAILURE_STATUSES.has(String(result.status || '')) || missingCorners.length > 0;
-        // Prefer the server's concrete error — unknown statuses used to always
-        // collapse to the generic "Scan quality is too low" banner.
         const backendError = String(result.error || result.message || '').trim();
         const message = cornersMissing
           ? "Couldn't detect the complete sheet. Please fit all 4 corners and try again."

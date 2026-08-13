@@ -18,6 +18,7 @@ import { ScannerFooter } from './ScannerFooter';
 import { useAutoResume, useScannerState } from './ScannerStateMachine';
 import { useSheetProcessing } from './useSheetProcessing';
 import { UnsureAnswersModal } from './UnsureAnswersModal';
+import { RollConflictModal, type RollConflictDecision } from './RollConflictModal';
 import {
   applyTeacherMarks,
   getUnsureQuestionNumbers,
@@ -32,6 +33,7 @@ type Props = {
   assessmentId?: string;
   onScanned: (result: OmrScanResult, uri: string) => void;
   capturedRollNumbers?: string[];
+  existingScannedRolls?: string[];
 };
 
 type UnsureReview = {
@@ -40,13 +42,27 @@ type UnsureReview = {
   resolve: (next: OmrScanResult) => void;
 };
 
+type RollConflictReview = {
+  roll: string;
+  alreadyOnServer: boolean;
+  resolve: (decision: RollConflictDecision) => void;
+};
+
 /**
  * Composition root: wires CameraEngine (device), the live detection loop +
  * AutoCaptureEngine (when to fire), OmrProcessor (the server pipeline, via
  * useSheetProcessing), and ScannerStateMachine (phase/result
  * classification) into the capture UI. Owns no image-processing logic.
  */
-export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onScanned, capturedRollNumbers }: Props) {
+export function OmrDocumentScanner({
+  visible,
+  title,
+  onClose,
+  assessmentId,
+  onScanned,
+  capturedRollNumbers,
+  existingScannedRolls,
+}: Props) {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -58,6 +74,7 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
   const cancelledRef = useRef(false);
   const shutterLockRef = useRef(false);
   const [unsureReview, setUnsureReview] = useState<UnsureReview | null>(null);
+  const [rollConflict, setRollConflict] = useState<RollConflictReview | null>(null);
 
   useEffect(() => {
     cancelledRef.current = !visible;
@@ -81,9 +98,25 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
     pending?.resolve(next);
   }, [unsureReview]);
 
+  const reviewRollConflict = useCallback((roll: string, alreadyOnServer: boolean) => {
+    return new Promise<RollConflictDecision>((resolve) => {
+      setRollConflict({ roll, alreadyOnServer, resolve });
+    });
+  }, []);
+
+  const finishRollConflict = useCallback((decision: RollConflictDecision) => {
+    const pending = rollConflict;
+    setRollConflict(null);
+    pending?.resolve(decision);
+  }, [rollConflict]);
+
   useEffect(() => {
     if (!visible) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (rollConflict) {
+        finishRollConflict('discard');
+        return true;
+      }
       if (unsureReview) {
         finishUnsure(unsureReview.result);
         return true;
@@ -92,15 +125,17 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
       return true;
     });
     return () => sub.remove();
-  }, [visible, unsureReview, finishUnsure, onClose]);
+  }, [visible, unsureReview, rollConflict, finishUnsure, finishRollConflict, onClose]);
 
   const { runCapture, confirmCorrection } = useSheetProcessing({
     assessmentId,
     capturedRollNumbers,
+    existingScannedRolls,
     onScanned,
     dispatch,
     isCancelled: () => cancelledRef.current,
     reviewUnsure,
+    reviewRollConflict,
   });
 
   const detectionEnabled =
@@ -299,6 +334,14 @@ export function OmrDocumentScanner({ visible, title, onClose, assessmentId, onSc
             if (!unsureReview) return;
             finishUnsure(applyTeacherMarks(unsureReview.result, marks));
           }}
+        />
+
+        <RollConflictModal
+          visible={Boolean(rollConflict)}
+          roll={rollConflict?.roll || ''}
+          alreadyOnServer={Boolean(rollConflict?.alreadyOnServer)}
+          onDiscard={() => finishRollConflict('discard')}
+          onSaveRoll={(next) => finishRollConflict({ roll: next })}
         />
       </View>
     );

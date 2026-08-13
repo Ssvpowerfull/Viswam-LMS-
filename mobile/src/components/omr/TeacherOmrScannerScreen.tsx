@@ -34,6 +34,10 @@ import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
 import { processDocument } from './scanner/OmrProcessor';
 import { UnsureAnswersModal } from './scanner/UnsureAnswersModal';
 import {
+  RollConflictModal,
+  type RollConflictDecision,
+} from './scanner/RollConflictModal';
+import {
   applyTeacherMarks,
   getUnsureQuestionNumbers,
   waitAtLeast,
@@ -128,6 +132,11 @@ export function TeacherOmrScannerScreen() {
     questions: number[];
     resolve: (next: OmrScanResult) => void;
   } | null>(null);
+  const [galleryRollConflict, setGalleryRollConflict] = useState<{
+    roll: string;
+    alreadyOnServer: boolean;
+    resolve: (decision: RollConflictDecision) => void;
+  } | null>(null);
 
   const reviewGalleryUnsure = useCallback((result: OmrScanResult) => {
     const questions = getUnsureQuestionNumbers(result);
@@ -144,6 +153,21 @@ export function TeacherOmrScannerScreen() {
       pending?.resolve(next);
     },
     [galleryUnsure],
+  );
+
+  const reviewGalleryRollConflict = useCallback((roll: string, alreadyOnServer: boolean) => {
+    return new Promise<RollConflictDecision>((resolve) => {
+      setGalleryRollConflict({ roll, alreadyOnServer, resolve });
+    });
+  }, []);
+
+  const finishGalleryRollConflict = useCallback(
+    (decision: RollConflictDecision) => {
+      const pending = galleryRollConflict;
+      setGalleryRollConflict(null);
+      pending?.resolve(decision);
+    },
+    [galleryRollConflict],
   );
 
   const load = useCallback(async () => {
@@ -579,6 +603,10 @@ export function TeacherOmrScannerScreen() {
       finishGalleryUnsure(galleryUnsure.result);
       return;
     }
+    if (galleryRollConflict) {
+      finishGalleryRollConflict('discard');
+      return;
+    }
     if (pendingGalleryUris.length > 0 && !uploading) {
       setPendingGalleryUris([]);
       return;
@@ -607,7 +635,9 @@ export function TeacherOmrScannerScreen() {
   }, [
     cameraOpen,
     finishGalleryUnsure,
+    finishGalleryRollConflict,
     galleryUnsure,
+    galleryRollConflict,
     leaveOmrScreen,
     pendingGalleryUris.length,
     step,
@@ -729,24 +759,47 @@ export function TeacherOmrScannerScreen() {
           if (
             roll &&
             scanResult.rollNumberComplete &&
-            (scanResult.alreadyScanned || seenRolls.has(rollKey))
+            (scanResult.alreadyScanned ||
+              existingScannedRolls.includes(rollKey) ||
+              seenRolls.has(rollKey))
           ) {
-            duplicates += 1;
-            if (errors.length < 3) {
-              errors.push(`Already scanned · Roll ${roll} — sheet ${i + 1} skipped`);
+            const alreadyOnServer =
+              Boolean(scanResult.alreadyScanned) || existingScannedRolls.includes(rollKey);
+            const decision = await reviewGalleryRollConflict(roll, alreadyOnServer);
+            if (decision === 'discard') {
+              duplicates += 1;
+              if (errors.length < 3) {
+                errors.push(`Already scanned · Roll ${roll} — sheet ${i + 1} skipped`);
+              }
+              continue;
             }
-            Alert.alert(
-              'Already scanned',
-              scanResult.alreadyScanned
-                ? `Roll ${roll} already has a submitted result for this exam. Sheet ${i + 1} was skipped.`
-                : `Roll ${roll} was already scanned in this batch. Sheet ${i + 1} was skipped.`,
-              [{ text: 'OK' }],
-            );
-            continue;
+            const edited = decision.roll.trim();
+            const editedKey = edited.toUpperCase();
+            if (
+              !edited ||
+              seenRolls.has(editedKey) ||
+              existingScannedRolls.includes(editedKey)
+            ) {
+              duplicates += 1;
+              if (errors.length < 3) {
+                errors.push(
+                  `Roll ${edited || roll} still duplicate — sheet ${i + 1} skipped`,
+                );
+              }
+              continue;
+            }
+            scanResult = {
+              ...scanResult,
+              rollNumber: edited,
+              rollNumberComplete: true,
+              alreadyScanned: false,
+              studentFound: null,
+            };
           }
           scanResult = await reviewGalleryUnsure(scanResult);
           handleScanned(scanResult, uri);
-          if (rollKey) seenRolls.add(rollKey);
+          const keptRoll = (scanResult.rollNumber || '').trim().toUpperCase();
+          if (keptRoll) seenRolls.add(keptRoll);
           added += 1;
           if (!scanResult.rollNumberComplete) unclearRoll += 1;
         } catch (e) {
@@ -1469,10 +1522,8 @@ export function TeacherOmrScannerScreen() {
         onClose={() => setCameraOpen(false)}
         assessmentId={assessmentId || undefined}
         onScanned={handleScanned}
-        capturedRollNumbers={[
-          ...existingScannedRolls,
-          ...sheets.map((s) => s.rollNumber).filter(Boolean),
-        ]}
+        existingScannedRolls={existingScannedRolls}
+        capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
       />
 
       <UnsureAnswersModal
@@ -1489,8 +1540,16 @@ export function TeacherOmrScannerScreen() {
         }}
       />
 
+      <RollConflictModal
+        visible={Boolean(galleryRollConflict)}
+        roll={galleryRollConflict?.roll || ''}
+        alreadyOnServer={Boolean(galleryRollConflict?.alreadyOnServer)}
+        onDiscard={() => finishGalleryRollConflict('discard')}
+        onSaveRoll={(next) => finishGalleryRollConflict({ roll: next })}
+      />
+
       <Modal
-        visible={pendingGalleryUris.length > 0 && !galleryUnsure}
+        visible={pendingGalleryUris.length > 0 && !galleryUnsure && !galleryRollConflict}
         animationType="slide"
         transparent
         onRequestClose={cancelPendingGallery}

@@ -21,13 +21,13 @@ ORANGE = (242, 101, 34)
 GOLD = (193, 162, 88)
 NAVY_ACCENT = (11, 31, 58)
 
-# Android TV banner is 320x180 dp.
+# Android TV banner is 320x180 dp, at the xhdpi (2x) reference density.
 DENSITIES = {
-    'drawable-mdpi': (320, 180),
-    'drawable-hdpi': (480, 270),
-    'drawable-xhdpi': (640, 360),
-    'drawable-xxhdpi': (960, 540),
-    'drawable-xxxhdpi': (1280, 720),
+    'drawable-mdpi': (160, 90),
+    'drawable-hdpi': (240, 135),
+    'drawable-xhdpi': (320, 180),
+    'drawable-xxhdpi': (480, 270),
+    'drawable-xxxhdpi': (640, 360),
 }
 
 

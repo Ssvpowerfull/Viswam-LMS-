@@ -1293,7 +1293,20 @@ def scan(
         for qnum, decision in yolo_updates.items():
             decisions[qnum] = decision
             if decision.get('status') == 'answered':
-                answers[str(qnum)] = decision['marked']
+                marked = list(decision.get('marked') or [])
+                answers[str(qnum)] = marked
+                # Keep answerDetails in lockstep with the promoted decision —
+                # otherwise the teacher-review popup (mobile getUnsureQuestionNumbers)
+                # still sees the old status='uncertain' bubbles and re-flags a
+                # question that's already been correctly detected and selected.
+                answer_details[str(qnum)] = {
+                    'status': 'answered',
+                    'confidence': decision.get('confidence'),
+                    'threshold': decision.get('threshold'),
+                    'bubbles': decision.get('bubbles'),
+                    'marked': marked,
+                    'candidate': decision.get('candidate'),
+                }
                 if qnum in uncertain:
                     uncertain.remove(qnum)
                 if qnum in skipped:

@@ -42,11 +42,16 @@ export function getUnsureQuestionNumbers(result: OmrScanResult): number[] {
   const multi: number[] = [];
   const seen = new Set<number>();
 
-  const consider = (raw: unknown, preferStatus?: string) => {
+  // Trust each question's own answerDetails.status as the source of truth —
+  // never the caller-supplied array a question number came from. A question
+  // that's been resolved to 'answered' since the multi/uncertain list was
+  // built (e.g. a later refine pass) must never re-open the popup for an
+  // answer that's already been correctly detected and selected.
+  const consider = (raw: unknown) => {
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 1 || seen.has(n)) return;
     const detail = details[String(n)];
-    const status = String(preferStatus || detail?.status || '').toLowerCase();
+    const status = String(detail?.status || '').toLowerCase();
 
     if (status === 'multi') {
       seen.add(n);
@@ -59,12 +64,12 @@ export function getUnsureQuestionNumbers(result: OmrScanResult): number[] {
     }
   };
 
-  for (const q of result.multiMarkedQuestions || []) consider(q, 'multi');
-  for (const q of result.uncertain || []) consider(q, 'uncertain');
+  for (const q of result.multiMarkedQuestions || []) consider(q);
+  for (const q of result.uncertain || []) consider(q);
 
   for (const [key, detail] of Object.entries(details)) {
     const status = String(detail?.status || '').toLowerCase();
-    if (status === 'multi' || status === 'uncertain') consider(key, status);
+    if (status === 'multi' || status === 'uncertain') consider(key);
   }
 
   uncertain.sort((a, b) => a - b);

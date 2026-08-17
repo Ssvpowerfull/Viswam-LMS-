@@ -285,6 +285,30 @@ export function TeacherOmrScannerScreen() {
     [galleryRollConflict],
   );
 
+  /** Same discard-or-edit-roll conflict prompt as the gallery-review flow,
+   * but for duplicates found during the final submit — either a client-side
+   * pre-check or a 409 from the server. */
+  const [submitRollConflict, setSubmitRollConflict] = useState<{
+    roll: string;
+    alreadyOnServer: boolean;
+    resolve: (decision: RollConflictDecision) => void;
+  } | null>(null);
+
+  const reviewSubmitRollConflict = useCallback((roll: string, alreadyOnServer: boolean) => {
+    return new Promise<RollConflictDecision>((resolve) => {
+      setSubmitRollConflict({ roll, alreadyOnServer, resolve });
+    });
+  }, []);
+
+  const finishSubmitRollConflict = useCallback(
+    (decision: RollConflictDecision) => {
+      const pending = submitRollConflict;
+      setSubmitRollConflict(null);
+      pending?.resolve(decision);
+    },
+    [submitRollConflict],
+  );
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -722,6 +746,10 @@ export function TeacherOmrScannerScreen() {
       finishGalleryRollConflict('discard');
       return;
     }
+    if (submitRollConflict) {
+      finishSubmitRollConflict('discard');
+      return;
+    }
     if (pendingGalleryUris.length > 0 && !uploading) {
       setPendingGalleryUris([]);
       return;
@@ -751,8 +779,10 @@ export function TeacherOmrScannerScreen() {
     cameraOpen,
     finishGalleryUnsure,
     finishGalleryRollConflict,
+    finishSubmitRollConflict,
     galleryUnsure,
     galleryRollConflict,
+    submitRollConflict,
     leaveOmrScreen,
     pendingGalleryUris.length,
     step,
@@ -958,20 +988,60 @@ export function TeacherOmrScannerScreen() {
     setSheets((prev) => prev.filter((s) => s.id !== id));
   };
 
-  const submitSheets = async () => {
-    if (!sheets.length) {
-      Alert.alert('No sheets', 'Capture at least one OMR sheet before submitting.');
-      return;
+  /** Walks each conflicting sheet through the discard-or-edit-roll modal
+   * (same UX as the gallery-review flow) against a local working copy, so
+   * we don't race React's async setSheets — mirrors every edit/discard into
+   * `sheets` state as it happens and returns what's left to submit. */
+  const resolveRollConflicts = async (
+    conflicts: CapturedSheet[],
+    alreadyOnServer: boolean,
+    working: CapturedSheet[],
+  ): Promise<CapturedSheet[]> => {
+    let next = working;
+    for (const dupSheet of conflicts) {
+      const decision = await reviewSubmitRollConflict(dupSheet.rollNumber, alreadyOnServer);
+      if (decision === 'discard') {
+        next = next.filter((s) => s.id !== dupSheet.id);
+        setSheets((prev) => prev.filter((s) => s.id !== dupSheet.id));
+      } else {
+        const edited = decision.roll.trim();
+        next = next.map((s) => (s.id === dupSheet.id ? { ...s, rollNumber: edited } : s));
+        updateSheet(dupSheet.id, { rollNumber: edited });
+      }
     }
-    if (!assessmentId || assessmentId === 'demo') {
-      Alert.alert(
-        'No assessment selected',
-        'Ask Super Admin to publish an OMR assessment for this program and class first.',
-      );
-      return;
-    }
+    return next;
+  };
 
-    const missingRoll = sheets.filter((s) => !s.rollNumber.trim());
+  /** Sheets already on the server win over in-batch duplicates so we only
+   * ever prompt for one conflict reason at a time. For in-batch collisions,
+   * the first sheet with a roll keeps it — the rest are the conflicts. */
+  const findRollConflicts = (
+    working: CapturedSheet[],
+  ): { sheets: CapturedSheet[]; alreadyOnServer: boolean } | null => {
+    const onServer = working.filter((s) =>
+      existingScannedRolls.includes(s.rollNumber.trim().toUpperCase()),
+    );
+    if (onServer.length) return { sheets: onServer, alreadyOnServer: true };
+
+    const byRoll = new Map<string, CapturedSheet[]>();
+    for (const s of working) {
+      const key = s.rollNumber.trim().toUpperCase();
+      if (!byRoll.has(key)) byRoll.set(key, []);
+      byRoll.get(key)!.push(s);
+    }
+    const inBatch: CapturedSheet[] = [];
+    for (const group of byRoll.values()) {
+      if (group.length > 1) inBatch.push(...group.slice(1));
+    }
+    return inBatch.length ? { sheets: inBatch, alreadyOnServer: false } : null;
+  };
+
+  const submitWorkingSheets = async (working: CapturedSheet[], assessmentId: string): Promise<void> => {
+    if (!working.length) {
+      Alert.alert('No sheets', 'All sheets were removed while resolving duplicate rolls.');
+      return;
+    }
+    const missingRoll = working.filter((s) => !s.rollNumber.trim());
     if (missingRoll.length) {
       Alert.alert(
         'Roll number required',
@@ -980,35 +1050,16 @@ export function TeacherOmrScannerScreen() {
       return;
     }
 
-    const alreadyInDb = sheets.filter((s) =>
-      existingScannedRolls.includes(s.rollNumber.trim().toUpperCase()),
-    );
-    if (alreadyInDb.length) {
-      const rolls = [
-        ...new Set(alreadyInDb.map((s) => s.rollNumber.trim()).filter(Boolean)),
-      ];
-      Alert.alert(
-        'Already scanned',
-        `Roll ${rolls.join(', ')} already has a result for this exam. Remove those sheet(s) before submitting.`,
-      );
-      return;
+    // Resolve any duplicate roll before hitting the server — teacher can
+    // fix the roll inline or discard the sheet, then we re-validate (an
+    // edit may collide with yet another sheet) until nothing's left to fix.
+    const conflict = findRollConflicts(working);
+    if (conflict) {
+      const resolved = await resolveRollConflicts(conflict.sheets, conflict.alreadyOnServer, working);
+      return submitWorkingSheets(resolved, assessmentId);
     }
 
-    const rollCounts = new Map<string, number>();
-    for (const s of sheets) {
-      const key = s.rollNumber.trim().toUpperCase();
-      rollCounts.set(key, (rollCounts.get(key) || 0) + 1);
-    }
-    const batchDupes = [...rollCounts.entries()].filter(([, n]) => n > 1).map(([r]) => r);
-    if (batchDupes.length) {
-      Alert.alert(
-        'Duplicate rolls',
-        `Roll ${batchDupes.join(', ')} appears more than once in this batch. Keep only one sheet per roll.`,
-      );
-      return;
-    }
-
-    const withAnswers = sheets.filter((s) => answeredCount(s.answers, totalQuestions) > 0);
+    const withAnswers = working.filter((s) => answeredCount(s.answers, totalQuestions) > 0);
     if (!withAnswers.length) {
       Alert.alert(
         'Mark answers',
@@ -1018,18 +1069,18 @@ export function TeacherOmrScannerScreen() {
     }
 
     setSubmitting(true);
-    setSubmitProgress({ done: 0, total: sheets.length });
+    setSubmitProgress({ done: 0, total: working.length });
     try {
       const result = await teacherSubmitOmrSheets({
         assessmentId,
-        uris: sheets.map((s) => s.uri),
+        uris: working.map((s) => s.uri),
         classNumber: classNumber || undefined,
         section: section || undefined,
-        rollNumbers: sheets.map((s) => s.rollNumber.trim()),
-        answersList: sheets.map((s) => s.answers),
-        programsList: sheets.map((s) => s.program),
-        testNamesList: sheets.map((s) => s.testName),
-        scanMetaList: sheets.map<OmrScanMeta>((s) => ({
+        rollNumbers: working.map((s) => s.rollNumber.trim()),
+        answersList: working.map((s) => s.answers),
+        programsList: working.map((s) => s.program),
+        testNamesList: working.map((s) => s.testName),
+        scanMetaList: working.map<OmrScanMeta>((s) => ({
           source: 'scanned',
           rollNumberConfidence: s.scanResult?.rollNumberConfidence,
           programConfidence: s.scanResult?.programConfidence,
@@ -1037,7 +1088,7 @@ export function TeacherOmrScannerScreen() {
           scanConfidence: s.scanResult?.scanConfidence,
           warnings: s.scanResult?.warnings,
         })),
-        correctedImageUrls: sheets.map((s) => s.scanResult?.correctedImageUrl),
+        correctedImageUrls: working.map((s) => s.scanResult?.correctedImageUrl),
         onProgress: setSubmitProgress,
       });
 
@@ -1050,7 +1101,8 @@ export function TeacherOmrScannerScreen() {
           : null;
 
       const markSubmittedLocally = () => {
-        setSheets([]);
+        const submittedIds = new Set(working.map((s) => s.id));
+        setSheets((prev) => prev.filter((s) => !submittedIds.has(s.id)));
         setExistingScannedRolls((prev) => [
           ...new Set([
             ...prev,
@@ -1093,6 +1145,8 @@ export function TeacherOmrScannerScreen() {
         partialSheets?: OmrSheetResult[];
         submittedCount?: number;
       };
+      const dupRolls = new Set((err.alreadyScannedRolls || []).map((r) => r.toUpperCase()));
+
       if (err.partialSheets?.length) {
         const doneRolls = new Set(
           err.partialSheets
@@ -1103,10 +1157,31 @@ export function TeacherOmrScannerScreen() {
           prev.filter((s) => !doneRolls.has(s.rollNumber.trim().toUpperCase())),
         );
         setExistingScannedRolls((prev) => [...new Set([...prev, ...doneRolls])]);
+
+        const remaining = working.filter((s) => !doneRolls.has(s.rollNumber.trim().toUpperCase()));
+        const conflicts = remaining.filter((s) => dupRolls.has(s.rollNumber.trim().toUpperCase()));
+        if (conflicts.length) {
+          setSubmitting(false);
+          setSubmitProgress(null);
+          Alert.alert('Some sheets uploaded', err.message);
+          const resolved = await resolveRollConflicts(conflicts, true, remaining);
+          return submitWorkingSheets(resolved, assessmentId);
+        }
         Alert.alert('Partial submit', err.message);
+      } else if (dupRolls.size) {
+        // Nothing uploaded yet — let the teacher fix the duplicate roll(s)
+        // inline instead of forcing them to remove and re-scan the sheet.
+        const conflicts = working.filter((s) => dupRolls.has(s.rollNumber.trim().toUpperCase()));
+        if (conflicts.length) {
+          setSubmitting(false);
+          setSubmitProgress(null);
+          const resolved = await resolveRollConflicts(conflicts, true, working);
+          return submitWorkingSheets(resolved, assessmentId);
+        }
+        Alert.alert('Already scanned', err.message);
       } else {
         Alert.alert(
-          err.status === 409 || err.alreadyScannedRolls?.length ? 'Already scanned' : 'Submit failed',
+          err.status === 409 ? 'Already scanned' : 'Submit failed',
           err instanceof Error ? err.message : 'Could not upload sheets',
         );
       }
@@ -1114,6 +1189,21 @@ export function TeacherOmrScannerScreen() {
       setSubmitting(false);
       setSubmitProgress(null);
     }
+  };
+
+  const submitSheets = async () => {
+    if (!sheets.length) {
+      Alert.alert('No sheets', 'Capture at least one OMR sheet before submitting.');
+      return;
+    }
+    if (!assessmentId || assessmentId === 'demo') {
+      Alert.alert(
+        'No assessment selected',
+        'Ask Super Admin to publish an OMR assessment for this program and class first.',
+      );
+      return;
+    }
+    await submitWorkingSheets(sheets, assessmentId);
   };
 
   const renderChoice = (
@@ -1676,6 +1766,14 @@ export function TeacherOmrScannerScreen() {
         alreadyOnServer={Boolean(galleryRollConflict?.alreadyOnServer)}
         onDiscard={() => finishGalleryRollConflict('discard')}
         onSaveRoll={(next) => finishGalleryRollConflict({ roll: next })}
+      />
+
+      <RollConflictModal
+        visible={Boolean(submitRollConflict)}
+        roll={submitRollConflict?.roll || ''}
+        alreadyOnServer={Boolean(submitRollConflict?.alreadyOnServer)}
+        onDiscard={() => finishSubmitRollConflict('discard')}
+        onSaveRoll={(next) => finishSubmitRollConflict({ roll: next })}
       />
 
       <Modal

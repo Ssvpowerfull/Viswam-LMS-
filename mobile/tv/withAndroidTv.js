@@ -182,10 +182,14 @@ function withAndroidTv(config) {
     }
 
     // Always set a dedicated TV banner (never reuse the square launcher icon).
+    // Google requires android:banner on <application>; also set it on the
+    // LEANBACK_LAUNCHER activity so the TV home row uses the 16:9 banner.
+    app.$['android:icon'] = app.$['android:icon'] || '@mipmap/ic_launcher';
     app.$['android:banner'] = '@drawable/tv_banner';
 
     // Must pass the full manifest object (not the <application> node).
     const mainActivity = AndroidConfig.Manifest.getMainActivityOrThrow(manifest);
+    mainActivity.$['android:banner'] = '@drawable/tv_banner';
     if (!mainActivity['intent-filter']) mainActivity['intent-filter'] = [];
 
     const launcherFilter = mainActivity['intent-filter'].find((filter) =>

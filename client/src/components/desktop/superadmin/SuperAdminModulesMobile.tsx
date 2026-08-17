@@ -57,7 +57,7 @@ export default function SuperAdminModulesMobile({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="font-bold" style={{ color: "var(--m-text)" }}>
-                  {item.label}
+                  {item.id === "analytics" ? "Usage Report" : item.label}
                 </div>
                 {meta?.description ? (
                   <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>

@@ -27,7 +27,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { fetchProducts, getSubjectsForClass, SUBJECT_PRESETS, type Product } from '@/lib/products';
+import {
+  fetchProducts,
+  getProductCatalogTags,
+  getSubjectsForClass,
+  SUBJECT_PRESETS,
+  type Product,
+} from '@/lib/products';
 import {
   downloadOmrAnswerKeyTemplate,
   omrResultsToCsv,
@@ -155,11 +161,14 @@ export default function OmrAssessmentManagement() {
   );
 
   const assignmentOptions = useMemo(() => {
-    const catalog = getSubjectsForClass(selectedProduct, form.classNumber);
+    const catalog = [
+      ...getSubjectsForClass(selectedProduct, form.classNumber),
+      ...getProductCatalogTags(selectedProduct),
+    ];
     const programStyle = isProgramStyleGroup(selectedProduct);
     const opts = buildOmrAssignmentOptions(catalog, {
       includeStreamFallback: programStyle,
-      subjectFallback: programStyle ? undefined : SUBJECT_PRESETS,
+      subjectFallback: SUBJECT_PRESETS,
     });
     const tag = form.assignmentTag.trim();
     if (tag && !opts.some((o) => o.value.toLowerCase() === tag.toLowerCase())) {
@@ -500,8 +509,10 @@ export default function OmrAssessmentManagement() {
       <div className="space-y-4 p-1">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">{selected?.name || 'Results'}</h2>
-            <p className="text-sm text-slate-500">Scanned sheet results with subject-wise marks</p>
+            <h2 className="text-xl font-bold text-slate-900">OMR Results</h2>
+            <p className="text-sm text-slate-500">
+              {selected?.name || 'Assessment'} — scanned sheets with subject-wise marks
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -696,16 +707,80 @@ export default function OmrAssessmentManagement() {
                     }
                   />
                 </SelectTrigger>
-                <SelectContent>
-                  {assignmentOptions.map((opt) => (
-                    <SelectItem key={`${opt.kind}:${opt.value}`} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
+                <SelectContent className="z-[200] max-h-72 bg-white text-slate-900">
+                  {assignmentOptions.some((o) => o.kind === 'stream') ? (
+                    <SelectGroup>
+                      <SelectLabel>Streams</SelectLabel>
+                      {assignmentOptions
+                        .filter((o) => o.kind === 'stream')
+                        .map((opt) => (
+                          <SelectItem key={`stream:${opt.value}`} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                    </SelectGroup>
+                  ) : null}
+                  {assignmentOptions.some((o) => o.kind === 'subject') ? (
+                    <SelectGroup>
+                      <SelectLabel>Subjects</SelectLabel>
+                      {assignmentOptions
+                        .filter((o) => o.kind === 'subject')
+                        .map((opt) => (
+                          <SelectItem key={`subject:${opt.value}`} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                    </SelectGroup>
+                  ) : null}
                 </SelectContent>
               </Select>
             </div>
           </div>
+        </section>
+
+        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+          <h3 className="text-base font-bold text-slate-900">Question paper</h3>
+          <p className="text-sm text-slate-500">
+            Upload a PDF or image now
+            {selected?.id
+              ? ' — it attaches immediately.'
+              : ' — it uploads automatically when you save this paper.'}
+          </p>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50">
+            <Upload className="h-4 w-4" />
+            {pendingPaperFile
+              ? pendingPaperFile.name
+              : selected?.questionPaperUrl
+                ? 'Replace question paper'
+                : 'Choose PDF or image'}
+            <input
+              type="file"
+              accept="application/pdf,image/*"
+              className="hidden"
+              disabled={busy}
+              onChange={(e) => {
+                void onPaperFile(e.target.files?.[0] || null);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {pendingPaperFile ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+              <p className="truncate text-xs text-emerald-900">Ready: {pendingPaperFile.name}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setPendingPaperFile(null)}
+                disabled={busy}
+              >
+                Clear
+              </Button>
+            </div>
+          ) : null}
+          {selected?.questionPaperUrl ? (
+            <p className="truncate text-xs text-slate-500">Paper: {selected.questionPaperUrl}</p>
+          ) : null}
         </section>
 
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
@@ -771,42 +846,6 @@ export default function OmrAssessmentManagement() {
             see it in OMR Assignments based on their school&apos;s programs and subjects — no
             manual school selection.
           </p>
-        </section>
-
-        <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
-          <h3 className="text-base font-bold text-slate-900">Question paper</h3>
-          <p className="text-sm text-slate-500">
-            Upload a PDF or image now
-            {selected?.id
-              ? ' — it attaches immediately.'
-              : ' — it uploads automatically when you save this paper.'}
-          </p>
-          <Input
-            type="file"
-            accept="application/pdf,image/*"
-            onChange={(e) => {
-              void onPaperFile(e.target.files?.[0] || null);
-              e.target.value = '';
-            }}
-            disabled={busy}
-          />
-          {pendingPaperFile ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
-              <p className="truncate text-xs text-emerald-900">Ready: {pendingPaperFile.name}</p>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setPendingPaperFile(null)}
-                disabled={busy}
-              >
-                Clear
-              </Button>
-            </div>
-          ) : null}
-          {selected?.questionPaperUrl ? (
-            <p className="truncate text-xs text-slate-500">Paper: {selected.questionPaperUrl}</p>
-          ) : null}
         </section>
 
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
@@ -994,8 +1033,8 @@ export default function OmrAssessmentManagement() {
                 </p>
               </button>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => void openResults(row)}>
-                  Results
+                <Button size="sm" onClick={() => void openResults(row)}>
+                  View results
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => openEdit(row)}>
                   Edit

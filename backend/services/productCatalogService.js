@@ -115,6 +115,21 @@ export function inferCatalogSubjectsForProduct(product) {
 
 export function classNumbersForImport(product, options = {}) {
   const { classNumbers, classesFrom, classesTo } = options;
+
+  // Abacus curriculum lives on slot "1" (level names are subjects). Never fall
+  // through to 1–12 — that alignment pass deactivated assigned level rows.
+  if (isAbacusProduct(product)) {
+    const explicit = (Array.isArray(classNumbers) ? classNumbers : [])
+      .map((n) => String(n).replace(/\D/g, ''))
+      .filter((n) => n && Number(n) >= 1 && Number(n) <= 12);
+    const fromProduct = (Array.isArray(product?.catalogClassNumbers) ? product.catalogClassNumbers : [])
+      .map((n) => String(n).replace(/\D/g, '') || String(n).trim())
+      .filter((n) => n && Number(n) >= 1 && Number(n) <= 12);
+    const nums = explicit.length ? explicit : fromProduct.length ? fromProduct : ['1'];
+    if (!nums.includes('1')) nums.unshift('1');
+    return [...new Set(nums)];
+  }
+
   const fromProduct = (Array.isArray(product?.catalogClassNumbers) ? product.catalogClassNumbers : [])
     .map((n) => String(n).replace(/\D/g, '') || String(n).trim())
     .filter((n) => n && Number(n) >= 1 && Number(n) <= 12);
@@ -148,8 +163,22 @@ export function classNumbersForImport(product, options = {}) {
 
 export async function getProductCurriculum(productCode) {
   const code = normalizeProductCode(productCode);
-  const [product, classes, subjects] = await Promise.all([
-    Product.findOne({ code }).lean(),
+  const product = await Product.findOne({ code }).lean();
+  if (!product) return null;
+
+  // Restore Abacus level rows that a previous align/provision wrongly deactivated.
+  if (isAbacusProduct(product)) {
+    await CatalogClass.updateMany(
+      { productCode: code, isActive: false },
+      { $set: { isActive: true } },
+    );
+    await Subject.updateMany(
+      { productCode: code, isActive: false, name: { $not: /__deleted__/ } },
+      { $set: { isActive: true, productCode: code } },
+    );
+  }
+
+  const [classes, subjects] = await Promise.all([
     CatalogClass.find({ productCode: code, isActive: { $ne: false } })
       .sort({ classNumber: 1 })
       .lean(),
@@ -157,7 +186,6 @@ export async function getProductCurriculum(productCode) {
       .sort({ classNumber: 1, name: 1 })
       .lean(),
   ]);
-  if (!product) return null;
   return {
     product,
     classes: classes.map((c) => ({
@@ -199,6 +227,18 @@ function abacusSubjectLevelKey(name, classNumber) {
 export async function alignProductCurriculumWithCatalog(product, desiredClassNumbers) {
   const code = normalizeProductCode(product?.code);
   if (!code) return { classesDeactivated: 0, subjectsDeactivated: 0, classesReactivated: 0, subjectsReactivated: 0 };
+
+  // Abacus levels are provisioned one-by-one (Assign / tap to set up). A later
+  // product sync with a partial class list or empty catalog must not deactivate
+  // those rows — that made the EXE Assign button look unassigned again.
+  if (usesAbacusLevelSubjects(product)) {
+    return {
+      classesDeactivated: 0,
+      subjectsDeactivated: 0,
+      classesReactivated: 0,
+      subjectsReactivated: 0,
+    };
+  }
 
   const desiredSet = new Set(
     (Array.isArray(desiredClassNumbers) ? desiredClassNumbers : [])

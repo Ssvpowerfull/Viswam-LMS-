@@ -24,7 +24,7 @@ import {
   updateProduct,
   type Product,
 } from '@/lib/products';
-import { extractPlainSubjectName } from '@/lib/subject-names';
+import { isAbacusProductRef } from '@/lib/abacus-product';
 import {
   createProductPeriod,
   createProductPeriodSubtopic,
@@ -168,7 +168,10 @@ export default function SuperAdminProductPeriods() {
       const needsProvision =
         classNums.length > 0 &&
         classNums.some((n) => !existingClassNums.has(normalizeClassNumber(n)));
-      if (needsProvision) {
+      // Abacus: never run a full provision-on-open — alignment used to deactivate
+      // already-assigned level rows and disable Assign until they were set up again.
+      const skipProvision = isAbacusProductRef(code, product?.name);
+      if (needsProvision && !skipProvision) {
         await provisionProductCurriculum(code, { classNumbers: classNums });
         data = await fetchProductCurriculum(code);
       }

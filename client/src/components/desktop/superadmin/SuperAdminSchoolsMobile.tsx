@@ -536,7 +536,7 @@ export default function SuperAdminSchoolsMobile({
                   />
                   <MenuItem
                     icon={LineChart}
-                    label="OTT analytics"
+                    label="Usage report"
                     onClick={() => {
                       setMenuId(null);
                       openAnalyticsFor(row);

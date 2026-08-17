@@ -108,6 +108,8 @@ export function OttDownloadsLibrary({ audience }: Props) {
   const [filterSubject, setFilterSubject] = useState('all');
   const [files, setFiles] = useState<OfflineOttFile[]>([]);
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [downloadProgress, setDownloadProgress] = useState<
     Record<string, { title: string; percent: number; bytesWritten?: number; bytesExpected?: number }>
   >({});
@@ -331,6 +333,20 @@ export function OttDownloadsLibrary({ audience }: Props) {
     [files],
   );
 
+  useEffect(() => {
+    if (files.length === 0) {
+      setSelecting(false);
+      setSelectedIds((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
+    }
+    const visible = new Set(filtered.map((f) => f.contentId));
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [files.length, filtered]);
+
   const closePlayback = useCallback(() => {
     void restorePortraitAfterPlayback();
     setPlaying(null);
@@ -348,6 +364,35 @@ export function OttDownloadsLibrary({ audience }: Props) {
     },
     [loadLocal, offlineScope],
   );
+
+  const exitSelectMode = useCallback(() => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  }, []);
+
+  const toggleSelect = useCallback((contentId: string) => {
+    setSelecting(true);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(contentId)) next.delete(contentId);
+      else next.add(contentId);
+      return next;
+    });
+  }, []);
+
+  const enterSelectMode = useCallback((contentId?: string) => {
+    setSelecting(true);
+    if (contentId) setSelectedIds(new Set([contentId]));
+  }, []);
+
+  const selectAllVisible = useCallback(() => {
+    setSelecting(true);
+    setSelectedIds(new Set(filtered.map((f) => f.contentId)));
+  }, [filtered]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+  }, []);
 
   const deleteFile = useCallback(
     (item: OfflineOttFile) => {
@@ -368,6 +413,34 @@ export function OttDownloadsLibrary({ audience }: Props) {
     },
     [closePlayback, loadLocal, offlineScope, playing?.contentId],
   );
+
+  const deleteSelected = useCallback(() => {
+    const items = filtered.filter((f) => selectedIds.has(f.contentId));
+    if (items.length === 0) return;
+    const title = items.length === 1 ? 'Remove download?' : 'Remove downloads?';
+    const message =
+      items.length === 1
+        ? `Delete "${resolveOfflineDisplayTitle(items[0].title, items[0].contentId)}" from this device?`
+        : `Delete ${items.length} videos from this device?`;
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            const ids = items.map((item) => item.contentId);
+            if (playing && ids.includes(playing.contentId)) closePlayback();
+            for (const id of ids) {
+              await removeOfflineOtt(id, offlineScope);
+            }
+            exitSelectMode();
+            await loadLocal();
+          })();
+        },
+      },
+    ]);
+  }, [closePlayback, exitSelectMode, filtered, loadLocal, offlineScope, playing, selectedIds]);
 
   const goBrowseOtt = () => {
     router.push(audience === 'admin' ? '/admin/learning-paths' : '/teacher/learning-paths');
@@ -420,6 +493,56 @@ export function OttDownloadsLibrary({ audience }: Props) {
         },
         emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
         emptyText: { fontSize: 14, lineHeight: 21, color: colors.textMuted, textAlign: 'center' },
+        selectToggle: {
+          marginLeft: 'auto',
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+        },
+        selectToggleText: { fontSize: 13, fontWeight: '700', color: colors.accent },
+        selectBar: {
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 8,
+          padding: 10,
+          borderRadius: 12,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.chipActiveBorder,
+        },
+        selectBarMeta: { flex: 1, minWidth: 80, fontSize: 13, fontWeight: '700', color: colors.text },
+        selectBarBtn: {
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: colors.border,
+        },
+        selectBarBtnText: { fontSize: 13, fontWeight: '700', color: colors.text },
+        selectBarDelete: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderRadius: 10,
+          backgroundColor: 'rgba(248, 113, 113, 0.12)',
+          borderWidth: 1,
+          borderColor: 'rgba(248, 113, 113, 0.35)',
+        },
+        selectBarDeleteText: { fontSize: 13, fontWeight: '700', color: colors.danger },
+        checkbox: {
+          width: 26,
+          height: 26,
+          borderRadius: 8,
+          alignItems: 'center',
+          justifyContent: 'center',
+          alignSelf: listColumns > 1 ? 'flex-start' : 'center',
+        },
         card: {
           flexDirection: listColumns > 1 ? 'column' : 'row',
           gap: 12,
@@ -429,6 +552,10 @@ export function OttDownloadsLibrary({ audience }: Props) {
           backgroundColor: colors.surface,
           borderWidth: 1,
           borderColor: colors.border,
+        },
+        cardSelected: {
+          borderColor: colors.chipActiveBorder,
+          backgroundColor: colors.accentMuted,
         },
         thumb: {
           width: listColumns > 1 ? '100%' : 88,
@@ -481,7 +608,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
     <View style={themed.root}>
       <FlatList
         data={filtered}
-        extraData={downloadProgress}
+        extraData={{ downloadProgress, selecting, selectedIds }}
         key={`downloads-${listColumns}`}
         numColumns={listColumns}
         keyExtractor={(item) => item.contentId}
@@ -507,7 +634,17 @@ export function OttDownloadsLibrary({ audience }: Props) {
           <View style={[styles.header, { paddingTop: Math.max(insets.top, 8) + 8 }]}>
             <View style={styles.titleRow}>
               <Ionicons name="download" size={28} color={colors.accent} />
-              <Text style={themed.title}>My downloads</Text>
+              <Text style={[themed.title, styles.titleFlex]}>My downloads</Text>
+              {files.length > 0 && !selecting ? (
+                <Pressable
+                  style={themed.selectToggle}
+                  onPress={() => enterSelectMode()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Select downloads"
+                >
+                  <Text style={themed.selectToggleText}>Select</Text>
+                </Pressable>
+              ) : null}
             </View>
             <Text style={themed.subtitle}>
               Saved on this device — play anytime without Wi‑Fi or mobile data.
@@ -547,6 +684,52 @@ export function OttDownloadsLibrary({ audience }: Props) {
                 {totalBytes > 0 ? ` · ${formatBytes(totalBytes)} local storage` : ''}
                 {'\n'}Account download quota is shared across all your devices (see Account → Data usage).
               </Text>
+            ) : null}
+
+            {selecting ? (
+              <View style={themed.selectBar}>
+                <Pressable
+                  style={themed.selectBarBtn}
+                  onPress={exitSelectMode}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel selection"
+                >
+                  <Text style={themed.selectBarBtnText}>Cancel</Text>
+                </Pressable>
+                <Text style={themed.selectBarMeta}>
+                  {selectedIds.size} selected
+                </Text>
+                <Pressable
+                  style={themed.selectBarBtn}
+                  onPress={
+                    filtered.length > 0 && filtered.every((f) => selectedIds.has(f.contentId))
+                      ? clearSelection
+                      : selectAllVisible
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    filtered.length > 0 && filtered.every((f) => selectedIds.has(f.contentId))
+                      ? 'Clear selection'
+                      : 'Select all downloads'
+                  }
+                >
+                  <Text style={themed.selectBarBtnText}>
+                    {filtered.length > 0 && filtered.every((f) => selectedIds.has(f.contentId))
+                      ? 'Clear'
+                      : 'Select all'}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[themed.selectBarDelete, selectedIds.size === 0 && { opacity: 0.45 }]}
+                  onPress={deleteSelected}
+                  disabled={selectedIds.size === 0}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${selectedIds.size} selected downloads`}
+                >
+                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                  <Text style={themed.selectBarDeleteText}>Delete</Text>
+                </Pressable>
+              </View>
             ) : null}
 
             {files.length > 0 ? (
@@ -605,11 +788,45 @@ export function OttDownloadsLibrary({ audience }: Props) {
         renderItem={({ item }) => {
           const savedOn = formatDownloadedAt(item.downloadedAt);
           const displayTitle = resolveOfflineDisplayTitle(item.title, item.contentId, 'Video');
+          const selected = selectedIds.has(item.contentId);
           return (
-            <View style={[themed.card, listColumns > 1 && styles.cardGrid]}>
+            <Pressable
+              style={[
+                themed.card,
+                listColumns > 1 && styles.cardGrid,
+                selected && themed.cardSelected,
+              ]}
+              onPress={() => {
+                if (selecting) toggleSelect(item.contentId);
+              }}
+              onLongPress={() => {
+                if (selecting) toggleSelect(item.contentId);
+                else enterSelectMode(item.contentId);
+              }}
+              delayLongPress={400}
+              accessibilityRole={selecting ? 'checkbox' : undefined}
+              accessibilityState={selecting ? { checked: selected } : undefined}
+              accessibilityLabel={
+                selecting
+                  ? `${selected ? 'Deselect' : 'Select'} ${displayTitle}`
+                  : undefined
+              }
+            >
+              {selecting ? (
+                <View style={themed.checkbox} pointerEvents="none">
+                  <Ionicons
+                    name={selected ? 'checkbox' : 'square-outline'}
+                    size={24}
+                    color={selected ? colors.accent : colors.textMuted}
+                  />
+                </View>
+              ) : null}
               <Pressable
                 style={themed.thumb}
-                onPress={() => void playFile(item)}
+                onPress={selecting ? undefined : () => void playFile(item)}
+                onLongPress={() => enterSelectMode(item.contentId)}
+                delayLongPress={400}
+                pointerEvents={selecting ? 'none' : 'auto'}
                 accessibilityRole="button"
                 accessibilityLabel={`Play ${displayTitle}`}
               >
@@ -625,21 +842,30 @@ export function OttDownloadsLibrary({ audience }: Props) {
                   {item.subjectName ? ` · ${item.subjectName}` : ''}
                   {item.classNumber ? ` · Class ${item.classNumber}` : ''}
                 </Text>
-                <View style={styles.cardActions}>
-                  <Pressable style={themed.playBtn} onPress={() => void playFile(item)}>
-                    <Ionicons name="play" size={16} color={colors.accentOnAccent} />
-                    <Text style={themed.playBtnText}>Play</Text>
-                  </Pressable>
-                  <Pressable
-                    style={themed.deleteBtn}
-                    onPress={() => deleteFile(item)}
-                    accessibilityLabel={`Delete ${displayTitle}`}
-                  >
-                    <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                  </Pressable>
-                </View>
+                {!selecting ? (
+                  <View style={styles.cardActions}>
+                    <Pressable
+                      style={themed.playBtn}
+                      onPress={() => void playFile(item)}
+                      onLongPress={() => enterSelectMode(item.contentId)}
+                      delayLongPress={400}
+                    >
+                      <Ionicons name="play" size={16} color={colors.accentOnAccent} />
+                      <Text style={themed.playBtnText}>Play</Text>
+                    </Pressable>
+                    <Pressable
+                      style={themed.deleteBtn}
+                      onPress={() => deleteFile(item)}
+                      onLongPress={() => enterSelectMode(item.contentId)}
+                      delayLongPress={400}
+                      accessibilityLabel={`Delete ${displayTitle}`}
+                    >
+                      <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                    </Pressable>
+                  </View>
+                ) : null}
               </View>
-            </View>
+            </Pressable>
           );
         }}
       />
@@ -667,6 +893,7 @@ const styles = StyleSheet.create({
   columnWrap: { gap: 12 },
   header: { paddingBottom: 12, gap: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleFlex: { flex: 1 },
   cardGrid: { flex: 1 },
   emptyBox: {
     alignItems: 'center',

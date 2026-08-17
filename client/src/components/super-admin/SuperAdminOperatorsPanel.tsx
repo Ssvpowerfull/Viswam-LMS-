@@ -52,7 +52,7 @@ const MODULE_LABELS: Record<string, string> = {
   'viswam-ott-access': 'OTT school access',
   periods: 'Learning periods',
   exams: 'Exam management',
-  'omr-assessments': 'OMR Assessments',
+  'omr-assessments': 'OMR Results',
   calendar: 'School calendar',
   'daily-dose': 'Daily Dose',
   'home-banners': 'Home banners',

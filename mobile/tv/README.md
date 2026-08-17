@@ -13,7 +13,7 @@ mobile/tv/              Android TV config + docs
 - `OttNativeApp` — multi-column grid on TV
 - Landscape orientation on tablets/TVs (`app-orientation.ts`) — TVs auto-lock landscape; phones stay portrait
 - `TvRoleTabBar` — D-pad focus ring; hides stack routes with `href: null`
-- Optional TV-only APK: `eas build --platform android --profile android-tv` (manifest `sensorLandscape`)
+- Optional TV-only APK: `eas build --platform android --profile android-tv` (fixed landscape; Android 13+ TV uses reverseLandscape)
 
 ## Enable Android TV launcher
 

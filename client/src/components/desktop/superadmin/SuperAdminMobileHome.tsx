@@ -6,6 +6,7 @@ import {
   Play,
   LineChart,
   ClipboardCheck,
+  ScanLine,
   ArrowRight,
   type LucideIcon,
 } from "lucide-react";
@@ -35,10 +36,11 @@ type QuickTile = {
 const QUICK_TILES: QuickTile[] = [
   { id: "admins", label: "School Management", icon: Building2 },
   { id: "exams", label: "Exam management", icon: ClipboardCheck },
+  { id: "omr-assessments", label: "OMR Results", icon: ScanLine },
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig },
   { id: "viswam-ott", label: "Viswam OTT", icon: Play, ott: true },
   { id: "viswam-ott-access", label: "OTT school access", icon: ShieldCheck },
-  { id: "analytics", label: "Analytics", icon: LineChart },
+  { id: "analytics", label: "Usage Report", icon: LineChart },
 ];
 
 /**
@@ -154,7 +156,7 @@ export function SuperAdminMobileHome({
             return (
               <VdListRow
                 key={item.id}
-                title={item.label}
+                title={item.id === "analytics" ? "Usage Report" : item.label}
                 subtitle={meta?.description}
                 icon={Icon}
                 onClick={() => onOpenView(item.id)}

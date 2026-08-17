@@ -28,6 +28,22 @@ function isLandscapeOrientation(orientation: ScreenOrientation.Orientation): boo
   );
 }
 
+const ANDROID_13 = 33;
+
+/**
+ * Fixed landscape on TV (expo LANDSCAPE maps to Android sensorLandscape and can
+ * invert 180° on Android 13 boxes). Android 13+ TV uses reverse landscape.
+ * Phones/tablets still use sensor landscape.
+ */
+export function landscapeLockForDevice(): ScreenOrientation.OrientationLock {
+  if (!isTvDevice()) return OrientationLock.LANDSCAPE;
+  const androidApi =
+    Platform.OS === 'android' ? Number.parseInt(String(Platform.Version), 10) : 0;
+  return androidApi >= ANDROID_13
+    ? OrientationLock.LANDSCAPE_RIGHT
+    : OrientationLock.LANDSCAPE_LEFT;
+}
+
 /** True while OTT / abacus video locks landscape - blocks portrait reset. */
 export function isPlaybackOrientationLocked(): boolean {
   return playbackLockCount > 0 || playbackOrientationDesired;
@@ -76,7 +92,7 @@ export async function syncDefaultOrientation(
   try {
     await ScreenOrientation.unlockAsync();
     if (useLandscape) {
-      await ScreenOrientation.lockAsync(OrientationLock.LANDSCAPE);
+      await ScreenOrientation.lockAsync(landscapeLockForDevice());
       return;
     }
     await ScreenOrientation.lockAsync(OrientationLock.PORTRAIT_UP);
@@ -94,11 +110,13 @@ async function applyLandscapeLock(): Promise<boolean> {
     /* ignore */
   }
 
-  const locks = [
-    OrientationLock.LANDSCAPE,
-    OrientationLock.LANDSCAPE_LEFT,
-    OrientationLock.LANDSCAPE_RIGHT,
-  ];
+  const locks = isTvDevice()
+    ? [landscapeLockForDevice()]
+    : [
+        OrientationLock.LANDSCAPE,
+        OrientationLock.LANDSCAPE_LEFT,
+        OrientationLock.LANDSCAPE_RIGHT,
+      ];
 
   for (const lock of locks) {
     try {

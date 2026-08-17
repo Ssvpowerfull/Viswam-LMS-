@@ -9,8 +9,8 @@ const OmrAssessmentManagement = lazy(
 export default function SuperAdminOmrMobile({ onBack }: { onBack?: () => void }) {
   return (
     <SuperAdminPageShell
-      title="OMR Assessments"
-      subtitle="Assign by program/product and stream or individual subject from the product catalog."
+      title="OMR Results"
+      subtitle="Create papers, assign by program or subject, and open scanned sheet results."
       onBack={onBack}
       showBack={Boolean(onBack)}
     >

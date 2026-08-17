@@ -407,6 +407,52 @@
   backdrop-filter: none;
 }
 
+/* Nested Super Admin web forms (OMR, Products, …) stay a light island in dark EXE
+ * so slate-900 headings, file pickers, and Radix selects stay readable. */
+.viswam-desktop-dark .viswam-sa-light,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light {
+  --m-bg: #f5f3ee;
+  --m-surface: #ffffff;
+  --m-surface-elevated: #fafaf8;
+  --m-border: rgba(26, 53, 87, 0.12);
+  --m-text: #1a2332;
+  --m-text-secondary: #3d4659;
+  --m-text-muted: #6b7280;
+  --m-accent: #b8973a;
+  --m-accent-muted: rgba(184, 151, 58, 0.12);
+  --m-primary: #1a3557;
+  --m-input-bg: #ffffff;
+  --m-input-border: rgba(26, 53, 87, 0.18);
+  --background: #ffffff;
+  --foreground: #1a2332;
+  --card: #ffffff;
+  --card-foreground: #1a2332;
+  --popover: #ffffff;
+  --popover-foreground: #1a2332;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --border: rgba(26, 53, 87, 0.12);
+  --input: #ffffff;
+  --primary: #1a3557;
+  --primary-foreground: #f8fafc;
+  --accent: #b8973a;
+  --accent-foreground: #1a2332;
+  --ring: #b8973a;
+  color: #1a2332;
+  background-color: #f5f3ee;
+}
+
+.viswam-desktop-dark .viswam-sa-light.rounded-2xl,
+.viswam-desktop-dark .viswam-sa-light .rounded-2xl.border,
+.viswam-desktop-dark .viswam-sa-light .rounded-xl.border,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light.rounded-2xl,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light .rounded-2xl.border {
+  background: #ffffff !important;
+  border-color: rgba(26, 53, 87, 0.12) !important;
+  box-shadow: 0 2px 14px rgba(26, 53, 87, 0.05) !important;
+  color: #1a2332;
+}
+
 /* Accent icon rings */
 .viswam-desktop-app .sa-premium-icon-ring {
   background: var(--m-accent-muted);
@@ -502,15 +548,23 @@
   background: #ffffff !important;
 }
 
-.viswam-desktop-dark .viswam-sa-light input,
-.viswam-desktop-dark .viswam-sa-light textarea,
-.viswam-desktop-dark .viswam-sa-light select,
 .viswam-desktop-dark .viswam-sa-desktop input,
 .viswam-desktop-dark .viswam-sa-desktop textarea,
 .viswam-desktop-dark .viswam-sa-desktop select {
   color: var(--m-text) !important;
   background: var(--m-input-bg) !important;
   border-color: var(--m-input-border) !important;
+}
+
+.viswam-desktop-dark .viswam-sa-light input,
+.viswam-desktop-dark .viswam-sa-light textarea,
+.viswam-desktop-dark .viswam-sa-light select,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light input,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light textarea,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light select {
+  color: #1a2332 !important;
+  background: #ffffff !important;
+  border-color: rgba(26, 53, 87, 0.18) !important;
 }
 
 .viswam-desktop-app .viswam-desktop-auth input:-webkit-autofill,
@@ -1077,10 +1131,15 @@
 
 .viswam-desktop-app.viswam-desktop-dark .vd-field-input option,
 .viswam-desktop-app.viswam-desktop-dark select option,
-.viswam-desktop-dark .viswam-sa-desktop select option,
-.viswam-desktop-dark .viswam-sa-light select option {
+.viswam-desktop-dark .viswam-sa-desktop select option {
   background-color: #2a3142;
   color: #f4f5f7;
+}
+
+.viswam-desktop-dark .viswam-sa-light select option,
+.viswam-desktop-app .viswam-sa-desktop--dark .viswam-sa-light select option {
+  background-color: #ffffff;
+  color: #1a2332;
 }
 
 .viswam-desktop-app.viswam-desktop-dark select.vd-field-input,
@@ -1327,14 +1386,26 @@
   color: var(--m-text-muted);
 }
 
-/* ── Banner carousel premium ── */
+/* ── Banner carousel premium — 2:1 (1200×600), never a fixed crop strip ── */
 .viswam-desktop-app .vd-banner-carousel {
   position: relative;
   margin-top: 0.75rem;
+  margin-left: auto;
+  margin-right: auto;
   overflow: hidden;
   border-radius: var(--m-radius-xl);
-  height: 13.75rem;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  max-width: 75rem;
   box-shadow: var(--m-shadow-md);
+}
+
+.viswam-desktop-app .vd-banner-carousel img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
 }
 
 /*
@@ -1364,6 +1435,52 @@
 
 .viswam-desktop-app .vd-downloads-refresh {
   margin-top: 0.25rem;
+}
+
+.viswam-desktop-app .vd-downloads-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.viswam-desktop-app .vd-downloads-select {
+  width: auto;
+  height: 2.5rem;
+  margin-bottom: 0;
+  padding: 0 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.viswam-desktop-app .vd-downloads-select-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--m-radius-lg);
+  border: 1px solid var(--m-chip-active-border, var(--m-border));
+  background: var(--m-surface);
+}
+
+.viswam-desktop-app .vd-downloads-select-bar__meta {
+  flex: 1;
+  min-width: 6rem;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .vd-downloads-select-bar .vd-btn {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.25rem;
+  margin-bottom: 0;
+  padding: 0 0.85rem;
+  font-size: 0.8125rem;
 }
 
 .viswam-desktop-app .vd-downloads-page .vd-hero .vd-stats-strip {
@@ -1480,6 +1597,35 @@
     var(--m-surface);
 }
 
+.viswam-desktop-app .vd-download-card--selected {
+  box-shadow: inset 0 0 0 2px var(--m-accent);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(212, 175, 90, 0.12), transparent 24%),
+    var(--m-accent-muted);
+}
+
+.viswam-desktop-app .vd-download-card__check {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  margin: 0.875rem 0 0.875rem 0.5rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--m-text-muted);
+  cursor: pointer;
+}
+
+.viswam-desktop-app .vd-download-card--selected .vd-download-card__check {
+  color: var(--m-accent);
+}
+
+.viswam-desktop-app .vd-download-card:has(.vd-download-card__check) .vd-download-card__thumb {
+  margin-left: 0;
+}
+
 .viswam-desktop-app .vd-download-card__thumb {
   display: flex;
   height: 5.5rem;
@@ -1502,6 +1648,10 @@
   justify-content: center;
   gap: 0.375rem;
   padding: 0.875rem 0.875rem 0.875rem 0;
+}
+
+.viswam-desktop-app .vd-download-card:has(.vd-download-card__check) .vd-download-card__body {
+  cursor: pointer;
 }
 
 .viswam-desktop-app .vd-download-card__title {
@@ -1547,6 +1697,7 @@
     grid-template-columns: 1fr;
   }
 
+  .viswam-desktop-app .vd-downloads-hero-actions,
   .viswam-desktop-app .vd-downloads-refresh {
     margin-top: 0;
     justify-self: end;

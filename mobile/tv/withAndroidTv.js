@@ -147,21 +147,24 @@ function withAndroidTvRemoteKeys(config) {
       }
     }
 
-    // Skip if already present (marker or hand-written equivalent) to avoid duplicate vals.
-    const hasTvLandscape =
-      source.includes('AndroidTvLandscape') ||
-      source.includes('SCREEN_ORIENTATION_SENSOR_LANDSCAPE');
-    if (!hasTvLandscape) {
-      const onCreateAnchor = '  override fun onCreate(savedInstanceState: Bundle?) {';
-      const orientationSetup = `
-    // @generated begin AndroidTvLandscape
+    const orientationSetup = `    // @generated begin AndroidTvLandscape
     val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
     if (uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+      requestedOrientation =
+        if (Build.VERSION.SDK_INT >= 33)
+          ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+        else
+          ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
     }
     // @generated end AndroidTvLandscape`;
+    const blockRe =
+      /\/\/ @generated begin AndroidTvLandscape[\s\S]*?\/\/ @generated end AndroidTvLandscape/;
+    if (blockRe.test(source)) {
+      source = source.replace(blockRe, orientationSetup.trim());
+    } else {
+      const onCreateAnchor = '  override fun onCreate(savedInstanceState: Bundle?) {';
       if (source.includes(onCreateAnchor)) {
-        source = source.replace(onCreateAnchor, `${onCreateAnchor}${orientationSetup}`);
+        source = source.replace(onCreateAnchor, `${onCreateAnchor}\n${orientationSetup}`);
       }
     }
 
@@ -232,7 +235,8 @@ function withAndroidTv(config) {
     );
 
     if (process.env.EXPO_ANDROID_TV === '1') {
-      mainActivity.$['android:screenOrientation'] = 'sensorLandscape';
+      // Non-sensor lock. Android 13+ TV runtime overrides to reverseLandscape.
+      mainActivity.$['android:screenOrientation'] = 'landscape';
     }
 
     return cfg;

@@ -1,5 +1,13 @@
 import { useMemo } from "react";
-import { Grid3x3, LayoutGrid, LibraryBig, PlayCircle, User, type LucideIcon } from "lucide-react";
+import {
+  Grid3x3,
+  LayoutGrid,
+  LibraryBig,
+  LineChart,
+  PlayCircle,
+  User,
+  type LucideIcon,
+} from "lucide-react";
 import type { SuperAdminView } from "@/lib/super-admin-views";
 import { cn } from "@/lib/utils";
 import {
@@ -17,7 +25,7 @@ type Tab = {
   requireModule?: string;
 };
 
-/** Matches mobile SuperAdminSwiggyTabBar: Dashboard · Modules · Paths · OTT · Account */
+/** EXE Super Admin chrome: Dashboard · Modules · Usage · Paths · OTT · Account */
 const TABS: Tab[] = [
   { view: "dashboard", label: "Dashboard", icon: Grid3x3, match: ["dashboard"] },
   {
@@ -28,17 +36,24 @@ const TABS: Tab[] = [
       "modules",
       "admins",
       "products",
-      "analytics",
       "subscriptions",
       "operators",
       "calendar",
       "periods",
       "exams",
+      "omr-assessments",
       "viswam-ott-access",
       "daily-dose",
       "home-banners",
       "subjects-and-content",
     ],
+  },
+  {
+    view: "analytics",
+    label: "Usage",
+    icon: LineChart,
+    match: ["analytics"],
+    requireModule: "analytics",
   },
   {
     view: "learning-paths",

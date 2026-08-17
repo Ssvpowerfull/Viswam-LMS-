@@ -8,6 +8,7 @@ import {
   ensureLandscapeOrientation,
   forceLandscapeOrientation,
   isDeviceLandscape,
+  landscapeLockForDevice,
   lockLandscapePlayback,
   markPlaybackOrientationDesired,
   releaseLandscapePlayback,
@@ -31,7 +32,7 @@ export function OttPlaybackModal({ visible, onClose, children }: Props) {
   useLayoutEffect(() => {
     if (!visible) return;
     markPlaybackOrientationDesired(true);
-    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+    void ScreenOrientation.lockAsync(landscapeLockForDevice());
   }, [visible]);
 
   useEffect(() => {

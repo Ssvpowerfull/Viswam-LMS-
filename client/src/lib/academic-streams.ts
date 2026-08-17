@@ -181,12 +181,17 @@ export function buildOmrAssignmentOptions(
     add(tag, isAcademicStreamCode(tag) ? 'stream' : 'subject');
   }
 
-  if (!out.length && opts?.includeStreamFallback) {
+  // Merge fallbacks even when the catalog already has tags — Risers/Winners/Prime
+  // catalogs are often stream codes only, which previously hid subject-wise assign.
+  if (opts?.includeStreamFallback) {
     for (const s of ACADEMIC_STREAM_OPTIONS) add(s, 'stream');
   }
-  if (!out.length && opts?.subjectFallback?.length) {
+  if (opts?.subjectFallback?.length) {
     for (const s of opts.subjectFallback) add(s, 'subject');
   }
 
-  return out;
+  return [
+    ...out.filter((o) => o.kind === 'stream'),
+    ...out.filter((o) => o.kind === 'subject'),
+  ];
 }

@@ -15,7 +15,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { SuperAdminNativeScreen } from '@/src/components/super-admin/SuperAdminNativeScreen';
 import { SaButton, SaDateField, SaField, SectionTitle } from '@/src/components/super-admin/form-ui';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
-import { fetchProducts, getSubjectsForClass, SUBJECT_PRESETS, type Product } from '@/src/lib/super-admin/products';
+import {
+  fetchProducts,
+  getProductCatalogTags,
+  getSubjectsForClass,
+  SUBJECT_PRESETS,
+  type Product,
+} from '@/src/lib/super-admin/products';
 import {
   OMR_PROGRAM_LABELS,
   OMR_TEST_NAME_LABELS,
@@ -240,11 +246,14 @@ export function SuperAdminOmrManager() {
   );
 
   const assignmentOptions = useMemo(() => {
-    const catalog = getSubjectsForClass(selectedProduct, classNumber);
+    const catalog = [
+      ...getSubjectsForClass(selectedProduct, classNumber),
+      ...getProductCatalogTags(selectedProduct),
+    ];
     const programStyle = isProgramStyleGroup(selectedProduct);
     const opts = buildOmrAssignmentOptions(catalog, {
       includeStreamFallback: programStyle,
-      subjectFallback: programStyle ? undefined : SUBJECT_PRESETS,
+      subjectFallback: SUBJECT_PRESETS,
     });
     const tag = assignmentTag.trim();
     if (tag && !opts.some((o) => o.value.toLowerCase() === tag.toLowerCase())) {
@@ -968,7 +977,10 @@ export function SuperAdminOmrManager() {
               !productCode
                 ? [{ value: '', label: 'Select a program / product first' }]
                 : assignmentOptions.length
-                  ? assignmentOptions.map((o) => ({ value: o.value, label: o.label }))
+                  ? assignmentOptions.map((o) => ({
+                      value: o.value,
+                      label: o.kind === 'stream' ? `Stream · ${o.label}` : `Subject · ${o.label}`,
+                    }))
                   : [{ value: '', label: 'No catalog tags on this product' }]
             }
             onChange={(tag) => {
@@ -976,6 +988,36 @@ export function SuperAdminOmrManager() {
               setAssignmentTag(tag);
             }}
           />
+
+          <SectionTitle>Question paper</SectionTitle>
+          <Text style={styles.meta}>
+            Upload a PDF or image now
+            {selected?.id
+              ? ' — it attaches immediately.'
+              : ' — it uploads automatically when you save this paper.'}
+          </Text>
+          <SaButton
+            label="Upload PDF / image"
+            variant="outline"
+            onPress={() => void uploadPaper()}
+            disabled={busy}
+          />
+          {pendingPaper ? (
+            <View style={styles.pendingPaperRow}>
+              <Text style={styles.meta} numberOfLines={2}>
+                Ready: {pendingPaper.name}
+              </Text>
+              <SaButton
+                label="Clear"
+                variant="outline"
+                onPress={() => setPendingPaper(null)}
+                disabled={busy}
+              />
+            </View>
+          ) : null}
+          {selected?.questionPaperUrl ? (
+            <Text style={styles.meta}>Paper: {selected.questionPaperUrl}</Text>
+          ) : null}
 
           <SectionTitle>OMR Bubble Sheet Mapping</SectionTitle>
           <Text style={styles.meta}>
@@ -1008,36 +1050,6 @@ export function SuperAdminOmrManager() {
             this OMR exam when published. Teachers and school admins see it in OMR Assignments based
             on their school's programs and subjects — no manual school selection.
           </Text>
-
-          <SectionTitle>Question paper</SectionTitle>
-          <Text style={styles.meta}>
-            Upload a PDF or image now
-            {selected?.id
-              ? ' — it attaches immediately.'
-              : ' — it uploads automatically when you save this paper.'}
-          </Text>
-          <SaButton
-            label="Upload PDF / image"
-            variant="outline"
-            onPress={() => void uploadPaper()}
-            disabled={busy}
-          />
-          {pendingPaper ? (
-            <View style={styles.pendingPaperRow}>
-              <Text style={styles.meta} numberOfLines={2}>
-                Ready: {pendingPaper.name}
-              </Text>
-              <SaButton
-                label="Clear"
-                variant="outline"
-                onPress={() => setPendingPaper(null)}
-                disabled={busy}
-              />
-            </View>
-          ) : null}
-          {selected?.questionPaperUrl ? (
-            <Text style={styles.meta}>Paper: {selected.questionPaperUrl}</Text>
-          ) : null}
 
           <SectionTitle>Key Uploading</SectionTitle>
           <Text style={styles.meta}>

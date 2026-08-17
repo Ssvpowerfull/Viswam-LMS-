@@ -201,12 +201,15 @@ export default function DashboardBannerManagement() {
       <div className="rounded-2xl border bg-white p-5 space-y-4">
         <h3 className="font-semibold text-slate-900">{editingId ? "Edit banner" : "New banner"}</h3>
 
-        <div className="relative overflow-hidden rounded-2xl p-5 text-white" style={{ background: previewGradient }}>
+        <div
+          className="relative overflow-hidden rounded-2xl p-5 text-white aspect-[2/1]"
+          style={{ background: previewGradient }}
+        >
           {previewImageSrc ? (
             <img
               src={previewImageSrc}
               alt=""
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-contain object-center"
               loading="lazy"
               referrerPolicy="no-referrer"
             />

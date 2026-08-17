@@ -651,7 +651,7 @@ function SchoolDetail({
         className="mb-3 inline-flex items-center gap-1 text-sm font-bold"
         style={{ color: "var(--m-accent)" }}
       >
-        <ArrowLeft className="h-4 w-4" /> Back to analytics
+        <ArrowLeft className="h-4 w-4" /> Back to usage report
       </button>
 
       <h1 className="text-[26px] font-extrabold leading-tight" style={{ color: "var(--m-text)" }}>
@@ -1119,8 +1119,8 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     <div className="vd-content px-4 pb-24 pt-3 sm:px-6">
       {onBack ? <SuperAdminBackBar onBack={onBack} /> : null}
       <SaPageHeader
-        title="Analytics"
-        subtitle="Super-admin OTT reports — downloads, streams & engagement (MAU/WAU/DAU)"
+        title="Usage Report"
+        subtitle="DAU / WAU / MAU, watch time, downloads, and monthly OTT usage by school"
       />
 
       <ReportTabBar value={reportTab} onChange={setReportTab} />

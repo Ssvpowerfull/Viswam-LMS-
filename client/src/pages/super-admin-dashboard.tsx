@@ -384,8 +384,8 @@ export default function SuperAdminDashboard() {
             ) : null}
             {superAdminCanAccessModule(user, "omr-assessments") ? (
             <SuperAdminActionTile
-              title="OMR Assessments"
-              subtitle="Create OMR papers, upload answer keys, assign schools"
+              title="OMR Results"
+              subtitle="Create OMR papers, upload answer keys, view subject-wise results"
               icon={ScanLine}
               variant="navy"
               onClick={() => handleViewChange("omr-assessments")}

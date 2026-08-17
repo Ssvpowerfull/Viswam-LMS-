@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { Download, Film, Play, RefreshCw, Search, Trash2 } from "lucide-react";
+import { CheckSquare, Download, Film, Play, RefreshCw, Search, Square, Trash2 } from "lucide-react";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { DesktopDownloadsRefineCard, type DownloadsSortKey } from "@/components/desktop/DesktopDownloadsRefineCard";
@@ -92,6 +92,8 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const [player, setPlayer] = useState<{ title: string; url: string; contentId: string } | null>(
     null,
   );
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -283,6 +285,43 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
 
   const totalBytes = useMemo(() => files.reduce((sum, f) => sum + (f.bytes || 0), 0), [files]);
 
+  useEffect(() => {
+    if (files.length === 0) {
+      setSelecting(false);
+      setSelectedIds((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
+    }
+    const visible = new Set(filtered.map((f) => f.contentId));
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [files.length, filtered]);
+
+  const allVisibleSelected =
+    filtered.length > 0 && filtered.every((f) => selectedIds.has(f.contentId));
+
+  const exitSelectMode = () => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  };
+
+  const toggleSelect = (contentId: string) => {
+    setSelecting(true);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(contentId)) next.delete(contentId);
+      else next.add(contentId);
+      return next;
+    });
+  };
+
+  const selectAllVisible = () => {
+    setSelecting(true);
+    setSelectedIds(new Set(filtered.map((f) => f.contentId)));
+  };
+
   const playFile = async (item: DesktopOfflineOttFile) => {
     const verified = await getDesktopOfflineOtt(item.contentId, offlineScope);
     if (!verified?.localPath) {
@@ -309,8 +348,24 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
 
   const deleteFile = async (item: DesktopOfflineOttFile) => {
     if (!window.confirm(`Remove "${item.title}" from this device?`)) return;
-    if (player?.title === item.title) setPlayer(null);
+    if (player?.contentId === item.contentId) setPlayer(null);
     await deleteDesktopOfflineOtt(item.contentId, offlineScope);
+    await load();
+  };
+
+  const deleteSelected = async () => {
+    const items = filtered.filter((f) => selectedIds.has(f.contentId));
+    if (items.length === 0) return;
+    const confirmed =
+      items.length === 1
+        ? window.confirm(`Remove "${items[0].title}" from this device?`)
+        : window.confirm(`Remove ${items.length} videos from this device?`);
+    if (!confirmed) return;
+    if (player && items.some((item) => item.contentId === player.contentId)) setPlayer(null);
+    for (const item of items) {
+      await deleteDesktopOfflineOtt(item.contentId, offlineScope);
+    }
+    exitSelectMode();
     await load();
   };
 
@@ -354,13 +409,24 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
             </div>
           </div>
         </VdHero>
-        <VdIconButton
-          label="Refresh downloads"
-          icon={RefreshCw}
-          disabled={refreshing}
-          className={cn("vd-downloads-refresh", refreshing && "[&_svg]:animate-spin")}
-          onClick={() => void load({ silent: true })}
-        />
+        <div className="vd-downloads-hero-actions">
+          {files.length > 0 && !selecting ? (
+            <button
+              type="button"
+              className="vd-btn vd-btn--outline vd-downloads-select"
+              onClick={() => setSelecting(true)}
+            >
+              Select
+            </button>
+          ) : null}
+          <VdIconButton
+            label="Refresh downloads"
+            icon={RefreshCw}
+            disabled={refreshing}
+            className={cn("vd-downloads-refresh", refreshing && "[&_svg]:animate-spin")}
+            onClick={() => void load({ silent: true })}
+          />
+        </div>
       </div>
 
       {activeDownloads.length > 0 ? (
@@ -399,6 +465,33 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
         </>
       ) : null}
 
+      {selecting && files.length > 0 ? (
+        <div className="vd-downloads-select-bar" role="toolbar" aria-label="Download selection">
+          <button type="button" className="vd-btn vd-btn--ghost" onClick={exitSelectMode}>
+            Cancel
+          </button>
+          <p className="vd-downloads-select-bar__meta">
+            {selectedIds.size} selected
+          </p>
+          <button
+            type="button"
+            className="vd-btn vd-btn--outline"
+            onClick={allVisibleSelected ? () => setSelectedIds(new Set()) : selectAllVisible}
+          >
+            {allVisibleSelected ? "Clear" : "Select all"}
+          </button>
+          <button
+            type="button"
+            className="vd-btn vd-btn--danger"
+            disabled={selectedIds.size === 0}
+            onClick={() => void deleteSelected()}
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete{selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+          </button>
+        </div>
+      ) : null}
+
       {filtered.length === 0 ? (
         <VdEmptyState
           icon={Film}
@@ -433,39 +526,73 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
             ]
               .filter(Boolean)
               .join(" · ");
+            const selected = selectedIds.has(item.contentId);
 
             return (
-              <li key={item.contentId}>
-                <VdSurface className="vd-download-card" padding={false}>
+              <li
+                key={item.contentId}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  toggleSelect(item.contentId);
+                }}
+              >
+                <VdSurface
+                  className={cn("vd-download-card", selected && "vd-download-card--selected")}
+                  padding={false}
+                >
+                  {selecting ? (
+                    <button
+                      type="button"
+                      className="vd-download-card__check"
+                      onClick={() => toggleSelect(item.contentId)}
+                      aria-pressed={selected}
+                      aria-label={`${selected ? "Deselect" : "Select"} ${item.title}`}
+                    >
+                      {selected ? (
+                        <CheckSquare className="h-5 w-5" />
+                      ) : (
+                        <Square className="h-5 w-5" />
+                      )}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="vd-download-card__thumb vd-pressable"
-                    onClick={() => void playFile(item)}
-                    aria-label={`Play ${item.title}`}
+                    onClick={() => {
+                      if (selecting) toggleSelect(item.contentId);
+                      else void playFile(item);
+                    }}
+                    aria-label={selecting ? `${selected ? "Deselect" : "Select"} ${item.title}` : `Play ${item.title}`}
                   >
                     <Play className="h-8 w-8" />
                   </button>
-                  <div className="vd-download-card__body">
+                  <div
+                    className="vd-download-card__body"
+                    onClick={selecting ? () => toggleSelect(item.contentId) : undefined}
+                    role={selecting ? "button" : undefined}
+                  >
                     <p className="vd-download-card__title">{item.title}</p>
                     <p className="vd-download-card__meta">{meta}</p>
-                    <div className="vd-download-card__actions">
-                      <button
-                        type="button"
-                        className="vd-btn vd-btn--accent !h-9 !px-4 !text-sm"
-                        onClick={() => void playFile(item)}
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        Play
-                      </button>
-                      <button
-                        type="button"
-                        className="vd-row-action vd-row-action--danger"
-                        onClick={() => void deleteFile(item)}
-                        aria-label={`Delete ${item.title}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    {!selecting ? (
+                      <div className="vd-download-card__actions">
+                        <button
+                          type="button"
+                          className="vd-btn vd-btn--accent !h-9 !px-4 !text-sm"
+                          onClick={() => void playFile(item)}
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Play
+                        </button>
+                        <button
+                          type="button"
+                          className="vd-row-action vd-row-action--danger"
+                          onClick={() => void deleteFile(item)}
+                          aria-label={`Delete ${item.title}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 </VdSurface>
               </li>

@@ -16,12 +16,18 @@ function csvRow(cells: (string | number | null | undefined)[]): string {
  * header, then one row per student with a mark column per subject plus
  * Total Marks/%/Rank — same layout teachers already fill in by hand. */
 export function buildOmrTestReportCsv(report: OmrTestReport): string {
+  const subjectTotals = report.subjects.map((subject) => {
+    const total = report.rows.find((row) => row.marks[subject]?.total)?.marks[subject]?.total;
+    return total ? `${subject} (${total})` : subject;
+  });
+
   const lines: string[] = [
     csvRow(['Assessment:', report.name]),
     csvRow(['Test Name:', report.testName]),
     csvRow(['Program:', report.program]),
+    csvRow(['Class:', report.classNumber]),
     '',
-    csvRow(['S.NO', 'Roll Number', ...report.subjects, 'Total Marks', '%', 'Test Rank']),
+    csvRow(['S.NO', 'Roll Number', 'Student', ...subjectTotals, 'Total Marks', '%', 'Test Rank']),
   ];
 
   report.rows.forEach((row, idx) => {
@@ -29,8 +35,13 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
       csvRow([
         idx + 1,
         row.rollNumber || '',
-        ...report.subjects.map((subject) => row.marks[subject]?.obtained ?? ''),
-        row.total,
+        row.studentName || '',
+        ...report.subjects.map((subject) => {
+          const marks = row.marks[subject];
+          if (!marks) return '';
+          return `${marks.obtained}/${marks.total}`;
+        }),
+        row.totalPossible ? `${row.total}/${row.totalPossible}` : row.total,
         row.percentage,
         row.rank,
       ]),
@@ -50,7 +61,7 @@ export async function downloadOmrTestReportCsv(report: OmrTestReport): Promise<v
   const content = buildOmrTestReportCsv(report);
 
   if (Platform.OS === 'web') {
-    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -63,5 +74,5 @@ export async function downloadOmrTestReportCsv(report: OmrTestReport): Promise<v
     return;
   }
 
-  await saveCsvToDevice(filename, content, 'Save test report', 'downloads');
+  await saveCsvToDevice(filename, content, 'Save test report', 'share');
 }

@@ -55,11 +55,11 @@ async function saveCsvAndroid(filename: string, content: string): Promise<void> 
     await AsyncStorage.setItem(ANDROID_DOWNLOADS_DIR_KEY, dirUri);
   }
 
-  const baseName = filename.replace(/\.csv$/i, '') || 'template';
+  const baseName = (filename.replace(/\.csv$/i, '') || 'template').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
 
   try {
-    const fileUri = await SAF.createFileAsync(dirUri, baseName, 'text/csv');
-    await FileSystem.writeAsStringAsync(fileUri, content, {
+    const fileUri = await SAF.createFileAsync(dirUri, `${baseName}.csv`, 'text/csv');
+    await FileSystem.writeAsStringAsync(fileUri, `\uFEFF${content}`, {
       encoding: FileSystem.EncodingType.UTF8,
     });
   } catch {
@@ -69,8 +69,10 @@ async function saveCsvAndroid(filename: string, content: string): Promise<void> 
 }
 
 async function saveCsvViaShare(filename: string, content: string, dialogTitle: string): Promise<void> {
-  const dest = `${FileSystem.cacheDirectory}${filename}`;
-  await FileSystem.writeAsStringAsync(dest, content, {
+  const fileName = filename.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim() || 'report.csv';
+  const destName = fileName.toLowerCase().endsWith('.csv') ? fileName : `${fileName}.csv`;
+  const dest = `${FileSystem.cacheDirectory}${destName}`;
+  await FileSystem.writeAsStringAsync(dest, `\uFEFF${content}`, {
     encoding: FileSystem.EncodingType.UTF8,
   });
 
@@ -83,5 +85,9 @@ async function saveCsvViaShare(filename: string, content: string, dialogTitle: s
     mimeType: 'text/csv',
     UTI: 'public.comma-separated-values-text',
     dialogTitle,
+  }).catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err || '');
+    if (/cancel|dismiss|did not share/i.test(message)) return;
+    throw err;
   });
 }

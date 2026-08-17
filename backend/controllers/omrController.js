@@ -11,6 +11,7 @@ import {
   gradeOmrAnswers,
   normalizeOmrAnswerList,
   parseAnswerKeyCsv,
+  subjectsForAssessment,
 } from '../services/omrService.js';
 import { toPublicMediaUrl } from '../utils/mediaUrl.js';
 import {
@@ -118,12 +119,13 @@ function serializeAssessment(doc, req) {
   };
 }
 
-function serializeSheet(doc, req) {
+function serializeSheet(doc, req, assessment) {
   const s = doc.toObject ? doc.toObject() : doc;
   const answers =
     s.answers instanceof Map
       ? Object.fromEntries([...s.answers.entries()].map(([k, v]) => [k, v]))
       : s.answers || {};
+  const graded = assessment ? gradeOmrAnswers(assessment, answers) : null;
   return {
     ...s,
     id: String(s._id),
@@ -131,6 +133,7 @@ function serializeSheet(doc, req) {
     imageUrl: publicUrl(req, s.imageUrl),
     correctedImageUrl: publicUrl(req, s.correctedImageUrl),
     answers,
+    subjectMarks: graded?.subjectMarks || {},
   };
 }
 
@@ -569,11 +572,14 @@ export async function listOmrResults(req, res) {
     if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
     if (req.query.section) filter.section = String(req.query.section).toUpperCase();
 
-    const rows = await OmrSheetResult.find(filter).sort({ percentage: -1, createdAt: -1 }).limit(2000);
+    const [rows, assessment] = await Promise.all([
+      OmrSheetResult.find(filter).sort({ percentage: -1, createdAt: -1 }).limit(2000),
+      OmrAssessment.findById(assessmentId).lean(),
+    ]);
     const schoolNames = await resolveSchoolNames(rows);
     return res.json({
       data: rows.map((r) => ({
-        ...serializeSheet(r, req),
+        ...serializeSheet(r, req, assessment),
         schoolName: schoolNames.get(String(r.schoolAdminId)) || null,
       })),
     });
@@ -855,8 +861,9 @@ function groupAssessmentsForTestReport(assessments) {
     }
     const group = groups.get(key);
     group.assessments.push(a);
-    const subject = String(a.subject || '').trim();
-    if (subject && !group.subjects.includes(subject)) group.subjects.push(subject);
+    for (const subject of subjectsForAssessment(a)) {
+      if (subject && !group.subjects.includes(subject)) group.subjects.push(subject);
+    }
     if (a.examDate && (!group.examDate || new Date(a.examDate) < new Date(group.examDate))) {
       group.examDate = a.examDate;
     }
@@ -875,12 +882,12 @@ function groupAssessmentsForTestReport(assessments) {
  */
 function buildTestReportRows(assessments, sheets) {
   const totalPossible = assessments.reduce((s, a) => s + (Number(a.totalMarks) || 0), 0);
-  const subjectByAssessmentId = new Map(assessments.map((a) => [String(a._id), String(a.subject || '').trim()]));
+  const assessmentById = new Map(assessments.map((a) => [String(a._id), a]));
 
   const byStudent = new Map();
   for (const sheet of sheets) {
-    const subject = subjectByAssessmentId.get(String(sheet.assessmentId));
-    if (!subject) continue;
+    const assessment = assessmentById.get(String(sheet.assessmentId));
+    if (!assessment) continue;
     const key = String(sheet.rollNumber || '').trim() || (sheet.studentId ? String(sheet.studentId) : String(sheet._id));
     if (!byStudent.has(key)) {
       byStudent.set(key, {
@@ -894,10 +901,27 @@ function buildTestReportRows(assessments, sheets) {
     const row = byStudent.get(key);
     if (!row.studentName && sheet.studentName) row.studentName = sheet.studentName;
     if (!row.section && sheet.section) row.section = sheet.section;
-    row.marks[subject] = {
-      obtained: Math.round((Number(sheet.marksObtained) || 0) * 100) / 100,
-      total: Number(sheet.totalMarks) || 0,
-    };
+
+    const answers =
+      sheet.answers instanceof Map
+        ? Object.fromEntries([...sheet.answers.entries()])
+        : sheet.answers || {};
+    const subjectMarks = gradeOmrAnswers(assessment, answers).subjectMarks || {};
+    const labels = Object.keys(subjectMarks);
+    if (labels.length) {
+      for (const [subject, marks] of Object.entries(subjectMarks)) {
+        row.marks[subject] = {
+          obtained: Math.round((Number(marks.obtained) || 0) * 100) / 100,
+          total: Number(marks.total) || 0,
+        };
+      }
+    } else {
+      const subject = subjectsForAssessment(assessment)[0];
+      row.marks[subject] = {
+        obtained: Math.round((Number(sheet.marksObtained) || 0) * 100) / 100,
+        total: Number(sheet.totalMarks) || 0,
+      };
+    }
   }
 
   const rows = [...byStudent.values()].map((row) => {
@@ -1135,7 +1159,7 @@ export async function listAdminOmrResults(req, res) {
     if (req.query.section) filter.section = String(req.query.section).toUpperCase();
 
     const rows = await OmrSheetResult.find(filter).sort({ percentage: -1, createdAt: -1 }).limit(2000);
-    return res.json({ data: rows.map((r) => serializeSheet(r, req)) });
+    return res.json({ data: rows.map((r) => serializeSheet(r, req, assessment)) });
   } catch (err) {
     console.error('listAdminOmrResults', err);
     return res.status(500).json({ message: 'Failed to list results' });
@@ -1430,7 +1454,7 @@ export async function submitTeacherOmrSheets(req, res) {
     return res.status(201).json({
       data: {
         batchId,
-        sheets: created.map((s) => serializeSheet(s, req)),
+        sheets: created.map((s) => serializeSheet(s, req, assessment)),
       },
     });
   } catch (err) {
@@ -1667,7 +1691,7 @@ export async function updateOmrSheetResult(req, res) {
 
     await sheet.save();
     await recomputeRanks(sheet.assessmentId);
-    return res.json({ data: serializeSheet(sheet, req) });
+    return res.json({ data: serializeSheet(sheet, req, assessment) });
   } catch (err) {
     console.error('updateOmrSheetResult', err);
     return res.status(500).json({ message: 'Failed to update sheet' });
@@ -1692,10 +1716,13 @@ export async function listStudentOmrResults(req, res) {
     const byId = new Map(assessments.map((a) => [String(a._id), a]));
 
     return res.json({
-      data: rows.map((r) => ({
-        ...serializeSheet(r, req),
-        assessment: byId.get(String(r.assessmentId)) || null,
-      })),
+      data: rows.map((r) => {
+        const assessment = byId.get(String(r.assessmentId)) || null;
+        return {
+          ...serializeSheet(r, req, assessment),
+          assessment,
+        };
+      }),
     });
   } catch (err) {
     console.error('listStudentOmrResults', err);
@@ -1758,8 +1785,11 @@ export async function listTeacherOmrResults(req, res) {
     if (schoolAdminId) filter.schoolAdminId = schoolAdminId;
     if (req.query.section) filter.section = String(req.query.section).toUpperCase();
     if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
-    const rows = await OmrSheetResult.find(filter).sort({ percentage: -1, createdAt: -1 }).limit(2000);
-    return res.json({ data: rows.map((r) => serializeSheet(r, req)) });
+    const [rows, assessment] = await Promise.all([
+      OmrSheetResult.find(filter).sort({ percentage: -1, createdAt: -1 }).limit(2000),
+      OmrAssessment.findById(assessmentId).lean(),
+    ]);
+    return res.json({ data: rows.map((r) => serializeSheet(r, req, assessment)) });
   } catch (err) {
     console.error('listTeacherOmrResults', err);
     return res.status(500).json({ message: 'Failed to list results' });

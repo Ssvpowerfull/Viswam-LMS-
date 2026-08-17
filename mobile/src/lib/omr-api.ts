@@ -83,6 +83,8 @@ export type OmrSheetResult = {
   rankSchool?: number;
   batchId?: string;
   createdAt?: string;
+  /** Marks split by question subject (or the paper subject when questions have none). */
+  subjectMarks?: Record<string, { obtained: number; total: number; correct?: number; wrong?: number; skipped?: number }>;
   assessment?: {
     name?: string;
     productCode?: string;

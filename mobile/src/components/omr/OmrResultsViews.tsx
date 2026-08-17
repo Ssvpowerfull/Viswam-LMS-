@@ -32,6 +32,7 @@ import {
   type OmrTestReportGroup,
 } from '@/src/lib/omr-api';
 import { downloadOmrTestReportCsv } from '@/src/lib/omr-test-report-csv';
+import { downloadOmrResultsCsv, subjectsFromResults } from '@/src/lib/omr-results-csv';
 import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { API_BASE_URL } from '@/src/lib/api';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -40,6 +41,14 @@ import { layout } from '@/src/design-system/tokens/spacing';
 export function formatPct(n?: number) {
   if (n == null || Number.isNaN(n)) return '—';
   return `${Math.round(n * 10) / 10}%`;
+}
+
+export function formatSubjectMarksLine(
+  marks?: Record<string, { obtained: number; total: number }>,
+): string | null {
+  const entries = Object.entries(marks || {}).filter(([subject]) => subject);
+  if (!entries.length) return null;
+  return entries.map(([subject, m]) => `${subject} ${m.obtained}/${m.total}`).join(' · ');
 }
 
 function fullImageUrl(imageUrl?: string) {
@@ -104,6 +113,7 @@ export function OmrSheetDetailModal({
             <Text style={styles.subtitle}>
               {sheet.marksObtained != null ? `${sheet.marksObtained}/${sheet.totalMarks ?? '—'}` : 'Pending'} ·{' '}
               {formatPct(sheet.percentage)}
+              {formatSubjectMarksLine(sheet.subjectMarks) ? `\n${formatSubjectMarksLine(sheet.subjectMarks)}` : ''}
             </Text>
           </View>
         </View>
@@ -335,6 +345,9 @@ function ResultCard({ row, onPress }: { row: OmrSheetResult; onPress?: () => voi
           .join(' · ')}
       </Text>
       {ranks ? <Text style={styles.cardMeta}>{ranks}</Text> : null}
+      {formatSubjectMarksLine(row.subjectMarks) ? (
+        <Text style={styles.cardMeta}>{formatSubjectMarksLine(row.subjectMarks)}</Text>
+      ) : null}
       {row.programMismatch || row.testNameMismatch ? (
         <Text style={[styles.cardMeta, { color: colors.danger }]}>⚠ Program/Test name mismatch</Text>
       ) : null}
@@ -507,6 +520,7 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
     setDownloading(true);
     try {
       await downloadOmrTestReportCsv(report);
+      Alert.alert('CSV ready', 'Use the share sheet to save the file to Downloads or Files.');
     } catch (e) {
       Alert.alert('Download failed', e instanceof Error ? e.message : 'Could not save the CSV.');
     } finally {
@@ -579,7 +593,9 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
                 </Text>
                 {report.subjects.map((subject) => (
                   <Text key={subject} style={[reportTableStyles.cell, { color: colors.textMuted }]}>
-                    {row.marks[subject]?.obtained ?? '—'}
+                    {row.marks[subject]
+                      ? `${row.marks[subject].obtained}/${row.marks[subject].total}`
+                      : '—'}
                   </Text>
                 ))}
                 <Text style={[reportTableStyles.cell, { color: colors.text, fontWeight: '700' }]}>{row.total}</Text>
@@ -621,6 +637,7 @@ function AssessmentResultsHub({
   const [results, setResults] = useState<OmrSheetResult[]>([]);
   const [resultsLoading, setResultsLoading] = useState(false);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
+  const [resultsDownloading, setResultsDownloading] = useState(false);
 
   const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
   const [reportGroupsLoading, setReportGroupsLoading] = useState(true);
@@ -738,7 +755,42 @@ function AssessmentResultsHub({
             <Text style={styles.emptySub}>Teachers have not submitted scanned sheets for this assessment.</Text>
           </View>
         ) : (
-          results.map((r) => <ResultCard key={r.id} row={r} onPress={() => setDetailSheet(r)} />)
+          <>
+            <Pressable
+              onPress={() => {
+                void (async () => {
+                  setResultsDownloading(true);
+                  try {
+                    await downloadOmrResultsCsv(results, {
+                      assessmentName: selected.name,
+                      subjects: subjectsFromResults(
+                        results,
+                        selected.questions?.map((q) => q.subject || '').filter(Boolean) ||
+                          (selected.subject ? [selected.subject] : []),
+                      ),
+                    });
+                    Alert.alert('CSV ready', 'Use the share sheet to save the file to Downloads or Files.');
+                  } catch (e) {
+                    Alert.alert(
+                      'Download failed',
+                      e instanceof Error ? e.message : 'Could not save the CSV.',
+                    );
+                  } finally {
+                    setResultsDownloading(false);
+                  }
+                })();
+              }}
+              disabled={resultsDownloading}
+              style={styles.card}
+            >
+              <Text style={[styles.cardTitle, { textAlign: 'center' }]}>
+                {resultsDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
+              </Text>
+            </Pressable>
+            {results.map((r) => (
+              <ResultCard key={r.id} row={r} onPress={() => setDetailSheet(r)} />
+            ))}
+          </>
         )}
         <OmrSheetDetailModal
           sheet={detailSheet}

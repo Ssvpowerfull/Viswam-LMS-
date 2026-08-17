@@ -72,6 +72,9 @@ export type OmrSheetResult = {
   rankSection?: number;
   rankSchool?: number;
   createdAt?: string;
+  schoolName?: string | null;
+  /** Marks split by question subject (or the paper subject when questions have none). */
+  subjectMarks?: Record<string, { obtained: number; total: number; correct?: number; wrong?: number; skipped?: number }>;
 };
 
 export type OmrSchoolOption = {
@@ -319,4 +322,67 @@ export function questionsToCsv(questions: OmrQuestion[]): string {
     )
     .join('\n');
   return `${header}\n${body}`;
+}
+
+function csvEscape(value: string | number | null | undefined): string {
+  const s = String(value ?? '');
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+export function subjectsFromOmrResults(results: OmrSheetResult[], fallback: string[] = []): string[] {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  const add = (label?: string) => {
+    const subject = String(label || '').trim();
+    if (!subject || seen.has(subject)) return;
+    seen.add(subject);
+    ordered.push(subject);
+  };
+  for (const row of results) {
+    for (const subject of Object.keys(row.subjectMarks || {})) add(subject);
+  }
+  for (const subject of fallback) add(subject);
+  return ordered;
+}
+
+export function omrResultsToCsv(
+  results: OmrSheetResult[],
+  opts: { assessmentName?: string; subjects?: string[] } = {},
+): string {
+  const subjects = opts.subjects?.length ? opts.subjects : subjectsFromOmrResults(results);
+  const header = [
+    'S.NO',
+    'Student',
+    'Roll Number',
+    'School',
+    'Class',
+    'Section',
+    ...subjects,
+    'Total Marks',
+    '%',
+    'Rank Section',
+    'Rank Class',
+    'Rank School',
+    'Status',
+  ];
+  const rows = results.map((row, idx) => [
+    idx + 1,
+    row.studentName || '',
+    row.rollNumber || '',
+    row.schoolName || '',
+    row.classNumber || '',
+    row.section || '',
+    ...subjects.map((subject) => {
+      const marks = row.subjectMarks?.[subject];
+      return marks ? `${marks.obtained}/${marks.total}` : '';
+    }),
+    row.totalMarks != null ? `${row.marksObtained ?? 0}/${row.totalMarks}` : row.marksObtained ?? '',
+    row.percentage ?? '',
+    row.rankSection ?? '',
+    row.rankClass ?? '',
+    row.rankSchool ?? '',
+    row.status || '',
+  ]);
+  return [header, ...rows].map((line) => line.map(csvEscape).join(',')).join('\n') + '\n';
 }

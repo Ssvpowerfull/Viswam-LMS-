@@ -35,6 +35,7 @@ import {
 import { OmrSheetDetailModal } from '@/src/components/omr/OmrResultsViews';
 import { colors, radius, spacing } from '@/src/theme';
 import { saveCsvToDevice } from '@/src/lib/save-csv-download';
+import { downloadOmrResultsCsv, subjectsFromResults } from '@/src/lib/omr-results-csv';
 import {
   academicStreamLabel,
   buildOmrAssignmentOptions,
@@ -198,6 +199,7 @@ export function SuperAdminOmrManager() {
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
+  const [resultsDownloading, setResultsDownloading] = useState(false);
   const [resultsView, setResultsView] = useState<'all' | 'bySchool'>('all');
   const [schoolLeaderboard, setSchoolLeaderboard] = useState<OmrSchoolLeaderboardEntry[]>([]);
   const [schoolBoardLoading, setSchoolBoardLoading] = useState(false);
@@ -818,7 +820,38 @@ export function SuperAdminOmrManager() {
           ) : results.length === 0 ? (
             <Text style={styles.meta}>No scanned sheets yet for this assessment.</Text>
           ) : (
-            results.map((r) => (
+            <>
+              <SaButton
+                label={resultsDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
+                variant="outline"
+                disabled={resultsDownloading}
+                loading={resultsDownloading}
+                onPress={() => {
+                  void (async () => {
+                    setResultsDownloading(true);
+                    try {
+                      await downloadOmrResultsCsv(results, {
+                        assessmentName: selected?.name,
+                        subjects: subjectsFromResults(
+                          results,
+                          selected?.questions?.map((q) => q.subject || '').filter(Boolean) ||
+                            (selected?.subject ? [selected.subject] : []),
+                        ),
+                      });
+                      Alert.alert('CSV ready', 'Use the share sheet to save the file to Downloads or Files.');
+                    } catch (e) {
+                      Alert.alert(
+                        'Download failed',
+                        e instanceof Error ? e.message : 'Could not save the CSV.',
+                      );
+                    } finally {
+                      setResultsDownloading(false);
+                    }
+                  })();
+                }}
+              />
+              <View style={{ height: 12 }} />
+              {results.map((r) => (
               <Pressable key={r.id} style={styles.row} onPress={() => setDetailSheet(r)}>
                 <Text style={styles.cardTitle}>
                   {r.studentName || r.rollNumber || 'Sheet'} · {r.percentage ?? 0}%
@@ -833,6 +866,13 @@ export function SuperAdminOmrManager() {
                   Marks {r.marksObtained ?? 0}/{r.totalMarks ?? 0} · Correct {r.correctCount ?? 0} ·
                   Wrong {r.wrongCount ?? 0} · Skip {r.skippedCount ?? 0}
                 </Text>
+                {Object.keys(r.subjectMarks || {}).length ? (
+                  <Text style={styles.meta}>
+                    {Object.entries(r.subjectMarks || {})
+                      .map(([subject, m]) => `${subject} ${m.obtained}/${m.total}`)
+                      .join(' · ')}
+                  </Text>
+                ) : null}
                 <Text style={styles.meta}>
                   Rank sec {r.rankSection ?? '-'} · class {r.rankClass ?? '-'} · school{' '}
                   {r.rankSchool ?? '-'} · {r.status}
@@ -841,7 +881,8 @@ export function SuperAdminOmrManager() {
                   <Text style={[styles.meta, { color: colors.danger }]}>⚠ Program/Test name mismatch</Text>
                 ) : null}
               </Pressable>
-            ))
+            ))}
+            </>
           )}
           <OmrSheetDetailModal
             sheet={detailSheet}

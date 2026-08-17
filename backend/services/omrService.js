@@ -26,6 +26,25 @@ function answersEqual(a, b) {
   return left.every((v, i) => v === right[i]);
 }
 
+export function questionSubjectLabel(question, assessment) {
+  return (
+    String(question?.subject || '').trim() ||
+    String(assessment?.subject || '').trim() ||
+    'Overall'
+  );
+}
+
+export function subjectsForAssessment(assessment) {
+  const questions = Array.isArray(assessment?.questions) ? assessment.questions : [];
+  const fromQuestions = [
+    ...new Set(questions.map((q) => questionSubjectLabel(q, assessment)).filter((s) => s && s !== 'Overall')),
+  ];
+  if (fromQuestions.length) return fromQuestions;
+  const paper = String(assessment?.subject || '').trim();
+  if (paper) return [paper];
+  return ['Overall'];
+}
+
 export function gradeOmrAnswers(assessment, answersInput) {
   const questions = Array.isArray(assessment?.questions) ? assessment.questions : [];
   const totalMarks = Number(assessment?.totalMarks) || questions.reduce((s, q) => s + (Number(q.marks) || 0), 0);
@@ -42,25 +61,47 @@ export function gradeOmrAnswers(assessment, answersInput) {
   let correctCount = 0;
   let wrongCount = 0;
   let skippedCount = 0;
+  const subjectMarks = {};
+
+  const bucketFor = (label) => {
+    if (!subjectMarks[label]) {
+      subjectMarks[label] = { obtained: 0, total: 0, correct: 0, wrong: 0, skipped: 0 };
+    }
+    return subjectMarks[label];
+  };
 
   for (const q of questions) {
     const num = Number(q.number);
     const given = getAnswer(num);
     const correct = normalizeOmrAnswerList(q.correctAnswers);
+    const qMarks = Number(q.marks) || 0;
+    const bucket = bucketFor(questionSubjectLabel(q, assessment));
+    bucket.total += qMarks;
+
     if (!given.length) {
       skippedCount += 1;
+      bucket.skipped += 1;
       continue;
     }
     if (answersEqual(given, correct)) {
       correctCount += 1;
-      marksObtained += Number(q.marks) || 0;
+      bucket.correct += 1;
+      marksObtained += qMarks;
+      bucket.obtained += qMarks;
     } else {
       wrongCount += 1;
-      marksObtained -= Number(q.negativeMarks) || 0;
+      bucket.wrong += 1;
+      const penalty = Number(q.negativeMarks) || 0;
+      marksObtained -= penalty;
+      bucket.obtained -= penalty;
     }
   }
 
   if (marksObtained < 0) marksObtained = 0;
+  for (const bucket of Object.values(subjectMarks)) {
+    if (bucket.obtained < 0) bucket.obtained = 0;
+    bucket.obtained = Math.round(bucket.obtained * 100) / 100;
+  }
   const percentage = totalMarks > 0 ? Math.round((marksObtained / totalMarks) * 1000) / 10 : 0;
 
   return {
@@ -70,6 +111,7 @@ export function gradeOmrAnswers(assessment, answersInput) {
     wrongCount,
     skippedCount,
     percentage,
+    subjectMarks,
   };
 }
 

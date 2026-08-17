@@ -30,6 +30,7 @@ import { useToast } from '@/hooks/use-toast';
 import { fetchProducts, getSubjectsForClass, SUBJECT_PRESETS, type Product } from '@/lib/products';
 import {
   downloadOmrAnswerKeyTemplate,
+  omrResultsToCsv,
   OMR_PROGRAM_LABELS,
   OMR_TEST_NAME_LABELS,
   parseAnswerKeyCsvClient,
@@ -41,27 +42,12 @@ import {
   saListOmrResults,
   saUpdateOmrAssessment,
   saUploadOmrQuestionPaper,
+  subjectsFromOmrResults,
   type OmrAssessment,
   type OmrQuestion,
   type OmrSheetResult,
 } from '@/lib/omr-api';
-import {
-  downloadOmrAnswerKeyTemplate,
-  OMR_PROGRAM_LABELS,
-  OMR_TEST_NAME_LABELS,
-  parseAnswerKeyCsvClient,
-  questionsToCsv,
-  saCreateOmrAssessment,
-  saDeleteOmrAssessment,
-  saImportOmrAnswerKeyFile,
-  saListOmrAssessments,
-  saListOmrResults,
-  saUpdateOmrAssessment,
-  saUploadOmrQuestionPaper,
-  type OmrAssessment,
-  type OmrQuestion,
-  type OmrSheetResult,
-} from '@/lib/omr-api';
+import { downloadTextFile } from '@/lib/download-text-file';
 import {
   academicStreamLabel,
   buildOmrAssignmentOptions,
@@ -158,6 +144,16 @@ export default function OmrAssessmentManagement() {
     [products, form.productCode],
   );
 
+  const resultSubjects = useMemo(
+    () =>
+      subjectsFromOmrResults(
+        results,
+        selected?.questions?.map((q) => q.subject || '').filter(Boolean) ||
+          (selected?.subject ? [selected.subject] : []),
+      ),
+    [results, selected],
+  );
+
   const assignmentOptions = useMemo(() => {
     const catalog = getSubjectsForClass(selectedProduct, form.classNumber);
     const programStyle = isProgramStyleGroup(selectedProduct);
@@ -251,6 +247,23 @@ export default function OmrAssessmentManagement() {
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const downloadResultsCsv = async () => {
+    if (!results.length) return;
+    const filename = `${(selected?.name || 'omr-results').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.csv`;
+    const csv = omrResultsToCsv(results, {
+      assessmentName: selected?.name,
+      subjects: resultSubjects,
+    });
+    const saved = await downloadTextFile(filename, `\uFEFF${csv}`);
+    if (!saved.ok && !saved.cancelled) {
+      toast({
+        title: 'CSV download failed',
+        description: saved.message || 'Could not save the results CSV',
+        variant: 'destructive',
+      });
     }
   };
 
@@ -488,11 +501,21 @@ export default function OmrAssessmentManagement() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-slate-900">{selected?.name || 'Results'}</h2>
-            <p className="text-sm text-slate-500">Scanned sheet results</p>
+            <p className="text-sm text-slate-500">Scanned sheet results with subject-wise marks</p>
           </div>
-          <Button variant="outline" onClick={() => setMode('list')}>
-            Back to list
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => void downloadResultsCsv()}
+              disabled={!results.length}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Download CSV
+            </Button>
+            <Button variant="outline" onClick={() => setMode('list')}>
+              Back to list
+            </Button>
+          </div>
         </div>
         {results.length === 0 ? (
           <p className="text-sm text-slate-500">No scanned sheets yet.</p>
@@ -502,7 +525,13 @@ export default function OmrAssessmentManagement() {
               <thead className="bg-slate-50 text-left text-slate-600">
                 <tr>
                   <th className="px-3 py-2">Student</th>
-                  <th className="px-3 py-2">Marks</th>
+                  <th className="px-3 py-2">Roll</th>
+                  {resultSubjects.map((subject) => (
+                    <th key={subject} className="px-3 py-2">
+                      {subject}
+                    </th>
+                  ))}
+                  <th className="px-3 py-2">Total</th>
                   <th className="px-3 py-2">%</th>
                   <th className="px-3 py-2">Ranks</th>
                   <th className="px-3 py-2">Status</th>
@@ -512,6 +541,15 @@ export default function OmrAssessmentManagement() {
                 {results.map((r) => (
                   <tr key={r.id} className="border-t">
                     <td className="px-3 py-2">{r.studentName || r.rollNumber || 'Sheet'}</td>
+                    <td className="px-3 py-2">{r.rollNumber || '—'}</td>
+                    {resultSubjects.map((subject) => {
+                      const marks = r.subjectMarks?.[subject];
+                      return (
+                        <td key={subject} className="px-3 py-2">
+                          {marks ? `${marks.obtained}/${marks.total}` : '—'}
+                        </td>
+                      );
+                    })}
                     <td className="px-3 py-2">
                       {r.marksObtained ?? 0}/{r.totalMarks ?? 0}
                     </td>

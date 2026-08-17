@@ -3,9 +3,11 @@ import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 import {
   isOttVideoContent,
+  isYoutubeContent,
   normalizeLearningPathItem,
   contentPlaybackUrl,
   getYouTubeEmbedUrl,
+  getYouTubeWatchUrl,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
 import { resolveMediaUrl } from '@/src/lib/media-url';
@@ -45,14 +47,14 @@ export function useLearningPathPreview(opts?: Options) {
       }
 
       const url = contentPlaybackUrl(item);
-      const youtubeEmbed = url ? getYouTubeEmbedUrl(url) : '';
-      if (youtubeEmbed) {
+      if (url && (isYoutubeContent(item) || getYouTubeEmbedUrl(url))) {
+        const watch = getYouTubeWatchUrl(url) || (url.startsWith('http') ? url : resolveMediaUrl(url));
         setPreviewLoading(false);
         setPreview({
           title: row.title || 'Content',
           mode: 'youtube',
-          url: youtubeEmbed,
-          openExternalUrl: url.startsWith('http') ? url : resolveMediaUrl(url),
+          url: getYouTubeEmbedUrl(url) || watch,
+          openExternalUrl: watch,
         });
         return;
       }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   BackHandler,
   Linking,
   Modal,
@@ -24,6 +25,7 @@ import { useOttLandscape } from '@/src/hooks/useOttLandscape';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import { SpreadsheetPreviewView } from '@/src/components/SpreadsheetPreviewView';
 import { openDocumentDownload } from '@/src/lib/save-document-download';
+import { getYouTubeWatchUrl } from '@/src/lib/learning-path-content';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -102,6 +104,17 @@ export function InlineContentPreview({
   }, []);
 
   const externalTarget = openExternalUrl || url || '';
+  const youtubeWatchUrl =
+    mode === 'youtube' ? getYouTubeWatchUrl(openExternalUrl || url || '') || openExternalUrl || null : null;
+
+  const openInYouTube = useCallback(() => {
+    const href = youtubeWatchUrl || externalTarget;
+    if (!href) return;
+    const target = /^https?:\/\//i.test(href) ? href : `https://${href}`;
+    void Linking.openURL(target).catch(() => {
+      Alert.alert('Cannot open YouTube', 'This device could not open the YouTube link.');
+    });
+  }, [externalTarget, youtubeWatchUrl]);
 
   const openExternalDocument = useCallback(() => {
     if (!url) return;
@@ -127,6 +140,18 @@ export function InlineContentPreview({
         {title}
       </Text>
       <View style={styles.barActions}>
+        {mode === 'youtube' && (youtubeWatchUrl || external) ? (
+          <Pressable
+            onPress={openInYouTube}
+            hitSlop={8}
+            style={styles.barBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Open in YouTube"
+          >
+            <Ionicons name="logo-youtube" size={16} color={colors.navy} />
+            <Text style={styles.open}>Open in YouTube</Text>
+          </Pressable>
+        ) : null}
         {mode === 'spreadsheet' && external ? (
           <Pressable
             onPress={openExternalDocument}
@@ -238,15 +263,29 @@ export function InlineContentPreview({
   );
 
   const floatingBack = immersiveVideo ? (
-    <Pressable
-      onPress={onClose}
-      hitSlop={16}
-      style={[styles.floatingBack, { top: Math.max(insets.top, 10) + 8 }]}
-      accessibilityRole="button"
-      accessibilityLabel="Go back"
-    >
-      <Ionicons name="chevron-back" size={26} color="#fff" />
-    </Pressable>
+    <>
+      <Pressable
+        onPress={onClose}
+        hitSlop={16}
+        style={[styles.floatingBack, { top: Math.max(insets.top, 10) + 8 }]}
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+      >
+        <Ionicons name="chevron-back" size={26} color="#fff" />
+      </Pressable>
+      {mode === 'youtube' && (youtubeWatchUrl || external) ? (
+        <Pressable
+          onPress={openInYouTube}
+          hitSlop={16}
+          style={[styles.floatingYouTube, { top: Math.max(insets.top, 10) + 8 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Open in YouTube"
+        >
+          <Ionicons name="logo-youtube" size={20} color="#fff" />
+          <Text style={styles.floatingYouTubeText}>YouTube</Text>
+        </Pressable>
+      ) : null}
+    </>
   ) : null;
 
   if (modal) {
@@ -324,7 +363,7 @@ const styles = StyleSheet.create({
   },
   barTitle: { flex: 1, fontWeight: '600', color: colors.text, marginRight: 8 },
   barActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  barBtn: {},
+  barBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   closeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -392,6 +431,23 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 22,
     backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  floatingYouTube: {
+    position: 'absolute',
+    right: 8,
+    zIndex: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  floatingYouTubeText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 13,
   },
   pdfFallback: {
     flex: 1,

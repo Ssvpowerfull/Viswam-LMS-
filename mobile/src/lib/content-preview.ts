@@ -7,6 +7,7 @@ import {
   isOttVideoContent,
   isSpreadsheetDocument,
   isSpreadsheetDocumentUrl,
+  isYoutubeContent,
   normalizeLearningPathItem,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
@@ -51,7 +52,8 @@ export function getPreviewModeForItem(item: LearningPathItem): PreviewMode | nul
   if (isAudioContent(item)) return 'audio';
   if (isLearningPathVideoContent(item) || isOttVideoContent(item)) {
     const url = contentPlaybackUrl(item);
-    return getYouTubeEmbedUrl(url) ? 'youtube' : 'video';
+    if (isYoutubeContent(item) || getYouTubeEmbedUrl(url)) return 'youtube';
+    return 'video';
   }
   return null;
 }

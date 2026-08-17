@@ -37,25 +37,92 @@ export function contentPlaybackUrl(item: LearningPathItem): string {
   return '';
 }
 
+export function isYoutubeUrl(rawUrl: string): boolean {
+  const url = String(rawUrl || '').trim().toLowerCase();
+  return (
+    url.includes('youtube.com') ||
+    url.includes('youtu.be') ||
+    url.includes('youtube-nocookie.com')
+  );
+}
+
 export function isYoutubeContent(item: LearningPathItem): boolean {
-  const url = contentPlaybackUrl(item).toLowerCase();
-  return url.includes('youtube.com') || url.includes('youtu.be');
+  return isYoutubeUrl(contentPlaybackUrl(item));
+}
+
+const YOUTUBE_ID_RE = /^[\w-]{11}$/;
+
+function firstPathSegment(pathname: string): string {
+  return String(pathname || '')
+    .split('/')
+    .filter(Boolean)[0] || '';
+}
+
+/** Extract an 11-char YouTube video id from watch / share / embed / Shorts / live URLs. */
+export function extractYouTubeVideoId(rawUrl: string): string | null {
+  const raw = String(rawUrl || '').trim();
+  if (!raw) return null;
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+
+  try {
+    const parsed = new URL(withProto);
+    const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+
+    if (host === 'youtu.be') {
+      const id = firstPathSegment(parsed.pathname);
+      return YOUTUBE_ID_RE.test(id) ? id : null;
+    }
+
+    if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com' ||
+      host.endsWith('youtube-nocookie.com')
+    ) {
+      const fromQuery = parsed.searchParams.get('v');
+      if (fromQuery && YOUTUBE_ID_RE.test(fromQuery)) return fromQuery;
+
+      if (parsed.pathname.includes('attribution_link')) {
+        const nested = parsed.searchParams.get('u');
+        if (nested) {
+          const decoded = decodeURIComponent(nested);
+          return extractYouTubeVideoId(
+            decoded.startsWith('http') ? decoded : `https://www.youtube.com${decoded.startsWith('/') ? '' : '/'}${decoded}`,
+          );
+        }
+      }
+
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      const markers = new Set(['embed', 'shorts', 'live', 'v', 'e', 'watch']);
+      for (let i = 0; i < parts.length - 1; i += 1) {
+        if (markers.has(parts[i]) && YOUTUBE_ID_RE.test(parts[i + 1])) {
+          return parts[i + 1];
+        }
+      }
+    }
+  } catch {
+    /* fall through to regex */
+  }
+
+  const match = raw.match(
+    /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:embed|shorts|live|v|e|watch)\/|watch\?(?:[^#]*&)?v=|&v=)([a-zA-Z0-9_-]{11})/,
+  );
+  return match?.[1] || null;
 }
 
 export function getYouTubeEmbedUrl(rawUrl: string): string | null {
-  const url = String(rawUrl || '').trim();
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    let videoId = parsed.searchParams.get('v');
-    if (!videoId && parsed.hostname.includes('youtu.be')) {
-      videoId = parsed.pathname.replace(/^\//, '').split('/')[0] || null;
-    }
-    if (!videoId) return null;
-    return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`;
-  } catch {
-    return null;
-  }
+  const videoId = extractYouTubeVideoId(rawUrl);
+  if (!videoId) return null;
+  return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`;
+}
+
+/** Canonical watch URL so Linking.openURL can hand off to the YouTube app. */
+export function getYouTubeWatchUrl(rawUrl: string): string | null {
+  const videoId = extractYouTubeVideoId(rawUrl);
+  if (videoId) return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+  const raw = String(rawUrl || '').trim();
+  if (!raw || !isYoutubeUrl(raw)) return null;
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
 }
 
 function looksLikeMediaFile(url: string): boolean {
@@ -68,7 +135,7 @@ export function isOttVideoContent(item: LearningPathItem): boolean {
   if (isYoutubeContent(item)) return false;
   const t = String(item.type || '').toLowerCase();
   const url = contentPlaybackUrl(item).toLowerCase();
-  if (url.includes('youtube.com') || url.includes('youtu.be')) return false;
+  if (isYoutubeUrl(url)) return false;
   return t === 'video' || t === 'audio' || looksLikeMediaFile(url) || url.includes('/uploads/') || url.startsWith('http');
 }
 

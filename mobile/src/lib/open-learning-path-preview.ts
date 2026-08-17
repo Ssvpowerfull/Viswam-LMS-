@@ -3,6 +3,7 @@ import { getPreviewModeForItem, isAudioContent } from '@/src/lib/content-preview
 import {
   contentPlaybackUrl,
   getYouTubeEmbedUrl,
+  getYouTubeWatchUrl,
   isDocumentContent,
   isLearningPathVideoContent,
   isOfficeDocumentUrl,
@@ -11,6 +12,7 @@ import {
   isSpreadsheetDocument,
   isSpreadsheetDocumentUrl,
   isVideoContent,
+  isYoutubeContent,
   normalizeLearningPathItem,
   type LearningPathItem,
 } from '@/src/lib/learning-path-content';
@@ -40,13 +42,13 @@ async function buildVideoPreviewState(
 ): Promise<LearningPathPreviewState | null> {
   const url = contentPlaybackUrl(item);
   if (!url) return null;
-  const embed = getYouTubeEmbedUrl(url);
-  if (embed) {
+  if (isYoutubeContent(item) || getYouTubeEmbedUrl(url)) {
+    const watch = getYouTubeWatchUrl(url) || (url.startsWith('http') ? url : resolveMediaUrl(url));
     return {
       title,
       mode: 'youtube',
-      url: embed,
-      openExternalUrl: url.startsWith('http') ? url : resolveMediaUrl(url),
+      url: getYouTubeEmbedUrl(url) || watch,
+      openExternalUrl: watch,
     };
   }
   const resolved = resolveMediaUrl(url);
@@ -159,13 +161,13 @@ export async function buildLearningPathPreviewState(
   }
 
   const mode = getPreviewModeForItem(item);
-  if (mode === 'youtube') {
-    const embed = getYouTubeEmbedUrl(url);
+  if (mode === 'youtube' || isYoutubeContent(item)) {
+    const watch = getYouTubeWatchUrl(url) || (url.startsWith('http') ? url : resolveMediaUrl(url));
     return {
       title,
       mode: 'youtube',
-      url: embed || url,
-      openExternalUrl: url.startsWith('http') ? url : resolveMediaUrl(url),
+      url: getYouTubeEmbedUrl(url) || watch,
+      openExternalUrl: watch,
     };
   }
 

@@ -851,6 +851,11 @@ function SchoolDetail({
                   <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
                     {formatDataSize(v.totalBytes)} · {v.downloadCount} downloads · last {formatWhen(v.lastDownloadedAt)}
                   </div>
+                  {v.viewerCount ? (
+                    <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                      Avg {v.avgPercentWatched ?? 0}% watched · {v.viewerCount} viewer{v.viewerCount === 1 ? "" : "s"}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))
@@ -880,6 +885,11 @@ function SchoolDetail({
                   <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
                     {v.streamViews.toLocaleString()} views · last {formatWhen(v.lastStreamedAt)}
                   </div>
+                  {v.viewerCount ? (
+                    <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                      Avg {v.avgPercentWatched ?? 0}% watched · {v.viewerCount} viewer{v.viewerCount === 1 ? "" : "s"}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))

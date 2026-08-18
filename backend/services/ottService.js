@@ -68,6 +68,15 @@ function engagementWindowsForMonth(monthKey) {
   };
 }
 
+/**
+ * Teachers have no schoolId of their own — only students do. This normally
+ * resolves via their admin's User.schoolId, but that forward-link can be
+ * unset even when the school exists (e.g. older admin accounts created
+ * before schools got their own collection), which would otherwise silently
+ * drop every watch event for that school's teachers (recordOttDailyWatch
+ * bails out with no schoolId). School.adminUserId is the reverse link and
+ * is populated at school-creation time, so it's the more reliable fallback.
+ */
 async function resolveOttUserSchoolId(userId) {
   const user = await User.findById(userId).select('schoolId').lean();
   if (user?.schoolId) return user.schoolId;
@@ -75,7 +84,11 @@ async function resolveOttUserSchoolId(userId) {
   const teacher = await Teacher.findById(userId).select('adminId').lean();
   if (!teacher?.adminId) return null;
   const admin = await User.findById(teacher.adminId).select('schoolId').lean();
-  return admin?.schoolId || null;
+  if (admin?.schoolId) return admin.schoolId;
+
+  const School = (await import('../models/School.js')).default;
+  const school = await School.findOne({ adminUserId: teacher.adminId }).select('_id').lean();
+  return school?._id || null;
 }
 
 /** Accumulate watch seconds for MAU/days-active (super-admin reports only). */
@@ -948,6 +961,39 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
 
   const monthByContent = new Map(monthDlByContent.map((r) => [String(r._id), r]));
 
+  // Average % watched per video — how far through it the people who actually
+  // started it (stream or download) got, not diluted by the whole roster.
+  const schoolUserIds = (usersUsage?.users || [])
+    .map((u) => u.userId)
+    .filter((id) => mongoose.Types.ObjectId.isValid(String(id)))
+    .map((id) => new mongoose.Types.ObjectId(String(id)));
+  const progressByContentId = new Map();
+  if (schoolUserIds.length && contentIds.length) {
+    const progressRows = await OttWatchProgress.aggregate([
+      {
+        $match: {
+          userId: { $in: schoolUserIds },
+          contentId: { $in: contentIds.map((id) => new mongoose.Types.ObjectId(id)) },
+        },
+      },
+      {
+        $group: {
+          _id: '$contentId',
+          avgPercentWatched: { $avg: '$progressPercent' },
+          viewerCount: { $sum: 1 },
+        },
+      },
+    ]);
+    for (const row of progressRows) {
+      progressByContentId.set(String(row._id), {
+        avgPercentWatched: Math.round(row.avgPercentWatched || 0),
+        viewerCount: row.viewerCount || 0,
+      });
+    }
+  }
+  const resolveProgress = (contentId) =>
+    progressByContentId.get(String(contentId)) || { avgPercentWatched: 0, viewerCount: 0 };
+
   const downloadedVideos = allDlByContent.map((r) => {
     const id = String(r._id);
     const month = monthByContent.get(id);
@@ -959,6 +1005,7 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
       monthDownloadCount: month?.downloadCount || 0,
       monthBytes: month?.bytes || 0,
       lastDownloadedAt: r.lastDownloadedAt,
+      ...resolveProgress(id),
     };
   });
 
@@ -967,6 +1014,7 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
     title: resolveTitle(r._id),
     streamViews: r.streamViews,
     lastStreamedAt: r.lastStreamedAt,
+    ...resolveProgress(r._id),
   }));
 
   const monthBytes = monthDlByContent.reduce((sum, r) => sum + (r.bytes || 0), 0);

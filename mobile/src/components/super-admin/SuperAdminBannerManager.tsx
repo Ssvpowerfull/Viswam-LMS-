@@ -11,6 +11,7 @@ import {
   BANNER_GRADIENT_PRESETS,
   BANNER_ICON_OPTIONS,
   BANNER_IMAGE_SIZE_HINT,
+  DESKTOP_BANNER_IMAGE_SIZE_HINT,
   createDashboardBanner,
   deleteDashboardBanner,
   listDashboardBannersAdmin,
@@ -45,6 +46,7 @@ function emptyForm(): Partial<DashboardBanner> {
     ctaAction: 'open_paths',
     productCode: '',
     bannerImageUrl: '',
+    desktopBannerImageUrl: '',
     gradientColors: BANNER_GRADIENT_PRESETS[0].colors,
     icon: 'school-outline',
     isActive: true,
@@ -60,8 +62,9 @@ export function SuperAdminBannerManager() {
   const [banners, setBanners] = useState<DashboardBanner[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Partial<DashboardBanner>>(emptyForm);
-  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState<'mobile' | 'desktop' | false>(false);
   const [previewLocalUri, setPreviewLocalUri] = useState('');
+  const [desktopPreviewLocalUri, setDesktopPreviewLocalUri] = useState('');
 
   const hasLoadedRef = useRef(false);
 
@@ -89,6 +92,7 @@ export function SuperAdminBannerManager() {
     setEditingId(null);
     setForm(emptyForm());
     setPreviewLocalUri('');
+    setDesktopPreviewLocalUri('');
     setMsg('');
   };
 
@@ -96,11 +100,15 @@ export function SuperAdminBannerManager() {
     setEditingId(banner.id);
     setForm({ ...banner });
     setPreviewLocalUri('');
+    setDesktopPreviewLocalUri('');
     setMsg('');
   };
 
-  const pickAndUploadBannerImage = async () => {
-    Alert.alert('Banner image', 'Choose an image for this slide', [
+  const pickAndUploadBannerImage = async (target: 'mobile' | 'desktop') => {
+    Alert.alert(
+      target === 'desktop' ? 'Desktop app banner' : 'Mobile app banner',
+      'Choose an image for this slide',
+      [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Choose image',
@@ -114,9 +122,10 @@ export function SuperAdminBannerManager() {
             if (pick.canceled || !pick.assets?.[0]) return;
 
             const asset = pick.assets[0];
-            setUploadingImage(true);
+            setUploadingImage(target);
             setMsg('');
-            setPreviewLocalUri(asset.uri);
+            if (target === 'desktop') setDesktopPreviewLocalUri(asset.uri);
+            else setPreviewLocalUri(asset.uri);
             const result = await uploadDashboardBannerImage(
               asset.uri,
               asset.name || 'banner.jpg',
@@ -125,11 +134,16 @@ export function SuperAdminBannerManager() {
             setUploadingImage(false);
             if (!result.ok || !result.bannerImageUrl) {
               setMsg(result.message || 'Banner image upload failed');
-              setPreviewLocalUri('');
+              if (target === 'desktop') setDesktopPreviewLocalUri('');
+              else setPreviewLocalUri('');
               return;
             }
-            setForm((f) => ({ ...f, bannerImageUrl: result.bannerImageUrl }));
-            setMsg('Banner image uploaded');
+            setForm((f) =>
+              target === 'desktop'
+                ? { ...f, desktopBannerImageUrl: result.bannerImageUrl }
+                : { ...f, bannerImageUrl: result.bannerImageUrl },
+            );
+            setMsg(target === 'desktop' ? 'Desktop banner uploaded' : 'Mobile banner uploaded');
           })();
         },
       },
@@ -151,6 +165,7 @@ export function SuperAdminBannerManager() {
       ctaAction: form.ctaAction || 'open_paths',
       productCode: String(form.productCode || '').trim(),
       bannerImageUrl: String(form.bannerImageUrl || '').trim(),
+      desktopBannerImageUrl: String(form.desktopBannerImageUrl || '').trim(),
       gradientColors: form.gradientColors || BANNER_GRADIENT_PRESETS[0].colors,
       icon: form.icon || 'school-outline',
       isActive: form.isActive !== false,
@@ -210,6 +225,9 @@ export function SuperAdminBannerManager() {
   const previewImageSrc =
     previewLocalUri ||
     (form.bannerImageUrl ? resolveBannerImageUrl(String(form.bannerImageUrl)) : '');
+  const desktopPreviewSrc =
+    desktopPreviewLocalUri ||
+    (form.desktopBannerImageUrl ? resolveBannerImageUrl(String(form.desktopBannerImageUrl)) : '');
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
@@ -303,7 +321,7 @@ export function SuperAdminBannerManager() {
           placeholder="Featured program"
         />
         <SaField
-          label="Banner image URL (optional)"
+          label="Mobile app banner URL"
           value={String(form.bannerImageUrl || '')}
           onChangeText={(bannerImageUrl) => {
             setPreviewLocalUri('');
@@ -313,19 +331,19 @@ export function SuperAdminBannerManager() {
           autoCapitalize="none"
         />
         <View style={styles.sizeHintBox}>
-          <Text style={styles.sizeHintLabel}>Recommended size</Text>
+          <Text style={styles.sizeHintLabel}>Mobile recommended size</Text>
           <Text style={styles.sizeHintValue}>{BANNER_IMAGE_SIZE_HINT}</Text>
         </View>
         <View style={styles.uploadRow}>
           <SaButton
-            label={uploadingImage ? 'Uploading image…' : 'Upload banner image'}
-            onPress={() => void pickAndUploadBannerImage()}
-            disabled={uploadingImage}
+            label={uploadingImage === 'mobile' ? 'Uploading image…' : 'Upload mobile banner'}
+            onPress={() => void pickAndUploadBannerImage('mobile')}
+            disabled={uploadingImage !== false}
             variant="secondary"
           />
           {form.bannerImageUrl ? (
             <SaButton
-              label="Remove image"
+              label="Remove mobile image"
               onPress={() => {
                 setPreviewLocalUri('');
                 setForm((f) => ({ ...f, bannerImageUrl: '' }));
@@ -334,7 +352,46 @@ export function SuperAdminBannerManager() {
             />
           ) : null}
         </View>
-        <Text style={styles.uploadHint}>Upload an image file or paste a URL. Leave empty to use the gradient.</Text>
+        <Text style={styles.uploadHint}>Used on the phone/tablet app. Leave empty to use the gradient.</Text>
+
+        <SaField
+          label="Desktop app banner URL"
+          value={String(form.desktopBannerImageUrl || '')}
+          onChangeText={(desktopBannerImageUrl) => {
+            setDesktopPreviewLocalUri('');
+            setForm((f) => ({ ...f, desktopBannerImageUrl }));
+          }}
+          placeholder="https://example.com/desktop-banner.jpg or /uploads/dashboard-banners/..."
+          autoCapitalize="none"
+        />
+        <View style={styles.sizeHintBox}>
+          <Text style={styles.sizeHintLabel}>Desktop recommended size</Text>
+          <Text style={styles.sizeHintValue}>{DESKTOP_BANNER_IMAGE_SIZE_HINT}</Text>
+        </View>
+        {desktopPreviewSrc ? (
+          <Image source={{ uri: desktopPreviewSrc }} style={styles.desktopThumb} />
+        ) : null}
+        <View style={styles.uploadRow}>
+          <SaButton
+            label={uploadingImage === 'desktop' ? 'Uploading image…' : 'Upload desktop banner'}
+            onPress={() => void pickAndUploadBannerImage('desktop')}
+            disabled={uploadingImage !== false}
+            variant="secondary"
+          />
+          {form.desktopBannerImageUrl ? (
+            <SaButton
+              label="Remove desktop image"
+              onPress={() => {
+                setDesktopPreviewLocalUri('');
+                setForm((f) => ({ ...f, desktopBannerImageUrl: '' }));
+              }}
+              variant="secondary"
+            />
+          ) : null}
+        </View>
+        <Text style={styles.uploadHint}>
+          Used on the desktop/EXE app. If empty, the mobile image is shown instead.
+        </Text>
         <SaField
           label="Button label"
           value={String(form.ctaLabel || '')}
@@ -498,6 +555,13 @@ const styles = StyleSheet.create({
   sizeHintValue: { color: colors.text, fontSize: 14, fontWeight: '700' },
   uploadRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.xs },
   uploadHint: { color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm },
+  desktopThumb: {
+    width: '100%',
+    height: 72,
+    borderRadius: 10,
+    backgroundColor: colors.border,
+    marginBottom: spacing.sm,
+  },
   fieldLabel: { fontWeight: '700', color: colors.text, fontSize: 13, marginTop: spacing.sm, marginBottom: 6 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.sm },
   chip: {

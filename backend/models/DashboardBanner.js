@@ -49,6 +49,12 @@ const dashboardBannerSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    /** Wider crop for desktop/EXE home carousel. Falls back to bannerImageUrl. */
+    desktopBannerImageUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     icon: {
       type: String,
       default: 'school-outline',

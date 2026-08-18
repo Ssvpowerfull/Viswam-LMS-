@@ -59,6 +59,9 @@ export type SchoolOttVideoDownload = {
   monthDownloadCount: number;
   monthBytes: number;
   lastDownloadedAt?: string;
+  /** Average % watched among users who started this video (not diluted by the whole roster). */
+  avgPercentWatched?: number;
+  viewerCount?: number;
 };
 
 export type SchoolOttVideoStream = {
@@ -66,6 +69,8 @@ export type SchoolOttVideoStream = {
   title: string;
   streamViews: number;
   lastStreamedAt?: string;
+  avgPercentWatched?: number;
+  viewerCount?: number;
 };
 
 export type SchoolOttUsageDetail = {

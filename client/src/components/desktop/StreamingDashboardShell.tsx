@@ -243,7 +243,7 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
               type="button"
               onClick={slide.onCta}
               disabled={!slide.onCta}
-              className="relative flex h-full flex-col justify-end overflow-hidden p-6 text-left"
+              className="relative flex h-full flex-col justify-end overflow-hidden p-4 text-left"
               style={{ width: `${100 / slides.length}%`, background: slide.gradient }}
             >
               {slide.bannerImageUrl ? (
@@ -272,7 +272,7 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
                     {slide.eyebrow}
                   </div>
                 ) : null}
-                <div className="max-w-[640px] text-2xl font-extrabold leading-tight text-white">
+                <div className="max-w-[640px] text-xl font-extrabold leading-tight text-white">
                   {slide.title}
                 </div>
                 <div className="mt-1 max-w-[560px] text-sm" style={{ color: "rgba(255,255,255,0.8)" }}>

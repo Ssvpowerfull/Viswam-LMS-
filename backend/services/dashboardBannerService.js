@@ -167,6 +167,7 @@ function serializeBanner(doc) {
     ctaAction: row.ctaAction || 'open_paths',
     productCode: row.productCode || '',
     bannerImageUrl: row.bannerImageUrl || '',
+    desktopBannerImageUrl: row.desktopBannerImageUrl || '',
     gradientColors: Array.isArray(row.gradientColors) && row.gradientColors.length
       ? row.gradientColors
       : DEFAULT_BANNERS[0].gradientColors,
@@ -286,6 +287,7 @@ export async function createDashboardBanner(payload = {}) {
     ctaAction: normalizeCtaAction(payload.ctaAction),
     productCode: String(payload.productCode || '').trim().toUpperCase(),
     bannerImageUrl: String(payload.bannerImageUrl || '').trim(),
+    desktopBannerImageUrl: String(payload.desktopBannerImageUrl || '').trim(),
     gradientColors: normalizeGradientColors(payload.gradientColors),
     icon: String(payload.icon || 'school-outline').trim() || 'school-outline',
     sortOrder: Number.isFinite(payload.sortOrder) ? payload.sortOrder : (maxSort?.sortOrder ?? 0) + 1,
@@ -311,6 +313,9 @@ export async function updateDashboardBanner(id, payload = {}) {
   if (payload.ctaAction != null) doc.ctaAction = normalizeCtaAction(payload.ctaAction);
   if (payload.productCode != null) doc.productCode = String(payload.productCode).trim().toUpperCase();
   if (payload.bannerImageUrl != null) doc.bannerImageUrl = String(payload.bannerImageUrl).trim();
+  if (payload.desktopBannerImageUrl != null) {
+    doc.desktopBannerImageUrl = String(payload.desktopBannerImageUrl).trim();
+  }
   if (payload.gradientColors != null) doc.gradientColors = normalizeGradientColors(payload.gradientColors);
   if (payload.icon != null) doc.icon = String(payload.icon).trim() || 'school-outline';
   if (payload.sortOrder != null && Number.isFinite(payload.sortOrder)) doc.sortOrder = payload.sortOrder;

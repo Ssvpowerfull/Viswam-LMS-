@@ -1386,7 +1386,7 @@
   color: var(--m-text-muted);
 }
 
-/* ── Banner carousel — keep a proper hero height and show full image ── */
+/* ── Banner carousel — compact hero, full image visible ── */
 .viswam-desktop-app .vd-banner-carousel {
   position: relative;
   margin-top: 0.75rem;
@@ -1396,8 +1396,9 @@
   border-radius: var(--m-radius-xl);
   width: 100%;
   height: auto;
-  aspect-ratio: 2 / 1;
-  min-height: 14rem;
+  aspect-ratio: 16 / 4.5;
+  min-height: 13rem;
+  max-height: 17.5rem;
   box-shadow: var(--m-shadow-md);
 }
 

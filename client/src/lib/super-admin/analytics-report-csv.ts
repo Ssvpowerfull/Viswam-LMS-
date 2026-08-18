@@ -243,6 +243,8 @@ export function buildSchoolDetailReportCsv(
       "All-time downloads",
       "All-time data",
       "Last downloaded",
+      "Avg % watched",
+      "Viewers",
     ]),
   ];
 
@@ -256,17 +258,28 @@ export function buildSchoolDetailReportCsv(
         v.downloadCount,
         formatDataSize(v.totalBytes),
         formatWhen(v.lastDownloadedAt),
+        v.avgPercentWatched ?? 0,
+        v.viewerCount ?? 0,
       ]),
     );
   }
 
   lines.push("");
   lines.push(csvRow(["Streamed videos"]));
-  lines.push(csvRow(["Video title", "Content ID", "Stream views", "Last streamed"]));
+  lines.push(
+    csvRow(["Video title", "Content ID", "Stream views", "Last streamed", "Avg % watched", "Viewers"]),
+  );
 
   for (const v of detail.streamedVideos) {
     lines.push(
-      csvRow([v.title, v.contentId, v.streamViews, formatWhen(v.lastStreamedAt)]),
+      csvRow([
+        v.title,
+        v.contentId,
+        v.streamViews,
+        formatWhen(v.lastStreamedAt),
+        v.avgPercentWatched ?? 0,
+        v.viewerCount ?? 0,
+      ]),
     );
   }
 

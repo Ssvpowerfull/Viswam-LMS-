@@ -18,7 +18,10 @@ export type DashboardBanner = {
   ctaLabel?: string;
   ctaAction: DashboardBannerCtaAction;
   productCode?: string;
+  /** Mobile app home carousel (2:1). */
   bannerImageUrl?: string;
+  /** Desktop/EXE home carousel (16:4.5). Falls back to bannerImageUrl. */
+  desktopBannerImageUrl?: string;
   gradientColors: string[];
   icon: keyof typeof import('@expo/vector-icons').Ionicons.glyphMap;
   sortOrder: number;
@@ -69,10 +72,15 @@ export const BANNER_GRADIENT_PRESETS: { label: string; colors: string[] }[] = [
   { label: 'Gold', colors: ['#78350f', '#d97706'] },
 ];
 
-/** Recommended upload size for home carousel banners (object-cover on phone/desktop). */
+/** Recommended upload size for the mobile home carousel (2:1, object-cover). */
 export const BANNER_IMAGE_RECOMMENDED_WIDTH = 1200;
 export const BANNER_IMAGE_RECOMMENDED_HEIGHT = 600;
 export const BANNER_IMAGE_SIZE_HINT = `${BANNER_IMAGE_RECOMMENDED_WIDTH} × ${BANNER_IMAGE_RECOMMENDED_HEIGHT} px (2:1)`;
+
+/** Recommended upload size for the desktop/EXE home carousel (matches 16:4.5 slot). */
+export const DESKTOP_BANNER_IMAGE_RECOMMENDED_WIDTH = 1600;
+export const DESKTOP_BANNER_IMAGE_RECOMMENDED_HEIGHT = 450;
+export const DESKTOP_BANNER_IMAGE_SIZE_HINT = `${DESKTOP_BANNER_IMAGE_RECOMMENDED_WIDTH} × ${DESKTOP_BANNER_IMAGE_RECOMMENDED_HEIGHT} px (16:4.5)`;
 
 export function resolveBannerImageUrl(url?: string): string {
   if (!url?.trim()) return '';

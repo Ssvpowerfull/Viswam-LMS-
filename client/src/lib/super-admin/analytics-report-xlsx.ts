@@ -186,7 +186,17 @@ export function buildSchoolDetailReportWorkbook(
   ];
 
   const downloadedRows: (string | number)[][] = [
-    ["Video title", "Content ID", "Month downloads", "Month data", "All-time downloads", "All-time data", "Last downloaded"],
+    [
+      "Video title",
+      "Content ID",
+      "Month downloads",
+      "Month data",
+      "All-time downloads",
+      "All-time data",
+      "Last downloaded",
+      "Avg % watched",
+      "Viewers",
+    ],
     ...detail.downloadedVideos.map((v) => [
       v.title,
       v.contentId,
@@ -195,12 +205,21 @@ export function buildSchoolDetailReportWorkbook(
       v.downloadCount,
       formatDataSize(v.totalBytes),
       formatWhen(v.lastDownloadedAt),
+      v.avgPercentWatched ?? 0,
+      v.viewerCount ?? 0,
     ]),
   ];
 
   const streamedRows: (string | number)[][] = [
-    ["Video title", "Content ID", "Stream views", "Last streamed"],
-    ...detail.streamedVideos.map((v) => [v.title, v.contentId, v.streamViews, formatWhen(v.lastStreamedAt)]),
+    ["Video title", "Content ID", "Stream views", "Last streamed", "Avg % watched", "Viewers"],
+    ...detail.streamedVideos.map((v) => [
+      v.title,
+      v.contentId,
+      v.streamViews,
+      formatWhen(v.lastStreamedAt),
+      v.avgPercentWatched ?? 0,
+      v.viewerCount ?? 0,
+    ]),
   ];
 
   const wb = XLSX.utils.book_new();

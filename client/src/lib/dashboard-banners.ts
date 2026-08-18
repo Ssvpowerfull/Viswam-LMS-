@@ -28,7 +28,10 @@ export type DashboardBanner = {
   ctaLabel?: string;
   ctaAction: DashboardBannerCtaAction;
   productCode?: string;
+  /** Mobile app home carousel (2:1). */
   bannerImageUrl?: string;
+  /** Desktop/EXE home carousel (16:4.5). Falls back to bannerImageUrl. */
+  desktopBannerImageUrl?: string;
   gradientColors: string[];
   icon: string;
   sortOrder: number;
@@ -66,12 +69,29 @@ export const BANNER_GRADIENT_PRESETS: { label: string; colors: string[] }[] = [
   { label: "Gold", colors: ["#78350f", "#d97706"] },
 ];
 
-/** Recommended upload size for home carousel banners (2:1). EXE renders this exact ratio. */
+/** Recommended upload size for the mobile home carousel (2:1, object-cover). */
 export const BANNER_IMAGE_RECOMMENDED_WIDTH = 1200;
 export const BANNER_IMAGE_RECOMMENDED_HEIGHT = 600;
 export const BANNER_IMAGE_ASPECT_RATIO =
   BANNER_IMAGE_RECOMMENDED_WIDTH / BANNER_IMAGE_RECOMMENDED_HEIGHT;
 export const BANNER_IMAGE_SIZE_HINT = `${BANNER_IMAGE_RECOMMENDED_WIDTH} × ${BANNER_IMAGE_RECOMMENDED_HEIGHT} px (2:1)`;
+
+/** Recommended upload size for the desktop/EXE home carousel (matches 16:4.5 slot). */
+export const DESKTOP_BANNER_IMAGE_RECOMMENDED_WIDTH = 1600;
+export const DESKTOP_BANNER_IMAGE_RECOMMENDED_HEIGHT = 450;
+export const DESKTOP_BANNER_IMAGE_ASPECT_RATIO =
+  DESKTOP_BANNER_IMAGE_RECOMMENDED_WIDTH / DESKTOP_BANNER_IMAGE_RECOMMENDED_HEIGHT;
+export const DESKTOP_BANNER_IMAGE_SIZE_HINT = `${DESKTOP_BANNER_IMAGE_RECOMMENDED_WIDTH} × ${DESKTOP_BANNER_IMAGE_RECOMMENDED_HEIGHT} px (16:4.5)`;
+
+export function resolveDashboardBannerImage(
+  banner: Pick<DashboardBanner, "bannerImageUrl" | "desktopBannerImageUrl">,
+  surface: "mobile" | "desktop",
+): string {
+  const mobile = resolveBannerImageUrl(banner.bannerImageUrl);
+  const desktop = resolveBannerImageUrl(banner.desktopBannerImageUrl);
+  if (surface === "desktop") return desktop || mobile;
+  return mobile;
+}
 
 export function bannerIconToLucide(icon: string): LucideIcon {
   return BANNER_ICON_MAP[icon] || GraduationCap;
@@ -245,7 +265,7 @@ export function buildWelcomeBannerSlides(
       title: banner.title,
       subtitle: banner.subtitle,
       gradient: gradientColorsToCss(banner.gradientColors),
-      bannerImageUrl: banner.bannerImageUrl ? resolveBannerImageUrl(banner.bannerImageUrl) : undefined,
+      bannerImageUrl: resolveDashboardBannerImage(banner, "desktop") || undefined,
       icon: bannerIconToLucide(banner.icon),
       ctaLabel: cta.ctaLabel,
       onCta: cta.onCta,

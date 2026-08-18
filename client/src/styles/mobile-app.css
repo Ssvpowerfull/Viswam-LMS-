@@ -1386,7 +1386,7 @@
   color: var(--m-text-muted);
 }
 
-/* ── Banner carousel premium — 2:1 (1200×600), never a fixed crop strip ── */
+/* ── Banner carousel — keep a proper hero height and show full image ── */
 .viswam-desktop-app .vd-banner-carousel {
   position: relative;
   margin-top: 0.75rem;
@@ -1397,7 +1397,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 2 / 1;
-  max-width: 75rem;
+  min-height: 14rem;
   box-shadow: var(--m-shadow-md);
 }
 

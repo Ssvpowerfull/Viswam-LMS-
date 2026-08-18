@@ -279,6 +279,7 @@ export function TeacherPortalHome() {
                 ? LMS_ABACUS_ROUTES.teacher.practiceResults
                 : undefined
             }
+            omrResultsHref="/teacher/omr-results"
           />
         ) : tab === "content" ? (
           <Suspense fallback={

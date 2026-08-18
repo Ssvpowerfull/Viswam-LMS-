@@ -767,7 +767,7 @@ function SchoolDetail({
             <SaStatCard
               label="Watch time"
               value={formatWatch(s?.watchMinutes ?? 0)}
-              hint="all time"
+              hint={formatMonthKey(monthKey)}
               icon={Clock}
               accent="gold"
               valueSingleLine

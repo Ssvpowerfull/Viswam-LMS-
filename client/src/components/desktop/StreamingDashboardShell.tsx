@@ -16,10 +16,6 @@ import {
   VdWelcomeHeader,
   VdSectionTitle,
 } from "@/components/desktop/ui/premium";
-import {
-  BANNER_IMAGE_ASPECT_RATIO,
-  BANNER_IMAGE_RECOMMENDED_WIDTH,
-} from "@/lib/dashboard-banners";
 
 type DashboardLogoSize = "sm" | "md" | "lg" | "xl" | "2xl";
 
@@ -234,13 +230,7 @@ function BannerCarousel({ slides }: { slides: DashSlide[] }) {
   if (!slides.length) return null;
 
   return (
-    <div
-      className="vd-banner-carousel"
-      style={{
-        aspectRatio: String(BANNER_IMAGE_ASPECT_RATIO),
-        maxWidth: BANNER_IMAGE_RECOMMENDED_WIDTH,
-      }}
-    >
+    <div className="vd-banner-carousel">
       <div
         className="flex h-full transition-transform duration-500 ease-out"
         style={{ width: `${slides.length * 100}%`, transform: `translateX(-${active * (100 / slides.length)}%)` }}

@@ -56,6 +56,8 @@ const AbacusProfilePage = lazy(() => import("./pages/abacus/profile"));
 const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
 const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
 const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
+const AdminOmrResultsPage = lazy(() => import("./pages/admin/omr-results"));
+const TeacherOmrResultsPage = lazy(() => import("./pages/teacher/omr-results"));
 const StudentDailyDoseWordPage = lazy(() => import("./pages/student/daily-dose/word"));
 const StudentDailyDoseQuestionPage = lazy(() => import("./pages/student/daily-dose/question"));
 const StudentDailyDoseHubPage = lazy(() => import("./pages/student/daily-dose/index"));
@@ -159,6 +161,7 @@ function Router() {
       <Route path="/admin/abacus/videos" component={AdminLmsAbacusVideosPage} />
       <Route path="/admin/abacus" component={AdminLmsAbacusIndexPage} />
       <Route path="/admin/downloads" component={AdminDownloadsPage} />
+      <Route path="/admin/omr-results" component={AdminOmrResultsPage} />
       <Route path="/admin/daily-dose/word" component={AdminDailyDoseWordPage} />
       <Route path="/admin/daily-dose/question" component={AdminDailyDoseQuestionPage} />
       <Route path="/admin/daily-dose" component={AdminDailyDoseHubPage} />
@@ -197,6 +200,7 @@ function Router() {
         <Redirect to="/student/abacus/practice/assessment" />
       </Route>
       <Route path="/teacher/downloads" component={TeacherDownloadsPage} />
+      <Route path="/teacher/omr-results" component={TeacherOmrResultsPage} />
       <Route path="/teacher/daily-dose/word" component={TeacherDailyDoseWordPage} />
       <Route path="/teacher/daily-dose/question" component={TeacherDailyDoseQuestionPage} />
       <Route path="/teacher/daily-dose" component={TeacherDailyDoseHubPage} />

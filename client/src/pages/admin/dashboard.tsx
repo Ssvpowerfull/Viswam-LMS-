@@ -331,6 +331,7 @@ const AdminDashboard = () => {
               onLogout={handleLogout}
               showUsage
               ottAudience="admin"
+              omrResultsHref="/admin/omr-results"
             />
           ) : activeTab === 'learning-paths' ? (
             <AdminLearningPathsStreaming />

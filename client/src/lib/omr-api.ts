@@ -77,6 +77,35 @@ export type OmrSheetResult = {
   subjectMarks?: Record<string, { obtained: number; total: number; correct?: number; wrong?: number; skipped?: number }>;
 };
 
+/** One test sheet's worth of subject papers (e.g. Maths/Physics/Chemistry/Biology
+ * OT-1) that share the same testName + program + classNumber bubbles, so their
+ * per-subject results can be merged into one combined report row per student —
+ * matching the physical test-tracking sheet. */
+export type OmrTestReportGroup = {
+  key: string;
+  name: string;
+  testName: string;
+  program: string;
+  classNumber: string;
+  examDate?: string | null;
+  subjects: string[];
+  assessmentIds: string[];
+};
+
+export type OmrTestReportRow = {
+  rollNumber: string | null;
+  studentName: string | null;
+  classNumber: string | null;
+  section: string | null;
+  marks: Record<string, { obtained: number; total: number }>;
+  total: number;
+  totalPossible: number;
+  percentage: number;
+  rank: number;
+};
+
+export type OmrTestReport = OmrTestReportGroup & { rows: OmrTestReportRow[] };
+
 export type OmrSchoolOption = {
   _id: string;
   schoolName?: string;
@@ -188,6 +217,66 @@ export async function saListOmrResults(assessmentId: string): Promise<OmrSheetRe
   const res = await apiFetch(`/api/super-admin/omr/assessments/${assessmentId}/results`);
   const rows = await parseJson<OmrSheetResult[]>(res);
   return Array.isArray(rows) ? rows : [];
+}
+
+export async function adminListOmrAssessments(): Promise<OmrAssessment[]> {
+  const res = await apiFetch('/api/admin/omr/assessments');
+  const rows = await parseJson<OmrAssessment[]>(res);
+  return (Array.isArray(rows) ? rows : []).map((r) => ({ ...r, id: idOf(r) }));
+}
+
+export async function adminListOmrResults(assessmentId: string): Promise<OmrSheetResult[]> {
+  const res = await apiFetch(`/api/admin/omr/assessments/${assessmentId}/results`);
+  const rows = await parseJson<OmrSheetResult[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
+function testReportQuery(group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>): string {
+  const q = new URLSearchParams();
+  q.set('testName', group.testName);
+  q.set('program', group.program || '');
+  q.set('classNumber', group.classNumber || '');
+  return `?${q.toString()}`;
+}
+
+export async function adminListOmrTestReports(): Promise<OmrTestReportGroup[]> {
+  const res = await apiFetch('/api/admin/omr/test-reports');
+  const rows = await parseJson<OmrTestReportGroup[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function adminGetOmrTestReport(
+  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+): Promise<OmrTestReport> {
+  const res = await apiFetch(`/api/admin/omr/test-report${testReportQuery(group)}`);
+  const data = await parseJson<OmrTestReport>(res);
+  return { ...data, rows: Array.isArray(data?.rows) ? data.rows : [] };
+}
+
+export async function teacherListOmrAssessments(): Promise<OmrAssessment[]> {
+  const res = await apiFetch('/api/teacher/omr/assessments');
+  const rows = await parseJson<OmrAssessment[]>(res);
+  return (Array.isArray(rows) ? rows : []).map((r) => ({ ...r, id: idOf(r) }));
+}
+
+export async function teacherListOmrResults(assessmentId: string): Promise<OmrSheetResult[]> {
+  const res = await apiFetch(`/api/teacher/omr/assessments/${assessmentId}/results`);
+  const rows = await parseJson<OmrSheetResult[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function teacherListOmrTestReports(): Promise<OmrTestReportGroup[]> {
+  const res = await apiFetch('/api/teacher/omr/test-reports');
+  const rows = await parseJson<OmrTestReportGroup[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function teacherGetOmrTestReport(
+  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+): Promise<OmrTestReport> {
+  const res = await apiFetch(`/api/teacher/omr/test-report${testReportQuery(group)}`);
+  const data = await parseJson<OmrTestReport>(res);
+  return { ...data, rows: Array.isArray(data?.rows) ? data.rows : [] };
 }
 
 /** Lightweight school list for OMR picker (skips analytics aggregations). */

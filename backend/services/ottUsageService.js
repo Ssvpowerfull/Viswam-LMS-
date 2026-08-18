@@ -145,24 +145,36 @@ function formatClassAndSection(cls) {
   return num || sec || '';
 }
 
-function watchFieldsFromAgg(watch, daysActiveOver10Min = 0) {
-  const totalWatchSeconds = Number(watch?.totalWatchSeconds) || 0;
+/** All-time video-start/completion counts stay all-time (not flagged as
+ * broken); watch minutes and "last watched" are scoped to the report month
+ * separately, since they come from different sources below. */
+function watchFieldsFromAgg(watch, lastWatched, monthWatch, daysActiveOver10Min = 0) {
   const videosStarted = Number(watch?.videosStarted) || 0;
   const videosCompleted = Number(watch?.videosCompleted) || 0;
+  const monthWatchSeconds = Number(monthWatch?.watchSeconds) || 0;
   return {
     lastLoginAt: null,
-    totalWatchMinutes: Math.round(totalWatchSeconds / 60),
+    totalWatchMinutes: Math.round(monthWatchSeconds / 60),
     videosStarted,
     videosCompleted,
     completionRate: videosStarted > 0 ? Math.round((videosCompleted / videosStarted) * 100) : 0,
-    lastWatchedTitle: watch?.lastWatchedTitle || '',
-    lastWatchedAt: watch?.lastWatchedAt || null,
+    lastWatchedTitle: lastWatched?.lastWatchedTitle || '',
+    lastWatchedAt: lastWatched?.lastWatchedAt || null,
     daysActiveOver10Min: Number(daysActiveOver10Min) || 0,
   };
 }
 
+/** UTC month bounds — `end` is exclusive (first instant of the next month). */
+function monthKeyDateRange(monthKey) {
+  const key = /^\d{4}-\d{2}$/.test(String(monthKey || '')) ? String(monthKey) : currentMonthKey();
+  const start = new Date(`${key}-01T00:00:00.000Z`);
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+  return { start, end };
+}
+
 async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   const sid = new mongoose.Types.ObjectId(String(schoolId));
+  const { start: monthStart, end: monthEnd } = monthKeyDateRange(monthKey);
 
   const [students, teachers, downloadAgg, streamAgg, monthDownloadAgg] = await Promise.all([
     User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
@@ -218,23 +230,53 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   ];
 
   let watchAgg = [];
+  let lastWatchedAgg = [];
+  let monthWatchAgg = [];
   let daysActiveAgg = [];
   if (allUserObjectIds.length) {
-    [watchAgg, daysActiveAgg] = await Promise.all([
+    [watchAgg, lastWatchedAgg, monthWatchAgg, daysActiveAgg] = await Promise.all([
+      // All-time video-start/completion counts — not report-month scoped.
       OttWatchProgress.aggregate([
         { $match: { userId: { $in: allUserObjectIds } } },
-        { $sort: { lastWatchedAt: -1 } },
         {
           $group: {
             _id: '$userId',
-            totalWatchSeconds: { $sum: '$watchTimeSeconds' },
             videosStarted: { $sum: 1 },
             videosCompleted: {
               $sum: { $cond: [{ $eq: ['$completed', true] }, 1, 0] },
             },
+          },
+        },
+      ]),
+      // "Last watched" — only videos actually touched during the report
+      // month, so an old month's report doesn't show today's activity.
+      OttWatchProgress.aggregate([
+        { $match: { userId: { $in: allUserObjectIds }, lastWatchedAt: { $gte: monthStart, $lt: monthEnd } } },
+        { $sort: { lastWatchedAt: -1 } },
+        {
+          $group: {
+            _id: '$userId',
             lastWatchedAt: { $max: '$lastWatchedAt' },
             lastWatchedTitle: { $first: '$title' },
             lastWatchedContentId: { $first: '$contentId' },
+          },
+        },
+      ]),
+      // Watch minutes for the report month — OttDailyActivity is a
+      // day-partitioned ledger, unlike OttWatchProgress.watchTimeSeconds
+      // (an all-time per-video counter that can't be split by month).
+      OttDailyActivity.aggregate([
+        {
+          $match: {
+            schoolId: sid,
+            userId: { $in: allUserObjectIds },
+            dayKey: { $gte: `${monthKey}-01`, $lte: `${monthKey}-31` },
+          },
+        },
+        {
+          $group: {
+            _id: '$userId',
+            watchSeconds: { $sum: '$watchSeconds' },
           },
         },
       ]),
@@ -256,12 +298,12 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
       ]),
     ]);
 
-    const missingTitleIds = watchAgg
+    const missingTitleIds = lastWatchedAgg
       .filter((r) => !String(r.lastWatchedTitle || '').trim() && r.lastWatchedContentId)
       .map((r) => r.lastWatchedContentId);
     if (missingTitleIds.length) {
       const titles = await titleMapForContentIds(missingTitleIds);
-      for (const row of watchAgg) {
+      for (const row of lastWatchedAgg) {
         if (!String(row.lastWatchedTitle || '').trim() && row.lastWatchedContentId) {
           row.lastWatchedTitle = titles.get(String(row.lastWatchedContentId)) || '';
         }
@@ -273,6 +315,8 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   const streamByUser = new Map(streamAgg.map((r) => [String(r._id), r]));
   const monthByUser = new Map(monthDownloadAgg.map((r) => [String(r._id), r]));
   const watchByUser = new Map(watchAgg.map((r) => [String(r._id), r]));
+  const lastWatchedByUser = new Map(lastWatchedAgg.map((r) => [String(r._id), r]));
+  const monthWatchByUser = new Map(monthWatchAgg.map((r) => [String(r._id), r]));
   const daysActiveByUser = new Map(
     daysActiveAgg.map((r) => [String(r._id), Number(r.daysActiveOver10Min) || 0]),
   );
@@ -284,7 +328,12 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
     const dl = downloadByUser.get(id);
     const st = streamByUser.get(id);
     const mo = monthByUser.get(id);
-    const watch = watchFieldsFromAgg(watchByUser.get(id), daysActiveByUser.get(id) || 0);
+    const watch = watchFieldsFromAgg(
+      watchByUser.get(id),
+      lastWatchedByUser.get(id),
+      monthWatchByUser.get(id),
+      daysActiveByUser.get(id) || 0,
+    );
     const cls = s.assignedClass;
     users.push({
       userId: id,
@@ -317,7 +366,12 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
     const dl = downloadByUser.get(id);
     const st = streamByUser.get(id);
     const mo = monthByUser.get(id);
-    const watch = watchFieldsFromAgg(watchByUser.get(id), daysActiveByUser.get(id) || 0);
+    const watch = watchFieldsFromAgg(
+      watchByUser.get(id),
+      lastWatchedByUser.get(id),
+      monthWatchByUser.get(id),
+      daysActiveByUser.get(id) || 0,
+    );
     const subjectNames = (t.subjects || [])
       .map((sub) => (typeof sub === 'object' ? sub?.name : null))
       .filter(Boolean);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { KeyRound, User, ChevronDown, FileText, BarChart3, ChevronRight } from "lucide-react";
+import { KeyRound, User, ChevronDown, FileText, BarChart3, ClipboardList, ChevronRight } from "lucide-react";
 import { ChangePasswordCard } from "@/components/auth/ChangePasswordCard";
 import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
 import {
@@ -27,6 +27,7 @@ export function AccountScreenMobile({
   ottAudience,
   studentReportsHref,
   myReportsHref,
+  omrResultsHref,
 }: {
   name?: string;
   email?: string;
@@ -39,6 +40,8 @@ export function AccountScreenMobile({
   studentReportsHref?: string;
   /** This user's own practice & assessment reports. */
   myReportsHref?: string;
+  /** Subject-wise + class-wise (Test Report) scanned OMR results. */
+  omrResultsHref?: string;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
@@ -156,6 +159,28 @@ export function AccountScreenMobile({
               <ChevronRight className="h-4 w-4" style={{ color: "var(--m-accent)" }} />
             </Link>
           ) : null}
+        </VdSurface>
+      ) : null}
+
+      {omrResultsHref ? (
+        <VdSurface className="mb-4" padding={false}>
+          <Link href={withFromAccount(omrResultsHref)} className="flex w-full items-center gap-3 p-4 text-left">
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{ background: "var(--m-accent-muted)" }}
+            >
+              <ClipboardList className="h-5 w-5" style={{ color: "var(--m-accent)" }} />
+            </div>
+            <div className="flex-1">
+              <div className="text-sm font-bold" style={{ color: "var(--m-text)" }}>
+                OMR Results
+              </div>
+              <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+                Subject-wise and class-wise scanned sheet results
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4" style={{ color: "var(--m-accent)" }} />
+          </Link>
         </VdSurface>
       ) : null}
 

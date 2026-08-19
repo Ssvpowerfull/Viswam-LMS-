@@ -25,7 +25,11 @@ type RootProps = ViewProps & {
   children: React.ReactNode;
 };
 
-/** Wraps app content on TV - tracks pointer movement without blocking touches. */
+/**
+ * Wraps app content — tracks pointer movement without blocking touches.
+ * On Android boxes with air mouse, onPointerMove fires for hover.
+ * Touch events only drive the cursor on Platform.isTV (D-pad / touchpad remotes).
+ */
 export function TvPointerRoot({ children, style, ...props }: RootProps) {
   const tvPointer = useTvPointer();
 
@@ -40,6 +44,7 @@ export function TvPointerRoot({ children, style, ...props }: RootProps) {
 
   const onTouchMove = useCallback(
     (event: GestureResponderEvent) => {
+      if (!Platform.isTV) return;
       const touch = event.nativeEvent.touches?.[0];
       if (!touch) return;
       tvPointer?.onPointerActivity(touch.pageX, touch.pageY);
@@ -49,6 +54,7 @@ export function TvPointerRoot({ children, style, ...props }: RootProps) {
 
   const onTouchStart = useCallback(
     (event: GestureResponderEvent) => {
+      if (!Platform.isTV) return;
       const touch = event.nativeEvent.touches?.[0];
       if (!touch) return;
       tvPointer?.setPressed(true);
@@ -58,6 +64,7 @@ export function TvPointerRoot({ children, style, ...props }: RootProps) {
   );
 
   const onTouchEnd = useCallback(() => {
+    if (!Platform.isTV) return;
     tvPointer?.setPressed(false);
   }, [tvPointer]);
 
@@ -85,10 +92,10 @@ export function TvPointerRoot({ children, style, ...props }: RootProps) {
   );
 }
 
-/** On-screen pointer - Android TV / Google TV only (Platform.isTV). */
+/** On-screen pointer — Android TV / Google TV / Android boxes with air mouse. */
 export function TvPointerOverlay() {
   const tvPointer = useTvPointer();
-  if (!tvPointer?.visible || Platform.OS === 'web') return null;
+  if (!tvPointer?.visible || Platform.OS === 'web' || Platform.OS === 'ios') return null;
 
   const { position, pressed } = tvPointer;
 

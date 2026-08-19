@@ -115,6 +115,9 @@ function TvPointerProviderImpl({
 
   const onPointerActivity = useCallback(
     (x: number, y: number) => {
+      if (!pointerDetectedRef.current) {
+        pointerDetectedRef.current = true;
+      }
       moveTo(x, y);
     },
     [moveTo],

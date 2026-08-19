@@ -919,7 +919,9 @@ export async function loadTeacherOttCatalog(teacherId) {
   const { compareContentCatalogOrder } = await import('../utils/catalogOrder.js');
   const sorted = items.sort(compareContentCatalogOrder);
   const { attachStreamViewStatsToCatalog } = await import('./ottUsageService.js');
-  return attachStreamViewStatsToCatalog(teacherId, sorted);
+  const { getOttDeliverySettings } = await import('./ottStreamService.js');
+  const delivery = getOttDeliverySettings(restrictions);
+  return attachStreamViewStatsToCatalog(teacherId, sorted, delivery.maxVideoViews);
 }
 
 export async function listTeacherDownloads(teacherId) {

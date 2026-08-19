@@ -43,7 +43,7 @@ function StreamLimitText({
   return (
     <span>
       {viewsUsed} / {maxViews} views
-      {viewsUsed >= maxViews ? " · limit reached" : ""}
+      {viewsUsed >= maxViews ? " · Limit reached" : ""}
     </span>
   );
 }

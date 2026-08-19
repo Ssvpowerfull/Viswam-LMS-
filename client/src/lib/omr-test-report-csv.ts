@@ -11,6 +11,11 @@ function csvRow(cells: (string | number | null | undefined)[]): string {
   return cells.map(csvEscape).join(',');
 }
 
+/** Excel treats bare 8/80 as a date (Aug-80). Force text while keeping score/total display. */
+function excelSafeScoreFraction(obtained: number, total: number): string {
+  return `="${obtained}/${total}"`;
+}
+
 /** Builds a CSV matching the paper test-tracking sheet: Test Name/Program
  * header, then one row per student with a mark column per subject plus
  * Total Marks/%/Rank — mirrors mobile's buildOmrTestReportCsv. */
@@ -38,9 +43,11 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
         ...report.subjects.map((subject) => {
           const marks = row.marks[subject];
           if (!marks) return '';
-          return `${marks.obtained}/${marks.total}`;
+          return excelSafeScoreFraction(marks.obtained, marks.total);
         }),
-        row.totalPossible ? `${row.total}/${row.totalPossible}` : row.total,
+        row.totalPossible
+          ? excelSafeScoreFraction(row.total, row.totalPossible)
+          : row.total,
         row.percentage,
         row.rank,
       ]),

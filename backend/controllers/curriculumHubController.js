@@ -177,7 +177,9 @@ export async function listAdminChannelContentHandler(req, res) {
       }));
     rows = attachOttPublishState(rows);
     const { attachStreamViewStatsToCatalog } = await import('../services/ottUsageService.js');
-    rows = await attachStreamViewStatsToCatalog(adminId, rows);
+    const { getOttDeliverySettings } = await import('../services/ottStreamService.js');
+    const delivery = getOttDeliverySettings(restrictions);
+    rows = await attachStreamViewStatsToCatalog(adminId, rows, delivery.maxVideoViews);
     res.json({ success: true, data: rows });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to list content' });
@@ -715,7 +717,13 @@ export async function updateSchoolOttRestrictionsHandler(req, res) {
         : school.ottRestrictions?.studentDownloadQuotas || [],
     };
     await school.save();
-    res.json({ success: true, data: mergeOttRestrictions(school.toObject()) });
+    const { getOttDeliverySettings, syncSchoolStreamViewLimits } = await import(
+      '../services/ottStreamService.js'
+    );
+    const merged = mergeOttRestrictions(school.toObject());
+    const delivery = getOttDeliverySettings(merged);
+    await syncSchoolStreamViewLimits(school._id, delivery.maxVideoViews);
+    res.json({ success: true, data: merged });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message || 'Failed to update restrictions' });
   }

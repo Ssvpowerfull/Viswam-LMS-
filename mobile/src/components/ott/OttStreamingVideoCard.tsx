@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { resolveMediaUrl } from '@/src/lib/media-url';
 import { formatBytes } from '@/src/lib/ott-offline';
 import type { OttCatalogItem } from '@/src/lib/ott-api';
+import { isOttStreamLimitReached } from '@/src/lib/ott-api';
 import {
   STREAMING_BORDER,
   STREAMING_GOLD,
@@ -49,6 +50,11 @@ export const OttStreamingVideoCard = memo(function OttStreamingVideoCard({
   const id = String(item._id);
   const thumb = item.thumbnailUrl ? resolveMediaUrl(item.thumbnailUrl) : null;
   const busy = streamingId === id || isDownloading;
+  const limitReached = isOttStreamLimitReached(item);
+  const viewsLabel =
+    item.maxViews != null
+      ? `${Number(item.viewsUsed) || 0} / ${item.maxViews} views${limitReached ? ' · Limit reached' : ''}`
+      : null;
 
   return (
     <View style={styles.card}>
@@ -78,6 +84,10 @@ export const OttStreamingVideoCard = memo(function OttStreamingVideoCard({
             <Ionicons name="download" size={10} color="#fff" />
             <Text style={styles.savedBadgeText}>Saved</Text>
           </View>
+        ) : limitReached ? (
+          <View style={styles.limitBadge}>
+            <Text style={styles.limitBadgeText}>Limit reached</Text>
+          </View>
         ) : null}
         <View style={styles.thumbText}>
           {item.chapter?.trim() ? (
@@ -93,6 +103,7 @@ export const OttStreamingVideoCard = memo(function OttStreamingVideoCard({
               .filter(Boolean)
               .join(' · ')}
             {item.size ? ` · ${formatBytes(item.size)}` : ''}
+            {viewsLabel ? ` · ${viewsLabel}` : ''}
           </Text>
         </View>
       </Pressable>
@@ -100,16 +111,16 @@ export const OttStreamingVideoCard = memo(function OttStreamingVideoCard({
       <View style={styles.actions}>
         {showStream && !saved ? (
           <Pressable
-            style={[styles.actionBtn, styles.watchBtn, busy && styles.actionDisabled]}
-            disabled={busy}
-            onPress={onStream}
+            style={[styles.actionBtn, styles.watchBtn, (busy || limitReached) && styles.actionDisabled]}
+            disabled={busy || limitReached}
+            onPress={limitReached ? undefined : onStream}
           >
             {streamingId === id ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
               <>
-                <Ionicons name="play-circle" size={16} color="#fff" />
-                <Text style={styles.actionText}>Watch</Text>
+                <Ionicons name={limitReached ? 'lock-closed' : 'play-circle'} size={16} color="#fff" />
+                <Text style={styles.actionText}>{limitReached ? 'Limit reached' : 'Watch'}</Text>
               </>
             )}
           </Pressable>
@@ -208,6 +219,16 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   savedBadgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
+  limitBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(185, 28, 28, 0.92)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  limitBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   thumbText: {
     position: 'absolute',
     left: 12,

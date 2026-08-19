@@ -125,7 +125,7 @@ export function OttUsageSectionNative({
                   row.maxViews != null
                     ? `${row.viewsUsed} / ${row.maxViews} views`
                     : `${row.viewsUsed} views (unlimited)`
-                }${row.viewsRemaining === 0 ? ' · limit reached' : ''} · ${formatDate(row.lastViewedAt)}`}
+                }${row.viewsRemaining === 0 ? ' · Limit reached' : ''} · ${formatDate(row.lastViewedAt)}`}
               </Text>
             </View>
           ))}

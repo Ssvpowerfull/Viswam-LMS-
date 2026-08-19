@@ -1804,6 +1804,16 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
       const client =
         String(req.query.client || req.headers['x-viswam-client'] || 'web').toLowerCase();
       contents = stripOttStreamUrlsForClient(contents, client);
+      const { getOttRestrictionsForStudent } = await import('../utils/studentOttAccess.js');
+      const { getOttDeliverySettings } = await import('../services/ottStreamService.js');
+      const { attachStreamViewStatsToCatalog } = await import('../services/ottUsageService.js');
+      const restrictions = await getOttRestrictionsForStudent(student);
+      const delivery = getOttDeliverySettings(restrictions);
+      contents = await attachStreamViewStatsToCatalog(
+        req.userId,
+        contents,
+        delivery.maxVideoViews,
+      );
     }
 
     if (useCatalogOrder) {

@@ -102,7 +102,21 @@ export function resolveLargeUploadApiBaseUrl(): string {
   }
 
   if (import.meta.env.MODE === "production" && !API_BASE_URL) {
-    return MEDIA_BASE_URL.replace(/\/$/, "");
+    const media = MEDIA_BASE_URL.replace(/\/$/, "");
+    // HTTPS pages cannot POST to plain HTTP (mixed content) — fall back to same-origin /api.
+    if (
+      typeof window !== "undefined" &&
+      window.location.protocol === "https:" &&
+      media.startsWith("http://")
+    ) {
+      return "";
+    }
+    return media;
+  }
+
+  // Dev with Vite proxy (API_BASE_URL === "") — large uploads must hit the backend directly.
+  if (!API_BASE_URL) {
+    return DEV_DIRECT_API;
   }
 
   return API_BASE_URL;

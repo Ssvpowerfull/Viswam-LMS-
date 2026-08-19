@@ -41,6 +41,7 @@ export function getOttDeliverySettings(restrictions) {
 }
 
 export async function getViewRecord(userId, schoolId, contentId, maxViews) {
+  const policyMax = maxViews ?? null;
   let row = await OttVideoView.findOne({ userId, contentId }).lean();
   if (!row) {
     row = (
@@ -49,20 +50,39 @@ export async function getViewRecord(userId, schoolId, contentId, maxViews) {
         schoolId,
         contentId,
         totalViews: 0,
-        maxViews: maxViews ?? null,
+        maxViews: policyMax,
       })
     ).toObject();
-  } else if (row.maxViews == null && maxViews != null) {
-    // A cap is being attached to a row that accrued views while unlimited
-    // (e.g. legacy views from before this school's limit was configured).
-    // Start the cap fresh instead of counting pre-existing views against it,
-    // otherwise a heavily-watched video can become permanently locked the
-    // instant a limit is introduced.
-    await OttVideoView.updateOne({ _id: row._id }, { $set: { maxViews, totalViews: 0 } });
-    row.maxViews = maxViews;
-    row.totalViews = 0;
+    return row;
   }
+
+  const storedMax = row.maxViews ?? null;
+  if (storedMax === null && policyMax !== null) {
+    // Cap introduced on a row that accrued views while unlimited — start fresh.
+    await OttVideoView.updateOne(
+      { _id: row._id },
+      { $set: { maxViews: policyMax, totalViews: 0, schoolId } },
+    );
+    row.maxViews = policyMax;
+    row.totalViews = 0;
+  } else if (storedMax !== policyMax) {
+    // School policy changed (e.g. 2 → 5, 5 → 2, or capped ↔ unlimited).
+    await OttVideoView.updateOne({ _id: row._id }, { $set: { maxViews: policyMax, schoolId } });
+    row.maxViews = policyMax;
+  }
+
   return row;
+}
+
+/** After super-admin changes stream view cap, align stored per-video limits for the school. */
+export async function syncSchoolStreamViewLimits(schoolId, maxViews) {
+  if (!schoolId) return { modifiedCount: 0 };
+  const policyMax = maxViews ?? null;
+  const result = await OttVideoView.updateMany(
+    { schoolId, maxViews: { $ne: policyMax } },
+    { $set: { maxViews: policyMax } },
+  );
+  return { modifiedCount: result.modifiedCount || 0 };
 }
 
 export function assertViewLimitNotReached(viewRow) {

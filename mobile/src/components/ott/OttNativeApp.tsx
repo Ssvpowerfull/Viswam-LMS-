@@ -30,6 +30,8 @@ import {
   fetchOttCatalogMobile,
   fetchOttQuota,
   fetchOttUsage,
+  formatOttStreamUsage,
+  isOttStreamLimitReached,
   type OttUsageReport,
   requestAdminOttDownload,
   requestOttDownload,
@@ -467,9 +469,10 @@ export function OttNativeApp({
   }, [offline, downloadProgress]);
 
   const usageByVideo = useMemo(() => {
+    const policyMax = quota?.maxVideoViews ?? null;
     const map = new Map<
       string,
-      { downloadBytes?: number; viewsUsed?: number; maxViews?: number | null }
+      { downloadBytes?: number; viewsUsed?: number; maxViews?: number | null; limitReached?: boolean }
     >();
     for (const row of usage?.downloads.items || []) {
       const prev = map.get(row.contentId) || {};
@@ -477,24 +480,29 @@ export function OttNativeApp({
     }
     for (const row of usage?.streams.items || []) {
       const prev = map.get(row.contentId) || {};
+      const maxViews = row.maxViews ?? policyMax ?? null;
+      const viewsUsed = row.viewsUsed;
       map.set(row.contentId, {
         ...prev,
-        viewsUsed: row.viewsUsed,
-        maxViews: row.maxViews,
+        viewsUsed,
+        maxViews,
+        limitReached: maxViews != null && viewsUsed >= maxViews,
       });
     }
     for (const item of catalog) {
       const id = String(item._id);
-      if (item.viewsUsed == null && item.maxViews == null) continue;
       const prev = map.get(id) || {};
+      const maxViews = prev.maxViews ?? item.maxViews ?? policyMax ?? null;
+      const viewsUsed = Math.max(Number(prev.viewsUsed) || 0, Number(item.viewsUsed) || 0);
       map.set(id, {
         ...prev,
-        viewsUsed: Math.max(Number(prev.viewsUsed) || 0, Number(item.viewsUsed) || 0),
-        maxViews: prev.maxViews ?? item.maxViews ?? null,
+        viewsUsed,
+        maxViews,
+        limitReached: maxViews != null && viewsUsed >= maxViews,
       });
     }
     return map;
-  }, [usage, catalog]);
+  }, [usage, catalog, quota?.maxVideoViews]);
 
   const catalogClassOptions = useMemo(() => {
     const nums = new Set<string>();
@@ -838,13 +846,20 @@ export function OttNativeApp({
       );
       return;
     }
+    if (isOttStreamLimitReached(item)) {
+      Alert.alert(
+        'Limit reached',
+        `You have used all ${item.maxViews} streaming views for this video. Download it to watch offline, or contact your administrator.`,
+      );
+      return;
+    }
     setStreamingId(id);
     try {
       const result = await startOttStreamSession(id, audience, item);
       if (!result.ok) {
         const code = result.code;
         Alert.alert(
-          code === 'VIEW_LIMIT_REACHED' ? 'View limit reached' : 'Cannot play video',
+          code === 'VIEW_LIMIT_REACHED' ? 'Limit reached' : 'Cannot play video',
           result.message,
         );
         return;
@@ -1313,11 +1328,24 @@ export function OttNativeApp({
           const isNew = !saved;
           const dl = downloadProgress[id];
           const isDownloading = Boolean(dl);
+          const usageRow = usageByVideo.get(id);
+          const streamViewsUsed = usageRow?.viewsUsed ?? vid.viewsUsed;
+          const streamMaxViews = usageRow?.maxViews ?? vid.maxViews ?? quota?.maxVideoViews ?? null;
+          const streamItem: OttCatalogItem = {
+            ...vid,
+            viewsUsed: streamViewsUsed,
+            maxViews: streamMaxViews,
+            viewsRemaining:
+              streamMaxViews != null
+                ? Math.max(0, streamMaxViews - (Number(streamViewsUsed) || 0))
+                : vid.viewsRemaining ?? null,
+          };
+          const streamLimitReached = isOttStreamLimitReached(streamItem);
 
           if (streamingUi) {
             return (
               <OttStreamingVideoCard
-                item={vid}
+                item={streamItem}
                 saved={saved}
                 isNew={isNew}
                 isDownloading={isDownloading}
@@ -1369,18 +1397,16 @@ export function OttNativeApp({
                   {vid.size ? ` · ${formatBytes(vid.size)}` : ''}
                 </Text>
                 {(() => {
-                  const usageRow = usageByVideo.get(id);
-                  const viewsUsed = usageRow?.viewsUsed;
+                  const viewsUsed = streamViewsUsed;
+                  const maxViews = streamMaxViews;
                   const hasDownload = Boolean(usageRow?.downloadBytes);
                   const hasViews = viewsUsed != null && viewsUsed > 0;
-                  if (!hasDownload && !hasViews) return null;
+                  if (!hasDownload && maxViews == null && !hasViews) return null;
                   return (
-                    <Text style={styles.usageLine}>
+                    <Text style={[styles.usageLine, streamLimitReached && styles.usageLineLimit]}>
                       {hasDownload ? `Downloaded ${formatBytes(usageRow!.downloadBytes!)}` : ''}
-                      {hasViews
-                        ? `${hasDownload ? ' · ' : ''}Watched ${viewsUsed}${
-                            usageRow!.maxViews != null ? `/${usageRow!.maxViews}` : ''
-                          } times`
+                      {maxViews != null || hasViews
+                        ? `${hasDownload ? ' · ' : ''}${formatOttStreamUsage(viewsUsed, maxViews)}`
                         : ''}
                     </Text>
                   );
@@ -1388,14 +1414,21 @@ export function OttNativeApp({
                 <View style={styles.actionColumn}>
                   {showStream && !saved ? (
                     <ActionPressable
-                      style={[Styles.btnPrimary, styles.actionBtn, styles.streamBtn]}
-                      disabled={streamingId === id || isDownloading}
-                      onPress={() => void startStream(vid)}
+                      style={[
+                        Styles.btnPrimary,
+                        styles.actionBtn,
+                        styles.streamBtn,
+                        (streamLimitReached || streamingId === id || isDownloading) && styles.btnDisabled,
+                      ]}
+                      disabled={streamingId === id || isDownloading || streamLimitReached}
+                      onPress={() => void startStream(streamItem)}
                     >
                       {streamingId === id ? (
                         <ActivityIndicator color={Colors.primaryForeground} />
                       ) : (
-                        <Text style={Styles.btnPrimaryText}>Watch now</Text>
+                        <Text style={Styles.btnPrimaryText}>
+                          {streamLimitReached ? 'Limit reached' : 'Watch now'}
+                        </Text>
                       )}
                     </ActionPressable>
                   ) : null}
@@ -1559,6 +1592,7 @@ const styles = StyleSheet.create({
   tabText: { fontWeight: '600', fontSize: 12, color: Colors.textSecondary },
   tabTextActive: { color: Colors.primaryForeground },
   usageLine: { fontSize: 11, color: '#0369a1', marginTop: 4, fontWeight: '600' },
+  usageLineLimit: { color: '#b91c1c' },
   playerOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1000,

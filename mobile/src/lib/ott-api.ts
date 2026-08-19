@@ -173,7 +173,27 @@ export function normalizeOttQuota(raw: OttQuotaStatus | null): OttQuotaStatus | 
     ottMode: (raw.ottMode || delivery.mode) as OttDeliveryMode | undefined,
     streamingEnabled: raw.streamingEnabled ?? delivery.streamingEnabled,
     downloadsEnabled: raw.downloadsEnabled ?? delivery.downloadsEnabled,
+    maxVideoViews: raw.maxVideoViews ?? delivery.maxVideoViews ?? null,
   };
+}
+
+/** True when streaming views for a video are exhausted under the current school cap. */
+export function isOttStreamLimitReached(
+  item: Pick<OttCatalogItem, 'viewsUsed' | 'maxViews' | 'viewsRemaining'>,
+): boolean {
+  if (item.viewsRemaining === 0) return true;
+  if (item.maxViews != null && Number(item.viewsUsed) >= item.maxViews) return true;
+  return false;
+}
+
+export function formatOttStreamUsage(
+  viewsUsed: number | null | undefined,
+  maxViews: number | null | undefined,
+): string {
+  const used = Number(viewsUsed) || 0;
+  if (maxViews == null) return `${used} view${used === 1 ? '' : 's'}`;
+  const suffix = used >= maxViews ? ' · Limit reached' : '';
+  return `${used} / ${maxViews} views${suffix}`;
 }
 
 export function resolveOttMode(quota: OttQuotaStatus | null): OttDeliveryMode {

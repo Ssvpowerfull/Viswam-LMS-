@@ -43,22 +43,34 @@ function mapDownloadRow(row, titles) {
   };
 }
 
-function mapStreamRow(row, titles) {
+function mapStreamRow(row, titles, policyMaxViews) {
   const contentId = String(row.contentId);
   const viewsUsed = Number(row.totalViews) || 0;
-  const maxViews = row.maxViews ?? null;
+  const maxViews = policyMaxViews !== undefined ? policyMaxViews : (row.maxViews ?? null);
   return {
     contentId,
     title: titles.get(contentId) || 'Video',
     viewsUsed,
     maxViews,
     viewsRemaining: maxViews != null ? Math.max(0, maxViews - viewsUsed) : null,
+    limitReached: maxViews != null && viewsUsed >= maxViews,
     lastViewedAt: row.lastViewedAt || null,
   };
 }
 
+export function buildStreamViewStats(viewsUsed, policyMaxViews) {
+  const used = Number(viewsUsed) || 0;
+  const maxViews = policyMaxViews ?? null;
+  return {
+    viewsUsed: used,
+    maxViews,
+    viewsRemaining: maxViews != null ? Math.max(0, maxViews - used) : null,
+    limitReached: maxViews != null && used >= maxViews,
+  };
+}
+
 /** Attach per-video stream view counts to OTT catalog rows. */
-export async function attachStreamViewStatsToCatalog(userId, items = []) {
+export async function attachStreamViewStatsToCatalog(userId, items = [], policyMaxViews) {
   if (!userId || !Array.isArray(items) || !items.length) return items;
   const contentIds = items
     .map((item) => item._id)
@@ -76,13 +88,10 @@ export async function attachStreamViewStatsToCatalog(userId, items = []) {
 
   return items.map((item) => {
     const row = byContent.get(String(item._id));
-    const viewsUsed = Number(row?.totalViews) || 0;
-    const maxViews = row?.maxViews ?? null;
+    const stats = buildStreamViewStats(row?.totalViews, policyMaxViews);
     return {
       ...item,
-      viewsUsed,
-      maxViews,
-      viewsRemaining: maxViews != null ? Math.max(0, maxViews - viewsUsed) : null,
+      ...stats,
     };
   });
 }
@@ -111,6 +120,8 @@ export async function getUserOttUsageReport(userId, role = 'student') {
     .reduce((sum, r) => sum + (Number(r.bytes) || 0), 0);
   const allTimeBytes = downloadRows.reduce((sum, r) => sum + (Number(r.bytes) || 0), 0);
 
+  const policyMaxViews = quota?.maxVideoViews ?? null;
+
   return {
     role,
     userId: String(userId),
@@ -124,10 +135,10 @@ export async function getUserOttUsageReport(userId, role = 'student') {
       items: downloadRows.map((r) => mapDownloadRow(r, titles)),
     },
     streams: {
-      maxViewsPerVideo: quota?.maxVideoViews ?? null,
+      maxViewsPerVideo: policyMaxViews,
       totalViews: streamRows.reduce((sum, r) => sum + (Number(r.totalViews) || 0), 0),
       count: streamRows.length,
-      items: streamRows.map((r) => mapStreamRow(r, titles)),
+      items: streamRows.map((r) => mapStreamRow(r, titles, policyMaxViews)),
     },
   };
 }

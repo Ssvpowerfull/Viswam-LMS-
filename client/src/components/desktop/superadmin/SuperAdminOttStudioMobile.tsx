@@ -35,8 +35,9 @@ import {
   provisionProductCurriculum,
   type Product,
 } from "@/lib/products";
-import { API_BASE_URL, resolveLargeUploadApiBaseUrl } from "@/lib/api-config";
+import { API_BASE_URL } from "@/lib/api-config";
 import { formatFileSize } from "@/lib/format-bytes";
+import { uploadOttVideoFile } from "@/lib/ott/upload-video-file";
 import { useToast } from "@/hooks/use-toast";
 import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDialog";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
@@ -399,30 +400,6 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     ];
   }, [videos, productCode, catalogClassFilter, levelBased]);
 
-  const uploadFile = async (file: File): Promise<string | null> => {
-    const uploadBase = resolveLargeUploadApiBaseUrl();
-    const url = `${uploadBase}/api/super-admin/content/upload-file?contentType=Video`;
-    return new Promise((resolve) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", url);
-      xhr.setRequestHeader("Authorization", `Bearer ${localStorage.getItem("authToken") || ""}`);
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) setUploadPct(Math.round((e.loaded / e.total) * 100));
-      };
-      xhr.onload = () => {
-        try {
-          const json = JSON.parse(xhr.responseText || "{}");
-          resolve(json.fileUrl || json.data?.fileUrl || null);
-        } catch {
-          resolve(null);
-        }
-      };
-      xhr.onerror = () => resolve(null);
-      const fd = new FormData();
-      fd.append("file", file);
-      xhr.send(fd);
-    });
-  };
 
   const isErrorMsg = (text: string) =>
     /fail|required|upload video and fill/i.test(text);
@@ -450,16 +427,23 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     setSaving(true);
     setMsg(`Uploading video… 0%`);
     setUploadPct(0);
-    const url = await uploadFile(selectedFile);
+    const result = await uploadOttVideoFile(selectedFile, {
+      onProgress: setUploadPct,
+    });
     setSaving(false);
-    if (url) {
-      setFileUrl(url);
-      setFileSize(selectedFile.size);
+    if (result.ok) {
+      setFileUrl(result.fileUrl);
+      setFileSize(result.fileSizeBytes);
       setMsg(
-        `Uploaded: ${selectedFile.name} · ${formatFileSize(selectedFile.size)} — tap Save to OTT catalog`,
+        `Uploaded: ${selectedFile.name} · ${formatFileSize(result.fileSizeBytes)} — tap Save to OTT catalog`,
       );
     } else {
-      setMsg("Upload failed");
+      setMsg(result.message);
+      toast({
+        title: "Upload failed",
+        description: result.message,
+        variant: "destructive",
+      });
     }
   };
 

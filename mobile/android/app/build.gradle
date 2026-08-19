@@ -92,6 +92,13 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace 'com.akhilesh26.viswamlms'
+    // @generated begin android-tv-bundle-density
+    bundle {
+        density {
+            enableSplit false
+        }
+    }
+    // @generated end android-tv-bundle-density
     defaultConfig {
         applicationId 'com.akhilesh26.viswamlms'
         minSdkVersion rootProject.ext.minSdkVersion
@@ -197,5 +204,56 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+}
+
+def readPngSize(File file) {
+    def raf = new RandomAccessFile(file, "r")
+    try {
+        raf.skipBytes(16)
+        return [raf.readInt(), raf.readInt()]
+    } finally {
+        raf.close()
+    }
+}
+
+// Fail the Play AAB if TV launcher assets drift back to adaptive XML / wrong sizes.
+tasks.register("assertAndroidTvLauncherAssets") {
+    doLast {
+        def resDir = file("src/main/res")
+        def banner = file("src/main/res/drawable-xhdpi/tv_banner.png")
+        if (!banner.exists()) {
+            throw new GradleException("Android TV banner missing: drawable-xhdpi/tv_banner.png (need 320x180 RGB PNG)")
+        }
+        def bannerSize = readPngSize(banner)
+        if (bannerSize != [320, 180]) {
+            throw new GradleException("Android TV banner must be 320x180 px, found ${bannerSize[0]}x${bannerSize[1]}")
+        }
+        def extraBanners = fileTree(resDir).matching {
+            include "drawable*/tv_banner.png"
+            exclude "drawable-xhdpi/tv_banner.png"
+        }
+        if (!extraBanners.isEmpty()) {
+            throw new GradleException("Extra TV banners must not be packaged (Play xhdpi checker): ${extraBanners.files}")
+        }
+        def icon = file("src/main/res/mipmap-xhdpi/ic_launcher.png")
+        if (!icon.exists()) {
+            throw new GradleException("Android TV icon missing: mipmap-xhdpi/ic_launcher.png (need 512x512 RGB PNG)")
+        }
+        def iconSize = readPngSize(icon)
+        if (iconSize != [512, 512]) {
+            throw new GradleException("Android TV icon must be 512x512 px, found ${iconSize[0]}x${iconSize[1]}")
+        }
+        def anydpi = file("src/main/res/mipmap-anydpi-v26")
+        if (anydpi.exists()) {
+            throw new GradleException("Remove mipmap-anydpi-v26 adaptive icons before shipping Android TV")
+        }
+        def webpLaunchers = fileTree(resDir).matching { include "mipmap*/ic_launcher*.webp" }
+        if (!webpLaunchers.isEmpty()) {
+            throw new GradleException("Launcher WebP leftovers must be removed: ${webpLaunchers.files}")
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn("assertAndroidTvLauncherAssets")
 }
 

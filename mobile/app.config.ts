@@ -65,6 +65,7 @@ export default ({ config }: ConfigContext) => ({
     },
   },
   android: {
+    icon: './assets/images/play-console-icon-512.png',
     adaptiveIcon: {
       backgroundColor: '#FFFFFF',
       foregroundImage: './assets/images/android-icon-foreground.png',
@@ -86,7 +87,6 @@ export default ({ config }: ConfigContext) => ({
     favicon: './assets/images/icon.png',
   },
   plugins: [
-    './tv/withAndroidTv.js',
     'expo-router',
     [
       'expo-image-picker',
@@ -152,6 +152,8 @@ export default ({ config }: ConfigContext) => ({
         },
       },
     ],
+    // Last so it can strip Expo's adaptive-icon XML after icon generation.
+    './tv/withAndroidTv.js',
   ],
   experiments: {
     typedRoutes: true,

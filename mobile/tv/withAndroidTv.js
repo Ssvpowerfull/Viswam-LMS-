@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   withAndroidManifest,
+  withAppBuildGradle,
   withDangerousMod,
   withMainActivity,
   AndroidConfig,
@@ -16,13 +17,36 @@ const TV_FEATURES = [
   { name: 'android.hardware.screen.portrait', required: 'false' },
 ];
 
-/** Android TV banner is 320×180 dp — density folders below hold the matching PNGs. */
-const TV_BANNER_DENSITIES = [
+/** Play TV quality targets 1080p as xhdpi and requires this exact pixel size. */
+const TV_BANNER_FOLDER = 'drawable-xhdpi';
+const TV_BANNER_FILE = 'tv_banner.png';
+const EXTRA_BANNER_FOLDERS = [
   'drawable-mdpi',
   'drawable-hdpi',
-  'drawable-xhdpi',
   'drawable-xxhdpi',
   'drawable-xxxhdpi',
+  'drawable',
+  'drawable-nodpi',
+  'drawable-anydpi',
+];
+
+const LAUNCHER_FOLDERS = [
+  'mipmap-mdpi',
+  'mipmap-hdpi',
+  'mipmap-xhdpi',
+  'mipmap-xxhdpi',
+  'mipmap-xxxhdpi',
+];
+
+const ADAPTIVE_ICON_LEFTOVERS = [
+  'ic_launcher.xml',
+  'ic_launcher_round.xml',
+  'ic_launcher.webp',
+  'ic_launcher_round.webp',
+  'ic_launcher_foreground.webp',
+  'ic_launcher_monochrome.webp',
+  'ic_launcher_foreground.png',
+  'ic_launcher_monochrome.png',
 ];
 
 function ensureUsesFeature(androidManifest, name, required) {
@@ -39,10 +63,19 @@ function ensureUsesFeature(androidManifest, name, required) {
   });
 }
 
+function copyFile(from, to) {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(from, to);
+}
+
+function removePath(target) {
+  if (!fs.existsSync(target)) return;
+  fs.rmSync(target, { recursive: true, force: true });
+}
+
 /**
- * Copy dedicated 16:9 TV launcher banners into android/app/src/main/res.
- * Source of truth lives under mobile/assets/tv/ (survives `expo prebuild`):
- *   assets/tv/drawable-xhdpi/tv_banner.png, etc.
+ * Install the Play-TV-safe launcher assets and strip adaptive-icon XML.
+ * Source of truth: mobile/assets/tv/ (survives `expo prebuild`).
  * Regenerate with: python mobile/scripts/generate-tv-banner.py
  */
 function withAndroidTvBannerAssets(config) {
@@ -52,32 +85,120 @@ function withAndroidTvBannerAssets(config) {
       const projectRoot = cfg.modRequest.projectRoot;
       const assetTvRoot = path.join(projectRoot, 'assets', 'tv');
       const resRoot = path.join(cfg.modRequest.platformProjectRoot, 'app', 'src', 'main', 'res');
-      const masterBanner = path.join(assetTvRoot, 'tv_banner.png');
-
-      let copied = 0;
-      for (const density of TV_BANNER_DENSITIES) {
-        const source = path.join(assetTvRoot, density, 'tv_banner.png');
-        const fallback = masterBanner;
-        const from = fs.existsSync(source) ? source : fallback;
-        if (!fs.existsSync(from)) continue;
-
-        const destDir = path.join(resRoot, density);
-        fs.mkdirSync(destDir, { recursive: true });
-        fs.copyFileSync(from, path.join(destDir, 'tv_banner.png'));
-        copied += 1;
-      }
-
-      const xhdpiBanner = path.join(resRoot, 'drawable-xhdpi', 'tv_banner.png');
-      if (!fs.existsSync(xhdpiBanner)) {
+      const xhdpiSource = path.join(assetTvRoot, TV_BANNER_FOLDER, TV_BANNER_FILE);
+      if (!fs.existsSync(xhdpiSource)) {
         throw new Error(
-          'Android TV banner missing after copy. Expected assets/tv/drawable-xhdpi/tv_banner.png ' +
-            `(copied=${copied}). Run: python mobile/scripts/generate-tv-banner.py`,
+          'Android TV banner missing. Expected assets/tv/drawable-xhdpi/tv_banner.png. ' +
+            'Run: python mobile/scripts/generate-tv-banner.py',
         );
       }
+
+      copyFile(xhdpiSource, path.join(resRoot, TV_BANNER_FOLDER, TV_BANNER_FILE));
+
+      for (const folder of EXTRA_BANNER_FOLDERS) {
+        removePath(path.join(resRoot, folder, TV_BANNER_FILE));
+      }
+
+      for (const folder of LAUNCHER_FOLDERS) {
+        const destDir = path.join(resRoot, folder);
+        fs.mkdirSync(destDir, { recursive: true });
+        for (const name of ['ic_launcher.png', 'ic_launcher_round.png']) {
+          const source = path.join(assetTvRoot, folder, name);
+          if (!fs.existsSync(source)) {
+            throw new Error(
+              `Android TV launcher icon missing: assets/tv/${folder}/${name}. ` +
+                'Run: python mobile/scripts/generate-tv-banner.py',
+            );
+          }
+          copyFile(source, path.join(destDir, name));
+        }
+        for (const leftover of ADAPTIVE_ICON_LEFTOVERS) {
+          removePath(path.join(destDir, leftover));
+        }
+      }
+
+      removePath(path.join(resRoot, 'mipmap-anydpi-v26'));
+      removePath(path.join(resRoot, 'mipmap-anydpi'));
 
       return cfg;
     },
   ]);
+}
+
+function withAndroidTvDensitySplits(config) {
+  return withAppBuildGradle(config, (cfg) => {
+    if (cfg.modResults.language !== 'groovy') return cfg;
+    let contents = cfg.modResults.contents;
+    if (!contents.includes('android-tv-bundle-density')) {
+      const block = `    // @generated begin android-tv-bundle-density
+    bundle {
+        density {
+            enableSplit false
+        }
+    }
+    // @generated end android-tv-bundle-density
+`;
+      if (!contents.includes('android {')) {
+        throw new Error('Could not patch app/build.gradle: missing android { block }');
+      }
+      contents = contents.replace('android {', `android {\n${block}`);
+    }
+    if (!contents.includes('assertAndroidTvLauncherAssets')) {
+      contents += `
+def readPngSize(File file) {
+    def raf = new RandomAccessFile(file, "r")
+    try {
+        raf.skipBytes(16)
+        return [raf.readInt(), raf.readInt()]
+    } finally {
+        raf.close()
+    }
+}
+
+tasks.register("assertAndroidTvLauncherAssets") {
+    doLast {
+        def resDir = file("src/main/res")
+        def banner = file("src/main/res/drawable-xhdpi/tv_banner.png")
+        if (!banner.exists()) {
+            throw new GradleException("Android TV banner missing: drawable-xhdpi/tv_banner.png (need 320x180 RGB PNG)")
+        }
+        def bannerSize = readPngSize(banner)
+        if (bannerSize != [320, 180]) {
+            throw new GradleException("Android TV banner must be 320x180 px, found \${bannerSize[0]}x\${bannerSize[1]}")
+        }
+        def extraBanners = fileTree(resDir).matching {
+            include "drawable*/tv_banner.png"
+            exclude "drawable-xhdpi/tv_banner.png"
+        }
+        if (!extraBanners.isEmpty()) {
+            throw new GradleException("Extra TV banners must not be packaged (Play xhdpi checker): \${extraBanners.files}")
+        }
+        def icon = file("src/main/res/mipmap-xhdpi/ic_launcher.png")
+        if (!icon.exists()) {
+            throw new GradleException("Android TV icon missing: mipmap-xhdpi/ic_launcher.png (need 512x512 RGB PNG)")
+        }
+        def iconSize = readPngSize(icon)
+        if (iconSize != [512, 512]) {
+            throw new GradleException("Android TV icon must be 512x512 px, found \${iconSize[0]}x\${iconSize[1]}")
+        }
+        def anydpi = file("src/main/res/mipmap-anydpi-v26")
+        if (anydpi.exists()) {
+            throw new GradleException("Remove mipmap-anydpi-v26 adaptive icons before shipping Android TV")
+        }
+        def webpLaunchers = fileTree(resDir).matching { include "mipmap*/ic_launcher*.webp" }
+        if (!webpLaunchers.isEmpty()) {
+            throw new GradleException("Launcher WebP leftovers must be removed: \${webpLaunchers.files}")
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn("assertAndroidTvLauncherAssets")
+}
+`;
+    }
+    cfg.modResults.contents = contents;
+    return cfg;
+  });
 }
 
 /**
@@ -175,6 +296,7 @@ function withAndroidTvRemoteKeys(config) {
 
 function withAndroidTv(config) {
   config = withAndroidTvBannerAssets(config);
+  config = withAndroidTvDensitySplits(config);
 
   const withManifest = withAndroidManifest(config, (cfg) => {
     const manifest = cfg.modResults;
@@ -187,12 +309,16 @@ function withAndroidTv(config) {
     // Always set a dedicated TV banner (never reuse the square launcher icon).
     // Google requires android:banner on <application>; also set it on the
     // LEANBACK_LAUNCHER activity so the TV home row uses the 16:9 banner.
-    app.$['android:icon'] = app.$['android:icon'] || '@mipmap/ic_launcher';
+    app.$['android:icon'] = '@mipmap/ic_launcher';
+    app.$['android:roundIcon'] = '@mipmap/ic_launcher_round';
     app.$['android:banner'] = '@drawable/tv_banner';
+    app.$['tools:replace'] = 'android:banner,android:icon,android:roundIcon';
 
     // Must pass the full manifest object (not the <application> node).
     const mainActivity = AndroidConfig.Manifest.getMainActivityOrThrow(manifest);
+    mainActivity.$['android:icon'] = '@mipmap/ic_launcher';
     mainActivity.$['android:banner'] = '@drawable/tv_banner';
+    mainActivity.$['android:label'] = mainActivity.$['android:label'] || '@string/app_name';
     if (!mainActivity['intent-filter']) mainActivity['intent-filter'] = [];
 
     const launcherFilter = mainActivity['intent-filter'].find((filter) =>

@@ -51,14 +51,20 @@ type ProviderProps = {
   height?: number;
 };
 
-/** Phone/tablet: pass-through. TV: mount pointer state so dimensions don't hit RootLayout. */
+/**
+ * TV and Android boxes: mount pointer state.
+ * Always mount on Android (boxes report Platform.isTV === false but may have air mouse).
+ * On iOS phones the provider is a lightweight no-op until pointer activity is detected.
+ */
 export function TvPointerProvider({ children, width, height }: ProviderProps) {
-  if (!Platform.isTV) return <>{children}</>;
-  return (
-    <TvPointerProviderImpl width={width} height={height}>
-      {children}
-    </TvPointerProviderImpl>
-  );
+  if (Platform.isTV || Platform.OS === 'android') {
+    return (
+      <TvPointerProviderImpl width={width} height={height}>
+        {children}
+      </TvPointerProviderImpl>
+    );
+  }
+  return <>{children}</>;
 }
 
 function TvPointerProviderImpl({
@@ -73,8 +79,10 @@ function TvPointerProviderImpl({
     x: Math.max(0, width / 2),
     y: Math.max(0, height / 2),
   }));
-  const [visible, setVisible] = useState(true);
+  // On non-TV Android devices, start hidden until a pointer event proves an air mouse exists.
+  const [visible, setVisible] = useState(Platform.isTV);
   const [pressed, setPressed] = useState(false);
+  const pointerDetectedRef = useRef(Platform.isTV);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearHideTimer = useCallback(() => {

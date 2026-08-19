@@ -7,7 +7,6 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { isDeviceLandscape } from '@/src/lib/app-orientation';
 
 type Props = {
   active: boolean;
@@ -23,11 +22,14 @@ type Size = { width: number; height: number };
  *
  * Size the rotated child from the parent’s measured layout — not Dimensions alone —
  * so status-bar / modal mismatches don’t clip the top of the video.
+ *
+ * Use the measured box (width vs height), not ScreenOrientation. The orientation API
+ * often reports landscape before the modal layout actually becomes wide, which leaves
+ * the TextureView playing outside the visible frame on open.
  */
 export function OttLandscapeStage({ active, children, style }: Props) {
   const [windowSize, setWindowSize] = useState<Size>(() => Dimensions.get('window'));
   const [parentSize, setParentSize] = useState<Size | null>(null);
-  const [physicalLandscape, setPhysicalLandscape] = useState(false);
 
   useEffect(() => {
     const sub = Dimensions.addEventListener('change', ({ window }) => {
@@ -35,30 +37,6 @@ export function OttLandscapeStage({ active, children, style }: Props) {
     });
     return () => sub.remove();
   }, []);
-
-  useEffect(() => {
-    if (!active) {
-      setPhysicalLandscape(false);
-      return;
-    }
-
-    let cancelled = false;
-    const refresh = async () => {
-      if (!cancelled) {
-        setPhysicalLandscape(await isDeviceLandscape());
-      }
-    };
-
-    void refresh();
-    const timer = setInterval(() => {
-      void refresh();
-    }, 400);
-
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [active, windowSize.width, windowSize.height, parentSize?.width, parentSize?.height]);
 
   const onParentLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -68,21 +46,26 @@ export function OttLandscapeStage({ active, children, style }: Props) {
     );
   };
 
-  // Phones that refuse OS rotation (common on Android + some iOS locks) still need a
-  // landscape playback surface — otherwise contain letterboxing crops the frame.
-  const visualLandscape =
-    active && !physicalLandscape && !Platform.isTV && (Platform.OS === 'ios' || Platform.OS === 'android');
   const layout = parentSize ?? windowSize;
+  const layoutIsPortrait = layout.height > layout.width;
+  // Keep a landscape surface until the modal box is actually wider than tall.
+  const visualLandscape =
+    active &&
+    layoutIsPortrait &&
+    !Platform.isTV &&
+    (Platform.OS === 'ios' || Platform.OS === 'android');
 
   if (!visualLandscape) {
     return (
-      <View style={[{ flex: 1, backgroundColor: '#000' }, style]} onLayout={onParentLayout}>
+      <View style={[{ flex: 1, backgroundColor: '#000', overflow: 'hidden' }, style]} onLayout={onParentLayout}>
         {children}
       </View>
     );
   }
 
-  // After 90° rotation, swap axes so the child fills the measured parent without clipping.
+  // After 90° rotation, swap axes. Offset so the child's center matches the parent
+  // center — otherwise the oversized video view lays out from top-left and plays
+  // out of frame until native landscape kicks in.
   const rotatedWidth = layout.height;
   const rotatedHeight = layout.width;
 
@@ -93,16 +76,18 @@ export function OttLandscapeStage({ active, children, style }: Props) {
         {
           flex: 1,
           backgroundColor: '#000',
-          justifyContent: 'center',
-          alignItems: 'center',
+          overflow: 'hidden',
         },
         style,
       ]}
     >
       <View
         style={{
+          position: 'absolute',
           width: rotatedWidth,
           height: rotatedHeight,
+          left: (layout.width - rotatedWidth) / 2,
+          top: (layout.height - rotatedHeight) / 2,
           transform: [{ rotate: '90deg' }],
         }}
       >

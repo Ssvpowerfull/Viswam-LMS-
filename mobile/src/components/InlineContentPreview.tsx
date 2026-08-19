@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import { ViswamAudioPlayer } from '@/src/components/ViswamAudioPlayer';
+import { YouTubeEmbedWebView } from '@/src/components/YouTubeEmbedWebView';
 import {
   buildPdfBase64ChunkInjectScript,
   buildPdfWebViewHtml,
@@ -189,20 +190,13 @@ export function InlineContentPreview({
           mode !== 'audio' &&
           mode !== 'pdf' &&
           mode !== 'spreadsheet' &&
-          styles.mediaStageExpanded,
+          (mode === 'youtube' ? styles.mediaStageExpandedFill : styles.mediaStageExpanded),
         expanded && (mode === 'pdf' || mode === 'spreadsheet') && styles.mediaStageDocumentExpanded,
         expanded && mode === 'audio' && styles.mediaStageAudioExpanded,
       ]}
     >
         {mode === 'youtube' ? (
-          <WebView
-            source={{ uri: url }}
-            style={styles.mediaFill}
-            allowsFullscreenVideo
-            mediaPlaybackRequiresUserAction={false}
-            scrollEnabled={false}
-            bounces={false}
-          />
+          <YouTubeEmbedWebView url={url} style={styles.mediaFill} />
         ) : mode === 'pdf' && pdfSource ? (
           pdfLoadFailed ? (
             <View style={styles.pdfFallback}>
@@ -413,9 +407,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  mediaStageExpandedFill: {
+    flex: 1,
+    aspectRatio: undefined,
+    minHeight: 0,
+  },
   mediaFill: {
+    flex: 1,
     width: '100%',
     height: '100%',
+    minHeight: 0,
+    alignSelf: 'stretch',
   },
   /** Android WebView needs flex fill - height:% alone often collapses to blank. */
   mediaFillPdf: {

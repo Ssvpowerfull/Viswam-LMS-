@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import { ViswamWebVideo } from '@/src/components/ViswamWebVideo';
+import { YouTubeEmbedWebView } from '@/src/components/YouTubeEmbedWebView';
 import { isBunnyStreamEmbedUrl } from '@/src/lib/media-url';
 import {
   buildBunnyEmbedHtml,
@@ -197,7 +198,7 @@ function FilePreviewBody({
         />
       );
     }
-    return <WebView source={{ uri: url }} {...webViewMediaProps} />;
+    return <YouTubeEmbedWebView url={url} style={styles.media} />;
   }
 
   return <CatalogVideoPlayer uri={url} title={title} />;

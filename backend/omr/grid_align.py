@@ -216,6 +216,16 @@ def build_alignment(gray: np.ndarray, template: dict, search: int = 16):
         f'q{a}-{b}': sum(1 for anc, k in zip(anchors, keep) if anc[5] == f'q{a}-{b}' and k)
         for a, b in ANSWER_COLUMNS
     }
+    # Same reasoning as rollFieldAnchors, one level over: the program/testName
+    # block is a small, spatially isolated cluster (13 points total) off to
+    # one side of the page. A homography fit mostly from the dense answer
+    # grid can be an excellent global fit while having near-zero real
+    # evidence there, silently extrapolating map_point() by whatever local
+    # drift (fold, soft warp) that grid doesn't share.
+    diag['programAnchors'] = sum(1 for a in anchors if a[5] in ('program', 'testName'))
+    diag['programFieldAnchors'] = sum(
+        1 for a, k in zip(anchors, keep) if a[5] in ('program', 'testName') and k
+    )
     diag['medianResidual'] = round(med_res, 2)
     diag['medianOffset'] = round(float(np.median(raw_offsets)), 2)
     field = AlignmentField(

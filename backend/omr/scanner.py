@@ -523,6 +523,29 @@ def scan(
                 f"ring-align-roll-sparse:rollAnchors={raw_roll_anchors}"
                 f":rollFieldAnchors={fitted_roll_anchors}"
             )
+
+    # Same class of bug as the roll check above, applied to the program/
+    # testName cluster: a homography fit almost entirely from the dense
+    # answer grid can be an excellent *global* fit while having near-zero
+    # real evidence near this small, spatially isolated 13-point block —
+    # trusting map_point() there anyway silently extrapolates whatever local
+    # drift (fold, soft warp) the answer grid doesn't share. That failure
+    # mode is exactly what scanner.py's own history records (see the
+    # program-test-offset note below): drift there measured ~20-25px while
+    # the rest of the page fit cleanly. Absolute counts, not a percentage of
+    # the roll grid's 100 points — this zone only has 13 to begin with.
+    PROGRAM_ANCHOR_MIN = 4
+    PROGRAM_FIELD_ANCHOR_MIN = 3
+    program_use_zone_offset = False
+    if align_field is not None:
+        raw_program_anchors = int(align_diag.get('programAnchors') or 0)
+        fitted_program_anchors = int(align_diag.get('programFieldAnchors') or 0)
+        if raw_program_anchors < PROGRAM_ANCHOR_MIN or fitted_program_anchors < PROGRAM_FIELD_ANCHOR_MIN:
+            program_use_zone_offset = True
+            warnings.append(
+                f"ring-align-program-sparse:programAnchors={raw_program_anchors}"
+                f":programFieldAnchors={fitted_program_anchors}"
+            )
     column_shear: dict = {}
     if align_field is None:
         # Fallback: pen-mark offsets. Drift often varies by answer column after
@@ -605,26 +628,42 @@ def scan(
                 warnings.append(f'roll-column-offset:{col_parts}')
         elif soft_fallback:
             warnings.append('header-offset-skipped:soft-fallback')
-    elif roll_use_zone_offset:
+    elif roll_use_zone_offset or program_use_zone_offset:
         # align_field exists and is trusted for the page overall, but proved
-        # unreliable specifically inside the roll block (see rollFieldAnchors
-        # check above) — get the roll grid its own independent offset instead
-        # of falling through to the raw, uncorrected template position.
+        # unreliable specifically inside the roll and/or program/testName
+        # block (see the field-anchor checks above) — get the affected
+        # zone(s) their own independent offset instead of falling through to
+        # align_field.map_point()'s untested extrapolation there. Each zone
+        # is handled independently (matches estimate_header_zone_offsets'
+        # own reasoning): a fold can hit one block and not the other.
         if warp_lock >= 0.40 and not soft_fallback:
             zone_offsets = estimate_header_zone_offsets(header_gray, template, search=24)
-            roll_hdr_x, roll_hdr_y, n_roll = zone_offsets.get('roll', (0, 0, 0))
-            if n_roll >= 4 and (roll_hdr_x or roll_hdr_y):
-                warnings.append(f'roll-offset:{roll_hdr_x},{roll_hdr_y}:n={n_roll}')
-            else:
-                roll_hdr_x, roll_hdr_y = 0, 0
-            roll_column_offsets = estimate_roll_column_offsets(header_gray, template, search=15)
-            if roll_column_offsets:
-                col_parts = ','.join(
-                    f"{p}:{dx},{dy}" for p, (dx, dy) in sorted(roll_column_offsets.items())
-                )
-                warnings.append(f'roll-column-offset:{col_parts}')
+            if roll_use_zone_offset:
+                roll_hdr_x, roll_hdr_y, n_roll = zone_offsets.get('roll', (0, 0, 0))
+                if n_roll >= 4 and (roll_hdr_x or roll_hdr_y):
+                    warnings.append(f'roll-offset:{roll_hdr_x},{roll_hdr_y}:n={n_roll}')
+                else:
+                    roll_hdr_x, roll_hdr_y = 0, 0
+                roll_column_offsets = estimate_roll_column_offsets(header_gray, template, search=15)
+                if roll_column_offsets:
+                    col_parts = ','.join(
+                        f"{p}:{dx},{dy}" for p, (dx, dy) in sorted(roll_column_offsets.items())
+                    )
+                    warnings.append(f'roll-column-offset:{col_parts}')
+            if program_use_zone_offset:
+                pt_hdr_x, pt_hdr_y, n_pt = zone_offsets.get('programTest', (0, 0, 0))
+                if n_pt >= 3 and (pt_hdr_x or pt_hdr_y):
+                    warnings.append(f'program-test-offset:{pt_hdr_x},{pt_hdr_y}:n={n_pt}')
+                else:
+                    # No confident pen-mark evidence to derive a correction —
+                    # same fallback as the align_field-is-None path: leave the
+                    # offset at zero and let px_header return the raw,
+                    # un-warped template position (closer than a wrong
+                    # extrapolation), with the existing raw-fallback rescue
+                    # below as a final backstop.
+                    pt_hdr_x, pt_hdr_y = 0, 0
         else:
-            warnings.append('roll-zone-offset-skipped:weak-warp-lock-or-soft-fallback')
+            warnings.append('zone-offset-skipped:weak-warp-lock-or-soft-fallback')
 
     # Same class of bug, one level over: a global homography can fit the page
     # well overall while barely being tested inside one 25-question answer
@@ -1095,6 +1134,31 @@ def scan(
             fr, d, lc = header_metrics(p['x'], p['y'], search=6, zone='programTest')
             program_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
         program_label, program_conf, program_ambiguous = pick_single(program_opts, header_threshold)
+    # Additional rescue, tried only after the above two attempts both came up
+    # empty: on sheets where detect_ring_anchors found almost no printed-ring
+    # evidence near the program cluster specifically (program_use_zone_offset),
+    # the page-wide homography can still be extrapolating past a local fold or
+    # soft warp the rest of the page doesn't share. estimate_header_zone_offsets
+    # is a dedicated, wider (±24px) pen-mark search independent of the ring
+    # match, and reaches marks (found offsets exceeding ±16px) neither the
+    # in-loop search above nor the raw-fallback's ±16 box below can reach. Never
+    # promoted ahead of the primary read: verified against a real sheet where
+    # the homography WAS correct despite zero local ring anchors (ring-match
+    # can fail locally without the underlying fit being wrong) — running this
+    # unconditionally overwrote that correct read with a worse guess, so it's
+    # strictly additive, same "never trade detection-count for accuracy" policy
+    # as the program-test-offset NOTE above.
+    if program_label is None and program_use_zone_offset and (pt_hdr_x or pt_hdr_y):
+        zone_opts = []
+        for p in template['program']:
+            zx, zy = px_from_norm(p['x'], p['y'], W, H)
+            fr, d, lc = _header_metrics_at(zx + pt_hdr_x, zy + pt_hdr_y, search=10)
+            zone_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
+        zone_label, zone_conf, zone_ambiguous = pick_single(zone_opts, header_threshold)
+        if zone_label is not None:
+            program_opts = zone_opts
+            program_label, program_conf, program_ambiguous = zone_label, zone_conf, zone_ambiguous
+            warnings.append('program-recovered-zone-offset')
     if program_label is None and align_field is not None:
         # Same last-resort reasoning as roll: try the un-warped position.
         raw_opts = []

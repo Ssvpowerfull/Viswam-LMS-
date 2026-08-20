@@ -431,6 +431,11 @@ function csvEscape(value: string | number | null | undefined): string {
   return s;
 }
 
+/** Excel treats bare 8/80 as a date (Aug-80). Force text while keeping score/total display. */
+function excelSafeScoreFraction(obtained: number, total: number): string {
+  return `="${obtained}/${total}"`;
+}
+
 export function subjectsFromOmrResults(results: OmrSheetResult[], fallback: string[] = []): string[] {
   const seen = new Set<string>();
   const ordered: string[] = [];
@@ -476,9 +481,11 @@ export function omrResultsToCsv(
     row.section || '',
     ...subjects.map((subject) => {
       const marks = row.subjectMarks?.[subject];
-      return marks ? `${marks.obtained}/${marks.total}` : '';
+      return marks ? excelSafeScoreFraction(marks.obtained, marks.total) : '';
     }),
-    row.totalMarks != null ? `${row.marksObtained ?? 0}/${row.totalMarks}` : row.marksObtained ?? '',
+    row.totalMarks != null
+      ? excelSafeScoreFraction(row.marksObtained ?? 0, row.totalMarks)
+      : row.marksObtained ?? '',
     row.percentage ?? '',
     row.rankSection ?? '',
     row.rankClass ?? '',

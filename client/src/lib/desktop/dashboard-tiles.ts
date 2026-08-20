@@ -149,7 +149,7 @@ export type AssignedProduct = {
   posterCacheKey?: string;
 };
 
-export const CENTURY_SKILLS_LABEL = "21st Century Skills";
+export const CENTURY_SKILLS_LABEL = "Viswam School Association programs";
 export const CENTURY_SKILLS_SUBTITLE = "Programs not yet licensed for your school";
 
 export function buildDashboardProgramTiles(

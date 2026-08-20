@@ -157,41 +157,31 @@ export function isAcademicStreamCode(value?: string | null): boolean {
   return (ACADEMIC_STREAM_OPTIONS as readonly string[]).includes(stream);
 }
 
-/** Options for OMR assignment second dropdown: catalog streams and/or subjects. */
+/** Options for OMR assignment second dropdown: academic streams only. */
 export function buildOmrAssignmentOptions(
   catalogTags: string[],
-  opts?: { includeStreamFallback?: boolean; subjectFallback?: string[] },
-): { value: string; label: string; kind: 'stream' | 'subject' }[] {
+  opts?: { includeStreamFallback?: boolean },
+): { value: string; label: string; kind: 'stream' }[] {
   const seen = new Set<string>();
-  const out: { value: string; label: string; kind: 'stream' | 'subject' }[] = [];
-  const add = (value: string, kind: 'stream' | 'subject') => {
+  const out: { value: string; label: string; kind: 'stream' }[] = [];
+  const add = (value: string) => {
     const trimmed = String(value || '').trim();
-    if (!trimmed) return;
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) return;
+    if (!trimmed || !isAcademicStreamCode(trimmed)) return;
+    const key = normalizeAcademicStream(trimmed);
+    if (!key || seen.has(key)) return;
     seen.add(key);
     out.push({
-      value: trimmed,
-      label: kind === 'stream' ? academicStreamLabel(trimmed) : trimmed,
-      kind,
+      value: key,
+      label: academicStreamLabel(key),
+      kind: 'stream',
     });
   };
 
-  for (const tag of catalogTags || []) {
-    add(tag, isAcademicStreamCode(tag) ? 'stream' : 'subject');
-  }
+  for (const tag of catalogTags || []) add(tag);
 
-  // Merge fallbacks even when the catalog already has tags — Risers/Winners/Prime
-  // catalogs are often stream codes only, which previously hid subject-wise assign.
   if (opts?.includeStreamFallback) {
-    for (const s of ACADEMIC_STREAM_OPTIONS) add(s, 'stream');
-  }
-  if (opts?.subjectFallback?.length) {
-    for (const s of opts.subjectFallback) add(s, 'subject');
+    for (const s of ACADEMIC_STREAM_OPTIONS) add(s);
   }
 
-  return [
-    ...out.filter((o) => o.kind === 'stream'),
-    ...out.filter((o) => o.kind === 'subject'),
-  ];
+  return out;
 }

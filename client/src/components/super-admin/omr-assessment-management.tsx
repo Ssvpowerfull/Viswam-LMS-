@@ -31,7 +31,6 @@ import {
   fetchProducts,
   getProductCatalogTags,
   getSubjectsForClass,
-  SUBJECT_PRESETS,
   type Product,
 } from '@/lib/products';
 import {
@@ -70,7 +69,7 @@ type FormState = {
   program: string;
   testName: string;
   productCode: string;
-  /** Catalog tag: academic stream code (MPC…) or individual subject name. */
+  /** Catalog tag: academic stream code (MPC…). */
   assignmentTag: string;
   classNumber: string;
   examDate: string;
@@ -97,17 +96,10 @@ function emptyForm(productCode = ''): FormState {
   };
 }
 
-function isProgramStyleGroup(product?: Product | null): boolean {
-  const group = normalizeProductGroup(product?.productGroup);
-  return group === 'Risers' || group === 'Winners' || group === 'Prime';
-}
-
 function assignmentTagFromRow(row: OmrAssessment): string {
   const stream = normalizeAcademicStream(row.stream);
   if (stream && isAcademicStreamCode(stream)) return stream;
-  const subject = String(row.subject || '').trim();
-  if (subject && subject.toUpperCase() !== 'GENERAL') return subject;
-  return stream || '';
+  return '';
 }
 
 export default function OmrAssessmentManagement() {
@@ -165,17 +157,15 @@ export default function OmrAssessmentManagement() {
       ...getSubjectsForClass(selectedProduct, form.classNumber),
       ...getProductCatalogTags(selectedProduct),
     ];
-    const programStyle = isProgramStyleGroup(selectedProduct);
     const opts = buildOmrAssignmentOptions(catalog, {
-      includeStreamFallback: programStyle,
-      subjectFallback: SUBJECT_PRESETS,
+      includeStreamFallback: true,
     });
     const tag = form.assignmentTag.trim();
-    if (tag && !opts.some((o) => o.value.toLowerCase() === tag.toLowerCase())) {
+    if (tag && isAcademicStreamCode(tag) && !opts.some((o) => o.value.toLowerCase() === tag.toLowerCase())) {
       opts.push({
-        value: tag,
-        label: isAcademicStreamCode(tag) ? academicStreamLabel(tag) : tag,
-        kind: isAcademicStreamCode(tag) ? 'stream' : 'subject',
+        value: normalizeAcademicStream(tag),
+        label: academicStreamLabel(tag),
+        kind: 'stream',
       });
     }
     return opts;
@@ -374,8 +364,8 @@ export default function OmrAssessmentManagement() {
     }
     if (!form.assignmentTag.trim()) {
       toast({
-        title: 'Missing stream / subject',
-        description: 'Select a stream or subject for this question paper',
+        title: 'Missing stream',
+        description: 'Select a stream for this question paper',
         variant: 'destructive',
       });
       return;
@@ -666,10 +656,9 @@ export default function OmrAssessmentManagement() {
         </section>
 
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
-          <h3 className="text-base font-bold text-slate-900">Program / product &amp; subject</h3>
+          <h3 className="text-base font-bold text-slate-900">Program / product &amp; stream</h3>
           <p className="text-xs text-slate-500">
-            Pick any product (IIT programs or individual-subject products). Then choose a stream
-            combination or a catalog subject from that product.
+            Pick a product (IIT programs). Then choose the stream combination for this question paper.
           </p>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1.5">
@@ -698,7 +687,7 @@ export default function OmrAssessmentManagement() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Stream or subject</Label>
+              <Label>Stream</Label>
               <Select
                 value={form.assignmentTag || undefined}
                 onValueChange={(assignmentTag) => setForm({ ...form, assignmentTag })}
@@ -709,37 +698,18 @@ export default function OmrAssessmentManagement() {
                     placeholder={
                       form.productCode
                         ? assignmentOptions.length
-                          ? 'Select stream or subject'
-                          : 'No catalog tags on this product'
+                          ? 'Select stream'
+                          : 'No streams available for this product'
                         : 'Select a program / product first'
                     }
                   />
                 </SelectTrigger>
                 <SelectContent className="z-[200] max-h-72 bg-white text-slate-900">
-                  {assignmentOptions.some((o) => o.kind === 'stream') ? (
-                    <SelectGroup>
-                      <SelectLabel>Streams</SelectLabel>
-                      {assignmentOptions
-                        .filter((o) => o.kind === 'stream')
-                        .map((opt) => (
-                          <SelectItem key={`stream:${opt.value}`} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                    </SelectGroup>
-                  ) : null}
-                  {assignmentOptions.some((o) => o.kind === 'subject') ? (
-                    <SelectGroup>
-                      <SelectLabel>Subjects</SelectLabel>
-                      {assignmentOptions
-                        .filter((o) => o.kind === 'subject')
-                        .map((opt) => (
-                          <SelectItem key={`subject:${opt.value}`} value={opt.value}>
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                    </SelectGroup>
-                  ) : null}
+                  {assignmentOptions.map((opt) => (
+                    <SelectItem key={`stream:${opt.value}`} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

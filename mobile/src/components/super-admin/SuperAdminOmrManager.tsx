@@ -19,7 +19,6 @@ import {
   fetchProducts,
   getProductCatalogTags,
   getSubjectsForClass,
-  SUBJECT_PRESETS,
   type Product,
 } from '@/src/lib/super-admin/products';
 import {
@@ -50,17 +49,10 @@ import {
 } from '@/src/lib/academic-streams';
 import { normalizeProductGroup } from '@/src/lib/product-groups';
 
-function isProgramStyleGroup(product?: Product | null): boolean {
-  const group = normalizeProductGroup(product?.productGroup);
-  return group === 'Risers' || group === 'Winners' || group === 'Prime';
-}
-
 function assignmentTagFromRow(row: OmrAssessment): string {
   const stream = normalizeAcademicStream(row.stream);
   if (stream && isAcademicStreamCode(stream)) return stream;
-  const subject = String(row.subject || '').trim();
-  if (subject && subject.toUpperCase() !== 'GENERAL') return subject;
-  return stream || '';
+  return '';
 }
 
 const ANSWER_KEY_CSV_TEMPLATE = `Subject,Question,Answer,Marks,Negative
@@ -250,17 +242,15 @@ export function SuperAdminOmrManager() {
       ...getSubjectsForClass(selectedProduct, classNumber),
       ...getProductCatalogTags(selectedProduct),
     ];
-    const programStyle = isProgramStyleGroup(selectedProduct);
     const opts = buildOmrAssignmentOptions(catalog, {
-      includeStreamFallback: programStyle,
-      subjectFallback: SUBJECT_PRESETS,
+      includeStreamFallback: true,
     });
     const tag = assignmentTag.trim();
-    if (tag && !opts.some((o) => o.value.toLowerCase() === tag.toLowerCase())) {
+    if (tag && isAcademicStreamCode(tag) && !opts.some((o) => o.value.toLowerCase() === tag.toLowerCase())) {
       opts.push({
-        value: tag,
-        label: isAcademicStreamCode(tag) ? academicStreamLabel(tag) : tag,
-        kind: isAcademicStreamCode(tag) ? 'stream' : 'subject',
+        value: normalizeAcademicStream(tag),
+        label: academicStreamLabel(tag),
+        kind: 'stream',
       });
     }
     return opts;
@@ -420,7 +410,7 @@ export function SuperAdminOmrManager() {
       return;
     }
     if (!assignmentTag.trim()) {
-      Alert.alert('Missing stream / subject', 'Select a stream or subject for this question paper');
+      Alert.alert('Missing stream', 'Select a stream for this question paper');
       return;
     }
     if (!classNumber.trim()) {
@@ -940,10 +930,9 @@ export function SuperAdminOmrManager() {
             </View>
           </View>
 
-          <SectionTitle>Program / product & subject</SectionTitle>
+          <SectionTitle>Program / product & stream</SectionTitle>
           <Text style={styles.meta}>
-            Pick any product (IIT programs or individual-subject products). Then choose a stream
-            combination or a catalog subject from that product.
+            Pick a product (IIT programs). Then choose the stream combination for this question paper.
           </Text>
           <OttFilterDropdown
             label="Program / product"
@@ -971,7 +960,7 @@ export function SuperAdminOmrManager() {
             }}
           />
           <OttFilterDropdown
-            label="Stream or subject"
+            label="Stream"
             value={productCode ? assignmentTag : ''}
             options={
               !productCode
@@ -979,9 +968,9 @@ export function SuperAdminOmrManager() {
                 : assignmentOptions.length
                   ? assignmentOptions.map((o) => ({
                       value: o.value,
-                      label: o.kind === 'stream' ? `Stream · ${o.label}` : `Subject · ${o.label}`,
+                      label: o.label,
                     }))
-                  : [{ value: '', label: 'No catalog tags on this product' }]
+                  : [{ value: '', label: 'No streams available for this product' }]
             }
             onChange={(tag) => {
               if (!productCode || !tag) return;

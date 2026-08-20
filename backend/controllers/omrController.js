@@ -26,7 +26,8 @@ import {
 } from '../services/productLicenseService.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 import { normalizeProductCode } from '../constants/products.js';
-import { getTeacherProductAssignments } from '../services/teacherProductScope.js';
+import { isOmrStreamLicensedForSchool } from '../constants/academicStreams.js';
+import { getTeacherProductAssignments, enrichTeacherProductAssignmentSubjects } from '../services/teacherProductScope.js';
 import { resolveStudentClassNumber, normalizeClassNumberLabel } from '../utils/studentClassContent.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -784,16 +785,49 @@ function omrClassNumbersMatch(a, b) {
 }
 
 /**
- * Paper is visible only when its product (and class, when the license lists classes)
+ * Subjects / stream tags licensed for one class on a product assignment.
+ * - null  → no subject restriction (range license, or empty subjects list)
+ * - [...] → must match assessment.stream / assessment.subject (e.g. MPC)
+ */
+function subjectsOnAssignmentClassSlot(assignment, classNumber) {
+  const cn = String(classNumber ?? '').trim();
+  if (!Array.isArray(assignment?.classLicenses) || !assignment.classLicenses.length) {
+    return null;
+  }
+  const slot = assignment.classLicenses.find(
+    (l) =>
+      String(l.classNumber) === cn ||
+      String(l.classNumber).replace(/\D/g, '') === cn.replace(/\D/g, ''),
+  );
+  if (!slot) return [];
+  const subjects = Array.isArray(slot.subjects)
+    ? slot.subjects.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  return subjects.length ? subjects : null;
+}
+
+function assessmentStreamTag(assessment) {
+  const stream = String(assessment?.stream || '').trim();
+  if (stream) return stream;
+  return String(assessment?.subject || '').trim();
+}
+
+/**
+ * Paper is visible only when its product (and class + stream, when licensed)
  * is assigned to this school / teacher — not the full product catalog.
+ * Stream examples: MPC = Maths+Physics+Chemistry, MBIPC, MP, …
  */
 function assessmentMatchesAssignments(assessment, assignments) {
   if (!assessment || !Array.isArray(assignments) || !assignments.length) return false;
   const classNum = String(assessment.classNumber || '').trim();
+  const streamTag = assessmentStreamTag(assessment);
   return assignments.some((row) => {
     if (!assignmentProductMatchesAssessment(row, assessment)) return false;
     if (!classNum || !assignmentHasClassScope(row)) return true;
-    return classLicensedInAssignment(row, classNum);
+    if (!classLicensedInAssignment(row, classNum)) return false;
+    const licensedSubjects = subjectsOnAssignmentClassSlot(row, classNum);
+    if (licensedSubjects == null) return true;
+    return isOmrStreamLicensedForSchool(streamTag, licensedSubjects);
   });
 }
 
@@ -853,6 +887,9 @@ async function loadTeacherOmrAccess(req) {
       productCodesMatchCatalog(row.productCode, schoolRow.productCode),
     ),
   );
+  // Copy stream/subject tags from the school class license when the teacher
+  // slot left subjects empty (so MPC papers gate correctly).
+  enrichTeacherProductAssignmentSubjects(assigned, school.assignments);
   return {
     schoolAdminId,
     codes: productCodesFromAssignments(assigned),

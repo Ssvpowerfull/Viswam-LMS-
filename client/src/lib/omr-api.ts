@@ -253,6 +253,18 @@ export async function adminGetOmrTestReport(
   return { ...data, rows: Array.isArray(data?.rows) ? data.rows : [] };
 }
 
+export async function studentListOmrAssessments(): Promise<OmrAssessment[]> {
+  const res = await apiFetch('/api/student/omr/assessments');
+  const rows = await parseJson<OmrAssessment[]>(res);
+  return (Array.isArray(rows) ? rows : []).map((r) => ({ ...r, id: idOf(r) }));
+}
+
+export async function studentListOmrResults(): Promise<OmrSheetResult[]> {
+  const res = await apiFetch('/api/student/omr/results');
+  const rows = await parseJson<OmrSheetResult[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
 export async function teacherListOmrAssessments(): Promise<OmrAssessment[]> {
   const res = await apiFetch('/api/teacher/omr/assessments');
   const rows = await parseJson<OmrAssessment[]>(res);

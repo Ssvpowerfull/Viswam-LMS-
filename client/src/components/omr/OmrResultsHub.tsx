@@ -394,7 +394,7 @@ export function OmrResultsHub({
         ) : assessments.length === 0 ? (
           <VdEmptyState
             icon={FileSpreadsheet}
-            message="No OMR assessments yet. Super Admin must publish an assessment and assign your school first."
+            message="No published OMR papers for your school's programs yet. Ask Super Admin to publish the paper (not Save Draft)."
           />
         ) : (
           <div className="space-y-2">

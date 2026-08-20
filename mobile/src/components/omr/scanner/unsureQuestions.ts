@@ -15,66 +15,51 @@ type BubbleDetail = {
 };
 
 /**
- * True only when a bubble looks like a real pen mark that the decoder still
- * failed to accept — not print noise / empty ring / grid drift.
+ * True when a bubble looks like a real pen fill — not print ring / neighbor bleed.
  */
-function looksLikeMisreadInk(bubbles: Record<string, BubbleDetail> | undefined): boolean {
-  if (!bubbles) return false;
-  return Object.values(bubbles).some((b) => {
-    const fill = Number(b?.fillRatio) || 0;
-    const lc = Number(b?.localContrast) || 0;
-    const dark = Number(b?.darkness) || 0;
-    const conf = Number(b?.confidence) || 0;
-    return fill >= 0.36 && lc >= 0.26 && dark >= 48 && conf >= 0.38;
-  });
+function looksLikePenFill(b: BubbleDetail | undefined): boolean {
+  if (!b) return false;
+  const fill = Number(b.fillRatio) || 0;
+  const lc = Number(b.localContrast) || 0;
+  const dark = Number(b.darkness) || 0;
+  const conf = Number(b.confidence) || 0;
+  return fill >= 0.45 && lc >= 0.32 && dark >= 62 && conf >= 0.48;
+}
+
+function strongInkCount(bubbles: Record<string, BubbleDetail> | undefined): number {
+  if (!bubbles) return 0;
+  return Object.values(bubbles).filter((b) => looksLikePenFill(b)).length;
 }
 
 /**
- * Questions that were not detected correctly and need teacher review:
- * - multi-mark (two+ strong fills), or
- * - uncertain with clear pen-like ink that the engine still rejected
- *
- * Blank / empty / noisy rows never open this popup.
+ * Questions that need the teacher popup: two (or more) real pen fills.
+ * Single "uncertain" / weak-multi rows are print noise on this sheet family
+ * (the same 3 questions used to open after every scan).
  */
 export function getUnsureQuestionNumbers(result: OmrScanResult): number[] {
   const details = result.answerDetails || {};
-  const uncertain: number[] = [];
-  const multi: number[] = [];
+  const out: number[] = [];
   const seen = new Set<number>();
 
-  // Trust each question's own answerDetails.status as the source of truth —
-  // never the caller-supplied array a question number came from. A question
-  // that's been resolved to 'answered' since the multi/uncertain list was
-  // built (e.g. a later refine pass) must never re-open the popup for an
-  // answer that's already been correctly detected and selected.
   const consider = (raw: unknown) => {
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 1 || seen.has(n)) return;
     const detail = details[String(n)];
     const status = String(detail?.status || '').toLowerCase();
-
-    if (status === 'multi') {
+    const inks = strongInkCount(detail?.bubbles);
+    if (status === 'multi' && inks >= 2) {
       seen.add(n);
-      multi.push(n);
-      return;
-    }
-    if (status === 'uncertain' && looksLikeMisreadInk(detail?.bubbles)) {
-      seen.add(n);
-      uncertain.push(n);
+      out.push(n);
     }
   };
 
   for (const q of result.multiMarkedQuestions || []) consider(q);
-  for (const q of result.uncertain || []) consider(q);
-
   for (const [key, detail] of Object.entries(details)) {
-    const status = String(detail?.status || '').toLowerCase();
-    if (status === 'multi' || status === 'uncertain') consider(key);
+    if (String(detail?.status || '').toLowerCase() === 'multi') consider(key);
   }
 
-  uncertain.sort((a, b) => a - b);
-  multi.sort((a, b) => a - b);
-  return [...uncertain, ...multi].slice(0, MAX_UNSURE_QUESTIONS);
+  out.sort((a, b) => a - b);
+  return out.slice(0, MAX_UNSURE_QUESTIONS);
 }
 
 export function applyTeacherMarks(

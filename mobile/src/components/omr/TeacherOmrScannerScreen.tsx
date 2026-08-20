@@ -212,6 +212,15 @@ function RollDigitStrip({
   );
 }
 
+function omrClassChip(raw: string): string {
+  const s = String(raw || '')
+    .trim()
+    .replace(/^class\s+/i, '')
+    .replace(/(\d+)\s*(st|nd|rd|th)\b/i, '$1');
+  if (/^\d+$/.test(s)) return String(parseInt(s, 10));
+  return s;
+}
+
 /** Teacher OMR hub: Program → Class → Section → Assessment → Scan (no bottom-nav entry). */
 export function TeacherOmrScannerScreen() {
   const router = useRouter();
@@ -221,6 +230,7 @@ export function TeacherOmrScannerScreen() {
   const { colors, isDark } = useAppAppearance();
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [omrCatalog, setOmrCatalog] = useState<OmrAssessment[]>([]);
   const [step, setStep] = useState<Step>('program');
   const [productCode, setProductCode] = useState<string | null>(null);
@@ -311,8 +321,12 @@ export function TeacherOmrScannerScreen() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const published = await teacherListOmrAssessments().catch(() => [] as OmrAssessment[]);
+      const published = await teacherListOmrAssessments().catch((err: unknown) => {
+        setLoadError(err instanceof Error ? err.message : 'Could not load OMR papers');
+        return [] as OmrAssessment[];
+      });
       setOmrCatalog(published);
     } finally {
       setLoading(false);
@@ -324,25 +338,22 @@ export function TeacherOmrScannerScreen() {
   }, [load]);
 
   const products = useMemo(() => {
-    // Source of truth: published OMR papers for programs licensed to this school
-    // (API gates by school product licenses ↔ assessment.productCode).
     const byCode = new Map<
       string,
       { code: string; name: string; classes: Set<string> }
     >();
 
-    for (const a of omrCatalog) {
-      const code = String(a.productCode || '').trim();
-      if (!code) continue;
-      const key = code.toUpperCase();
-      // Collapse catalog aliases (RISERS ↔ IIT_RISERS) into one program row.
+    const addProgram = (code: string, name: string, classRaw?: string) => {
+      const trimmed = String(code || '').trim();
+      if (!trimmed) return;
+      const key = trimmed.toUpperCase();
       let matchedKey = key;
       for (const [existingKey, existing] of byCode) {
         if (
           productCodesMatchCatalog(
             existing.code,
-            code,
-            a.productName,
+            trimmed,
+            name,
             existing.name,
           )
         ) {
@@ -352,32 +363,42 @@ export function TeacherOmrScannerScreen() {
       }
       if (!byCode.has(matchedKey)) {
         byCode.set(matchedKey, {
-          code,
-          name: a.productName || code,
+          code: trimmed,
+          name: name || trimmed,
           classes: new Set(),
         });
       }
-      const classNum = String(a.classNumber || '').trim();
-      if (classNum) byCode.get(matchedKey)!.classes.add(classNum);
+      const classKey = omrClassChip(classRaw || '');
+      if (classKey) byCode.get(matchedKey)!.classes.add(classKey);
+    };
+
+    for (const a of omrCatalog) {
+      if (!a.productCode) continue;
+      addProgram(a.productCode, a.productName || a.productCode, a.classNumber);
     }
 
-    return Array.from(byCode.values())
-      .map((p) => ({
-        code: p.code,
-        name: p.name,
-        classes: Array.from(p.classes).sort(
-          (a, b) => Number(a) - Number(b) || a.localeCompare(b),
-        ),
-      }))
-      .filter((p) => p.classes.length > 0);
+    return Array.from(byCode.values()).map((p) => ({
+      code: p.code,
+      name: p.name,
+      classes: Array.from(p.classes).sort(
+        (a, b) => Number(a) - Number(b) || a.localeCompare(b),
+      ),
+    }));
   }, [omrCatalog]);
 
   const selectedProduct = products.find((p) => p.code === productCode) || null;
 
   const classOptions = useMemo(() => {
     if (selectedProduct?.classes.length) return selectedProduct.classes;
-    return [];
-  }, [selectedProduct]);
+    const fromPapers = omrCatalog
+      .filter((a) =>
+        productCodesMatchCatalog(selectedProduct?.code, a.productCode, a.productName, selectedProduct?.name),
+      )
+      .map((a) => omrClassChip(a.classNumber))
+      .filter(Boolean);
+    const unique = [...new Set(fromPapers)];
+    return unique;
+  }, [selectedProduct, omrCatalog]);
 
   // Fixed defaults — section is a free choice for grading, not gated by assignment data.
   const sectionOptions = SECTION_OPTIONS;
@@ -391,7 +412,7 @@ export function TeacherOmrScannerScreen() {
     setAssessmentsLoading(true);
     void teacherListOmrAssessments({
       productCode,
-      classNumber,
+      classNumber: classNumber && classNumber !== 'All' ? classNumber : undefined,
       section: section || undefined,
     })
       .then((list) => {
@@ -1287,20 +1308,33 @@ export function TeacherOmrScannerScreen() {
           {step === 'program' ? (
             <>
               <Text style={styles.sectionLabel}>Assigned OMR programs</Text>
-              {products.length === 0 ? (
+              {loadError ? (
+                <View style={styles.empty}>
+                  <Text style={styles.emptyTitle}>Could not load papers</Text>
+                  <Text style={styles.emptySub}>{loadError}</Text>
+                  <Pressable style={styles.secondaryBtn} onPress={() => void load()}>
+                    <Text style={styles.secondaryBtnText}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : products.length === 0 ? (
                 <View style={styles.empty}>
                   <Text style={styles.emptyTitle}>No OMR programs yet</Text>
                   <Text style={styles.emptySub}>
-                    Super Admin must publish an OMR paper and assign your school under Assign
-                    schools. Only those papers appear here.
+                    Only published OMR papers for programs assigned to your school (and to you) appear
+                    here. Super Admin must Confirm & Publish — Save Draft stays hidden. Pull to refresh.
                   </Text>
+                  <Pressable style={styles.secondaryBtn} onPress={() => void load()}>
+                    <Text style={styles.secondaryBtnText}>Refresh</Text>
+                  </Pressable>
                 </View>
               ) : (
                 products.map((p) =>
                   renderChoice(
                     p.code,
                     p.name,
-                    `${p.classes.length} class${p.classes.length === 1 ? '' : 'es'}`,
+                    p.classes.length
+                      ? `${p.classes.length} class${p.classes.length === 1 ? '' : 'es'}`
+                      : 'Published papers',
                     'library-outline',
                     () => {
                       setProductCode(p.code);
@@ -1360,8 +1394,7 @@ export function TeacherOmrScannerScreen() {
                 <View style={styles.empty}>
                   <Text style={styles.emptyTitle}>No assessments published yet</Text>
                   <Text style={styles.emptySub}>
-                    Super Admin must create and publish an OMR assessment for this program and class,
-                    then assign your school.
+                    Super Admin must publish an OMR paper for this program and class. Your school must have that program licensed.
                   </Text>
                 </View>
               ) : (
@@ -1486,7 +1519,6 @@ export function TeacherOmrScannerScreen() {
                     // unmarked, not as ambiguous. Genuinely ambiguous reads
                     // are a separate, engine-reported signal: scanResult.uncertain.
                     const blankCount = Math.max(0, totalQuestions - marked);
-                    const trueUncertainCount = item.scanResult.uncertain?.length ?? 0;
                     // A photo-quality issue (fold, shadow) plus a sizeable gap in an
                     // otherwise-mostly-filled sheet usually means real marks were
                     // missed reading the sheet, not that the student left them blank —
@@ -1581,14 +1613,6 @@ export function TeacherOmrScannerScreen() {
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
                                 Multiple marked: Q
                                 {sortedMultiMarked(item.scanResult).join(', Q')}
-                              </Text>
-                            </View>
-                          ) : null}
-                          {trueUncertainCount > 0 ? (
-                            <View style={styles.detailPill}>
-                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
-                                {trueUncertainCount} question{trueUncertainCount === 1 ? '' : 's'} ambiguous —
-                                needs manual review
                               </Text>
                             </View>
                           ) : null}

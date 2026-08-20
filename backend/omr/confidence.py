@@ -307,10 +307,10 @@ def pick_winner(
                 if lab != label:
                     continue
                 if (
-                    fill >= 0.34
-                    and dark >= top_dark * 0.78
-                    and (lc >= multi_lc_floor or (eff >= 0.40 and fill >= 0.38))
-                    and (top_conf - conf) <= max(ambiguity_margin * 2.5, 0.28)
+                    fill >= 0.42
+                    and dark >= top_dark * 0.82
+                    and (lc >= max(multi_lc_floor, 0.24) or (eff >= 0.45 and fill >= 0.45))
+                    and (top_conf - conf) <= max(ambiguity_margin * 2.0, 0.22)
                 ):
                     strong_multi.append(label)
                 break
@@ -330,34 +330,10 @@ def pick_winner(
                 'bubbles': bubbles,
             }
 
-        # Two+ options already cleared _option_clearly_filled with dark parity.
-        # Prefer reporting multi over silently keeping only the top (that hid
-        # real multi-bubbled rows like Q11–13 / Q33 on phone photos).
-        if len(marked) >= 2 and top_fill >= 0.32 and top_dark >= darkness_threshold * 0.85:
-            peer_ok = 0
-            for lab, conf, fill, dark, _state, lc, eff in ranked:
-                if lab not in marked:
-                    continue
-                if fill >= 0.32 and dark >= top_dark * 0.72:
-                    peer_ok += 1
-            if peer_ok >= 2:
-                multi_conf = float(
-                    min(
-                        top_conf,
-                        1.0 - max(0.0, top_conf - (ranked[1][1] if len(ranked) > 1 else 0.0)),
-                    )
-                )
-                return {
-                    'marked': marked[:4],
-                    'answer': None,
-                    'status': 'multi',
-                    'confidence': round(multi_conf, 4),
-                    'confidencePct': round(multi_conf * 100, 1),
-                    'threshold': round(threshold, 4),
-                    'bubbles': bubbles,
-                }
-
-        # Second option was only a bleed / soft neighbor — keep top alone.
+        # Weak second fill (neighbor bleed / printed ring in column 1) used to
+        # be promoted to multi and opened the teacher popup on every sheet
+        # (typically Q11–Q13). Keep the darkest option only unless two fills
+        # both cleared the strong_multi bar above.
         marked = [top_label]
 
     margin = top_conf - second_conf

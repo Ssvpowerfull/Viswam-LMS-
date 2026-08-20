@@ -177,6 +177,15 @@ export function normalizeOttQuota(raw: OttQuotaStatus | null): OttQuotaStatus | 
   };
 }
 
+export const VIEW_LIMIT_USER_MESSAGE =
+  'View limit reached. Download this video to watch offline, or contact your administrator.';
+
+export function isViewLimitReached(code?: string | null, message?: string | null): boolean {
+  const c = String(code || '').toUpperCase();
+  if (c === 'VIEW_LIMIT_REACHED' || c === 'VIEW_LIMIT') return true;
+  return /view limit reached/i.test(String(message || ''));
+}
+
 /** True when streaming views for a video are exhausted under the current school cap. */
 export function isOttStreamLimitReached(
   item: Pick<OttCatalogItem, 'viewsUsed' | 'maxViews' | 'viewsRemaining'>,
@@ -290,16 +299,34 @@ export async function startOttStreamSession(
   };
   const payload = body?.data;
   if (!res.ok || !payload?.playbackUrl) {
+    const failCode = String(body?.code || body?.error || '');
+    const failMessage = String(body?.message || res.message || '').trim();
+    if (isViewLimitReached(failCode, failMessage)) {
+      return {
+        ok: false,
+        code: 'VIEW_LIMIT_REACHED',
+        message: failMessage || VIEW_LIMIT_USER_MESSAGE,
+      };
+    }
+    const noFallback = new Set([
+      'STREAMING_DISABLED',
+      'WEB_STREAMING_DISABLED',
+      'SCHOOL_SUSPENDED',
+    ]);
+    if (noFallback.has(failCode)) {
+      return {
+        ok: false,
+        code: failCode,
+        message: failMessage || 'Streaming is unavailable. Contact your administrator.',
+      };
+    }
     const fallbackUris = dedupePlaybackUris([
       item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
       item.fileUrl ? resolveMediaUrl(item.fileUrl) : null,
     ]);
-    const fallbackCode = body?.code || body?.error || '';
     if (
       fallbackUris.length > 0 &&
-      (fallbackCode === 'STREAM_NOT_CONFIGURED' ||
-        fallbackCode === 'STREAM_PROVIDER_UNAVAILABLE' ||
-        !payload?.playbackUrl)
+      (failCode === 'STREAM_NOT_CONFIGURED' || failCode === 'STREAM_PROVIDER_UNAVAILABLE')
     ) {
       const proxy = item.downloadUrl || item.fileUrl
         ? await getOttContentDownloadProxyUrl(
@@ -322,11 +349,8 @@ export async function startOttStreamSession(
     }
     return {
       ok: false,
-      message:
-        body?.message ||
-        res.message ||
-        'Streaming is unavailable. Contact your administrator.',
-      code: body?.code || body?.error,
+      message: failMessage || 'Streaming is unavailable. Contact your administrator.',
+      code: failCode || undefined,
     };
   }
 

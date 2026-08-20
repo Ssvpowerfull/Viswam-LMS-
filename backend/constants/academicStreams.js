@@ -150,6 +150,19 @@ export function isOmrStreamLicensedForSchool(streamOrSubject, licensedSubjects) 
     if (licKeys.some((k) => wantKeys.has(k))) return true;
   }
 
+  // Letter overlap: Physics paper vs MPC license, or MPC paper vs Maths/Physics/Chemistry.
+  const wantLetters = lettersFromLicenseToken(raw);
+  const licensedLetters = new Set();
+  for (const lic of licensedSubjects) {
+    for (const letter of lettersFromLicenseToken(lic)) licensedLetters.add(letter);
+  }
+  if (wantLetters.size && licensedLetters.size) {
+    if (ACADEMIC_STREAM_OPTIONS.includes(stream)) {
+      return [...wantLetters].every((letter) => licensedLetters.has(letter));
+    }
+    return [...wantLetters].some((letter) => licensedLetters.has(letter));
+  }
+
   return false;
 }
 

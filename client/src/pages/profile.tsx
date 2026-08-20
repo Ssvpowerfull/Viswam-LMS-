@@ -454,6 +454,7 @@ export default function Profile() {
         roleLabel="Student"
         onLogout={signOut}
         myReportsHref={studentAbacusMyResultsHref(user)}
+        omrResultsHref="/student/omr-results"
       />
     );
   }

@@ -982,17 +982,21 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
           }
         }}
       >
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl overflow-hidden">
           <DialogHeader>
             <DialogTitle>{youtubePreview?.title || "Preview"}</DialogTitle>
           </DialogHeader>
           {youtubePreview && getYouTubeEmbedUrl(String(youtubePreview.fileUrl || "")) ? (
             <div className="space-y-3">
-              <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
+              <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
                 <iframe
                   title={youtubePreview.title || "YouTube preview"}
-                  src={`${getYouTubeEmbedUrl(String(youtubePreview.fileUrl || ""))}?rel=0&modestbranding=1`}
-                  className="h-full w-full border-0"
+                  src={
+                    getYouTubeEmbedUrl(String(youtubePreview.fileUrl || ""))
+                      ?.replace("youtube.com", "youtube-nocookie.com")
+                      .concat("?rel=0&modestbranding=1&playsinline=1") || undefined
+                  }
+                  className="absolute inset-0 h-full w-full border-0"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                   allowFullScreen
                   referrerPolicy="strict-origin-when-cross-origin"

@@ -848,7 +848,7 @@ export function OttNativeApp({
     }
     if (isOttStreamLimitReached(item)) {
       Alert.alert(
-        'Limit reached',
+        'View limit reached',
         `You have used all ${item.maxViews} streaming views for this video. Download it to watch offline, or contact your administrator.`,
       );
       return;
@@ -859,7 +859,9 @@ export function OttNativeApp({
       if (!result.ok) {
         const code = result.code;
         Alert.alert(
-          code === 'VIEW_LIMIT_REACHED' ? 'Limit reached' : 'Cannot play video',
+          code === 'VIEW_LIMIT_REACHED' || /view limit reached/i.test(result.message)
+            ? 'View limit reached'
+            : 'Cannot play video',
           result.message,
         );
         return;

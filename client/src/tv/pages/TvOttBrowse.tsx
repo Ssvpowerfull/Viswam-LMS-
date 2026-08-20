@@ -107,7 +107,11 @@ export default function TvOttBrowse() {
     try {
       const res = await requestTvOttStream(role, video._id);
       if (!res.ok || !res.data?.playbackUrl) {
-        setError(res.message || 'Streaming not available for this video.');
+        setError(
+          res.code === 'VIEW_LIMIT_REACHED' || /view limit reached/i.test(res.message || '')
+            ? res.message || 'View limit reached. Contact your administrator for more access.'
+            : res.message || 'Streaming not available for this video.',
+        );
         return;
       }
       setStreamPlayer({

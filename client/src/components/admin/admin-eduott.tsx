@@ -68,6 +68,7 @@ import {
   formatOttBytes,
   resolveOttDownloadHref,
   resolveOttMode,
+  viewLimitToast,
   type DesktopAppInfo,
   type OttDownloadRecord,
   type OttStreamPayload,
@@ -390,8 +391,7 @@ export default function AdminEduOTT() {
         const res = await requestAdminOttStream(videoId);
         if (!res.ok || !res.data?.playbackUrl) {
           toast({
-            title: res.code === 'VIEW_LIMIT_REACHED' ? 'View limit reached' : 'Cannot play video',
-            description: res.message || 'Streaming is unavailable. Contact super admin.',
+            ...viewLimitToast(res.code, res.message),
             variant: 'destructive',
           });
           return;

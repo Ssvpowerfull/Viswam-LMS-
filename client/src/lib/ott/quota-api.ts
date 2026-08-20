@@ -17,6 +17,41 @@ export type OttStreamPayload = {
   viewsRemaining?: number | null;
 };
 
+export const VIEW_LIMIT_USER_MESSAGE =
+  "View limit reached. Download this video to watch offline, or contact your administrator.";
+
+export function isViewLimitReached(code?: string | null, message?: string | null): boolean {
+  const c = String(code || "").toUpperCase();
+  if (c === "VIEW_LIMIT_REACHED" || c === "VIEW_LIMIT") return true;
+  return /view limit reached/i.test(String(message || ""));
+}
+
+export function viewLimitToast(code?: string | null, message?: string | null): {
+  title: string;
+  description: string;
+} {
+  if (isViewLimitReached(code, message)) {
+    return {
+      title: "View limit reached",
+      description: String(message || "").trim() || VIEW_LIMIT_USER_MESSAGE,
+    };
+  }
+  return {
+    title: "Cannot play video",
+    description: String(message || "").trim() || "Streaming is unavailable.",
+  };
+}
+
+export function isOttStreamLimitReached(video: {
+  viewsUsed?: number | null;
+  maxViews?: number | null;
+  viewsRemaining?: number | null;
+}): boolean {
+  if (video.viewsRemaining === 0) return true;
+  if (video.maxViews != null && Number(video.viewsUsed) >= video.maxViews) return true;
+  return false;
+}
+
 export type SchoolOttQuota = {
   monthKey: string;
   schoolMonthlyDownloadGB: number;

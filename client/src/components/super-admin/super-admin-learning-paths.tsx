@@ -1000,12 +1000,12 @@ export default function SuperAdminLearningPaths({
         <DialogContent className="max-w-4xl p-0 overflow-hidden gap-0">
           {preview && (
             <>
-              <div className="aspect-video bg-black w-full">
+              <div className="relative aspect-video w-full overflow-hidden bg-black">
                 {previewEmbedId ? (
                   <iframe
                     title={preview.title}
-                    src={`https://www.youtube.com/embed/${previewEmbedId}?rel=0&modestbranding=1`}
-                    className="w-full h-full border-0"
+                    src={`https://www.youtube-nocookie.com/embed/${previewEmbedId}?rel=0&modestbranding=1&playsinline=1`}
+                    className="absolute inset-0 h-full w-full border-0"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                     allowFullScreen
                     referrerPolicy="strict-origin-when-cross-origin"

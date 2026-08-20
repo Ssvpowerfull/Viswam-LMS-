@@ -96,11 +96,11 @@ export function FullscreenVideoDialog({
               </DialogTitle>
             </DialogHeader>
             {playbackUrl ? (
-              <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
+              <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
                 <iframe
                   title={title || "Video"}
-                  src={youtubeEmbedSrc(playbackUrl)}
-                  className="h-full w-full border-0"
+                  src={youtubeEmbedSrc(playbackUrl).replace("youtube.com/embed", "youtube-nocookie.com/embed")}
+                  className="absolute inset-0 h-full w-full border-0"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                   allowFullScreen
                   referrerPolicy="strict-origin-when-cross-origin"

@@ -3,6 +3,7 @@ import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View
 import * as DocumentPicker from 'expo-document-picker';
 import { LoadingView } from '@/src/components/LoadingView';
 import { InlineContentPreview } from '@/src/components/InlineContentPreview';
+import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewModal';
 import {
   ChipRow,
   SaButton,
@@ -383,11 +384,10 @@ export function SuperAdminContentStudioManager() {
         openExternalUrl: url,
       });
     } else if (mode === 'youtube') {
-      const embed = getYouTubeEmbedUrl(file);
       setPreview({
         title: item.title || 'Video',
         mode: 'youtube',
-        url: embed || file,
+        url: file,
         openExternalUrl: file,
       });
     } else {
@@ -682,11 +682,13 @@ export function SuperAdminContentStudioManager() {
     CURRICULUM_CONTENT_TYPES.map((t) => ({ id: t, label: t, key: `type-${t}` })),
   );
   const selectedSlot = subjectSlots.find((s) => s.subjectId === subjectId);
+  const showYoutubePreview = preview?.mode === 'youtube';
   const showPreview =
-    (previewContent?.fileUrl && isPdfContent(previewContent.fileUrl, previewContent.type)) ||
-    (fileUrl && isPdfContent(fileUrl, contentType)) ||
-    preview ||
-    previewLoading;
+    !showYoutubePreview &&
+    ((previewContent?.fileUrl && isPdfContent(previewContent.fileUrl, previewContent.type)) ||
+      (fileUrl && isPdfContent(fileUrl, contentType)) ||
+      preview ||
+      previewLoading);
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.wrap}>
@@ -883,6 +885,21 @@ export function SuperAdminContentStudioManager() {
 
       {hubTab === 'learning' ? (
         <>
+          {showYoutubePreview && preview ? (
+            <LearningPathPreviewModal
+              preview={{
+                title: preview.title,
+                mode: 'youtube',
+                url: preview.url,
+                openExternalUrl: preview.openExternalUrl,
+              }}
+              loading={previewLoading}
+              onClose={() => {
+                setPreview(null);
+                setPreviewContentId(null);
+              }}
+            />
+          ) : null}
           {classChips.length && chipSubjects.length ? (
             <SaPanel title={levelBased ? 'Level & subject' : 'Class & subject'}>
               <ChipRow items={classChips} selected={classNum} onSelect={handleClassChange} />
@@ -900,6 +917,7 @@ export function SuperAdminContentStudioManager() {
                 key={c._id}
                 title={c.title || 'Untitled'}
                 subtitle={`Class ${c.classNumber} · YouTube`}
+                active={previewContentId === c._id}
                 actions={[
                   {
                     icon: 'logo-youtube',

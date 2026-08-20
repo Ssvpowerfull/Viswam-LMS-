@@ -88,7 +88,7 @@ function emptyForm(productCode = ''): FormState {
     testName: '',
     productCode,
     assignmentTag: '',
-    classNumber: '8',
+    classNumber: '',
     examDate: '',
     durationMinutes: '30',
     totalMarks: '50',
@@ -380,6 +380,14 @@ export default function OmrAssessmentManagement() {
       });
       return;
     }
+    if (!form.classNumber.trim()) {
+      toast({
+        title: 'Missing class',
+        description: 'Enter the class number (for example 6, not 6th).',
+        variant: 'destructive',
+      });
+      return;
+    }
     const product = products.find((p) => p.code === form.productCode);
     const qs =
       form.questions.length > 0
@@ -400,7 +408,7 @@ export default function OmrAssessmentManagement() {
       stream: streamCode || '',
       productCode: form.productCode,
       productName: product?.name,
-      classNumber: form.classNumber.trim() || '8',
+      classNumber: form.classNumber.trim(),
       subject: tag || 'General',
       examDate: form.examDate.trim() || undefined,
       durationMinutes: Number(form.durationMinutes) || 30,
@@ -635,7 +643,7 @@ export default function OmrAssessmentManagement() {
               <Input
                 value={form.classNumber}
                 onChange={(e) => setForm({ ...form, classNumber: e.target.value })}
-                placeholder="6th"
+                placeholder="6"
               />
             </div>
             <div className="space-y-1.5">
@@ -930,7 +938,7 @@ export default function OmrAssessmentManagement() {
           </Button>
           <Button disabled={busy} onClick={() => void save(true)}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Confirm & Save
+            Confirm & Publish
           </Button>
         </div>
 

@@ -41,6 +41,7 @@ import {
   requestTeacherOttStream,
   type SchoolOttQuota,
   type OttStreamPayload,
+  viewLimitToast,
 } from "@/lib/ott/quota-api";
 import {
   downloadDesktopOfflineOtt,
@@ -225,8 +226,7 @@ export function LearningPathItemActionsDialog({
           : await requestTeacherOttStream(contentId);
       if (!res.ok || !res.data?.playbackUrl) {
         toast({
-          title: res.code === "VIEW_LIMIT_REACHED" ? "View limit reached" : "Cannot play video",
-          description: res.message || "Streaming is unavailable.",
+          ...viewLimitToast(res.code, res.message),
           variant: "destructive",
         });
         return;

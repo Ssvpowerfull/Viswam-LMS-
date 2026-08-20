@@ -20,6 +20,7 @@ import {
   adminListOmrAssessments,
   adminListOmrResults,
   adminListOmrTestReports,
+  studentListOmrAssessments,
   studentListOmrResults,
   teacherGetOmrTestReport,
   teacherListOmrAssessments,
@@ -389,6 +390,7 @@ export function StudentOmrResultsScreen() {
   const onBack = useOmrAccountBack('/student/profile');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [papers, setPapers] = useState<OmrAssessment[]>([]);
   const [rows, setRows] = useState<OmrSheetResult[]>([]);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
 
@@ -396,8 +398,14 @@ export function StudentOmrResultsScreen() {
     if (soft) setRefreshing(true);
     else setLoading(true);
     try {
-      setRows(await studentListOmrResults());
+      const [nextPapers, nextRows] = await Promise.all([
+        studentListOmrAssessments().catch(() => [] as OmrAssessment[]),
+        studentListOmrResults().catch(() => [] as OmrSheetResult[]),
+      ]);
+      setPapers(nextPapers);
+      setRows(nextRows);
     } catch {
+      setPapers([]);
       setRows([]);
     } finally {
       setLoading(false);
@@ -411,23 +419,48 @@ export function StudentOmrResultsScreen() {
 
   return (
     <ScreenChrome
-      title="OMR Results"
-      subtitle="Your scored answer sheets"
+      title="OMR"
+      subtitle="Published papers and your scored sheets"
       onBack={onBack}
       refreshing={refreshing}
       onRefresh={() => void load(true)}
     >
       {loading ? (
         <ActivityIndicator />
-      ) : rows.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>No results yet</Text>
-          <Text style={styles.emptySub}>
-            When your teacher scans and links your roll number, results will appear here.
-          </Text>
-        </View>
       ) : (
-        rows.map((r) => <ResultCard key={r.id} row={r} onPress={() => setDetailSheet(r)} />)
+        <>
+          <Text style={[styles.cardTitle, { marginBottom: 8 }]}>Published papers</Text>
+          {papers.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>No papers yet</Text>
+              <Text style={styles.emptySub}>
+                Published OMR papers for your class and school programs will appear here.
+              </Text>
+            </View>
+          ) : (
+            papers.map((a) => (
+              <View key={a.id} style={styles.card}>
+                <Text style={styles.cardTitle}>{a.name}</Text>
+                <Text style={styles.cardMeta}>
+                  {[a.productName || a.productCode, a.classNumber ? `Class ${a.classNumber}` : null, a.subject]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              </View>
+            ))
+          )}
+          <Text style={[styles.cardTitle, { marginTop: 16, marginBottom: 8 }]}>Your results</Text>
+          {rows.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>No results yet</Text>
+              <Text style={styles.emptySub}>
+                When your teacher scans and links your roll number, results will appear here.
+              </Text>
+            </View>
+          ) : (
+            rows.map((r) => <ResultCard key={r.id} row={r} onPress={() => setDetailSheet(r)} />)
+          )}
+        </>
       )}
       <OmrSheetDetailModal
         sheet={detailSheet}
@@ -818,7 +851,7 @@ function AssessmentResultsHub({
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No OMR assessments</Text>
             <Text style={styles.emptySub}>
-              Super Admin must publish an assessment and assign your school first.
+              Super Admin must publish the paper (Confirm & Publish, not Save Draft). Your school must have that program licensed.
             </Text>
           </View>
         ) : (

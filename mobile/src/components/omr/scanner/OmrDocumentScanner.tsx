@@ -201,8 +201,9 @@ export function OmrDocumentScanner({
   let body = null;
   if (!permission) {
     body = (
-      <View style={styles.root}>
+      <View style={[styles.root, { alignItems: 'center', justifyContent: 'center' }]}>
         <ActivityIndicator color="#fff" />
+        <Text style={{ color: '#F8FAFC', marginTop: 12, fontWeight: '700' }}>Opening camera…</Text>
       </View>
     );
   } else if (!permission.granted) {

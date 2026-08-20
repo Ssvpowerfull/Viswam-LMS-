@@ -32,6 +32,7 @@ import {
   resolveOttMode,
   type OttStreamPayload,
   type SchoolOttQuota,
+  viewLimitToast,
 } from "@/lib/ott/quota-api";
 import { useToast } from "@/hooks/use-toast";
 
@@ -93,8 +94,7 @@ export function OttWatchFromLink({ contentId }: Props) {
               : { ok: false as const, message: "Streaming not available" };
       if (!res.ok || !res.data?.playbackUrl) {
         toast({
-          title: res.code === "VIEW_LIMIT_REACHED" ? "View limit reached" : "Cannot play video",
-          description: res.message || "Streaming is unavailable.",
+          ...viewLimitToast(res.code, res.message),
           variant: "destructive",
         });
         setShowActions(true);

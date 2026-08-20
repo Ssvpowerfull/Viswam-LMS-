@@ -751,6 +751,12 @@ export async function studentListOmrResults(): Promise<OmrSheetResult[]> {
   return unwrapApiRows<OmrSheetResult>(res.data);
 }
 
+export async function studentListOmrAssessments(): Promise<OmrAssessment[]> {
+  const res = await apiFetch('/api/student/omr/assessments');
+  if (!res.ok) throw new Error(res.message || 'Failed to load assessments');
+  return unwrapApiRows<OmrAssessment>(res.data).map((r) => ({ ...r, id: idOf(r) }));
+}
+
 function leaderboardQuery(params?: { classNumber?: string; section?: string }): string {
   const q = new URLSearchParams();
   if (params?.classNumber) q.set('classNumber', params.classNumber);

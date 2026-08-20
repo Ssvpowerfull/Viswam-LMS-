@@ -200,6 +200,31 @@ export async function getProductAssignmentsForAdmin(adminId) {
   return data;
 }
 
+/**
+ * School/admin productAssignments only — does not inflate with leftover productCodes
+ * (which can list every catalog program). Use this for OMR / per-school visibility.
+ */
+export async function getExplicitProductAssignmentsForAdmin(adminId) {
+  const admin = await User.findById(adminId)
+    .select('schoolId productAssignments')
+    .lean();
+  if (!admin) return [];
+
+  let school = null;
+  if (admin.schoolId) {
+    school = await School.findById(admin.schoolId).select('productAssignments').lean();
+  }
+  if (!school?.productAssignments?.length) {
+    school = await School.findOne({ adminUserId: adminId }).select('productAssignments').lean();
+  }
+
+  const mapped = mergeAssignmentRowsByCode([
+    ...(school?.productAssignments || []).map(mapRawProductAssignmentRow),
+    ...(admin.productAssignments || []).map(mapRawProductAssignmentRow),
+  ]);
+  return dedupeAssignmentsByCatalog(mapped.filter((a) => a.productCode));
+}
+
 async function loadProductAssignmentsForAdmin(adminId) {
 
   const admin = await User.findById(adminId)

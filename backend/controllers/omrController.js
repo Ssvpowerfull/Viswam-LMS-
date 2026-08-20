@@ -20,10 +20,14 @@ import {
   normalizeProgramLabel,
   normalizeTestNameLabel,
 } from '../services/omrScanService.js';
-import { resolveProductCodesForAdmin, getProductAssignmentsForAdmin } from '../services/productLicenseService.js';
+import {
+  getExplicitProductAssignmentsForAdmin,
+  classLicensedInAssignment,
+} from '../services/productLicenseService.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
-import { licensedSubjectsForClass } from '../utils/licensedCatalogSubjects.js';
-import { isOmrStreamLicensedForSchool } from '../constants/academicStreams.js';
+import { normalizeProductCode } from '../constants/products.js';
+import { getTeacherProductAssignments } from '../services/teacherProductScope.js';
+import { resolveStudentClassNumber, normalizeClassNumberLabel } from '../utils/studentClassContent.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -331,7 +335,7 @@ export async function createOmrAssessment(req, res) {
     const body = req.body || {};
     const name = String(body.name || '').trim();
     const productCode = String(body.productCode || '').trim().toUpperCase();
-    const classNumber = String(body.classNumber || '').trim();
+    const classNumber = normalizeClassNumberLabel(body.classNumber) || String(body.classNumber || '').trim();
     const subject = String(body.subject || '').trim();
     const totalQuestions = Number(body.totalQuestions);
     const totalMarks = Number(body.totalMarks);
@@ -440,7 +444,10 @@ export async function updateOmrAssessment(req, res) {
     if (body.name != null) doc.name = String(body.name).trim();
     if (body.productCode != null) doc.productCode = String(body.productCode).trim().toUpperCase();
     if (body.productName != null) doc.productName = String(body.productName).trim();
-    if (body.classNumber != null) doc.classNumber = String(body.classNumber).trim();
+    if (body.classNumber != null) {
+      doc.classNumber =
+        normalizeClassNumberLabel(body.classNumber) || String(body.classNumber).trim();
+    }
     if (body.subject != null) doc.subject = String(body.subject).trim();
     if (body.examName != null) doc.examName = String(body.examName).trim() || undefined;
     if (body.program != null) doc.program = normalizeProgramLabel(body.program) || undefined;
@@ -713,6 +720,7 @@ export async function getOmrSchoolLeaderboard(req, res) {
 async function resolveSchoolAdminIdForTeacher(teacherUser) {
   if (teacherUser?.adminId) return oid(teacherUser.adminId);
   if (teacherUser?.schoolAdminId) return oid(teacherUser.schoolAdminId);
+  if (teacherUser?.assignedAdmin) return oid(teacherUser.assignedAdmin);
   const teacherId = teacherUser?.id || teacherUser?._id || teacherUser?.userId;
   if (!teacherId) return null;
   const teacher = await Teacher.findById(teacherId).select('adminId').lean();
@@ -721,69 +729,146 @@ async function resolveSchoolAdminIdForTeacher(teacherUser) {
   return full?.assignedAdmin ? oid(full.assignedAdmin) : null;
 }
 
+function productCodesFromAssignments(assignments) {
+  return [
+    ...new Set(
+      (assignments || [])
+        .map((row) => normalizeProductCode(row?.productCode))
+        .filter(Boolean),
+    ),
+  ];
+}
+
+function assignmentHasClassScope(assignment) {
+  if (Array.isArray(assignment?.classLicenses) && assignment.classLicenses.length) return true;
+  const from = parseInt(String(assignment?.classesFrom ?? ''), 10);
+  const to = parseInt(String(assignment?.classesTo ?? ''), 10);
+  return Number.isFinite(from) && Number.isFinite(to);
+}
+
+function assignmentProductMatchesAssessment(assignment, assessment) {
+  const licensed = normalizeProductCode(assignment?.productCode);
+  const rowProduct = String(assessment?.productCode || '').trim().toUpperCase();
+  const rowName = String(assessment?.productName || '').trim();
+  if (!licensed || !rowProduct) return false;
+  return (
+    licensed === rowProduct ||
+    productCodesMatchCatalog(licensed, rowProduct, rowName) ||
+    productCodesMatchCatalog(rowProduct, licensed, '', rowName)
+  );
+}
+
 /** True when assessment.productCode matches any of the school's licensed programs. */
 function assessmentMatchesSchoolProducts(assessment, schoolProductCodes) {
   const rowProduct = String(assessment?.productCode || '').trim().toUpperCase();
+  const rowName = String(assessment?.productName || '').trim();
   if (!rowProduct || !Array.isArray(schoolProductCodes) || !schoolProductCodes.length) {
     return false;
   }
   return schoolProductCodes.some((code) => {
     const licensed = String(code || '').trim().toUpperCase();
     if (!licensed) return false;
-    return productCodesMatchCatalog(licensed, rowProduct) || licensed === rowProduct;
+    return (
+      licensed === rowProduct ||
+      productCodesMatchCatalog(licensed, rowProduct, rowName) ||
+      productCodesMatchCatalog(rowProduct, licensed, '', rowName)
+    );
   });
 }
 
+function omrClassNumbersMatch(a, b) {
+  const left = normalizeClassNumberLabel(a);
+  const right = normalizeClassNumberLabel(b);
+  if (!left || !right) return false;
+  return left === right;
+}
+
 /**
- * Product match + stream/subject combination match against school classLicenses.subjects
- * (e.g. IIT Risers licensed only for MPC → only MPC OMR papers).
+ * Paper is visible only when its product (and class, when the license lists classes)
+ * is assigned to this school / teacher — not the full product catalog.
  */
+function assessmentMatchesAssignments(assessment, assignments) {
+  if (!assessment || !Array.isArray(assignments) || !assignments.length) return false;
+  const classNum = String(assessment.classNumber || '').trim();
+  return assignments.some((row) => {
+    if (!assignmentProductMatchesAssessment(row, assessment)) return false;
+    if (!classNum || !assignmentHasClassScope(row)) return true;
+    return classLicensedInAssignment(row, classNum);
+  });
+}
+
 function assessmentMatchesSchoolAccess(assessment, schoolAccess) {
-  const codes = schoolAccess?.codes || [];
-  const assignments = schoolAccess?.assignments || [];
-  if (!assessmentMatchesSchoolProducts(assessment, codes)) return false;
-
-  const licensedSubjects = licensedSubjectsForClass(
-    assignments,
-    assessment.productCode,
-    assessment.classNumber,
-  );
-  return isOmrStreamLicensedForSchool(
-    assessment.stream || assessment.subject,
-    licensedSubjects,
-  );
-}
-
-async function loadSchoolProductCodes(adminId) {
-  if (!adminId) return [];
-  try {
-    return await resolveProductCodesForAdmin(adminId);
-  } catch (err) {
-    console.error('loadSchoolProductCodes', err);
-    return [];
+  if (Array.isArray(schoolAccess?.assignments) && schoolAccess.assignments.length) {
+    return assessmentMatchesAssignments(assessment, schoolAccess.assignments);
   }
+  return assessmentMatchesSchoolProducts(assessment, schoolAccess?.codes || []);
 }
 
+function emptyOmrAccess(schoolAdminId = null) {
+  return { schoolAdminId, codes: [], assignments: [] };
+}
+
+/** School productAssignments only — ignore leftover admin.productCodes that can list every program. */
 async function loadSchoolProductAccess(adminId) {
-  if (!adminId) return { codes: [], assignments: [] };
+  if (!adminId) return emptyOmrAccess();
   try {
-    const [codes, assignments] = await Promise.all([
-      resolveProductCodesForAdmin(adminId),
-      getProductAssignmentsForAdmin(adminId),
-    ]);
+    const assignments = await getExplicitProductAssignmentsForAdmin(adminId);
+    const rows = Array.isArray(assignments) ? assignments : [];
     return {
-      codes: Array.isArray(codes) ? codes : [],
-      assignments: Array.isArray(assignments) ? assignments : [],
+      schoolAdminId: adminId,
+      codes: productCodesFromAssignments(rows),
+      assignments: rows,
     };
   } catch (err) {
     console.error('loadSchoolProductAccess', err);
-    return { codes: [], assignments: [] };
+    return emptyOmrAccess(adminId);
   }
+}
+
+async function loadTeacherRecord(teacherUser) {
+  const teacherId = teacherUser?.id || teacherUser?._id || teacherUser?.userId;
+  if (!teacherId) return null;
+  return Teacher.findById(teacherId).select('adminId productAssignments assignedClassIds').lean();
+}
+
+/**
+ * Teacher OMR access = school-licensed products ∩ this teacher's product assignments.
+ * Products licensed to other schools, or to this school but not to this teacher, stay hidden.
+ */
+async function loadTeacherOmrAccess(req) {
+  const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
+  if (!schoolAdminId) return emptyOmrAccess();
+  const school = await loadSchoolProductAccess(schoolAdminId);
+  if (!school.assignments.length) return emptyOmrAccess(schoolAdminId);
+
+  const teacher = await loadTeacherRecord(req.user);
+  const teacherRows = teacher
+    ? await getTeacherProductAssignments(teacher, { strict: true })
+    : [];
+  if (!teacherRows.length) {
+    return school;
+  }
+  const assigned = teacherRows.filter((row) =>
+    school.assignments.some((schoolRow) =>
+      productCodesMatchCatalog(row.productCode, schoolRow.productCode),
+    ),
+  );
+  return {
+    schoolAdminId,
+    codes: productCodesFromAssignments(assigned),
+    assignments: assigned,
+  };
 }
 
 async function schoolCanAccessOmrAssessment(adminId, assessment) {
   if (!adminId || !assessment) return false;
   const access = await loadSchoolProductAccess(adminId);
+  return assessmentMatchesSchoolAccess(assessment, access);
+}
+
+async function teacherCanAccessOmrAssessment(req, assessment) {
+  if (!assessment) return false;
+  const access = await loadTeacherOmrAccess(req);
   return assessmentMatchesSchoolAccess(assessment, access);
 }
 
@@ -938,17 +1023,17 @@ function buildTestReportRows(assessments, sheets) {
   return rows.map((row, idx) => ({ ...row, rank: idx + 1 }));
 }
 
-/** Teacher-visible published assessments — program + licensed stream combinations. */
+/** Teacher-visible published assessments — school license ∩ teacher product assignment. */
 async function loadTeacherVisibleAssessments(req) {
-  const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
-  if (!schoolAdminId) return { schoolAdminId: null, assessments: [] };
-  const access = await loadSchoolProductAccess(schoolAdminId);
-  if (!access.codes.length) return { schoolAdminId, assessments: [] };
+  const access = await loadTeacherOmrAccess(req);
+  if (!access.schoolAdminId || !access.assignments.length) {
+    return { schoolAdminId: access.schoolAdminId, assessments: [] };
+  }
   const rows = await OmrAssessment.find({ status: 'published' })
     .sort({ examDate: -1, updatedAt: -1 })
     .lean();
   return {
-    schoolAdminId,
+    schoolAdminId: access.schoolAdminId,
     assessments: rows.filter((row) => assessmentMatchesSchoolAccess(row, access)),
   };
 }
@@ -1066,14 +1151,10 @@ export async function getAdminOmrTestReport(req, res) {
 
 export async function listTeacherOmrAssessments(req, res) {
   try {
-    const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
-    if (!schoolAdminId) {
+    const access = await loadTeacherOmrAccess(req);
+    if (!access.schoolAdminId || !access.assignments.length) {
       return res.json({ data: [] });
     }
-
-    // Visibility = school's licensed programs + stream combinations (e.g. MPC only).
-    const access = await loadSchoolProductAccess(schoolAdminId);
-    if (!access.codes.length) return res.json({ data: [] });
 
     const rows = await OmrAssessment.find({ status: 'published' })
       .sort({ examDate: -1, updatedAt: -1 })
@@ -1093,11 +1174,11 @@ export async function listTeacherOmrAssessments(req, res) {
 
       if (queryProduct) {
         const ok =
-          productCodesMatchCatalog(queryProduct, rowProduct) ||
+          productCodesMatchCatalog(queryProduct, rowProduct, row.productName) ||
           queryProduct === rowProduct;
         if (!ok) return false;
       }
-      if (queryClass && rowClass !== queryClass) return false;
+      if (queryClass && !omrClassNumbersMatch(rowClass, queryClass)) return false;
       if (querySection && Array.isArray(row.sections) && row.sections.length) {
         if (!row.sections.map((s) => String(s).toUpperCase()).includes(querySection)) return false;
       }
@@ -1118,19 +1199,21 @@ export async function listAdminOmrAssessments(req, res) {
     if (!access.codes.length) return res.json({ data: [] });
 
     const filter = { status: { $in: ['published', 'closed'] } };
-    if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
     const rows = await OmrAssessment.find(filter).sort({ examDate: -1, updatedAt: -1 }).lean();
 
     const queryProduct = req.query.productCode
       ? String(req.query.productCode).trim().toUpperCase()
       : null;
+    const queryClass = req.query.classNumber ? String(req.query.classNumber).trim() : null;
 
     const filtered = rows.filter((row) => {
       if (!assessmentMatchesSchoolAccess(row, access)) return false;
+      if (queryClass && !omrClassNumbersMatch(row.classNumber, queryClass)) return false;
       if (queryProduct) {
         const rowProduct = String(row.productCode || '').trim().toUpperCase();
         const ok =
-          productCodesMatchCatalog(queryProduct, rowProduct) || queryProduct === rowProduct;
+          productCodesMatchCatalog(queryProduct, rowProduct, row.productName) ||
+          queryProduct === rowProduct;
         if (!ok) return false;
       }
       return true;
@@ -1281,9 +1364,9 @@ export async function submitTeacherOmrSheets(req, res) {
 
     const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
     if (!schoolAdminId) return res.status(403).json({ message: 'School not linked to teacher' });
-    if (!(await schoolCanAccessOmrAssessment(schoolAdminId, assessment))) {
+    if (!(await teacherCanAccessOmrAssessment(req, assessment))) {
       return res.status(403).json({
-        message: 'This OMR exam is not available for your school program',
+        message: 'This OMR exam is not available for your assigned school program',
       });
     }
 
@@ -1698,6 +1781,52 @@ export async function updateOmrSheetResult(req, res) {
   }
 }
 
+export async function listStudentOmrAssessments(req, res) {
+  try {
+    const studentId = oid(req.user.id || req.user._id);
+    const student = await User.findById(studentId)
+      .select('assignedAdmin classNumber assignedClass productAssignments productCodes licensedProductCode')
+      .lean();
+    const schoolAdminId = oid(student?.assignedAdmin);
+    if (!schoolAdminId) return res.json({ data: [] });
+
+    const access = await loadSchoolProductAccess(schoolAdminId);
+    if (!access.codes.length) return res.json({ data: [] });
+
+    const studentAssignments = Array.isArray(student?.productAssignments)
+      ? student.productAssignments
+      : [];
+    if (studentAssignments.length) {
+      const narrowed = access.assignments.filter((schoolRow) =>
+        studentAssignments.some((row) =>
+          productCodesMatchCatalog(row.productCode, schoolRow.productCode),
+        ),
+      );
+      if (!narrowed.length) return res.json({ data: [] });
+      access.assignments = narrowed;
+      access.codes = productCodesFromAssignments(narrowed);
+    }
+
+    const classNum = resolveStudentClassNumber(student, student.assignedClass);
+    const rows = await OmrAssessment.find({ status: 'published' })
+      .sort({ examDate: -1, updatedAt: -1 })
+      .lean();
+
+    const filtered = rows.filter((row) => {
+      if (!assessmentMatchesSchoolAccess(row, access)) return false;
+      if (classNum && row.classNumber && !omrClassNumbersMatch(row.classNumber, classNum)) {
+        return false;
+      }
+      return true;
+    });
+
+    return res.json({ data: filtered.map((r) => serializeAssessment(r, req)) });
+  } catch (err) {
+    console.error('listStudentOmrAssessments', err);
+    return res.status(500).json({ message: 'Failed to load assessments' });
+  }
+}
+
 export async function listStudentOmrResults(req, res) {
   try {
     const studentId = oid(req.user.id || req.user._id);
@@ -1789,6 +1918,9 @@ export async function listTeacherOmrResults(req, res) {
       OmrSheetResult.find(filter).sort({ percentage: -1, createdAt: -1 }).limit(2000),
       OmrAssessment.findById(assessmentId).lean(),
     ]);
+    if (!assessment || !(await teacherCanAccessOmrAssessment(req, assessment))) {
+      return res.status(404).json({ message: 'Assessment not found' });
+    }
     return res.json({ data: rows.map((r) => serializeSheet(r, req, assessment)) });
   } catch (err) {
     console.error('listTeacherOmrResults', err);
@@ -1801,7 +1933,9 @@ export async function getTeacherOmrLeaderboard(req, res) {
     const assessmentId = oid(req.params.id);
     if (!assessmentId) return res.status(400).json({ message: 'assessment id required' });
     const assessment = await OmrAssessment.findById(assessmentId).lean();
-    if (!assessment) return res.status(404).json({ message: 'Assessment not found' });
+    if (!assessment || !(await teacherCanAccessOmrAssessment(req, assessment))) {
+      return res.status(404).json({ message: 'Assessment not found' });
+    }
 
     const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
     const filter = { assessmentId, status: { $in: ['processed', 'manual'] } };

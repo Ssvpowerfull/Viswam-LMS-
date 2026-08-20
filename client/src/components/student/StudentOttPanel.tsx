@@ -25,9 +25,11 @@ import {
   fetchStudentOttCatalog,
   fetchStudentOttDownloads,
   fetchStudentOttQuota,
+  isOttStreamLimitReached,
   requestStudentOttDownload,
   requestStudentOttStream,
   resolveOttMode,
+  viewLimitToast,
   type OttStreamConfirmResult,
   type OttStreamPayload,
   type SchoolOttQuota,
@@ -278,11 +280,17 @@ export function StudentOttPanel() {
       }
       setStreamBusyId(video._id);
       try {
+        if (isOttStreamLimitReached(video)) {
+          toast({
+            ...viewLimitToast("VIEW_LIMIT_REACHED"),
+            variant: "destructive",
+          });
+          return;
+        }
         const res = await requestStudentOttStream(video._id);
         if (!res.ok || !res.data?.playbackUrl) {
           toast({
-            title: res.code === "VIEW_LIMIT_REACHED" ? "View limit reached" : "Cannot play video",
-            description: res.message || "Streaming is unavailable.",
+            ...viewLimitToast(res.code, res.message),
             variant: "destructive",
           });
           return;
@@ -484,7 +492,7 @@ export function StudentOttPanel() {
                         type="button"
                         size="sm"
                         className="flex-1 bg-sky-600 hover:bg-sky-700"
-                        disabled={streamBusy || busy}
+                        disabled={streamBusy || busy || isOttStreamLimitReached(video)}
                         onClick={() => void startStream(video)}
                       >
                         {streamBusy ? (
@@ -492,7 +500,7 @@ export function StudentOttPanel() {
                         ) : (
                           <Play className="h-4 w-4 mr-1 fill-current" />
                         )}
-                        Watch now
+                        {isOttStreamLimitReached(video) ? "View limit reached" : "Watch now"}
                       </Button>
                     ) : null}
                     {onDevice && !busy ? (

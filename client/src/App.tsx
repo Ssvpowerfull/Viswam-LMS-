@@ -58,6 +58,8 @@ const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
 const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
 const AdminOmrResultsPage = lazy(() => import("./pages/admin/omr-results"));
 const TeacherOmrResultsPage = lazy(() => import("./pages/teacher/omr-results"));
+const TeacherOmrScannerPage = lazy(() => import("./pages/teacher/omr"));
+const StudentOmrResultsPage = lazy(() => import("./pages/student/omr-results"));
 const StudentDailyDoseWordPage = lazy(() => import("./pages/student/daily-dose/word"));
 const StudentDailyDoseQuestionPage = lazy(() => import("./pages/student/daily-dose/question"));
 const StudentDailyDoseHubPage = lazy(() => import("./pages/student/daily-dose/index"));
@@ -201,6 +203,8 @@ function Router() {
       </Route>
       <Route path="/teacher/downloads" component={TeacherDownloadsPage} />
       <Route path="/teacher/omr-results" component={TeacherOmrResultsPage} />
+      <Route path="/teacher/omr" component={TeacherOmrScannerPage} />
+      <Route path="/student/omr-results" component={StudentOmrResultsPage} />
       <Route path="/teacher/daily-dose/word" component={TeacherDailyDoseWordPage} />
       <Route path="/teacher/daily-dose/question" component={TeacherDailyDoseQuestionPage} />
       <Route path="/teacher/daily-dose" component={TeacherDailyDoseHubPage} />

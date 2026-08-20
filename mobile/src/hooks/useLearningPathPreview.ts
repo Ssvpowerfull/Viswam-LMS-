@@ -53,7 +53,7 @@ export function useLearningPathPreview(opts?: Options) {
         setPreview({
           title: row.title || 'Content',
           mode: 'youtube',
-          url: getYouTubeEmbedUrl(url) || watch,
+          url: watch,
           openExternalUrl: watch,
         });
         return;

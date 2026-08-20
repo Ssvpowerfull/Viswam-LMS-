@@ -1,5 +1,6 @@
-import { Filter } from "lucide-react";
+import { Filter, Search } from "lucide-react";
 import { VdBadge, VdChipRow, VdFilterDropdown, VdSurface } from "@/components/desktop/ui/premium";
+import { productLabel } from "@/lib/products";
 
 export type DownloadsSortKey =
   | "newest"
@@ -26,10 +27,13 @@ type Props = {
   selectedClass: string;
   selectedSubject: string;
   sortBy: DownloadsSortKey;
+  query: string;
   onProductChange: (value: string) => void;
   onClassChange: (value: string) => void;
   onSubjectChange: (value: string) => void;
   onSortChange: (value: DownloadsSortKey) => void;
+  onQueryChange: (value: string) => void;
+  onClearFilters?: () => void;
 };
 
 export function DesktopDownloadsRefineCard({
@@ -40,15 +44,19 @@ export function DesktopDownloadsRefineCard({
   selectedClass,
   selectedSubject,
   sortBy,
+  query,
   onProductChange,
   onClassChange,
   onSubjectChange,
   onSortChange,
+  onQueryChange,
+  onClearFilters,
 }: Props) {
   const activeCount = [
     selectedProduct !== "all",
     selectedClass !== "all",
     selectedSubject !== "all",
+    query.trim().length > 0,
   ].filter(Boolean).length;
 
   return (
@@ -67,9 +75,16 @@ export function DesktopDownloadsRefineCard({
             </p>
           </div>
         </div>
-        <VdBadge variant={activeCount > 0 ? "accent" : "muted"}>
-          {activeCount > 0 ? `${activeCount} active` : "All"}
-        </VdBadge>
+        <div className="flex items-center gap-2">
+          {activeCount > 0 && onClearFilters ? (
+            <button type="button" className="vd-downloads-refine__clear" onClick={onClearFilters}>
+              Clear
+            </button>
+          ) : null}
+          <VdBadge variant={activeCount > 0 ? "accent" : "muted"}>
+            {activeCount > 0 ? `${activeCount} active` : "All"}
+          </VdBadge>
+        </div>
       </div>
 
       <div className="vd-downloads-refine__filters">
@@ -79,7 +94,7 @@ export function DesktopDownloadsRefineCard({
             value={selectedProduct}
             options={[
               { value: "all", label: "All products" },
-              ...productOptions.map((code) => ({ value: code, label: code })),
+              ...productOptions.map((code) => ({ value: code, label: productLabel(code) })),
             ]}
             onChange={onProductChange}
           />
@@ -114,6 +129,16 @@ export function DesktopDownloadsRefineCard({
           items={SORT_ITEMS}
           selected={sortBy}
           onSelect={(id) => onSortChange(id as DownloadsSortKey)}
+        />
+      </div>
+
+      <div className="vd-downloads-search">
+        <Search className="vd-downloads-search__icon" />
+        <input
+          className="vd-field-input vd-downloads-search__input"
+          placeholder="Search downloads"
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
         />
       </div>
     </VdSurface>

@@ -55,7 +55,8 @@ export function InlineContentPreview({
   manageOrientation = true,
 }: Props) {
   const insets = useSafeAreaInsets();
-  useOttLandscape(manageOrientation && (mode === 'video' || mode === 'youtube'));
+  // YouTube stays 16:9 in-frame. Landscape lock crops the embed (often off the left).
+  useOttLandscape(manageOrientation && mode === 'video');
 
   useEffect(() => {
     if (!modal) return;
@@ -190,7 +191,9 @@ export function InlineContentPreview({
           mode !== 'audio' &&
           mode !== 'pdf' &&
           mode !== 'spreadsheet' &&
-          (mode === 'youtube' ? styles.mediaStageExpandedFill : styles.mediaStageExpanded),
+          mode !== 'youtube' &&
+          styles.mediaStageExpanded,
+        mode === 'youtube' && styles.mediaStageYoutube,
         expanded && (mode === 'pdf' || mode === 'spreadsheet') && styles.mediaStageDocumentExpanded,
         expanded && mode === 'audio' && styles.mediaStageAudioExpanded,
       ]}
@@ -374,6 +377,15 @@ const styles = StyleSheet.create({
   mediaStage: {
     width: '100%',
     aspectRatio: 16 / 9,
+    backgroundColor: '#000',
+    overflow: 'hidden',
+  },
+  mediaStageYoutube: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    minHeight: 220,
+    maxHeight: '100%',
+    alignSelf: 'center',
     backgroundColor: '#000',
     overflow: 'hidden',
   },

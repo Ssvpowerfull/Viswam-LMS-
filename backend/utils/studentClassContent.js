@@ -4,7 +4,8 @@
 
 export function normalizeClassNumberLabel(value) {
   if (value == null) return '';
-  const s = String(value).trim().replace(/^class\s+/i, '');
+  let s = String(value).trim().replace(/^class\s+/i, '');
+  s = s.replace(/(\d+)\s*(st|nd|rd|th)\b/i, '$1');
   if (/^\d+$/.test(s)) return String(parseInt(s, 10));
   return s;
 }

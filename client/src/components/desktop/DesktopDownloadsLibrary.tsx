@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { CheckSquare, Download, Film, Play, RefreshCw, Search, Square, Trash2 } from "lucide-react";
+import { CheckSquare, Download, Film, Play, RefreshCw, Square, Trash2 } from "lucide-react";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { DesktopDownloadsRefineCard, type DownloadsSortKey } from "@/components/desktop/DesktopDownloadsRefineCard";
@@ -237,19 +237,33 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
 
   const classOptions = useMemo(() => {
     const set = new Set<string>();
-    for (const f of files) if (f.classNumber?.trim()) set.add(f.classNumber.trim());
+    for (const f of files) {
+      if (
+        filterProduct !== "all" &&
+        (f.productCode || "").toUpperCase() !== filterProduct.toUpperCase()
+      ) {
+        continue;
+      }
+      if (f.classNumber?.trim()) set.add(f.classNumber.trim());
+    }
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  }, [files]);
+  }, [files, filterProduct]);
 
   const subjectOptions = useMemo(() => {
     const set = new Set<string>();
     for (const f of files) {
+      if (
+        filterProduct !== "all" &&
+        (f.productCode || "").toUpperCase() !== filterProduct.toUpperCase()
+      ) {
+        continue;
+      }
       if (filterClass !== "all" && String(f.classNumber || "") !== filterClass) continue;
       const name = (f.subjectName || "").trim();
       if (name) set.add(name);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [files, filterClass]);
+  }, [files, filterProduct, filterClass]);
 
   useEffect(() => {
     setFilterSubject("all");
@@ -447,21 +461,20 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
             selectedClass={filterClass}
             selectedSubject={filterSubject}
             sortBy={sortBy}
+            query={query}
             onProductChange={setFilterProduct}
             onClassChange={setFilterClass}
             onSubjectChange={setFilterSubject}
             onSortChange={setSortBy}
+            onQueryChange={setQuery}
+            onClearFilters={() => {
+              setFilterProduct("all");
+              setFilterClass("all");
+              setFilterSubject("all");
+              setQuery("");
+              setSortBy("newest");
+            }}
           />
-
-          <div className="vd-downloads-search">
-            <Search className="vd-downloads-search__icon" />
-            <input
-              className="vd-field-input vd-downloads-search__input"
-              placeholder="Search downloads"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
         </>
       ) : null}
 

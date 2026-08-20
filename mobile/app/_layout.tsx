@@ -3,10 +3,11 @@ import { PushNotificationsBootstrap } from '@/src/components/PushNotificationsBo
 import '@/src/lib/suppress-expo-go-noise';
 import 'react-native-gesture-handler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import Constants from 'expo-constants';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { TvPointerProvider } from '@/src/components/tv/TvPointerContext';
 import { TvPointerRoot } from '@/src/components/tv/TvPointerOverlay';
@@ -23,6 +24,56 @@ import { ensureOttDownloadLifecycle } from '@/src/lib/ott-offline';
 import { disablePerfMonitorOverlay } from '@/src/lib/dev-perf';
 
 disablePerfMonitorOverlay();
+
+/**
+ * Root-level crash guard. expo-router wraps the whole app in a Try/catch and
+ * renders this instead of letting a render-time exception close the app.
+ * Without this, any uncaught error anywhere in the tree kills the process.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View style={errorStyles.container}>
+      <Text style={errorStyles.title}>Something went wrong</Text>
+      <Text style={errorStyles.message}>{error.message}</Text>
+      <Pressable style={errorStyles.button} onPress={retry}>
+        <Text style={errorStyles.buttonText}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const errorStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: Colors.background,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  message: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  button: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 10,
+  },
+  buttonText: {
+    color: Colors.primaryForeground,
+    fontWeight: '700',
+  },
+});
 
 /** Expo Go often has no splash VC after Fast Refresh — calling hide/prevent throws. */
 const isExpoGo = Constants.appOwnership === 'expo';

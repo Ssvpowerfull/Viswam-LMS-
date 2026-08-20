@@ -361,6 +361,8 @@ export function PathsOttVideoDetail({
     }
     if (prefetchedStream) {
       setStreaming(prefetchedStream);
+      setPrefetchedStream(null);
+      streamPrefetchRef.current = null;
       return;
     }
     setStreamingLoading(true);
@@ -368,7 +370,12 @@ export function PathsOttVideoDetail({
       const result = await (streamPrefetchRef.current ??
         startOttStreamSession(contentId, audience, streamSource));
       if (!result.ok) {
-        Alert.alert('Cannot play online', result.message);
+        Alert.alert(
+          result.code === 'VIEW_LIMIT_REACHED' || /view limit reached/i.test(result.message || '')
+            ? 'View limit reached'
+            : 'Cannot play online',
+          result.message,
+        );
         return;
       }
       setPrefetchedStream(result.session);

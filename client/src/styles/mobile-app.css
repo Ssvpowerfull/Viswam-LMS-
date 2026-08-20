@@ -1507,6 +1507,7 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  overflow: visible;
   background:
     radial-gradient(circle at 100% 0%, var(--m-accent-muted), transparent 32%),
     var(--m-surface);
@@ -1561,6 +1562,21 @@
 
 .viswam-desktop-app .vd-downloads-refine__sort .vd-chip-row {
   margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.viswam-desktop-app .vd-downloads-refine__clear {
+  border: none;
+  background: transparent;
+  color: var(--m-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+.viswam-desktop-app .vd-downloads-refine__clear:hover {
+  text-decoration: underline;
 }
 
 .viswam-desktop-app .vd-downloads-search {
@@ -1629,8 +1645,9 @@
 
 .viswam-desktop-app .vd-download-card__thumb {
   display: flex;
-  height: 5.5rem;
-  width: 5.5rem;
+  width: 10.5rem;
+  height: auto;
+  aspect-ratio: 16 / 9;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;

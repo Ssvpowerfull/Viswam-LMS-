@@ -220,7 +220,7 @@ export function SuperAdminOmrManager() {
   const [testName, setTestName] = useState('');
   const [productCode, setProductCode] = useState('');
   const [assignmentTag, setAssignmentTag] = useState('');
-  const [classNumber, setClassNumber] = useState('8');
+  const [classNumber, setClassNumber] = useState('');
   const [examDate, setExamDate] = useState('');
   const [durationMinutes, setDurationMinutes] = useState('30');
   const [totalQuestions, setTotalQuestions] = useState('50');
@@ -336,7 +336,7 @@ export function SuperAdminOmrManager() {
     setProgram('');
     setTestName('');
     setAssignmentTag('');
-    setClassNumber('8');
+    setClassNumber('');
     setExamDate('');
     setDurationMinutes('30');
     setTotalQuestions('50');
@@ -920,7 +920,7 @@ export function SuperAdminOmrManager() {
               />
             </View>
           </View>
-          <SaField label="Class" value={classNumber} onChangeText={setClassNumber} placeholder="6th" />
+          <SaField label="Class" value={classNumber} onChangeText={setClassNumber} placeholder="6" />
           <View style={styles.twoCol}>
             <View style={styles.col}>
               <SaField
@@ -1123,7 +1123,7 @@ export function SuperAdminOmrManager() {
             </View>
             <View style={styles.saveCol}>
               <SaButton
-                label={busy ? 'Saving…' : 'Confirm & Save'}
+                label={busy ? 'Saving…' : 'Confirm & Publish'}
                 onPress={() => void save(true)}
                 disabled={busy}
                 loading={busy}

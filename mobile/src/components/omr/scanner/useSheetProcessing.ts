@@ -81,7 +81,6 @@ type Params = {
   onScanned: (result: OmrScanResult, uri: string) => void;
   dispatch: React.Dispatch<ScannerAction>;
   isCancelled: () => boolean;
-  reviewUnsure?: (result: OmrScanResult) => Promise<OmrScanResult>;
   /** When roll conflicts, let teacher edit roll or discard. */
   reviewRollConflict?: (
     roll: string,
@@ -101,7 +100,6 @@ export function useSheetProcessing({
   onScanned,
   dispatch,
   isCancelled,
-  reviewUnsure,
   reviewRollConflict,
 }: Params) {
   const rollsRef = useRef<string[]>(capturedRollNumbers || []);
@@ -112,9 +110,6 @@ export function useSheetProcessing({
   const commit = useCallback(
     async (result: OmrScanResult, uri: string, previewUri: string) => {
       let finalResult = result;
-      if (reviewUnsure) {
-        finalResult = await reviewUnsure(result);
-      }
       if (isCancelled()) return;
 
       let roll = finalResult.rollNumber?.trim() || null;
@@ -222,7 +217,7 @@ export function useSheetProcessing({
       });
       onScanned(finalResult, uri);
     },
-    [dispatch, isCancelled, onScanned, reviewRollConflict, reviewUnsure],
+    [dispatch, isCancelled, onScanned, reviewRollConflict],
   );
 
   /**

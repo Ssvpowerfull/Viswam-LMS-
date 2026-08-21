@@ -33,17 +33,11 @@ import {
 import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
 import { processDocument } from './scanner/OmrProcessor';
-import { UnsureAnswersModal } from './scanner/UnsureAnswersModal';
 import {
   RollConflictModal,
   type RollConflictDecision,
 } from './scanner/RollConflictModal';
-import {
-  applyTeacherMarks,
-  getUnsureQuestionNumbers,
-  waitAtLeast,
-  type OmrOption,
-} from './scanner/unsureQuestions';
+import { waitAtLeast } from './scanner/unsureQuestions';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -89,13 +83,6 @@ function rollNeedsManualCheck(sheet: CapturedSheet): boolean {
   if (!digits || digits === '0') return true;
   if (digits.length >= 6) return false;
   return sheet.scanResult?.rollNumberComplete === false;
-}
-
-function sortedMultiMarked(result: OmrScanResult | undefined): number[] {
-  const raw = result?.multiMarkedQuestions || [];
-  return [...new Set(raw.map(Number).filter((n) => Number.isFinite(n) && n >= 1))].sort(
-    (a, b) => a - b,
-  );
 }
 
 /** Mirrors the backend's finalize_roll_number trim/gap rule: leading and
@@ -252,33 +239,11 @@ export function TeacherOmrScannerScreen() {
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(
     null,
   );
-  const [galleryUnsure, setGalleryUnsure] = useState<{
-    result: OmrScanResult;
-    questions: number[];
-    resolve: (next: OmrScanResult) => void;
-  } | null>(null);
   const [galleryRollConflict, setGalleryRollConflict] = useState<{
     roll: string;
     alreadyOnServer: boolean;
     resolve: (decision: RollConflictDecision) => void;
   } | null>(null);
-
-  const reviewGalleryUnsure = useCallback((result: OmrScanResult) => {
-    const questions = getUnsureQuestionNumbers(result);
-    if (!questions.length) return Promise.resolve(result);
-    return new Promise<OmrScanResult>((resolve) => {
-      setGalleryUnsure({ result, questions, resolve });
-    });
-  }, []);
-
-  const finishGalleryUnsure = useCallback(
-    (next: OmrScanResult) => {
-      const pending = galleryUnsure;
-      setGalleryUnsure(null);
-      pending?.resolve(next);
-    },
-    [galleryUnsure],
-  );
 
   const reviewGalleryRollConflict = useCallback((roll: string, alreadyOnServer: boolean) => {
     return new Promise<RollConflictDecision>((resolve) => {
@@ -759,10 +724,6 @@ export function TeacherOmrScannerScreen() {
       setCameraOpen(false);
       return;
     }
-    if (galleryUnsure) {
-      finishGalleryUnsure(galleryUnsure.result);
-      return;
-    }
     if (galleryRollConflict) {
       finishGalleryRollConflict('discard');
       return;
@@ -798,10 +759,8 @@ export function TeacherOmrScannerScreen() {
     leaveOmrScreen();
   }, [
     cameraOpen,
-    finishGalleryUnsure,
     finishGalleryRollConflict,
     finishSubmitRollConflict,
-    galleryUnsure,
     galleryRollConflict,
     submitRollConflict,
     leaveOmrScreen,
@@ -962,7 +921,6 @@ export function TeacherOmrScannerScreen() {
               studentFound: null,
             };
           }
-          scanResult = await reviewGalleryUnsure(scanResult);
           handleScanned(scanResult, uri);
           const keptRoll = (scanResult.rollNumber || '').trim().toUpperCase();
           if (keptRoll) seenRolls.add(keptRoll);
@@ -1608,14 +1566,6 @@ export function TeacherOmrScannerScreen() {
                               </Text>
                             </View>
                           ) : null}
-                          {sortedMultiMarked(item.scanResult).length > 0 ? (
-                            <View style={styles.detailPill}>
-                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
-                                Multiple marked: Q
-                                {sortedMultiMarked(item.scanResult).join(', Q')}
-                              </Text>
-                            </View>
-                          ) : null}
                           {item.scanResult.studentFound === false ? (
                             <View style={styles.detailPill}>
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
@@ -1770,20 +1720,6 @@ export function TeacherOmrScannerScreen() {
         capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
       />
 
-      <UnsureAnswersModal
-        visible={Boolean(galleryUnsure)}
-        result={galleryUnsure?.result || null}
-        questions={galleryUnsure?.questions || []}
-        onSkip={() => {
-          if (!galleryUnsure) return;
-          finishGalleryUnsure(galleryUnsure.result);
-        }}
-        onSave={(marks: Record<number, OmrOption[]>) => {
-          if (!galleryUnsure) return;
-          finishGalleryUnsure(applyTeacherMarks(galleryUnsure.result, marks));
-        }}
-      />
-
       <RollConflictModal
         visible={Boolean(galleryRollConflict)}
         roll={galleryRollConflict?.roll || ''}
@@ -1801,7 +1737,7 @@ export function TeacherOmrScannerScreen() {
       />
 
       <Modal
-        visible={pendingGalleryUris.length > 0 && !galleryUnsure && !galleryRollConflict}
+        visible={pendingGalleryUris.length > 0 && !galleryRollConflict}
         animationType="slide"
         transparent
         onRequestClose={cancelPendingGallery}

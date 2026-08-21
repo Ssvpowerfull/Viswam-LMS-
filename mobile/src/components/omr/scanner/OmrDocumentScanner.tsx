@@ -17,13 +17,7 @@ import { ScannerBanners } from './ScannerBanners';
 import { ScannerFooter } from './ScannerFooter';
 import { useAutoResume, useScannerState } from './ScannerStateMachine';
 import { useSheetProcessing } from './useSheetProcessing';
-import { UnsureAnswersModal } from './UnsureAnswersModal';
 import { RollConflictModal, type RollConflictDecision } from './RollConflictModal';
-import {
-  applyTeacherMarks,
-  getUnsureQuestionNumbers,
-  type OmrOption,
-} from './unsureQuestions';
 import type { Quad } from './useCornerDrag';
 
 type Props = {
@@ -34,12 +28,6 @@ type Props = {
   onScanned: (result: OmrScanResult, uri: string) => void;
   capturedRollNumbers?: string[];
   existingScannedRolls?: string[];
-};
-
-type UnsureReview = {
-  result: OmrScanResult;
-  questions: number[];
-  resolve: (next: OmrScanResult) => void;
 };
 
 type RollConflictReview = {
@@ -73,7 +61,6 @@ export function OmrDocumentScanner({
 
   const cancelledRef = useRef(false);
   const shutterLockRef = useRef(false);
-  const [unsureReview, setUnsureReview] = useState<UnsureReview | null>(null);
   const [rollConflict, setRollConflict] = useState<RollConflictReview | null>(null);
 
   useEffect(() => {
@@ -83,20 +70,6 @@ export function OmrDocumentScanner({
       cancelledRef.current = true;
     };
   }, [visible]);
-
-  const reviewUnsure = useCallback((result: OmrScanResult) => {
-    const questions = getUnsureQuestionNumbers(result);
-    if (!questions.length) return Promise.resolve(result);
-    return new Promise<OmrScanResult>((resolve) => {
-      setUnsureReview({ result, questions, resolve });
-    });
-  }, []);
-
-  const finishUnsure = useCallback((next: OmrScanResult) => {
-    const pending = unsureReview;
-    setUnsureReview(null);
-    pending?.resolve(next);
-  }, [unsureReview]);
 
   const reviewRollConflict = useCallback((roll: string, alreadyOnServer: boolean) => {
     return new Promise<RollConflictDecision>((resolve) => {
@@ -117,15 +90,11 @@ export function OmrDocumentScanner({
         finishRollConflict('discard');
         return true;
       }
-      if (unsureReview) {
-        finishUnsure(unsureReview.result);
-        return true;
-      }
       onClose();
       return true;
     });
     return () => sub.remove();
-  }, [visible, unsureReview, rollConflict, finishUnsure, finishRollConflict, onClose]);
+  }, [visible, rollConflict, finishRollConflict, onClose]);
 
   const { runCapture, confirmCorrection } = useSheetProcessing({
     assessmentId,
@@ -134,16 +103,15 @@ export function OmrDocumentScanner({
     onScanned,
     dispatch,
     isCancelled: () => cancelledRef.current,
-    reviewUnsure,
     reviewRollConflict,
   });
 
   const detectionEnabled =
-    visible && state.phase === 'idle' && Boolean(permission?.granted) && !unsureReview;
+    visible && state.phase === 'idle' && Boolean(permission?.granted);
   const { tick, stop: stopDetection } = useLiveDetectionLoop({ enabled: detectionEnabled, camera });
 
   const captureAndProcess = useCallback(async () => {
-    if (shutterLockRef.current || state.phase !== 'idle' || unsureReview) return;
+    if (shutterLockRef.current || state.phase !== 'idle') return;
     shutterLockRef.current = true;
     stopDetection();
     autoCapture.reset();
@@ -164,7 +132,7 @@ export function OmrDocumentScanner({
     } finally {
       shutterLockRef.current = false;
     }
-  }, [autoCapture, camera, dispatch, runCapture, state.phase, stopDetection, unsureReview]);
+  }, [autoCapture, camera, dispatch, runCapture, state.phase, stopDetection]);
 
   useEffect(() => {
     if (!detectionEnabled) autoCapture.reset();
@@ -186,7 +154,7 @@ export function OmrDocumentScanner({
     void runCapture(state.photoUri, quad);
   };
 
-  const busy = state.phase === 'processing' && !unsureReview;
+  const busy = state.phase === 'processing';
   const manualAdjusting = state.phase === 'manual-adjust';
   const showingCorrection = state.phase === 'confirm-correction' && Boolean(state.pendingCorrection);
   const tooSmall = isDocumentTooSmall(tick?.fillFraction ?? null);
@@ -290,9 +258,9 @@ export function OmrDocumentScanner({
           <SafeAreaView style={StyleSheet.absoluteFill} edges={['bottom']} pointerEvents="box-none">
             <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 10 }]}>
               <Pressable
-                style={[styles.closeBtn, (busy || Boolean(unsureReview)) && styles.closeBtnDisabled]}
+                style={[styles.closeBtn, busy && styles.closeBtnDisabled]}
                 onPress={() => {
-                  if (busy || unsureReview) return;
+                  if (busy) return;
                   onClose();
                 }}
                 accessibilityLabel="Close camera"
@@ -312,7 +280,7 @@ export function OmrDocumentScanner({
             <View style={styles.footer}>
               <ScannerFooter
                 needsRetake={state.phase === 'failed'}
-                showShutter={state.phase === 'idle' && !unsureReview}
+                showShutter={state.phase === 'idle'}
                 busy={busy}
                 statusText={statusText}
                 onShutter={() => void captureAndProcess()}
@@ -322,20 +290,6 @@ export function OmrDocumentScanner({
             </View>
           </SafeAreaView>
         ) : null}
-
-        <UnsureAnswersModal
-          visible={Boolean(unsureReview)}
-          result={unsureReview?.result || null}
-          questions={unsureReview?.questions || []}
-          onSkip={() => {
-            if (!unsureReview) return;
-            finishUnsure(unsureReview.result);
-          }}
-          onSave={(marks: Record<number, OmrOption[]>) => {
-            if (!unsureReview) return;
-            finishUnsure(applyTeacherMarks(unsureReview.result, marks));
-          }}
-        />
 
         <RollConflictModal
           visible={Boolean(rollConflict)}
@@ -354,7 +308,7 @@ export function OmrDocumentScanner({
       animationType="slide"
       presentationStyle="fullScreen"
       onRequestClose={() => {
-        if (state.phase === 'processing' || state.phase === 'confirm-correction' || unsureReview) return;
+        if (state.phase === 'processing' || state.phase === 'confirm-correction') return;
         onClose();
       }}
       statusBarTranslucent

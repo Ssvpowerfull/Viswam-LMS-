@@ -895,8 +895,13 @@ def scan(
 
     def decode_roll(positions, thr):
         digits, confs, amb = [], [], []
+        # Answer-grid Otsu is often ~120 while real roll ink scores 65–110.
+        # That gap is why a 10-digit fill like 2200031952 becomes "22": the
+        # two dark 2s clear the high bar, the 0s (and later digits) do not,
+        # then finalize_roll_number trims the unmarked tail.
+        roll_thr = float(min(thr, 58.0))
         for idx, opts in enumerate(positions):
-            label, conf, ambiguous = pick_single(opts, thr)
+            label, conf, ambiguous = pick_single(opts, roll_thr)
             # Dominance gate: a real pen mark is 3-6x darker than its column's
             # median bubble; border/glyph latches barely clear 1.3x. Kills
             # phantom digits (e.g. empty columns all reading "9" off the box
@@ -905,10 +910,11 @@ def scan(
                 scores = [s for _, s in opts]
                 med = float(np.median(scores))
                 top = max(scores)
+                second = sorted(scores)[-2] if len(scores) > 1 else 0.0
                 # Digit 0 needs a slightly harder dominance gate — empty printed
-                # rings latch onto "0". Still keep it mild enough for real
-                # Viswam rolls like 2600016054 that legitimately contain zeros.
-                need = 2.05 if label == '0' else 1.8
+                # rings latch onto "0". Skip the extra strictness when 0 already
+                # crushes the runner-up (real Viswam zeros, e.g. 2200031952).
+                need = 2.05 if (label == '0' and (top - second) < 40.0) else 1.8
                 if top < need * max(med, 1.0):
                     label, conf, ambiguous = None, 0.0, False
             if label is None:
@@ -929,26 +935,10 @@ def scan(
     # geometric signal), rather than gating on how many digits already
     # happened to clear the strict first pass — a roll with 3-4 confident
     # digits and a couple of soft gaps (e.g. "4346___6") deserves the same
-    # pen-only micro-search as a mostly-filled one. `aligned` (document-
-    # boundary detection) is a weaker proxy for warp trust than warp_lock
-    # itself, so it's no longer required here. Still never run on soft
+    # pen-only micro-search as a mostly-filled one. Still never run on soft
     # fallbacks / blank sheets — micro-search would hit printed glyphs.
-    # Also skip when roll ring anchors are sparse — recovery invents digits.
-    #
-    # Search radius: a homography that clears the roll-anchor sufficiency
-    # gate (scanner.py's ROLL_ANCHOR_MIN/ROLL_FIELD_ANCHOR_MIN check above)
-    # can still be measurably off *within* the roll block specifically — the
-    # anchor count gate only guards against too few anchors, not anchors
-    # clustered off to one side of the block while the far columns drift.
-    # Reproduced on a real compressed capture: columns near the middle of
-    # the grid decoded cleanly while columns at both edges scored near-zero
-    # (not just "unmarked" — the sample point itself had landed off the true
-    # ink) under the old 8px search. Roll digit rows are ~35px apart
-    # (grid_offset.estimate_roll_column_offsets' own docstring), so widening
-    # to 16px stays safely under half that pitch — enough room to recover
-    # the drifted edge columns without risking a lock onto the adjacent
-    # digit row. Matches the search radius already used by the raw-fallback
-    # whole-roll retry further below.
+    # Also skip when roll ring anchors are sparse — recovery invents digits
+    # from the neighboring row (verified on latest_test.jpg).
     filled_n = sum(1 for d in roll_digits if d != '_')
     if (
         (not soft_fallback)
@@ -964,7 +954,7 @@ def scan(
             for opt in pos['options']:
                 fr, d, lc = header_metrics(opt['x'], opt['y'], search=16, position=pos['position'])
                 opts.append((str(opt['digit']), float(d * (0.65 + 0.35 * lc))))
-            label, conf, ambiguous = pick_single(opts, header_threshold)
+            label, conf, ambiguous = pick_single(opts, min(header_threshold, 58.0))
             if label is not None and not ambiguous and conf >= 0.7:
                 # Never invent a weak leading/trailing 0 into a blank column.
                 if label == '0' and conf < 0.85:
@@ -1003,9 +993,6 @@ def scan(
                 return None
             return y0 + int(my), top_d
 
-        # Calibrate TRUE row geometry from the columns that already read:
-        # their marks tell us exactly where each digit row sits on THIS sheet
-        # (immune to residual field drift). y(row) = a + b*row via lstsq.
         rows_known, ys_known = [], []
         for idx, pos in enumerate(positions_sorted):
             if roll_digits[idx] == '_':

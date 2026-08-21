@@ -81,8 +81,11 @@ function rollNeedsManualCheck(sheet: CapturedSheet): boolean {
   const roll = String(sheet.rollNumber || '').trim();
   const digits = roll.replace(/\D/g, '');
   if (!digits || digits === '0') return true;
-  if (digits.length >= 6) return false;
-  return sheet.scanResult?.rollNumberComplete === false;
+  // Incomplete reads must be reviewed even when 6+ digits were guessed —
+  // otherwise a 10-digit fill that only locked "22" (or a gappy 311112_8)
+  // skips the 10-box editor.
+  if (sheet.scanResult?.rollNumberComplete === false) return true;
+  return false;
 }
 
 /** Mirrors the backend's finalize_roll_number trim/gap rule: leading and

@@ -1,4 +1,5 @@
 import { getProductClassNumbers, type Product } from '@/src/lib/super-admin/products';
+import { isOpenAccessProduct } from '@/src/lib/product-groups';
 
 export function isAbacusProductRef(codeOrProduct: string | Product): boolean;
 export function isAbacusProductRef(codeOrName?: string, name?: string): boolean;
@@ -136,7 +137,11 @@ export function stripAbacusAssignmentRows<T extends { productCode?: string }>(
 }
 
 export function defaultNonAbacusProduct(products: Product[]): Product | undefined {
-  return products.find((p) => !isAbacusProductRef(p)) || products[0];
+  return (
+    products.find((p) => !isAbacusProductRef(p) && !isOpenAccessProduct(p)) ||
+    products.find((p) => !isAbacusProductRef(p)) ||
+    products[0]
+  );
 }
 
 /** Minimal license row when Abacus is toggled on separately from book products. */

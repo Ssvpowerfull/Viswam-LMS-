@@ -19,6 +19,8 @@ export type Product = {
   description?: string;
   /** Superadmin family group e.g. Risers, Winners, Prime, Abacus */
   productGroup?: string;
+  /** Visible on Admin/Teacher/Student dashboards without school assignment. */
+  openAccess?: boolean;
   posterUrl?: string;
   isPremium?: boolean;
   structureType?: ProductStructureType;

@@ -376,6 +376,8 @@ export function StreamingDashboardShell({
   roleCaption,
   slides,
   myPrograms,
+  vocationalCourses,
+  edutalks,
   centurySkillsPrograms,
   centurySkillsSubtitle,
   onLogout,
@@ -390,6 +392,10 @@ export function StreamingDashboardShell({
   roleCaption: string;
   slides: DashSlide[];
   myPrograms: DashTile[];
+  /** Open-access Vocational Courses — separate from My Programs. */
+  vocationalCourses?: DashTile[];
+  /** Open-access Edutalks — separate from My Programs. */
+  edutalks?: DashTile[];
   /** Admin — platform catalog programs not licensed for this school. */
   centurySkillsPrograms?: DashTile[];
   centurySkillsSubtitle?: string;
@@ -447,6 +453,20 @@ export function StreamingDashboardShell({
           subtitle={centurySkillsSubtitle}
           tiles={centurySkillsPrograms}
           showLocked
+        />
+      ) : null}
+      {vocationalCourses?.length ? (
+        <ProgramRail
+          title="Vocational Courses"
+          tiles={vocationalCourses}
+          onPressProduct={handleProductPress}
+        />
+      ) : null}
+      {edutalks?.length ? (
+        <ProgramRail
+          title="Edutalks"
+          tiles={edutalks}
+          onPressProduct={handleProductPress}
         />
       ) : null}
     </VdPage>

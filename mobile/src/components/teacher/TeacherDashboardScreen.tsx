@@ -512,7 +512,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
     [showAbacus, productScope],
   );
 
-  const { myPrograms, unsubscribedPrograms } = useMemo(
+  const { myPrograms, unsubscribedPrograms, vocationalCourses, edutalks } = useMemo(
     () =>
       buildDashboardProgramTiles(assignedProducts, {
         includeAbacus: showAbacus,
@@ -590,6 +590,8 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
             slides={bannerSlides}
             myPrograms={myPrograms}
             programsLoading={programsLoading}
+            vocationalCourses={vocationalCourses}
+            edutalks={edutalks}
             centurySkillsPrograms={unsubscribedPrograms}
             onOpenPaths={goPaths}
             onOpenVideo={(contentId, productCode) =>

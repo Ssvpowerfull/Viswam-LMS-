@@ -112,7 +112,7 @@ export function StudentDashboardScreen() {
   const includeAbacus = hasAbacusAccess(user);
   const showAbacus = includeAbacus && bootstrap != null;
 
-  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
+  const { myPrograms, unsubscribedPrograms, vocationalCourses, edutalks } = useMemo(() => {
     const studentScope = buildStudentProductScope(bootstrap);
     const fromScope = assignedProductsFromScope(studentScope);
     const assigned = sortLicensedProductsByCatalogOrder(
@@ -185,6 +185,8 @@ export function StudentDashboardScreen() {
           slides={bannerSlides}
           myPrograms={myPrograms}
           programsLoading={programsLoading}
+          vocationalCourses={vocationalCourses}
+          edutalks={edutalks}
           centurySkillsPrograms={unsubscribedPrograms}
           onOpenPaths={openPrograms}
           onOpenProduct={openProgram}

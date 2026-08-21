@@ -31,6 +31,7 @@ import {
   splitDistrictForEdit,
 } from "@/lib/india-locations";
 import { fetchProducts, getProductClassNumbers, productLabel, type Product } from "@/lib/products";
+import { isOpenAccessProduct } from "@/lib/product-groups";
 import {
   SchoolProductAssignmentEditor,
   newProductAssignmentRow,
@@ -126,7 +127,11 @@ function stripAbacusAssignmentRows(
 }
 
 function defaultNonAbacusProduct(products: Product[]) {
-  return products.find((p) => !isAbacusCatalogProduct(p)) || products[0];
+  return (
+    products.find((p) => !isAbacusCatalogProduct(p) && !isOpenAccessProduct(p)) ||
+    products.find((p) => !isAbacusCatalogProduct(p)) ||
+    products[0]
+  );
 }
 
 function stripAbacusFromSchoolProducts<

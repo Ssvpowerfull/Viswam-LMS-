@@ -22,7 +22,14 @@ import {
   getProductClassNumbers,
   getProductLevelNumbers,
 } from "@/lib/products";
-import { PRODUCT_GROUP_OPTIONS, normalizeProductGroup } from "@/lib/product-groups";
+import {
+  CURRICULUM_PRODUCT_GROUP_OPTIONS,
+  OPEN_ACCESS_PRODUCT_GROUPS,
+  PRODUCT_POSTER_SIZE_HINT,
+  isOpenAccessProduct,
+  normalizeProductGroup,
+  type OpenAccessProductGroup,
+} from "@/lib/product-groups";
 import { ACADEMIC_STREAM_OPTIONS } from "@/lib/academic-streams";
 import {
   Select,
@@ -495,16 +502,32 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
   const [uploadingCreatePoster, setUploadingCreatePoster] = useState(false);
   const [uploadingEditPosterCode, setUploadingEditPosterCode] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [openAccessCreateGroup, setOpenAccessCreateGroup] = useState<OpenAccessProductGroup | null>(
+    null,
+  );
+  const [openAccessForm, setOpenAccessForm] = useState({ code: "", name: "", posterUrl: "" });
+  const [creatingOpenAccess, setCreatingOpenAccess] = useState(false);
+  const [uploadingOpenAccessPoster, setUploadingOpenAccessPoster] = useState(false);
 
   const productsByGroup = useMemo(() => {
     const map = new Map<string, Product[]>();
     for (const p of products) {
+      if (isOpenAccessProduct(p)) continue;
       const group = normalizeProductGroup(p.productGroup) || "Other";
       if (!map.has(group)) map.set(group, []);
       map.get(group)!.push(p);
     }
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [products]);
+
+  const openAccessByGroup = useMemo(
+    () =>
+      OPEN_ACCESS_PRODUCT_GROUPS.map((group) => ({
+        group,
+        products: products.filter((p) => normalizeProductGroup(p.productGroup) === group),
+      })),
+    [products],
+  );
 
   const resetCreateForm = () => {
     setFormMeta({ code: "", name: "", description: "", productGroup: "", posterUrl: "" });
@@ -574,6 +597,51 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
     }
   };
 
+  const resetOpenAccessForm = () => {
+    setOpenAccessForm({ code: "", name: "", posterUrl: "" });
+    setOpenAccessCreateGroup(null);
+  };
+
+  const handleCreateOpenAccess = async (group: OpenAccessProductGroup) => {
+    if (!openAccessForm.code.trim() || !openAccessForm.name.trim()) {
+      toast({
+        title: "Name and code required",
+        description: "Enter a product name and product code.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setCreatingOpenAccess(true);
+    const token = localStorage.getItem("authToken");
+    const res = await fetch(`${API_BASE_URL}/api/super-admin/products`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token || ""}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        code: openAccessForm.code.trim().toUpperCase().replace(/\s+/g, "_"),
+        name: openAccessForm.name.trim(),
+        productGroup: group,
+        posterUrl: openAccessForm.posterUrl.trim() || undefined,
+        openAccess: true,
+        isPremium: true,
+        structureType: "class_based",
+        catalogClassNumbers: [],
+      }),
+    });
+    setCreatingOpenAccess(false);
+    if (res.ok) {
+      invalidateAdminProductWorkspaceCache();
+      resetOpenAccessForm();
+      toast({ title: "Product created", description: `Added to ${group}.` });
+      await load();
+    } else {
+      const j = await res.json().catch(() => ({}));
+      toast({ title: "Failed", description: j.message, variant: "destructive" });
+    }
+  };
+
   const startEdit = (p: Product) => {
     setEditingCode(p.code);
     setEditCatalog((m) => ({ ...m, [p.code]: productToEdit(p) }));
@@ -594,10 +662,13 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
       toast({ title: "Name required", description: "Product name cannot be empty.", variant: "destructive" });
       return;
     }
-    const catalogErr = validateCatalog(edit);
-    if (catalogErr) {
-      toast({ title: "Catalog required", description: catalogErr, variant: "destructive" });
-      return;
+    const openAccess = isOpenAccessProduct(p) || isOpenAccessProduct(meta);
+    if (!openAccess) {
+      const catalogErr = validateCatalog(edit);
+      if (catalogErr) {
+        toast({ title: "Catalog required", description: catalogErr, variant: "destructive" });
+        return;
+      }
     }
     setSavingCatalogCode(p.code);
     const result = await updateProduct(p.code, {
@@ -605,8 +676,9 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
       description: meta.description.trim(),
       productGroup: meta.productGroup.trim() || "",
       posterUrl: meta.posterUrl.trim() || "",
-      periodUseSubtopics: meta.periodUseSubtopics,
-      ...buildSavePayload(edit),
+      ...(openAccess
+        ? { openAccess: true }
+        : { periodUseSubtopics: meta.periodUseSubtopics, ...buildSavePayload(edit) }),
     });
     setSavingCatalogCode(null);
     if (result.ok) {
@@ -643,7 +715,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
       {!embedded ? (
         <SuperAdminPageHeader
           title="Product catalog"
-          description="Class-based products need class numbers; level-based products need level numbers (and optional categories). Use “Same subjects for all classes” when every class shares one subject list."
+          description="Class-based products need class numbers; level-based products need level numbers. Vocational Courses and Edutalks are added separately and appear on Admin, Teacher, and Student dashboards without assignment."
           icon={Package}
         />
       ) : null}
@@ -694,7 +766,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
                   <SelectValue placeholder="e.g. Risers, Winners" />
                 </SelectTrigger>
                 <SelectContent>
-                  {PRODUCT_GROUP_OPTIONS.map((g) => (
+                  {CURRICULUM_PRODUCT_GROUP_OPTIONS.map((g) => (
                     <SelectItem key={g} value={g}>
                       {g}
                     </SelectItem>
@@ -763,9 +835,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
                 </Button>
               </div>
             ) : (
-              <p className="text-xs text-slate-500">
-                Optional. Shown on school dashboards (recommended ~600×800 JPG or PNG, max 5MB).
-              </p>
+              <p className="text-xs text-slate-500">{PRODUCT_POSTER_SIZE_HINT}</p>
             )}
           </div>
 
@@ -825,9 +895,342 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
       </Card>
       ) : null}
 
+      {openAccessByGroup.map(({ group, products: groupProducts }) => {
+        const isCreating = openAccessCreateGroup === group;
+        return (
+          <section key={group} className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-[var(--brand-navy)]">{group}</h2>
+                <Badge variant="secondary" className="rounded-full text-[10px]">
+                  {groupProducts.length}
+                </Badge>
+              </div>
+              {!isCreating ? (
+                <Button
+                  type="button"
+                  className="rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)]"
+                  onClick={() => {
+                    setOpenAccessForm({ code: "", name: "", posterUrl: "" });
+                    setOpenAccessCreateGroup(group);
+                  }}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Product
+                </Button>
+              ) : null}
+            </div>
+            <p className="text-sm text-slate-600">
+              Visible automatically to Admin, Teacher, and Student dashboards on mobile and desktop.
+              No school or user assignment required.
+            </p>
+
+            {isCreating ? (
+              <Card className="rounded-2xl border-2 border-[var(--brand-navy)]/10">
+                <CardHeader>
+                  <CardTitle className="text-lg text-[var(--brand-navy)]">
+                    New {group} product
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <Label>Product Name</Label>
+                      <Input
+                        placeholder="Display name"
+                        value={openAccessForm.name}
+                        onChange={(e) =>
+                          setOpenAccessForm((m) => ({ ...m, name: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label>Product Code</Label>
+                      <Input
+                        placeholder="e.g. VOC_WELDING"
+                        value={openAccessForm.code}
+                        onChange={(e) =>
+                          setOpenAccessForm((m) => ({ ...m, code: e.target.value }))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={`open-access-poster-${group}`}>Upload Image</Label>
+                    <Input
+                      id={`open-access-poster-${group}`}
+                      type="file"
+                      accept="image/*"
+                      className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-orange-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-orange-700 hover:file:bg-orange-100"
+                      disabled={uploadingOpenAccessPoster}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingOpenAccessPoster(true);
+                        const result = await uploadProductPoster(file);
+                        setUploadingOpenAccessPoster(false);
+                        e.target.value = "";
+                        if (result.ok && result.posterUrl) {
+                          setOpenAccessForm((m) => ({ ...m, posterUrl: result.posterUrl! }));
+                        } else {
+                          toast({
+                            title: "Image upload failed",
+                            description: result.message,
+                            variant: "destructive",
+                          });
+                        }
+                      }}
+                    />
+                    <p className="text-xs text-slate-500">{PRODUCT_POSTER_SIZE_HINT}</p>
+                    {uploadingOpenAccessPoster ? (
+                      <p className="text-xs text-slate-500">Uploading image…</p>
+                    ) : null}
+                    {openAccessForm.posterUrl ? (
+                      <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                        <img
+                          src={resolveProductPosterUrl(
+                            openAccessForm.posterUrl,
+                            openAccessForm.posterUrl,
+                          )}
+                          alt="Product image preview"
+                          className="h-16 w-16 rounded-md object-cover"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 shrink-0"
+                          onClick={() => setOpenAccessForm((m) => ({ ...m, posterUrl: "" }))}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      className="w-fit rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)]"
+                      onClick={() => void handleCreateOpenAccess(group)}
+                      disabled={
+                        creatingOpenAccess ||
+                        !openAccessForm.code.trim() ||
+                        !openAccessForm.name.trim()
+                      }
+                    >
+                      {creatingOpenAccess ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Plus className="mr-2 h-4 w-4" />
+                      )}
+                      Create product
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-fit rounded-xl"
+                      onClick={resetOpenAccessForm}
+                      disabled={creatingOpenAccess}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : null}
+
+            {groupProducts.length === 0 && !isCreating ? (
+              <p className="text-sm text-slate-400">No {group} products yet.</p>
+            ) : (
+              <div className={cn("grid gap-4", embedded ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-3")}>
+                {groupProducts.map((p) => {
+                  const meta = editMeta[p.code] || productToMetaEdit(p);
+                  const isEditing = editingCode === p.code;
+                  return (
+                    <Card key={p.code} className="rounded-2xl border-2 border-[var(--brand-navy)]/10">
+                      <CardHeader className="pb-2">
+                        {!isEditing && (meta.posterUrl || p.posterUrl) ? (
+                          <img
+                            src={resolveProductPosterUrl(
+                              meta.posterUrl || p.posterUrl,
+                              meta.posterUrl || p.posterUrl,
+                            )}
+                            alt={`${p.name} image`}
+                            className="mb-3 h-28 w-full rounded-xl object-cover"
+                          />
+                        ) : null}
+                        <div className="mb-2 flex items-start justify-between gap-2">
+                          {isEditing ? (
+                            <div className="min-w-0 flex-1 space-y-3">
+                              <div>
+                                <Label>Product Name</Label>
+                                <Input
+                                  value={meta.name}
+                                  onChange={(e) =>
+                                    setEditMeta((m) => ({
+                                      ...m,
+                                      [p.code]: { ...meta, name: e.target.value },
+                                    }))
+                                  }
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <Label htmlFor={`open-poster-${p.code}`}>Upload Image</Label>
+                                <Input
+                                  id={`open-poster-${p.code}`}
+                                  type="file"
+                                  accept="image/*"
+                                  className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-orange-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-orange-700 hover:file:bg-orange-100"
+                                  disabled={uploadingEditPosterCode === p.code}
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    setUploadingEditPosterCode(p.code);
+                                    const result = await uploadProductPoster(file);
+                                    setUploadingEditPosterCode(null);
+                                    e.target.value = "";
+                                    if (result.ok && result.posterUrl) {
+                                      setEditMeta((m) => ({
+                                        ...m,
+                                        [p.code]: { ...meta, posterUrl: result.posterUrl! },
+                                      }));
+                                    } else {
+                                      toast({
+                                        title: "Image upload failed",
+                                        description: result.message,
+                                        variant: "destructive",
+                                      });
+                                    }
+                                  }}
+                                />
+                                <p className="text-xs text-slate-500">{PRODUCT_POSTER_SIZE_HINT}</p>
+                                {meta.posterUrl ? (
+                                  <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                                    <img
+                                      src={resolveProductPosterUrl(meta.posterUrl, meta.posterUrl)}
+                                      alt="Preview"
+                                      className="h-14 w-14 rounded-md object-cover"
+                                    />
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() =>
+                                        setEditMeta((m) => ({
+                                          ...m,
+                                          [p.code]: { ...meta, posterUrl: "" },
+                                        }))
+                                      }
+                                    >
+                                      Remove image
+                                    </Button>
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <CardTitle className="text-base leading-snug text-[var(--brand-navy)] line-clamp-2">
+                                {p.name}
+                              </CardTitle>
+                              <p className="text-xs font-mono text-slate-500">{p.code}</p>
+                            </div>
+                          )}
+                          {!isEditing ? (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 border-slate-200 text-[var(--brand-navy)] hover:bg-slate-50"
+                                onClick={() => startEdit(p)}
+                                aria-label={`Edit ${p.name}`}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="h-8 w-8 border-slate-200 hover:bg-red-50 hover:border-red-200"
+                                    disabled={deletingCode === p.code}
+                                    aria-label={`Delete ${p.name}`}
+                                  >
+                                    {deletingCode === p.code ? (
+                                      <Loader2 className="h-4 w-4 animate-spin text-red-600" />
+                                    ) : (
+                                      <Trash2 className="h-4 w-4 text-red-600" />
+                                    )}
+                                  </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle>Delete product?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                      Remove <strong>{p.name}</strong> ({p.code}) from {group}.
+                                    </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction
+                                      className="bg-red-600 hover:bg-red-700"
+                                      onClick={() => handleDelete(p)}
+                                    >
+                                      Delete
+                                    </AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
+                            </div>
+                          ) : null}
+                        </div>
+                      </CardHeader>
+                      {isEditing ? (
+                        <CardContent>
+                          <p className="mb-3 text-xs font-mono text-slate-500">{p.code}</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="rounded-xl bg-[var(--brand-navy)] hover:bg-[var(--brand-navy-hover)]"
+                              onClick={() => saveProduct(p)}
+                              disabled={savingCatalogCode === p.code || !meta.name.trim()}
+                            >
+                              {savingCatalogCode === p.code ? (
+                                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                              ) : (
+                                <Save className="h-4 w-4 mr-2" />
+                              )}
+                              Save changes
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => cancelEdit(p)}
+                              disabled={savingCatalogCode === p.code}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </CardContent>
+                      ) : null}
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
+
       {embedded ? (
         <div className="space-y-1">
-          <h2 className="text-base font-bold text-slate-900">Product catalog ({products.length})</h2>
+          <h2 className="text-base font-bold text-slate-900">
+            Licensed catalog ({productsByGroup.reduce((n, [, list]) => n + list.length, 0)})
+          </h2>
           <p className="text-sm leading-relaxed text-slate-600">
             Assign a <strong>Product group</strong> (Risers, Winners, …). For subjects, use stream
             combinations M · MP · MBIC · MBIPC · MPC · MBC or type custom names.
@@ -907,7 +1310,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
                               <SelectValue placeholder="e.g. Risers, Winners" />
                             </SelectTrigger>
                             <SelectContent>
-                              {PRODUCT_GROUP_OPTIONS.map((g) => (
+                              {CURRICULUM_PRODUCT_GROUP_OPTIONS.map((g) => (
                                 <SelectItem key={g} value={g}>
                                   {g}
                                 </SelectItem>
@@ -982,7 +1385,7 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
                               </Button>
                             </div>
                           ) : (
-                            <p className="text-xs text-slate-500">Optional dashboard artwork (max 5MB).</p>
+                            <p className="text-xs text-slate-500">{PRODUCT_POSTER_SIZE_HINT}</p>
                           )}
                         </div>
                         <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-3">

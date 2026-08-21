@@ -12,8 +12,22 @@ export const PRODUCT_GROUP_OPTIONS = [
   'Brain Bytes',
   'Financial Literacy',
   'Reasoning & Aptitude',
+  'Vocational Courses',
+  'Edutalks',
   'Other',
 ];
+
+/** Groups that skip school/user assignment and appear on every Admin/Teacher/Student dashboard. */
+export const OPEN_ACCESS_PRODUCT_GROUPS = ['Vocational Courses', 'Edutalks'];
+
+/** Licensed curriculum groups shown in the main Super Admin “Add product” form. */
+export const CURRICULUM_PRODUCT_GROUP_OPTIONS = PRODUCT_GROUP_OPTIONS.filter(
+  (g) => !OPEN_ACCESS_PRODUCT_GROUPS.includes(g),
+);
+
+/** Dashboard poster artwork for open-access (and catalog) products. */
+export const PRODUCT_POSTER_SIZE_HINT =
+  'Required size: 600 × 800 px (3:4 portrait). JPG or PNG, max 5 MB.';
 
 /** Map PLATFORM_PRODUCT_CATALOG keys → Superadmin product group. */
 export const CATALOG_KEY_TO_PRODUCT_GROUP = {
@@ -35,4 +49,16 @@ export function normalizeProductGroup(value) {
     (g) => g.toLowerCase() === raw.toLowerCase(),
   );
   return hit || raw;
+}
+
+export function isOpenAccessProductGroup(value) {
+  const group = normalizeProductGroup(value);
+  if (!group) return false;
+  return OPEN_ACCESS_PRODUCT_GROUPS.some((g) => g.toLowerCase() === group.toLowerCase());
+}
+
+export function isOpenAccessProduct(product) {
+  if (!product) return false;
+  if (product.openAccess === true) return true;
+  return isOpenAccessProductGroup(product.productGroup);
 }

@@ -9,6 +9,7 @@ import {
   type ProductAssignmentRow,
 } from '@/src/lib/school-product-assignments';
 import { isLevelBasedProduct, type Product } from '@/src/lib/super-admin/products';
+import { licensableProducts } from '@/src/lib/product-groups';
 import { colors, radius, spacing } from '@/src/theme';
 
 type Props = {
@@ -27,7 +28,7 @@ export function SchoolProductAssignmentNative({
 }: Props) {
   const productOptions = [
     { value: '', label: 'Select book product' },
-    ...catalogProducts.map((p) => ({ value: p.code, label: p.name })),
+    ...licensableProducts(catalogProducts).map((p) => ({ value: p.code, label: p.name })),
   ];
 
   const updateRow = (id: string, patch: Partial<ProductAssignmentRow>) => {

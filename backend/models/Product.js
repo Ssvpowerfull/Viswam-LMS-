@@ -28,6 +28,14 @@ const productSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    /**
+     * When true, the product is visible to Admin/Teacher/Student dashboards
+     * without school or user assignment (Vocational Courses, Edutalks).
+     */
+    openAccess: {
+      type: Boolean,
+      default: false,
+    },
     /** Dashboard / catalog poster image URL (uploaded via super-admin). */
     posterUrl: {
       type: String,

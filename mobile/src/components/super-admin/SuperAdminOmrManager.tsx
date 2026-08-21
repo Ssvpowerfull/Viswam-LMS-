@@ -47,7 +47,7 @@ import {
   isAcademicStreamCode,
   normalizeAcademicStream,
 } from '@/src/lib/academic-streams';
-import { normalizeProductGroup } from '@/src/lib/product-groups';
+import { isOpenAccessProduct, normalizeProductGroup } from '@/src/lib/product-groups';
 
 function assignmentTagFromRow(row: OmrAssessment): string {
   const stream = normalizeAcademicStream(row.stream);
@@ -940,6 +940,7 @@ export function SuperAdminOmrManager() {
             options={
               products.length
                 ? [...products]
+                    .filter((p) => !isOpenAccessProduct(p))
                     .sort((a, b) =>
                       String(normalizeProductGroup(a.productGroup) || 'Other').localeCompare(
                         String(normalizeProductGroup(b.productGroup) || 'Other'),

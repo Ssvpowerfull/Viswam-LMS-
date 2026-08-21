@@ -59,7 +59,7 @@ import {
   isAcademicStreamCode,
   normalizeAcademicStream,
 } from '@/lib/academic-streams';
-import { normalizeProductGroup } from '@/lib/product-groups';
+import { isOpenAccessProduct, normalizeProductGroup } from '@/lib/product-groups';
 
 type Mode = 'list' | 'form' | 'results';
 
@@ -125,6 +125,7 @@ export default function OmrAssessmentManagement() {
   const productGroupsForSelect = useMemo(() => {
     const map = new Map<string, Product[]>();
     for (const p of products) {
+      if (isOpenAccessProduct(p)) continue;
       const group = normalizeProductGroup(p.productGroup) || 'Other';
       if (!map.has(group)) map.set(group, []);
       map.get(group)!.push(p);

@@ -8,7 +8,7 @@ export default function SuperAdminProductsMobile({ onBack }: { onBack?: () => vo
   return (
     <SuperAdminPageShell
       title="Products"
-      subtitle="Group as Risers, Winners, Prime, … and add subject combinations (M, MP, MBIC, MBIPC, MPC, MBC)."
+      subtitle="Group as Risers, Winners, Prime, … plus Vocational Courses and Edutalks (auto-visible, no assignment)."
       onBack={onBack}
       showBack={Boolean(onBack)}
     >

@@ -63,6 +63,10 @@ type Props = {
   myPrograms: DashboardProgramTile[];
   /** Show skeleton posters in My Programs while the first fetch is in flight. */
   programsLoading?: boolean;
+  /** Open-access Vocational Courses — separate from My Programs. */
+  vocationalCourses?: DashboardProgramTile[];
+  /** Open-access Edutalks — separate from My Programs. */
+  edutalks?: DashboardProgramTile[];
   /** Admin home - catalog programs the school has not licensed yet. */
   centurySkillsPrograms?: DashboardProgramTile[];
   /** @deprecated download-only mode - kept for cache compatibility */
@@ -492,6 +496,8 @@ export function StreamingDashboardShell({
   slides,
   myPrograms,
   programsLoading,
+  vocationalCourses,
+  edutalks,
   centurySkillsPrograms,
   continueVideos = [],
   continueVideosLoading,
@@ -556,6 +562,20 @@ export function StreamingDashboardShell({
           subtitle={CENTURY_SKILLS_SUBTITLE}
           products={centurySkillsPrograms}
           showLocked
+        />
+      ) : null}
+      {vocationalCourses?.length ? (
+        <ProgramRowRail
+          title="Vocational Courses"
+          products={vocationalCourses}
+          onPressProduct={handleProductPress}
+        />
+      ) : null}
+      {edutalks?.length ? (
+        <ProgramRowRail
+          title="Edutalks"
+          products={edutalks}
+          onPressProduct={handleProductPress}
         />
       ) : null}
       </View>

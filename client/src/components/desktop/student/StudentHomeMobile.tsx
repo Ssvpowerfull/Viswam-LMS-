@@ -123,7 +123,7 @@ export default function StudentHomeMobile() {
     [openPaths, setLocation],
   );
 
-  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
+  const { myPrograms, unsubscribedPrograms, vocationalCourses, edutalks } = useMemo(() => {
     const showAbacus = includeAbacus && bootstrap != null;
     return buildDashboardProgramTiles(assignedProducts, openProduct, {
       includeAbacus: showAbacus,
@@ -167,6 +167,8 @@ export default function StudentHomeMobile() {
       roleCaption={studentCaption}
       slides={slides}
       myPrograms={myPrograms}
+      vocationalCourses={vocationalCourses}
+      edutalks={edutalks}
       centurySkillsPrograms={unsubscribedPrograms}
       centurySkillsSubtitle={CENTURY_SKILLS_SUBTITLE}
       onLogout={handleLogout}

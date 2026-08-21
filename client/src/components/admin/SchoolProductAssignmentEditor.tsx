@@ -24,6 +24,7 @@ import {
   isLevelBasedProduct,
   type Product,
 } from "@/lib/products";
+import { licensableProducts } from "@/lib/product-groups";
 import { academicStreamLabel } from "@/lib/academic-streams";
 import { cn } from "@/lib/utils";
 
@@ -402,6 +403,7 @@ export function SchoolProductAssignmentEditor({
   defaultMaxStrength: controlledDefaultMaxStrength,
   onDefaultMaxStrengthChange,
 }: Props) {
+  const assignableProducts = licensableProducts(catalogProducts);
   const [internalDefaultMaxStrength, setInternalDefaultMaxStrength] = useState("");
   const defaultMaxStrength = controlledDefaultMaxStrength ?? internalDefaultMaxStrength;
   const setDefaultMaxStrength = onDefaultMaxStrengthChange ?? setInternalDefaultMaxStrength;
@@ -531,7 +533,7 @@ export function SchoolProductAssignmentEditor({
                       <SelectValue placeholder="Select book product" />
                     </SelectTrigger>
                     <SelectContent>
-                      {catalogProducts.map((p) => (
+                      {assignableProducts.map((p) => (
                         <SelectItem key={p.code} value={p.code}>
                           {p.name}
                         </SelectItem>

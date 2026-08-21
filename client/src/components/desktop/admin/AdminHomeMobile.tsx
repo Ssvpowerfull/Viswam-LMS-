@@ -187,7 +187,7 @@ export default function AdminHomeMobile({
     [openPaths, setLocation],
   );
 
-  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
+  const { myPrograms, unsubscribedPrograms, vocationalCourses, edutalks } = useMemo(() => {
     const catalog =
       workspace?.catalogProducts ?? productScope?.catalogProducts ?? null;
 
@@ -238,6 +238,8 @@ export default function AdminHomeMobile({
       return {
         myPrograms: [abacusTile, ...curriculumPrograms],
         unsubscribedPrograms: centuryWithoutAbacus,
+        vocationalCourses: tiles.vocationalCourses,
+        edutalks: tiles.edutalks,
       };
     }
 
@@ -246,6 +248,8 @@ export default function AdminHomeMobile({
       unsubscribedPrograms: abacusTile
         ? [...centuryWithoutAbacus, abacusTile]
         : centuryWithoutAbacus,
+      vocationalCourses: tiles.vocationalCourses,
+      edutalks: tiles.edutalks,
     };
   }, [
     assignedProducts,
@@ -266,6 +270,8 @@ export default function AdminHomeMobile({
       roleCaption="School admin — students, teachers & learning library"
       slides={slides}
       myPrograms={myPrograms}
+      vocationalCourses={vocationalCourses}
+      edutalks={edutalks}
       centurySkillsPrograms={unsubscribedPrograms}
       centurySkillsSubtitle={CENTURY_SKILLS_SUBTITLE}
       onLogout={onLogout}

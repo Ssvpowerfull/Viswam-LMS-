@@ -66,6 +66,8 @@ export type TeacherProductScope = {
     productCode: string;
     productName: string;
     structureType?: string;
+    productGroup?: string;
+    openAccess?: boolean;
     posterUrl?: string;
     updatedAt?: string;
     sortOrder?: number;

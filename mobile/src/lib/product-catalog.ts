@@ -4,6 +4,8 @@ import { getProductPoster, normalizePosterKey } from '@/src/lib/product-posters'
 import {
   withLmsAbacusProductAssignments,
 } from '@/src/lib/school-abacus';
+import { isOpenAccessProduct, isOpenAccessProductGroup, normalizeProductGroup } from '@/src/lib/product-groups';
+import type { OpenAccessProductGroup } from '@/src/lib/product-groups';
 
 export type PlatformProductCatalogEntry = {
   key: string;
@@ -101,9 +103,86 @@ export type DashboardProgramTile = PlatformProductCatalogEntry & {
   productName?: string;
   assigned: boolean;
   structureType?: string;
+  productGroup?: string;
   /** Optional bundled poster artwork; falls back to gradient + icon. */
   image?: ImageSourcePropType;
 };
+
+type CatalogProductBrief = {
+  productCode: string;
+  productName?: string;
+  posterUrl?: string;
+  posterCacheKey?: string;
+  updatedAt?: string;
+  productGroup?: string;
+  openAccess?: boolean;
+};
+
+function isOpenAccessAssigned(
+  product: { productCode?: string; productGroup?: string; openAccess?: boolean; productName?: string },
+  catalog?: CatalogProductBrief[] | null,
+): boolean {
+  if (looksLikeOpenAccessCatalogRow(product)) return true;
+  const code = String(product.productCode || '').trim().toUpperCase();
+  if (!code || !catalog?.length) return false;
+  return catalog.some(
+    (row) =>
+      looksLikeOpenAccessCatalogRow(row) &&
+      String(row.productCode || '').trim().toUpperCase() === code,
+  );
+}
+
+function looksLikeOpenAccessCatalogRow(product: {
+  productCode?: string;
+  productName?: string;
+  productGroup?: string;
+  openAccess?: boolean;
+}): boolean {
+  if (isOpenAccessProduct(product)) return true;
+  if (isOpenAccessProductGroup(product.productGroup)) return true;
+  const group = normalizeProductGroup(product.productGroup || product.productName || product.productCode);
+  return group === 'Vocational Courses' || group === 'Edutalks';
+}
+
+function buildOpenAccessGroupTiles(
+  catalog: CatalogProductBrief[] | null | undefined,
+  group: OpenAccessProductGroup,
+): DashboardProgramTile[] {
+  if (!catalog?.length) return [];
+  const tiles: DashboardProgramTile[] = [];
+  const seen = new Set<string>();
+  for (const product of catalog) {
+    if (!looksLikeOpenAccessCatalogRow(product)) continue;
+    const resolvedGroup =
+      normalizeProductGroup(product.productGroup) ||
+      normalizeProductGroup(product.productName) ||
+      normalizeProductGroup(product.productCode);
+    if (resolvedGroup !== group) continue;
+    const code = String(product.productCode || '').trim();
+    if (!code || seen.has(code.toUpperCase())) continue;
+    seen.add(code.toUpperCase());
+    const posterFromDb = getProductPoster(
+      undefined,
+      product.posterUrl,
+      product.posterCacheKey || product.updatedAt || product.posterUrl,
+    );
+    const posterKey = normalizePosterKey(code) || code;
+    tiles.push({
+      key: code,
+      aliases: [],
+      name: product.productName || code,
+      subtitle: group,
+      gradient: ['#0B1F3A', '#153456'],
+      icon: 'book-outline',
+      productCode: code,
+      productName: product.productName || code,
+      assigned: true,
+      productGroup: group,
+      image: posterFromDb ?? getProductPoster(posterKey),
+    });
+  }
+  return tiles;
+}
 
 function productHaystack(code?: string, name?: string): string {
   return `${code || ''} ${name || ''}`.toLowerCase().replace(/[_-]+/g, ' ');
@@ -329,8 +408,16 @@ export function dedupeDashboardTilesByCatalog<
   return [...grouped.values()];
 }
 
-export const CENTURY_SKILLS_LABEL = 'Viswam School Association programs';
+export const CENTURY_SKILLS_LABEL = 'Viswam - SAP';
 export const CENTURY_SKILLS_SUBTITLE = 'Programs not yet licensed for your school';
+
+export type DashboardProgramTiles = {
+  myPrograms: DashboardProgramTile[];
+  allPrograms: DashboardProgramTile[];
+  unsubscribedPrograms: DashboardProgramTile[];
+  vocationalCourses: DashboardProgramTile[];
+  edutalks: DashboardProgramTile[];
+};
 
 export function buildDashboardProgramTiles(
   assigned: Array<{
@@ -339,37 +426,36 @@ export function buildDashboardProgramTiles(
     structureType?: string;
     posterUrl?: string;
     posterCacheKey?: string;
+    productGroup?: string;
   }>,
   options?: {
     includeAbacus?: boolean;
     /** Active products from API — required to hide deleted/inactive catalog tiles. */
-    activeCatalogProducts?: Array<{
-      productCode: string;
-      productName?: string;
-      posterUrl?: string;
-      posterCacheKey?: string;
-      updatedAt?: string;
-    }> | null;
+    activeCatalogProducts?: CatalogProductBrief[] | null;
   },
-): { myPrograms: DashboardProgramTile[]; allPrograms: DashboardProgramTile[]; unsubscribedPrograms: DashboardProgramTile[] } {
+): DashboardProgramTiles {
+  const catalog = options?.activeCatalogProducts;
   const uniqueAssigned = dedupeLicensedProductsByCatalog(
     withLmsAbacusProductAssignments(assigned, options?.includeAbacus),
-  );
+  ).filter((product) => !isOpenAccessAssigned(product, catalog));
+
+  const vocationalCourses = buildOpenAccessGroupTiles(catalog, 'Vocational Courses');
+  const edutalks = buildOpenAccessGroupTiles(catalog, 'Edutalks');
 
   const myPrograms: DashboardProgramTile[] = dedupeDashboardTilesByCatalog(
     uniqueAssigned.map((product) => {
-    const catalog = matchPlatformProduct(product.productCode, product.productName);
+    const matched = matchPlatformProduct(product.productCode, product.productName);
     const cacheKey = product.posterCacheKey || product.posterUrl;
     const posterFromDb = getProductPoster(undefined, product.posterUrl, cacheKey);
-    if (catalog) {
+    if (matched) {
       return {
-        ...catalog,
-        key: catalog.key,
+        ...matched,
+        key: matched.key,
         productCode: product.productCode,
-        productName: catalog.name,
+        productName: matched.name,
         assigned: true,
         structureType: product.structureType,
-        image: posterFromDb ?? getProductPoster(catalog.key),
+        image: posterFromDb ?? getProductPoster(matched.key),
       };
     }
     const posterKey = normalizePosterKey(product.productCode) || product.productCode;
@@ -377,13 +463,16 @@ export function buildDashboardProgramTiles(
       key: product.productCode,
       aliases: [],
       name: product.productName,
-      subtitle: product.structureType === 'level_based' ? 'Level-based program' : 'Class-based program',
-      gradient: ['#0B1F3A', '#153456'],
-      icon: 'book-outline',
+      subtitle:
+        product.productGroup ||
+        (product.structureType === 'level_based' ? 'Level-based program' : 'Class-based program'),
+      gradient: ['#0B1F3A', '#153456'] as [string, string],
+      icon: 'book-outline' as const,
       productCode: product.productCode,
       productName: product.productName,
       assigned: true,
       structureType: product.structureType,
+      productGroup: product.productGroup,
       image: posterFromDb ?? getProductPoster(posterKey),
     };
   }),
@@ -393,11 +482,11 @@ export function buildDashboardProgramTiles(
     uniqueAssigned.map((p) => matchPlatformProduct(p.productCode, p.productName)?.key || p.productCode),
   );
 
-  const activeCatalog = options?.activeCatalogProducts;
+  const activeCatalog = catalog;
   // Until the live catalog arrives, skip the static lineup so deleted products
   // never flash under “21st Century Skills”.
   if (activeCatalog == null) {
-    return { myPrograms, allPrograms: [], unsubscribedPrograms: [] };
+    return { myPrograms, allPrograms: [], unsubscribedPrograms: [], vocationalCourses, edutalks };
   }
 
   const activeByCatalogKey = new Map<
@@ -451,6 +540,7 @@ export function buildDashboardProgramTiles(
   for (const product of activeCatalog) {
     const catalog = matchPlatformProduct(product.productCode, product.productName);
     if (catalog) continue;
+    if (looksLikeOpenAccessCatalogRow(product)) continue;
     const key = String(product.productCode || '').trim();
     if (!key || coveredKeys.has(key)) continue;
     const isAssigned = uniqueAssigned.some(
@@ -479,5 +569,5 @@ export function buildDashboardProgramTiles(
 
   const unsubscribedPrograms = allPrograms.filter((entry) => !entry.assigned);
 
-  return { myPrograms, allPrograms, unsubscribedPrograms };
+  return { myPrograms, allPrograms, unsubscribedPrograms, vocationalCourses, edutalks };
 }

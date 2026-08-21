@@ -41,7 +41,14 @@ import {
   type ProductCatalogEdit,
   type ProductMetaEdit,
 } from '@/src/lib/super-admin/products';
-import { PRODUCT_GROUP_OPTIONS, normalizeProductGroup } from '@/src/lib/product-groups';
+import {
+  CURRICULUM_PRODUCT_GROUP_OPTIONS,
+  OPEN_ACCESS_PRODUCT_GROUPS,
+  PRODUCT_POSTER_SIZE_HINT,
+  isOpenAccessProduct,
+  normalizeProductGroup,
+  type OpenAccessProductGroup,
+} from '@/src/lib/product-groups';
 import { invalidateAdminContentCache } from '@/src/lib/admin-api';
 import { invalidateTeacherContentCache } from '@/src/lib/teacher-api';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
@@ -73,9 +80,20 @@ export function SuperAdminProductsManager() {
   const [uploadingCreatePoster, setUploadingCreatePoster] = useState(false);
   const [uploadingEditPosterCode, setUploadingEditPosterCode] = useState<string | null>(null);
   const [form, setForm] = useState<ProductCatalogEdit>(emptyProductCatalogEdit());
+  const [openAccessCreateGroup, setOpenAccessCreateGroup] = useState<OpenAccessProductGroup | null>(
+    null,
+  );
+  const [openAccessCode, setOpenAccessCode] = useState('');
+  const [openAccessName, setOpenAccessName] = useState('');
+  const [openAccessPosterUrl, setOpenAccessPosterUrl] = useState('');
+  const [openAccessPosterPreviewUri, setOpenAccessPosterPreviewUri] = useState('');
+  const [uploadingOpenAccessPoster, setUploadingOpenAccessPoster] = useState(false);
 
   const persistPosterUrl = async (product: Product, posterUrl: string): Promise<boolean> => {
-    const res = await updateProduct(product.code, { posterUrl });
+    const res = await updateProduct(product.code, {
+      posterUrl,
+      ...(isOpenAccessProduct(product) ? { openAccess: true } : {}),
+    });
     if (!res.ok) {
       setMsg(res.message || 'Failed to save poster');
       return false;
@@ -156,12 +174,30 @@ export function SuperAdminProductsManager() {
   const productsByGroup = useMemo(() => {
     const map = new Map<string, Product[]>();
     for (const p of products) {
+      if (isOpenAccessProduct(p)) continue;
       const group = normalizeProductGroup(p.productGroup) || 'Other';
       if (!map.has(group)) map.set(group, []);
       map.get(group)!.push(p);
     }
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [products]);
+
+  const openAccessByGroup = useMemo(
+    () =>
+      OPEN_ACCESS_PRODUCT_GROUPS.map((group) => ({
+        group,
+        products: products.filter((p) => normalizeProductGroup(p.productGroup) === group),
+      })),
+    [products],
+  );
+
+  const resetOpenAccessForm = () => {
+    setOpenAccessCode('');
+    setOpenAccessName('');
+    setOpenAccessPosterUrl('');
+    setOpenAccessPosterPreviewUri('');
+    setOpenAccessCreateGroup(null);
+  };
 
   const handleCreate = async () => {
     if (!code.trim() || !name.trim()) {
@@ -195,6 +231,34 @@ export function SuperAdminProductsManager() {
     }
   };
 
+  const handleCreateOpenAccess = async (group: OpenAccessProductGroup) => {
+    if (!openAccessCode.trim() || !openAccessName.trim()) {
+      setMsg('Product name and product code are required');
+      return;
+    }
+    setSaving(true);
+    setMsg('');
+    const res = await createProduct({
+      code: openAccessCode.trim().toUpperCase().replace(/\s+/g, '_'),
+      name: openAccessName.trim(),
+      productGroup: group,
+      posterUrl: openAccessPosterUrl.trim() || undefined,
+      openAccess: true,
+      structureType: 'class_based',
+      catalogClassNumbers: [],
+    });
+    setSaving(false);
+    if (res.ok) {
+      invalidateAdminContentCache();
+      invalidateTeacherContentCache();
+      setMsg(`${group} product created`);
+      resetOpenAccessForm();
+      await load({ silent: true });
+    } else {
+      setMsg(res.message || 'Create failed');
+    }
+  };
+
   const startEdit = (p: Product) => {
     setEditingCode(p.code);
     setEditCatalog((m) => ({ ...m, [p.code]: productToEdit(p) }));
@@ -215,10 +279,13 @@ export function SuperAdminProductsManager() {
       setMsg('Product name is required');
       return;
     }
-    const catalogErr = validateProductCatalog(edit);
-    if (catalogErr) {
-      setMsg(catalogErr);
-      return;
+    const openAccess = isOpenAccessProduct(p) || isOpenAccessProduct(meta);
+    if (!openAccess) {
+      const catalogErr = validateProductCatalog(edit);
+      if (catalogErr) {
+        setMsg(catalogErr);
+        return;
+      }
     }
     setSavingCatalogCode(p.code);
     setMsg('');
@@ -227,8 +294,9 @@ export function SuperAdminProductsManager() {
       description: meta.description.trim(),
       productGroup: meta.productGroup.trim() || '',
       posterUrl: meta.posterUrl.trim() || '',
-      periodUseSubtopics: meta.periodUseSubtopics,
-      ...buildProductSavePayload(edit),
+      ...(openAccess
+        ? { openAccess: true }
+        : { periodUseSubtopics: meta.periodUseSubtopics, ...buildProductSavePayload(edit) }),
     });
     setSavingCatalogCode(null);
     if (res.ok) {
@@ -302,7 +370,7 @@ export function SuperAdminProductsManager() {
             <OttFilterDropdown
               label="Product group"
               value={createProductGroup}
-              options={PRODUCT_GROUP_OPTIONS.map((g) => ({ value: g, label: g }))}
+              options={CURRICULUM_PRODUCT_GROUP_OPTIONS.map((g) => ({ value: g, label: g }))}
               onChange={(g) => setCreateProductGroup(g || '')}
             />
             <SaField
@@ -350,7 +418,7 @@ export function SuperAdminProductsManager() {
               variant="outline"
               disabled={uploadingCreatePoster}
             />
-            <Text style={styles.posterHint}>Optional dashboard artwork (JPG/PNG, max 5MB).</Text>
+            <Text style={styles.posterHint}>{PRODUCT_POSTER_SIZE_HINT}</Text>
             <Text style={styles.miniLabel}>Product structure</Text>
             <ChipRow
               items={dedupeChipItems([
@@ -380,7 +448,207 @@ export function SuperAdminProductsManager() {
           </SaPanel>
         )}
 
-        <SectionTitle>Product catalog ({products.length})</SectionTitle>
+        {openAccessByGroup.map(({ group, products: groupProducts }) => {
+          const isCreating = openAccessCreateGroup === group;
+          return (
+            <View key={group} style={{ gap: spacing.sm, marginBottom: spacing.md }}>
+              <View style={styles.openAccessHead}>
+                <Text style={styles.groupHeading}>
+                  {group} ({groupProducts.length})
+                </Text>
+                {!isCreating ? (
+                  <SaButton
+                    label="+ Add Product"
+                    onPress={() => {
+                      resetOpenAccessForm();
+                      setOpenAccessCreateGroup(group);
+                    }}
+                  />
+                ) : null}
+              </View>
+              <Text style={styles.desc}>
+                Visible automatically to Admin, Teacher, and Student dashboards. No assignment
+                required. {PRODUCT_POSTER_SIZE_HINT}
+              </Text>
+
+              {isCreating ? (
+                <SaPanel title={`New ${group} product`}>
+                  <SaField
+                    label="Product Name"
+                    value={openAccessName}
+                    onChangeText={setOpenAccessName}
+                    placeholder="Display name"
+                  />
+                  <SaField
+                    label="Product Code"
+                    value={openAccessCode}
+                    onChangeText={setOpenAccessCode}
+                    placeholder="e.g. VOC_WELDING"
+                  />
+                  <Text style={styles.miniLabel}>Upload Image</Text>
+                  {openAccessPosterPreviewUri || openAccessPosterUrl ? (
+                    <View style={styles.posterPreviewWrap}>
+                      <Image
+                        source={{
+                          uri:
+                            openAccessPosterPreviewUri ||
+                            resolveProductPosterPreviewUrl(openAccessPosterUrl) ||
+                            '',
+                        }}
+                        style={styles.posterPreview}
+                      />
+                      <Pressable
+                        onPress={() => {
+                          setOpenAccessPosterUrl('');
+                          setOpenAccessPosterPreviewUri('');
+                        }}
+                        style={styles.posterRemove}
+                      >
+                        <Text style={styles.posterRemoveText}>Remove</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  <SaButton
+                    label={uploadingOpenAccessPoster ? 'Uploading image…' : 'Choose image'}
+                    onPress={() => {
+                      void (async () => {
+                        setUploadingOpenAccessPoster(true);
+                        setMsg('');
+                        await pickAndUploadPoster((posterUrl, previewUri) => {
+                          setOpenAccessPosterUrl(posterUrl);
+                          setOpenAccessPosterPreviewUri(previewUri);
+                        });
+                        setUploadingOpenAccessPoster(false);
+                      })();
+                    }}
+                    variant="outline"
+                    disabled={uploadingOpenAccessPoster}
+                  />
+                  <Text style={styles.posterHint}>{PRODUCT_POSTER_SIZE_HINT}</Text>
+                  <SaButton
+                    label="Create product"
+                    onPress={() => void handleCreateOpenAccess(group)}
+                    loading={saving}
+                    disabled={!openAccessCode.trim() || !openAccessName.trim()}
+                  />
+                  <SaButton
+                    label="Cancel"
+                    onPress={resetOpenAccessForm}
+                    variant="outline"
+                    disabled={saving}
+                  />
+                </SaPanel>
+              ) : null}
+
+              {groupProducts.length === 0 && !isCreating ? (
+                <Text style={styles.empty}>No {group} products yet.</Text>
+              ) : (
+                groupProducts.map((p) => {
+                  const meta = editMeta[p.code] || productToMetaEdit(p);
+                  const isEditing = editingCode === p.code;
+                  return (
+                    <View key={p.code} style={styles.productCard}>
+                      {!isEditing && (meta.posterUrl || p.posterUrl) ? (
+                        <Image
+                          source={{
+                            uri:
+                              resolveProductPosterPreviewUrl(meta.posterUrl || p.posterUrl) || '',
+                          }}
+                          style={styles.cardPoster}
+                        />
+                      ) : null}
+                      <View style={styles.cardHead}>
+                        <View style={styles.cardHeadText}>
+                          {isEditing ? (
+                            <>
+                              <SaField
+                                label="Product Name"
+                                value={meta.name}
+                                onChangeText={(name) =>
+                                  setEditMeta((m) => ({ ...m, [p.code]: { ...meta, name } }))
+                                }
+                              />
+                              <Text style={styles.miniLabel}>Upload Image</Text>
+                              {meta.posterUrl ? (
+                                <Image
+                                  source={{
+                                    uri: resolveProductPosterPreviewUrl(meta.posterUrl) || '',
+                                  }}
+                                  style={styles.posterPreview}
+                                />
+                              ) : null}
+                              <SaButton
+                                label={
+                                  uploadingEditPosterCode === p.code
+                                    ? 'Uploading image…'
+                                    : 'Choose image'
+                                }
+                                onPress={() => {
+                                  void (async () => {
+                                    setUploadingEditPosterCode(p.code);
+                                    setMsg('');
+                                    await pickAndUploadPoster(async (posterUrl) => {
+                                      setEditMeta((m) => ({
+                                        ...m,
+                                        [p.code]: { ...meta, posterUrl },
+                                      }));
+                                      const saved = await persistPosterUrl(p, posterUrl);
+                                      if (saved) setMsg(`${meta.name.trim() || p.name} image saved`);
+                                    });
+                                    setUploadingEditPosterCode(null);
+                                  })();
+                                }}
+                                variant="outline"
+                                disabled={uploadingEditPosterCode === p.code}
+                              />
+                              <Text style={styles.posterHint}>{PRODUCT_POSTER_SIZE_HINT}</Text>
+                            </>
+                          ) : (
+                            <>
+                              <Text style={styles.title}>{p.name}</Text>
+                              <Text style={styles.code}>{p.code}</Text>
+                            </>
+                          )}
+                        </View>
+                        <View style={styles.cardActions}>
+                          {!isEditing ? (
+                            <SaButton label="Edit" onPress={() => startEdit(p)} variant="outline" />
+                          ) : null}
+                          <SaButton
+                            label="Delete"
+                            onPress={() => requestDelete(p)}
+                            variant="danger"
+                            disabled={deletingCode === p.code}
+                          />
+                        </View>
+                      </View>
+                      {isEditing ? (
+                        <View style={styles.editActions}>
+                          <SaButton
+                            label="Save changes"
+                            onPress={() => void saveProduct(p)}
+                            loading={savingCatalogCode === p.code}
+                            disabled={!meta.name.trim()}
+                          />
+                          <SaButton
+                            label="Cancel"
+                            onPress={() => cancelEdit(p)}
+                            variant="outline"
+                            disabled={savingCatalogCode === p.code}
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })
+              )}
+            </View>
+          );
+        })}
+
+        <SectionTitle>
+          Licensed catalog ({productsByGroup.reduce((n, [, list]) => n + list.length, 0)})
+        </SectionTitle>
         <Text style={styles.desc}>
           Class-based: add class numbers and subjects. Level-based: add level numbers and optional
           categories - same as web.
@@ -421,7 +689,7 @@ export function SuperAdminProductsManager() {
                       <OttFilterDropdown
                         label="Product group"
                         value={meta.productGroup || ''}
-                        options={PRODUCT_GROUP_OPTIONS.map((g) => ({ value: g, label: g }))}
+                        options={CURRICULUM_PRODUCT_GROUP_OPTIONS.map((g) => ({ value: g, label: g }))}
                         onChange={(productGroup) =>
                           setEditMeta((m) => ({
                             ...m,
@@ -623,6 +891,13 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
+    marginTop: 8,
+  },
+  openAccessHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
     marginTop: 8,
   },
   groupBadge: {

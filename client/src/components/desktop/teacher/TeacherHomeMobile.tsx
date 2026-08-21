@@ -157,7 +157,7 @@ export default function TeacherHomeMobile({
     [openContent, setLocation],
   );
 
-  const { myPrograms, unsubscribedPrograms } = useMemo(
+  const { myPrograms, unsubscribedPrograms, vocationalCourses, edutalks } = useMemo(
     () =>
       buildDashboardProgramTiles(assignedProducts, openProduct, {
         includeAbacus: showAbacus,
@@ -193,6 +193,8 @@ export default function TeacherHomeMobile({
       roleCaption={`${email || "Teacher"} — classes, content & offline learning`}
       slides={slides}
       myPrograms={myPrograms}
+      vocationalCourses={vocationalCourses}
+      edutalks={edutalks}
       centurySkillsPrograms={unsubscribedPrograms}
       centurySkillsSubtitle={CENTURY_SKILLS_SUBTITLE}
       onLogout={onLogout}

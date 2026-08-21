@@ -19,6 +19,8 @@ export type Product = {
   description?: string;
   /** Superadmin family group e.g. Risers, Winners, Prime, Abacus */
   productGroup?: string;
+  /** Visible on Admin/Teacher/Student dashboards without school assignment. */
+  openAccess?: boolean;
   posterUrl?: string;
   isPremium?: boolean;
   allowedContentTypes?: string[];
@@ -359,6 +361,8 @@ export type ProductWorkspace = {
     productCode: string;
     productName: string;
     structureType?: string;
+    productGroup?: string;
+    openAccess?: boolean;
     posterUrl?: string;
     updatedAt?: string;
     sortOrder?: number;
@@ -401,6 +405,7 @@ export async function updateProduct(
       | "name"
       | "description"
       | "productGroup"
+      | "openAccess"
       | "posterUrl"
       | "catalogClassNumbers"
       | "sameSubjectsForAllClasses"

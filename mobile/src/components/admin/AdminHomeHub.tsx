@@ -159,7 +159,7 @@ export function AdminHomeHub() {
     [assignedProducts],
   );
 
-  const { myPrograms, unsubscribedPrograms } = useMemo(() => {
+  const { myPrograms, unsubscribedPrograms, vocationalCourses, edutalks } = useMemo(() => {
     const tiles = buildDashboardProgramTiles(assignedProducts, {
       includeAbacus: schoolHasAbacus,
       activeCatalogProducts: productScope?.catalogProducts ?? null,
@@ -170,6 +170,8 @@ export function AdminHomeHub() {
       unsubscribedPrograms: tiles.unsubscribedPrograms.filter(
         (tile) => !isAbacusProductRef(tile.key, tile.name),
       ),
+      vocationalCourses: tiles.vocationalCourses,
+      edutalks: tiles.edutalks,
     };
   }, [assignedProducts, productScope?.catalogProducts, schoolHasAbacus]);
 
@@ -201,6 +203,8 @@ export function AdminHomeHub() {
         slides={bannerSlides}
         myPrograms={myPrograms}
         programsLoading={programsLoading}
+        vocationalCourses={vocationalCourses}
+        edutalks={edutalks}
         centurySkillsPrograms={unsubscribedPrograms}
         onOpenPaths={() => openPathsBrowse(router, 'admin')}
         onOpenVideo={(contentId, productCode) =>

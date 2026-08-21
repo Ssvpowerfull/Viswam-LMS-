@@ -10,6 +10,8 @@ import {
 } from '../constants/products.js';
 import {
   CATALOG_KEY_TO_PRODUCT_GROUP,
+  isOpenAccessProduct,
+  isOpenAccessProductGroup,
   normalizeProductGroup,
 } from '../constants/productGroups.js';
 import { matchPlatformProduct } from '../utils/productCatalogMatch.js';
@@ -63,16 +65,22 @@ function normalizeSubjectsByClass(raw) {
   return out;
 }
 
-function assertClassBasedHasClasses(structureType, classNumbers) {
-  if (structureType === 'level_based') return;
+function resolveOpenAccess(payload, existing) {
+  // Vocational Courses + Edutalks never need classes/levels/subjects or school assignment.
+  if (payload?.openAccess === true || existing?.openAccess === true) return true;
+  return isOpenAccessProductGroup(payload?.productGroup || existing?.productGroup);
+}
+
+function assertClassBasedHasClasses(structureType, classNumbers, { openAccess = false } = {}) {
+  if (openAccess || structureType === 'level_based') return;
   const classes = normalizeClassNumbers(classNumbers);
   if (!classes.length) {
     throw new Error('At least one class is required for class-based products');
   }
 }
 
-function assertLevelBasedHasLevels(structureType, classNumbers) {
-  if (structureType !== 'level_based') return;
+function assertLevelBasedHasLevels(structureType, classNumbers, { openAccess = false } = {}) {
+  if (openAccess || structureType !== 'level_based') return;
   const levels = normalizeClassNumbers(classNumbers);
   if (!levels.length) {
     throw new Error('At least one level is required for level-based products');
@@ -89,27 +97,36 @@ export async function seedProductsIfEmpty() {
 export async function listProducts({ activeOnly = true } = {}) {
   const q = activeOnly ? { isActive: true } : {};
   const rows = await Product.find(q).sort({ sortOrder: 1, name: 1 }).lean();
-  return rows.map((p) => ({
-    ...p,
-    productGroup: resolveProductGroup(p.code, p.name, p.productGroup),
-  }));
+  return rows.map((p) => {
+    const productGroup = resolveProductGroup(p.code, p.name, p.productGroup);
+    return {
+      ...p,
+      productGroup,
+      openAccess: isOpenAccessProduct({ ...p, productGroup }),
+    };
+  });
 }
 
 /** Active catalog rows for dashboard “21st Century Skills” (excludes deleted/inactive). */
 export async function listActiveCatalogProductsBrief() {
   const products = await Product.find({ isActive: { $ne: false } })
-    .select('code name structureType productGroup posterUrl updatedAt sortOrder')
+    .select('code name structureType productGroup posterUrl updatedAt sortOrder openAccess')
     .sort({ sortOrder: 1, name: 1 })
     .lean();
-  return products.map((p) => ({
-    productCode: p.code,
-    productName: p.name || p.code,
-    structureType: p.structureType || 'class_based',
-    productGroup: resolveProductGroup(p.code, p.name, p.productGroup),
-    posterUrl: p.posterUrl ? String(p.posterUrl).trim() : undefined,
-    updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : undefined,
-    sortOrder: Number(p.sortOrder) || 0,
-  }));
+  return products.map((p) => {
+    const productGroup = resolveProductGroup(p.code, p.name, p.productGroup);
+    const openAccess = isOpenAccessProduct({ ...p, productGroup });
+    return {
+      productCode: p.code,
+      productName: p.name || p.code,
+      structureType: p.structureType || 'class_based',
+      productGroup,
+      openAccess,
+      posterUrl: p.posterUrl ? String(p.posterUrl).trim() : undefined,
+      updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : undefined,
+      sortOrder: Number(p.sortOrder) || 0,
+    };
+  });
 }
 
 export async function getProductByCode(code) {
@@ -121,31 +138,40 @@ export async function createProduct(payload) {
   if (!code) throw new Error('Product code is required');
   const existing = await Product.findOne({ code });
   if (existing) throw new Error('Product code already exists');
+  const name = payload.name || code;
+  const productGroup = resolveProductGroup(code, name, payload.productGroup);
+  const openAccess = resolveOpenAccess(payload, { productGroup });
   const structureType =
     payload.structureType === 'level_based' ? 'level_based' : 'class_based';
-  const catalogClassNumbers = normalizeClassNumbers(payload.catalogClassNumbers);
-  assertClassBasedHasClasses(structureType, catalogClassNumbers);
-  assertLevelBasedHasLevels(structureType, catalogClassNumbers);
-  const name = payload.name || code;
+  const catalogClassNumbers = openAccess
+    ? []
+    : normalizeClassNumbers(payload.catalogClassNumbers);
+  if (!openAccess) {
+    assertClassBasedHasClasses(structureType, catalogClassNumbers, { openAccess: false });
+    assertLevelBasedHasLevels(structureType, catalogClassNumbers, { openAccess: false });
+  }
   const doc = await Product.create({
     code,
     name,
     description: payload.description || '',
-    productGroup: resolveProductGroup(code, name, payload.productGroup),
+    productGroup,
+    openAccess,
     posterUrl: String(payload.posterUrl || '').trim(),
     isPremium: !!payload.isPremium,
     allowedContentTypes: payload.allowedContentTypes || DEFAULT_PRODUCTS[0].allowedContentTypes,
     structureType,
     catalogClassNumbers,
-    sameSubjectsForAllClasses: payload.sameSubjectsForAllClasses !== false,
-    catalogSubjects: normalizeStringList(payload.catalogSubjects),
-    subjectsByClass: normalizeSubjectsByClass(payload.subjectsByClass),
-    catalogCategories: normalizeStringList(payload.catalogCategories),
+    sameSubjectsForAllClasses: openAccess ? true : payload.sameSubjectsForAllClasses !== false,
+    catalogSubjects: openAccess ? [] : normalizeStringList(payload.catalogSubjects),
+    subjectsByClass: openAccess ? {} : normalizeSubjectsByClass(payload.subjectsByClass),
+    catalogCategories: openAccess ? [] : normalizeStringList(payload.catalogCategories),
     isActive: payload.isActive !== false,
     sortOrder: Number(payload.sortOrder) || 0,
   });
-  const { provisionProductCurriculum } = await import('./productCatalogService.js');
-  await provisionProductCurriculum(code, {});
+  if (!openAccess) {
+    const { provisionProductCurriculum } = await import('./productCatalogService.js');
+    await provisionProductCurriculum(code, {});
+  }
   return doc.toObject();
 }
 
@@ -246,6 +272,11 @@ export async function updateProduct(code, payload) {
   } else if (!doc.productGroup) {
     doc.productGroup = resolveProductGroup(doc.code, doc.name, '');
   }
+  if (payload.openAccess !== undefined) {
+    doc.openAccess = !!payload.openAccess;
+  } else if (isOpenAccessProductGroup(doc.productGroup)) {
+    doc.openAccess = true;
+  }
   if (payload.posterUrl !== undefined) doc.posterUrl = String(payload.posterUrl || '').trim();
   if (payload.isPremium !== undefined) doc.isPremium = !!payload.isPremium;
   if (payload.allowedContentTypes !== undefined) {
@@ -275,10 +306,19 @@ export async function updateProduct(code, payload) {
   if (payload.periodUseSubtopics !== undefined) {
     doc.periodUseSubtopics = !!payload.periodUseSubtopics;
   }
-  const effectiveStructure =
-    doc.structureType === 'level_based' ? 'level_based' : 'class_based';
-  assertClassBasedHasClasses(effectiveStructure, doc.catalogClassNumbers);
-  assertLevelBasedHasLevels(effectiveStructure, doc.catalogClassNumbers);
+  const openAccess = resolveOpenAccess(payload, doc);
+  if (openAccess) {
+    doc.openAccess = true;
+    doc.catalogClassNumbers = [];
+    doc.catalogSubjects = [];
+    doc.subjectsByClass = {};
+    doc.catalogCategories = [];
+  } else {
+    const effectiveStructure =
+      doc.structureType === 'level_based' ? 'level_based' : 'class_based';
+    assertClassBasedHasClasses(effectiveStructure, doc.catalogClassNumbers, { openAccess: false });
+    assertLevelBasedHasLevels(effectiveStructure, doc.catalogClassNumbers, { openAccess: false });
+  }
   await doc.save();
 
   // Curriculum sync updates catalog classes/subjects only — never school product licenses.
@@ -292,7 +332,7 @@ export async function updateProduct(code, payload) {
   ];
   const catalogTouched = catalogFields.some((f) => payload[f] !== undefined);
   let curriculumSync = null;
-  if (catalogTouched) {
+  if (catalogTouched && !openAccess) {
     const { provisionProductCurriculum } = await import('./productCatalogService.js');
     curriculumSync = await provisionProductCurriculum(doc.code, {});
   }

@@ -803,6 +803,28 @@ def scan(
         roll_positions.append(opts)
         roll_pixel_positions.append(pix)
 
+    # Cancel a shared per-row artifact — a printed rule near the top/bottom
+    # of the 10-row roll grid, or a lighting gradient down the page, reads
+    # ONE digit row darker than the rest in EVERY column (verified on real
+    # Viswam photos: e.g. every column's own top pick was digit 9, scores
+    # decaying smoothly left-to-right — a shadow/border artifact, not ten
+    # independent students' pens). A real pen mark is column-specific, so
+    # subtracting each digit row's own cross-column median leaves a genuine
+    # mark's dominance intact (it was already far above that row's blank
+    # baseline) while erasing a bias shared by all 10 columns. Median is
+    # robust up to 5 of 10 columns sharing that digit; a real roll rarely
+    # repeats one digit across more than half its columns.
+    if len(roll_positions) >= 6:
+        digit_scores: dict[str, list[float]] = {}
+        for opts in roll_positions:
+            for label, score in opts:
+                digit_scores.setdefault(label, []).append(score)
+        row_baseline = {label: float(np.median(scores)) for label, scores in digit_scores.items()}
+        roll_positions = [
+            [(label, max(0.0, score - row_baseline.get(label, 0.0))) for label, score in opts]
+            for opts in roll_positions
+        ]
+
     program_opts = []
     program_pixel_positions = []
     for p in template['program']:

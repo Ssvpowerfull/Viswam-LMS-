@@ -1281,8 +1281,8 @@ export function TeacherOmrScannerScreen() {
                 <View style={styles.empty}>
                   <Text style={styles.emptyTitle}>No OMR programs yet</Text>
                   <Text style={styles.emptySub}>
-                    Only published OMR papers for programs assigned to your school (and to you) appear
-                    here. Super Admin must Confirm & Publish — Save Draft stays hidden. Pull to refresh.
+                    Only published OMR papers for programs licensed to your school appear here.
+                    Super Admin must Confirm & Publish — Save Draft stays hidden. Pull to refresh.
                   </Text>
                   <Pressable style={styles.secondaryBtn} onPress={() => void load()}>
                     <Text style={styles.secondaryBtnText}>Refresh</Text>

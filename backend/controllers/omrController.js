@@ -22,6 +22,7 @@ import {
 } from '../services/omrScanService.js';
 import {
   getExplicitProductAssignmentsForAdmin,
+  getProductAssignmentsForAdmin,
   classLicensedInAssignment,
 } from '../services/productLicenseService.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
@@ -842,16 +843,22 @@ function emptyOmrAccess(schoolAdminId = null) {
   return { schoolAdminId, codes: [], assignments: [] };
 }
 
-/** School productAssignments only — ignore leftover admin.productCodes that can list every program. */
+/** School product license used for OMR visibility (same programs as My Programs). */
 async function loadSchoolProductAccess(adminId) {
   if (!adminId) return emptyOmrAccess();
   try {
-    const assignments = await getExplicitProductAssignmentsForAdmin(adminId);
-    const rows = Array.isArray(assignments) ? assignments : [];
+    let rows = await getExplicitProductAssignmentsForAdmin(adminId);
+    // Structured productAssignments can be empty while the school is still
+    // licensed via productCodes — that is what My Programs shows. Fall back
+    // so a licensed school is not an empty OMR list.
+    if (!rows.length) {
+      rows = await getProductAssignmentsForAdmin(adminId);
+    }
+    const list = Array.isArray(rows) ? rows : [];
     return {
       schoolAdminId: adminId,
-      codes: productCodesFromAssignments(rows),
-      assignments: rows,
+      codes: productCodesFromAssignments(list),
+      assignments: list,
     };
   } catch (err) {
     console.error('loadSchoolProductAccess', err);
@@ -866,8 +873,11 @@ async function loadTeacherRecord(teacherUser) {
 }
 
 /**
- * Teacher OMR access = school-licensed products ∩ this teacher's product assignments.
- * Products licensed to other schools, or to this school but not to this teacher, stay hidden.
+ * Teacher OMR access follows the school's licensed programs (same as My Programs).
+ * Teacher productAssignments used to hide every paper when they did not overlap
+ * the school rows — even though the school was licensed. Keep a teacher subset
+ * only when it still matches at least one school program; otherwise use the
+ * school license so published papers appear.
  */
 async function loadTeacherOmrAccess(req) {
   const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
@@ -879,21 +889,26 @@ async function loadTeacherOmrAccess(req) {
   const teacherRows = teacher
     ? await getTeacherProductAssignments(teacher, { strict: true })
     : [];
-  if (!teacherRows.length) {
-    return school;
-  }
+  if (!teacherRows.length) return school;
+
   const assigned = teacherRows.filter((row) =>
     school.assignments.some((schoolRow) =>
       productCodesMatchCatalog(row.productCode, schoolRow.productCode),
     ),
   );
-  // Copy stream/subject tags from the school class license when the teacher
-  // slot left subjects empty (so MPC papers gate correctly).
+  if (!assigned.length) return school;
+
+  // Use the school's class/stream license for matched products so a teacher
+  // assigned only class 6 still sees a class 8 paper the school is licensed for.
+  const schoolRowsForTeacher = school.assignments.filter((schoolRow) =>
+    assigned.some((row) => productCodesMatchCatalog(row.productCode, schoolRow.productCode)),
+  );
   enrichTeacherProductAssignmentSubjects(assigned, school.assignments);
+  const rows = schoolRowsForTeacher.length ? schoolRowsForTeacher : assigned;
   return {
     schoolAdminId,
-    codes: productCodesFromAssignments(assigned),
-    assignments: assigned,
+    codes: productCodesFromAssignments(rows),
+    assignments: rows,
   };
 }
 

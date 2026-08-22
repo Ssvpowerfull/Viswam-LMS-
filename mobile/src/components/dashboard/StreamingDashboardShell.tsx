@@ -251,7 +251,14 @@ function WelcomeBannerCarousel({ slides }: { slides: WelcomeBannerSlide[] }) {
         style={StyleSheet.absoluteFill}
       />
       {item.bannerImageUrl ? (
-        <Image source={{ uri: item.bannerImageUrl }} style={styles.bannerImageBg} contentFit="cover" cachePolicy="memory-disk" />
+        <View style={styles.bannerImageFrame} pointerEvents="none">
+          <Image
+            source={{ uri: item.bannerImageUrl }}
+            style={styles.bannerImageBg}
+            contentFit="contain"
+            cachePolicy="memory-disk"
+          />
+        </View>
       ) : null}
       <LinearGradient
         colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0.55)']}
@@ -668,8 +675,12 @@ const styles = StyleSheet.create({
     height: BANNER_HEIGHT,
     justifyContent: 'flex-end',
   },
-  bannerImageBg: {
+  bannerImageFrame: {
     ...StyleSheet.absoluteFillObject,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  bannerImageBg: {
     width: '100%',
     height: '100%',
   },

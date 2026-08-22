@@ -72,7 +72,7 @@ export const BANNER_GRADIENT_PRESETS: { label: string; colors: string[] }[] = [
   { label: 'Gold', colors: ['#78350f', '#d97706'] },
 ];
 
-/** Recommended upload size for the mobile home carousel (2:1, object-cover). */
+/** Recommended upload size for the mobile home carousel (2:1, object-contain). */
 export const BANNER_IMAGE_RECOMMENDED_WIDTH = 1200;
 export const BANNER_IMAGE_RECOMMENDED_HEIGHT = 600;
 export const BANNER_IMAGE_SIZE_HINT = `${BANNER_IMAGE_RECOMMENDED_WIDTH} × ${BANNER_IMAGE_RECOMMENDED_HEIGHT} px (2:1)`;

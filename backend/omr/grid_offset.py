@@ -342,6 +342,239 @@ def estimate_column_offsets(
     return columns, (gdx, gdy), len(columns)
 
 
+def _ring_response_map(gray: np.ndarray, kernel: np.ndarray) -> np.ndarray:
+    """Ring-template correlation at every pixel, indexed by ring CENTRE.
+
+    One matchTemplate call replaces the per-point loop in _mean_ring_score, so
+    scoring a candidate translation becomes an array gather. That is what makes
+    a full two-dimensional search over a whole row pitch affordable.
+    """
+    resp = cv2.matchTemplate(gray, kernel, cv2.TM_CCOEFF_NORMED)
+    half = kernel.shape[0] // 2
+    full = np.full(gray.shape[:2], -2.0, np.float32)
+    full[half : half + resp.shape[0], half : half + resp.shape[1]] = resp
+    return full
+
+
+def _score_translation(
+    resp: np.ndarray,
+    centre_mean: np.ndarray,
+    xs: np.ndarray,
+    ys: np.ndarray,
+    tx: int,
+    ty: int,
+    min_points: int,
+) -> float | None:
+    """Mean ring response over `points + (tx, ty)`, skipping out-of-frame
+    points and ink-filled centres — same exclusions as _mean_ring_score."""
+    h, w = resp.shape
+    x = xs + tx
+    y = ys + ty
+    inb = (x >= 0) & (y >= 0) & (x < w) & (y < h)
+    if not inb.any():
+        return None
+    x, y = x[inb], y[inb]
+    vals = resp[y, x]
+    # Student ink is not geometry — a filled bubble hides the ring it sits in.
+    keep = (vals > -2.0) & (centre_mean[y, x] >= 130.0)
+    if int(keep.sum()) < min_points:
+        return None
+    return float(vals[keep].mean())
+
+
+def _anchored_ring_translation(
+    resp: np.ndarray,
+    centre_mean: np.ndarray,
+    inside: np.ndarray,
+    guard: np.ndarray,
+    search_x: int,
+    search_y: int,
+    guard_weight: float = 1.0,
+) -> tuple[int, int, float, float] | None:
+    """
+    Best translation lining a question column up with its printed rings,
+    anchored against the periodicity of the grid itself.
+
+    A column of rings repeats every row pitch, so plain ring correlation has
+    near-equal peaks a whole row apart and happily locks onto the wrong one —
+    which reads every answer off the neighbouring question. `guard` holds the
+    rows just outside the printed block: those must come back EMPTY. A shift
+    by one row slides real rings under the guard and is rejected, leaving only
+    the alignment that also respects where the block begins and ends.
+
+    Returns (dx, dy, inside_score, guard_score, guard_measured), or None.
+    A guard that could not be measured (the rows outside the block fall off the
+    image, or are covered by other printed matter) is reported as such rather
+    than scored zero — an unmeasured guard is no evidence of alignment, and the
+    caller must not let a row-sized shift through on the strength of it.
+    """
+    inside_x, inside_y = inside[:, 0], inside[:, 1]
+    guard_x, guard_y = (guard[:, 0], guard[:, 1]) if len(guard) else (None, None)
+    min_inside = max(6, len(inside) // 4)
+    min_guard = max(4, len(guard) // 3) if len(guard) else 0
+
+    def objective(tx: int, ty: int):
+        score = _score_translation(resp, centre_mean, inside_x, inside_y, tx, ty, min_inside)
+        if score is None:
+            return None
+        if guard_x is None:
+            return score, score, 0.0, False
+        g = _score_translation(resp, centre_mean, guard_x, guard_y, tx, ty, min_guard)
+        if g is None:
+            return score, score, 0.0, False
+        return score - guard_weight * max(0.0, g), score, g, True
+
+    best = None
+    for step, span_x, span_y, cx, cy in (
+        (4, search_x, search_y, 0, 0),
+        (2, 5, 5, None, None),
+        (1, 2, 2, None, None),
+    ):
+        ox, oy = (cx, cy) if cx is not None else (best[1], best[2])  # type: ignore[index]
+        for ty in range(oy - span_y, oy + span_y + 1, step):
+            for tx in range(ox - span_x, ox + span_x + 1, step):
+                scored = objective(tx, ty)
+                if scored is None:
+                    continue
+                if best is None or scored[0] > best[0]:
+                    best = (scored[0], tx, ty, scored[1], scored[2], scored[3])
+        if best is None:
+            return None
+    return int(best[1]), int(best[2]), float(best[3]), float(best[4]), bool(best[5])
+
+
+def residual_column_offsets(
+    gray: np.ndarray,
+    zones: dict[tuple[int, int], dict],
+    radius_px: float,
+    min_gain: float = 0.05,
+    min_score: float = 0.20,
+    row_move_min_gain: float = 0.15,
+) -> dict[tuple[int, int], tuple[int, int, float, float]]:
+    """
+    Leftover translation per answer column AFTER the page homography.
+
+    estimate_column_offsets() measures against RAW template coordinates, so it
+    only helps a zone the homography was abandoned for. This measures against
+    the coordinates the homography actually produced, which is what the column
+    is sampled at — a global fit can score well overall (healthy inlier count,
+    low mean residual) and still sit a row off inside one column, and nothing
+    downstream notices, because the test that triggers the existing rescue asks
+    how MANY anchors a column had, not whether the result landed on the rings.
+
+    A row of drift is the dangerous magnitude: the reader stops finding the
+    student's mark and starts finding the neighbouring question's, so answers
+    are not merely lost, they are confidently filed against the wrong question.
+
+    `zones` maps each column to {'inside': [(x, y), ...] mapped option centres,
+    'guard': [(x, y), ...] centres one and two row pitches outside the printed
+    block}. Returns {zone: (dx, dy, corrected_score, mapped_score)} for the
+    columns whose rings line up materially better after the shift.
+    """
+    kernel = _make_ring_kernel(radius_px)
+    resp = _ring_response_map(gray, kernel)
+    cr = max(3, (kernel.shape[0] // 2) // 3)
+    centre_mean = cv2.blur(gray.astype(np.float32), (2 * cr + 1, 2 * cr + 1))
+
+    usable = {}
+    for zone, parts in zones.items():
+        inside = np.asarray(parts.get('inside') or [], dtype=np.int32)
+        row_pitch = float(parts.get('pitch') or 0.0)
+        if len(inside) < 12 or row_pitch <= 0:
+            continue
+        usable[zone] = (
+            inside,
+            np.asarray(parts.get('guard') or [], dtype=np.int32),
+            row_pitch,
+            float(parts.get('optionPitch') or 0.0) or row_pitch,
+        )
+    if not usable:
+        return {}
+
+    row_pitch = float(np.median([v[2] for v in usable.values()]))
+    opt_pitch = float(np.median([v[3] for v in usable.values()]))
+    # Beyond ~a third of a pitch a shift stops being a correction and starts
+    # being the neighbouring row or option, so this is the range in which no
+    # alias can be reached. Horizontal search never leaves it: there is no
+    # boundary evidence across a row worth trusting (the question numbers
+    # printed beside option A are not blank paper).
+    safe_dx = int(round(opt_pitch * 0.35))
+    safe_dy = int(round(row_pitch * 0.35))
+
+    # Which row the grid belongs on is a property of the SHEET, not of one
+    # column: the paper is rigid, so all four columns are off by the same
+    # number of rows. Solving that once against every column's rings pools
+    # four times the evidence and, unlike four independent searches, cannot
+    # return an answer where one column sits a row apart from its neighbours.
+    # (Measured: on a badly warped capture, three columns agreed on +37px and
+    # the fourth independently locked onto -18px — a textbook alias, and the
+    # 25 questions in that column were then all read off the wrong row.)
+    pooled_inside = np.concatenate([v[0] for v in usable.values()])
+    pooled_guard_parts = [v[1] for v in usable.values() if len(v[1])]
+    pooled_guard = (
+        np.concatenate(pooled_guard_parts) if pooled_guard_parts else np.empty((0, 2), np.int32)
+    )
+    pooled_here = _score_translation(
+        resp, centre_mean, pooled_inside[:, 0], pooled_inside[:, 1], 0, 0,
+        max(6, len(pooled_inside) // 4),
+    )
+
+    def solve_base(reach_a_row: bool):
+        found = _anchored_ring_translation(
+            resp, centre_mean, pooled_inside,
+            pooled_guard if reach_a_row else np.empty((0, 2), np.int32),
+            safe_dx, int(round(row_pitch * 1.15)) if reach_a_row else safe_dy,
+        )
+        return (found[0], found[1], found) if found is not None else (0, 0, None)
+
+    base_dx, base_dy, sheet = solve_base(True)
+    if abs(base_dy) > safe_dy and (
+        # Moving the whole sheet a row is a drastic claim, so it has to be paid
+        # for: the block boundary must have vouched for it, and the rings must
+        # line up decisively better than they already did. A marginal gain here
+        # is an alias, not a discovery.
+        sheet is None
+        or not sheet[4]
+        or pooled_here is None
+        or sheet[2] < pooled_here + row_move_min_gain
+    ):
+        base_dx, base_dy, sheet = solve_base(False)
+
+    def corrections_for(base_dx: int, base_dy: int) -> dict:
+        out: dict[tuple[int, int], tuple[int, int, float, float]] = {}
+        offset = np.array([base_dx, base_dy], np.int32)
+        for zone, (inside, guard, _rp, _op) in usable.items():
+            here = _score_translation(
+                resp, centre_mean, inside[:, 0], inside[:, 1], 0, 0, max(6, len(inside) // 4)
+            )
+            if here is None:
+                # Cannot score where this column currently sits, so cannot show
+                # that moving it is an improvement. Leave it alone.
+                continue
+            # Refine each column around the sheet-wide row, within the range
+            # where only genuine local drift lives.
+            found = _anchored_ring_translation(
+                resp, centre_mean, inside + offset,
+                guard + offset if len(guard) else guard, safe_dx, safe_dy,
+            )
+            if found is None:
+                continue
+            dx, dy, score = base_dx + found[0], base_dy + found[1], found[2]
+            if (dx == 0 and dy == 0) or score < min_score or score < here + min_gain:
+                continue
+            out[zone] = (int(dx), int(dy), float(score), float(here))
+        return out
+
+    corrections = corrections_for(base_dx, base_dy)
+    if abs(base_dy) > safe_dy and len(corrections) * 2 < len(usable):
+        # The columns did not corroborate the row-sized move. One column
+        # sitting a row apart from its neighbours cannot happen on a rigid
+        # sheet, so the shift was an alias that only one column happened to
+        # accept. Redo without it.
+        corrections = corrections_for(*solve_base(False)[:2])
+    return corrections
+
+
 def estimate_roll_column_offsets(
     gray: np.ndarray,
     template: dict,

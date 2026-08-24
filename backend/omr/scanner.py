@@ -27,6 +27,7 @@ from .bubble_detector import (
     bubble_fill_score,
     bubble_metrics,
     bubble_metrics_fast,
+    bubble_metrics_fast_located,
     build_darkness_map,
     compute_global_threshold,
     core_darkness,
@@ -45,6 +46,7 @@ from .grid_offset import (
     estimate_header_zone_offsets,
     estimate_roll_column_offsets,
     offset_for_question,
+    residual_column_offsets,
 )
 from .confidence import pick_single, pick_winner, finalize_roll_number
 from .constants import (
@@ -668,30 +670,76 @@ def scan(
     # Same class of bug, one level over: a global homography can fit the page
     # well overall while barely being tested inside one 25-question answer
     # column (fit anchors clustered elsewhere) — trusting it there anyway
-    # silently samples a neighboring row. Give sparse columns their own
-    # ring-translation offset instead of extrapolating the page homography.
-    ANSWER_FIELD_ANCHOR_MIN = 8
-    if align_field is not None:
-        col_field = align_diag.get('columnFieldAnchors') or {}
-        weak_zones = [
-            (a, b) for a, b in ANSWER_COLUMNS
-            if int(col_field.get(f'q{a}-{b}') or 0) < ANSWER_FIELD_ANCHOR_MIN
-        ]
-        if weak_zones and warp_lock >= 0.40 and not soft_fallback:
-            warnings.append(
-                'ring-align-answer-sparse:' + ','.join(f'{a}-{b}' for a, b in weak_zones)
-            )
-            zone_column_offsets, _unused_global, _n = estimate_column_offsets(
-                gray, template, search=28, step=2
-            )
-            for zone in weak_zones:
-                if zone in zone_column_offsets:
-                    column_offsets[zone] = zone_column_offsets[zone]
-            if column_offsets:
-                col_parts = ','.join(
-                    f"{a}-{b}:{dx},{dy}" for (a, b), (dx, dy) in sorted(column_offsets.items())
+    # silently samples a neighboring row.
+    def _answer_zone_inputs(place, zones_wanted) -> dict:
+        """Ring-search inputs per answer column, for whatever placement `place`
+        gives (raw template point, or the homography's mapping of it).
+
+        Each column carries its option centres plus GUARD rows one and two row
+        pitches outside the printed block. The guard is what makes a row-sized
+        correction safe: a column of rings repeats every row, so ring
+        correlation alone has near-equal peaks a whole row apart and will
+        happily lock onto the wrong one — reading every answer off the
+        neighbouring question. Only the block's own boundary, which must come
+        back as blank paper, says which peak is the real one.
+        """
+        rows_by_zone: dict[tuple[int, int], dict[int, list[tuple[int, int]]]] = {}
+        for q in template.get('questions') or []:
+            qn = int(q.get('number') or 0)
+            zone = next((z for z in ANSWER_COLUMNS if z[0] <= qn <= z[1]), None)
+            if zone is None or zone not in zones_wanted:
+                continue
+            for opt in q.get('options') or []:
+                rows_by_zone.setdefault(zone, {}).setdefault(qn, []).append(
+                    place(*px_from_norm(opt['x'], opt['y'], W, H))
                 )
-                warnings.append(f'answer-zone-offset:{col_parts}')
+
+        inputs: dict[tuple[int, int], dict] = {}
+        for zone, rows in rows_by_zone.items():
+            numbers = sorted(rows)
+            if len(numbers) < 4:
+                continue
+            row_y = [float(np.mean([p[1] for p in rows[n]])) for n in numbers]
+            pitch = float(np.median(np.diff(row_y)))
+            if pitch <= 4:
+                continue
+            first, last = rows[numbers[0]], rows[numbers[-1]]
+            guard = [
+                (int(x), int(round(y - k * pitch))) for k in (1, 2) for x, y in first
+            ] + [
+                (int(x), int(round(y + k * pitch))) for k in (1, 2) for x, y in last
+            ]
+            opt_pitch = float(np.median([
+                np.median(np.diff(sorted(p[0] for p in rows[n])))
+                for n in numbers if len(rows[n]) > 1
+            ])) if len(rows[numbers[0]]) > 1 else 0.0
+            inputs[zone] = {
+                'inside': [(int(x), int(y)) for row in rows.values() for x, y in row],
+                'guard': guard,
+                'pitch': pitch,
+                'optionPitch': opt_pitch,
+            }
+        return inputs
+
+    # Verify where the homography actually put each answer column, rather than
+    # inferring trustworthiness from how many anchors the column happened to
+    # contain. Measured on the labelled real-photo sheets, a column that is a
+    # FULL ROW out still scores ~0.42 on ring correlation — because it is sitting
+    # squarely on rings, just the wrong row's. Anchor counts and correlation
+    # scores are both blind to that; only the block's own boundary is not, which
+    # is why the search below is anchored on guard rows rather than gated on a
+    # confidence number.
+    align_residual: dict[tuple[int, int], tuple[int, int]] = {}
+    if align_field is not None and warp_lock >= 0.40 and not soft_fallback:
+        zone_inputs = _answer_zone_inputs(align_field.map_point, set(ANSWER_COLUMNS))
+        for zone, (dx, dy, score, here) in sorted(
+            residual_column_offsets(gray, zone_inputs, radius_px).items()
+        ):
+            align_residual[zone] = (dx, dy)
+            warnings.append(
+                f'answer-zone-residual:{zone[0]}-{zone[1]}:{dx},{dy}:'
+                f'ring={here:.3f}->{score:.3f}'
+            )
 
     def px_header(nx, ny, zone: str = 'roll', position: int | None = None):
         x, y = px_from_norm(nx, ny, W, H)
@@ -714,7 +762,12 @@ def scan(
                 for (a, b), (dx, dy) in column_offsets.items():
                     if a <= int(qnum) <= b:
                         return x + dx, y + dy
-            return align_field.map_point(x, y)
+            mx, my = align_field.map_point(x, y)
+            if qnum is not None:
+                for (a, b), (dx, dy) in align_residual.items():
+                    if a <= int(qnum) <= b:
+                        return mx + dx, my + dy
+            return mx, my
         if qnum is not None and column_offsets:
             for (a, b), (ax, bx, ay, by_) in column_shear.items():
                 if a <= int(qnum) <= b:
@@ -865,24 +918,32 @@ def scan(
         ink_search = max(ink_search, 10 if align_trusted else (6 if zone_aligned else 4))
     dark_map = build_darkness_map(gray, radius_px) if ink_search else None
     question_centers: dict[int, list[tuple[str, int, int]]] = {}
+    # Where the intensity metrics were ACTUALLY sampled after the ink search.
+    # Shape validation must run on these, not on question_centers — see
+    # bubble_metrics_fast_located()'s docstring.
+    question_anchors: dict[int, list[tuple[str, int, int]]] = {}
     for q in template['questions']:
         opts = []
         qnum = q['number']
         centers = []
+        anchors = []
         for opt in q['options']:
             cx, cy = px_questions(opt['x'], opt['y'], qnum=qnum)
             centers.append((opt['label'], int(cx), int(cy)))
             if ink_search:
-                fill_ratio, darkness, local_contrast = bubble_metrics_fast(
+                fill_ratio, darkness, local_contrast, ax, ay = bubble_metrics_fast_located(
                     gray, dark_map, cx, cy, radius_px, ink_search
                 )
             else:
                 fill_ratio, darkness, local_contrast = bubble_metrics(
                     gray, cx, cy, radius_px
                 )
+                ax, ay = cx, cy
+            anchors.append((opt['label'], int(ax), int(ay)))
             all_scores.append(darkness)
             opts.append((opt['label'], fill_ratio, darkness, local_contrast))
         question_centers[q['number']] = centers
+        question_anchors[q['number']] = anchors
         question_metrics[q['number']] = opts
 
     threshold = compute_global_threshold(all_scores)
@@ -1256,11 +1317,13 @@ def scan(
             and qnum in question_centers
         ):
             opts = []
+            rescue_anchors = []
             for label, cx, cy in question_centers[qnum]:
-                fr, d, lc = bubble_metrics_fast(
+                fr, d, lc, ax, ay = bubble_metrics_fast_located(
                     gray, dark_map, cx, cy, radius_px, blank_rescue_search
                 )
                 opts.append((label, fr, d, lc))
+                rescue_anchors.append((label, int(ax), int(ay)))
             retry = pick_winner(opts, threshold, lc_gate=lc_gate)
             ranked = sorted(opts, key=lambda t: -t[2])
             top = ranked[0]
@@ -1274,6 +1337,7 @@ def scan(
             ):
                 decision = retry
                 question_metrics[qnum] = opts
+                question_anchors[qnum] = rescue_anchors
                 warnings.append(f'q{qnum}-blank-rescue')
             # NOTE: tried a second-chance centroid-based re-centering rescue
             # here (bubble_metrics_centroid) — it correctly fixed the 3 known
@@ -1293,7 +1357,11 @@ def scan(
         decisions[qnum] = decision
         try:
             annotate_answer_shapes(
-                gray, question_centers[qnum], radius_px, decision['bubbles'], shape_params
+                gray,
+                question_anchors.get(qnum) or question_centers[qnum],
+                radius_px,
+                decision['bubbles'],
+                shape_params,
             )
             if question_spacing_anomaly(question_centers[qnum], expected_spacing_px):
                 warnings.append(f'q{qnum}-spacing-anomaly')

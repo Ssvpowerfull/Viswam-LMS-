@@ -54,6 +54,15 @@ class ShapeParams:
     position_tol_factor: float = 0.55
     max_components_for_valid: int = 2
     min_largest_component_frac: float = 0.50
+    # How many of the four secondary gates (circularity, completeness,
+    # radiusOk, positionOk) an intensity-'filled' bubble must pass once it has
+    # already shown a coherent, non-tick/cross/dot ink blob. Requiring all four
+    # threw away real answers: measured on the 10 labelled real-photo sheets,
+    # 54 of 56 wrongly-rejected marks failed exactly ONE gate, each by a small
+    # margin, with solidity strong on every one. Five noisy signals joined by
+    # AND compound their individual false-reject rates; the tick/cross/dot
+    # detectors below are what actually separate a mark from a non-mark.
+    min_secondary_gates_for_filled: int = 3
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -277,13 +286,26 @@ def classify_with_shape(
     # filled bubble — e.g. a tick, cross/X, center-dot, scribble, or the
     # printed ring itself. shape_plausible is the gate for "this crop shows a
     # real, largely-filled ink disk".
+    secondary_gates = (
+        circ >= params.circularity_min,
+        comp >= params.completeness_min,
+        bool(radius_ok),
+        bool(position_ok),
+    )
+    secondary_passed = sum(1 for ok in secondary_gates if ok)
+
     shape_plausible = (
         contour_found
-        and circ >= params.circularity_min
         and sol >= params.solidity_min
-        and comp >= params.completeness_min
-        and radius_ok
-        and position_ok
+        and secondary_passed == len(secondary_gates)
+    )
+    # Same coherent-blob evidence, allowing a small number of the secondary
+    # gates to miss — used ONLY to keep an already intensity-'filled' bubble,
+    # never to promote a weak one. See min_secondary_gates_for_filled.
+    shape_acceptable = (
+        contour_found
+        and sol >= params.solidity_min
+        and secondary_passed >= params.min_secondary_gates_for_filled
     )
     fragmented = (
         (n_components - 1) > params.max_components_for_valid
@@ -304,8 +326,19 @@ def classify_with_shape(
     )
 
     if intensity_state == 'filled':
-        if shape_plausible and not fragmented and not tick_like and not cross_like and not dot_like:
+        non_fill_mark = fragmented or tick_like or cross_like or dot_like
+        if shape_plausible and not non_fill_mark:
             return 'filled', ['shape-confirmed']
+        if shape_acceptable and not non_fill_mark:
+            # Coherent ink disk that misses one plausibility gate — keep the
+            # answer. Rejecting an intensity-filled bubble needs positive
+            # evidence of a non-fill mark, which the checks above provide.
+            missed_gates = [
+                name for name, ok in zip(
+                    ('circularity', 'completeness', 'radius', 'position'), secondary_gates
+                ) if not ok
+            ]
+            return 'filled', ['shape-confirmed-marginal:' + '+'.join(missed_gates)]
         if tick_like:
             reasons.append('tick-or-slash-mark')
             return 'invalid', reasons

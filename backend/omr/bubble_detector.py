@@ -168,6 +168,54 @@ def build_darkness_map(gray: np.ndarray, radius_px: float) -> np.ndarray:
     return 255.0 - cv2.blur(gray, (k, k)).astype(np.float32)
 
 
+def bubble_metrics_fast_located(
+    gray: np.ndarray,
+    dark_map: np.ndarray,
+    cx: int,
+    cy: int,
+    radius_px: float,
+    search: int,
+) -> tuple[float, float, float, int, int]:
+    """
+    bubble_metrics_fast() plus the point the returned metrics were sampled at.
+
+    Downstream shape validation must judge the SAME pixels the intensity path
+    scored. Sampling the ink at (bx, by) but shape-checking the un-searched
+    template point makes registration drift look like a malformed mark, and a
+    perfectly filled bubble gets thrown away for being "off center" — which is
+    what the ink search had already corrected for.
+    """
+    center = _metrics_at(gray, cx, cy, radius_px)
+    if search <= 0:
+        return (*center, cx, cy)
+    h, w = dark_map.shape[:2]
+    if not (0 <= cx < w and 0 <= cy < h):
+        return (*center, cx, cy)
+    x0, x1 = max(0, cx - search), min(w, cx + search + 1)
+    y0, y1 = max(0, cy - search), min(h, cy + search + 1)
+    win = dark_map[y0:y1, x0:x1]
+    if win.size == 0:
+        return (*center, cx, cy)
+    iy, ix = np.unravel_index(int(np.argmax(win)), win.shape)
+    bx, by = x0 + int(ix), y0 + int(iy)
+    if (bx, by) == (cx, cy):
+        return (*center, cx, cy)
+    # No meaningful ink gain at the offset → stay on the ring center
+    if float(win[iy, ix]) < float(dark_map[cy, cx]) + 12.0:
+        return (*center, cx, cy)
+    cand = _metrics_at(gray, bx, by, radius_px)
+
+    def _score(fill_ratio: float, darkness: float, local_contrast: float) -> float:
+        return darkness * (0.45 + 0.55 * local_contrast) + fill_ratio * 40.0
+
+    if _score(*cand) < _score(*center) + 18.0:
+        return (*center, cx, cy)
+    # Empty bubble → only accept a real pen mark, not printed glyphs
+    if center[2] < 0.12 and cand[2] < 0.42:
+        return (*center, cx, cy)
+    return (*cand, bx, by)
+
+
 def bubble_metrics_fast(
     gray: np.ndarray,
     dark_map: np.ndarray,
@@ -181,35 +229,10 @@ def bubble_metrics_fast(
     ink offset via the precomputed darkness map, then evaluates full metrics at
     just the center and the single best candidate.
     """
-    center = _metrics_at(gray, cx, cy, radius_px)
-    if search <= 0:
-        return center
-    h, w = dark_map.shape[:2]
-    if not (0 <= cx < w and 0 <= cy < h):
-        return center
-    x0, x1 = max(0, cx - search), min(w, cx + search + 1)
-    y0, y1 = max(0, cy - search), min(h, cy + search + 1)
-    win = dark_map[y0:y1, x0:x1]
-    if win.size == 0:
-        return center
-    iy, ix = np.unravel_index(int(np.argmax(win)), win.shape)
-    bx, by = x0 + int(ix), y0 + int(iy)
-    if (bx, by) == (cx, cy):
-        return center
-    # No meaningful ink gain at the offset → stay on the ring center
-    if float(win[iy, ix]) < float(dark_map[cy, cx]) + 12.0:
-        return center
-    cand = _metrics_at(gray, bx, by, radius_px)
-
-    def _score(fill_ratio: float, darkness: float, local_contrast: float) -> float:
-        return darkness * (0.45 + 0.55 * local_contrast) + fill_ratio * 40.0
-
-    if _score(*cand) < _score(*center) + 18.0:
-        return center
-    # Empty bubble → only accept a real pen mark, not printed glyphs
-    if center[2] < 0.12 and cand[2] < 0.42:
-        return center
-    return cand
+    fill_ratio, darkness, local_contrast, _bx, _by = bubble_metrics_fast_located(
+        gray, dark_map, cx, cy, radius_px, search
+    )
+    return fill_ratio, darkness, local_contrast
 
 
 def classify_bubble(

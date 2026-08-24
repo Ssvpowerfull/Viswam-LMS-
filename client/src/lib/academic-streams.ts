@@ -13,11 +13,15 @@ export const ACADEMIC_STREAM_LABELS: Record<AcademicStream, string> = {
   MBC: 'MBC — Maths Biology Chemistry',
 };
 
+/**
+ * Subject letters that must be licensed for a stream to show.
+ * "I" in MBIC/MBIPC is acronym-only (Intermediate), not a catalog subject.
+ */
 const STREAM_LETTERS: Record<AcademicStream, string[]> = {
   M: ['M'],
   MP: ['M', 'P'],
-  MBIC: ['M', 'B', 'I', 'C'],
-  MBIPC: ['M', 'B', 'I', 'P', 'C'],
+  MBIC: ['M', 'B', 'C'],
+  MBIPC: ['M', 'B', 'P', 'C'],
   MPC: ['M', 'P', 'C'],
   MBC: ['M', 'B', 'C'],
 };
@@ -102,7 +106,6 @@ export function allowedAcademicStreamsFromLicense(
       const needSet = new Set(need);
       if (needSet.size !== individualLetters.size) continue;
       if (![...needSet].every((letter) => individualLetters.has(letter))) continue;
-      if ((code === 'MBIC' || code === 'MBIPC') && !individualLetters.has('I')) continue;
       allowed.add(code);
     }
   }

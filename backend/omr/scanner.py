@@ -40,6 +40,8 @@ from .grid_align import build_alignment
 from .grid_offset import (
     ANSWER_COLUMNS,
     calibrate_ring_radius,
+    fit_block_lattice,
+    ring_fit_score,
     estimate_column_offsets,
     estimate_column_shear,
     estimate_grid_offset,
@@ -668,21 +670,28 @@ def scan(
         else:
             warnings.append('zone-offset-skipped:weak-warp-lock-or-soft-fallback')
 
-    # The roll block is a 10x10 lattice of printed rings, so it has exactly the
-    # periodicity that defeats plain ring correlation: a placement one digit-row
-    # out still sits squarely on rings and scores just as well, and the reader
-    # then returns a real-looking roll belonging to a different student. Two
-    # things follow. First, solve the block RIGIDLY — it is one printed table on
-    # one piece of paper, so a per-column search (which is what produced offsets
-    # like 0:+12,-12 ... 7:-14,+16 ... 9:-18,-9 on real photos) is fitting noise,
-    # and each column is free to pick a different alias. Second, anchor the solve
-    # on the rows just outside the block, which must read as blank paper — that
-    # boundary is the only evidence that distinguishes the right row from the one
-    # above it.
+    # Locate the roll block as a whole. It is a 10x10 lattice of printed rings,
+    # which brings two problems the answer grid also has, in sharper form.
+    #
+    # It is periodic, so a placement one digit-row out still sits squarely on
+    # rings and correlates just as well — and the reader then returns a
+    # real-looking roll belonging to a different student. That rules out
+    # searching each column on its own (which is what produced per-column
+    # offsets like 0:+12,-12 ... 7:-14,+16 ... 9:-18,-9 on real photos: noise,
+    # with every column free to pick a different alias). It is one printed table
+    # on one piece of paper, so it moves as one, anchored on the rows just
+    # outside it, which must read as blank paper.
+    #
+    # And it can be the wrong SIZE, not just in the wrong place — a page
+    # transform can fit the answer grid well and still get the header's scale
+    # wrong. No shift rescues that, so the grid's spacing is refitted too, and
+    # the two placements are scored against each other rather than one being
+    # preferred by default.
     roll_residual = (0, 0)
-    # True once the roll block has been positively located against its own
-    # printed rings, which decides whether the un-warped-template fallbacks
-    # further down still have a reason to exist.
+    # Per-bubble corrected positions from the lattice fit, keyed by the bubble's
+    # template coordinates. Non-empty means the roll block was located by
+    # refitting the grid itself, and every other roll offset is superseded.
+    roll_grid_fix: dict[tuple[float, float], tuple[int, int]] = {}
     roll_locked = False
     # The roll grid's cells are far shorter than the answer grid's (~35px vs
     # ~56px on the canonical sheet), so its printed rings are smaller too.
@@ -697,74 +706,126 @@ def scan(
                 return align_field.map_point(x, y)
             return x + roll_hdr_x, y + roll_hdr_y
 
-        rows_by_digit: dict[int, list[tuple[int, int]]] = {}
-        for pos in template.get('rollNumber') or []:
-            for opt in pos.get('options') or []:
-                rows_by_digit.setdefault(int(opt['digit']), []).append(
-                    _roll_place(*px_from_norm(opt['x'], opt['y'], W, H))
+        positions_sorted = sorted(template.get('rollNumber') or [], key=lambda p: p['position'])
+        digit_rows = sorted({int(o['digit']) for p in positions_sorted for o in p['options']})
+        if len(positions_sorted) >= 3 and len(digit_rows) >= 4:
+            # (digit row, roll column) lattice of currently-placed centres.
+            norm_of = {}
+            grid = np.zeros((len(digit_rows), len(positions_sorted), 2), np.float64)
+            for ci, pos in enumerate(positions_sorted):
+                for opt in pos['options']:
+                    rj = digit_rows.index(int(opt['digit']))
+                    grid[rj, ci] = _roll_place(*px_from_norm(opt['x'], opt['y'], W, H))
+                    norm_of[(rj, ci)] = (round(float(opt['x']), 6), round(float(opt['y']), 6))
+
+            row_pitch = float(np.median(np.diff(grid[:, :, 1].mean(axis=1))))
+            col_pitch = float(np.median(np.diff(grid[:, :, 0].mean(axis=0))))
+            answer_rows = sorted(
+                float(np.mean([o['y'] for o in q['options']]) * H)
+                for q in (template.get('questions') or [])[:25]
+            )
+            answer_pitch = (
+                float(np.median(np.diff(answer_rows))) if len(answer_rows) > 1 else row_pitch
+            )
+            # A bubble is sized to its cell, so the ratio of the two grids' cell
+            # heights gives the starting guess; the sweep lets the printed
+            # artwork have the final say.
+            geometric = max(4.0, radius_px * row_pitch / max(answer_pitch, 1.0))
+            flat = [(int(x), int(y)) for x, y in grid.reshape(-1, 2)]
+            candidate_radii = [round(geometric * f, 1) for f in (0.75, 0.9, 1.0, 1.1, 1.25, 1.45)]
+
+            # Measuring the ring size and placing the grid each need the other to
+            # be roughly right: a radius swept over badly-placed points matches
+            # nothing and returns the smallest candidate, and that wrong radius
+            # then stops the grid from being placed. Break the circle by fitting
+            # once at the geometric estimate, measuring the radius where the
+            # rings actually are, and only then doing the work that counts.
+            roll_radius_px = geometric
+            probe = fit_block_lattice(header_gray, grid, geometric)
+            probe_points = (
+                [(int(x), int(y)) for x, y in probe[0].reshape(-1, 2)] if probe else flat
+            )
+            roll_radius_px, radius_score = calibrate_ring_radius(
+                header_gray, probe_points, candidate_radii, search=6 if probe else 20,
+            )
+            warnings.append(
+                f'roll-ring-radius:{roll_radius_px:.1f}(answer={radius_px:.1f})'
+                f':score={radius_score:.3f}'
+            )
+
+            if row_pitch > 4 and col_pitch > 4:
+                # Two independent ways to place the block, scored on the same
+                # yardstick and compared, rather than one tried and the other
+                # used only if it declines. Refitting the lattice is the only
+                # thing that can fix a block whose PITCH disagrees with the
+                # template (measured: ten fitted roll rows spanning eight
+                # printed ones, so the last two digits were never sampled and
+                # six shaded columns read blank), but it needs the fit to
+                # converge; a rigid shift always produces an answer but cannot
+                # correct spacing. Neither dominates, so measure both.
+                candidates = []
+
+                # Refit from where the probe left it, not from scratch: the
+                # probe has already taken most of the pitch error out, and a
+                # search that starts from the stretched lattice converges where
+                # one restarted from the template's spacing does not.
+                fitted = fit_block_lattice(
+                    header_gray,
+                    probe[0].astype(np.float64) if probe is not None else grid,
+                    roll_radius_px,
                 )
-        digits_sorted = sorted(rows_by_digit)
-        if len(digits_sorted) >= 4:
-            row_y = [float(np.mean([p[1] for p in rows_by_digit[d]])) for d in digits_sorted]
-            row_pitch = float(np.median(np.diff(row_y)))
-            col_x = sorted(float(p[0]) for p in rows_by_digit[digits_sorted[0]])
-            col_pitch = float(np.median(np.diff(col_x))) if len(col_x) > 1 else row_pitch
-            if row_pitch > 4:
-                first, last = rows_by_digit[digits_sorted[0]], rows_by_digit[digits_sorted[-1]]
-                inside = [
-                    (int(x), int(y)) for row in rows_by_digit.values() for x, y in row
-                ]
-                # A bubble is sized to its cell, so the ratio of the two grids'
-                # cell heights gives the starting guess; the sweep around it
-                # lets the printed artwork have the final say.
-                answer_rows = sorted(
-                    float(np.mean([o['y'] for o in q['options']]) * H)
-                    for q in (template.get('questions') or [])[:25]
-                )
-                answer_pitch = (
-                    float(np.median(np.diff(answer_rows))) if len(answer_rows) > 1 else row_pitch
-                )
-                geometric = radius_px * row_pitch / max(answer_pitch, 1.0)
-                roll_radius_px, ring_score = calibrate_ring_radius(
-                    header_gray, inside,
-                    [round(geometric * f, 1) for f in (0.75, 0.9, 1.0, 1.1, 1.25, 1.45)],
-                )
-                warnings.append(
-                    f'roll-ring-radius:{roll_radius_px:.1f}'
-                    f'(answer={radius_px:.1f}):score={ring_score:.3f}'
-                )
-                # Guard ROWS only. Guard columns either side of the block were
-                # tried and measured not to discriminate: widening the search to
-                # a full column pitch on their word produced column-sized aliases
-                # (solved dx=+45 where the truth was -12, one column pitch out).
-                # Horizontal search therefore stays inside the range where no
-                # alias exists.
-                roll_zone = {
-                    'inside': inside,
-                    'guardRows': [
-                        [(int(x), int(round(y - k * row_pitch))) for x, y in first]
-                        for k in (1, 2)
-                    ] + [
-                        [(int(x), int(round(y + k * row_pitch))) for x, y in last]
-                        for k in (1, 2)
-                    ],
-                    'pitch': row_pitch,
-                    'optionPitch': col_pitch,
-                }
+                if fitted is not None:
+                    placed = [(int(x), int(y)) for x, y in fitted[0].reshape(-1, 2)]
+                    score = ring_fit_score(header_gray, placed, roll_radius_px)
+                    if score is not None:
+                        candidates.append(('lattice', score, fitted))
+
+                first, last = grid[0], grid[-1]
                 found = residual_column_offsets(
-                    header_gray, {(0, 0): roll_zone}, roll_radius_px
+                    header_gray,
+                    {(0, 0): {
+                        'inside': flat,
+                        'guardRows': [
+                            [(int(x), int(round(y - k * row_pitch))) for x, y in first]
+                            for k in (1, 2)
+                        ] + [
+                            [(int(x), int(round(y + k * row_pitch))) for x, y in last]
+                            for k in (1, 2)
+                        ],
+                        'pitch': row_pitch,
+                        'optionPitch': col_pitch,
+                    }},
+                    roll_radius_px,
                 ).get((0, 0))
                 if found:
-                    dx, dy, score, here = found
-                    roll_residual = (dx, dy)
-                    roll_locked = score >= 0.25
-                    # A rigid lock on the printed grid is better evidence than
-                    # per-column offsets fitted to a mostly-blank grid, and
-                    # mixing the two just reintroduces the per-column drift.
-                    roll_column_offsets = {}
-                    warnings.append(
-                        f'roll-block-residual:{dx},{dy}:ring={here:.3f}->{score:.3f}'
-                    )
+                    shifted = [(x + found[0], y + found[1]) for x, y in flat]
+                    score = ring_fit_score(header_gray, shifted, roll_radius_px)
+                    if score is not None:
+                        candidates.append(('shift', score, found))
+
+                here = ring_fit_score(header_gray, flat, roll_radius_px)
+                if candidates:
+                    kind, score, payload = max(candidates, key=lambda c: c[1])
+                    # Only move the block if moving it demonstrably helps.
+                    if here is None or score > here + 0.02:
+                        roll_locked = score >= 0.25
+                        roll_column_offsets = {}
+                        if kind == 'lattice':
+                            for (rj, ci), key in norm_of.items():
+                                roll_grid_fix[key] = (
+                                    int(payload[0][rj, ci, 0]), int(payload[0][rj, ci, 1])
+                                )
+                            warnings.append(
+                                'roll-lattice:d=({dx},{dy}):pitch={rowPitch}x{colPitch}'
+                                '(was {rowPitchWas}x{colPitchWas})'.format(**payload[1])
+                                + f':ring={score:.3f}'
+                            )
+                        else:
+                            roll_residual = (payload[0], payload[1])
+                            warnings.append(
+                                f'roll-block-shift:{payload[0]},{payload[1]}'
+                                f':ring={here if here is not None else -1:.3f}->{score:.3f}'
+                            )
 
     # Same class of bug, one level over: a global homography can fit the page
     # well overall while barely being tested inside one 25-question answer
@@ -843,6 +904,10 @@ def scan(
             )
 
     def px_header(nx, ny, zone: str = 'roll', position: int | None = None):
+        if zone == 'roll' and roll_grid_fix:
+            placed = roll_grid_fix.get((round(float(nx), 6), round(float(ny), 6)))
+            if placed is not None:
+                return placed
         x, y = px_from_norm(nx, ny, W, H)
         rdx, rdy = roll_residual if zone == 'roll' else (0, 0)
         if align_field is not None and not (zone == 'roll' and roll_use_zone_offset):

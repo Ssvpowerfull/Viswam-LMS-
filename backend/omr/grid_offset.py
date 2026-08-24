@@ -454,6 +454,198 @@ def _anchored_ring_translation(
     return int(best[1]), int(best[2]), float(best[3]), float(best[4]), bool(best[5])
 
 
+def _score_at_points(
+    resp: np.ndarray,
+    centre_mean: np.ndarray,
+    xs: np.ndarray,
+    ys: np.ndarray,
+    min_points: int,
+) -> float | None:
+    """Mean ring response at arbitrary (not translation-locked) positions."""
+    x = np.rint(xs).astype(np.int32).ravel()
+    y = np.rint(ys).astype(np.int32).ravel()
+    h, w = resp.shape
+    inb = (x >= 0) & (y >= 0) & (x < w) & (y < h)
+    if not inb.any():
+        return None
+    x, y = x[inb], y[inb]
+    vals = resp[y, x]
+    # Student ink is not geometry — a filled bubble hides the ring it sits in.
+    keep = (vals > -2.0) & (centre_mean[y, x] >= 130.0)
+    if int(keep.sum()) < min_points:
+        return None
+    return float(vals[keep].mean())
+
+
+def ring_fit_score(
+    gray: np.ndarray, points, radius_px: float
+) -> float | None:
+    """
+    How well a set of placed bubble centres lands on printed rings.
+
+    The common yardstick for comparing two candidate placements of the same
+    block — a rigid shift against a refitted lattice, say — so the choice
+    between them is decided by measurement rather than by which strategy ran
+    last. Returns None when too few points can be judged.
+    """
+    pts = np.asarray(points, dtype=np.float64)
+    if pts.ndim != 2 or len(pts) < 8:
+        return None
+    kernel = _make_ring_kernel(radius_px)
+    resp = _ring_response_map(gray, kernel)
+    cr = max(3, (kernel.shape[0] // 2) // 3)
+    centre_mean = cv2.blur(gray.astype(np.float32), (2 * cr + 1, 2 * cr + 1))
+    return _score_at_points(resp, centre_mean, pts[:, 0], pts[:, 1], max(6, len(pts) // 4))
+
+
+def fit_block_lattice(
+    gray: np.ndarray,
+    grid: np.ndarray,
+    radius_px: float,
+    *,
+    pitch_tol: float = 0.30,
+    guard_weight: float = 1.0,
+    min_score: float = 0.15,
+) -> tuple[np.ndarray, dict] | None:
+    """
+    Fit a bubble block's ORIGIN AND PITCH to its printed rings, per axis.
+
+    A translation-only correction assumes the block on the paper is the same
+    size as the block in the template. When it is not — the page transform can
+    be a good fit over the answer grid and still get the header's scale wrong —
+    no translation can rescue it: measured on a real capture, the ten fitted
+    roll rows spanned only about eight printed ones, so the last two digits were
+    never sampled at all and six correctly shaded columns read as blank.
+
+    Solving pitch alongside origin also removes the ambiguity that a pure
+    translation search cannot escape. Shifting a rigid comb by one tooth lands
+    on rings again and scores just as well; stretching it does not, because the
+    guard positions one pitch outside the block are part of the objective and a
+    wrong pitch drags a real ring row under them.
+
+    `grid` is (n_rows, n_cols, 2) currently-placed centres. Each point's offset
+    from its own row/column mean is preserved, so page tilt and shear survive —
+    only the lattice's origin and spacing are re-estimated.
+
+    Returns (fitted grid, diagnostics), or None if no confident fit.
+    """
+    if grid.ndim != 3 or grid.shape[2] != 2 or grid.shape[0] < 4 or grid.shape[1] < 3:
+        return None
+    n_rows, n_cols = grid.shape[0], grid.shape[1]
+
+    kernel = _make_ring_kernel(radius_px)
+    resp = _ring_response_map(gray, kernel)
+    cr = max(3, (kernel.shape[0] // 2) // 3)
+    centre_mean = cv2.blur(gray.astype(np.float32), (2 * cr + 1, 2 * cr + 1))
+    min_points = max(6, (n_rows * n_cols) // 4)
+    min_guard = max(3, min(n_rows, n_cols) // 2)
+
+    xs0 = grid[:, :, 0].astype(np.float64)
+    ys0 = grid[:, :, 1].astype(np.float64)
+    row_y = ys0.mean(axis=1)
+    col_x = xs0.mean(axis=0)
+    dev_y = ys0 - row_y[:, None]
+    dev_x = xs0 - col_x[None, :]
+    py0 = float(np.median(np.diff(row_y))) if n_rows > 1 else 0.0
+    px0 = float(np.median(np.diff(col_x))) if n_cols > 1 else 0.0
+    if py0 <= 2 or px0 <= 2:
+        return None
+
+    rows_idx = np.arange(n_rows, dtype=np.float64)
+    cols_idx = np.arange(n_cols, dtype=np.float64)
+    start_score = _score_at_points(resp, centre_mean, xs0, ys0, min_points)
+
+    def axis_fit(origin0, pitch0, index, dev_along, other, dev_other, along_rows, window):
+        """Search (origin, pitch) for one axis; `other` holds the fixed axis.
+
+        `window` is (shift_centre, shift_span, shift_step, scale_centre,
+        scale_span, scale_step) so the fine pass refines around the coarse
+        winner instead of re-sweeping the whole range at finer resolution.
+        """
+        sc0, sspan, sstep, k0, kspan, kstep = window
+        best = None
+        shifts = np.arange(sc0 - sspan, sc0 + sspan + 1e-9, sstep)
+        scales = np.arange(k0 - kspan, k0 + kspan + 1e-9, kstep)
+        for scale in scales:
+            pitch = pitch0 * scale
+            for shift in shifts:
+                line = origin0 + shift + index * pitch
+                if along_rows:
+                    ys = line[:, None] + dev_along
+                    xs = other[None, :] + dev_other
+                    g_xs = other[None, :] + dev_other[:1, :]
+                else:
+                    xs = line[None, :] + dev_along
+                    ys = other[:, None] + dev_other
+                    g_ys = other[:, None] + dev_other[:, :1]
+                score = _score_at_points(resp, centre_mean, xs, ys, min_points)
+                if score is None:
+                    continue
+                worst = None
+                for g in (line[0] - pitch, line[-1] + pitch):
+                    if along_rows:
+                        gs = _score_at_points(
+                            resp, centre_mean, g_xs, np.full_like(g_xs, g), min_guard
+                        )
+                    else:
+                        gs = _score_at_points(
+                            resp, centre_mean, np.full_like(g_ys, g), g_ys, min_guard
+                        )
+                    if gs is not None and (worst is None or gs > worst):
+                        worst = gs
+                obj = score - guard_weight * max(0.0, worst or 0.0)
+                if best is None or obj > best[0]:
+                    best = (obj, float(shift), float(scale), score)
+        return best
+
+    # Rows first (the axis that actually goes wrong), then columns with the rows
+    # already moved under them. Coarse sweep, then a refinement around its
+    # winner — the fine step must not re-sweep the full range, which costs
+    # roughly ten times as much for the same answer.
+    y_shift, y_scale = 0.0, 1.0
+    x_shift, x_scale = 0.0, 1.0
+    diag = {}
+    for wide in (True, False):
+        if wide:
+            y_win = (0.0, 1.15 * py0, 4.0, 1.0, pitch_tol, 0.03)
+            x_win = (0.0, 1.15 * px0, 4.0, 1.0, pitch_tol, 0.03)
+        else:
+            y_win = (y_shift, 4.0, 1.0, y_scale, 0.03, 0.01)
+            x_win = (x_shift, 4.0, 1.0, x_scale, 0.03, 0.01)
+
+        fit_y = axis_fit(
+            row_y[0], py0, rows_idx, dev_y,
+            col_x[0] + x_shift + cols_idx * (px0 * x_scale), dev_x, True, y_win,
+        )
+        if fit_y is None:
+            return None
+        _obj, y_shift, y_scale, y_score = fit_y
+        fit_x = axis_fit(
+            col_x[0], px0, cols_idx, dev_x,
+            row_y[0] + y_shift + rows_idx * (py0 * y_scale), dev_y, False, x_win,
+        )
+        if fit_x is None:
+            return None
+        _obj, x_shift, x_scale, x_score = fit_x
+        diag = {
+            'startScore': round(start_score, 4) if start_score is not None else None,
+            'rowScore': round(y_score, 4), 'colScore': round(x_score, 4),
+            'rowPitch': round(py0 * y_scale, 2), 'colPitch': round(px0 * x_scale, 2),
+            'rowPitchWas': round(py0, 2), 'colPitchWas': round(px0, 2),
+            'dy': round(y_shift, 1), 'dx': round(x_shift, 1),
+        }
+
+    y_org, y_pitch = row_y[0] + y_shift, py0 * y_scale
+    x_org, x_pitch = col_x[0] + x_shift, px0 * x_scale
+
+    if min(diag['rowScore'], diag['colScore']) < min_score:
+        return None
+    fitted = np.empty_like(grid, dtype=np.int32)
+    fitted[:, :, 1] = np.rint((y_org + rows_idx * y_pitch)[:, None] + dev_y)
+    fitted[:, :, 0] = np.rint((x_org + cols_idx * x_pitch)[None, :] + dev_x)
+    return fitted, diag
+
+
 def calibrate_ring_radius(
     gray: np.ndarray,
     points: list[tuple[int, int]] | np.ndarray,

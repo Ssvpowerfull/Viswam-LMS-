@@ -2,15 +2,24 @@
 """
 Accuracy harness for roll-number reading.
 
-Scores the decoded roll against the hand-read ground truth in real_samples/,
-and separates the two failure modes, which cost a teacher very differently:
+Scores the decoded per-column digits against hand-read ground truth and
+separates the failure modes, which cost a teacher very differently:
 
   BLANK — nothing read; the teacher is asked to type it (annoying, but safe)
-  WRONG — a roll was read, and it is not the one on the sheet (dangerous: the
+  WRONG — a roll was read and it is not the one on the sheet (dangerous: the
           paper is filed against another student, usually at high confidence)
+  SHORT — some columns read correctly, others came back unmarked
 
-Also reports how many digit positions get flagged 'unclear' to the teacher,
-since a banner that fires on every sheet is one nobody reads.
+Ground truth is the 10-column PATTERN of what is physically inked, '_' for a
+column the student left blank — not the digits handwritten in the boxes above
+the grid. The two differ in practice: on one sheet the student wrote 0 in the
+third box and never shaded the bubble, so '22_0032569' is the correct read and
+a scanner that returned '2200032569' would be inventing a digit.
+
+Two sources are scored together:
+  real_samples/  — the labelled dataset (short, right-aligned rolls)
+  extra_roll_samples.json — long rolls captured from uploads/, which is where
+  the interior-gap failures actually show up
 
   python eval_roll.py
 """
@@ -30,61 +39,84 @@ if _BACKEND not in sys.path:
 
 SAMPLES = os.path.join(_HERE, 'real_samples')
 TEMPLATE = os.path.join(_HERE, 'omr_template.json')
+EXTRA = os.path.join(_HERE, 'extra_roll_samples.json')
 
 
 def _scan_one(args_tuple):
-    sheet_id, image_path = args_tuple
+    label, image_path = args_tuple
     from omr.scanner import scan
 
     try:
-        return sheet_id, scan(image_path, TEMPLATE)
+        return label, scan(image_path, TEMPLATE)
     except Exception as exc:  # noqa: BLE001
-        return sheet_id, {'ok': False, 'error': '{}: {}'.format(type(exc).__name__, exc)}
+        return label, {'ok': False, 'error': '{}: {}'.format(type(exc).__name__, exc)}
 
 
-def evaluate(workers: int = 5) -> dict:
+def _targets() -> list[tuple[str, str, str]]:
+    """(label, image_path, expected 10-column pattern)."""
+    out = []
     with open(os.path.join(SAMPLES, 'manifest.json'), encoding='utf-8') as f:
         manifest = json.load(f)
     with open(os.path.join(SAMPLES, 'ground_truth.json'), encoding='utf-8') as f:
         gt = json.load(f)['sheets']
+    for sid in sorted(gt):
+        roll = str(gt[sid].get('rollNumber') or '')
+        if not roll or sid not in manifest['sheets']:
+            continue
+        # Dataset rolls are right-aligned on the 10-column grid.
+        out.append((sid, os.path.join(SAMPLES, 'raw', manifest['sheets'][sid]['file']),
+                    roll.rjust(10, '_')))
+    if os.path.exists(EXTRA):
+        with open(EXTRA, encoding='utf-8') as f:
+            extra = json.load(f)
+        for name, entry in sorted(extra.get('sheets', {}).items()):
+            path = os.path.join(_BACKEND, entry['file'])
+            if os.path.exists(path):
+                out.append((name, path, entry['pattern']))
+    return out
 
-    targets = [
-        (sid, os.path.join(SAMPLES, 'raw', manifest['sheets'][sid]['file']))
-        for sid in sorted(gt)
-        if sid in manifest['sheets'] and gt[sid].get('rollNumber')
-    ]
+
+def evaluate(workers: int = 5) -> dict:
+    targets = _targets()
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        scans = dict(pool.map(_scan_one, targets))
+        scans = dict(pool.map(_scan_one, [(t[0], t[1]) for t in targets]))
 
     rows = []
-    totals = {'sheets': 0, 'correct': 0, 'blank': 0, 'wrong': 0, 'flagged_positions': 0}
-    for sheet_id, _path in targets:
-        expected = str(gt[sheet_id]['rollNumber']).strip()
-        result = scans.get(sheet_id) or {}
-        actual = str(result.get('rollNumber') or '').strip()
+    totals = {'sheets': 0, 'exact': 0, 'columns': 0, 'columns_right': 0,
+              'blank': 0, 'wrong': 0, 'short': 0, 'flagged': 0}
+    for label, _path, expected in targets:
+        result = scans.get(label) or {}
         digits = result.get('rollNumberDigits') or []
+        got = ''.join((d.get('digit') or '_') for d in digits).ljust(10, '_')[:10]
         flagged = [d['position'] for d in digits if d.get('status') != 'confident']
 
-        if actual == expected:
-            verdict = 'correct'
-        elif not actual:
-            verdict = 'blank'
-        else:
-            verdict = 'wrong'
+        right = sum(1 for a, b in zip(got, expected) if a == b)
         totals['sheets'] += 1
-        totals['correct' if verdict == 'correct' else verdict] += 1
-        totals['flagged_positions'] += len(flagged)
+        totals['columns'] += 10
+        totals['columns_right'] += right
+        totals['flagged'] += len(flagged)
+        if got == expected:
+            verdict = 'exact'
+            totals['exact'] += 1
+        elif got.strip('_') == '':
+            verdict = 'BLANK'
+            totals['blank'] += 1
+        elif any(a != '_' and b != '_' and a != b for a, b in zip(got, expected)):
+            verdict = 'WRONG'
+            totals['wrong'] += 1
+        else:
+            verdict = 'short'
+            totals['short'] += 1
         rows.append({
-            'sheet': sheet_id,
-            'expected': expected,
-            'actual': actual,
-            'verdict': verdict,
-            'confidence': result.get('rollNumberConfidence'),
-            'complete': result.get('rollNumberComplete'),
-            'flagged': flagged,
+            'sheet': label, 'expected': expected, 'got': got, 'verdict': verdict,
+            'columnsRight': right, 'rollNumber': result.get('rollNumber'),
+            'complete': result.get('rollNumberComplete'), 'flagged': flagged,
         })
 
-    totals['accuracy'] = round(totals['correct'] / totals['sheets'], 4) if totals['sheets'] else 0.0
+    totals['sheetAccuracy'] = round(totals['exact'] / totals['sheets'], 4) if totals['sheets'] else 0.0
+    totals['columnAccuracy'] = (
+        round(totals['columns_right'] / totals['columns'], 4) if totals['columns'] else 0.0
+    )
     return {'totals': totals, 'rows': rows}
 
 
@@ -95,20 +127,19 @@ def main(argv=None) -> int:
 
     report = evaluate(workers=args.workers)
     for row in report['rows']:
-        mark = {'correct': 'ok  ', 'blank': 'BLANK', 'wrong': 'WRONG'}[row['verdict']]
         print(
-            '{}  {}  expected={:<12s} got={:<12s} conf={:<6} complete={:<5} flagged={}'.format(
-                row['sheet'], mark, row['expected'], row['actual'] or '-',
-                row['confidence'], str(row['complete']),
-                ','.join(str(p) for p in row['flagged']) or '-',
+            '{:<14} {:<6} expected={} got={}  {:2d}/10 cols  roll={:<12} complete={}'.format(
+                row['sheet'], row['verdict'], row['expected'], row['got'],
+                row['columnsRight'], repr(row['rollNumber']), row['complete'],
             )
         )
     t = report['totals']
     print(
-        '\nTOTAL  {:.0f}%  correct={}/{}  blank={}  wrong={}  '
-        'digit positions flagged unclear to the teacher: {}'.format(
-            t['accuracy'] * 100, t['correct'], t['sheets'], t['blank'], t['wrong'],
-            t['flagged_positions'],
+        '\nTOTAL  sheets exact {}/{} ({:.0f}%)   columns {}/{} ({:.1f}%)'
+        '   blank={} wrong={} short={}   digit positions flagged: {}'.format(
+            t['exact'], t['sheets'], t['sheetAccuracy'] * 100,
+            t['columns_right'], t['columns'], t['columnAccuracy'] * 100,
+            t['blank'], t['wrong'], t['short'], t['flagged'],
         )
     )
     return 0

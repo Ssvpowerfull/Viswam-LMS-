@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "notes": "Long roll numbers taken from backend/uploads/omr/. The labelled real_samples set is all short two-digit rolls, which never exercises a roll spanning most of the 10-column grid, and that is exactly where teachers report missing digits. 'pattern' is the 10-column record of what is physically INKED, '_' for a column with no filled bubble - not the digits handwritten in the boxes above the grid. Read by visual inspection of the roll block at 1.7x.",
+  "sheets": {
+    "up_gap_at_3": {
+      "file": "uploads/omr/sheets/omr-sheet-1786472901927-563705449.jpg",
+      "pattern": "22_0032569",
+      "notes": "Boxes are handwritten 2200032568, but column 3 has NO shaded bubble and column 10 is shaded on row 9, not 8. The inked pattern is the ground truth; a scanner returning 2200032569 here would be inventing column 3."
+    },
+    "up_six_zeros": {
+      "file": "uploads/omr/sheets/omr-sheet-1786472901946-851547572.jpg",
+      "pattern": "2200000012",
+      "notes": "Every column cleanly and heavily shaded, no ambiguity anywhere. Six of the ten columns share the digit 0."
+    },
+    "up_ten_digits": {
+      "file": "uploads/omr/sheets/omr-sheet-1786514876564-177332311.jpg",
+      "pattern": "2200031952",
+      "notes": "Full ten-digit roll, read correctly before any of this work - keep it that way."
+    }
+  }
+}

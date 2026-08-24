@@ -107,7 +107,19 @@ function rollFromDigitBoxes(boxes: string[]): { rollNumber: string; complete: bo
  * "unclear" message. */
 function rollProblemPositions(digits: RollNumberDigit[] | undefined): number[] {
   if (!digits?.length) return [];
-  return digits.filter((d) => d.status !== 'confident').map((d) => d.position);
+  const used = digits.filter((d) => d.status !== 'unmarked').map((d) => d.position);
+  // Nothing read at all — the whole field needs attention.
+  if (!used.length) return digits.map((d) => d.position);
+  const first = Math.min(...used);
+  const last = Math.max(...used);
+  // Columns outside the roll's span are blanks the student never filled. On a
+  // 10-column grid a two-digit roll leaves eight of them, and listing those as
+  // unclear put "Check digits 1, 2, 3, 4, 5, 6, 7, 8 — unclear" on every sheet
+  // including the ones read perfectly. Report only the columns the roll
+  // actually occupies that came back unconvincing.
+  return digits
+    .filter((d) => d.position >= first && d.position <= last && d.status !== 'confident')
+    .map((d) => d.position);
 }
 
 const digitBoxStyles = StyleSheet.create({

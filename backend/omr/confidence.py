@@ -150,14 +150,22 @@ def finalize_roll_number(
             'ambiguousPositions': amb_in_used,
         }
 
-    if mean_c < min_confidence:
+    # Every digit in the span has to stand on its own. A mean hides one bad
+    # column behind its neighbours: a roll read as "0130" averaged 0.68 and
+    # passed while its last digit sat at 0.41 — and that roll belonged to a
+    # sheet whose actual number was 29. A roll goes on a student's paper, so
+    # one unconvincing digit makes the whole thing worth a teacher's glance.
+    weak_positions = [
+        first + i + 1 for i, c in enumerate(used_conf) if float(c) < min_confidence
+    ]
+    if mean_c < min_confidence or weak_positions:
         return {
             'rollNumber': display,
             'display': display,
             'confidence': mean_c,
             'complete': False,
             'reason': 'low-confidence',
-            'ambiguousPositions': [],
+            'ambiguousPositions': weak_positions,
         }
 
     return {

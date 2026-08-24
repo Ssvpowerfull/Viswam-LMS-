@@ -39,6 +39,7 @@ from .bubble_detector import (
 from .grid_align import build_alignment
 from .grid_offset import (
     ANSWER_COLUMNS,
+    calibrate_ring_radius,
     estimate_column_offsets,
     estimate_column_shear,
     estimate_grid_offset,
@@ -667,6 +668,104 @@ def scan(
         else:
             warnings.append('zone-offset-skipped:weak-warp-lock-or-soft-fallback')
 
+    # The roll block is a 10x10 lattice of printed rings, so it has exactly the
+    # periodicity that defeats plain ring correlation: a placement one digit-row
+    # out still sits squarely on rings and scores just as well, and the reader
+    # then returns a real-looking roll belonging to a different student. Two
+    # things follow. First, solve the block RIGIDLY — it is one printed table on
+    # one piece of paper, so a per-column search (which is what produced offsets
+    # like 0:+12,-12 ... 7:-14,+16 ... 9:-18,-9 on real photos) is fitting noise,
+    # and each column is free to pick a different alias. Second, anchor the solve
+    # on the rows just outside the block, which must read as blank paper — that
+    # boundary is the only evidence that distinguishes the right row from the one
+    # above it.
+    roll_residual = (0, 0)
+    # True once the roll block has been positively located against its own
+    # printed rings, which decides whether the un-warped-template fallbacks
+    # further down still have a reason to exist.
+    roll_locked = False
+    # The roll grid's cells are far shorter than the answer grid's (~35px vs
+    # ~56px on the canonical sheet), so its printed rings are smaller too.
+    # Measuring them with the answer bubble's radius puts the "local paper
+    # background" annulus across the neighbouring digit's ring, which flattens
+    # local contrast and is a large part of why a clearly filled roll column
+    # comes back unmarked.
+    roll_radius_px = radius_px
+    if warp_lock >= 0.40 and not soft_fallback:
+        def _roll_place(x, y):
+            if align_field is not None and not roll_use_zone_offset:
+                return align_field.map_point(x, y)
+            return x + roll_hdr_x, y + roll_hdr_y
+
+        rows_by_digit: dict[int, list[tuple[int, int]]] = {}
+        for pos in template.get('rollNumber') or []:
+            for opt in pos.get('options') or []:
+                rows_by_digit.setdefault(int(opt['digit']), []).append(
+                    _roll_place(*px_from_norm(opt['x'], opt['y'], W, H))
+                )
+        digits_sorted = sorted(rows_by_digit)
+        if len(digits_sorted) >= 4:
+            row_y = [float(np.mean([p[1] for p in rows_by_digit[d]])) for d in digits_sorted]
+            row_pitch = float(np.median(np.diff(row_y)))
+            col_x = sorted(float(p[0]) for p in rows_by_digit[digits_sorted[0]])
+            col_pitch = float(np.median(np.diff(col_x))) if len(col_x) > 1 else row_pitch
+            if row_pitch > 4:
+                first, last = rows_by_digit[digits_sorted[0]], rows_by_digit[digits_sorted[-1]]
+                inside = [
+                    (int(x), int(y)) for row in rows_by_digit.values() for x, y in row
+                ]
+                # A bubble is sized to its cell, so the ratio of the two grids'
+                # cell heights gives the starting guess; the sweep around it
+                # lets the printed artwork have the final say.
+                answer_rows = sorted(
+                    float(np.mean([o['y'] for o in q['options']]) * H)
+                    for q in (template.get('questions') or [])[:25]
+                )
+                answer_pitch = (
+                    float(np.median(np.diff(answer_rows))) if len(answer_rows) > 1 else row_pitch
+                )
+                geometric = radius_px * row_pitch / max(answer_pitch, 1.0)
+                roll_radius_px, ring_score = calibrate_ring_radius(
+                    header_gray, inside,
+                    [round(geometric * f, 1) for f in (0.75, 0.9, 1.0, 1.1, 1.25, 1.45)],
+                )
+                warnings.append(
+                    f'roll-ring-radius:{roll_radius_px:.1f}'
+                    f'(answer={radius_px:.1f}):score={ring_score:.3f}'
+                )
+                # Guard ROWS only. Guard columns either side of the block were
+                # tried and measured not to discriminate: widening the search to
+                # a full column pitch on their word produced column-sized aliases
+                # (solved dx=+45 where the truth was -12, one column pitch out).
+                # Horizontal search therefore stays inside the range where no
+                # alias exists.
+                roll_zone = {
+                    'inside': inside,
+                    'guardRows': [
+                        [(int(x), int(round(y - k * row_pitch))) for x, y in first]
+                        for k in (1, 2)
+                    ] + [
+                        [(int(x), int(round(y + k * row_pitch))) for x, y in last]
+                        for k in (1, 2)
+                    ],
+                    'pitch': row_pitch,
+                    'optionPitch': col_pitch,
+                }
+                found = residual_column_offsets(
+                    header_gray, {(0, 0): roll_zone}, roll_radius_px
+                ).get((0, 0))
+                if found:
+                    dx, dy, score, here = found
+                    roll_residual = (dx, dy)
+                    roll_locked = score >= 0.25
+                    # A rigid lock on the printed grid is better evidence than
+                    # per-column offsets fitted to a mostly-blank grid, and
+                    # mixing the two just reintroduces the per-column drift.
+                    roll_column_offsets = {}
+                    warnings.append(
+                        f'roll-block-residual:{dx},{dy}:ring={here:.3f}->{score:.3f}'
+                    )
+
     # Same class of bug, one level over: a global homography can fit the page
     # well overall while barely being tested inside one 25-question answer
     # column (fit anchors clustered elsewhere) — trusting it there anyway
@@ -704,10 +803,12 @@ def scan(
             if pitch <= 4:
                 continue
             first, last = rows[numbers[0]], rows[numbers[-1]]
-            guard = [
-                (int(x), int(round(y - k * pitch))) for k in (1, 2) for x, y in first
+            # One entry per row, kept separate: at a one-row alias exactly one
+            # of these lands on real rings, and pooling them averages that away.
+            guard_rows = [
+                [(int(x), int(round(y - k * pitch))) for x, y in first] for k in (1, 2)
             ] + [
-                (int(x), int(round(y + k * pitch))) for k in (1, 2) for x, y in last
+                [(int(x), int(round(y + k * pitch))) for x, y in last] for k in (1, 2)
             ]
             opt_pitch = float(np.median([
                 np.median(np.diff(sorted(p[0] for p in rows[n])))
@@ -715,7 +816,7 @@ def scan(
             ])) if len(rows[numbers[0]]) > 1 else 0.0
             inputs[zone] = {
                 'inside': [(int(x), int(y)) for row in rows.values() for x, y in row],
-                'guard': guard,
+                'guardRows': guard_rows,
                 'pitch': pitch,
                 'optionPitch': opt_pitch,
             }
@@ -743,14 +844,16 @@ def scan(
 
     def px_header(nx, ny, zone: str = 'roll', position: int | None = None):
         x, y = px_from_norm(nx, ny, W, H)
+        rdx, rdy = roll_residual if zone == 'roll' else (0, 0)
         if align_field is not None and not (zone == 'roll' and roll_use_zone_offset):
-            return align_field.map_point(x, y)
+            mx, my = align_field.map_point(x, y)
+            return mx + rdx, my + rdy
         if zone == 'programTest':
             return x + pt_hdr_x, y + pt_hdr_y
         if position is not None and position in roll_column_offsets:
             dx, dy = roll_column_offsets[position]
-            return x + dx, y + dy
-        return x + roll_hdr_x, y + roll_hdr_y
+            return x + dx + rdx, y + dy + rdy
+        return x + roll_hdr_x + rdx, y + roll_hdr_y + rdy
 
     def px_questions(nx, ny, qnum=None):
         x, y = px_from_norm(nx, ny, W, H)
@@ -776,14 +879,20 @@ def scan(
             return x + dx, y + dy
         return x + off_x, y + off_y
 
-    def _header_metrics_at(cx, cy, search: int):
-        """Shared search-and-score loop for header_metrics variants below."""
-        center = _metrics_at(header_gray, cx, cy, radius_px)
+    def _header_metrics_at(cx, cy, search: int, radius: float | None = None):
+        """Shared search-and-score loop for header_metrics variants below.
+
+        `radius` lets the roll grid be measured at its own bubble size — its
+        cells are much shorter than the answer grid's, so the answer radius
+        spreads the background annulus onto the neighbouring digit's ring.
+        """
+        radius = radius_px if radius is None else radius
+        center = _metrics_at(header_gray, cx, cy, radius)
         # Dot-mark rescue: students often mark a SMALL DOT instead of filling
         # the bubble — disk mean stays near paper but the dot core is pen-dark.
         # Boost only when the core is truly dark AND far darker than the disk
         # mean (clean paper and ring-edge contamination fail both gates).
-        dot = core_darkness(header_gray, cx, cy, radius_px)
+        dot = core_darkness(header_gray, cx, cy, radius)
         if dot >= 120.0 and (dot - center[1]) >= 55.0:
             center = (max(center[0], 0.2), max(center[1], 0.8 * dot), center[2])
         if search <= 0:
@@ -794,7 +903,7 @@ def scan(
             for dx in range(-search, search + 1, 3):
                 if dx == 0 and dy == 0:
                     continue
-                fr, d, lc = _metrics_at(header_gray, cx + dx, cy + dy, radius_px)
+                fr, d, lc = _metrics_at(header_gray, cx + dx, cy + dy, radius)
                 # Never slide onto printed digit glyphs from an empty center
                 if center[2] < 0.18 and lc < 0.50:
                     continue
@@ -815,7 +924,9 @@ def scan(
     def header_metrics(nx, ny, search: int = 0, zone: str = 'roll', position: int | None = None):
         """Sample header bubble on raw ink gray; optional tiny pen-only search."""
         cx, cy = px_header(nx, ny, zone=zone, position=position)
-        return _header_metrics_at(cx, cy, search)
+        return _header_metrics_at(
+            cx, cy, search, radius=roll_radius_px if zone == 'roll' else None
+        )
 
     def header_metrics_raw(nx, ny, search: int = 0):
         """Same as header_metrics, but always from the un-warped template
@@ -826,7 +937,7 @@ def scan(
         to the physical print than an extrapolated-wrong correction) plus a
         wide-enough search is the more reliable of the two guesses."""
         cx, cy = px_from_norm(nx, ny, W, H)
-        return _header_metrics_at(cx, cy, search)
+        return _header_metrics_at(cx, cy, search, radius=roll_radius_px)
 
     all_scores = []
     question_metrics = {}
@@ -1155,17 +1266,24 @@ def scan(
             roll_confidences = raw_confs
             warnings.append('roll-number-recovered-raw-fallback')
 
-    # Sparse roll ring anchors used to invalidate complete rolls below 0.95
-    # confidence — that flagged real Viswam 10-digit rolls (e.g. 2600016054)
-    # as "unclear" even when digits were read correctly. Only distrust short
-    # / mostly-zero invents from a sparse lock.
-    if roll_number_complete and roll_use_zone_offset:
+    # Distrust a roll on the evidence behind it, not on how long it is. The
+    # length test this replaced ("fewer than 6 digits is suspect") fired on every
+    # sheet at a school whose rolls are two digits, so every scan came back
+    # needing manual verification — a warning that is always on is one nobody
+    # reads. What genuinely signals a bad read is a run of zeros spanning columns
+    # the student never touched, which is what a mis-registered grid produces
+    # (measured: "000000" returned for a sheet whose roll is 50) and what a real
+    # roll almost never looks like. That check now applies however the roll was
+    # decoded, not only on the sparse-anchor path.
+    if roll_number_complete:
         digits_only = ''.join(ch for ch in str(roll_number) if ch.isdigit())
         mostly_zero = len(digits_only) >= 4 and digits_only.count('0') >= max(4, len(digits_only) - 2)
-        short_or_weak = len(digits_only) < 6 or roll_mean_conf < 0.55
-        if mostly_zero or short_or_weak:
+        weak = roll_mean_conf < 0.55
+        if mostly_zero or weak:
             roll_number_complete = False
-            warnings.append('roll-number-sparse-untrusted')
+            warnings.append(
+                'roll-number-untrusted:' + ('mostly-zero' if mostly_zero else 'low-confidence')
+            )
 
     # Per-position detail for the mobile digit-verification UI: what was
     # read at each of the 10 roll columns, its own confidence, and whether

@@ -62,7 +62,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
   const [busyId, setBusyId] = useState<string | null>(null);
   const ottAudience: OttAudience =
     mode === 'student' ? 'student' : mode === 'teacher' ? 'teacher' : 'admin';
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+  const { preview, previewLoading, landscapePending, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience,
   });
 
@@ -266,6 +266,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
       <LearningPathPreviewModal
         preview={preview}
         loading={previewLoading}
+        landscapePending={landscapePending}
         onClose={closePreview}
       />
 

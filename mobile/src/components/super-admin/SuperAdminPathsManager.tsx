@@ -87,7 +87,7 @@ function NavBack({ label, onPress }: { label: string; onPress: () => void }) {
 /** Super Admin Paths - folders + import from Viswam OTT & Content Studio. */
 export function SuperAdminPathsManager() {
   const ottPreview = useOttCatalogPreview();
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+  const { preview, previewLoading, landscapePending, openLearningPathItem, closePreview } = useLearningPathPreview({
     onOttContent: (item) => {
       void ottPreview.openPreview({
         _id: String(item._id || item.id || ''),
@@ -931,6 +931,7 @@ export function SuperAdminPathsManager() {
       <LearningPathPreviewModal
         preview={preview}
         loading={previewLoading}
+        landscapePending={landscapePending}
         onClose={closePreview}
       />
     </SuperAdminPageShell>

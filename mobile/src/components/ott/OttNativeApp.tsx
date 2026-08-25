@@ -76,7 +76,7 @@ import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { TeacherScopeFiltersNative } from '@/src/components/teacher/TeacherScopeFiltersNative';
 import { ResponsiveShell } from '@/src/components/ResponsiveShell';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
-import { markPlaybackOrientationDesired, restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
+import { markPlaybackOrientationDesired, restorePortraitAfterPlayback, beginLandscapePlayback } from '@/src/lib/app-orientation';
 import { useAndroidTvRemote } from '@/tv/useAndroidTvRemote';
 import { useAuth } from '@/src/lib/auth';
 import { normalizeOttAccountId, resolveOttAccountIdAsync, resolveOttOfflineScope } from '@/src/lib/ott-offline-scope';
@@ -364,6 +364,7 @@ export function OttNativeApp({
         void load();
         return;
       }
+      void beginLandscapePlayback();
       setPlaying({
         ...verified,
         localUri: toPlaybackUri(verified.localUri),
@@ -866,6 +867,7 @@ export function OttNativeApp({
         );
         return;
       }
+      void beginLandscapePlayback();
       setStreaming(result.session);
     } catch (e: unknown) {
       Alert.alert('Stream failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');

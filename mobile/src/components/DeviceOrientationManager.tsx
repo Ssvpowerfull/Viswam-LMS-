@@ -4,7 +4,7 @@ import { isPlaybackOrientationLocked, syncDefaultOrientation } from '@/src/lib/a
 
 const MIN_DIMENSION_DELTA = 80;
 
-/** Phones and tablets stay portrait; TVs stay landscape automatically. */
+/** Phones stay portrait; Android TV + IFP / classroom panels stay landscape. */
 export function DeviceOrientationManager() {
   const { width, height } = useWindowDimensions();
   const lastSizeRef = useRef({ width, height });

@@ -8,6 +8,7 @@ import { Image } from 'expo-image';
 import { OttOfflineVideoPlayer } from '@/src/components/ott/OttOfflineVideoPlayer';
 import { OttPlaybackModal } from '@/src/components/ott/OttPlaybackModal';
 import { OttStreamPlayer } from '@/src/components/ott/OttStreamPlayer';
+import { beginLandscapePlayback } from '@/src/lib/app-orientation';
 import { useAuth } from '@/src/lib/auth';
 import type { AdminLearningPathRow } from '@/src/lib/admin-api';
 import { getOttContentDownloadProxyUrl } from '@/src/lib/media-url';
@@ -301,6 +302,7 @@ export function PathsOttVideoDetail({
       Alert.alert('Cannot play', 'The offline file path is invalid. Download again when online.');
       return;
     }
+    void beginLandscapePlayback();
     setPlaying({
       ...verified,
       localUri: playbackUri,
@@ -360,6 +362,7 @@ export function PathsOttVideoDetail({
       return;
     }
     if (prefetchedStream) {
+      void beginLandscapePlayback();
       setStreaming(prefetchedStream);
       setPrefetchedStream(null);
       streamPrefetchRef.current = null;
@@ -379,6 +382,7 @@ export function PathsOttVideoDetail({
         return;
       }
       setPrefetchedStream(result.session);
+      void beginLandscapePlayback();
       setStreaming(result.session);
     } catch (e: unknown) {
       Alert.alert('Stream failed', e instanceof Error ? e.message : 'Try again on Wi‑Fi');

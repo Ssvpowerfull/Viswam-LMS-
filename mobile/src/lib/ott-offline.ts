@@ -6,6 +6,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 import { getToken } from '@/src/lib/api';
+import { verifyMp4File } from '@/src/lib/mp4-integrity';
 
 const LEGACY_INDEX_KEYS = {
   student: 'viswam_ott_offline_index_v1',
@@ -1154,6 +1155,99 @@ function parseResumeBytes(resumeData?: string | null): number {
 }
 
 /**
+ * Android resumes by re-opening the destination in append mode and writing whatever
+ * the server sends. iOS hands the transfer to NSURLSession, which writes to its own
+ * temp file and moves it into place, so a full-body response there is merely wasteful
+ * rather than corrupting. Only Android needs the range guards.
+ */
+const RESUME_APPENDS_TO_FILE = Platform.OS === 'android';
+
+/** Marks a finished-but-broken file so the caller restarts instead of retrying the tail. */
+const CORRUPT_DOWNLOAD_MARKER = 'OTT_DOWNLOAD_CORRUPT';
+/** How many times one job may throw away its bytes and start over. */
+const MAX_DOWNLOAD_RESTARTS = 2;
+const RANGE_PROBE_TIMEOUT_MS = 12_000;
+
+function isCorruptDownloadError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err || '');
+  return message.includes(CORRUPT_DOWNLOAD_MARKER);
+}
+
+/**
+ * expo-file-system resumes by appending the response body to the bytes already on
+ * disk, so a resume is only safe when the server answered with a 206 slice. A 200
+ * means the whole file was replayed on top of the partial one: the MP4 still opens,
+ * but every sample offset past the splice is wrong — the video glitches and the
+ * timeline jumps as soon as you seek.
+ */
+function isPartialContentResult(result: FileSystem.FileSystemDownloadResult): boolean {
+  if (result.status === 206) return true;
+  const headers = (result.headers || {}) as Record<string, string>;
+  return Object.keys(headers).some((name) => name.toLowerCase() === 'content-range');
+}
+
+type RangeSupport = 'supported' | 'unsupported' | 'unknown';
+
+/** Ask for a single byte: only a real 206 proves the host honours `Range`. */
+async function probeRangeSupport(
+  url: string,
+  headers: Record<string, string>,
+): Promise<RangeSupport> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), RANGE_PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { ...headers, Range: 'bytes=0-0' },
+      signal: controller.signal,
+    });
+    try {
+      await res.arrayBuffer();
+    } catch {
+      /* body drain is best-effort */
+    }
+    if (res.status === 206) return 'supported';
+    if (res.status === 200) return 'unsupported';
+    return 'unknown';
+  } catch {
+    // Offline or blocked probe — say nothing rather than throw away good bytes.
+    return 'unknown';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function discardPartialDownload(fileUri: string): Promise<void> {
+  try {
+    await FileSystem.deleteAsync(fileUri, { idempotent: true });
+  } catch {
+    /* nothing to remove */
+  }
+}
+
+/**
+ * Clear a parked partial when the host cannot serve ranges, so the retry starts from
+ * zero instead of appending a second copy of the file onto it. `unknown` keeps the
+ * partial — the 206 check after the transfer still catches a bad append.
+ */
+async function resumeDataSafeToUse(
+  contentId: string,
+  scope: OttOfflineStorageScope,
+  url: string,
+  fileUri: string,
+  headers: Record<string, string>,
+  resumeData: string | undefined,
+): Promise<string | undefined> {
+  if (!parseResumeBytes(resumeData)) return undefined;
+  if (!RESUME_APPENDS_TO_FILE) return resumeData;
+  const support = await probeRangeSupport(url, headers);
+  if (support !== 'unsupported') return resumeData;
+  await discardPartialDownload(fileUri);
+  await removePendingDownload(contentId, scope);
+  return undefined;
+}
+
+/**
  * Android resumeData is "bytes already on disk". savable().resumeData stays stale until pause,
  * so always prefer the real partial file size (and live progress) over the stored string.
  */
@@ -1217,6 +1311,49 @@ function applyMonotonicProgress(
   return merged;
 }
 
+function progressUnchanged(
+  prev: OttDownloadProgress | undefined,
+  next: OttDownloadProgress,
+): boolean {
+  return (
+    !!prev &&
+    prev.percent === next.percent &&
+    prev.bytesWritten === next.bytesWritten &&
+    prev.bytesExpected === next.bytesExpected
+  );
+}
+
+/**
+ * Apply monotonic merge and notify UI only when % / bytes actually change.
+ * FileSystem can fire dozens of identical ticks per second — updating React on
+ * every tick caused "Maximum update depth exceeded" in Downloads / detail screens.
+ */
+function publishDownloadProgress(
+  key: string,
+  contentId: string,
+  scope: OttOfflineStorageScope,
+  title: string,
+  next: OttDownloadProgress,
+  onProgress?: (progress: OttDownloadProgress) => void,
+): OttDownloadProgress {
+  const prev = activeDownloadEntries.get(key)?.lastProgress;
+  const merged = applyMonotonicProgress(key, next);
+  if (progressUnchanged(prev, merged)) {
+    return merged;
+  }
+  onProgress?.(merged);
+  emitOttDownloadProgress({
+    contentId,
+    scope,
+    title,
+    percent: merged.percent,
+    bytesWritten: merged.bytesWritten,
+    bytesExpected: merged.bytesExpected,
+    status: 'progress',
+  });
+  return merged;
+}
+
 async function finalizeDownloadedFile(
   contentId: string,
   resultUri: string,
@@ -1225,14 +1362,32 @@ async function finalizeDownloadedFile(
   scope: OttOfflineStorageScope,
   meta: OfflineDownloadMeta | undefined,
   onProgress?: (progress: OttDownloadProgress) => void,
+  bytesExpected?: number,
 ): Promise<OfflineOttFile> {
   const info = await FileSystem.getInfoAsync(resultUri);
   const bytes = info.exists && 'size' in info && typeof info.size === 'number' ? info.size : 0;
-  const done: OttDownloadProgress = { percent: 100, bytesWritten: bytes, bytesExpected: bytes };
-  onProgress?.(done);
   if (!bytes) {
     throw new Error('Downloaded file is empty - check network or storage permissions');
   }
+
+  // Never promote a file we have not proved is whole — a spliced or truncated MP4
+  // plays for a while and then glitches, which is far worse than a failed download.
+  const expected = Number(bytesExpected) || 0;
+  if (expected > 0 && bytes !== expected) {
+    await discardPartialDownload(resultUri);
+    throw new Error(
+      `${CORRUPT_DOWNLOAD_MARKER}: saved ${bytes} bytes, server reported ${expected}`,
+    );
+  }
+
+  const integrity = await verifyMp4File(resultUri);
+  if (!integrity.ok) {
+    await discardPartialDownload(resultUri);
+    throw new Error(`${CORRUPT_DOWNLOAD_MARKER}: ${integrity.reason}`);
+  }
+
+  const done: OttDownloadProgress = { percent: 100, bytesWritten: bytes, bytesExpected: bytes };
+  onProgress?.(done);
 
   const fileName = expectedOfflineFileName(scope, contentId);
   let stableUri = resultUri;
@@ -1391,6 +1546,19 @@ async function runResumableUntilComplete(
   let mode = startMode;
   let attempts = 0;
   let pausedThisInstance = startMode === 'resume';
+  let restartsFromZero = 0;
+
+  const handleNativeProgress = (progress: {
+    totalBytesWritten: number;
+    totalBytesExpectedToWrite: number;
+  }) => {
+    if (isUserCancelledDownload(scope, contentId)) return;
+    const next = progressFromNative(
+      progress.totalBytesWritten,
+      progress.totalBytesExpectedToWrite,
+    );
+    publishDownloadProgress(key, contentId, scope, title, next, onProgress);
+  };
 
   const abortIfUserCancelled = async (): Promise<void> => {
     if (!isUserCancelledDownload(scope, contentId)) return;
@@ -1511,34 +1679,89 @@ async function runResumableUntilComplete(
       status: 'progress',
     });
 
-    const resumable = buildDownloadResumable(url, fileUri, headers, resumeData, (progress) => {
-      if (isUserCancelledDownload(scope, contentId)) return;
-      const next = progressFromNative(
-        progress.totalBytesWritten,
-        progress.totalBytesExpectedToWrite,
-      );
-      // Keep lastProgress monotonic so Downloads folder % never jumps backwards after recreate.
-      const merged = applyMonotonicProgress(key, next);
-      onProgress?.(merged);
-      // Always notify subscribers (Downloads tab) — do not gate on onProgress.
-      emitOttDownloadProgress({
-        contentId,
-        scope,
-        title,
-        percent: merged.percent,
-        bytesWritten: merged.bytesWritten,
-        bytesExpected: merged.bytesExpected,
-        status: 'progress',
-      });
-    });
+    const resumable = buildDownloadResumable(url, fileUri, headers, resumeData, handleNativeProgress);
     // New instance already carries resumeData — must use downloadAsync, not resumeAsync.
     attachResumable(resumable, 'fresh');
+  };
+
+  /**
+   * Throw the partial file away and transfer the whole video again.
+   * Used when the host answered a ranged resume with a full body (the append would
+   * splice the MP4) or when the finished file failed its integrity check.
+   */
+  const restartFromZero = async (reason: string): Promise<void> => {
+    restartsFromZero += 1;
+    const savable = (() => {
+      try {
+        return entry.resumable.savable();
+      } catch {
+        return null;
+      }
+    })();
+    const pending = (await readPendingDownloads())[key];
+    const url = pending?.url || savable?.url;
+    if (!url) {
+      throw new Error('Download failed - the video link is no longer available. Try again.');
+    }
+    const headers =
+      (pending?.headers && Object.keys(pending.headers).length
+        ? pending.headers
+        : (savable?.options?.headers as Record<string, string>) || {}) || {};
+    const preferredUri =
+      pending?.fileUri ||
+      savable?.fileUri ||
+      `${await ensureOttOfflineDir()}${expectedOfflineFileName(scope, contentId)}`;
+    const fileUri = await remountWritableUri(preferredUri);
+
+    console.warn(`[ott-offline] restarting "${title}" from 0% — ${reason}`);
+    await discardPartialDownload(fileUri);
+    // Drop the parked row first: upsert merges watermarks with Math.max, so the
+    // reset percentage would otherwise be swallowed by the old one.
+    await removePendingDownload(contentId, scope);
+
+    entry.lastProgress = { percent: 0, bytesWritten: 0, bytesExpected: 0 };
+    onProgress?.(entry.lastProgress);
+    emitOttDownloadProgress({
+      contentId,
+      scope,
+      title,
+      percent: 0,
+      bytesWritten: 0,
+      bytesExpected: 0,
+      status: 'progress',
+    });
+    await upsertPendingDownload({
+      contentId,
+      scope,
+      title,
+      url,
+      fileUri,
+      headers,
+      meta,
+      percent: 0,
+      bytesWritten: 0,
+      bytesExpected: 0,
+    });
+
+    attachResumable(
+      buildDownloadResumable(url, fileUri, headers, undefined, handleNativeProgress),
+      'fresh',
+    );
   };
 
   while (attempts < 12) {
     attempts += 1;
     await abortIfUserCancelled();
     try {
+      const attemptResumeBytes = parseResumeBytes(
+        (() => {
+          try {
+            return entry.resumable.savable().resumeData;
+          } catch {
+            return undefined;
+          }
+        })(),
+      );
       const result =
         mode === 'resume' && pausedThisInstance
           ? await entry.resumable.resumeAsync()
@@ -1581,6 +1804,21 @@ async function runResumableUntilComplete(
       }
 
       assertHttpResult(result);
+
+      // We appended onto existing bytes but the host sent the whole file again —
+      // the MP4 on disk is spliced. Bin it and transfer the video cleanly.
+      if (RESUME_APPENDS_TO_FILE && attemptResumeBytes > 0 && !isPartialContentResult(result)) {
+        if (restartsFromZero >= MAX_DOWNLOAD_RESTARTS) {
+          activeDownloadResumables.delete(key);
+          activeDownloadEntries.delete(key);
+          throw new Error(
+            'This video could not be saved correctly. Please try the download again.',
+          );
+        }
+        await restartFromZero('server ignored the resume range');
+        continue;
+      }
+
       const file = await finalizeDownloadedFile(
         contentId,
         result.uri,
@@ -1589,6 +1827,7 @@ async function runResumableUntilComplete(
         scope,
         meta,
         onProgress,
+        entry.lastProgress.bytesExpected,
       );
       activeDownloadResumables.delete(key);
       activeDownloadEntries.delete(key);
@@ -1604,6 +1843,21 @@ async function runResumableUntilComplete(
         activeDownloadResumables.delete(key);
         activeDownloadEntries.delete(key);
         throw err instanceof Error ? err : new Error('Download cancelled');
+      }
+
+      // A file that finished but failed verification cannot be repaired by resuming
+      // the tail — the only fix is a clean transfer.
+      if (isCorruptDownloadError(err)) {
+        if (restartsFromZero < MAX_DOWNLOAD_RESTARTS) {
+          await restartFromZero(message);
+          continue;
+        }
+        activeDownloadResumables.delete(key);
+        activeDownloadEntries.delete(key);
+        await removePendingDownload(contentId, scope);
+        throw new Error(
+          'The saved video did not pass its integrity check. Please download it again.',
+        );
       }
 
       const softInterrupt =
@@ -1733,18 +1987,24 @@ export async function resumeParkedOttDownloads(
         if (activeDownloadEntries.has(key)) return;
 
         const remountedFileUri = await remountWritableUri(job.fileUri);
-        const resumeData = await resolveBestResumeData(
+        // Confirm the host really serves ranges before appending to the parked bytes.
+        const resumeData = await resumeDataSafeToUse(
+          contentId,
+          job.scope,
+          job.url,
           remountedFileUri,
-          job.resumeData,
-          job.bytesWritten,
+          job.headers || {},
+          await resolveBestResumeData(remountedFileUri, job.resumeData, job.bytesWritten),
         );
-        const bytesWritten = Math.max(job.bytesWritten || 0, parseResumeBytes(resumeData));
+        const bytesWritten = resumeData
+          ? Math.max(job.bytesWritten || 0, parseResumeBytes(resumeData))
+          : 0;
         const bytesExpected = job.bytesExpected || 0;
         const initialProgress =
           bytesExpected > 0
             ? progressFromNative(bytesWritten, bytesExpected)
             : {
-                percent: Math.max(job.percent || 0, bytesWritten > 0 ? 1 : 0),
+                percent: resumeData ? Math.max(job.percent || 0, bytesWritten > 0 ? 1 : 0) : 0,
                 bytesWritten,
                 bytesExpected,
               };
@@ -1756,17 +2016,16 @@ export async function resumeParkedOttDownloads(
           await upsertPendingDownload(job);
         }
 
-        const onProgress = (next: OttDownloadProgress) => {
-          const merged = applyMonotonicProgress(key, next);
-          emitOttDownloadProgress({
+        const onProgressTick = (next: OttDownloadProgress) => {
+          const prev = activeDownloadEntries.get(key)?.lastProgress;
+          const merged = publishDownloadProgress(
+            key,
             contentId,
-            scope: job.scope,
-            title: job.title,
-            percent: merged.percent,
-            bytesWritten: merged.bytesWritten,
-            bytesExpected: merged.bytesExpected,
-            status: 'progress',
-          });
+            job.scope,
+            job.title,
+            next,
+          );
+          if (progressUnchanged(prev, merged)) return;
           void (async () => {
             const nextResume = await resolveBestResumeData(
               remountedFileUri,
@@ -1790,7 +2049,7 @@ export async function resumeParkedOttDownloads(
           job.headers || {},
           resumeData,
           (progress) => {
-            onProgress(
+            onProgressTick(
               progressFromNative(progress.totalBytesWritten, progress.totalBytesExpectedToWrite),
             );
           },
@@ -1803,7 +2062,8 @@ export async function resumeParkedOttDownloads(
             title: job.title,
             meta: job.meta,
             resumable,
-            onProgress,
+            // Publishing happens in onProgressTick / handleNativeProgress — avoid double emit.
+            onProgress: undefined,
             lastProgress: initialProgress,
             resolve,
             reject,
@@ -1945,36 +2205,31 @@ export async function downloadOttToDevice(
   const startDest = await remountWritableUri(parked?.fileUri || dest);
   const startHeaders: Record<string, string> =
     parked?.headers && Object.keys(parked.headers).length ? parked.headers : headers;
-  const resumeData = await resolveBestResumeData(
+  // Confirm the host really serves ranges before appending to a parked partial —
+  // a full body on top of existing bytes silently splices the MP4.
+  const resumeData = await resumeDataSafeToUse(
+    contentId,
+    scope,
+    startUrl,
     startDest,
-    parked?.resumeData,
-    parked?.bytesWritten,
+    startHeaders,
+    await resolveBestResumeData(startDest, parked?.resumeData, parked?.bytesWritten),
   );
   const diskBytes = parseResumeBytes(resumeData);
-  const bytesWritten = Math.max(diskBytes, parked?.bytesWritten || 0);
+  const bytesWritten = resumeData ? Math.max(diskBytes, parked?.bytesWritten || 0) : 0;
   const bytesExpected = parked?.bytesExpected || 0;
   const initialProgress =
     bytesExpected > 0
       ? progressFromNative(bytesWritten, bytesExpected)
       : {
-          percent: Math.max(parked?.percent || 0, bytesWritten > 0 ? 1 : 0),
+          percent: resumeData ? Math.max(parked?.percent || 0, bytesWritten > 0 ? 1 : 0) : 0,
           bytesWritten,
           bytesExpected,
         };
 
   const trackProgress = (next: OttDownloadProgress) => {
     if (isUserCancelledDownload(scope, contentId)) return;
-    const merged = applyMonotonicProgress(jobKey, next);
-    onProgress?.(merged);
-    emitOttDownloadProgress({
-      contentId,
-      scope,
-      title: displayTitle,
-      percent: merged.percent,
-      bytesWritten: merged.bytesWritten,
-      bytesExpected: merged.bytesExpected,
-      status: 'progress',
-    });
+    publishDownloadProgress(jobKey, contentId, scope, displayTitle, next, onProgress);
   };
 
   trackProgress(initialProgress);
@@ -2004,13 +2259,21 @@ export async function downloadOttToDevice(
         progress.totalBytesWritten,
         progress.totalBytesExpectedToWrite,
       );
-      trackProgress(next);
-      const live = activeDownloadEntries.get(jobKey)?.lastProgress;
+      const prev = activeDownloadEntries.get(jobKey)?.lastProgress;
+      const merged = publishDownloadProgress(
+        jobKey,
+        contentId,
+        scope,
+        displayTitle,
+        next,
+        onProgress,
+      );
+      if (progressUnchanged(prev, merged)) return;
       void (async () => {
         const nextResume = await resolveBestResumeData(
           startDest,
           undefined,
-          live?.bytesWritten ?? next.bytesWritten,
+          merged.bytesWritten,
         );
         await upsertPendingDownload({
           contentId,
@@ -2021,9 +2284,9 @@ export async function downloadOttToDevice(
           headers: startHeaders,
           resumeData: nextResume,
           meta,
-          percent: live?.percent ?? next.percent,
-          bytesWritten: live?.bytesWritten ?? next.bytesWritten,
-          bytesExpected: live?.bytesExpected ?? next.bytesExpected,
+          percent: merged.percent,
+          bytesWritten: merged.bytesWritten,
+          bytesExpected: merged.bytesExpected,
         });
       })();
     },
@@ -2036,7 +2299,8 @@ export async function downloadOttToDevice(
       title: displayTitle,
       meta,
       resumable: downloadResumable,
-      onProgress: trackProgress,
+      // Raw UI callback — runResumableUntilComplete publishes via publishDownloadProgress.
+      onProgress,
       lastProgress: initialProgress,
       resolve,
       reject,
@@ -2097,6 +2361,34 @@ export async function downloadOttToDevice(
         reject(err instanceof Error ? err : new Error(String(err)));
       });
   });
+}
+
+/**
+ * Structural check for a file already sitting in the library.
+ *
+ * Downloads taken before ranged resumes were fixed can be spliced (`partial head +
+ * whole file`): they open and play, then glitch and mis-seek past the splice. There
+ * is no repairing that in the player, so drop the row and let the user pull a clean
+ * copy. Returns true when a damaged file was removed.
+ */
+export async function dropOfflineOttIfCorrupt(
+  contentId: string,
+  scope: OttOfflineStorageScope = 'student',
+): Promise<boolean> {
+  if (!requireAccountScope(scope)) return false;
+  const index = await readIndex(scope);
+  const row = index[contentId];
+  if (!row) return false;
+
+  const localUri = (await resolveRowLocalUri(row, scope)) || row.localUri;
+  if (!localUri) return false;
+
+  const integrity = await verifyMp4File(localUri);
+  if (integrity.ok) return false;
+
+  console.warn(`[ott-offline] removing damaged download "${row.title}" — ${integrity.reason}`);
+  await removeOfflineOtt(contentId, scope);
+  return true;
 }
 
 /** Normalize local path for expo-av on Android (file:// prefix). */

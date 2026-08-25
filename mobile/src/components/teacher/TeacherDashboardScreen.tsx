@@ -337,7 +337,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
   const [bannerFeed, setBannerFeed] = useState<DashboardBannerFeed | null>(
     () => getCachedDashboardBanners() ?? null,
   );
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+  const { preview, previewLoading, landscapePending, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: 'teacher',
   });
 
@@ -680,6 +680,7 @@ export function TeacherDashboardScreen({ tab = 'home' }: Props) {
       <LearningPathPreviewModal
         preview={preview}
         loading={previewLoading}
+        landscapePending={landscapePending}
         onClose={closePreview}
       />
     </SafeAreaView>

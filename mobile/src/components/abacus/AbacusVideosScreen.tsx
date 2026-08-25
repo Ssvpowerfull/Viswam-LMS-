@@ -66,7 +66,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
   const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>([]);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
 
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+  const { preview, previewLoading, landscapePending, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: role === 'admin' ? 'admin' : role,
   });
 
@@ -268,7 +268,12 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
           }
           renderItem={({ item }) => renderFolderCard(item)}
         />
-        <LearningPathPreviewModal preview={preview} loading={previewLoading} onClose={closePreview} />
+        <LearningPathPreviewModal
+          preview={preview}
+          loading={previewLoading}
+          landscapePending={landscapePending}
+          onClose={closePreview}
+        />
       </SafeAreaView>
     );
   }
@@ -291,7 +296,12 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
           }
           renderItem={({ item }) => renderFolderCard(item)}
         />
-        <LearningPathPreviewModal preview={preview} loading={previewLoading} onClose={closePreview} />
+        <LearningPathPreviewModal
+          preview={preview}
+          loading={previewLoading}
+          landscapePending={landscapePending}
+          onClose={closePreview}
+        />
       </SafeAreaView>
     );
   }
@@ -316,7 +326,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
           renderItem={({ item }) => renderContentCard(item)}
         />
       )}
-      <LearningPathPreviewModal preview={preview} loading={previewLoading} onClose={closePreview} />
+      <LearningPathPreviewModal preview={preview} loading={previewLoading} landscapePending={landscapePending} onClose={closePreview} />
     </SafeAreaView>
   );
 }

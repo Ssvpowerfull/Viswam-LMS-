@@ -115,7 +115,8 @@ export default function RootLayout() {
     }
     disablePerfMonitorOverlay();
     ensureOttDownloadLifecycle();
-    // Defer non-critical native work until after first paint.
+    // Lock landscape on IFP / TV before first interactive frame when possible.
+    void syncDefaultOrientation();
     const timer = setTimeout(() => {
       void syncDefaultOrientation();
       void ensureOttCastDiscovery();

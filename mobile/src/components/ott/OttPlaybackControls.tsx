@@ -25,6 +25,11 @@ type Props = {
   topRight?: React.ReactNode;
 };
 
+/** How close the player must get before we drop the optimistic scrub thumb. */
+const SEEK_CATCHUP_SECONDS = 0.85;
+/** Drop optimistic UI if the player never catches up (stall / error). */
+const SEEK_OPTIMISTIC_TIMEOUT_MS = 2500;
+
 function formatTime(totalSeconds: number) {
   if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '0:00';
   const s = Math.floor(totalSeconds);
@@ -53,76 +58,107 @@ export function OttPlaybackControls({
     resetKey,
   });
   const barWidthRef = useRef(0);
-  const scrubbingRef = useRef(false);
+  const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubPositionSeconds, setScrubPositionSeconds] = useState<number | null>(null);
-  const lastSeekAtRef = useRef(0);
-  const pendingSeekRef = useRef<number | null>(null);
-  const seekThrottleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Native seekTo() is expensive on local files — committing one per touch-move event
-  // during a long drag can put expo-video into a fatal error state. Coalesce drag seeks
-  // to one every ~150ms; the thumb/time still track every touch-move for smooth visuals.
-  const SEEK_THROTTLE_MS = 150;
+  const scrubPositionRef = useRef<number | null>(null);
+  /** Holds the thumb at the seek target until the player reports catching up. */
+  const [optimisticPosition, setOptimisticPosition] = useState<number | null>(null);
+  const optimisticTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
-      if (seekThrottleTimerRef.current) clearTimeout(seekThrottleTimerRef.current);
+      if (optimisticTimeoutRef.current) clearTimeout(optimisticTimeoutRef.current);
     };
   }, []);
 
+  useEffect(() => {
+    if (optimisticPosition == null || isScrubbing) return;
+    // Playback that has already run past the target also counts as caught up —
+    // otherwise the thumb sticks at the seek point while the picture moves on.
+    const caughtUp =
+      Math.abs(positionSeconds - optimisticPosition) <= SEEK_CATCHUP_SECONDS ||
+      positionSeconds > optimisticPosition;
+    if (caughtUp) {
+      setOptimisticPosition(null);
+      if (optimisticTimeoutRef.current) {
+        clearTimeout(optimisticTimeoutRef.current);
+        optimisticTimeoutRef.current = null;
+      }
+    }
+  }, [positionSeconds, optimisticPosition, isScrubbing]);
+
   const displayPositionSeconds =
-    scrubbingRef.current && scrubPositionSeconds != null ? scrubPositionSeconds : positionSeconds;
+    isScrubbing && scrubPositionSeconds != null
+      ? scrubPositionSeconds
+      : optimisticPosition != null
+        ? optimisticPosition
+        : positionSeconds;
+
   const progress =
     durationSeconds > 0 ? Math.min(1, Math.max(0, displayPositionSeconds / durationSeconds)) : 0;
 
-  const commitSeek = useCallback(
+  const armOptimistic = useCallback((seconds: number) => {
+    setOptimisticPosition(seconds);
+    if (optimisticTimeoutRef.current) clearTimeout(optimisticTimeoutRef.current);
+    optimisticTimeoutRef.current = setTimeout(() => {
+      optimisticTimeoutRef.current = null;
+      setOptimisticPosition(null);
+    }, SEEK_OPTIMISTIC_TIMEOUT_MS);
+  }, []);
+
+  const seekToSeconds = useCallback(
     (seconds: number) => {
-      lastSeekAtRef.current = Date.now();
-      pendingSeekRef.current = null;
-      onSeek(seconds);
+      if (durationSeconds <= 0) return;
+      const next = Math.min(durationSeconds, Math.max(0, seconds));
+      armOptimistic(next);
+      onSeek(next);
     },
-    [onSeek],
+    [armOptimistic, durationSeconds, onSeek],
   );
 
-  const seekFromEvent = useCallback(
-    (e: GestureResponderEvent, commitImmediately = false) => {
-      if (durationSeconds <= 0 || barWidthRef.current <= 0) return;
+  const secondsFromEvent = useCallback(
+    (e: GestureResponderEvent) => {
+      if (durationSeconds <= 0 || barWidthRef.current <= 0) return null;
       const x = e.nativeEvent.locationX;
       const ratio = Math.min(1, Math.max(0, x / barWidthRef.current));
-      const seconds = ratio * durationSeconds;
-      setScrubPositionSeconds(seconds);
-
-      if (commitImmediately) {
-        if (seekThrottleTimerRef.current) {
-          clearTimeout(seekThrottleTimerRef.current);
-          seekThrottleTimerRef.current = null;
-        }
-        commitSeek(seconds);
-        return;
-      }
-
-      pendingSeekRef.current = seconds;
-      const elapsed = Date.now() - lastSeekAtRef.current;
-      if (elapsed >= SEEK_THROTTLE_MS) {
-        commitSeek(seconds);
-      } else if (!seekThrottleTimerRef.current) {
-        seekThrottleTimerRef.current = setTimeout(() => {
-          seekThrottleTimerRef.current = null;
-          if (pendingSeekRef.current != null) commitSeek(pendingSeekRef.current);
-        }, SEEK_THROTTLE_MS - elapsed);
-      }
+      return ratio * durationSeconds;
     },
-    [durationSeconds, commitSeek],
+    [durationSeconds],
   );
 
-  const flushPendingSeek = useCallback(() => {
-    if (seekThrottleTimerRef.current) {
-      clearTimeout(seekThrottleTimerRef.current);
-      seekThrottleTimerRef.current = null;
-    }
-    if (pendingSeekRef.current != null) commitSeek(pendingSeekRef.current);
+  const onScrubGrant = useCallback(
+    (e: GestureResponderEvent) => {
+      const seconds = secondsFromEvent(e);
+      if (seconds == null) return;
+      scrubPositionRef.current = seconds;
+      setIsScrubbing(true);
+      setOptimisticPosition(null);
+      setScrubPositionSeconds(seconds);
+      showChrome();
+    },
+    [secondsFromEvent, showChrome],
+  );
+
+  const onScrubMove = useCallback(
+    (e: GestureResponderEvent) => {
+      const seconds = secondsFromEvent(e);
+      if (seconds == null) return;
+      scrubPositionRef.current = seconds;
+      setScrubPositionSeconds(seconds);
+    },
+    [secondsFromEvent],
+  );
+
+  const onScrubEnd = useCallback(() => {
+    const target = scrubPositionRef.current;
+    scrubPositionRef.current = null;
+    setIsScrubbing(false);
     setScrubPositionSeconds(null);
-  }, [commitSeek]);
+    if (target != null) {
+      seekToSeconds(target);
+    }
+    showChrome();
+  }, [seekToSeconds, showChrome]);
 
   return (
     <View style={styles.root} pointerEvents="box-none">
@@ -141,7 +177,7 @@ export function OttPlaybackControls({
           <View style={styles.centerRow}>
             <Pressable
               onPress={() => {
-                onSeek(Math.max(0, positionSeconds - 10));
+                seekToSeconds(displayPositionSeconds - 10);
                 showChrome();
               }}
               style={({ pressed }) => [styles.skipBtn, pressed && styles.centerBtnPressed]}
@@ -171,12 +207,11 @@ export function OttPlaybackControls({
 
             <Pressable
               onPress={() => {
-                // Match scrubber: never seek until duration is known.
                 if (durationSeconds <= 0) {
                   showChrome();
                   return;
                 }
-                onSeek(Math.min(durationSeconds, positionSeconds + 10));
+                seekToSeconds(displayPositionSeconds + 10);
                 showChrome();
               }}
               style={({ pressed }) => [styles.skipBtn, pressed && styles.centerBtnPressed]}
@@ -216,25 +251,13 @@ export function OttPlaybackControls({
               }}
               onStartShouldSetResponder={() => true}
               onMoveShouldSetResponder={() => true}
-              onResponderGrant={(e) => {
-                scrubbingRef.current = true;
-                seekFromEvent(e, true);
-              }}
-              onResponderMove={(e) => seekFromEvent(e)}
-              onResponderRelease={() => {
-                scrubbingRef.current = false;
-                flushPendingSeek();
-                showChrome();
-              }}
-              onResponderTerminate={() => {
-                scrubbingRef.current = false;
-                flushPendingSeek();
-                showChrome();
-              }}
+              onResponderGrant={onScrubGrant}
+              onResponderMove={onScrubMove}
+              onResponderRelease={onScrubEnd}
+              onResponderTerminate={onScrubEnd}
             >
               <View style={styles.track}>
-                <View style={[styles.trackFill, { flex: progress }]} />
-                <View style={{ flex: Math.max(0.0001, 1 - progress) }} />
+                <View style={[styles.trackFill, { width: `${progress * 100}%` }]} />
               </View>
               <View
                 style={[styles.thumb, { left: `${Math.min(100, Math.max(0, progress * 100))}%` }]}
@@ -354,10 +377,10 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: 'rgba(255,255,255,0.28)',
-    flexDirection: 'row',
     overflow: 'hidden',
   },
   trackFill: {
+    height: '100%',
     backgroundColor: '#E11D48',
     borderRadius: 2,
   },

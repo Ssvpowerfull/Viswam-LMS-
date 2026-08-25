@@ -577,7 +577,7 @@ export function StreamingLearningPathsScreen({
     return pathsCatalogIsFresh(audience, PATHS_REFRESH_MS);
   }, [audience]);
 
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+  const { preview, previewLoading, landscapePending, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: ottAudience(audience),
     onOttContent: (item) => {
       const row = items.find((r) => String(r._id) === String(item._id || item.id));
@@ -1377,7 +1377,12 @@ export function StreamingLearningPathsScreen({
   );
 
   const previewModal = (
-    <LearningPathPreviewModal preview={preview} loading={previewLoading} onClose={closePreview} />
+    <LearningPathPreviewModal
+      preview={preview}
+      loading={previewLoading}
+      landscapePending={landscapePending}
+      onClose={closePreview}
+    />
   );
 
   // Desktop parity: only block when we have nothing to show yet.

@@ -40,7 +40,7 @@ export default function StudentSubjectScreen() {
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('Subject');
   const [items, setItems] = useState<StudentSubjectContentRow[]>([]);
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+  const { preview, previewLoading, landscapePending, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: 'student',
   });
 
@@ -135,7 +135,12 @@ export default function StudentSubjectScreen() {
         }}
       />
 
-      <LearningPathPreviewModal preview={preview} loading={previewLoading} onClose={closePreview} />
+      <LearningPathPreviewModal
+        preview={preview}
+        loading={previewLoading}
+        landscapePending={landscapePending}
+        onClose={closePreview}
+      />
     </SafeAreaView>
   );
 }

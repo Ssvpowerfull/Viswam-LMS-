@@ -45,7 +45,7 @@ import { Layout, Styles, Typography } from '@/constants/Styles';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { OfflineDownloadsRefineCard, type DownloadsSortKey } from '@/src/components/ott/OfflineDownloadsRefineCard';
 import { OttActiveDownloadsBanner } from '@/src/components/ott/OttActiveDownloadsBanner';
-import { restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
+import { beginLandscapePlayback, restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
@@ -360,6 +360,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
         await loadLocal();
         return;
       }
+      void beginLandscapePlayback();
       setPlaying(verified);
     },
     [loadLocal, offlineScope],

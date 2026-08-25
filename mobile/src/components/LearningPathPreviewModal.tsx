@@ -13,11 +13,19 @@ type Props = {
   preview: LearningPathPreviewState | null;
   loading: boolean;
   onClose: () => void;
+  /** True while a video/youtube open is resolving — open landscape shell immediately. */
+  landscapePending?: boolean;
 };
 
-export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
+export function LearningPathPreviewModal({
+  preview,
+  loading,
+  onClose,
+  landscapePending = false,
+}: Props) {
   const landscapePlayback =
-    !!preview && (preview.mode === 'video' || preview.mode === 'youtube');
+    landscapePending ||
+    (!!preview && (preview.mode === 'video' || preview.mode === 'youtube'));
 
   const handleClose = useCallback(() => {
     void restorePortraitAfterPlayback();
@@ -28,12 +36,18 @@ export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
     return (
       <OttPlaybackModal visible onClose={handleClose}>
         <View style={styles.landscapeRoot}>
-          {preview.mode === 'youtube' && preview.url ? (
+          {loading && !preview ? (
+            <View style={styles.landscapeLoading}>
+              <ActivityIndicator size="large" color={colors.emerald} />
+              <Text style={styles.landscapeLoadingText}>Loading video…</Text>
+              <VideoPlayerTopChrome title="Video" onClose={handleClose} compact />
+            </View>
+          ) : preview?.mode === 'youtube' && preview.url ? (
             <>
               <YouTubeEmbedWebView url={preview.url} style={styles.landscapeMedia} />
               <VideoPlayerTopChrome title={preview.title || 'YouTube'} onClose={handleClose} compact />
             </>
-          ) : (
+          ) : preview ? (
             <InlineContentPreview
               title={preview.title || ''}
               mode={preview.mode}
@@ -43,7 +57,7 @@ export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
               manageOrientation={false}
               onClose={handleClose}
             />
-          )}
+          ) : null}
         </View>
       </OttPlaybackModal>
     );
@@ -83,6 +97,14 @@ export function LearningPathPreviewModal({ preview, loading, onClose }: Props) {
 const styles = StyleSheet.create({
   landscapeRoot: { flex: 1, minHeight: 0, backgroundColor: '#000' },
   landscapeMedia: { flex: 1, width: '100%', height: '100%', backgroundColor: '#000' },
+  landscapeLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: '#000',
+  },
+  landscapeLoadingText: { fontSize: 14, color: 'rgba(255,255,255,0.7)' },
   root: { flex: 1, backgroundColor: colors.bg },
   previewShell: { flex: 1, minHeight: 0, paddingHorizontal: spacing.md, paddingBottom: spacing.md },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },

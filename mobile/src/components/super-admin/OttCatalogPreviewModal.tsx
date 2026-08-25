@@ -2,7 +2,6 @@ import { useEffect, useMemo } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
-  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -11,10 +10,12 @@ import {
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { OttPlaybackModal } from '@/src/components/ott/OttPlaybackModal';
 import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import { ViswamWebVideo } from '@/src/components/ViswamWebVideo';
 import { YouTubeEmbedWebView } from '@/src/components/YouTubeEmbedWebView';
+import { beginLandscapePlayback, restorePortraitAfterPlayback } from '@/src/lib/app-orientation';
 import { isBunnyStreamEmbedUrl } from '@/src/lib/media-url';
 import {
   buildBunnyEmbedHtml,
@@ -220,21 +221,24 @@ export function OttCatalogPreviewModal({
 
   useEffect(() => {
     if (!visible) return;
+    void beginLandscapePlayback();
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
       return true;
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      void restorePortraitAfterPlayback();
+    };
   }, [visible, onClose]);
 
+  const handleClose = () => {
+    void restorePortraitAfterPlayback();
+    onClose();
+  };
+
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
-      statusBarTranslucent
-    >
+    <OttPlaybackModal visible={visible} onClose={handleClose}>
       <View style={styles.root}>
         {showMedia ? (
           <View style={styles.mediaLayer}>
@@ -245,7 +249,7 @@ export function OttCatalogPreviewModal({
             ) : null}
           </View>
         ) : (
-          <View style={[styles.stateLayer, { paddingTop: insets.top + 72 }]}>
+          <View style={[styles.stateLayer, { paddingTop: Math.max(insets.top, 12) + 56 }]}>
             {loading ? (
               <>
                 <ActivityIndicator size="large" color={colors.emerald} />
@@ -265,10 +269,10 @@ export function OttCatalogPreviewModal({
 
         <VideoPlayerTopChrome
           title={title}
-          onClose={onClose}
+          onClose={handleClose}
           variant={showMedia ? 'dark' : 'light'}
         />
       </View>
-    </Modal>
+    </OttPlaybackModal>
   );
 }

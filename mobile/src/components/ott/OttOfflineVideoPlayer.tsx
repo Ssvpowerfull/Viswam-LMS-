@@ -17,7 +17,11 @@ import { OttPlaybackControls } from '@/src/components/ott/OttPlaybackControls';
 import { Colors } from '@/constants/Colors';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
-import { toPlaybackUri, type OfflineOttFile } from '@/src/lib/ott-offline';
+import {
+  dropOfflineOttIfCorrupt,
+  toPlaybackUri,
+  type OfflineOttFile,
+} from '@/src/lib/ott-offline';
 import { resolveOfflineCastMediaUrl, stopOfflineCastServer } from '@/src/lib/ott-offline-cast';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
@@ -68,6 +72,8 @@ export function OttOfflineVideoPlayer({
   const safe = playbackSafeInsets(insets);
   const [ended, setEnded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** File failed its structural check — retrying the same bytes cannot help. */
+  const [fileDamaged, setFileDamaged] = useState(false);
   const [shouldPlay, setShouldPlay] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [positionSeconds, setPositionSeconds] = useState(0);
@@ -95,6 +101,7 @@ export function OttOfflineVideoPlayer({
   useEffect(() => {
     setEnded(false);
     setLoadError(null);
+    setFileDamaged(false);
     setShouldPlay(true);
     setIsPlaying(false);
     setPositionSeconds(0);
@@ -150,6 +157,7 @@ export function OttOfflineVideoPlayer({
     setEnded(false);
     setShouldPlay(true);
     setLoadError(null);
+    setFileDamaged(false);
     playbackEngagedRef.current = false;
     seekRecoverAttemptsRef.current = 0;
     resumeAfterRecoverRef.current = 0;
@@ -181,7 +189,19 @@ export function OttOfflineVideoPlayer({
       return;
     }
     setLoadError('Could not play this file. Try downloading again when online.');
-  }, []);
+
+    // A spliced or truncated file plays for a while and then fails — no amount of
+    // retrying fixes it, so drop it and point the user at a fresh download.
+    const scope = file.ownerScope;
+    if (!scope) return;
+    void dropOfflineOttIfCorrupt(file.contentId, scope).then((removed) => {
+      if (!removed) return;
+      setFileDamaged(true);
+      setLoadError(
+        'This download was damaged and has been removed. Download it again when you are online.',
+      );
+    });
+  }, [file.contentId, file.ownerScope]);
 
   const ensureLandscapePlayback = useCallback(async () => {
     if (await isDeviceLandscape()) {
@@ -322,10 +342,12 @@ export function OttOfflineVideoPlayer({
           {loadError ? (
             <View style={styles.endOverlay}>
               <Text style={styles.endTitle}>{loadError}</Text>
-              <Pressable style={styles.replayBtn} onPress={replay}>
-                <Ionicons name="play" size={28} color={Colors.primaryForeground} />
-                <Text style={styles.replayBtnText}>Try again</Text>
-              </Pressable>
+              {!fileDamaged ? (
+                <Pressable style={styles.replayBtn} onPress={replay}>
+                  <Ionicons name="play" size={28} color={Colors.primaryForeground} />
+                  <Text style={styles.replayBtnText}>Try again</Text>
+                </Pressable>
+              ) : null}
               <Pressable style={styles.backListBtn} onPress={onClose}>
                 <Text style={styles.backListBtnText}>Back to list</Text>
               </Pressable>

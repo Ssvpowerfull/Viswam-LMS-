@@ -1,6 +1,8 @@
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import https from 'https';
+import { Readable } from 'stream';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Video from '../models/Video.js';
@@ -4149,6 +4151,77 @@ async function fetchRemoteFileWithRetry(targetUrl, contextLabel) {
   throw err;
 }
 
+const VIDEO_DOWNLOAD_EXT = /\.(mp4|webm|mov|m4v|mkv)$/i;
+
+function videoMimeForPath(filePath) {
+  const lower = String(filePath || '').toLowerCase();
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.m4v')) return 'video/x-m4v';
+  if (lower.endsWith('.mkv')) return 'video/x-matroska';
+  return 'video/mp4';
+}
+
+/**
+ * Stream a remote video through the proxy, forwarding the client's `Range`.
+ * Returns false when the upstream cannot be streamed, so the caller can fall back
+ * to the buffered path. Never answers a ranged request with a full 200 body.
+ */
+async function proxyRemoteVideoWithRange(req, res, targetUrl, downloadFilename) {
+  const rangeHeader = String(req.headers.range || '').trim();
+  let upstream;
+  try {
+    upstream = await fetch(targetUrl, {
+      headers: {
+        Accept: 'video/*,application/octet-stream,*/*',
+        ...(rangeHeader ? { Range: rangeHeader } : {}),
+      },
+    });
+  } catch (err) {
+    console.warn('[PDF_PROXY] /content-download remote video stream failed', err?.message || err);
+    return false;
+  }
+
+  if (!upstream.ok || !upstream.body) {
+    upstream.body?.cancel?.();
+    return false;
+  }
+  // Upstream ignored the range - fall back rather than hand back a mislabelled body.
+  if (rangeHeader && upstream.status !== 206) {
+    upstream.body.cancel?.();
+    return false;
+  }
+
+  res.status(upstream.status === 206 ? 206 : 200);
+  res.setHeader('Content-Type', upstream.headers.get('content-type') || 'video/mp4');
+  res.setHeader('Accept-Ranges', 'bytes');
+  const upstreamLength = upstream.headers.get('content-length');
+  if (upstreamLength) res.setHeader('Content-Length', upstreamLength);
+  const upstreamRange = upstream.headers.get('content-range');
+  if (upstreamRange) res.setHeader('Content-Range', upstreamRange);
+  res.setHeader(
+    'Content-Disposition',
+    `inline; filename="${String(downloadFilename || 'video.mp4').replace(/"/g, '')}"`,
+  );
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.removeHeader('X-Frame-Options');
+
+  console.log('[PDF_PROXY] /content-download remote video stream', {
+    status: upstream.status,
+    range: rangeHeader,
+    bytes: upstreamLength || '',
+  });
+
+  await new Promise((resolve, reject) => {
+    const body = Readable.fromWeb(upstream.body);
+    body.on('error', reject);
+    body.on('end', resolve);
+    res.on('close', () => body.destroy());
+    body.pipe(res);
+  });
+  return true;
+}
+
 router.get('/content-download', async (req, res) => {
   try {
     const { url, filename } = req.query;
@@ -4193,6 +4266,41 @@ router.get('/content-download', async (req, res) => {
     const { readLocalUploadBuffer, localPathFromFileUrl } = await import(
       '../utils/contentFileSize.js'
     );
+
+    // Videos stream straight off disk with real 206 support. Buffering a multi-GB
+    // lesson would blow up memory, and answering a `Range` request with a full 200
+    // body silently corrupts a resumed device download (expo-file-system appends the
+    // response to the bytes already saved) - that is what made offline videos glitch
+    // and mis-scrub after a seek.
+    const streamablePath = localPathFromFileUrl(url);
+    if (streamablePath) {
+      const stat = await fs.promises.stat(streamablePath).catch(() => null);
+      const isStreamable =
+        stat?.isFile() && stat.size > 0 && VIDEO_DOWNLOAD_EXT.test(streamablePath);
+      if (isStreamable) {
+        const { streamLocalFileWithRange } = await import('../utils/httpRange.js');
+        const safeFilename =
+          typeof filename === 'string' && filename.trim()
+            ? filename.trim()
+            : decodeURIComponent(parsedUrl.pathname.split('/').pop() || 'video.mp4');
+        res.setHeader(
+          'Content-Disposition',
+          `inline; filename="${safeFilename.replace(/"/g, '')}"`,
+        );
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.removeHeader('X-Frame-Options');
+        console.log('[PDF_PROXY] /content-download local video stream', {
+          bytes: stat.size,
+          range: req.headers.range || '',
+          filename: safeFilename,
+        });
+        return streamLocalFileWithRange(req, res, streamablePath, {
+          contentType: videoMimeForPath(streamablePath),
+          size: stat.size,
+        });
+      }
+    }
+
     const localFile = await readLocalUploadBuffer(url);
     if (localFile) {
       const safeFilename = typeof filename === 'string' && filename.trim()
@@ -4226,6 +4334,21 @@ router.get('/content-download', async (req, res) => {
       });
     }
 
+    const requestFilename =
+      typeof filename === 'string' && filename.trim()
+        ? filename.trim()
+        : decodeURIComponent(parsedUrl.pathname.split('/').pop() || 'download');
+
+    // Remote videos (Bunny CDN and friends) stream through with the range intact.
+    if (
+      VIDEO_DOWNLOAD_EXT.test(parsedUrl.pathname) ||
+      VIDEO_DOWNLOAD_EXT.test(requestFilename)
+    ) {
+      const streamed = await proxyRemoteVideoWithRange(req, res, url, requestFilename);
+      if (streamed) return;
+      if (res.headersSent) return;
+    }
+
     const { buffer, upstreamType } = await fetchRemoteFileWithRetry(url, 'download file');
     const looksLikePdf = buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === '%PDF';
     const isPdf = looksLikePdf || upstreamType.toLowerCase().includes('application/pdf');
@@ -4257,6 +4380,11 @@ router.get('/content-download', async (req, res) => {
       console.warn('Student content-download proxy: upstream timeout', { message: error?.message });
     } else {
       console.error('Student content-download proxy error:', error);
+    }
+    // A streamed response has already committed its headers - just drop the socket.
+    if (res.headersSent) {
+      res.destroy();
+      return;
     }
     const statusCode = error?.status && Number.isInteger(error.status)
       ? error.status

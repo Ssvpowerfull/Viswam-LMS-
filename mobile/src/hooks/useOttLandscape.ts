@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { InteractionManager, Platform, StatusBar } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
+  beginLandscapePlayback,
   forceLandscapeOrientation,
   isDeviceLandscape,
   lockLandscapePlayback,
@@ -26,6 +27,7 @@ export function useOttLandscape(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
 
+    void beginLandscapePlayback();
     void lockLandscapePlayback();
 
     let cancelled = false;

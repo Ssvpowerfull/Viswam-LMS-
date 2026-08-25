@@ -894,6 +894,7 @@ export function SuperAdminContentStudioManager() {
                 openExternalUrl: preview.openExternalUrl,
               }}
               loading={previewLoading}
+              landscapePending
               onClose={() => {
                 setPreview(null);
                 setPreviewContentId(null);

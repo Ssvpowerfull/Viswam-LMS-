@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import Content from '../models/Content.js';
 import { mapContentMediaUrls } from '../utils/mediaUrl.js';
 import { localPathFromFileUrl } from '../utils/contentFileSize.js';
+import { contentRangeHeader, parseByteRange, streamLocalFileWithRange } from '../utils/httpRange.js';
 import { resolveOttVideoPublicUrl } from './ottVideoStorage.js';
 import { mapUrlToBunnyCdnDownload } from './bunnyOttService.js';
 import { teacherCanAccessOttContent } from './ottDownloadService.js';
@@ -118,6 +119,11 @@ async function tryStreamFromBunnyStream(content, res) {
   return false;
 }
 
+/** The `Range` the client asked for, if any (Express exposes the request as `res.req`). */
+function clientRangeHeader(res) {
+  return String(res?.req?.headers?.range || '').trim();
+}
+
 function pipeRemoteDownload(url, res, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     let target;
@@ -128,10 +134,17 @@ function pipeRemoteDownload(url, res, extraHeaders = {}) {
       return;
     }
 
+    const rangeHeader = clientRangeHeader(res);
     const lib = target.protocol === 'https:' ? https : http;
     const req = lib.get(
       target.href,
-      { timeout: 600000, headers: { ...(extraHeaders || {}) } },
+      {
+        timeout: 600000,
+        headers: {
+          ...(extraHeaders || {}),
+          ...(rangeHeader ? { Range: rangeHeader } : {}),
+        },
+      },
       (upstream) => {
         if (
           upstream.statusCode >= 300 &&
@@ -154,21 +167,72 @@ function pipeRemoteDownload(url, res, extraHeaders = {}) {
           return;
         }
 
+        // When the client asked for a range the response MUST be a 206 slice. An
+        // upstream that ignores Range would otherwise hand the client a full body
+        // that expo-file-system appends onto its partial file -> corrupted MP4.
+        const upstreamIgnoredRange = Boolean(rangeHeader) && upstream.statusCode !== 206;
+        let skipBytes = 0;
+
         try {
           const contentType = upstream.headers['content-type'] || 'video/mp4';
           res.setHeader('Content-Type', contentType);
-          if (upstream.headers['content-length']) {
-            res.setHeader('Content-Length', upstream.headers['content-length']);
-          }
           res.setHeader('Accept-Ranges', 'bytes');
+
+          if (upstreamIgnoredRange) {
+            const total = Number(upstream.headers['content-length']) || 0;
+            const wanted = parseByteRange(rangeHeader, total);
+            if (!total || !wanted || wanted.unsatisfiable) {
+              // Cannot slice safely - fail over to the next candidate rather than
+              // sending a full body in answer to a range request.
+              upstream.destroy();
+              reject(
+                Object.assign(new Error('Upstream does not support range requests'), {
+                  status: 502,
+                }),
+              );
+              return;
+            }
+            skipBytes = wanted.start;
+            res.setHeader('Content-Length', wanted.end - wanted.start + 1);
+            res.setHeader('Content-Range', contentRangeHeader(wanted.start, wanted.end, total));
+            res.statusCode = 206;
+          } else {
+            if (upstream.headers['content-length']) {
+              res.setHeader('Content-Length', upstream.headers['content-length']);
+            }
+            if (upstream.headers['content-range']) {
+              res.setHeader('Content-Range', upstream.headers['content-range']);
+            }
+            res.statusCode = upstream.statusCode === 206 ? 206 : 200;
+          }
         } catch (err) {
           upstream.destroy();
           reject(Object.assign(err, { committed: true }));
           return;
         }
 
-        upstream.pipe(res);
-        upstream.on('end', resolve);
+        if (skipBytes > 0) {
+          let dropped = 0;
+          upstream.on('data', (chunk) => {
+            if (dropped >= skipBytes) {
+              if (!res.write(chunk)) upstream.pause();
+              return;
+            }
+            const remaining = skipBytes - dropped;
+            dropped += chunk.length;
+            if (chunk.length > remaining) {
+              if (!res.write(chunk.subarray(remaining))) upstream.pause();
+            }
+          });
+          res.on('drain', () => upstream.resume());
+          upstream.on('end', () => {
+            res.end();
+            resolve();
+          });
+        } else {
+          upstream.pipe(res);
+          upstream.on('end', resolve);
+        }
         upstream.on('error', (err) => {
           reject(Object.assign(err, { committed: true }));
         });
@@ -278,14 +342,9 @@ async function streamMappedContent(content, mapped, res) {
     if (!localPath || !fs.existsSync(localPath)) continue;
     const stat = fs.statSync(localPath);
     if (!stat.size) continue;
-    res.setHeader('Content-Type', mimeForPath(localPath));
-    res.setHeader('Content-Length', stat.size);
-    res.setHeader('Accept-Ranges', 'bytes');
-    await new Promise((resolve, reject) => {
-      fs.createReadStream(localPath)
-        .on('error', reject)
-        .on('end', resolve)
-        .pipe(res);
+    await streamLocalFileWithRange(res.req, res, localPath, {
+      contentType: mimeForPath(localPath),
+      size: stat.size,
     });
     return;
   }

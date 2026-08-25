@@ -56,7 +56,7 @@ export default function TeacherSubjectScreen() {
       contentChannel?: string;
     }>
   >([]);
-  const { preview, previewLoading, openLearningPathItem, closePreview } = useLearningPathPreview({
+  const { preview, previewLoading, landscapePending, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: 'teacher',
   });
 
@@ -156,6 +156,7 @@ export default function TeacherSubjectScreen() {
       <LearningPathPreviewModal
         preview={preview}
         loading={previewLoading}
+        landscapePending={landscapePending}
         onClose={closePreview}
       />
     </SafeAreaView>

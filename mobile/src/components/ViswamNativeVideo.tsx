@@ -29,6 +29,22 @@ export type ViswamNativeVideoProps = {
   onTimeUpdate?: (positionSeconds: number, durationSeconds: number) => void;
 };
 
+/**
+ * Seeking to the exact duration lands on EOF, which puts ExoPlayer/AVPlayer into a
+ * fatal error state on local files. Stop just short of it.
+ */
+const SEEK_EOF_GUARD_SECONDS = 0.25;
+/** Collapse a burst of scrub/±10s taps into one seek instead of restarting the decoder per tap. */
+const SEEK_COALESCE_MS = 120;
+/** How long the reported position may lag a seek target before we trust the player again. */
+const SEEK_SETTLE_MS = 2500;
+const SEEK_SETTLE_TOLERANCE_SECONDS = 1;
+
+function clampSeekTarget(target: number, duration: number): number {
+  const max = Math.max(0, duration - SEEK_EOF_GUARD_SECONDS);
+  return Math.min(max, Math.max(0, target));
+}
+
 export type ViswamNativeVideoHandle = {
   enterFullscreen: () => Promise<void>;
   play: () => void;
@@ -60,6 +76,10 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
   ) {
   const videoViewRef = useRef<ComponentRef<typeof VideoView> | null>(null);
   const shouldPlayRef = useRef(shouldPlay);
+  /** Seek target awaiting the decoder — also the position we report while it catches up. */
+  const pendingSeekRef = useRef<number | null>(null);
+  const seekCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekSettleDeadlineRef = useRef(0);
   const source = useMemo<VideoSource>(
     () => (headers ? { uri, headers } : uri),
     [uri, headers],
@@ -83,6 +103,23 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     shouldPlayRef.current = shouldPlay;
   }, [shouldPlay]);
 
+  // Keyed on `uri`, not `source`: a caller passing an unmemoized `headers` object
+  // would otherwise re-run this every render and cancel a seek mid-flight.
+  useEffect(() => {
+    pendingSeekRef.current = null;
+    seekSettleDeadlineRef.current = 0;
+    if (seekCommitTimerRef.current) {
+      clearTimeout(seekCommitTimerRef.current);
+      seekCommitTimerRef.current = null;
+    }
+  }, [uri]);
+
+  useEffect(() => {
+    return () => {
+      if (seekCommitTimerRef.current) clearTimeout(seekCommitTimerRef.current);
+    };
+  }, []);
+
   const togglePlayPause = useCallback(() => {
     if (player.playing) {
       player.pause();
@@ -91,17 +128,43 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     }
   }, [player]);
 
+  /**
+   * Hold the target, report it immediately, and hand it to the decoder once the
+   * tap burst settles. Firing a seek per tap makes the picture stutter and the
+   * scrubber bounce between the old and new positions.
+   */
+  const commitSeek = useCallback(
+    (target: number) => {
+      pendingSeekRef.current = target;
+      seekSettleDeadlineRef.current = Date.now() + SEEK_SETTLE_MS;
+      onTimeUpdate?.(target, Number(player.duration) || 0);
+      if (seekCommitTimerRef.current) clearTimeout(seekCommitTimerRef.current);
+      seekCommitTimerRef.current = setTimeout(() => {
+        seekCommitTimerRef.current = null;
+        const next = pendingSeekRef.current;
+        if (next == null) return;
+        try {
+          player.currentTime = next;
+        } catch {
+          // Player released mid-seek (unmount / fast refresh).
+        }
+      }, SEEK_COALESCE_MS);
+    },
+    [onTimeUpdate, player],
+  );
+
   const seekBy = useCallback(
     (seconds: number) => {
       // Seeking before duration is known can send ExoPlayer/AVPlayer past EOF
       // and put the player into a fatal error state (common on local offline MP4s).
       const duration = Number(player.duration);
       if (!Number.isFinite(duration) || duration <= 0) return;
-      const position = Number(player.currentTime) || 0;
-      const next = Math.max(0, Math.min(duration, position + seconds));
-      player.currentTime = next;
+      // Step off the pending target so repeated taps accumulate instead of all
+      // measuring from the same stale decoder position.
+      const base = pendingSeekRef.current ?? (Number(player.currentTime) || 0);
+      commitSeek(clampSeekTarget(base + seconds, duration));
     },
-    [player],
+    [commitSeek, player],
   );
 
   const seekTo = useCallback(
@@ -110,10 +173,9 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
       if (!Number.isFinite(duration) || duration <= 0) return;
       const target = Number(seconds);
       if (!Number.isFinite(target)) return;
-      const next = Math.max(0, Math.min(duration, target));
-      player.currentTime = next;
+      commitSeek(clampSeekTarget(target, duration));
     },
-    [player],
+    [commitSeek, player],
   );
 
   useAndroidTvRemote({
@@ -204,12 +266,26 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
   });
 
   useEventListener(player, 'playToEnd', () => {
+    pendingSeekRef.current = null;
     onPlayToEnd?.();
   });
 
   useEventListener(player, 'timeUpdate', () => {
     const duration = player.duration || 0;
     const position = player.currentTime || 0;
+    const pending = pendingSeekRef.current;
+    if (pending != null) {
+      const settled =
+        Math.abs(position - pending) <= SEEK_SETTLE_TOLERANCE_SECONDS ||
+        Date.now() > seekSettleDeadlineRef.current;
+      if (!settled) {
+        // The decoder still reports where it was before the seek. Surfacing that
+        // makes the timeline snap backwards and then jump forward again.
+        onTimeUpdate?.(pending, duration);
+        return;
+      }
+      pendingSeekRef.current = null;
+    }
     if (duration > 0 || position > 0) {
       onTimeUpdate?.(position, duration);
     }

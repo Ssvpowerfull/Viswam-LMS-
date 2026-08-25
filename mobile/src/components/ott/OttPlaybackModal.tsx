@@ -5,10 +5,10 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { OttLandscapeStage } from '@/src/components/ott/OttLandscapeStage';
 import {
+  beginLandscapePlayback,
   ensureLandscapeOrientation,
   forceLandscapeOrientation,
   isDeviceLandscape,
-  landscapeLockForDevice,
   lockLandscapePlayback,
   markPlaybackOrientationDesired,
   releaseLandscapePlayback,
@@ -31,8 +31,8 @@ export function OttPlaybackModal({ visible, onClose, children }: Props) {
 
   useLayoutEffect(() => {
     if (!visible) return;
-    markPlaybackOrientationDesired(true);
-    void ScreenOrientation.lockAsync(landscapeLockForDevice());
+    // Unlock portrait first — locking landscape while still portrait-locked often no-ops on Android.
+    void beginLandscapePlayback();
   }, [visible]);
 
   useEffect(() => {

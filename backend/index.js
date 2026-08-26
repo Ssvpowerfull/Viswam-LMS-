@@ -406,6 +406,19 @@ app.use('/uploads', (req, res, next) => {
 });
 app.use('/uploads', express.static(join(__dirname, 'uploads')));
 app.use('/downloads', express.static(join(__dirname, 'public/downloads')));
+// pdf.js for in-app PDF preview (Android TV/boxes often block public CDNs).
+app.use(
+  '/vendor/pdfjs',
+  express.static(join(__dirname, 'node_modules/pdfjs-dist/build'), {
+    maxAge: '7d',
+    setHeaders(res, filePath) {
+      if (/\.js$/i.test(filePath)) {
+        res.setHeader('Content-Type', 'application/javascript; charset=UTF-8');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+      }
+    },
+  }),
+);
 
 // Request logging middleware (after body parser)
 app.use((req, res, next) => {

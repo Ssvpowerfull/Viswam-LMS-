@@ -69,23 +69,19 @@ export function InlineContentPreview({
 
   const webRef = useRef<WebView>(null);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
+  const [pdfReloadKey, setPdfReloadKey] = useState(0);
   const needsChunkedPdf = mode === 'pdf' && !!url && pdfWebViewNeedsChunkedInjection(url);
-  const useTvPdfViewer =
-    Platform.isTV && mode === 'pdf' && !!url && /^https?:\/\//i.test(url.trim());
 
+  // Always use in-app pdf.js (data URL / HTML). Google Docs gview fails on Android
+  // boxes: it cannot fetch private LMS HTTP PDFs and school nets often block Google.
   const pdfSource = useMemo(() => {
     if (mode !== 'pdf' || !url) return null;
-    if (useTvPdfViewer) {
-      return {
-        uri: `https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(url.trim())}`,
-      };
-    }
     return { html: buildPdfWebViewHtml(url), baseUrl: pdfWebViewBaseUrl() };
-  }, [mode, url, useTvPdfViewer]);
+  }, [mode, url, pdfReloadKey]);
 
   useEffect(() => {
     setPdfLoadFailed(false);
-  }, [mode, url]);
+  }, [mode, url, pdfReloadKey]);
 
   const onPdfWebViewLoad = useCallback(() => {
     if (!needsChunkedPdf || !url) return;
@@ -205,20 +201,30 @@ export function InlineContentPreview({
             <View style={styles.pdfFallback}>
               <Text style={styles.pdfFallbackText}>
                 {Platform.isTV
-                  ? 'Could not load this PDF preview. Check the TV internet connection and try again.'
+                  ? 'Could not open this PDF preview on the box. Tap Retry, or ask IT to allow the LMS server. Internet can be connected while Google/CDN sites are blocked.'
                   : 'Could not preview this PDF in the app. Use Download to open it.'}
               </Text>
-              {external && !Platform.isTV ? (
+              <Pressable
+                onPress={() => {
+                  setPdfLoadFailed(false);
+                  setPdfReloadKey((k) => k + 1);
+                }}
+                style={styles.pdfFallbackBtn}
+              >
+                <Text style={styles.pdfFallbackBtnText}>Retry</Text>
+              </Pressable>
+              {external ? (
                 <Pressable
-                  onPress={() => void Linking.openURL(external)}
-                  style={styles.pdfFallbackBtn}
+                  onPress={openExternalDocument}
+                  style={[styles.pdfFallbackBtn, styles.pdfFallbackBtnSecondary]}
                 >
-                  <Text style={styles.pdfFallbackBtnText}>Download PDF</Text>
+                  <Text style={styles.pdfFallbackBtnTextSecondary}>Download PDF</Text>
                 </Pressable>
               ) : null}
             </View>
           ) : (
             <WebView
+              key={`pdf-${pdfReloadKey}`}
               ref={webRef}
               source={pdfSource}
               style={styles.mediaFillPdf}
@@ -233,8 +239,9 @@ export function InlineContentPreview({
               nestedScrollEnabled
               onLoadEnd={onPdfWebViewLoad}
               onMessage={onPdfMessage}
+              // HTML + pdf.js reports failures via onMessage; WebView onHttpError
+              // often fires for blocked CDN subresources and falsely blanks the UI.
               onError={() => setPdfLoadFailed(true)}
-              onHttpError={() => setPdfLoadFailed(true)}
               {...(Platform.OS === 'android' ? { scalesPageToFit: true } : {})}
             />
           )

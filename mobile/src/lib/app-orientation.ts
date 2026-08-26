@@ -11,10 +11,33 @@ function canProgrammaticallyRotate(): boolean {
   return Platform.OS !== 'web';
 }
 
+function screenMetrics(
+  width = Dimensions.get('window').width,
+  height = Dimensions.get('window').height,
+) {
+  const screen = Dimensions.get('screen');
+  const screenW = Math.max(1, screen.width || width);
+  const screenH = Math.max(1, screen.height || height);
+  const shortSide = Math.min(screenW, screenH);
+  const longSide = Math.max(screenW, screenH);
+  return {
+    width,
+    height,
+    screenW,
+    screenH,
+    shortSide,
+    longSide,
+    aspect: longSide / shortSide,
+    screenLandscape: screenW > screenH,
+    windowLandscape: width > height,
+  };
+}
+
 /**
- * Classroom IFPs / wall panels (e.g. IFP5ed2 Android 14) are large landscape
- * Android devices that are NOT Platform.isTV. Forcing portrait letterboxes the
- * app as a vertical strip — use screen metrics (not the letterboxed window).
+ * Classroom IFPs / wall panels / Android TV boxes (e.g. IFP5ed2) are large
+ * 16:9-class displays. Many are NOT Platform.isTV, and some report the
+ * framebuffer as portrait while the panel is mounted landscape — locking
+ * portrait then paints the phone UI sideways on the TV.
  */
 export function isLandscapePrimaryDevice(
   width = Dimensions.get('window').width,
@@ -23,20 +46,25 @@ export function isLandscapePrimaryDevice(
   if (Platform.isTV) return true;
   if (Platform.OS !== 'android') return false;
 
-  const screen = Dimensions.get('screen');
-  const screenW = screen.width || width;
-  const screenH = screen.height || height;
-  const shortSide = Math.min(screenW, screenH);
-  const longSide = Math.max(screenW, screenH);
-  const screenLandscape = screenW > screenH;
-  const widePanel = shortSide >= 550 && longSide / Math.max(shortSide, 1) >= 1.4;
+  const m = screenMetrics(width, height);
+
+  // 16:9 class (TV / IFP). Use ≥ 1.7 so 16:10 tablets in portrait are not forced.
+  const tvOrPanelClass16x9 = m.shortSide >= 700 && m.aspect >= 1.7;
+  const largeLandscapePanel =
+    m.screenLandscape && m.shortSide >= 600 && m.aspect >= 1.5;
 
   // Already letterboxed: full screen is landscape but the activity window is portrait.
-  const windowLandscape = width > height;
   const letterboxedPortraitOnLandscape =
-    screenLandscape && !windowLandscape && screenW > width * 1.15;
+    m.screenLandscape && !m.windowLandscape && m.screenW > width * 1.15;
 
-  return (screenLandscape && widePanel) || letterboxedPortraitOnLandscape;
+  // Panel mounted landscape but Android still reports portrait screen metrics.
+  const portraitReportedLargePanel = !m.windowLandscape && tvOrPanelClass16x9;
+
+  return (
+    largeLandscapePanel ||
+    letterboxedPortraitOnLandscape ||
+    portraitReportedLargePanel
+  );
 }
 
 /** Android TV / Google TV (Platform.isTV) - never force portrait. */
@@ -45,6 +73,7 @@ export function isTvDevice(
   height = Dimensions.get('window').height,
 ): boolean {
   if (Platform.isTV) return true;
+  if (isLandscapePrimaryDevice(width, height)) return true;
   return getDeviceFormFactor(width, height) === 'tv';
 }
 
@@ -64,19 +93,25 @@ function isLandscapeOrientation(orientation: ScreenOrientation.Orientation): boo
   );
 }
 
-const ANDROID_13 = 33;
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 /**
- * Fixed landscape on real Android TV (expo LANDSCAPE → sensorLandscape can invert
- * 180° on Android 13+ boxes). IFPs / touch panels use sensor landscape.
+ * Prefer sensor landscape so each panel's natural "up" wins.
+ * Fixed LANDSCAPE_RIGHT on Android 13+ inverted or sideways-rotated some boxes.
  */
 export function landscapeLockForDevice(): ScreenOrientation.OrientationLock {
-  if (!Platform.isTV) return OrientationLock.LANDSCAPE;
-  const androidApi =
-    Platform.OS === 'android' ? Number.parseInt(String(Platform.Version), 10) : 0;
-  return androidApi >= ANDROID_13
-    ? OrientationLock.LANDSCAPE_RIGHT
-    : OrientationLock.LANDSCAPE_LEFT;
+  return OrientationLock.LANDSCAPE;
+}
+
+/** Candidate locks to try until window width > height. */
+function landscapeLockCandidates(): ScreenOrientation.OrientationLock[] {
+  return [
+    OrientationLock.LANDSCAPE,
+    OrientationLock.LANDSCAPE_LEFT,
+    OrientationLock.LANDSCAPE_RIGHT,
+  ];
 }
 
 /** True while OTT / abacus video locks landscape - blocks portrait reset. */
@@ -104,6 +139,38 @@ export async function lockAppPortrait(): Promise<void> {
 }
 
 /**
+ * Lock landscape and verify the window is actually landscape. Tries LEFT/RIGHT
+ * if sensor landscape leaves the UI sideways on a given box.
+ */
+async function lockLandscapeVerified(): Promise<boolean> {
+  try {
+    await ScreenOrientation.unlockAsync();
+  } catch {
+    /* ignore */
+  }
+
+  for (const lock of landscapeLockCandidates()) {
+    try {
+      await ScreenOrientation.lockAsync(lock);
+      await delay(Platform.OS === 'ios' ? 280 : 200);
+      const { width: w, height: h } = Dimensions.get('window');
+      if (w > h) return true;
+      try {
+        const current = await ScreenOrientation.getOrientationAsync();
+        if (isLandscapeOrientation(current) && w >= h) return true;
+      } catch {
+        /* continue */
+      }
+    } catch {
+      /* try next lock mode */
+    }
+  }
+
+  const { width: w, height: h } = Dimensions.get('window');
+  return w > h;
+}
+
+/**
  * Default orientation by device.
  * iOS: do not globally lock portrait - it fights Modal + react-native-screens during video.
  * Android phones → portrait; Android TV + IFP / large landscape panels → landscape.
@@ -125,11 +192,11 @@ export async function syncDefaultOrientation(
 
   const useLandscape = shouldStayLandscape(width, height);
   try {
-    await ScreenOrientation.unlockAsync();
     if (useLandscape) {
-      await ScreenOrientation.lockAsync(landscapeLockForDevice());
+      await lockLandscapeVerified();
       return;
     }
+    await ScreenOrientation.unlockAsync();
     await ScreenOrientation.lockAsync(OrientationLock.PORTRAIT_UP);
   } catch {
     /* device may block programmatic rotation */
@@ -138,43 +205,7 @@ export async function syncDefaultOrientation(
 
 async function applyLandscapeLock(): Promise<boolean> {
   if (await isDeviceLandscape()) return true;
-
-  try {
-    await ScreenOrientation.unlockAsync();
-  } catch {
-    /* ignore */
-  }
-
-  const locks = shouldStayLandscape()
-    ? [landscapeLockForDevice(), OrientationLock.LANDSCAPE]
-    : [
-        OrientationLock.LANDSCAPE,
-        OrientationLock.LANDSCAPE_LEFT,
-        OrientationLock.LANDSCAPE_RIGHT,
-      ];
-
-  for (const lock of locks) {
-    try {
-      await ScreenOrientation.lockAsync(lock);
-      await new Promise((resolve) => setTimeout(resolve, Platform.OS === 'ios' ? 280 : 180));
-      const current = await ScreenOrientation.getOrientationAsync();
-      if (isLandscapeOrientation(current)) return true;
-      const { width, height } = Dimensions.get('window');
-      if (width > height) return true;
-    } catch {
-      /* try next lock mode */
-    }
-  }
-
-  try {
-    const current = await ScreenOrientation.getOrientationAsync();
-    if (isLandscapeOrientation(current)) return true;
-  } catch {
-    /* fall through */
-  }
-
-  const { width, height } = Dimensions.get('window');
-  return width > height;
+  return lockLandscapeVerified();
 }
 
 export async function forceLandscapeOrientation(): Promise<boolean> {
@@ -183,7 +214,7 @@ export async function forceLandscapeOrientation(): Promise<boolean> {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const ok = await applyLandscapeLock();
     if (ok) return true;
-    await new Promise((resolve) => setTimeout(resolve, 180 * (attempt + 1)));
+    await delay(180 * (attempt + 1));
   }
   const { width, height } = Dimensions.get('window');
   return width > height;
@@ -257,7 +288,7 @@ export async function restorePortraitAfterPlayback(): Promise<void> {
   try {
     await ScreenOrientation.unlockAsync();
     if (Platform.OS === 'ios') {
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await delay(120);
     }
     await ScreenOrientation.lockAsync(OrientationLock.PORTRAIT_UP);
   } catch {
@@ -267,11 +298,12 @@ export async function restorePortraitAfterPlayback(): Promise<void> {
 
 export async function isDeviceLandscape(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
+  const { width, height } = Dimensions.get('window');
+  if (width > height) return true;
   try {
     const current = await ScreenOrientation.getOrientationAsync();
-    return isLandscapeOrientation(current);
+    return isLandscapeOrientation(current) && width >= height;
   } catch {
-    const { width, height } = Dimensions.get('window');
-    return width > height;
+    return false;
   }
 }

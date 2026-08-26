@@ -271,11 +271,8 @@ function withAndroidTvRemoteKeys(config) {
     const orientationSetup = `    // @generated begin AndroidTvLandscape
     val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
     if (uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-      requestedOrientation =
-        if (Build.VERSION.SDK_INT >= 33)
-          ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-        else
-          ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+      // Sensor landscape: fixed reverseLandscape sideways-rotated some boxes/IFPs.
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
     // @generated end AndroidTvLandscape`;
     const blockRe =
@@ -361,8 +358,8 @@ function withAndroidTv(config) {
     );
 
     if (process.env.EXPO_ANDROID_TV === '1') {
-      // Non-sensor lock. Android 13+ TV runtime overrides to reverseLandscape.
-      mainActivity.$['android:screenOrientation'] = 'landscape';
+      // Sensor landscape so each TV's natural "up" wins (fixed locks sideways some panels).
+      mainActivity.$['android:screenOrientation'] = 'sensorLandscape';
     }
 
     return cfg;

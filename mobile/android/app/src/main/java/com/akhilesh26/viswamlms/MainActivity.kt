@@ -1,7 +1,6 @@
 package com.akhilesh26.viswamlms
 import expo.modules.splashscreen.SplashScreenManager
 
-import android.os.Build
 import android.os.Bundle
 import android.app.UiModeManager
 import android.content.Context
@@ -24,11 +23,8 @@ class MainActivity : ReactActivity() {
     // @generated begin AndroidTvLandscape
     val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
     if (uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-      requestedOrientation =
-        if (Build.VERSION.SDK_INT >= 33)
-          ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-        else
-          ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+      // Sensor landscape: fixed reverseLandscape sideways-rotated some boxes/IFPs.
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
     // @generated end AndroidTvLandscape
     // Set the theme to AppTheme BEFORE onCreate to support

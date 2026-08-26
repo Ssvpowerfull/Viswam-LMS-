@@ -115,14 +115,21 @@ export default function RootLayout() {
     }
     disablePerfMonitorOverlay();
     ensureOttDownloadLifecycle();
-    // Lock landscape on IFP / TV before first interactive frame when possible.
+    // Lock landscape on IFP / TV before first interactive frame; retry — some
+    // boxes report portrait metrics until after the first layout pass.
     void syncDefaultOrientation();
-    const timer = setTimeout(() => {
+    const t0 = setTimeout(() => void syncDefaultOrientation(), 0);
+    const t1 = setTimeout(() => void syncDefaultOrientation(), 500);
+    const t2 = setTimeout(() => {
       void syncDefaultOrientation();
       void ensureOttCastDiscovery();
       disablePerfMonitorOverlay();
-    }, 0);
-    return () => clearTimeout(timer);
+    }, 1500);
+    return () => {
+      clearTimeout(t0);
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
   }, []);
 
   return (

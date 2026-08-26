@@ -150,6 +150,8 @@ import {
   uploadOmrQuestionPaper,
   importOmrAnswerKey,
   listOmrResults,
+  listOmrTestReports,
+  getOmrTestReport,
   getOmrAnalytics,
   updateOmrSheetResult,
 } from '../controllers/omrController.js';
@@ -1461,6 +1463,8 @@ router.post(
   importOmrAnswerKey,
 );
 router.get('/omr/assessments/:id/results', listOmrResults);
+router.get('/omr/test-reports', listOmrTestReports);
+router.get('/omr/test-report', getOmrTestReport);
 router.get('/omr/assessments/:id/analytics', getOmrAnalytics);
 router.put('/omr/sheets/:sheetId', updateOmrSheetResult);
 

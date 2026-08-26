@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FileSpreadsheet, Folder, Trophy } from "lucide-react";
+import { Download, FileSpreadsheet, Folder, Trophy } from "lucide-react";
 import {
   adminGetOmrLeaderboard,
   adminListOmrAssessments,
+  omrLeaderboardCsvFilename,
+  omrLeaderboardToCsv,
   studentGetOmrLeaderboard,
   studentListOmrAssessments,
   teacherGetOmrLeaderboard,
@@ -19,6 +21,8 @@ import {
   listOmrTestFoldersFromAssessments,
   type OmrBrowseLevel,
 } from "@/lib/omr-browse-folders";
+import { downloadTextFile } from "@/lib/download-text-file";
+import { useToast } from "@/hooks/use-toast";
 import {
   VdBackBar,
   VdEmptyState,
@@ -63,8 +67,19 @@ function nameOf(entry: Pick<OmrLeaderboardEntry, "studentName" | "rollNumber">):
   return entry.studentName || (entry.rollNumber ? `Roll ${entry.rollNumber}` : "Student");
 }
 
-function TopperCard({ topper }: { topper: OmrLeaderboardEntry | null }) {
+function schoolOf(entry: Pick<OmrLeaderboardEntry, "schoolName">, fallback?: string | null) {
+  return String(entry.schoolName || fallback || "").trim() || null;
+}
+
+function TopperCard({
+  topper,
+  schoolFallback,
+}: {
+  topper: OmrLeaderboardEntry | null;
+  schoolFallback?: string | null;
+}) {
   if (!topper) return null;
+  const school = schoolOf(topper, schoolFallback);
   return (
     <VdSurface className="mb-4 border-amber-400/40 text-center">
       <p className="text-xs font-extrabold tracking-wide" style={{ color: "#D4A017" }}>
@@ -74,7 +89,11 @@ function TopperCard({ topper }: { topper: OmrLeaderboardEntry | null }) {
         {nameOf(topper)}
       </p>
       <p className="text-sm" style={{ color: "var(--m-text-muted)" }}>
-        {[topper.classNumber ? `Class ${topper.classNumber}` : null, topper.section ? `Sec ${topper.section}` : null]
+        {[
+          school,
+          topper.classNumber ? `Class ${topper.classNumber}` : null,
+          topper.section ? `Sec ${topper.section}` : null,
+        ]
           .filter(Boolean)
           .join(" · ") || "—"}
       </p>
@@ -85,7 +104,13 @@ function TopperCard({ topper }: { topper: OmrLeaderboardEntry | null }) {
   );
 }
 
-function LeaderboardRows({ section }: { section: OmrLeaderboardSection }) {
+function LeaderboardRows({
+  section,
+  schoolFallback,
+}: {
+  section: OmrLeaderboardSection;
+  schoolFallback?: string | null;
+}) {
   if (!section.entries.length) {
     return (
       <VdEmptyState icon={Trophy} message="Leaderboard will appear after sheets are scanned and processed." />
@@ -93,11 +118,12 @@ function LeaderboardRows({ section }: { section: OmrLeaderboardSection }) {
   }
   return (
     <div className="space-y-2">
-      <TopperCard topper={section.topper} />
+      <TopperCard topper={section.topper} schoolFallback={schoolFallback} />
       {section.entries.map((entry) => {
         const medal = medalFor(entry.rank);
         const title = `${nameOf(entry)}${entry.isMe ? " (You)" : ""}`;
         const subtitle = [
+          schoolOf(entry, schoolFallback),
           entry.classNumber ? `Class ${entry.classNumber}` : null,
           entry.section ? `Sec ${entry.section}` : null,
           entry.rollNumber ? `Roll ${entry.rollNumber}` : null,
@@ -144,7 +170,7 @@ function LeaderboardBody({ leaderboard }: { leaderboard: OmrLeaderboard }) {
           onChange={(id) => setTab(Math.max(0, tabs.indexOf(id)))}
         />
       ) : null}
-      <LeaderboardRows section={section} />
+      <LeaderboardRows section={section} schoolFallback={leaderboard.schoolName} />
     </div>
   );
 }
@@ -166,6 +192,9 @@ export function OmrLeaderboardHub({
   const [loadingBoard, setLoadingBoard] = useState(false);
   const [error, setError] = useState("");
   const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: "tests" });
+  const [csvDownloading, setCsvDownloading] = useState(false);
+  const { toast } = useToast();
+  const canDownloadCsv = audience === "admin" || audience === "teacher";
 
   const testFolders = useMemo(() => listOmrTestFoldersFromAssessments(assessments), [assessments]);
   const classFolders = useMemo(
@@ -227,13 +256,49 @@ export function OmrLeaderboardHub({
             setError("");
           }}
         />
-        <VdPageHeader title={selected.name || "Assessment"} subtitle={title} size="md" />
+        <VdPageHeader
+          title={selected.name || "Assessment"}
+          subtitle={leaderboard?.schoolName ? `${title} · ${leaderboard.schoolName}` : title}
+          size="md"
+        />
         {loadingBoard ? (
           <VdLoading />
         ) : error ? (
           <VdEmptyState icon={Trophy} message={error} />
         ) : leaderboard ? (
-          <LeaderboardBody leaderboard={leaderboard} />
+          <div className="space-y-4">
+            {canDownloadCsv ? (
+              <button
+                type="button"
+                disabled={csvDownloading}
+                onClick={() => {
+                  void (async () => {
+                    setCsvDownloading(true);
+                    try {
+                      const saved = await downloadTextFile(
+                        omrLeaderboardCsvFilename(leaderboard),
+                        `\uFEFF${omrLeaderboardToCsv(leaderboard)}`,
+                      );
+                      if (!saved.ok && !saved.cancelled) {
+                        toast({
+                          title: "CSV download failed",
+                          description: saved.message || "Could not save the leaderboard CSV",
+                          variant: "destructive",
+                        });
+                      }
+                    } finally {
+                      setCsvDownloading(false);
+                    }
+                  })();
+                }}
+                className="vd-btn vd-btn--accent flex w-full items-center justify-center gap-2"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                {csvDownloading ? "Saving…" : "Download CSV"}
+              </button>
+            ) : null}
+            <LeaderboardBody leaderboard={leaderboard} />
+          </div>
         ) : (
           <VdEmptyState icon={Trophy} message="No leaderboard data for this assessment." />
         )}

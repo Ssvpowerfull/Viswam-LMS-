@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   adminGetOmrLeaderboard,
   adminGetOmrSchoolSummary,
@@ -30,6 +31,7 @@ import {
   listOmrTestFoldersFromAssessments,
   type OmrBrowseLevel,
 } from '@/src/lib/omr-browse-folders';
+import { downloadOmrLeaderboardCsv } from '@/src/lib/omr-results-csv';
 
 function medalFor(rank: number): string | null {
   if (rank === 1) return '🥇';
@@ -40,6 +42,10 @@ function medalFor(rank: number): string | null {
 
 function nameOf(entry: Pick<OmrLeaderboardEntry, 'studentName' | 'rollNumber'>): string {
   return entry.studentName || (entry.rollNumber ? `Roll ${entry.rollNumber}` : 'Student');
+}
+
+function schoolOf(entry: Pick<OmrLeaderboardEntry, 'schoolName'>, fallback?: string | null) {
+  return String(entry.schoolName || fallback || '').trim() || null;
 }
 
 function useLeaderboardStyles() {
@@ -79,16 +85,27 @@ function useLeaderboardStyles() {
   );
 }
 
-function TopperCard({ topper }: { topper: OmrLeaderboardEntry | null }) {
+function TopperCard({
+  topper,
+  schoolFallback,
+}: {
+  topper: OmrLeaderboardEntry | null;
+  schoolFallback?: string | null;
+}) {
   const { styles: base } = useOmrStyles();
   const styles = useLeaderboardStyles();
   if (!topper) return null;
+  const school = schoolOf(topper, schoolFallback);
   return (
     <View style={[base.card, styles.topperCard]}>
       <Text style={styles.topperLabel}>TOPPER</Text>
       <Text style={styles.topperName}>{nameOf(topper)}</Text>
       <Text style={base.cardMeta}>
-        {[topper.classNumber ? `Class ${topper.classNumber}` : null, topper.section ? `Sec ${topper.section}` : null]
+        {[
+          school,
+          topper.classNumber ? `Class ${topper.classNumber}` : null,
+          topper.section ? `Sec ${topper.section}` : null,
+        ]
           .filter(Boolean)
           .join(' · ') || '—'}
       </Text>
@@ -99,7 +116,13 @@ function TopperCard({ topper }: { topper: OmrLeaderboardEntry | null }) {
   );
 }
 
-function LeaderboardRow({ entry }: { entry: OmrLeaderboardEntry }) {
+function LeaderboardRow({
+  entry,
+  schoolFallback,
+}: {
+  entry: OmrLeaderboardEntry;
+  schoolFallback?: string | null;
+}) {
   const { colors, styles: base } = useOmrStyles();
   const styles = useLeaderboardStyles();
   const medal = medalFor(entry.rank);
@@ -115,6 +138,7 @@ function LeaderboardRow({ entry }: { entry: OmrLeaderboardEntry }) {
         </Text>
         <Text style={base.cardMeta}>
           {[
+            schoolOf(entry, schoolFallback),
             entry.classNumber ? `Class ${entry.classNumber}` : null,
             entry.section ? `Sec ${entry.section}` : null,
             entry.rollNumber ? `Roll ${entry.rollNumber}` : null,
@@ -133,7 +157,13 @@ function LeaderboardRow({ entry }: { entry: OmrLeaderboardEntry }) {
   );
 }
 
-function LeaderboardSectionBody({ section }: { section: OmrLeaderboardSection }) {
+function LeaderboardSectionBody({
+  section,
+  schoolFallback,
+}: {
+  section: OmrLeaderboardSection;
+  schoolFallback?: string | null;
+}) {
   const { styles: base } = useOmrStyles();
   if (!section.entries.length) {
     return (
@@ -144,9 +174,9 @@ function LeaderboardSectionBody({ section }: { section: OmrLeaderboardSection })
   }
   return (
     <View style={{ gap: 10 }}>
-      <TopperCard topper={section.topper} />
+      <TopperCard topper={section.topper} schoolFallback={schoolFallback} />
       {section.entries.map((e) => (
-        <LeaderboardRow key={e.sheetId} entry={e} />
+        <LeaderboardRow key={e.sheetId} entry={e} schoolFallback={schoolFallback} />
       ))}
     </View>
   );
@@ -197,7 +227,7 @@ function LeaderboardBody({ leaderboard }: { leaderboard: OmrLeaderboard }) {
   return (
     <View style={{ gap: 12 }}>
       {tabs.length > 1 ? <SubjectTabs tabs={tabs} active={tab} onChange={setTab} /> : null}
-      <LeaderboardSectionBody section={section} />
+      <LeaderboardSectionBody section={section} schoolFallback={leaderboard.schoolName} />
     </View>
   );
 }
@@ -207,13 +237,15 @@ function LeaderboardHub({
   accountHref,
   loadAssessments,
   loadLeaderboard,
+  canDownloadCsv = false,
 }: {
   title: string;
   accountHref: string;
   loadAssessments: () => Promise<OmrAssessment[]>;
   loadLeaderboard: (assessmentId: string) => Promise<OmrLeaderboard>;
+  canDownloadCsv?: boolean;
 }) {
-  const { styles } = useOmrStyles();
+  const { styles, colors } = useOmrStyles();
   const onBackToAccount = useOmrAccountBack(accountHref);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -221,6 +253,7 @@ function LeaderboardHub({
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [leaderboard, setLeaderboard] = useState<OmrLeaderboard | null>(null);
   const [boardLoading, setBoardLoading] = useState(false);
+  const [csvDownloading, setCsvDownloading] = useState(false);
   const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
 
   const testFolders = useMemo(() => listOmrTestFoldersFromAssessments(assessments), [assessments]);
@@ -275,7 +308,7 @@ function LeaderboardHub({
     return (
       <ScreenChrome
         title={selected.name}
-        subtitle="Leaderboard"
+        subtitle={leaderboard?.schoolName ? `Leaderboard · ${leaderboard.schoolName}` : 'Leaderboard'}
         onBack={() => {
           setSelected(null);
           setLeaderboard(null);
@@ -286,7 +319,42 @@ function LeaderboardHub({
         {boardLoading ? (
           <ActivityIndicator />
         ) : leaderboard ? (
-          <LeaderboardBody leaderboard={leaderboard} />
+          <View style={{ gap: 10 }}>
+            {canDownloadCsv ? (
+              <Pressable
+                onPress={() => {
+                  void (async () => {
+                    setCsvDownloading(true);
+                    try {
+                      await downloadOmrLeaderboardCsv(leaderboard);
+                      Alert.alert('CSV ready', 'Use the share sheet to save the file to Downloads or Files.');
+                    } catch (e) {
+                      Alert.alert('Download failed', e instanceof Error ? e.message : 'Could not save the CSV.');
+                    } finally {
+                      setCsvDownloading(false);
+                    }
+                  })();
+                }}
+                disabled={csvDownloading}
+                style={({ pressed }) => [
+                  styles.card,
+                  {
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    opacity: csvDownloading ? 0.6 : pressed ? 0.88 : 1,
+                  },
+                ]}
+              >
+                <Ionicons name="download-outline" size={18} color={colors.accent} />
+                <Text style={[styles.cardTitle, { color: colors.accent }]}>
+                  {csvDownloading ? 'Saving…' : 'Download CSV'}
+                </Text>
+              </Pressable>
+            ) : null}
+            <LeaderboardBody leaderboard={leaderboard} />
+          </View>
         ) : (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No results yet</Text>
@@ -367,6 +435,7 @@ export function AdminOmrLeaderboardScreen() {
       accountHref="/admin/profile"
       loadAssessments={adminListOmrAssessments}
       loadLeaderboard={(id) => adminGetOmrLeaderboard(id)}
+      canDownloadCsv
     />
   );
 }
@@ -378,6 +447,7 @@ export function TeacherOmrLeaderboardScreen() {
       accountHref="/teacher/profile"
       loadAssessments={() => teacherListOmrAssessments()}
       loadLeaderboard={(id) => teacherGetOmrLeaderboard(id)}
+      canDownloadCsv
     />
   );
 }
@@ -463,7 +533,7 @@ export function StudentOmrLeaderboardScreen() {
     return (
       <ScreenChrome
         title={selected.name}
-        subtitle="Leaderboard"
+        subtitle={leaderboard?.schoolName ? `Leaderboard · ${leaderboard.schoolName}` : 'Leaderboard'}
         onBack={() => {
           setSelected(null);
           setLeaderboard(null);

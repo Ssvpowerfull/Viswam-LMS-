@@ -27,20 +27,25 @@ import {
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
   saGetOmrSchoolLeaderboard,
+  saGetOmrTestReport,
   saImportOmrAnswerKey,
   saListOmrAssessments,
   saListOmrResults,
+  saListOmrTestReports,
   saUpdateOmrAssessment,
   saUploadOmrQuestionPaper,
   type OmrAssessment,
   type OmrQuestion,
   type OmrSchoolLeaderboardEntry,
   type OmrSheetResult,
+  type OmrTestReport,
+  type OmrTestReportGroup,
 } from '@/src/lib/omr-api';
 import { OmrSheetDetailModal } from '@/src/components/omr/OmrResultsViews';
 import { colors, radius, spacing } from '@/src/theme';
 import { saveCsvToDevice } from '@/src/lib/save-csv-download';
 import { downloadOmrResultsCsv, subjectsFromResults } from '@/src/lib/omr-results-csv';
+import { downloadOmrTestReportCsv } from '@/src/lib/omr-test-report-csv';
 import {
   academicStreamLabel,
   buildOmrAssignmentOptions,
@@ -63,7 +68,10 @@ Physics,4,D,4,1
 Chemistry,5,A|B,4,1
 `;
 
-type Mode = 'list' | 'create' | 'detail' | 'results';
+type Mode = 'list' | 'create' | 'detail' | 'results' | 'reports' | 'report';
+
+/** "All schools" sentinel for the cross-school test report filter. */
+const ALL_SCHOOLS = 'all';
 
 type AnswerKeyOption = {
   id: string;
@@ -202,6 +210,11 @@ export function SuperAdminOmrManager() {
   const [schoolLeaderboard, setSchoolLeaderboard] = useState<OmrSchoolLeaderboardEntry[]>([]);
   const [schoolBoardLoading, setSchoolBoardLoading] = useState(false);
   const [schoolBoardLoaded, setSchoolBoardLoaded] = useState(false);
+  const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
+  const [reportGroup, setReportGroup] = useState<OmrTestReportGroup | null>(null);
+  const [report, setReport] = useState<OmrTestReport | null>(null);
+  const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
+  const [reportDownloading, setReportDownloading] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Expo DocumentPicker rejects if a second pick starts while one is open. */
   const pickingRef = useRef(false);
@@ -272,7 +285,11 @@ export function SuperAdminOmrManager() {
         setDetailSheet(null);
         return true;
       }
-      if (mode === 'create' || mode === 'detail' || mode === 'results') {
+      if (mode === 'report') {
+        setMode('reports');
+        return true;
+      }
+      if (mode === 'create' || mode === 'detail' || mode === 'results' || mode === 'reports') {
         setMode('list');
         setSelected(null);
         setPendingPaper(null);
@@ -630,6 +647,52 @@ export function SuperAdminOmrManager() {
     }
   };
 
+  const openReports = async () => {
+    setBusy(true);
+    try {
+      setReportGroups(await saListOmrTestReports());
+      setMode('reports');
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Failed to load test reports');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Loads one consolidated cross-school report. School and state ranks are
+   * always computed server-side over every school, so narrowing to one school
+   * keeps its true state-wide standing. */
+  const openReport = async (group: OmrTestReportGroup, schoolAdminId = ALL_SCHOOLS) => {
+    setBusy(true);
+    try {
+      const data = await saGetOmrTestReport(
+        group,
+        schoolAdminId === ALL_SCHOOLS ? {} : { schoolAdminId },
+      );
+      setReportGroup(group);
+      setReport(data);
+      setReportSchool(schoolAdminId);
+      setMode('report');
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Failed to load test report');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const downloadReportCsv = async () => {
+    if (!report?.rows.length) return;
+    setReportDownloading(true);
+    try {
+      await downloadOmrTestReportCsv(report);
+      Alert.alert('CSV ready', 'Use the share sheet to save the file to Downloads or Files.');
+    } catch (e) {
+      Alert.alert('Download failed', e instanceof Error ? e.message : 'Could not save the CSV.');
+    } finally {
+      setReportDownloading(false);
+    }
+  };
+
   const openSchoolLeaderboard = async () => {
     setResultsView('bySchool');
     if (schoolBoardLoaded || !selected) return;
@@ -708,27 +771,37 @@ export function SuperAdminOmrManager() {
       ? 'OMR Assessments'
       : mode === 'results'
         ? 'OMR Results'
-        : mode === 'create'
-          ? 'Create OMR paper'
-          : name.trim() || 'Edit OMR paper';
+        : mode === 'reports'
+          ? 'Test reports'
+          : mode === 'report'
+            ? report?.name || 'Test report'
+            : mode === 'create'
+              ? 'Create OMR paper'
+              : name.trim() || 'Edit OMR paper';
 
   const screenSubtitle =
     mode === 'list'
       ? 'Create papers, upload answer keys; schools get program access'
       : mode === 'results'
         ? selected?.name || 'Results'
-        : formSubtitle;
+        : mode === 'reports'
+          ? 'Subject-wise marks with school and state ranks'
+          : mode === 'report'
+            ? `${report?.testName || ''}${report?.program ? ` · ${report.program}` : ''} · Class ${report?.classNumber || '—'}`
+            : formSubtitle;
 
   const screenBadge =
     mode === 'list'
       ? 'Programs'
       : mode === 'results'
         ? 'Results'
-        : mode === 'create'
-          ? 'New'
-          : selected?.status === 'published'
-            ? 'Published'
-            : 'Draft';
+        : mode === 'reports' || mode === 'report'
+          ? 'Reports'
+          : mode === 'create'
+            ? 'New'
+            : selected?.status === 'published'
+              ? 'Published'
+              : 'Draft';
 
   return (
     <SuperAdminNativeScreen title={screenTitle} subtitle={screenSubtitle} badge={screenBadge}>
@@ -737,6 +810,8 @@ export function SuperAdminOmrManager() {
       ) : mode === 'list' ? (
         <View>
           <SaButton label="Create assessment" onPress={openCreate} />
+          <View style={{ height: 8 }} />
+          <SaButton label="Test reports" variant="outline" onPress={() => void openReports()} />
           <View style={{ height: 12 }} />
           {rows.length === 0 ? (
             <Text style={styles.meta}>No OMR assessments yet. Create the first one for a program.</Text>
@@ -889,6 +964,98 @@ export function SuperAdminOmrManager() {
             visible={!!detailSheet}
             onClose={() => setDetailSheet(null)}
           />
+        </View>
+      ) : mode === 'reports' ? (
+        <View>
+          <SaButton label="Back" variant="outline" onPress={() => setMode('list')} />
+          <View style={{ height: 12 }} />
+          {busy ? (
+            <ActivityIndicator color={colors.navy} style={{ marginTop: 20 }} />
+          ) : reportGroups.length === 0 ? (
+            <Text style={styles.meta}>
+              No test reports yet. Publish papers with a Test Name and scan sheets against them.
+            </Text>
+          ) : (
+            reportGroups.map((group) => (
+              <Pressable key={group.key} style={styles.row} onPress={() => void openReport(group)}>
+                <Text style={styles.cardTitle}>{group.name}</Text>
+                <Text style={styles.meta}>
+                  {group.testName}
+                  {group.program ? ` · ${group.program}` : ''} · Class {group.classNumber}
+                </Text>
+                <Text style={styles.meta}>
+                  {group.subjects.join(' · ') || 'No subjects'} · {group.assessmentIds.length} paper
+                  {group.assessmentIds.length === 1 ? '' : 's'}
+                </Text>
+              </Pressable>
+            ))
+          )}
+        </View>
+      ) : mode === 'report' ? (
+        <View>
+          <SaButton label="Back to reports" variant="outline" onPress={() => setMode('reports')} />
+          <View style={{ height: 12 }} />
+          <View style={styles.actions}>
+            <SaButton
+              label="All schools"
+              variant={reportSchool === ALL_SCHOOLS ? 'primary' : 'outline'}
+              onPress={() => {
+                if (reportGroup) void openReport(reportGroup, ALL_SCHOOLS);
+              }}
+            />
+            {(report?.schools || []).map((school) => (
+              <SaButton
+                key={school.schoolAdminId}
+                label={`${school.schoolCode ? `${school.schoolCode} · ` : ''}${school.schoolName || 'School'}`}
+                variant={reportSchool === school.schoolAdminId ? 'primary' : 'outline'}
+                onPress={() => {
+                  if (reportGroup) void openReport(reportGroup, school.schoolAdminId);
+                }}
+              />
+            ))}
+          </View>
+          <View style={{ height: 12 }} />
+          {busy ? (
+            <ActivityIndicator color={colors.navy} style={{ marginTop: 20 }} />
+          ) : !report?.rows.length ? (
+            <Text style={styles.meta}>No scanned sheets for this test yet.</Text>
+          ) : (
+            <>
+              <SaButton
+                label={reportDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
+                variant="outline"
+                disabled={reportDownloading}
+                loading={reportDownloading}
+                onPress={() => void downloadReportCsv()}
+              />
+              <View style={{ height: 12 }} />
+              {report.rows.map((row, idx) => (
+                <View key={`${row.schoolAdminId || ''}-${row.rollNumber || idx}`} style={styles.row}>
+                  <Text style={styles.cardTitle}>
+                    {row.studentName || (row.rollNumber ? `Roll ${row.rollNumber}` : 'Student')} ·{' '}
+                    {row.total}/{row.totalPossible}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {row.schoolCode ? `${row.schoolCode} · ` : ''}
+                    {row.schoolName || 'Unknown school'}
+                    {row.rollNumber ? ` · Roll ${row.rollNumber}` : ''}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {report.subjects
+                      .map((subject) => {
+                        const marks = row.marks[subject];
+                        return `${subject} ${marks ? `${marks.obtained}/${marks.total}` : '—'}`;
+                      })
+                      .join(' · ')}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {row.percentage}% · School rank {row.rankSchool ?? row.rank} · State rank{' '}
+                    {row.rankState ?? row.rank}
+                  </Text>
+                </View>
+              ))}
+            </>
+          )}
         </View>
       ) : (
         <View style={styles.form}>

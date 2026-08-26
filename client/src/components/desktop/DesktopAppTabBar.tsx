@@ -52,9 +52,13 @@ function detectRole(path: string, token: boolean): Role {
   return null;
 }
 
+function pathOnly(p: string): string {
+  return p.split("?")[0] || p;
+}
+
 /** Abacus practice reports opened from Account — keep Account tab active. */
 function isTeacherAbacusAccountReportPath(p: string): boolean {
-  const path = p.split("?")[0] || p;
+  const path = pathOnly(p);
   return (
     path === "/teacher/abacus/reports" ||
     path === "/teacher/abacus/practice/results" ||
@@ -63,8 +67,19 @@ function isTeacherAbacusAccountReportPath(p: string): boolean {
   );
 }
 
+/** Leaderboard / OMR Results opened from Account — keep Account tab active. */
+function isStaffOmrAccountPath(p: string, role: "admin" | "teacher"): boolean {
+  const path = pathOnly(p);
+  return (
+    path === `/${role}/omr-leaderboard` ||
+    path === `/${role}/omr-results` ||
+    path.startsWith(`/${role}/omr-leaderboard/`) ||
+    path.startsWith(`/${role}/omr-results/`)
+  );
+}
+
 function isStudentAbacusAccountReportPath(p: string): boolean {
-  const path = p.split("?")[0] || p;
+  const path = pathOnly(p);
   return (
     path === "/student/abacus/practice/results" ||
     path.startsWith("/student/abacus/practice/results/")
@@ -144,7 +159,10 @@ const TEACHER_TABS_BASE: TabItem[] = [
     href: "/teacher/dashboard?tab=account",
     label: "Account",
     icon: User,
-    match: (p) => p.includes("tab=account") || isTeacherAbacusAccountReportPath(p),
+    match: (p) =>
+      p.includes("tab=account") ||
+      isTeacherAbacusAccountReportPath(p) ||
+      isStaffOmrAccountPath(p, "teacher"),
   },
 ];
 
@@ -190,7 +208,7 @@ const ADMIN_TABS: TabItem[] = [
     href: "/admin/dashboard?tab=account",
     label: "Account",
     icon: User,
-    match: (p) => p.includes("tab=account"),
+    match: (p) => p.includes("tab=account") || isStaffOmrAccountPath(p, "admin"),
   },
 ];
 

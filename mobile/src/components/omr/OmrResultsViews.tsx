@@ -122,8 +122,13 @@ export function OmrSheetDetailModal({
           <View style={styles.headerText}>
             <Text style={styles.title}>{sheet.studentName || sheet.rollNumber || 'Sheet detail'}</Text>
             <Text style={styles.subtitle}>
-              {sheet.marksObtained != null ? `${sheet.marksObtained}/${sheet.totalMarks ?? '—'}` : 'Pending'} ·{' '}
-              {formatPct(sheet.percentage)}
+              {[
+                sheet.schoolName || null,
+                sheet.marksObtained != null ? `${sheet.marksObtained}/${sheet.totalMarks ?? '—'}` : 'Pending',
+                formatPct(sheet.percentage),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               {formatSubjectMarksLine(sheet.subjectMarks) ? `\n${formatSubjectMarksLine(sheet.subjectMarks)}` : ''}
             </Text>
           </View>
@@ -346,6 +351,7 @@ function ResultCard({ row, onPress }: { row: OmrSheetResult; onPress?: () => voi
       </View>
       <Text style={styles.cardMeta}>
         {[
+          row.schoolName || null,
           row.assessment?.name,
           row.assessment?.subject || row.classNumber ? `Class ${row.classNumber || row.assessment?.classNumber || ''}` : null,
           row.section ? `Sec ${row.section}` : null,
@@ -659,6 +665,7 @@ const reportTableStyles = StyleSheet.create({
   cell: { width: 90, paddingHorizontal: 6, fontSize: 12 },
   rollCell: { width: 120 },
   headerText: { fontWeight: '800' },
+  schoolCell: { width: 140 },
 });
 
 /** Combined subject-by-subject table for one Test Name + Program, matching
@@ -716,6 +723,11 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
               >
                 Roll No
               </Text>
+              <Text
+                style={[reportTableStyles.cell, reportTableStyles.schoolCell, reportTableStyles.headerText, { color: colors.text }]}
+              >
+                School
+              </Text>
               {report.subjects.map((subject) => (
                 <Text
                   key={subject}
@@ -730,7 +742,7 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
             </View>
             {report.rows.map((row, idx) => (
               <View
-                key={row.rollNumber || idx}
+                key={`${row.schoolName || ''}-${row.rollNumber || idx}`}
                 style={[
                   reportTableStyles.row,
                   { borderColor: colors.border, backgroundColor: idx % 2 ? colors.surface : 'transparent' },
@@ -742,6 +754,12 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
                 >
                   {row.rollNumber || '—'}
                   {row.studentName ? `\n${row.studentName}` : ''}
+                </Text>
+                <Text
+                  style={[reportTableStyles.cell, reportTableStyles.schoolCell, { color: colors.textMuted }]}
+                  numberOfLines={2}
+                >
+                  {row.schoolName || '—'}
                 </Text>
                 {report.subjects.map((subject) => (
                   <Text key={subject} style={[reportTableStyles.cell, { color: colors.textMuted }]}>
@@ -905,7 +923,11 @@ function AssessmentResultsHub({
     return (
       <ScreenChrome
         title={selectedGroup.name}
-        subtitle={selectedGroup.testName || 'Combined test report'}
+        subtitle={
+          selectedGroup.testName
+            ? `${selectedGroup.testName} · all schools`
+            : 'Combined test report · all schools'
+        }
         onBack={() => {
           setSelectedGroup(null);
           setReport(null);
@@ -931,7 +953,7 @@ function AssessmentResultsHub({
     return (
       <ScreenChrome
         title={selected.name}
-        subtitle="Results & ranks"
+        subtitle="Results & ranks — all schools"
         onBack={() => {
           setSelected(null);
           setResults([]);

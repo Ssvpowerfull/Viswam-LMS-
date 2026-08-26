@@ -58,6 +58,8 @@ export type OmrSheetResult = {
   section?: string;
   /** School display name — set only on cross-school (super admin) result views. */
   schoolName?: string | null;
+  /** School code — set only on cross-school (super admin) result views. */
+  schoolCode?: string | null;
   imageUrl: string;
   correctedImageUrl?: string;
   answers?: Record<string, string[]>;
@@ -81,6 +83,8 @@ export type OmrSheetResult = {
   rankClass?: number;
   rankSection?: number;
   rankSchool?: number;
+  /** Rank across every school that sat this paper (super admin views only). */
+  rankState?: number | null;
   batchId?: string;
   createdAt?: string;
   /** Marks split by question subject (or the paper subject when questions have none). */
@@ -210,6 +214,7 @@ export type OmrLeaderboardEntry = {
   rollNumber: string | null;
   classNumber: string | null;
   section: string | null;
+  schoolName?: string | null;
   marksObtained: number;
   totalMarks: number;
   percentage: number;
@@ -227,6 +232,7 @@ export type OmrSubjectLeaderboard = OmrLeaderboardSection & { subject: string };
 
 export type OmrLeaderboard = {
   assessment: OmrAssessment;
+  schoolName?: string | null;
   overall: OmrLeaderboardSection;
   bySubject: OmrSubjectLeaderboard[];
 };
@@ -267,6 +273,9 @@ export type OmrTestReportGroup = {
 };
 
 export type OmrTestReportRow = {
+  schoolAdminId?: string | null;
+  schoolName?: string | null;
+  schoolCode?: string | null;
   rollNumber: string | null;
   studentName: string | null;
   classNumber: string | null;
@@ -276,9 +285,25 @@ export type OmrTestReportRow = {
   totalPossible: number;
   percentage: number;
   rank: number;
+  /** Rank within the student's own school. */
+  rankSchool?: number;
+  /** Rank across every school in the report (identical to rankSchool on a
+   * single-school report). */
+  rankState?: number;
 };
 
-export type OmrTestReport = OmrTestReportGroup & { rows: OmrTestReportRow[] };
+/** One school present in a cross-school (super admin) test report. */
+export type OmrTestReportSchool = {
+  schoolAdminId: string;
+  schoolCode: string | null;
+  schoolName: string | null;
+  studentsCount: number;
+};
+
+export type OmrTestReport = OmrTestReportGroup & {
+  rows: OmrTestReportRow[];
+  schools?: OmrTestReportSchool[];
+};
 
 /** Cross-school ranking for one assessment — how every school that scanned
  * sheets for this paper compares against the others. Super admin only. */
@@ -413,6 +438,30 @@ export async function saListOmrResults(assessmentId: string): Promise<OmrSheetRe
   const res = await saFetch<OmrSheetResult[]>(`${SA}/omr/assessments/${assessmentId}/results`);
   if (!res.ok) throw new Error(res.message || 'Failed to list results');
   return res.data || [];
+}
+
+export async function saListOmrTestReports(): Promise<OmrTestReportGroup[]> {
+  const res = await saFetch<OmrTestReportGroup[]>(`${SA}/omr/test-reports`);
+  if (!res.ok) throw new Error(res.message || 'Failed to load test reports');
+  return res.data || [];
+}
+
+export async function saGetOmrTestReport(
+  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+  opts: { schoolAdminId?: string } = {},
+): Promise<OmrTestReport> {
+  const q = new URLSearchParams();
+  q.set('testName', group.testName);
+  q.set('program', group.program || '');
+  q.set('classNumber', group.classNumber || '');
+  if (opts.schoolAdminId) q.set('schoolAdminId', opts.schoolAdminId);
+  const res = await saFetch<OmrTestReport>(`${SA}/omr/test-report?${q.toString()}`);
+  if (!res.ok || !res.data) throw new Error(res.message || 'Failed to load test report');
+  return {
+    ...res.data,
+    rows: Array.isArray(res.data.rows) ? res.data.rows : [],
+    schools: Array.isArray(res.data.schools) ? res.data.schools : [],
+  };
 }
 
 export async function saGetOmrSchoolLeaderboard(assessmentId: string): Promise<OmrSchoolLeaderboard> {

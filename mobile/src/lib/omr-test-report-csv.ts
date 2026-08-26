@@ -18,8 +18,10 @@ function excelSafeScoreFraction(obtained: number, total: number): string {
 }
 
 /** Builds a CSV matching the paper test-tracking sheet: Test Name/Program
- * header, then one row per student with a mark column per subject plus
- * Total Marks/%/Rank — same layout teachers already fill in by hand. */
+ * header, then one row per student — School Code, School Name, Roll Number, a
+ * mark column per subject, Total, School Rank and State Rank — the same layout
+ * teachers already fill in by hand. On a single-school report School Rank and
+ * State Rank are the same number, since there is only one school in it. */
 export function buildOmrTestReportCsv(report: OmrTestReport): string {
   const subjectTotals = report.subjects.map((subject) => {
     const total = report.rows.find((row) => row.marks[subject]?.total)?.marks[subject]?.total;
@@ -32,13 +34,26 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
     csvRow(['Program:', report.program]),
     csvRow(['Class:', report.classNumber]),
     '',
-    csvRow(['S.NO', 'Roll Number', 'Student', ...subjectTotals, 'Total Marks', '%', 'Test Rank']),
+    csvRow([
+      'S.NO',
+      'School Code',
+      'School Name',
+      'Roll Number',
+      'Student',
+      ...subjectTotals,
+      'Total Marks',
+      '%',
+      'School Rank',
+      'State Rank',
+    ]),
   ];
 
   report.rows.forEach((row, idx) => {
     lines.push(
       csvRow([
         idx + 1,
+        row.schoolCode || '',
+        row.schoolName || '',
         row.rollNumber || '',
         row.studentName || '',
         ...report.subjects.map((subject) => {
@@ -50,7 +65,8 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
           ? excelSafeScoreFraction(row.total, row.totalPossible)
           : row.total,
         row.percentage,
-        row.rank,
+        row.rankSchool ?? row.rank,
+        row.rankState ?? row.rank,
       ]),
     );
   });

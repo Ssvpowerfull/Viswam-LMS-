@@ -71,6 +71,7 @@ function ResultsTable({ results }: { results: OmrSheetResult[] }) {
           <tr className="text-left">
             <th className="px-3 py-2">Student</th>
             <th className="px-3 py-2">Roll</th>
+            <th className="px-3 py-2">School</th>
             {subjects.map((subject) => (
               <th key={subject} className="px-3 py-2">
                 {subject}
@@ -90,6 +91,9 @@ function ResultsTable({ results }: { results: OmrSheetResult[] }) {
               </td>
               <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
                 {r.rollNumber || "—"}
+              </td>
+              <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
+                {r.schoolName || "—"}
               </td>
               {subjects.map((subject) => {
                 const marks = r.subjectMarks?.[subject];
@@ -127,6 +131,7 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
           <tr className="text-left">
             <th className="px-3 py-2">Roll No</th>
             <th className="px-3 py-2">Student</th>
+            <th className="px-3 py-2">School</th>
             {report.subjects.map((subject) => (
               <th key={subject} className="px-3 py-2">
                 {subject}
@@ -139,12 +144,15 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
         </thead>
         <tbody>
           {report.rows.map((row, idx) => (
-            <tr key={row.rollNumber || idx} className="border-t" style={{ borderColor: "var(--m-border)" }}>
+            <tr key={`${row.schoolName || ""}-${row.rollNumber || idx}`} className="border-t" style={{ borderColor: "var(--m-border)" }}>
               <td className="px-3 py-2" style={{ color: "var(--m-text)" }}>
                 {row.rollNumber || "—"}
               </td>
               <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
                 {row.studentName || "—"}
+              </td>
+              <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
+                {row.schoolName || "—"}
               </td>
               {report.subjects.map((subject) => (
                 <td key={subject} className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
@@ -362,7 +370,7 @@ export function OmrResultsHub({
           }}
           label="Back to assessments"
         />
-        <VdPageHeader title={selected.name} subtitle="Results & ranks — subject-wise" size="md" />
+        <VdPageHeader title={selected.name} subtitle="Results & ranks — all schools" size="md" />
         {resultsLoading ? (
           <VdLoading />
         ) : results.length === 0 ? (
@@ -395,7 +403,11 @@ export function OmrResultsHub({
         />
         <VdPageHeader
           title={selectedGroup.name}
-          subtitle={selectedGroup.testName ? `${selectedGroup.testName} — combined test report` : "Combined test report"}
+          subtitle={
+            selectedGroup.testName
+              ? `${selectedGroup.testName} — combined test report · all schools`
+              : "Combined test report · all schools"
+          }
           size="md"
         />
         {reportLoading ? (

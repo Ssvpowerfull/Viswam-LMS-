@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { saveCsvToDevice } from '@/src/lib/save-csv-download';
-import type { OmrSheetResult } from '@/src/lib/omr-api';
+import type { OmrLeaderboard, OmrLeaderboardEntry, OmrSheetResult } from '@/src/lib/omr-api';
 
 function csvEscape(value: string | number | null | undefined): string {
   const s = String(value ?? '');
@@ -54,9 +54,10 @@ export function buildOmrResultsCsv(
     '',
     csvRow([
       'S.NO',
-      'Student',
+      'School Code',
+      'School Name',
       'Roll Number',
-      'School',
+      'Student',
       'Class',
       'Section',
       ...subjects,
@@ -64,7 +65,8 @@ export function buildOmrResultsCsv(
       '%',
       'Rank Section',
       'Rank Class',
-      'Rank School',
+      'School Rank',
+      'State Rank',
       'Status',
     ]),
   ];
@@ -73,9 +75,10 @@ export function buildOmrResultsCsv(
     lines.push(
       csvRow([
         idx + 1,
-        row.studentName || '',
-        row.rollNumber || '',
+        row.schoolCode || '',
         row.schoolName || '',
+        row.rollNumber || '',
+        row.studentName || '',
         row.classNumber || '',
         row.section || '',
         ...subjects.map((subject) => subjectCell(row, subject)),
@@ -86,6 +89,7 @@ export function buildOmrResultsCsv(
         row.rankSection ?? '',
         row.rankClass ?? '',
         row.rankSchool ?? '',
+        row.rankState ?? '',
         row.status || '',
       ]),
     );
@@ -120,4 +124,82 @@ export async function downloadOmrResultsCsv(
   }
 
   await saveCsvToDevice(filename, content, 'Save OMR results', 'share');
+}
+
+export function buildOmrLeaderboardCsv(leaderboard: OmrLeaderboard): string {
+  const schoolFallback = leaderboard.schoolName || '';
+  const assessmentName = leaderboard.assessment?.name || 'Leaderboard';
+  const sections: { board: string; entries: OmrLeaderboardEntry[] }[] = [
+    { board: 'Overall', entries: leaderboard.overall?.entries || [] },
+    ...(leaderboard.bySubject || []).map((s) => ({
+      board: s.subject || 'Subject',
+      entries: s.entries || [],
+    })),
+  ];
+
+  const lines: string[] = [
+    csvRow(['Assessment', assessmentName]),
+    ...(schoolFallback ? [csvRow(['School', schoolFallback])] : []),
+    '',
+    csvRow([
+      'S.NO',
+      'Board',
+      'Rank',
+      'Student',
+      'Roll Number',
+      'School',
+      'Class',
+      'Section',
+      'Marks',
+      'Percentage',
+    ]),
+  ];
+
+  let n = 1;
+  for (const section of sections) {
+    for (const entry of section.entries) {
+      lines.push(
+        csvRow([
+          n++,
+          section.board,
+          entry.rank ?? '',
+          entry.studentName || '',
+          entry.rollNumber || '',
+          entry.schoolName || schoolFallback,
+          entry.classNumber || '',
+          entry.section || '',
+          excelSafeScoreFraction(entry.marksObtained ?? 0, entry.totalMarks ?? 0),
+          entry.percentage ?? '',
+        ]),
+      );
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
+export function omrLeaderboardCsvFilename(leaderboard: OmrLeaderboard): string {
+  const base = leaderboard.assessment?.name || 'leaderboard';
+  return `${base.replace(/[^a-z0-9-]+/gi, '_')}-leaderboard.csv`;
+}
+
+export async function downloadOmrLeaderboardCsv(leaderboard: OmrLeaderboard): Promise<void> {
+  const filename = omrLeaderboardCsvFilename(leaderboard);
+  const content = buildOmrLeaderboardCsv(leaderboard);
+
+  if (Platform.OS === 'web') {
+    const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return;
+  }
+
+  await saveCsvToDevice(filename, content, 'Save OMR leaderboard', 'share');
 }

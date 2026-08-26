@@ -73,6 +73,9 @@ export type OmrSheetResult = {
   rankSchool?: number;
   createdAt?: string;
   schoolName?: string | null;
+  schoolCode?: string | null;
+  /** Rank across every school that sat this paper (super admin views only). */
+  rankState?: number | null;
   /** Marks split by question subject (or the paper subject when questions have none). */
   subjectMarks?: Record<string, { obtained: number; total: number; correct?: number; wrong?: number; skipped?: number }>;
 };
@@ -93,6 +96,9 @@ export type OmrTestReportGroup = {
 };
 
 export type OmrTestReportRow = {
+  schoolAdminId?: string | null;
+  schoolName?: string | null;
+  schoolCode?: string | null;
   rollNumber: string | null;
   studentName: string | null;
   classNumber: string | null;
@@ -102,9 +108,25 @@ export type OmrTestReportRow = {
   totalPossible: number;
   percentage: number;
   rank: number;
+  /** Rank within the student's own school. */
+  rankSchool?: number;
+  /** Rank across every school in the report (identical to rankSchool on a
+   * single-school report). */
+  rankState?: number;
 };
 
-export type OmrTestReport = OmrTestReportGroup & { rows: OmrTestReportRow[] };
+/** One school present in a cross-school (super admin) test report. */
+export type OmrTestReportSchool = {
+  schoolAdminId: string;
+  schoolCode: string | null;
+  schoolName: string | null;
+  studentsCount: number;
+};
+
+export type OmrTestReport = OmrTestReportGroup & {
+  rows: OmrTestReportRow[];
+  schools?: OmrTestReportSchool[];
+};
 
 export type OmrLeaderboardEntry = {
   sheetId: string;
@@ -113,6 +135,7 @@ export type OmrLeaderboardEntry = {
   rollNumber: string | null;
   classNumber: string | null;
   section: string | null;
+  schoolName?: string | null;
   marksObtained: number;
   totalMarks: number;
   percentage: number;
@@ -129,6 +152,7 @@ export type OmrSubjectLeaderboard = OmrLeaderboardSection & { subject: string };
 
 export type OmrLeaderboard = {
   assessment: OmrAssessment;
+  schoolName?: string | null;
   overall: OmrLeaderboardSection;
   bySubject: OmrSubjectLeaderboard[];
 };
@@ -244,6 +268,30 @@ export async function saListOmrResults(assessmentId: string): Promise<OmrSheetRe
   const res = await apiFetch(`/api/super-admin/omr/assessments/${assessmentId}/results`);
   const rows = await parseJson<OmrSheetResult[]>(res);
   return Array.isArray(rows) ? rows : [];
+}
+
+export async function saListOmrTestReports(): Promise<OmrTestReportGroup[]> {
+  const res = await apiFetch('/api/super-admin/omr/test-reports');
+  const rows = await parseJson<OmrTestReportGroup[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function saGetOmrTestReport(
+  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+  opts: { schoolAdminId?: string } = {},
+): Promise<OmrTestReport> {
+  const q = new URLSearchParams();
+  q.set('testName', group.testName);
+  q.set('program', group.program || '');
+  q.set('classNumber', group.classNumber || '');
+  if (opts.schoolAdminId) q.set('schoolAdminId', opts.schoolAdminId);
+  const res = await apiFetch(`/api/super-admin/omr/test-report?${q.toString()}`);
+  const data = await parseJson<OmrTestReport>(res);
+  return {
+    ...data,
+    rows: Array.isArray(data?.rows) ? data.rows : [],
+    schools: Array.isArray(data?.schools) ? data.schools : [],
+  };
 }
 
 export async function adminListOmrAssessments(): Promise<OmrAssessment[]> {
@@ -536,9 +584,10 @@ export function omrResultsToCsv(
   const subjects = opts.subjects?.length ? opts.subjects : subjectsFromOmrResults(results);
   const header = [
     'S.NO',
-    'Student',
+    'School Code',
+    'School Name',
     'Roll Number',
-    'School',
+    'Student',
     'Class',
     'Section',
     ...subjects,
@@ -546,14 +595,16 @@ export function omrResultsToCsv(
     '%',
     'Rank Section',
     'Rank Class',
-    'Rank School',
+    'School Rank',
+    'State Rank',
     'Status',
   ];
   const rows = results.map((row, idx) => [
     idx + 1,
-    row.studentName || '',
-    row.rollNumber || '',
+    row.schoolCode || '',
     row.schoolName || '',
+    row.rollNumber || '',
+    row.studentName || '',
     row.classNumber || '',
     row.section || '',
     ...subjects.map((subject) => {
@@ -567,7 +618,58 @@ export function omrResultsToCsv(
     row.rankSection ?? '',
     row.rankClass ?? '',
     row.rankSchool ?? '',
+    row.rankState ?? '',
     row.status || '',
   ]);
   return [header, ...rows].map((line) => line.map(csvEscape).join(',')).join('\n') + '\n';
+}
+
+export function omrLeaderboardToCsv(leaderboard: OmrLeaderboard): string {
+  const schoolFallback = leaderboard.schoolName || '';
+  const assessmentName = leaderboard.assessment?.name || 'Leaderboard';
+  const sections: { board: string; entries: OmrLeaderboardEntry[] }[] = [
+    { board: 'Overall', entries: leaderboard.overall?.entries || [] },
+    ...(leaderboard.bySubject || []).map((s) => ({
+      board: s.subject || 'Subject',
+      entries: s.entries || [],
+    })),
+  ];
+  const header = [
+    'S.NO',
+    'Board',
+    'Rank',
+    'Student',
+    'Roll Number',
+    'School',
+    'Class',
+    'Section',
+    'Marks',
+    'Percentage',
+  ];
+  const body: (string | number)[][] = [];
+  let n = 1;
+  for (const section of sections) {
+    for (const entry of section.entries) {
+      body.push([
+        n++,
+        section.board,
+        entry.rank ?? '',
+        entry.studentName || '',
+        entry.rollNumber || '',
+        entry.schoolName || schoolFallback,
+        entry.classNumber || '',
+        entry.section || '',
+        excelSafeScoreFraction(entry.marksObtained ?? 0, entry.totalMarks ?? 0),
+        entry.percentage ?? '',
+      ]);
+    }
+  }
+  const meta: (string | number)[][] = [['Assessment', assessmentName]];
+  if (schoolFallback) meta.push(['School', schoolFallback]);
+  return [...meta, [], header, ...body].map((line) => line.map(csvEscape).join(',')).join('\n') + '\n';
+}
+
+export function omrLeaderboardCsvFilename(leaderboard: OmrLeaderboard): string {
+  const base = leaderboard.assessment?.name || 'leaderboard';
+  return `${base.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-leaderboard.csv`;
 }

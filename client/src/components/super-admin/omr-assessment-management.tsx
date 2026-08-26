@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Download,
+  FileSpreadsheet,
   Loader2,
   Pencil,
   Plus,
@@ -43,15 +44,20 @@ import {
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
   saImportOmrAnswerKeyFile,
+  saGetOmrTestReport,
   saListOmrAssessments,
   saListOmrResults,
+  saListOmrTestReports,
   saUpdateOmrAssessment,
   saUploadOmrQuestionPaper,
   subjectsFromOmrResults,
   type OmrAssessment,
   type OmrQuestion,
   type OmrSheetResult,
+  type OmrTestReport,
+  type OmrTestReportGroup,
 } from '@/lib/omr-api';
+import { downloadOmrTestReportCsv } from '@/lib/omr-test-report-csv';
 import { downloadTextFile } from '@/lib/download-text-file';
 import {
   academicStreamLabel,
@@ -61,7 +67,10 @@ import {
 } from '@/lib/academic-streams';
 import { isOpenAccessProduct, normalizeProductGroup } from '@/lib/product-groups';
 
-type Mode = 'list' | 'form' | 'results';
+type Mode = 'list' | 'form' | 'results' | 'reports' | 'report';
+
+/** "All schools" sentinel — Radix Select rejects an empty-string item value. */
+const ALL_SCHOOLS = 'all';
 
 type FormState = {
   name: string;
@@ -111,6 +120,10 @@ export default function OmrAssessmentManagement() {
   const [products, setProducts] = useState<Product[]>([]);
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
+  const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
+  const [reportGroup, setReportGroup] = useState<OmrTestReportGroup | null>(null);
+  const [report, setReport] = useState<OmrTestReport | null>(null);
+  const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
   const [form, setForm] = useState<FormState>(() => emptyForm());
   const [editQ, setEditQ] = useState<OmrQuestion | null>(null);
   const [editDraft, setEditDraft] = useState({
@@ -262,6 +275,58 @@ export default function OmrAssessmentManagement() {
       toast({
         title: 'CSV download failed',
         description: saved.message || 'Could not save the results CSV',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const failToast = (title: string, e: unknown, fallback: string) =>
+    toast({
+      title,
+      description: e instanceof Error ? e.message : fallback,
+      variant: 'destructive',
+    });
+
+  const openReports = async () => {
+    setBusy(true);
+    try {
+      setReportGroups(await saListOmrTestReports());
+      setMode('reports');
+    } catch (e) {
+      failToast('Test reports failed', e, 'Could not load test reports');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Loads one consolidated cross-school report. School ranks and state ranks
+   * are always computed server-side over every school, so narrowing to one
+   * school keeps its true state-wide standing. */
+  const openReport = async (group: OmrTestReportGroup, schoolAdminId = ALL_SCHOOLS) => {
+    setBusy(true);
+    try {
+      const data = await saGetOmrTestReport(
+        group,
+        schoolAdminId === ALL_SCHOOLS ? {} : { schoolAdminId },
+      );
+      setReportGroup(group);
+      setReport(data);
+      setReportSchool(schoolAdminId);
+      setMode('report');
+    } catch (e) {
+      failToast('Test report failed', e, 'Could not load the test report');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const downloadReportCsv = async () => {
+    if (!report?.rows.length) return;
+    const saved = await downloadOmrTestReportCsv(report);
+    if (!saved.ok && !saved.cancelled) {
+      toast({
+        title: 'CSV download failed',
+        description: saved.message || 'Could not save the test report CSV',
         variant: 'destructive',
       });
     }
@@ -534,8 +599,10 @@ export default function OmrAssessmentManagement() {
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50 text-left text-slate-600">
                 <tr>
-                  <th className="px-3 py-2">Student</th>
+                  <th className="px-3 py-2">School Code</th>
+                  <th className="px-3 py-2">School Name</th>
                   <th className="px-3 py-2">Roll</th>
+                  <th className="px-3 py-2">Student</th>
                   {resultSubjects.map((subject) => (
                     <th key={subject} className="px-3 py-2">
                       {subject}
@@ -550,8 +617,10 @@ export default function OmrAssessmentManagement() {
               <tbody>
                 {results.map((r) => (
                   <tr key={r.id} className="border-t">
-                    <td className="px-3 py-2">{r.studentName || r.rollNumber || 'Sheet'}</td>
+                    <td className="px-3 py-2">{r.schoolCode || '—'}</td>
+                    <td className="px-3 py-2">{r.schoolName || '—'}</td>
                     <td className="px-3 py-2">{r.rollNumber || '—'}</td>
+                    <td className="px-3 py-2">{r.studentName || r.rollNumber || 'Sheet'}</td>
                     {resultSubjects.map((subject) => {
                       const marks = r.subjectMarks?.[subject];
                       return (
@@ -566,9 +635,166 @@ export default function OmrAssessmentManagement() {
                     <td className="px-3 py-2">{r.percentage ?? 0}%</td>
                     <td className="px-3 py-2 text-slate-500">
                       sec {r.rankSection ?? '-'} · class {r.rankClass ?? '-'} · school{' '}
-                      {r.rankSchool ?? '-'}
+                      {r.rankSchool ?? '-'} · state {r.rankState ?? '-'}
                     </td>
                     <td className="px-3 py-2">{r.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (mode === 'reports') {
+    return (
+      <div className="space-y-4 p-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Test reports</h2>
+            <p className="text-sm text-slate-500">
+              Consolidated cross-school report per test — subject-wise marks, total, school rank
+              and state rank.
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => setMode('list')}>
+            Back to list
+          </Button>
+        </div>
+        {busy ? (
+          <div className="flex items-center justify-center py-16 text-slate-500">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+            Loading test reports…
+          </div>
+        ) : reportGroups.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">
+            No test reports yet. Publish papers with a Test Name and scan sheets against them.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {reportGroups.map((group) => (
+              <div key={group.key} className="rounded-2xl border bg-white p-4 shadow-sm">
+                <p className="font-bold text-slate-900">{group.name}</p>
+                <p className="text-sm text-slate-500">
+                  {group.testName}
+                  {group.program ? ` · ${group.program}` : ''} · Class {group.classNumber}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {group.subjects.join(' · ') || 'No subjects'} · {group.assessmentIds.length} paper
+                  {group.assessmentIds.length === 1 ? '' : 's'}
+                </p>
+                <div className="mt-3">
+                  <Button size="sm" onClick={() => void openReport(group)}>
+                    <FileSpreadsheet className="mr-2 h-4 w-4" />
+                    Open report
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (mode === 'report') {
+    const schools = report?.schools || [];
+    return (
+      <div className="space-y-4 p-1">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">{report?.name || 'Test report'}</h2>
+            <p className="text-sm text-slate-500">
+              {report?.testName}
+              {report?.program ? ` · ${report.program}` : ''} · Class {report?.classNumber} —
+              subject-wise marks with school and state ranks
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={reportSchool}
+              onValueChange={(value) => {
+                if (reportGroup) void openReport(reportGroup, value);
+              }}
+            >
+              <SelectTrigger className="w-56">
+                <SelectValue placeholder="All schools" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_SCHOOLS}>All schools</SelectItem>
+                {schools.map((school) => (
+                  <SelectItem key={school.schoolAdminId} value={school.schoolAdminId}>
+                    {school.schoolCode ? `${school.schoolCode} — ` : ''}
+                    {school.schoolName || 'School'} ({school.studentsCount})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              onClick={() => void downloadReportCsv()}
+              disabled={!report?.rows.length}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Download CSV
+            </Button>
+            <Button variant="outline" onClick={() => setMode('reports')}>
+              Back to reports
+            </Button>
+          </div>
+        </div>
+        {busy ? (
+          <div className="flex items-center justify-center py-16 text-slate-500">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+            Loading report…
+          </div>
+        ) : !report?.rows.length ? (
+          <p className="text-sm text-slate-500">No scanned sheets for this test yet.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-left text-slate-600">
+                <tr>
+                  <th className="px-3 py-2">S.NO</th>
+                  <th className="px-3 py-2">School Code</th>
+                  <th className="px-3 py-2">School Name</th>
+                  <th className="px-3 py-2">Roll No</th>
+                  <th className="px-3 py-2">Student</th>
+                  {report.subjects.map((subject) => (
+                    <th key={subject} className="px-3 py-2">
+                      {subject}
+                    </th>
+                  ))}
+                  <th className="px-3 py-2">Total</th>
+                  <th className="px-3 py-2">%</th>
+                  <th className="px-3 py-2">School Rank</th>
+                  <th className="px-3 py-2">State Rank</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.rows.map((row, idx) => (
+                  <tr key={`${row.schoolAdminId || ''}-${row.rollNumber || idx}`} className="border-t">
+                    <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
+                    <td className="px-3 py-2">{row.schoolCode || '—'}</td>
+                    <td className="px-3 py-2">{row.schoolName || '—'}</td>
+                    <td className="px-3 py-2">{row.rollNumber || '—'}</td>
+                    <td className="px-3 py-2">{row.studentName || '—'}</td>
+                    {report.subjects.map((subject) => {
+                      const marks = row.marks[subject];
+                      return (
+                        <td key={subject} className="px-3 py-2">
+                          {marks ? `${marks.obtained}/${marks.total}` : '—'}
+                        </td>
+                      );
+                    })}
+                    <td className="px-3 py-2 font-semibold">
+                      {row.total}/{row.totalPossible}
+                    </td>
+                    <td className="px-3 py-2">{row.percentage}%</td>
+                    <td className="px-3 py-2">{row.rankSchool ?? row.rank}</td>
+                    <td className="px-3 py-2">{row.rankState ?? row.rank}</td>
                   </tr>
                 ))}
               </tbody>
@@ -975,10 +1201,16 @@ export default function OmrAssessmentManagement() {
             automatically.
           </p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="mr-2 h-4 w-4" />
-          Create assessment
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => void openReports()}>
+            <FileSpreadsheet className="mr-2 h-4 w-4" />
+            Test reports
+          </Button>
+          <Button onClick={openCreate}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create assessment
+          </Button>
+        </div>
       </div>
 
       {rows.length === 0 ? (

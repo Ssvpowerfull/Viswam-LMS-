@@ -28,7 +28,6 @@ const AdminLearningPathsStreaming = lazy(
   () => import('@/components/desktop/admin/AdminLearningPathsStreaming'),
 );
 const PeriodsListMobile = lazy(() => import('@/components/desktop/PeriodsListMobile'));
-import { ChangePasswordCard } from '@/components/auth/ChangePasswordCard';
 import { AccountScreenMobile } from '@/components/desktop/AccountScreenMobile';
 import { isDesktopApp } from '@/lib/is-desktop-app';
 import { applyDesktopAppShellClass } from '@/lib/desktop-app-shell';
@@ -37,9 +36,7 @@ import { getUser } from '@/lib/auth-utils';
 import { useUrlTabParam } from '@/lib/desktop/use-url-tab';
 import { ProgramsBrowseLoading } from '@/components/super-admin/StreamingLearningPathsBrowse';
 import { Loader2 } from 'lucide-react';
-import { VdLoading, VdPage, VdPageHeader, VdSurface } from '@/components/desktop/ui/premium';
-
-const DESKTOP_APP = isDesktopApp();
+import { VdLoading, VdSurface } from '@/components/desktop/ui/premium';
 
 const lazySectionFallback = (
   <VdSurface className="text-xs sm:text-sm" variant="glass">
@@ -86,6 +83,8 @@ function cachedAdminUser(): { role?: string; _id?: string; id?: string } | null 
 const AdminDashboard = () => {
   usePageTitle('Admin Dashboard');
   const [, setLocation] = useLocation();
+  // Same as teacher: detect inside render so SkillHour preload is visible.
+  const DESKTOP_APP = isDesktopApp();
   const desktopTab = useUrlTabParam(VALID_ADMIN_TABS, 'overview', {
     subjects: 'overview',
     students: 'classes',
@@ -254,6 +253,19 @@ const AdminDashboard = () => {
     return null;
   }
 
+  const accountScreen = (
+    <AccountScreenMobile
+      name={userData?.schoolName || userData?.fullName}
+      email={userData?.email}
+      roleLabel="School admin"
+      onLogout={handleLogout}
+      showUsage
+      ottAudience="admin"
+      omrResultsHref="/admin/omr-results"
+      omrLeaderboardHref="/admin/omr-leaderboard"
+    />
+  );
+
   const nonOverviewSections = (
     <>
       {activeTab === 'classes' && (
@@ -291,16 +303,7 @@ const AdminDashboard = () => {
           <TimetableManagement />
         </Suspense>
       )}
-      {activeTab === 'account' && (
-        <VdPage className="pb-8 pt-4">
-          <VdPageHeader
-            title="Account"
-            subtitle={userData?.schoolName || userData?.fullName || 'School admin'}
-            size="md"
-          />
-          <ChangePasswordCard />
-        </VdPage>
-      )}
+      {activeTab === 'account' && accountScreen}
     </>
   );
 
@@ -324,16 +327,7 @@ const AdminDashboard = () => {
             }
           >
             {activeTab === 'account' ? (
-            <AccountScreenMobile
-              name={userData?.schoolName || userData?.fullName}
-              email={userData?.email}
-              roleLabel="School admin"
-              onLogout={handleLogout}
-              showUsage
-              ottAudience="admin"
-              omrResultsHref="/admin/omr-results"
-              omrLeaderboardHref="/admin/omr-leaderboard"
-            />
+            accountScreen
           ) : activeTab === 'learning-paths' ? (
             <AdminLearningPathsStreaming />
           ) : activeTab === 'teachers' ? (

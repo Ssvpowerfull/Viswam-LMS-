@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext) => ({
   ...config,
   name: 'SkillHour by Viswam Edutech',
   slug: 'viswam-lms',
-  version: '1.1.7',
+  version: '1.1.8',
   orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'viswamlms',

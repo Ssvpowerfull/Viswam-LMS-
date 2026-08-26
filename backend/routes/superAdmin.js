@@ -561,11 +561,23 @@ function gateSuperAdminModule(req, res, next) {
     } else if (path.startsWith('/exams') || path.includes('/exam')) moduleId = 'exams';
     else if (path.startsWith('/omr')) moduleId = 'omr-assessments';
     else if (path.startsWith('/ott')) {
+      // Usage Report lives under /ott/* but is an analytics tool — analytics-only
+      // operators must not be forced through viswam-ott-studio.
+      const usageAnalyticsPath =
+        path.includes('/usage-analytics') ||
+        path.includes('/usage-detail') ||
+        path.includes('/users-usage') ||
+        path.includes('/watch-log') ||
+        path.startsWith('/ott/inactive-users') ||
+        path === '/ott/analytics' ||
+        path.startsWith('/ott/analytics/');
       const accessPath =
         path.includes('/restrictions') ||
         path.includes('/quota') ||
         path.includes('/access-videos');
-      if (accessPath) {
+      if (usageAnalyticsPath) {
+        moduleId = 'analytics';
+      } else if (accessPath) {
         moduleId = 'viswam-ott-access';
       } else if (
         superAdminHasModule(user, 'viswam-ott-studio') ||

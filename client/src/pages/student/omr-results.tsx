@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { DesktopAppPageShell } from "@/components/desktop/DesktopAppTabBar";
 import {
@@ -9,7 +9,7 @@ import {
   VdPage,
   VdPageHeader,
 } from "@/components/desktop/ui/premium";
-import { FileSpreadsheet } from "lucide-react";
+import { FileSpreadsheet, Folder } from "lucide-react";
 import { isFromAccountSearch } from "@/lib/account-navigation";
 import { usePageTitle } from "@/hooks/use-page-title";
 import {
@@ -18,6 +18,13 @@ import {
   type OmrAssessment,
   type OmrSheetResult,
 } from "@/lib/omr-api";
+import {
+  assessmentsInTestClass,
+  classFolderLabel,
+  listOmrClassFoldersForTest,
+  listOmrTestFoldersFromAssessments,
+  type OmrBrowseLevel,
+} from "@/lib/omr-browse-folders";
 
 export default function StudentOmrResultsPage() {
   usePageTitle("OMR");
@@ -26,6 +33,7 @@ export default function StudentOmrResultsPage() {
   const [loading, setLoading] = useState(true);
   const [papers, setPapers] = useState<OmrAssessment[]>([]);
   const [rows, setRows] = useState<OmrSheetResult[]>([]);
+  const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: "tests" });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,29 +53,99 @@ export default function StudentOmrResultsPage() {
     void load();
   }, [load]);
 
+  const testFolders = useMemo(() => listOmrTestFoldersFromAssessments(papers), [papers]);
+  const classFolders = useMemo(
+    () =>
+      browse.level === "classes" || browse.level === "items"
+        ? listOmrClassFoldersForTest(papers, browse.testName)
+        : [],
+    [browse, papers],
+  );
+  const classPapers = useMemo(
+    () =>
+      browse.level === "items"
+        ? assessmentsInTestClass(papers, browse.testName, browse.classNumber)
+        : [],
+    [browse, papers],
+  );
+
+  const accountBack = () => setLocation(fromAccount ? "/profile" : "/dashboard");
+
   return (
     <DesktopAppPageShell>
       <VdPage className="pt-4">
         <VdBackBar
-          onBack={() => setLocation(fromAccount ? "/profile" : "/dashboard")}
-          label="Back"
+          onBack={() => {
+            if (browse.level === "items") {
+              setBrowse({ level: "classes", testName: browse.testName });
+              return;
+            }
+            if (browse.level === "classes") {
+              setBrowse({ level: "tests" });
+              return;
+            }
+            accountBack();
+          }}
+          label={
+            browse.level === "items"
+              ? "Back to classes"
+              : browse.level === "classes"
+                ? "Back to tests"
+                : "Back"
+          }
         />
-        <VdPageHeader title="OMR" subtitle="Published papers and your scored sheets" size="md" />
+        <VdPageHeader
+          title="OMR"
+          subtitle={
+            browse.level === "items"
+              ? `${browse.testName} · ${classFolderLabel(browse.classNumber)}`
+              : browse.level === "classes"
+                ? browse.testName
+                : "Published papers and your scored sheets"
+          }
+          size="md"
+        />
         {loading ? (
           <VdLoading />
         ) : (
           <div className="space-y-6">
             <section className="space-y-2">
               <h2 className="text-sm font-semibold" style={{ color: "var(--m-text)" }}>
-                Published papers
+                {browse.level === "tests" ? "Tests" : browse.level === "classes" ? "Classes" : "Published papers"}
               </h2>
               {papers.length === 0 ? (
                 <VdEmptyState
                   icon={FileSpreadsheet}
                   message="No published OMR papers for your class and school programs yet. Super Admin must use Confirm & Publish (not Save Draft)."
                 />
+              ) : browse.level === "tests" ? (
+                testFolders.map((folder) => (
+                  <VdListRow
+                    key={folder.testName}
+                    title={folder.testName}
+                    subtitle={`${folder.classCount} class${folder.classCount === 1 ? "" : "es"} · ${folder.itemCount} paper${folder.itemCount === 1 ? "" : "s"}`}
+                    icon={Folder}
+                    onClick={() => setBrowse({ level: "classes", testName: folder.testName })}
+                  />
+                ))
+              ) : browse.level === "classes" ? (
+                classFolders.map((folder) => (
+                  <VdListRow
+                    key={folder.classNumber}
+                    title={classFolderLabel(folder.classNumber)}
+                    subtitle={`${folder.itemCount} paper${folder.itemCount === 1 ? "" : "s"}`}
+                    icon={Folder}
+                    onClick={() =>
+                      setBrowse({
+                        level: "items",
+                        testName: browse.testName,
+                        classNumber: folder.classNumber,
+                      })
+                    }
+                  />
+                ))
               ) : (
-                papers.map((a) => (
+                classPapers.map((a) => (
                   <VdListRow
                     key={a.id}
                     title={a.name}
@@ -82,30 +160,32 @@ export default function StudentOmrResultsPage() {
                 ))
               )}
             </section>
-            <section className="space-y-2">
-              <h2 className="text-sm font-semibold" style={{ color: "var(--m-text)" }}>
-                Your results
-              </h2>
-              {rows.length === 0 ? (
-                <VdEmptyState
-                  icon={FileSpreadsheet}
-                  message="When your teacher scans and links your roll number, results will appear here."
-                />
-              ) : (
-                rows.map((r) => (
-                  <VdListRow
-                    key={r.id}
-                    title={r.studentName || r.rollNumber || "Sheet"}
-                    subtitle={[
-                      r.rollNumber,
-                      r.percentage != null ? `${Math.round(r.percentage * 10) / 10}%` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+            {browse.level === "tests" ? (
+              <section className="space-y-2">
+                <h2 className="text-sm font-semibold" style={{ color: "var(--m-text)" }}>
+                  Your results
+                </h2>
+                {rows.length === 0 ? (
+                  <VdEmptyState
+                    icon={FileSpreadsheet}
+                    message="When your teacher scans and links your roll number, results will appear here."
                   />
-                ))
-              )}
-            </section>
+                ) : (
+                  rows.map((r) => (
+                    <VdListRow
+                      key={r.id}
+                      title={r.studentName || r.rollNumber || "Sheet"}
+                      subtitle={[
+                        r.rollNumber,
+                        r.percentage != null ? `${Math.round(r.percentage * 10) / 10}%` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    />
+                  ))
+                )}
+              </section>
+            ) : null}
           </div>
         )}
       </VdPage>

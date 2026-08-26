@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet, Folder } from "lucide-react";
 import {
   adminGetOmrTestReport,
   adminListOmrAssessments,
@@ -16,6 +16,16 @@ import {
   type OmrTestReport,
   type OmrTestReportGroup,
 } from "@/lib/omr-api";
+import {
+  assessmentsInTestClass,
+  classFolderLabel,
+  listOmrClassFoldersForReportTest,
+  listOmrClassFoldersForTest,
+  listOmrTestFoldersFromAssessments,
+  listOmrTestFoldersFromReportGroups,
+  reportGroupsInTestClass,
+  type OmrBrowseLevel,
+} from "@/lib/omr-browse-folders";
 import { downloadOmrTestReportCsv } from "@/lib/omr-test-report-csv";
 import { downloadTextFile } from "@/lib/download-text-file";
 import { useToast } from "@/hooks/use-toast";
@@ -188,6 +198,45 @@ export function OmrResultsHub({
   const [report, setReport] = useState<OmrTestReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportDownloading, setReportDownloading] = useState(false);
+  const [subjectBrowse, setSubjectBrowse] = useState<OmrBrowseLevel>({ level: "tests" });
+  const [reportBrowse, setReportBrowse] = useState<OmrBrowseLevel>({ level: "tests" });
+
+  const subjectTestFolders = useMemo(
+    () => listOmrTestFoldersFromAssessments(assessments),
+    [assessments],
+  );
+  const subjectClassFolders = useMemo(
+    () =>
+      subjectBrowse.level === "classes" || subjectBrowse.level === "items"
+        ? listOmrClassFoldersForTest(assessments, subjectBrowse.testName)
+        : [],
+    [assessments, subjectBrowse],
+  );
+  const subjectClassAssessments = useMemo(
+    () =>
+      subjectBrowse.level === "items"
+        ? assessmentsInTestClass(assessments, subjectBrowse.testName, subjectBrowse.classNumber)
+        : [],
+    [assessments, subjectBrowse],
+  );
+  const reportTestFolders = useMemo(
+    () => listOmrTestFoldersFromReportGroups(groups),
+    [groups],
+  );
+  const reportClassFolders = useMemo(
+    () =>
+      reportBrowse.level === "classes" || reportBrowse.level === "items"
+        ? listOmrClassFoldersForReportTest(groups, reportBrowse.testName)
+        : [],
+    [groups, reportBrowse],
+  );
+  const reportClassGroups = useMemo(
+    () =>
+      reportBrowse.level === "items"
+        ? reportGroupsInTestClass(groups, reportBrowse.testName, reportBrowse.classNumber)
+        : [],
+    [groups, reportBrowse],
+  );
 
   const loadAssessments = useCallback(async () => {
     setLoading(true);
@@ -369,14 +418,54 @@ export function OmrResultsHub({
   }
 
   // ── List view ──────────────────────────────────────────────────────
+  const listBack = () => {
+    if (mode === "subject") {
+      if (subjectBrowse.level === "items") {
+        setSubjectBrowse({ level: "classes", testName: subjectBrowse.testName });
+        return;
+      }
+      if (subjectBrowse.level === "classes") {
+        setSubjectBrowse({ level: "tests" });
+        return;
+      }
+    } else {
+      if (reportBrowse.level === "items") {
+        setReportBrowse({ level: "classes", testName: reportBrowse.testName });
+        return;
+      }
+      if (reportBrowse.level === "classes") {
+        setReportBrowse({ level: "tests" });
+        return;
+      }
+    }
+    onBack?.();
+  };
+
+  const listSubtitle =
+    mode === "subject"
+      ? subjectBrowse.level === "items"
+        ? `${subjectBrowse.testName} · ${classFolderLabel(subjectBrowse.classNumber)}`
+        : subjectBrowse.level === "classes"
+          ? subjectBrowse.testName
+          : "Choose a test"
+      : reportBrowse.level === "items"
+        ? `${reportBrowse.testName} · ${classFolderLabel(reportBrowse.classNumber)}`
+        : reportBrowse.level === "classes"
+          ? reportBrowse.testName
+          : "Choose a test";
+
+  const listLevel = mode === "subject" ? subjectBrowse.level : reportBrowse.level;
+  const nestedBackLabel =
+    listLevel === "items" ? "Back to classes" : "Back to tests";
+
   return (
     <VdPage className="pt-4">
-      {onBack ? <VdBackBar onBack={onBack} label="Back to Account" /> : null}
-      <VdPageHeader
-        title={title}
-        subtitle={mode === "subject" ? "Choose an assessment" : "Choose a test"}
-        size="md"
-      />
+      {listLevel !== "tests" ? (
+        <VdBackBar onBack={listBack} label={nestedBackLabel} />
+      ) : onBack ? (
+        <VdBackBar onBack={onBack} label="Back to Account" />
+      ) : null}
+      <VdPageHeader title={title} subtitle={listSubtitle} size="md" />
       <div className="mb-4">
         <VdSegmentTabs
           tabs={[
@@ -384,7 +473,11 @@ export function OmrResultsHub({
             { id: "report" as Mode, label: "Test Report (Class-wise)" },
           ]}
           active={mode}
-          onChange={setMode}
+          onChange={(next) => {
+            setMode(next);
+            setSubjectBrowse({ level: "tests" });
+            setReportBrowse({ level: "tests" });
+          }}
         />
       </div>
 
@@ -396,13 +489,45 @@ export function OmrResultsHub({
             icon={FileSpreadsheet}
             message="No published OMR papers for your school's programs yet. Ask Super Admin to publish the paper (not Save Draft)."
           />
+        ) : subjectBrowse.level === "tests" ? (
+          <div className="space-y-2">
+            {subjectTestFolders.map((folder) => (
+              <VdListRow
+                key={folder.testName}
+                title={folder.testName}
+                subtitle={`${folder.classCount} class${folder.classCount === 1 ? "" : "es"} · ${folder.itemCount} paper${folder.itemCount === 1 ? "" : "s"}`}
+                icon={Folder}
+                onClick={() => setSubjectBrowse({ level: "classes", testName: folder.testName })}
+              />
+            ))}
+          </div>
+        ) : subjectBrowse.level === "classes" ? (
+          <div className="space-y-2">
+            {subjectClassFolders.map((folder) => (
+              <VdListRow
+                key={folder.classNumber}
+                title={classFolderLabel(folder.classNumber)}
+                subtitle={`${folder.itemCount} paper${folder.itemCount === 1 ? "" : "s"}`}
+                icon={Folder}
+                onClick={() =>
+                  setSubjectBrowse({
+                    level: "items",
+                    testName: subjectBrowse.testName,
+                    classNumber: folder.classNumber,
+                  })
+                }
+              />
+            ))}
+          </div>
         ) : (
           <div className="space-y-2">
-            {assessments.map((a) => (
+            {subjectClassAssessments.map((a) => (
               <VdListRow
                 key={a.id}
                 title={a.name}
-                subtitle={[a.productCode, `Class ${a.classNumber}`, a.subject, a.status].filter(Boolean).join(" · ")}
+                subtitle={[a.productCode, `Class ${a.classNumber}`, a.subject, a.status]
+                  .filter(Boolean)
+                  .join(" · ")}
                 onClick={() => void openResults(a)}
               />
             ))}
@@ -415,9 +540,39 @@ export function OmrResultsHub({
           icon={Download}
           message="No test reports yet. Reports appear once subject papers sharing a Test Name are published and scanned."
         />
+      ) : reportBrowse.level === "tests" ? (
+        <div className="space-y-2">
+          {reportTestFolders.map((folder) => (
+            <VdListRow
+              key={folder.testName}
+              title={folder.testName}
+              subtitle={`${folder.classCount} class${folder.classCount === 1 ? "" : "es"} · ${folder.itemCount} report${folder.itemCount === 1 ? "" : "s"}`}
+              icon={Folder}
+              onClick={() => setReportBrowse({ level: "classes", testName: folder.testName })}
+            />
+          ))}
+        </div>
+      ) : reportBrowse.level === "classes" ? (
+        <div className="space-y-2">
+          {reportClassFolders.map((folder) => (
+            <VdListRow
+              key={folder.classNumber}
+              title={classFolderLabel(folder.classNumber)}
+              subtitle={`${folder.itemCount} report${folder.itemCount === 1 ? "" : "s"}`}
+              icon={Folder}
+              onClick={() =>
+                setReportBrowse({
+                  level: "items",
+                  testName: reportBrowse.testName,
+                  classNumber: folder.classNumber,
+                })
+              }
+            />
+          ))}
+        </div>
       ) : (
         <div className="space-y-2">
-          {groups.map((g) => (
+          {reportClassGroups.map((g) => (
             <VdListRow
               key={g.key}
               title={g.name}

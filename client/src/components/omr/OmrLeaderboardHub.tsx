@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FileSpreadsheet, Trophy } from "lucide-react";
+import { FileSpreadsheet, Folder, Trophy } from "lucide-react";
 import {
   adminGetOmrLeaderboard,
   adminListOmrAssessments,
@@ -12,6 +12,13 @@ import {
   type OmrLeaderboardEntry,
   type OmrLeaderboardSection,
 } from "@/lib/omr-api";
+import {
+  assessmentsInTestClass,
+  classFolderLabel,
+  listOmrClassFoldersForTest,
+  listOmrTestFoldersFromAssessments,
+  type OmrBrowseLevel,
+} from "@/lib/omr-browse-folders";
 import {
   VdBackBar,
   VdEmptyState,
@@ -158,6 +165,23 @@ export function OmrLeaderboardHub({
   const [leaderboard, setLeaderboard] = useState<OmrLeaderboard | null>(null);
   const [loadingBoard, setLoadingBoard] = useState(false);
   const [error, setError] = useState("");
+  const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: "tests" });
+
+  const testFolders = useMemo(() => listOmrTestFoldersFromAssessments(assessments), [assessments]);
+  const classFolders = useMemo(
+    () =>
+      browse.level === "classes" || browse.level === "items"
+        ? listOmrClassFoldersForTest(assessments, browse.testName)
+        : [],
+    [assessments, browse],
+  );
+  const classAssessments = useMemo(
+    () =>
+      browse.level === "items"
+        ? assessmentsInTestClass(assessments, browse.testName, browse.classNumber)
+        : [],
+    [assessments, browse],
+  );
 
   const loadAssessments = useCallback(async () => {
     setLoadingList(true);
@@ -196,7 +220,7 @@ export function OmrLeaderboardHub({
     return (
       <VdPage className="pt-2">
         <VdBackBar
-          label="All assessments"
+          label="Back to papers"
           onBack={() => {
             setSelected(null);
             setLeaderboard(null);
@@ -219,8 +243,37 @@ export function OmrLeaderboardHub({
 
   return (
     <VdPage className="pt-2">
-      <VdBackBar label="Account" onBack={onBack} />
-      <VdPageHeader title={title} subtitle="Toppers and ranks, overall and subject-wise" size="md" />
+      <VdBackBar
+        label={
+          browse.level === "items"
+            ? "Back to classes"
+            : browse.level === "classes"
+              ? "Back to tests"
+              : "Account"
+        }
+        onBack={() => {
+          if (browse.level === "items") {
+            setBrowse({ level: "classes", testName: browse.testName });
+            return;
+          }
+          if (browse.level === "classes") {
+            setBrowse({ level: "tests" });
+            return;
+          }
+          onBack();
+        }}
+      />
+      <VdPageHeader
+        title={title}
+        subtitle={
+          browse.level === "items"
+            ? `${browse.testName} · ${classFolderLabel(browse.classNumber)}`
+            : browse.level === "classes"
+              ? browse.testName
+              : "Toppers and ranks — choose a test"
+        }
+        size="md"
+      />
       {loadingList ? (
         <VdLoading />
       ) : error ? (
@@ -230,9 +283,39 @@ export function OmrLeaderboardHub({
           icon={Trophy}
           message="Leaderboards appear for OMR assessments published to your school."
         />
+      ) : browse.level === "tests" ? (
+        <div className="space-y-2">
+          {testFolders.map((folder) => (
+            <VdListRow
+              key={folder.testName}
+              title={folder.testName}
+              subtitle={`${folder.classCount} class${folder.classCount === 1 ? "" : "es"} · ${folder.itemCount} paper${folder.itemCount === 1 ? "" : "s"}`}
+              icon={Folder}
+              onClick={() => setBrowse({ level: "classes", testName: folder.testName })}
+            />
+          ))}
+        </div>
+      ) : browse.level === "classes" ? (
+        <div className="space-y-2">
+          {classFolders.map((folder) => (
+            <VdListRow
+              key={folder.classNumber}
+              title={classFolderLabel(folder.classNumber)}
+              subtitle={`${folder.itemCount} paper${folder.itemCount === 1 ? "" : "s"}`}
+              icon={Folder}
+              onClick={() =>
+                setBrowse({
+                  level: "items",
+                  testName: browse.testName,
+                  classNumber: folder.classNumber,
+                })
+              }
+            />
+          ))}
+        </div>
       ) : (
         <div className="space-y-2">
-          {assessments.map((row) => (
+          {classAssessments.map((row) => (
             <VdListRow
               key={row.id}
               title={row.name}

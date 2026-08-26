@@ -34,6 +34,16 @@ import {
 } from '@/src/lib/omr-api';
 import { downloadOmrTestReportCsv } from '@/src/lib/omr-test-report-csv';
 import { downloadOmrResultsCsv, subjectsFromResults } from '@/src/lib/omr-results-csv';
+import {
+  assessmentsInTestClass,
+  classFolderLabel,
+  listOmrClassFoldersForReportTest,
+  listOmrClassFoldersForTest,
+  listOmrTestFoldersFromAssessments,
+  listOmrTestFoldersFromReportGroups,
+  reportGroupsInTestClass,
+  type OmrBrowseLevel,
+} from '@/src/lib/omr-browse-folders';
 import { isFromAccountParam } from '@/src/lib/account-navigation';
 import { API_BASE_URL } from '@/src/lib/api';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -385,6 +395,45 @@ export function AssessmentPickCard({
   );
 }
 
+export function FolderPickCard({
+  title,
+  subtitle,
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  onPress: () => void;
+}) {
+  const { colors, styles } = useOmrStyles();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+    >
+      <View style={styles.row}>
+        <View
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 12,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.accentMuted || 'rgba(212,160,23,0.15)',
+            marginRight: 4,
+          }}
+        >
+          <Ionicons name="folder" size={20} color={colors.accent} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.cardTitle}>{title}</Text>
+          <Text style={styles.cardMeta}>{subtitle}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      </View>
+    </Pressable>
+  );
+}
+
 export function StudentOmrResultsScreen() {
   const { styles } = useOmrStyles();
   const onBack = useOmrAccountBack('/student/profile');
@@ -393,6 +442,7 @@ export function StudentOmrResultsScreen() {
   const [papers, setPapers] = useState<OmrAssessment[]>([]);
   const [rows, setRows] = useState<OmrSheetResult[]>([]);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
+  const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
 
   const load = useCallback(async (soft?: boolean) => {
     if (soft) setRefreshing(true);
@@ -417,11 +467,46 @@ export function StudentOmrResultsScreen() {
     void load();
   }, [load]);
 
+  const testFolders = useMemo(() => listOmrTestFoldersFromAssessments(papers), [papers]);
+  const classFolders = useMemo(
+    () =>
+      browse.level === 'classes' || browse.level === 'items'
+        ? listOmrClassFoldersForTest(papers, browse.testName)
+        : [],
+    [browse, papers],
+  );
+  const classPapers = useMemo(
+    () =>
+      browse.level === 'items'
+        ? assessmentsInTestClass(papers, browse.testName, browse.classNumber)
+        : [],
+    [browse, papers],
+  );
+
+  const papersBack = () => {
+    if (browse.level === 'items') {
+      setBrowse({ level: 'classes', testName: browse.testName });
+      return;
+    }
+    if (browse.level === 'classes') {
+      setBrowse({ level: 'tests' });
+      return;
+    }
+    onBack();
+  };
+
+  const papersSubtitle =
+    browse.level === 'items'
+      ? `${browse.testName} · ${classFolderLabel(browse.classNumber)}`
+      : browse.level === 'classes'
+        ? browse.testName
+        : 'Published papers and your scored sheets';
+
   return (
     <ScreenChrome
       title="OMR"
-      subtitle="Published papers and your scored sheets"
-      onBack={onBack}
+      subtitle={papersSubtitle}
+      onBack={papersBack}
       refreshing={refreshing}
       onRefresh={() => void load(true)}
     >
@@ -429,7 +514,13 @@ export function StudentOmrResultsScreen() {
         <ActivityIndicator />
       ) : (
         <>
-          <Text style={[styles.cardTitle, { marginBottom: 8 }]}>Published papers</Text>
+          <Text style={[styles.cardTitle, { marginBottom: 8 }]}>
+            {browse.level === 'tests'
+              ? 'Tests'
+              : browse.level === 'classes'
+                ? 'Classes'
+                : 'Published papers'}
+          </Text>
           {papers.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No papers yet</Text>
@@ -437,8 +528,32 @@ export function StudentOmrResultsScreen() {
                 Published OMR papers for your class and school programs will appear here.
               </Text>
             </View>
+          ) : browse.level === 'tests' ? (
+            testFolders.map((folder) => (
+              <FolderPickCard
+                key={folder.testName}
+                title={folder.testName}
+                subtitle={`${folder.classCount} class${folder.classCount === 1 ? '' : 'es'} · ${folder.itemCount} paper${folder.itemCount === 1 ? '' : 's'}`}
+                onPress={() => setBrowse({ level: 'classes', testName: folder.testName })}
+              />
+            ))
+          ) : browse.level === 'classes' ? (
+            classFolders.map((folder) => (
+              <FolderPickCard
+                key={folder.classNumber}
+                title={classFolderLabel(folder.classNumber)}
+                subtitle={`${folder.itemCount} paper${folder.itemCount === 1 ? '' : 's'}`}
+                onPress={() =>
+                  setBrowse({
+                    level: 'items',
+                    testName: browse.testName,
+                    classNumber: folder.classNumber,
+                  })
+                }
+              />
+            ))
           ) : (
-            papers.map((a) => (
+            classPapers.map((a) => (
               <View key={a.id} style={styles.card}>
                 <Text style={styles.cardTitle}>{a.name}</Text>
                 <Text style={styles.cardMeta}>
@@ -449,17 +564,21 @@ export function StudentOmrResultsScreen() {
               </View>
             ))
           )}
-          <Text style={[styles.cardTitle, { marginTop: 16, marginBottom: 8 }]}>Your results</Text>
-          {rows.length === 0 ? (
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>No results yet</Text>
-              <Text style={styles.emptySub}>
-                When your teacher scans and links your roll number, results will appear here.
-              </Text>
-            </View>
-          ) : (
-            rows.map((r) => <ResultCard key={r.id} row={r} onPress={() => setDetailSheet(r)} />)
-          )}
+          {browse.level === 'tests' ? (
+            <>
+              <Text style={[styles.cardTitle, { marginTop: 16, marginBottom: 8 }]}>Your results</Text>
+              {rows.length === 0 ? (
+                <View style={styles.empty}>
+                  <Text style={styles.emptyTitle}>No results yet</Text>
+                  <Text style={styles.emptySub}>
+                    When your teacher scans and links your roll number, results will appear here.
+                  </Text>
+                </View>
+              ) : (
+                rows.map((r) => <ResultCard key={r.id} row={r} onPress={() => setDetailSheet(r)} />)
+              )}
+            </>
+          ) : null}
         </>
       )}
       <OmrSheetDetailModal
@@ -677,6 +796,46 @@ function AssessmentResultsHub({
   const [selectedGroup, setSelectedGroup] = useState<OmrTestReportGroup | null>(null);
   const [report, setReport] = useState<OmrTestReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
+  const [subjectBrowse, setSubjectBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
+  const [reportBrowse, setReportBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
+
+  const subjectTestFolders = useMemo(
+    () => listOmrTestFoldersFromAssessments(assessments),
+    [assessments],
+  );
+  const subjectClassFolders = useMemo(
+    () =>
+      subjectBrowse.level === 'classes' || subjectBrowse.level === 'items'
+        ? listOmrClassFoldersForTest(assessments, subjectBrowse.testName)
+        : [],
+    [assessments, subjectBrowse],
+  );
+  const subjectClassAssessments = useMemo(
+    () =>
+      subjectBrowse.level === 'items'
+        ? assessmentsInTestClass(assessments, subjectBrowse.testName, subjectBrowse.classNumber)
+        : [],
+    [assessments, subjectBrowse],
+  );
+
+  const reportTestFolders = useMemo(
+    () => listOmrTestFoldersFromReportGroups(reportGroups),
+    [reportGroups],
+  );
+  const reportClassFolders = useMemo(
+    () =>
+      reportBrowse.level === 'classes' || reportBrowse.level === 'items'
+        ? listOmrClassFoldersForReportTest(reportGroups, reportBrowse.testName)
+        : [],
+    [reportBrowse, reportGroups],
+  );
+  const reportClassGroups = useMemo(
+    () =>
+      reportBrowse.level === 'items'
+        ? reportGroupsInTestClass(reportGroups, reportBrowse.testName, reportBrowse.classNumber)
+        : [],
+    [reportBrowse, reportGroups],
+  );
 
   const load = useCallback(
     async (soft?: boolean) => {
@@ -835,15 +994,58 @@ function AssessmentResultsHub({
     );
   }
 
+  const listBack = () => {
+    if (mode === 'subject') {
+      if (subjectBrowse.level === 'items') {
+        setSubjectBrowse({ level: 'classes', testName: subjectBrowse.testName });
+        return;
+      }
+      if (subjectBrowse.level === 'classes') {
+        setSubjectBrowse({ level: 'tests' });
+        return;
+      }
+    } else {
+      if (reportBrowse.level === 'items') {
+        setReportBrowse({ level: 'classes', testName: reportBrowse.testName });
+        return;
+      }
+      if (reportBrowse.level === 'classes') {
+        setReportBrowse({ level: 'tests' });
+        return;
+      }
+    }
+    onBackToAccount();
+  };
+
+  const listSubtitle =
+    mode === 'subject'
+      ? subjectBrowse.level === 'items'
+        ? `${subjectBrowse.testName} · ${classFolderLabel(subjectBrowse.classNumber)}`
+        : subjectBrowse.level === 'classes'
+          ? subjectBrowse.testName
+          : 'Choose a test'
+      : reportBrowse.level === 'items'
+        ? `${reportBrowse.testName} · ${classFolderLabel(reportBrowse.classNumber)}`
+        : reportBrowse.level === 'classes'
+          ? reportBrowse.testName
+          : 'Choose a test';
+
   return (
     <ScreenChrome
       title={title}
-      subtitle={mode === 'subject' ? 'Choose an assessment' : 'Choose a test'}
-      onBack={onBackToAccount}
+      subtitle={listSubtitle}
+      onBack={listBack}
       refreshing={refreshing}
       onRefresh={() => (mode === 'subject' ? void load(true) : void loadReportGroups(true))}
     >
-      <ModeToggle mode={mode} onChange={setMode} />
+      <ModeToggle
+        mode={mode}
+        onChange={(next) => {
+          setMode(next);
+          setSubjectBrowse({ level: 'tests' });
+          setReportBrowse({ level: 'tests' });
+        }}
+      />
       {mode === 'subject' ? (
         loading ? (
           <ActivityIndicator />
@@ -854,8 +1056,32 @@ function AssessmentResultsHub({
               Super Admin must publish the paper (Confirm & Publish, not Save Draft). Your school must have that program licensed.
             </Text>
           </View>
+        ) : subjectBrowse.level === 'tests' ? (
+          subjectTestFolders.map((folder) => (
+            <FolderPickCard
+              key={folder.testName}
+              title={folder.testName}
+              subtitle={`${folder.classCount} class${folder.classCount === 1 ? '' : 'es'} · ${folder.itemCount} paper${folder.itemCount === 1 ? '' : 's'}`}
+              onPress={() => setSubjectBrowse({ level: 'classes', testName: folder.testName })}
+            />
+          ))
+        ) : subjectBrowse.level === 'classes' ? (
+          subjectClassFolders.map((folder) => (
+            <FolderPickCard
+              key={folder.classNumber}
+              title={classFolderLabel(folder.classNumber)}
+              subtitle={`${folder.itemCount} paper${folder.itemCount === 1 ? '' : 's'}`}
+              onPress={() =>
+                setSubjectBrowse({
+                  level: 'items',
+                  testName: subjectBrowse.testName,
+                  classNumber: folder.classNumber,
+                })
+              }
+            />
+          ))
         ) : (
-          assessments.map((a) => (
+          subjectClassAssessments.map((a) => (
             <AssessmentPickCard key={a.id} row={a} onPress={() => void openResults(a)} />
           ))
         )
@@ -868,8 +1094,32 @@ function AssessmentResultsHub({
             Reports appear once subject papers sharing a Test Name are published and scanned.
           </Text>
         </View>
+      ) : reportBrowse.level === 'tests' ? (
+        reportTestFolders.map((folder) => (
+          <FolderPickCard
+            key={folder.testName}
+            title={folder.testName}
+            subtitle={`${folder.classCount} class${folder.classCount === 1 ? '' : 'es'} · ${folder.itemCount} report${folder.itemCount === 1 ? '' : 's'}`}
+            onPress={() => setReportBrowse({ level: 'classes', testName: folder.testName })}
+          />
+        ))
+      ) : reportBrowse.level === 'classes' ? (
+        reportClassFolders.map((folder) => (
+          <FolderPickCard
+            key={folder.classNumber}
+            title={classFolderLabel(folder.classNumber)}
+            subtitle={`${folder.itemCount} report${folder.itemCount === 1 ? '' : 's'}`}
+            onPress={() =>
+              setReportBrowse({
+                level: 'items',
+                testName: reportBrowse.testName,
+                classNumber: folder.classNumber,
+              })
+            }
+          />
+        ))
       ) : (
-        reportGroups.map((g) => (
+        reportClassGroups.map((g) => (
           <TestReportGroupCard key={g.key} row={g} onPress={() => void openReport(g)} />
         ))
       )}

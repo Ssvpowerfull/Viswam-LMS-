@@ -17,11 +17,19 @@ import {
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import {
   AssessmentPickCard,
+  FolderPickCard,
   ScreenChrome,
   formatPct,
   useOmrAccountBack,
   useOmrStyles,
 } from './OmrResultsViews';
+import {
+  assessmentsInTestClass,
+  classFolderLabel,
+  listOmrClassFoldersForTest,
+  listOmrTestFoldersFromAssessments,
+  type OmrBrowseLevel,
+} from '@/src/lib/omr-browse-folders';
 
 function medalFor(rank: number): string | null {
   if (rank === 1) return '🥇';
@@ -213,6 +221,23 @@ function LeaderboardHub({
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [leaderboard, setLeaderboard] = useState<OmrLeaderboard | null>(null);
   const [boardLoading, setBoardLoading] = useState(false);
+  const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
+
+  const testFolders = useMemo(() => listOmrTestFoldersFromAssessments(assessments), [assessments]);
+  const classFolders = useMemo(
+    () =>
+      browse.level === 'classes' || browse.level === 'items'
+        ? listOmrClassFoldersForTest(assessments, browse.testName)
+        : [],
+    [assessments, browse],
+  );
+  const classAssessments = useMemo(
+    () =>
+      browse.level === 'items'
+        ? assessmentsInTestClass(assessments, browse.testName, browse.classNumber)
+        : [],
+    [assessments, browse],
+  );
 
   const load = useCallback(
     async (soft?: boolean) => {
@@ -275,8 +300,24 @@ function LeaderboardHub({
   return (
     <ScreenChrome
       title={title}
-      subtitle="Choose an assessment"
-      onBack={onBackToAccount}
+      subtitle={
+        browse.level === 'items'
+          ? `${browse.testName} · ${classFolderLabel(browse.classNumber)}`
+          : browse.level === 'classes'
+            ? browse.testName
+            : 'Choose a test'
+      }
+      onBack={() => {
+        if (browse.level === 'items') {
+          setBrowse({ level: 'classes', testName: browse.testName });
+          return;
+        }
+        if (browse.level === 'classes') {
+          setBrowse({ level: 'tests' });
+          return;
+        }
+        onBackToAccount();
+      }}
       refreshing={refreshing}
       onRefresh={() => void load(true)}
     >
@@ -286,8 +327,32 @@ function LeaderboardHub({
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No OMR assessments</Text>
         </View>
+      ) : browse.level === 'tests' ? (
+        testFolders.map((folder) => (
+          <FolderPickCard
+            key={folder.testName}
+            title={folder.testName}
+            subtitle={`${folder.classCount} class${folder.classCount === 1 ? '' : 'es'} · ${folder.itemCount} paper${folder.itemCount === 1 ? '' : 's'}`}
+            onPress={() => setBrowse({ level: 'classes', testName: folder.testName })}
+          />
+        ))
+      ) : browse.level === 'classes' ? (
+        classFolders.map((folder) => (
+          <FolderPickCard
+            key={folder.classNumber}
+            title={classFolderLabel(folder.classNumber)}
+            subtitle={`${folder.itemCount} paper${folder.itemCount === 1 ? '' : 's'}`}
+            onPress={() =>
+              setBrowse({
+                level: 'items',
+                testName: browse.testName,
+                classNumber: folder.classNumber,
+              })
+            }
+          />
+        ))
       ) : (
-        assessments.map((a) => (
+        classAssessments.map((a) => (
           <AssessmentPickCard key={a.id} row={a} onPress={() => void openLeaderboard(a)} />
         ))
       )}
@@ -329,6 +394,23 @@ export function StudentOmrLeaderboardScreen() {
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [leaderboard, setLeaderboard] = useState<OmrLeaderboard | null>(null);
   const [boardLoading, setBoardLoading] = useState(false);
+  const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
+
+  const testFolders = useMemo(() => listOmrTestFoldersFromAssessments(assessments), [assessments]);
+  const classFolders = useMemo(
+    () =>
+      browse.level === 'classes' || browse.level === 'items'
+        ? listOmrClassFoldersForTest(assessments, browse.testName)
+        : [],
+    [assessments, browse],
+  );
+  const classAssessments = useMemo(
+    () =>
+      browse.level === 'items'
+        ? assessmentsInTestClass(assessments, browse.testName, browse.classNumber)
+        : [],
+    [assessments, browse],
+  );
 
   const load = useCallback(async (soft?: boolean) => {
     if (soft) setRefreshing(true);
@@ -344,6 +426,7 @@ export function StudentOmrLeaderboardScreen() {
             productCode: r.assessment.productCode || '',
             classNumber: r.assessment.classNumber || '',
             subject: r.assessment.subject || '',
+            testName: r.assessment.testName,
             totalQuestions: r.assessment.questions?.length || 0,
             totalMarks: r.assessment.totalMarks || 0,
             questions: r.assessment.questions || [],
@@ -402,8 +485,24 @@ export function StudentOmrLeaderboardScreen() {
   return (
     <ScreenChrome
       title="Leaderboard"
-      subtitle="Choose an exam"
-      onBack={onBack}
+      subtitle={
+        browse.level === 'items'
+          ? `${browse.testName} · ${classFolderLabel(browse.classNumber)}`
+          : browse.level === 'classes'
+            ? browse.testName
+            : 'Choose a test'
+      }
+      onBack={() => {
+        if (browse.level === 'items') {
+          setBrowse({ level: 'classes', testName: browse.testName });
+          return;
+        }
+        if (browse.level === 'classes') {
+          setBrowse({ level: 'tests' });
+          return;
+        }
+        onBack();
+      }}
       refreshing={refreshing}
       onRefresh={() => void load(true)}
     >
@@ -416,8 +515,32 @@ export function StudentOmrLeaderboardScreen() {
             Once your teacher scans and submits results, leaderboards will appear here.
           </Text>
         </View>
+      ) : browse.level === 'tests' ? (
+        testFolders.map((folder) => (
+          <FolderPickCard
+            key={folder.testName}
+            title={folder.testName}
+            subtitle={`${folder.classCount} class${folder.classCount === 1 ? '' : 'es'} · ${folder.itemCount} paper${folder.itemCount === 1 ? '' : 's'}`}
+            onPress={() => setBrowse({ level: 'classes', testName: folder.testName })}
+          />
+        ))
+      ) : browse.level === 'classes' ? (
+        classFolders.map((folder) => (
+          <FolderPickCard
+            key={folder.classNumber}
+            title={classFolderLabel(folder.classNumber)}
+            subtitle={`${folder.itemCount} paper${folder.itemCount === 1 ? '' : 's'}`}
+            onPress={() =>
+              setBrowse({
+                level: 'items',
+                testName: browse.testName,
+                classNumber: folder.classNumber,
+              })
+            }
+          />
+        ))
       ) : (
-        assessments.map((a) => (
+        classAssessments.map((a) => (
           <AssessmentPickCard key={a.id} row={a} onPress={() => void openLeaderboard(a)} />
         ))
       )}

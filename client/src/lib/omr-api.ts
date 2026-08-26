@@ -106,6 +106,33 @@ export type OmrTestReportRow = {
 
 export type OmrTestReport = OmrTestReportGroup & { rows: OmrTestReportRow[] };
 
+export type OmrLeaderboardEntry = {
+  sheetId: string;
+  studentId: string | null;
+  studentName: string | null;
+  rollNumber: string | null;
+  classNumber: string | null;
+  section: string | null;
+  marksObtained: number;
+  totalMarks: number;
+  percentage: number;
+  rank: number;
+  isMe?: boolean;
+};
+
+export type OmrLeaderboardSection = {
+  topper: OmrLeaderboardEntry | null;
+  entries: OmrLeaderboardEntry[];
+};
+
+export type OmrSubjectLeaderboard = OmrLeaderboardSection & { subject: string };
+
+export type OmrLeaderboard = {
+  assessment: OmrAssessment;
+  overall: OmrLeaderboardSection;
+  bySubject: OmrSubjectLeaderboard[];
+};
+
 export type OmrSchoolOption = {
   _id: string;
   schoolName?: string;
@@ -289,6 +316,56 @@ export async function teacherGetOmrTestReport(
   const res = await apiFetch(`/api/teacher/omr/test-report${testReportQuery(group)}`);
   const data = await parseJson<OmrTestReport>(res);
   return { ...data, rows: Array.isArray(data?.rows) ? data.rows : [] };
+}
+
+function leaderboardQuery(params?: { classNumber?: string; section?: string }): string {
+  const q = new URLSearchParams();
+  if (params?.classNumber) q.set('classNumber', params.classNumber);
+  if (params?.section) q.set('section', params.section);
+  const qs = q.toString();
+  return qs ? `?${qs}` : '';
+}
+
+function normalizeOmrLeaderboard(data: OmrLeaderboard): OmrLeaderboard {
+  if (!data?.overall) throw new Error('Failed to load leaderboard');
+  return {
+    ...data,
+    overall: {
+      topper: data.overall.topper ?? null,
+      entries: Array.isArray(data.overall.entries) ? data.overall.entries : [],
+    },
+    bySubject: Array.isArray(data.bySubject) ? data.bySubject : [],
+  };
+}
+
+export async function adminGetOmrLeaderboard(
+  assessmentId: string,
+  params?: { classNumber?: string; section?: string },
+): Promise<OmrLeaderboard> {
+  const res = await apiFetch(
+    `/api/admin/omr/assessments/${assessmentId}/leaderboard${leaderboardQuery(params)}`,
+  );
+  return normalizeOmrLeaderboard(await parseJson<OmrLeaderboard>(res));
+}
+
+export async function teacherGetOmrLeaderboard(
+  assessmentId: string,
+  params?: { classNumber?: string; section?: string },
+): Promise<OmrLeaderboard> {
+  const res = await apiFetch(
+    `/api/teacher/omr/assessments/${assessmentId}/leaderboard${leaderboardQuery(params)}`,
+  );
+  return normalizeOmrLeaderboard(await parseJson<OmrLeaderboard>(res));
+}
+
+export async function studentGetOmrLeaderboard(
+  assessmentId: string,
+  params?: { classNumber?: string; section?: string },
+): Promise<OmrLeaderboard> {
+  const res = await apiFetch(
+    `/api/student/omr/assessments/${assessmentId}/leaderboard${leaderboardQuery(params)}`,
+  );
+  return normalizeOmrLeaderboard(await parseJson<OmrLeaderboard>(res));
 }
 
 /** Lightweight school list for OMR picker (skips analytics aggregations). */

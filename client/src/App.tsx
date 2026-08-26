@@ -57,9 +57,12 @@ const AbacusAboutPage = lazy(() => import("./pages/abacus/about"));
 const AdminDownloadsPage = lazy(() => import("./pages/admin/downloads"));
 const TeacherDownloadsPage = lazy(() => import("./pages/teacher/downloads"));
 const AdminOmrResultsPage = lazy(() => import("./pages/admin/omr-results"));
+const AdminOmrLeaderboardPage = lazy(() => import("./pages/admin/omr-leaderboard"));
 const TeacherOmrResultsPage = lazy(() => import("./pages/teacher/omr-results"));
+const TeacherOmrLeaderboardPage = lazy(() => import("./pages/teacher/omr-leaderboard"));
 const TeacherOmrScannerPage = lazy(() => import("./pages/teacher/omr"));
 const StudentOmrResultsPage = lazy(() => import("./pages/student/omr-results"));
+const StudentOmrLeaderboardPage = lazy(() => import("./pages/student/omr-leaderboard"));
 const StudentDailyDoseWordPage = lazy(() => import("./pages/student/daily-dose/word"));
 const StudentDailyDoseQuestionPage = lazy(() => import("./pages/student/daily-dose/question"));
 const StudentDailyDoseHubPage = lazy(() => import("./pages/student/daily-dose/index"));
@@ -164,6 +167,7 @@ function Router() {
       <Route path="/admin/abacus" component={AdminLmsAbacusIndexPage} />
       <Route path="/admin/downloads" component={AdminDownloadsPage} />
       <Route path="/admin/omr-results" component={AdminOmrResultsPage} />
+      <Route path="/admin/omr-leaderboard" component={AdminOmrLeaderboardPage} />
       <Route path="/admin/daily-dose/word" component={AdminDailyDoseWordPage} />
       <Route path="/admin/daily-dose/question" component={AdminDailyDoseQuestionPage} />
       <Route path="/admin/daily-dose" component={AdminDailyDoseHubPage} />
@@ -203,8 +207,10 @@ function Router() {
       </Route>
       <Route path="/teacher/downloads" component={TeacherDownloadsPage} />
       <Route path="/teacher/omr-results" component={TeacherOmrResultsPage} />
+      <Route path="/teacher/omr-leaderboard" component={TeacherOmrLeaderboardPage} />
       <Route path="/teacher/omr" component={TeacherOmrScannerPage} />
       <Route path="/student/omr-results" component={StudentOmrResultsPage} />
+      <Route path="/student/omr-leaderboard" component={StudentOmrLeaderboardPage} />
       <Route path="/teacher/daily-dose/word" component={TeacherDailyDoseWordPage} />
       <Route path="/teacher/daily-dose/question" component={TeacherDailyDoseQuestionPage} />
       <Route path="/teacher/daily-dose" component={TeacherDailyDoseHubPage} />

@@ -455,6 +455,7 @@ export default function Profile() {
         onLogout={signOut}
         myReportsHref={studentAbacusMyResultsHref(user)}
         omrResultsHref="/student/omr-results"
+        omrLeaderboardHref="/student/omr-leaderboard"
       />
     );
   }

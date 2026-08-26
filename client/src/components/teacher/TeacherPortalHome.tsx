@@ -279,8 +279,8 @@ export function TeacherPortalHome() {
                 ? LMS_ABACUS_ROUTES.teacher.practiceResults
                 : undefined
             }
-            omrScannerHref="/teacher/omr"
             omrResultsHref="/teacher/omr-results"
+            omrLeaderboardHref="/teacher/omr-leaderboard"
           />
         ) : tab === "content" ? (
           <Suspense fallback={
@@ -521,6 +521,8 @@ export function TeacherPortalHome() {
                   ? LMS_ABACUS_ROUTES.teacher.practiceResults
                   : undefined
               }
+              omrResultsHref="/teacher/omr-results"
+              omrLeaderboardHref="/teacher/omr-leaderboard"
             />
           </TabsContent>
         </Tabs>

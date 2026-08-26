@@ -332,6 +332,7 @@ const AdminDashboard = () => {
               showUsage
               ottAudience="admin"
               omrResultsHref="/admin/omr-results"
+              omrLeaderboardHref="/admin/omr-leaderboard"
             />
           ) : activeTab === 'learning-paths' ? (
             <AdminLearningPathsStreaming />

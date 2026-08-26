@@ -12,5 +12,10 @@ export const FULLSCREEN_DIALOG_SHELL =
 /** Full-bleed player (black stage). Hides default X — players use an in-bar Back control. */
 export const FULLSCREEN_PLAYER_DIALOG = `${FULLSCREEN_DIALOG_SHELL} bg-black [&>button]:hidden`;
 
-/** Full-bleed document preview (white stage). Keeps the default close (X) control. */
-export const FULLSCREEN_DOCUMENT_DIALOG = `${FULLSCREEN_DIALOG_SHELL} bg-white`;
+/** Full-bleed document preview (white stage). Prominent red close (X) for dark EXE/TV. */
+export const FULLSCREEN_DOCUMENT_DIALOG =
+  `${FULLSCREEN_DIALOG_SHELL} bg-white ` +
+  "[&>button]:!opacity-100 [&>button]:flex [&>button]:h-10 [&>button]:w-10 [&>button]:items-center [&>button]:justify-center " +
+  "[&>button]:rounded-full [&>button]:border [&>button]:border-red-300 [&>button]:bg-red-50 [&>button]:text-red-600 " +
+  "[&>button]:shadow-md hover:[&>button]:bg-red-100 hover:[&>button]:text-red-700 " +
+  "[&>button_svg]:!h-5 [&>button_svg]:!w-5";

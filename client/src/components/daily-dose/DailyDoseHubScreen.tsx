@@ -69,7 +69,7 @@ export function DailyDoseHubScreen({ role, className }: Props) {
       <div
         className={cn(
           "relative space-y-4",
-          desktop ? "max-w-3xl grid grid-cols-1 gap-4 sm:grid-cols-2 sm:space-y-0" : "mx-auto max-w-md",
+          desktop ? "w-full grid grid-cols-1 gap-4 sm:grid-cols-2 sm:space-y-0" : "mx-auto max-w-md",
         )}
       >
         <Link href={`${base}/word`} className={desktop ? "block h-full" : undefined}>

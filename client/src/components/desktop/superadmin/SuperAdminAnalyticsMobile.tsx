@@ -931,6 +931,7 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   const [monthKey, setMonthKey] = useState(currentOttMonthKey);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<SchoolsOttUsageAnalytics | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
   const [downloadingSchoolId, setDownloadingSchoolId] = useState<string | null>(null);
   const [downloadingSchoolIdXlsx, setDownloadingSchoolIdXlsx] = useState<string | null>(null);
@@ -953,7 +954,10 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   const load = useCallback(async () => {
     if (reportTab !== "schools") return;
     setLoading(true);
-    setData(await fetchSchoolsOttUsageAnalytics(monthKey));
+    setLoadError("");
+    const result = await fetchSchoolsOttUsageAnalytics(monthKey);
+    setData(result.data);
+    setLoadError(result.error || "");
     setLoading(false);
   }, [monthKey, reportTab]);
 
@@ -1283,7 +1287,12 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
       </div>
 
       {!data ? (
-        <EmptyRow text="Could not load analytics. Try again later." />
+        <EmptyRow
+          text={
+            loadError ||
+            "Could not load analytics. Sign out and sign in again, then retry."
+          }
+        />
       ) : filtered.length === 0 ? (
         <EmptyRow text={query ? "No schools match your search." : "No schools registered yet."} />
       ) : (

@@ -198,14 +198,21 @@ function withMonthQuery(path: string, monthKey?: string): string {
 
 export async function fetchSchoolsOttUsageAnalytics(
   monthKey?: string,
-): Promise<SchoolsOttUsageAnalytics | null> {
+): Promise<{ data: SchoolsOttUsageAnalytics | null; error?: string }> {
   try {
     const res = await apiFetch(withMonthQuery("/api/super-admin/ott/schools/usage-analytics", monthKey));
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const json = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
+      const message =
+        json?.code === "SUPER_ADMIN_MODULE_DENIED"
+          ? "This login does not have Usage Report permission yet. Ask the owner to grant Analytics, then sign in again."
+          : json?.message || `Could not load analytics (HTTP ${res.status}).`;
+      return { data: null, error: message };
+    }
     const json = await res.json();
-    return (json?.data as SchoolsOttUsageAnalytics) || null;
+    return { data: (json?.data as SchoolsOttUsageAnalytics) || null };
   } catch {
-    return null;
+    return { data: null, error: "Could not reach the server. Check your connection and try again." };
   }
 }
 

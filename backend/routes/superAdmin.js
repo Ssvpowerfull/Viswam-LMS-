@@ -13,6 +13,8 @@ import {
   superAdminIsOwner,
   superAdminHasModule,
   resolveSuperAdminModuleId,
+  requireSuperAdminModule,
+  hydrateSuperAdminAccessFromDb,
 } from '../utils/superAdminModules.js';
 import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler, superAdminSchoolUsersOttUsageHandler, superAdminSchoolOttWatchLogHandler, superAdminInactiveOttUsersHandler } from './ott.js';
 import productRoutes, { superAdminProductRouter } from './products.js';
@@ -524,8 +526,20 @@ router.post('/login', superAdminLogin);
 router.use(verifyToken);
 router.use(verifySuperAdmin);
 
+// Usage Report APIs — registered BEFORE the general module gate so analytics-only
+// logins (e.g. Trail) are not mis-routed through viswam-ott-studio.
+const requireAnalytics = requireSuperAdminModule('analytics');
+router.get('/ott/schools/usage-analytics', requireAnalytics, superAdminSchoolsOttUsageHandler);
+router.get('/ott/inactive-users', requireAnalytics, superAdminInactiveOttUsersHandler);
+router.get('/ott/analytics', requireAnalytics, superAdminOttAnalyticsHandler);
+router.get('/ott/schools/:schoolId/usage-detail', requireAnalytics, superAdminSchoolOttUsageDetailHandler);
+router.get('/ott/schools/:schoolId/users-usage', requireAnalytics, superAdminSchoolUsersOttUsageHandler);
+router.get('/ott/schools/:schoolId/watch-log', requireAnalytics, superAdminSchoolOttWatchLogHandler);
+router.get('/analytics', requireAnalytics, getAnalytics);
+router.get('/analytics/realtime', requireAnalytics, getRealTimeAnalytics);
+
 /** Deny module APIs for team operators who were not granted that tool. */
-function gateSuperAdminModule(req, res, next) {
+async function gateSuperAdminModule(req, res, next) {
   try {
     const user = req.user;
     if (!user || user.role !== 'super-admin') {
@@ -533,48 +547,55 @@ function gateSuperAdminModule(req, res, next) {
     }
     if (superAdminIsOwner(user)) return next();
 
+    await hydrateSuperAdminAccessFromDb(user);
+    if (superAdminIsOwner(user)) return next();
+
     const path = String(req.path || '');
+    const fullPath = String(req.originalUrl || req.url || path).split('?')[0];
+    const routePath = path.includes('/ott') ? path : fullPath.replace(/^\/api\/super-admin/, '') || path;
     let moduleId = null;
 
-    if (path.startsWith('/operators')) moduleId = 'operators';
-    else if (path.startsWith('/dashboard')) return next(); // shell overview
-    else if (path.startsWith('/ai-studio')) moduleId = 'ai-content-studio';
-    else if (path.startsWith('/products')) moduleId = 'products';
-    else if (path.startsWith('/periods')) moduleId = 'periods';
-    else if (path.startsWith('/calendar')) moduleId = 'calendar';
-    else if (path.startsWith('/analytics')) moduleId = 'analytics';
-    else if (path.startsWith('/subscriptions') || path.startsWith('/export')) moduleId = 'subscriptions';
-    else if (path.startsWith('/app-release')) moduleId = 'settings';
-    else if (path.startsWith('/daily-dose') || path.startsWith('/daily-doses')) moduleId = 'daily-dose';
-    else if (path.includes('banner')) moduleId = 'home-banners';
-    else if (path.startsWith('/admins') || path.startsWith('/schools')) moduleId = 'admins';
+    if (routePath.startsWith('/operators')) moduleId = 'operators';
+    else if (routePath.startsWith('/dashboard')) return next(); // shell overview
+    else if (routePath.startsWith('/ai-studio')) moduleId = 'ai-content-studio';
+    else if (routePath.startsWith('/products')) moduleId = 'products';
+    else if (routePath.startsWith('/periods')) moduleId = 'periods';
+    else if (routePath.startsWith('/calendar')) moduleId = 'calendar';
+    else if (routePath.startsWith('/analytics')) moduleId = 'analytics';
+    else if (routePath.startsWith('/subscriptions') || routePath.startsWith('/export')) moduleId = 'subscriptions';
+    else if (routePath.startsWith('/app-release')) moduleId = 'settings';
+    else if (routePath.startsWith('/daily-dose') || routePath.startsWith('/daily-doses')) moduleId = 'daily-dose';
+    else if (routePath.includes('banner')) moduleId = 'home-banners';
+    else if (routePath.startsWith('/admins') || routePath.startsWith('/schools')) moduleId = 'admins';
     else if (
-      path.startsWith('/curriculum') ||
-      path.startsWith('/path-topic') ||
-      path.startsWith('/courses') ||
-      path.startsWith('/subjects') ||
-      path.startsWith('/boards') ||
-      path.startsWith('/content') ||
-      path.startsWith('/learning')
+      routePath.startsWith('/curriculum') ||
+      routePath.startsWith('/path-topic') ||
+      routePath.startsWith('/courses') ||
+      routePath.startsWith('/subjects') ||
+      routePath.startsWith('/boards') ||
+      routePath.startsWith('/content') ||
+      routePath.startsWith('/learning')
     ) {
       moduleId = 'subjects-and-content';
-    } else if (path.startsWith('/exams') || path.includes('/exam')) moduleId = 'exams';
-    else if (path.startsWith('/omr')) moduleId = 'omr-assessments';
-    else if (path.startsWith('/ott')) {
+    } else if (routePath.startsWith('/exams') || routePath.includes('/exam')) moduleId = 'exams';
+    else if (routePath.startsWith('/omr')) moduleId = 'omr-assessments';
+    else if (routePath.startsWith('/ott') || fullPath.includes('/ott/')) {
       // Usage Report lives under /ott/* but is an analytics tool — analytics-only
       // operators must not be forced through viswam-ott-studio.
       const usageAnalyticsPath =
-        path.includes('/usage-analytics') ||
-        path.includes('/usage-detail') ||
-        path.includes('/users-usage') ||
-        path.includes('/watch-log') ||
-        path.startsWith('/ott/inactive-users') ||
-        path === '/ott/analytics' ||
-        path.startsWith('/ott/analytics/');
+        routePath.includes('/usage-analytics') ||
+        routePath.includes('/usage-detail') ||
+        routePath.includes('/users-usage') ||
+        routePath.includes('/watch-log') ||
+        routePath.startsWith('/ott/inactive-users') ||
+        routePath === '/ott/analytics' ||
+        routePath.startsWith('/ott/analytics/') ||
+        fullPath.includes('/usage-analytics') ||
+        fullPath.includes('/inactive-users');
       const accessPath =
-        path.includes('/restrictions') ||
-        path.includes('/quota') ||
-        path.includes('/access-videos');
+        routePath.includes('/restrictions') ||
+        routePath.includes('/quota') ||
+        routePath.includes('/access-videos');
       if (usageAnalyticsPath) {
         moduleId = 'analytics';
       } else if (accessPath) {
@@ -587,7 +608,7 @@ function gateSuperAdminModule(req, res, next) {
       } else {
         moduleId = 'viswam-ott-studio';
       }
-    } else if (path.startsWith('/users') || path.startsWith('/teachers')) {
+    } else if (routePath.startsWith('/users') || routePath.startsWith('/teachers')) {
       // School roster tools — treat as school management
       moduleId = 'admins';
     }
@@ -607,7 +628,9 @@ function gateSuperAdminModule(req, res, next) {
   }
 }
 
-router.use(gateSuperAdminModule);
+router.use((req, res, next) => {
+  void gateSuperAdminModule(req, res, next);
+});
 
 router.get('/operators', listSuperAdminOperatorsHandler);
 router.post('/operators', createSuperAdminOperatorHandler);
@@ -622,11 +645,6 @@ router.post('/calendar/events', createCalendarEvent);
 // Dashboard
 router.get('/dashboard/stats', getDashboardStats);
 router.use('/ai-studio', aiContentStudioRouter);
-router.get('/analytics', getAnalytics);
-router.get('/analytics/realtime', getRealTimeAnalytics);
-router.get('/ott/analytics', superAdminOttAnalyticsHandler);
-router.get('/ott/schools/usage-analytics', superAdminSchoolsOttUsageHandler);
-router.get('/ott/inactive-users', superAdminInactiveOttUsersHandler);
 
 router.post('/products/upload-poster', (req, res, next) => {
   productPosterUpload.single('poster')(req, res, (err) => {
@@ -703,9 +721,6 @@ router.get('/ott/schools/:schoolId/access-videos', listSchoolOttAccessVideosHand
 router.get('/ott/schools/:schoolId/restrictions', getSchoolOttRestrictionsHandler);
 router.put('/ott/schools/:schoolId/restrictions', updateSchoolOttRestrictionsHandler);
 router.get('/ott/schools/:schoolId/quota', getSchoolOttQuotaHandler);
-router.get('/ott/schools/:schoolId/usage-detail', superAdminSchoolOttUsageDetailHandler);
-router.get('/ott/schools/:schoolId/users-usage', superAdminSchoolUsersOttUsageHandler);
-router.get('/ott/schools/:schoolId/watch-log', superAdminSchoolOttWatchLogHandler);
 router.post('/ott/schools/:schoolId/quota/reset', resetSchoolOttQuotaHandler);
 router.get('/ott/cloud-status', getOttCloudStatusHandler);
 router.get('/ott/content/:id/preview', getSuperAdminOttCatalogPreviewHandler);

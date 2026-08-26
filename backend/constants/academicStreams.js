@@ -72,7 +72,8 @@ function lettersFromLicenseToken(token) {
  * Expand school-licensed subject tags into allowed stream codes.
  * - Direct stream codes (MPC, MP, …) are included as-is (no subset expansion).
  * - Individual subject names (Maths, Physics, …) unlock the one combination whose
- *   letters exactly match the licensed set (e.g. Maths+Physics+Chemistry → MPC only).
+ *   letters exactly match the licensed set (e.g. Maths+Physics+Chemistry → MPC only;
+ *   Maths+Biology+Physics+Chemistry → MBIPC only — not MPC as a subset).
  * @param {string[]|null|undefined} licensedSubjects null/empty = all streams allowed
  * @returns {Set<string>|null} null means unrestricted
  */
@@ -128,12 +129,11 @@ export function isOmrStreamLicensedForSchool(streamOrSubject, licensedSubjects) 
 
   const stream = normalizeAcademicStream(raw);
   const allowedStreams = allowedAcademicStreamsFromLicense(licensedSubjects);
-  if (
-    allowedStreams &&
-    ACADEMIC_STREAM_OPTIONS.includes(stream) &&
-    allowedStreams.has(stream)
-  ) {
-    return true;
+
+  // Stream codes (MPC, MBIPC, …): exact combination only.
+  // Maths+Physics+Chemistry+Biology → MBIPC only — not also MPC/MP as subsets.
+  if (ACADEMIC_STREAM_OPTIONS.includes(stream)) {
+    return Boolean(allowedStreams && allowedStreams.has(stream));
   }
 
   // Catalog / individual subject name match (e.g. Mathematics, Physics, EEL topic).
@@ -153,16 +153,13 @@ export function isOmrStreamLicensedForSchool(streamOrSubject, licensedSubjects) 
     if (licKeys.some((k) => wantKeys.has(k))) return true;
   }
 
-  // Letter overlap: Physics paper vs MPC license, or MPC paper vs Maths/Physics/Chemistry.
+  // Single-subject papers: show if any licensed letter overlaps (e.g. Physics).
   const wantLetters = lettersFromLicenseToken(raw);
   const licensedLetters = new Set();
   for (const lic of licensedSubjects) {
     for (const letter of lettersFromLicenseToken(lic)) licensedLetters.add(letter);
   }
   if (wantLetters.size && licensedLetters.size) {
-    if (ACADEMIC_STREAM_OPTIONS.includes(stream)) {
-      return [...wantLetters].every((letter) => licensedLetters.has(letter));
-    }
     return [...wantLetters].some((letter) => licensedLetters.has(letter));
   }
 

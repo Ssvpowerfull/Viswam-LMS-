@@ -129,12 +129,11 @@ export function isOmrStreamLicensedForSchool(
 
   const stream = normalizeAcademicStream(raw);
   const allowedStreams = allowedAcademicStreamsFromLicense(licensedSubjects);
-  if (
-    allowedStreams &&
-    (ACADEMIC_STREAM_OPTIONS as readonly string[]).includes(stream) &&
-    allowedStreams.has(stream)
-  ) {
-    return true;
+
+  // Stream codes (MPC, MBIPC, …): exact combination only — not subsets.
+  // Maths+Biology+Physics+Chemistry → MBIPC only (not also MPC).
+  if ((ACADEMIC_STREAM_OPTIONS as readonly string[]).includes(stream)) {
+    return Boolean(allowedStreams && allowedStreams.has(stream));
   }
 
   const wantKeys = new Set(

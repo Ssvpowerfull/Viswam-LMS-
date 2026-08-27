@@ -58,12 +58,21 @@ export function OttPlaybackControls({
     resetKey,
   });
   const barWidthRef = useRef(0);
+  /** Page x of the track's left edge, captured at touch-down. */
+  const barLeftRef = useRef(0);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubPositionSeconds, setScrubPositionSeconds] = useState<number | null>(null);
   const scrubPositionRef = useRef<number | null>(null);
   /** Holds the thumb at the seek target until the player reports catching up. */
   const [optimisticPosition, setOptimisticPosition] = useState<number | null>(null);
   const optimisticTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Where playback sat when the seek was armed - tells a forward seek from a backward one. */
+  const optimisticFromRef = useRef(0);
+  const positionSecondsRef = useRef(positionSeconds);
+
+  useEffect(() => {
+    positionSecondsRef.current = positionSeconds;
+  }, [positionSeconds]);
 
   useEffect(() => {
     return () => {
@@ -73,11 +82,13 @@ export function OttPlaybackControls({
 
   useEffect(() => {
     if (optimisticPosition == null || isScrubbing) return;
-    // Playback that has already run past the target also counts as caught up —
-    // otherwise the thumb sticks at the seek point while the picture moves on.
+    // Playback running past a forward target also counts as caught up — otherwise the
+    // thumb sticks at the seek point while the picture moves on. Backward seeks are
+    // excluded: their pre-seek position already sits past the target, and treating
+    // that as caught up snapped the thumb back to where the drag started.
     const caughtUp =
       Math.abs(positionSeconds - optimisticPosition) <= SEEK_CATCHUP_SECONDS ||
-      positionSeconds > optimisticPosition;
+      (optimisticFromRef.current <= optimisticPosition && positionSeconds > optimisticPosition);
     if (caughtUp) {
       setOptimisticPosition(null);
       if (optimisticTimeoutRef.current) {
@@ -98,6 +109,7 @@ export function OttPlaybackControls({
     durationSeconds > 0 ? Math.min(1, Math.max(0, displayPositionSeconds / durationSeconds)) : 0;
 
   const armOptimistic = useCallback((seconds: number) => {
+    optimisticFromRef.current = positionSecondsRef.current;
     setOptimisticPosition(seconds);
     if (optimisticTimeoutRef.current) clearTimeout(optimisticTimeoutRef.current);
     optimisticTimeoutRef.current = setTimeout(() => {
@@ -119,7 +131,10 @@ export function OttPlaybackControls({
   const secondsFromEvent = useCallback(
     (e: GestureResponderEvent) => {
       if (durationSeconds <= 0 || barWidthRef.current <= 0) return null;
-      const x = e.nativeEvent.locationX;
+      // pageX measured against the track's own left edge. locationX is relative to
+      // whichever view the touch landed on, so grabbing the thumb resolved it against
+      // the 12px thumb instead of the bar and the drag landed at a wrong timestamp.
+      const x = e.nativeEvent.pageX - barLeftRef.current;
       const ratio = Math.min(1, Math.max(0, x / barWidthRef.current));
       return ratio * durationSeconds;
     },
@@ -128,6 +143,9 @@ export function OttPlaybackControls({
 
   const onScrubGrant = useCallback(
     (e: GestureResponderEvent) => {
+      // The track owns the touch (its children are pointerEvents="none"), so this
+      // resolves the bar's page origin exactly, with no async measure race.
+      barLeftRef.current = e.nativeEvent.pageX - e.nativeEvent.locationX;
       const seconds = secondsFromEvent(e);
       if (seconds == null) return;
       scrubPositionRef.current = seconds;
@@ -255,11 +273,15 @@ export function OttPlaybackControls({
               onResponderMove={onScrubMove}
               onResponderRelease={onScrubEnd}
               onResponderTerminate={onScrubEnd}
+              // Keep the gesture once it starts - handing the responder to an ancestor
+              // mid-drag commits the seek at whatever point the drag died at.
+              onResponderTerminationRequest={() => false}
             >
-              <View style={styles.track}>
+              <View style={styles.track} pointerEvents="none">
                 <View style={[styles.trackFill, { width: `${progress * 100}%` }]} />
               </View>
               <View
+                pointerEvents="none"
                 style={[styles.thumb, { left: `${Math.min(100, Math.max(0, progress * 100))}%` }]}
               />
             </View>

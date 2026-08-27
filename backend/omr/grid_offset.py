@@ -700,6 +700,67 @@ def calibrate_ring_radius(
     return best
 
 
+# Gap (in row pitches) between the last roll row and the table's bottom rule
+# past which the block is a whole row too high rather than merely drifted.
+ROLL_BOTTOM_RULE_MIN_GAP = 1.25
+
+
+def roll_bottom_rule_rows(
+    gray: np.ndarray,
+    xs: np.ndarray,
+    ys: np.ndarray,
+    row_pitch: float,
+    max_rows: int = 2,
+) -> tuple[int, float | None]:
+    """Whole rows the roll block must move DOWN, read off the table's bottom rule.
+
+    Ring correlation cannot tell a 10x10 grid of identical rings from the same
+    grid one row over — both sit squarely on rings — and the guard rows meant to
+    break that tie are the first thing lost on a hard photo. The printed table
+    is not periodic, though: it has exactly one bottom border, and on a correct
+    placement the last row of bubbles sits about half a row pitch above it.
+
+    Measured across the labelled set, that gap is 0.03-0.55 pitches on every
+    correctly placed sheet and 1.38 on the one whose block sat a row high --
+    the extra row of table left underneath is the misplacement, stated directly
+    by the artwork rather than inferred from a correlation peak.
+
+    Returns (rows_to_move_down, measured_gap). The move is 0 unless the gap is
+    unambiguous, since inventing a row here files the paper under a roll number
+    belonging to a different student.
+    """
+    if row_pitch <= 1 or len(xs) < 10:
+        return 0, None
+    x_lo, x_hi = int(np.min(xs)), int(np.max(xs))
+    y_hi = int(np.max(ys))
+    width = max(1, x_hi - x_lo)
+    y0 = max(0, y_hi - int(round(row_pitch)))
+    y1 = min(gray.shape[0], y_hi + int(round(row_pitch * (max_rows + 1.2))))
+    x0 = max(0, x_lo - int(round(width * 0.02)))
+    x1 = min(gray.shape[1], x_hi + int(round(width * 0.02)))
+    if y1 - y0 < 8 or x1 - x0 < 40:
+        return 0, None
+    roi = gray[y0:y1, x0:x1]
+    bw = cv2.adaptiveThreshold(
+        roi, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 25, 8
+    )
+    span = max(20, int((x1 - x0) * 0.6))
+    horiz = cv2.morphologyEx(
+        bw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (span, 1))
+    )
+    prof = horiz.sum(axis=1).astype(np.float64) / 255.0
+    # A rule spanning most of the block's width, or nothing worth trusting.
+    if prof.size == 0 or float(prof.max()) < span * 0.6:
+        return 0, None
+    gap = (int(np.argmax(prof)) + y0 - y_hi) / float(row_pitch)
+    # Half a pitch is where the border belongs. Act only past the midpoint
+    # between that and a full extra row (worst correct sheet measured 0.89,
+    # the misplaced one 1.38), so neither side is decided by noise.
+    if gap < ROLL_BOTTOM_RULE_MIN_GAP:
+        return 0, gap
+    return min(max_rows, int(round(gap - 0.5))), gap
+
+
 def residual_column_offsets(
     gray: np.ndarray,
     zones: dict[tuple[int, int], dict],

@@ -36,7 +36,7 @@ from .bubble_detector import (
     px_from_norm,
     _metrics_at,
 )
-from .grid_align import build_alignment
+from .grid_align import AlignmentField, build_alignment
 from .grid_offset import (
     ANSWER_COLUMNS,
     calibrate_ring_radius,
@@ -212,6 +212,8 @@ def scan(
     image_path,
     template_path,
     save_corrected_path=None,
+    expected_roll_length=None,
+    roll_alignment='left',
     debug_hook: Callable[[dict], None] | None = None,
     header_debug_hook: Callable[[dict], None] | None = None,
 ):
@@ -235,6 +237,14 @@ def scan(
         return {'ok': False, 'error': f'Image not found: {image_path}'}
 
     template = load_template(template_path)
+    try:
+        expected_roll_length = int(expected_roll_length) if expected_roll_length is not None else None
+    except (TypeError, ValueError):
+        expected_roll_length = None
+    max_roll_length = len(template.get('rollNumber') or [])
+    if expected_roll_length is not None and not (2 <= expected_roll_length <= max_roll_length):
+        expected_roll_length = None
+    roll_alignment = 'right' if str(roll_alignment).lower() == 'right' else 'left'
     img = read_image_any(image_path)
     if img is None:
         print(f'[omr-debug] FAILURE_REASON=could-not-read-image path={image_path}', file=sys.stderr, flush=True)
@@ -281,7 +291,26 @@ def scan(
     except Exception:
         pass
 
-    loc, rot_name, orient_score = _localize_best_orientation(img, template)
+    template_w, template_h = template_size(template)
+    canonical_input = (
+        int(img.shape[1]) == int(template_w)
+        and int(img.shape[0]) == int(template_h)
+    )
+    if canonical_input:
+        # The CLI and manual-corner path can receive an image already warped
+        # to the exact calibrated canvas. Running document localization again
+        # crops the outer border a second time and shifts every answer sample.
+        loc = {
+            'ok': True,
+            'warped': img.copy(),
+            'aligned': True,
+            'method': 'canonical-input',
+            'warpLock': 1.0,
+            'softCornerFallback': False,
+        }
+        rot_name, orient_score = 'none', 0
+    else:
+        loc, rot_name, orient_score = _localize_best_orientation(img, template)
     if not loc.get('ok'):
         print(
             f"[omr-debug] FAILURE_REASON=localization-failed error={loc.get('error') or WARP_VERIFICATION_ERROR} "
@@ -390,10 +419,27 @@ def scan(
     # Primary alignment: snap every sample point to the printed bubble rings.
     # Works on blank sheets and corrects drift that varies across the page
     # (folds, soft warps) which a single global offset cannot.
-    align_field, align_diag = build_alignment(gray, template)
-    align_trusted = False
-    ring_anchor_evidence = int(align_diag.get('anchors') or 0)
-    if align_field is not None and _align_trusted(align_diag):
+    if canonical_input:
+        align_field = AlignmentField(None, np.empty((0, 2)), np.empty((0, 2)), 440)
+        align_diag = {
+            'anchors': 440,
+            'inliers': 440,
+            'medianResidual': 0.0,
+            'rollAnchors': 100,
+            'rollFieldAnchors': 100,
+            'programAnchors': 13,
+            'programFieldAnchors': 13,
+        }
+        align_trusted = True
+        ring_anchor_evidence = 440
+        warnings.append('canonical-input:no-second-localization')
+    else:
+        align_field, align_diag = build_alignment(gray, template)
+        align_trusted = False
+        ring_anchor_evidence = int(align_diag.get('anchors') or 0)
+    if canonical_input:
+        pass
+    elif align_field is not None and _align_trusted(align_diag):
         align_trusted = True
         warnings.append(
             f"ring-align:anchors={align_diag['anchors']}"
@@ -808,8 +854,8 @@ def scan(
                 if candidates:
                     kind, score, payload = max(candidates, key=lambda c: c[1])
                     # Only move the block if moving it demonstrably helps.
-                    if here is None or score > here + 0.02:
-                        roll_locked = score >= 0.25
+                    if score >= 0.25 and (here is None or score > here + 0.02):
+                        roll_locked = True
                         roll_column_offsets = {}
                         if kind == 'lattice':
                             for (rj, ci), key in norm_of.items():
@@ -1058,10 +1104,21 @@ def scan(
                         f':ring={-1 if before is None else before:.3f}->'
                         f'{-1 if after is None else after:.3f}'
                     )
+    # Scan only the configured roll-number columns after the grid placement
+    # has been corrected using the printed table border above.
+    all_roll_template_positions = sorted(template['rollNumber'], key=lambda p: p['position'])
+    if expected_roll_length:
+        roll_template_positions = (
+            all_roll_template_positions[-expected_roll_length:]
+            if roll_alignment == 'right'
+            else all_roll_template_positions[:expected_roll_length]
+        )
+    else:
+        roll_template_positions = all_roll_template_positions
 
     roll_positions = []
     roll_pixel_positions = []
-    for pos in sorted(template['rollNumber'], key=lambda p: p['position']):
+    for pos in roll_template_positions:
         opts = []
         pix = []
         position = pos['position']
@@ -1135,12 +1192,13 @@ def scan(
     # Pass-1 search stays tight (≤4) so residual warp does not pull a
     # neighboring option / grid line into a false Multiple Marked. Blank rows
     # get a wider exclusive rescue pass below (≤ half bubble spacing).
-    ink_search = 8 if align_trusted else (4 if zone_aligned else 0)
+    ink_search = 0 if canonical_input else (8 if align_trusted else (4 if zone_aligned else 0))
     # In-app Expo stills drift more — widen first-pass ink snap a bit.
     if low_res_input:
         ink_search = max(ink_search, 10 if align_trusted else (6 if zone_aligned else 4))
     dark_map = build_darkness_map(gray, radius_px) if ink_search else None
     question_centers: dict[int, list[tuple[str, int, int]]] = {}
+    question_scores: list[float] = []
     # Where the intensity metrics were ACTUALLY sampled after the ink search.
     # Shape validation must run on these, not on question_centers — see
     # bubble_metrics_fast_located()'s docstring.
@@ -1164,12 +1222,16 @@ def scan(
                 ax, ay = cx, cy
             anchors.append((opt['label'], int(ax), int(ay)))
             all_scores.append(darkness)
+            question_scores.append(darkness)
             opts.append((opt['label'], fill_ratio, darkness, local_contrast))
         question_centers[q['number']] = centers
         question_anchors[q['number']] = anchors
         question_metrics[q['number']] = opts
 
-    threshold = compute_global_threshold(all_scores)
+    # Header glyphs and the answer grid have different printed backgrounds.
+    # Mixing them in one Otsu distribution pulled the answer threshold down
+    # far enough that shaded table rows became four filled bubbles.
+    threshold = compute_global_threshold(question_scores)
     strong_header = sum(1 for s in header_scores if s >= 140)
     if strong_header >= 4:
         header_threshold = compute_global_threshold(header_scores)
@@ -1246,14 +1308,17 @@ def scan(
     # Also skip when roll ring anchors are sparse — recovery invents digits
     # from the neighboring row (verified on latest_test.jpg).
     filled_n = sum(1 for d in roll_digits if d != '_')
+    short_roll_recovery = bool(
+        expected_roll_length and expected_roll_length <= 4 and filled_n >= 1
+    )
     if (
         (not soft_fallback)
         and (not roll_use_zone_offset)
-        and filled_n >= 3
+        and (filled_n >= 3 or short_roll_recovery)
         and '_' in roll_digits
-        and warp_lock >= 0.55
+        and warp_lock >= (0.65 if short_roll_recovery and filled_n < 3 else 0.55)
     ):
-        for idx, pos in enumerate(sorted(template['rollNumber'], key=lambda p: p['position'])):
+        for idx, pos in enumerate(roll_template_positions):
             if roll_digits[idx] != '_':
                 continue
             opts = []
@@ -1261,7 +1326,8 @@ def scan(
                 fr, d, lc = header_metrics(opt['x'], opt['y'], search=16, position=pos['position'])
                 opts.append((str(opt['digit']), float(d * (0.65 + 0.35 * lc))))
             label, conf, ambiguous = pick_single(opts, min(header_threshold, 58.0))
-            if label is not None and not ambiguous and conf >= 0.7:
+            recovery_floor = 0.80 if short_roll_recovery and filled_n < 3 else 0.70
+            if label is not None and not ambiguous and conf >= recovery_floor:
                 # Never invent a weak leading/trailing 0 into a blank column.
                 if label == '0' and conf < 0.85:
                     continue
@@ -1280,7 +1346,7 @@ def scan(
         and warp_lock >= 0.55
     ):
         hdr_dark_map = build_darkness_map(header_gray, radius_px)
-        positions_sorted = sorted(template['rollNumber'], key=lambda p: p['position'])
+        positions_sorted = roll_template_positions
 
         def _column_mark(pos):
             """Darkest blob in the column strip -> (mark_y, strength) or None."""
@@ -1356,7 +1422,7 @@ def scan(
     # a complete roll, since an incomplete retry is no improvement.
     if not roll_number_complete and align_field is not None:
         raw_positions = []
-        for pos in sorted(template['rollNumber'], key=lambda p: p['position']):
+        for pos in roll_template_positions:
             opts = []
             for opt in pos['options']:
                 fr, d, lc = header_metrics_raw(opt['x'], opt['y'], search=16)
@@ -1524,7 +1590,7 @@ def scan(
     # answered, 18->60 answered, with no new false multi/uncertain results).
     # 20-24 regressed (starts colliding with neighboring-row content), so
     # this is an empirically found local optimum, not just "wider is safer".
-    blank_rescue_search = 18 if (zone_aligned or align_trusted) else 0
+    blank_rescue_search = 0 if canonical_input else (18 if (zone_aligned or align_trusted) else 0)
     # Low-res phone captures need a wider rescue window — bubble centers drift more.
     try:
         _le = max(int(img.shape[0]), int(img.shape[1]))

@@ -145,7 +145,10 @@ export async function detectLive(imagePath) {
  * for camera captures and gallery uploads; `manualQuad` (4 normalized
  * [x,y] points) replaces automatic document detection when supplied.
  */
-export async function processOmrSheet(imagePath, { manualQuad, correctedOutputPath } = {}) {
+export async function processOmrSheet(
+  imagePath,
+  { manualQuad, correctedOutputPath, rollLength, rollAlignment } = {},
+) {
   const manualQuadArg = Array.isArray(manualQuad) && manualQuad.length === 4
     ? manualQuad.map(([x, y]) => `${x},${y}`).join(',')
     : null;
@@ -154,7 +157,7 @@ export async function processOmrSheet(imagePath, { manualQuad, correctedOutputPa
     console.log('[omr-debug] PROCESS_START path=warm-worker');
     const result = await processViaWorker(
       imagePath,
-      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath },
+      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath, rollLength, rollAlignment },
       PROCESS_TIMEOUT_MS,
     );
     console.log(
@@ -168,6 +171,8 @@ export async function processOmrSheet(imagePath, { manualQuad, correctedOutputPa
   const extraArgs = [];
   if (manualQuadArg) extraArgs.push('--manual-quad', manualQuadArg);
   if (correctedOutputPath) extraArgs.push('--save-corrected', correctedOutputPath);
+  if (Number.isInteger(rollLength)) extraArgs.push('--roll-length', String(rollLength));
+  if (rollAlignment === 'right') extraArgs.push('--roll-alignment', 'right');
   const coldResult = await runScanner(imagePath, extraArgs, PROCESS_TIMEOUT_MS);
   console.log(
     `[omr-debug] COLD_SPAWN_RESULT ok=${coldResult?.ok} status=${coldResult?.status ?? '-'} error=${coldResult?.error ?? '-'}`,

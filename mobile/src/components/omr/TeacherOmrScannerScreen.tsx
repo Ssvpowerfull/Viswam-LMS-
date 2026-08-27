@@ -969,7 +969,9 @@ export function TeacherOmrScannerScreen() {
         if (s.id !== sheetId) return s;
         const key = String(questionNumber);
         const current = s.answers[key] || [];
-        const next = current.includes(option) ? [] : [option];
+        const next = current.includes(option)
+          ? current.filter((value) => value !== option)
+          : [...current, option].sort();
         return {
           ...s,
           answers: { ...s.answers, [key]: next },

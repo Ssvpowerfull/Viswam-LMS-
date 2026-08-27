@@ -37,6 +37,10 @@ const omrAssessmentSchema = new mongoose.Schema(
     durationMinutes: { type: Number, min: 1, default: 30 },
     totalQuestions: { type: Number, required: true, min: 1 },
     totalMarks: { type: Number, required: true, min: 0 },
+    /** Number of roll columns intentionally used on this paper (2–10). */
+    rollNumberLength: { type: Number, min: 2, max: 10, default: 10 },
+    /** Short rolls normally start in column 1; right alignment is optional. */
+    rollNumberAlignment: { type: String, enum: ['left', 'right'], default: 'left' },
     questionPaperUrl: { type: String, trim: true },
     questionPaperType: {
       type: String,

@@ -1,6 +1,5 @@
 import { useCallback, useRef } from 'react';
 import { Alert, Image } from 'react-native';
-import * as FileSystem from 'expo-file-system/legacy';
 import type { OmrScanResult } from '@/src/lib/omr-api';
 import { resolveMediaUrl } from '@/src/lib/media-url';
 import { processDocument } from './OmrProcessor';
@@ -14,22 +13,12 @@ import type { RollConflictDecision } from './RollConflictModal';
  * teacher needs a framing-specific message, not a generic quality one. */
 const CORNER_FAILURE_STATUSES = new Set(['no-document', 'partial-corners']);
 
-/** Downloads a server-produced image to a local file so the preview always
- * remounts (Android often keeps showing the previous file:// capture when
- * only the http URI changes). */
-async function materializePreview(url: string | null | undefined): Promise<string | null> {
+/** Cache-bust the server image so Android remounts it without making the
+ * teacher wait for a second, blocking download. */
+function correctedPreviewUri(url: string | null | undefined): string | null {
   if (!url) return null;
   const absolute = resolveMediaUrl(url);
   if (!absolute) return null;
-  try {
-    const base = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-    if (!base) return `${absolute}${absolute.includes('?') ? '&' : '?'}t=${Date.now()}`;
-    const dest = `${base}omr-${Date.now()}.jpg`;
-    const dl = await FileSystem.downloadAsync(absolute, dest);
-    if (dl.status >= 200 && dl.status < 300 && dl.uri) return dl.uri;
-  } catch {
-    // fall through to a cache-busted remote URL below
-  }
   return `${absolute}${absolute.includes('?') ? '&' : '?'}t=${Date.now()}`;
 }
 
@@ -251,8 +240,7 @@ export function useSheetProcessing({
 
       // eslint-disable-next-line no-console
       console.log('[omr-debug] CORRECTION_PREVIEW_START');
-      const previewUri = (await materializePreview(result.correctedImageUrl)) || uri;
-      await logCorrection(previewUri, Boolean(result.correctedImageUrl));
+      const previewUri = correctedPreviewUri(result.correctedImageUrl) || uri;
       // eslint-disable-next-line no-console
       console.log('[omr-debug] CORRECTION_PREVIEW_READY');
 
@@ -279,6 +267,8 @@ export function useSheetProcessing({
       }
 
       dispatch({ type: 'CORRECTION_READY', correction: { result, previewUri, rawUri: uri } });
+      // Dimension logging is diagnostic only and must not block the UI.
+      void logCorrection(previewUri, Boolean(result.correctedImageUrl));
     },
     [assessmentId, dispatch, isCancelled],
   );

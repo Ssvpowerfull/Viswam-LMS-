@@ -54,6 +54,8 @@ def main(argv=None) -> int:
         help='process only: "x1,y1,x2,y2,x3,y3,x4,y4" normalized corners (tl,tr,br,bl).',
     )
     parser.add_argument('--save-corrected', default=None)
+    parser.add_argument('--roll-length', type=int, default=None)
+    parser.add_argument('--roll-alignment', choices=['left', 'right'], default='left')
     args = parser.parse_args(argv)
 
     processor = OmrProcessor()
@@ -73,6 +75,8 @@ def main(argv=None) -> int:
             args.template,
             manual_quad=manual_quad,
             save_corrected_path=args.save_corrected,
+            expected_roll_length=args.roll_length,
+            roll_alignment=args.roll_alignment,
         )
 
     print(json.dumps(result, ensure_ascii=False))

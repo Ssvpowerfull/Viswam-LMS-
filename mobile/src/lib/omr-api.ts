@@ -35,6 +35,8 @@ export type OmrAssessment = {
   durationMinutes?: number;
   totalQuestions: number;
   totalMarks: number;
+  rollNumberLength?: number;
+  rollNumberAlignment?: 'left' | 'right';
   questionPaperUrl?: string;
   questionPaperType?: 'pdf' | 'images' | 'none';
   questionPaperImages?: string[];

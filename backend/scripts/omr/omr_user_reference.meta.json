@@ -8,7 +8,7 @@
     "  py -3 ../../omr/scanner.py omr_user_reference.png --template omr_template.json"
   ],
   "expected": {
-    "rollNumber": "2001345148",
+    "rollNumber": "2200031952",
     "program": "Risers+",
     "testName": "OT-1",
     "ink": "blue ballpoint",

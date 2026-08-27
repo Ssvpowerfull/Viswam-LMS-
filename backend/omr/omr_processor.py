@@ -65,6 +65,8 @@ class OmrProcessor:
         *,
         manual_quad: list[list[float]] | None = None,
         save_corrected_path: str | None = None,
+        expected_roll_length: int | None = None,
+        roll_alignment: str = 'left',
     ) -> dict:
         """`template` may be a path (str) or an already-loaded dict."""
         if isinstance(template, dict):
@@ -108,6 +110,8 @@ class OmrProcessor:
                 scan_input,
                 template_path,
                 save_corrected_path=save_corrected_path,
+                expected_roll_length=expected_roll_length,
+                roll_alignment=roll_alignment,
             )
             print(
                 f"[omr-debug] SCAN_RAW_RESULT ok={result.get('ok')} status={result.get('status', '-')} "

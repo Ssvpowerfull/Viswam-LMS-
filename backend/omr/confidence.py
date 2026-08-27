@@ -255,7 +255,13 @@ def pick_winner(
     # Intentionally NO soft-dot path: a dark center speck with low fill_ratio
     # must not count as an answer (user rule: ticks/crosses/dots/random ink
     # are not answers).
-    if top_conf < threshold or top_fill < MIN_ANSWER_FILL or not (measured_contrast_ok or inferred_ok):
+    answer_dark_floor = darkness_threshold * 1.05
+    if (
+        top_conf < threshold
+        or top_dark < answer_dark_floor
+        or top_fill < MIN_ANSWER_FILL
+        or not (measured_contrast_ok or inferred_ok)
+    ):
         blank_conf = float(np.clip(1.0 - top_conf, 0.0, 1.0))
         status = 'erased' if top_state == 'erased' else 'blank'
         return {
@@ -280,7 +286,7 @@ def pick_winner(
             or (lc < 0.05 and fill >= 0.35 and dark >= darkness_threshold * 1.15)
             or (eff >= 0.40 and fill >= 0.35 and dark >= darkness_threshold * 1.10)
         )
-        return contrast_ok and dark >= darkness_threshold * 0.82
+        return contrast_ok and dark >= answer_dark_floor
 
     # Softer contrast floor when collecting multi peers — zone_aligned used to
     # raise lc_gate to 0.35 and drop real second fills (Q11–13) that still had

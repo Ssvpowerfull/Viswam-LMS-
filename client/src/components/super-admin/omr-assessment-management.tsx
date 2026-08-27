@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Download,
   FileSpreadsheet,
@@ -69,6 +77,22 @@ import { isOpenAccessProduct, normalizeProductGroup } from '@/lib/product-groups
 
 type Mode = 'list' | 'form' | 'results' | 'reports' | 'report';
 
+/** Screen each mode steps back to. `list` is the root — backing out of it
+ *  leaves the module, which is the host's call, not ours. */
+const MODE_PARENT: Record<Mode, Mode | null> = {
+  list: null,
+  form: 'list',
+  results: 'list',
+  reports: 'list',
+  report: 'reports',
+};
+
+export type OmrAssessmentManagementHandle = {
+  /** Steps back one screen. False when already at the list, so the host knows
+   *  the press was not consumed and can leave the module itself. */
+  goBack: () => boolean;
+};
+
 /** "All schools" sentinel — Radix Select rejects an empty-string item value. */
 const ALL_SCHOOLS = 'all';
 
@@ -111,9 +135,17 @@ function assignmentTagFromRow(row: OmrAssessment): string {
   return '';
 }
 
-export default function OmrAssessmentManagement() {
+const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
+  function OmrAssessmentManagement(_props, ref) {
   const { toast } = useToast();
-  const [mode, setMode] = useState<Mode>('list');
+  const [mode, setModeState] = useState<Mode>('list');
+  // Mirrors `mode` so goBack() reads the screen showing right now — a back
+  // press must not be answered from a render-stale value.
+  const modeRef = useRef<Mode>('list');
+  const setMode = useCallback((next: Mode) => {
+    modeRef.current = next;
+    setModeState(next);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<OmrAssessment[]>([]);
@@ -134,6 +166,18 @@ export default function OmrAssessmentManagement() {
   });
   /** Chosen on create before the assessment has an id — uploaded right after save. */
   const [pendingPaperFile, setPendingPaperFile] = useState<File | null>(null);
+
+  // A back press belongs to the screen the user is actually looking at. The
+  // host's back bar used to jump straight out to the modules home from a
+  // report, throwing away the list and the reports screen behind it.
+  const goBack = useCallback(() => {
+    const parent = MODE_PARENT[modeRef.current];
+    if (!parent) return false;
+    if (modeRef.current === 'form') setPendingPaperFile(null);
+    setMode(parent);
+    return true;
+  }, [setMode]);
+  useImperativeHandle(ref, () => ({ goBack }), [goBack]);
 
   const productGroupsForSelect = useMemo(() => {
     const map = new Map<string, Product[]>();
@@ -610,7 +654,10 @@ export default function OmrAssessmentManagement() {
                   ))}
                   <th className="px-3 py-2">Total</th>
                   <th className="px-3 py-2">%</th>
-                  <th className="px-3 py-2">Ranks</th>
+                  <th className="px-3 py-2">Sec Rank</th>
+                  <th className="px-3 py-2">Class Rank</th>
+                  <th className="px-3 py-2">School Rank</th>
+                  <th className="px-3 py-2">State Rank</th>
                   <th className="px-3 py-2">Status</th>
                 </tr>
               </thead>
@@ -633,10 +680,10 @@ export default function OmrAssessmentManagement() {
                       {r.marksObtained ?? 0}/{r.totalMarks ?? 0}
                     </td>
                     <td className="px-3 py-2">{r.percentage ?? 0}%</td>
-                    <td className="px-3 py-2 text-slate-500">
-                      sec {r.rankSection ?? '-'} · class {r.rankClass ?? '-'} · school{' '}
-                      {r.rankSchool ?? '-'} · state {r.rankState ?? '-'}
-                    </td>
+                    <td className="px-3 py-2">{r.rankSection ?? '—'}</td>
+                    <td className="px-3 py-2">{r.rankClass ?? '—'}</td>
+                    <td className="px-3 py-2">{r.rankSchool ?? '—'}</td>
+                    <td className="px-3 py-2">{r.rankState ?? '—'}</td>
                     <td className="px-3 py-2">{r.status}</td>
                   </tr>
                 ))}
@@ -1261,4 +1308,7 @@ export default function OmrAssessmentManagement() {
       )}
     </div>
   );
-}
+  },
+);
+
+export default OmrAssessmentManagement;

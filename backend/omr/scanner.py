@@ -360,7 +360,7 @@ def scan(
     # Clarity boost on the warped page (phone noise / soft focus) before
     # bubble sampling — stronger for low-res in-app stills.
     warped = clarity_boost_bgr(warped, strong=low_res_input)
-    enhanced = enhance_for_bubbles(warped)
+    enhanced = enhance_for_bubbles(warped, compute_diagnostics=False)
     # Prefer blue-ink emphasis plane for pen marks on cool-lit paper.
     ink_gray = ink_emphasis_gray(warped)
     # Header (roll/program/test) must use near-raw ink — CLAHE/enhance raises

@@ -163,8 +163,19 @@ export async function processOmrSheet(
     console.log(
       `[omr-debug] WORKER_RESULT ok=${result?.ok} status=${result?.status ?? '-'} error=${result?.error ?? '-'}`,
     );
-    if (result && result.ok !== false) return result;
-    console.log('[omr-debug] WORKER_RESULT_DISCARDED_FALLING_BACK_TO_COLD_SPAWN reason=worker-returned-ok-false');
+    const workerError = String(result?.error || '');
+    const infrastructureFailure =
+      !result ||
+      workerError === 'OMR worker not available' ||
+      workerError === 'OMR worker process exited' ||
+      workerError === 'OMR worker request timed out' ||
+      workerError.startsWith('Failed to write to OMR worker:');
+    // A valid scanner rejection (bad corners, unreadable roll, etc.) is a
+    // completed result. Running the same image again in a cold Python process
+    // only doubles the teacher's wait and cannot improve that deterministic
+    // result. Cold fallback is reserved for worker infrastructure failures.
+    if (!infrastructureFailure) return result;
+    console.log('[omr-debug] WORKER_INFRA_FAILURE_FALLING_BACK_TO_COLD_SPAWN');
   }
 
   console.log('[omr-debug] PROCESS_START path=cold-spawn');

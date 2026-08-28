@@ -160,10 +160,10 @@ def clarity_boost_bgr(bgr: np.ndarray, *, strong: bool = False) -> np.ndarray:
         lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)
         l, a, b = cv2.split(lab)
         h, w = l.shape[:2]
-        if h * w > 1_500_000:
-            l = cv2.fastNlMeansDenoising(l, None, h=4, templateWindowSize=7, searchWindowSize=15)
-        else:
-            l = cv2.GaussianBlur(l, (3, 3), 0)
+        # Full-resolution non-local-means costs several seconds per phone
+        # photo. A small Gaussian removes sensor speckle sufficiently here;
+        # actual fill validity is still decided later from bubble geometry.
+        l = cv2.GaussianBlur(l, (3, 3), 0)
         l = local_contrast_enhance(l, amount=amount)
         out = cv2.cvtColor(cv2.merge([l, a, b]), cv2.COLOR_LAB2BGR)
     else:
@@ -171,7 +171,11 @@ def clarity_boost_bgr(bgr: np.ndarray, *, strong: bool = False) -> np.ndarray:
     return out
 
 
-def enhance_for_bubbles(bgr_or_gray: np.ndarray, compute_binary: bool = False) -> dict:
+def enhance_for_bubbles(
+    bgr_or_gray: np.ndarray,
+    compute_binary: bool = False,
+    compute_diagnostics: bool = True,
+) -> dict:
     """
     Full enhancement stack.
     Returns:
@@ -189,21 +193,29 @@ def enhance_for_bubbles(bgr_or_gray: np.ndarray, compute_binary: bool = False) -
         bgr = None
 
     glare_mask, glare_frac = detect_glare_mask(raw_gray)
-    deglared = suppress_glare(raw_gray, glare_mask)
+    # Connected-component glare inpainting walks and rewrites the full page
+    # and costs ~3 seconds on a canonical scan. Production recognition already
+    # uses local bubble contrast, so reserve inpainting for diagnostic mode.
+    deglared = suppress_glare(raw_gray, glare_mask) if compute_diagnostics else raw_gray
 
     # Bubble path: preserve absolute darkness. Printed rings must stay below
     # ink thresholds; CLAHE / heavy local-contrast inflate empty bubbles.
     mild = cv2.GaussianBlur(deglared, (3, 3), 0)
 
-    # Stronger path for quality / threshold diagnostics
-    shadowed = remove_shadows(deglared, kernel_size=31)
-    strong = clahe_enhance(shadowed, clip_limit=2.4, tile=8)
-    strong = local_contrast_enhance(strong, amount=0.3)
-    h, w = strong.shape[:2]
-    if h * w > 1654 * 2339 * 1.2:
-        strong = denoise(strong)
+    # Stronger path is only needed by offline diagnostics. Production bubble
+    # recognition reads the near-raw `gray` plane, so do not spend seconds on
+    # full-page shadow removal/CLAHE for every camera capture.
+    if compute_diagnostics:
+        shadowed = remove_shadows(deglared, kernel_size=31)
+        strong = clahe_enhance(shadowed, clip_limit=2.4, tile=8)
+        strong = local_contrast_enhance(strong, amount=0.3)
+        h, w = strong.shape[:2]
+        if h * w > 1654 * 2339 * 1.2:
+            strong = denoise(strong)
+        else:
+            strong = cv2.GaussianBlur(strong, (3, 3), 0)
     else:
-        strong = cv2.GaussianBlur(strong, (3, 3), 0)
+        strong = mild
 
     if compute_binary:
         thr_name, binary = best_threshold(strong)

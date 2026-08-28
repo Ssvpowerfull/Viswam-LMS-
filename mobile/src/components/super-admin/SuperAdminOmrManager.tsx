@@ -793,7 +793,7 @@ export function SuperAdminOmrManager() {
       : mode === 'results'
         ? selected?.name || 'Results'
         : mode === 'reports'
-          ? 'Subject-wise marks with school and state ranks'
+          ? 'Subject-wise marks with school and national ranks'
           : mode === 'report'
             ? `${report?.testName || ''}${report?.program ? ` · ${report.program}` : ''} · Class ${report?.classNumber || '—'}`
             : formSubtitle;
@@ -1057,7 +1057,7 @@ export function SuperAdminOmrManager() {
                       .join(' · ')}
                   </Text>
                   <Text style={styles.meta}>
-                    {row.percentage}% · School rank {row.rankSchool ?? row.rank} · State rank{' '}
+                    {row.percentage}% · School rank {row.rankSchool ?? row.rank} · National rank{' '}
                     {row.rankState ?? row.rank}
                   </Text>
                 </View>

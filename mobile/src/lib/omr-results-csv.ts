@@ -66,7 +66,7 @@ export function buildOmrResultsCsv(
       'Rank Section',
       'Rank Class',
       'School Rank',
-      'State Rank',
+      'National Rank',
       'Status',
     ]),
   ];

@@ -19,9 +19,9 @@ function excelSafeScoreFraction(obtained: number, total: number): string {
 
 /** Builds a CSV matching the paper test-tracking sheet: Test Name/Program
  * header, then one row per student — School Code, School Name, Roll Number, a
- * mark column per subject, Total, School Rank and State Rank — the same layout
+ * mark column per subject, Total, School Rank and National Rank — the same layout
  * teachers already fill in by hand. On a single-school report School Rank and
- * State Rank are the same number, since there is only one school in it. */
+ * National Rank are the same number, since there is only one school in it. */
 export function buildOmrTestReportCsv(report: OmrTestReport): string {
   const subjectTotals = report.subjects.map((subject) => {
     const total = report.rows.find((row) => row.marks[subject]?.total)?.marks[subject]?.total;
@@ -44,7 +44,7 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
       'Total Marks',
       '%',
       'School Rank',
-      'State Rank',
+      'National Rank',
     ]),
   ];
 

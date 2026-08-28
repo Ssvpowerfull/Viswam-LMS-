@@ -17,12 +17,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   adminGetOmrTestReport,
+  adminClearOmrResults,
   adminListOmrAssessments,
   adminListOmrResults,
   adminListOmrTestReports,
   studentListOmrAssessments,
   studentListOmrResults,
   teacherGetOmrTestReport,
+  teacherClearOmrResults,
   teacherListOmrAssessments,
   teacherListOmrResults,
   teacherListOmrTestReports,
@@ -784,6 +786,7 @@ function AssessmentResultsHub({
   title,
   loadAssessments,
   loadResults,
+  clearResults,
   accountHref,
   loadTestReportGroups,
   loadTestReport,
@@ -791,13 +794,14 @@ function AssessmentResultsHub({
   title: string;
   loadAssessments: () => Promise<OmrAssessment[]>;
   loadResults: (assessmentId: string) => Promise<OmrSheetResult[]>;
+  clearResults: (assessmentId: string) => Promise<number>;
   accountHref: string;
   loadTestReportGroups: () => Promise<OmrTestReportGroup[]>;
   loadTestReport: (
     group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
   ) => Promise<OmrTestReport>;
 }) {
-  const { styles } = useOmrStyles();
+  const { colors, styles } = useOmrStyles();
   const onBackToAccount = useOmrAccountBack(accountHref);
   const [mode, setMode] = useState<'subject' | 'report'>('subject');
   const [loading, setLoading] = useState(true);
@@ -808,6 +812,7 @@ function AssessmentResultsHub({
   const [resultsLoading, setResultsLoading] = useState(false);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
   const [resultsDownloading, setResultsDownloading] = useState(false);
+  const [resultsClearing, setResultsClearing] = useState(false);
 
   const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
   const [reportGroupsLoading, setReportGroupsLoading] = useState(true);
@@ -1001,6 +1006,44 @@ function AssessmentResultsHub({
                 {resultsDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
               </Text>
             </Pressable>
+            <Pressable
+              onPress={() => {
+                Alert.alert(
+                  'Empty all results?',
+                  `This will permanently remove all ${results.length} result${results.length === 1 ? '' : 's'} for this assessment in your school.`,
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Empty',
+                      style: 'destructive',
+                      onPress: () => {
+                        void (async () => {
+                          setResultsClearing(true);
+                          try {
+                            await clearResults(selected.id);
+                            setDetailSheet(null);
+                            setResults([]);
+                          } catch (e) {
+                            Alert.alert(
+                              'Could not empty results',
+                              e instanceof Error ? e.message : 'Please try again.',
+                            );
+                          } finally {
+                            setResultsClearing(false);
+                          }
+                        })();
+                      },
+                    },
+                  ],
+                );
+              }}
+              disabled={resultsClearing}
+              style={styles.card}
+            >
+              <Text style={[styles.cardTitle, { color: colors.danger, textAlign: 'center' }]}>
+                {resultsClearing ? 'Emptying…' : 'Empty results'}
+              </Text>
+            </Pressable>
             {results.map((r) => (
               <ResultCard key={r.id} row={r} onPress={() => setDetailSheet(r)} />
             ))}
@@ -1156,6 +1199,7 @@ export function AdminOmrResultsScreen() {
       accountHref="/admin/profile"
       loadAssessments={adminListOmrAssessments}
       loadResults={adminListOmrResults}
+      clearResults={adminClearOmrResults}
       loadTestReportGroups={adminListOmrTestReports}
       loadTestReport={adminGetOmrTestReport}
     />
@@ -1169,6 +1213,7 @@ export function TeacherOmrResultsScreen() {
       accountHref="/teacher/profile"
       loadAssessments={() => teacherListOmrAssessments()}
       loadResults={(id) => teacherListOmrResults(id)}
+      clearResults={teacherClearOmrResults}
       loadTestReportGroups={teacherListOmrTestReports}
       loadTestReport={teacherGetOmrTestReport}
     />

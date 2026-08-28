@@ -1528,6 +1528,28 @@ export async function listAdminOmrResults(req, res) {
   }
 }
 
+export async function clearAdminOmrResults(req, res) {
+  try {
+    const schoolAdminId = schoolAdminIdFromValue(
+      req.adminId || req.user?.userId || req.user?.id || req.user?._id,
+    );
+    const assessmentId = oid(req.params.id);
+    if (!assessmentId) return res.status(400).json({ message: 'assessmentId required' });
+    if (!schoolAdminId) return res.status(400).json({ message: 'Admin id required' });
+
+    const assessment = await OmrAssessment.findById(assessmentId).lean();
+    if (!assessment || !(await schoolCanAccessOmrAssessment(schoolAdminId, assessment))) {
+      return res.status(404).json({ message: 'Assessment not found' });
+    }
+
+    const result = await OmrSheetResult.deleteMany({ assessmentId, schoolAdminId });
+    return res.json({ success: true, deletedCount: result.deletedCount || 0 });
+  } catch (err) {
+    console.error('clearAdminOmrResults', err);
+    return res.status(500).json({ message: 'Failed to empty results' });
+  }
+}
+
 export async function getAdminOmrLeaderboard(req, res) {
   try {
     const schoolAdminId = schoolAdminIdFromValue(
@@ -2227,6 +2249,26 @@ export async function listTeacherOmrResults(req, res) {
   } catch (err) {
     console.error('listTeacherOmrResults', err);
     return res.status(500).json({ message: 'Failed to list results' });
+  }
+}
+
+export async function clearTeacherOmrResults(req, res) {
+  try {
+    const assessmentId = oid(req.params.id);
+    if (!assessmentId) return res.status(400).json({ message: 'assessment id required' });
+    const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
+    if (!schoolAdminId) return res.status(403).json({ message: 'School not linked to teacher' });
+
+    const assessment = await OmrAssessment.findById(assessmentId).lean();
+    if (!assessment || !(await teacherCanAccessOmrAssessment(req, assessment))) {
+      return res.status(404).json({ message: 'Assessment not found' });
+    }
+
+    const result = await OmrSheetResult.deleteMany({ assessmentId, schoolAdminId });
+    return res.json({ success: true, deletedCount: result.deletedCount || 0 });
+  } catch (err) {
+    console.error('clearTeacherOmrResults', err);
+    return res.status(500).json({ message: 'Failed to empty results' });
   }
 }
 

@@ -665,7 +665,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                   <th className="px-3 py-2">Sec Rank</th>
                   <th className="px-3 py-2">Class Rank</th>
                   <th className="px-3 py-2">School Rank</th>
-                  <th className="px-3 py-2">State Rank</th>
+                  <th className="px-3 py-2">National Rank</th>
                   <th className="px-3 py-2">Status</th>
                 </tr>
               </thead>
@@ -711,7 +711,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
             <h2 className="text-xl font-bold text-slate-900">Test reports</h2>
             <p className="text-sm text-slate-500">
               Consolidated cross-school report per test — subject-wise marks, total, school rank
-              and state rank.
+              and national rank.
             </p>
           </div>
           <Button variant="outline" onClick={() => setMode('list')}>
@@ -764,7 +764,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
             <p className="text-sm text-slate-500">
               {report?.testName}
               {report?.program ? ` · ${report.program}` : ''} · Class {report?.classNumber} —
-              subject-wise marks with school and state ranks
+              subject-wise marks with school and national ranks
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -825,7 +825,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                   <th className="px-3 py-2">Total</th>
                   <th className="px-3 py-2">%</th>
                   <th className="px-3 py-2">School Rank</th>
-                  <th className="px-3 py-2">State Rank</th>
+                  <th className="px-3 py-2">National Rank</th>
                 </tr>
               </thead>
               <tbody>

@@ -10,8 +10,7 @@ const OmrAssessmentManagement = lazy(
 export default function SuperAdminOmrMobile({ onBack }: { onBack?: () => void }) {
   const omr = useRef<OmrAssessmentManagementHandle>(null);
 
-  // Unwind the module's own screens first — a report backs out to the reports
-  // list, not to the modules home three screens away.
+  // Return through OMR's own report screens before leaving the module.
   const handleBack = () => {
     if (omr.current?.goBack()) return;
     onBack?.();

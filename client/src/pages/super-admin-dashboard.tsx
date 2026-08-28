@@ -1027,7 +1027,7 @@ export default function SuperAdminDashboard() {
         if (DESKTOP_APP) {
           return (
             <Suspense fallback={lazySectionFallback}>
-              <SuperAdminOmrMobile onBack={backToModules} />
+              <SuperAdminOmrMobile onBack={backToDashboard} />
             </Suspense>
           );
         }

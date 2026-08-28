@@ -598,7 +598,7 @@ export function omrResultsToCsv(
     'Rank Section',
     'Rank Class',
     'School Rank',
-    'State Rank',
+    'National Rank',
     'Status',
   ];
   const rows = results.map((row, idx) => [

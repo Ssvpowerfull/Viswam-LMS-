@@ -1926,10 +1926,21 @@ export async function processTeacherOmrSheet(req, res) {
       `conf=${scan.scanConfidence} answered=${scan.answeredCount}`,
     );
 
+    // Program/test bubbles validate the assessment the teacher already chose.
+    // Never reject a usable sheet on a weak or ambiguous header guess.
+    const scanWarnings = Array.isArray(scan.warnings) ? scan.warnings : [];
+    const programHeaderTrusted =
+      Number(scan.programConfidence) >= 0.9 && !scanWarnings.includes('program-ambiguous');
+    const testNameHeaderTrusted =
+      Number(scan.testNameConfidence) >= 0.9 && !scanWarnings.includes('test-name-ambiguous');
     const programMismatch = Boolean(
-      assessmentProgram && scan.program && normalizeProgramLabel(scan.program) !== assessmentProgram,
+      programHeaderTrusted &&
+        assessmentProgram &&
+        scan.program &&
+        normalizeProgramLabel(scan.program) !== assessmentProgram,
     );
     const testNameMismatch = Boolean(
+      testNameHeaderTrusted &&
       assessmentTestName &&
         scan.testName &&
         normalizeTestNameLabel(scan.testName) !== assessmentTestName,

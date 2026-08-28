@@ -50,7 +50,6 @@ from .grid_offset import (
     estimate_roll_column_offsets,
     offset_for_question,
     residual_column_offsets,
-    roll_bottom_rule_rows,
 )
 from .confidence import pick_single, pick_winner, finalize_roll_number
 from .constants import (
@@ -1059,53 +1058,8 @@ def scan(
     # bubbles have their digit printed inside — an 8px slide latches onto
     # the glyph (garbage rolls full of 7/8/9s), while 0 loses drifted marks.
     hdr_search = 4 if (align_trusted or roll_hdr_x or roll_hdr_y or pt_hdr_x or pt_hdr_y) else 0
-    # Last word on WHICH ROW the block sits on, taken from the printed table
-    # rather than from ring correlation. Everything above this point scores a
-    # placement by how well it lands on rings, and a 10x10 grid of identical
-    # rings scores just as well one row over — that alias is how a sheet comes
-    # back with a confident roll number belonging to another student. The
-    # table's bottom border occurs exactly once, so it can say which row is the
-    # last one; the correction is only taken when it also lands the block
-    # better on the rings, so a misread border cannot move a good placement.
-    if template.get('rollNumber') and warp_lock >= 0.40 and not soft_fallback:
-        placed_roll = [
-            px_header(opt['x'], opt['y'], position=pos['position'])
-            for pos in template['rollNumber']
-            for opt in pos['options']
-        ]
-        if len(placed_roll) >= 10:
-            rows_x = np.array([p[0] for p in placed_roll], np.float64)
-            rows_y = np.array([p[1] for p in placed_roll], np.float64)
-            distinct_y = np.unique(np.rint(rows_y))
-            row_span = float(distinct_y.max() - distinct_y.min())
-            n_rows = max(2, len({int(o['digit']) for o in template['rollNumber'][0]['options']}))
-            pitch = row_span / float(n_rows - 1)
-            drop, gap = roll_bottom_rule_rows(header_gray, rows_x, rows_y, pitch)
-            if drop:
-                pts = [(int(x), int(y)) for x, y in zip(rows_x, rows_y)]
-                moved = [(x, int(round(y + drop * pitch))) for x, y in pts]
-                before = ring_fit_score(header_gray, pts, roll_radius_px)
-                after = ring_fit_score(header_gray, moved, roll_radius_px)
-                if after is not None and (before is None or after >= before - 0.02):
-                    shift = int(round(drop * pitch))
-                    if roll_grid_fix:
-                        roll_grid_fix = {
-                            k: (x, y + shift) for k, (x, y) in roll_grid_fix.items()
-                        }
-                    else:
-                        roll_residual = (roll_residual[0], roll_residual[1] + shift)
-                    warnings.append(
-                        f'roll-bottom-rule-drop:{drop}row:{shift}px:gap={gap:.2f}'
-                        f':ring={-1 if before is None else before:.3f}->{after:.3f}'
-                    )
-                else:
-                    warnings.append(
-                        f'roll-bottom-rule-drop-rejected:gap={gap:.2f}'
-                        f':ring={-1 if before is None else before:.3f}->'
-                        f'{-1 if after is None else after:.3f}'
-                    )
     # Scan only the configured roll-number columns after the grid placement
-    # has been corrected using the printed table border above.
+    # has been conservatively fitted to the printed bubble lattice.
     all_roll_template_positions = sorted(template['rollNumber'], key=lambda p: p['position'])
     if expected_roll_length:
         roll_template_positions = (

@@ -230,6 +230,8 @@ export function SuperAdminOmrManager() {
   const [durationMinutes, setDurationMinutes] = useState('30');
   const [totalQuestions, setTotalQuestions] = useState('50');
   const [totalMarks, setTotalMarks] = useState('50');
+  const [rollNumberLength, setRollNumberLength] = useState('10');
+  const [rollNumberAlignment, setRollNumberAlignment] = useState<'left' | 'right'>('left');
   const [questions, setQuestions] = useState<OmrQuestion[]>([]);
   const [keyOptions, setKeyOptions] = useState<AnswerKeyOption[]>([]);
   const [selectedKeyId, setSelectedKeyId] = useState('');
@@ -348,6 +350,8 @@ export function SuperAdminOmrManager() {
     setDurationMinutes('30');
     setTotalQuestions('50');
     setTotalMarks('50');
+    setRollNumberLength('10');
+    setRollNumberAlignment('left');
     setQuestions([]);
     setKeyOptions([]);
     setSelectedKeyId('');
@@ -375,6 +379,8 @@ export function SuperAdminOmrManager() {
     setDurationMinutes(String(row.durationMinutes || 30));
     setTotalQuestions(String(row.totalQuestions));
     setTotalMarks(String(row.totalMarks));
+    setRollNumberLength(String(row.rollNumberLength || 10));
+    setRollNumberAlignment(row.rollNumberAlignment === 'right' ? 'right' : 'left');
     const qs = row.questions || [];
     setQuestions(qs);
     if (qs.length) {
@@ -415,6 +421,8 @@ export function SuperAdminOmrManager() {
       durationMinutes: Number(durationMinutes) || 30,
       totalQuestions: qs.length || Number(totalQuestions) || 1,
       totalMarks: Number(totalMarks) || 0,
+      rollNumberLength: Math.min(10, Math.max(2, Number(rollNumberLength) || 10)),
+      rollNumberAlignment,
       questions: qs,
       answerKeyText: questionsToCsv(qs),
       publish,
@@ -1199,6 +1207,27 @@ export function SuperAdminOmrManager() {
             ]}
             onChange={(t) => setTestName(t)}
           />
+          <OttFilterDropdown
+            label="Roll number digits"
+            value={rollNumberLength}
+            options={Array.from({ length: 9 }, (_, i) => {
+              const value = String(i + 2);
+              return { value, label: `${value} digits` };
+            })}
+            onChange={setRollNumberLength}
+          />
+          <OttFilterDropdown
+            label="Roll number alignment"
+            value={rollNumberAlignment}
+            options={[
+              { value: 'left', label: 'Start from first column' },
+              { value: 'right', label: 'End at last column' },
+            ]}
+            onChange={(value) => setRollNumberAlignment(value === 'right' ? 'right' : 'left')}
+          />
+          <Text style={styles.meta}>
+            Example: for a 2-digit left-aligned roll 30, fill 3 in column 1 and 0 in column 2.
+          </Text>
 
           <SectionTitle>School access</SectionTitle>
           <Text style={styles.meta}>

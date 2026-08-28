@@ -145,7 +145,10 @@ export async function detectLive(imagePath) {
  * for camera captures and gallery uploads; `manualQuad` (4 normalized
  * [x,y] points) replaces automatic document detection when supplied.
  */
-export async function processOmrSheet(imagePath, { manualQuad, correctedOutputPath } = {}) {
+export async function processOmrSheet(
+  imagePath,
+  { manualQuad, correctedOutputPath, rollLength, rollAlignment } = {},
+) {
   const manualQuadArg = Array.isArray(manualQuad) && manualQuad.length === 4
     ? manualQuad.map(([x, y]) => `${x},${y}`).join(',')
     : null;
@@ -154,20 +157,33 @@ export async function processOmrSheet(imagePath, { manualQuad, correctedOutputPa
     console.log('[omr-debug] PROCESS_START path=warm-worker');
     const result = await processViaWorker(
       imagePath,
-      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath },
+      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath, rollLength, rollAlignment },
       PROCESS_TIMEOUT_MS,
     );
     console.log(
       `[omr-debug] WORKER_RESULT ok=${result?.ok} status=${result?.status ?? '-'} error=${result?.error ?? '-'}`,
     );
-    if (result && result.ok !== false) return result;
-    console.log('[omr-debug] WORKER_RESULT_DISCARDED_FALLING_BACK_TO_COLD_SPAWN reason=worker-returned-ok-false');
+    const workerError = String(result?.error || '');
+    const infrastructureFailure =
+      !result ||
+      workerError === 'OMR worker not available' ||
+      workerError === 'OMR worker process exited' ||
+      workerError === 'OMR worker request timed out' ||
+      workerError.startsWith('Failed to write to OMR worker:');
+    // A valid scanner rejection (bad corners, unreadable roll, etc.) is a
+    // completed result. Running the same image again in a cold Python process
+    // only doubles the teacher's wait and cannot improve that deterministic
+    // result. Cold fallback is reserved for worker infrastructure failures.
+    if (!infrastructureFailure) return result;
+    console.log('[omr-debug] WORKER_INFRA_FAILURE_FALLING_BACK_TO_COLD_SPAWN');
   }
 
   console.log('[omr-debug] PROCESS_START path=cold-spawn');
   const extraArgs = [];
   if (manualQuadArg) extraArgs.push('--manual-quad', manualQuadArg);
   if (correctedOutputPath) extraArgs.push('--save-corrected', correctedOutputPath);
+  if (Number.isInteger(rollLength)) extraArgs.push('--roll-length', String(rollLength));
+  if (rollAlignment === 'right') extraArgs.push('--roll-alignment', 'right');
   const coldResult = await runScanner(imagePath, extraArgs, PROCESS_TIMEOUT_MS);
   console.log(
     `[omr-debug] COLD_SPAWN_RESULT ok=${coldResult?.ok} status=${coldResult?.status ?? '-'} error=${coldResult?.error ?? '-'}`,

@@ -45,11 +45,23 @@ const RAW_REVIEW_DIR = path.join(__dirname, '../uploads/omr/raw-review');
  * results). Only kept for scans that actually look questionable, so this
  * doesn't retain a raw copy of every clean scan.
  */
-function scanLooksProblematic(scan, totalQuestions) {
+function scanLooksProblematic(scan, totalQuestions, questions = []) {
   if (!scan) return true;
   if (!scan.ok) return true;
   if (scan.rollNumberComplete === false) return true;
-  if (Array.isArray(scan.multiMarkedQuestions) && scan.multiMarkedQuestions.length > 0) return true;
+  if (Array.isArray(scan.multiMarkedQuestions) && scan.multiMarkedQuestions.length > 0) {
+    const byNumber = new Map((questions || []).map((q) => [Number(q.number), q]));
+    const hasUnexpectedMulti = scan.multiMarkedQuestions.some((number) => {
+      const expected = normalizeOmrAnswerList(byNumber.get(Number(number))?.correctAnswers);
+      const marked = normalizeOmrAnswerList(scan.answers?.[String(number)] ?? scan.answers?.[number]);
+      return (
+        expected.length < 2 ||
+        expected.length !== marked.length ||
+        expected.some((v, i) => v !== marked[i])
+      );
+    });
+    if (hasUnexpectedMulti) return true;
+  }
   if (typeof scan.scanConfidence === 'number' && scan.scanConfidence < 0.75) return true;
   // scanConfidence is an average of per-question decision confidence, which
   // doesn't get pulled down by a bubble that's confidently blank (a hard
@@ -438,6 +450,8 @@ export async function createOmrAssessment(req, res) {
       durationMinutes: Number(body.durationMinutes) || 30,
       totalQuestions,
       totalMarks,
+      rollNumberLength: Math.min(10, Math.max(2, Number(body.rollNumberLength) || 10)),
+      rollNumberAlignment: body.rollNumberAlignment === 'right' ? 'right' : 'left',
       questions,
       targetSchoolAdminIds,
       sections,
@@ -516,6 +530,16 @@ export async function updateOmrAssessment(req, res) {
     if (body.durationMinutes != null) doc.durationMinutes = Number(body.durationMinutes) || doc.durationMinutes;
     if (body.totalQuestions != null) doc.totalQuestions = Number(body.totalQuestions) || doc.totalQuestions;
     if (body.totalMarks != null) doc.totalMarks = Number(body.totalMarks);
+    if (body.rollNumberLength != null) {
+      const length = Number(body.rollNumberLength);
+      if (!Number.isInteger(length) || length < 2 || length > 10) {
+        return res.status(400).json({ message: 'rollNumberLength must be an integer from 2 to 10' });
+      }
+      doc.rollNumberLength = length;
+    }
+    if (body.rollNumberAlignment != null) {
+      doc.rollNumberAlignment = body.rollNumberAlignment === 'right' ? 'right' : 'left';
+    }
     if (body.instructions != null) doc.instructions = String(body.instructions).trim();
     if (Array.isArray(body.targetSchoolAdminIds)) {
       doc.targetSchoolAdminIds = body.targetSchoolAdminIds.map(oid).filter(Boolean);
@@ -1825,6 +1849,7 @@ export async function processTeacherOmrSheet(req, res) {
   const file = req.file;
   let scan;
   let assessmentTotalQuestions = null;
+  let assessmentForScan = null;
   try {
     if (!file) return res.status(400).json({ message: 'sheet image is required' });
 
@@ -1842,8 +1867,23 @@ export async function processTeacherOmrSheet(req, res) {
       }
     }
 
+    const assessmentId = oid(req.body?.assessmentId);
+    if (assessmentId) {
+      assessmentForScan = await OmrAssessment.findById(assessmentId)
+        .select('program testName totalQuestions questions rollNumberLength rollNumberAlignment')
+        .lean();
+      assessmentTotalQuestions = Number(assessmentForScan?.totalQuestions) || null;
+    }
+
     console.log(`[omr-debug] API_REQUEST_START file=${file.path} size=${file.size} manualQuad=${manualQuad ? 'yes' : 'no'}`);
-    scan = await processOmrSheet(file.path, { manualQuad, correctedOutputPath: correctedPath });
+    scan = await processOmrSheet(file.path, {
+      manualQuad,
+      correctedOutputPath: correctedPath,
+      rollLength: Number.isInteger(assessmentForScan?.rollNumberLength)
+        ? assessmentForScan.rollNumberLength
+        : undefined,
+      rollAlignment: assessmentForScan?.rollNumberAlignment,
+    });
     console.log(
       `[omr-debug] SCAN_RESULT ok=${scan?.ok} status=${scan?.status ?? '-'} error=${scan?.error ?? '-'} ` +
         `missingCorners=${JSON.stringify(scan?.missingCorners || [])} correctedImageSaved=${scan?.correctedImageSaved} ` +
@@ -1861,16 +1901,10 @@ export async function processTeacherOmrSheet(req, res) {
 
     let assessmentProgram = null;
     let assessmentTestName = null;
-    const assessmentId = oid(req.body?.assessmentId);
-    if (assessmentId) {
-      const assessment = await OmrAssessment.findById(assessmentId)
-        .select('program testName totalQuestions')
-        .lean();
-      if (assessment) {
-        assessmentTotalQuestions = Number(assessment.totalQuestions) || null;
-        assessmentProgram = normalizeProgramLabel(assessment.program) || assessment.program || null;
-        assessmentTestName = normalizeTestNameLabel(assessment.testName) || assessment.testName || null;
-      }
+    if (assessmentForScan) {
+      assessmentProgram = normalizeProgramLabel(assessmentForScan.program) || assessmentForScan.program || null;
+      assessmentTestName =
+        normalizeTestNameLabel(assessmentForScan.testName) || assessmentForScan.testName || null;
     }
 
     if (!scan.ok) {
@@ -1892,10 +1926,21 @@ export async function processTeacherOmrSheet(req, res) {
       `conf=${scan.scanConfidence} answered=${scan.answeredCount}`,
     );
 
+    // Program/test bubbles validate the assessment the teacher already chose.
+    // Never reject a usable sheet on a weak or ambiguous header guess.
+    const scanWarnings = Array.isArray(scan.warnings) ? scan.warnings : [];
+    const programHeaderTrusted =
+      Number(scan.programConfidence) >= 0.9 && !scanWarnings.includes('program-ambiguous');
+    const testNameHeaderTrusted =
+      Number(scan.testNameConfidence) >= 0.9 && !scanWarnings.includes('test-name-ambiguous');
     const programMismatch = Boolean(
-      assessmentProgram && scan.program && normalizeProgramLabel(scan.program) !== assessmentProgram,
+      programHeaderTrusted &&
+        assessmentProgram &&
+        scan.program &&
+        normalizeProgramLabel(scan.program) !== assessmentProgram,
     );
     const testNameMismatch = Boolean(
+      testNameHeaderTrusted &&
       assessmentTestName &&
         scan.testName &&
         normalizeTestNameLabel(scan.testName) !== assessmentTestName,
@@ -1934,7 +1979,7 @@ export async function processTeacherOmrSheet(req, res) {
     return res.status(500).json({ message: err.message || 'Failed to scan sheet' });
   } finally {
     if (file?.path) {
-      if (scanLooksProblematic(scan, assessmentTotalQuestions)) {
+      if (scanLooksProblematic(scan, assessmentTotalQuestions, assessmentForScan?.questions)) {
         keepRawForReview(file.path);
       } else {
         fs.unlink(file.path, () => {});

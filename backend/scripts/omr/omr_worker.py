@@ -37,6 +37,8 @@ def _handle(request: dict) -> dict:
                 template_path,
                 manual_quad=request.get('manual_quad'),
                 save_corrected_path=request.get('save_corrected_path') or None,
+                expected_roll_length=request.get('roll_length'),
+                roll_alignment=request.get('roll_alignment') or 'left',
             )
         result['id'] = req_id
         return result

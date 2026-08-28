@@ -108,6 +108,8 @@ type FormState = {
   examDate: string;
   durationMinutes: string;
   totalMarks: string;
+  rollNumberLength: string;
+  rollNumberAlignment: 'left' | 'right';
   questions: OmrQuestion[];
   keyFileName: string;
 };
@@ -124,6 +126,8 @@ function emptyForm(productCode = ''): FormState {
     examDate: '',
     durationMinutes: '30',
     totalMarks: '50',
+    rollNumberLength: '10',
+    rollNumberAlignment: 'left',
     questions: [],
     keyFileName: '',
   };
@@ -283,6 +287,8 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       classNumber: row.classNumber || '',
       examDate: row.examDate ? String(row.examDate).slice(0, 10) : '',
       durationMinutes: String(row.durationMinutes || 30),
+      rollNumberLength: String(row.rollNumberLength || 10),
+      rollNumberAlignment: row.rollNumberAlignment === 'right' ? 'right' : 'left',
       totalMarks: String(row.totalMarks || 0),
       questions: row.questions || [],
       keyFileName: row.questions?.length ? `Saved key (${row.questions.length} Q)` : '',
@@ -514,6 +520,8 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       durationMinutes: Number(form.durationMinutes) || 30,
       totalQuestions: qs.length,
       totalMarks: Number(form.totalMarks) || 0,
+      rollNumberLength: Math.min(10, Math.max(2, Number(form.rollNumberLength) || 10)),
+      rollNumberAlignment: form.rollNumberAlignment,
       questions: qs,
       answerKeyText: questionsToCsv(qs),
       publish,
@@ -1078,7 +1086,37 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                 </SelectContent>
               </Select>
             </div>
+            <div className="space-y-1.5">
+              <Label>Roll number digits</Label>
+              <Select
+                value={form.rollNumberLength}
+                onValueChange={(rollNumberLength) => setForm({ ...form, rollNumberLength })}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: 9 }, (_, i) => String(i + 2)).map((value) => (
+                    <SelectItem key={value} value={value}>{value} digits</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Roll number alignment</Label>
+              <Select
+                value={form.rollNumberAlignment}
+                onValueChange={(value) => setForm({ ...form, rollNumberAlignment: value === 'right' ? 'right' : 'left' })}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="left">Start from first column</SelectItem>
+                  <SelectItem value="right">End at last column</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
+          <p className="text-xs text-slate-500">
+            Example: for a 2-digit left-aligned roll 30, fill 3 in column 1 and 0 in column 2.
+          </p>
         </section>
 
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">

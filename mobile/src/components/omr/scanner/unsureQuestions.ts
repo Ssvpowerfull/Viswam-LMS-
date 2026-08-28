@@ -1,5 +1,5 @@
-/** Ensure process UI stays up at least this long (feels deliberate, not a flash). */
-export const OMR_MIN_PROCESS_MS = 2500;
+/** Avoid a distracting one-frame flash without delaying a completed scan. */
+export const OMR_MIN_PROCESS_MS = 250;
 
 export function waitAtLeast(startedAt: number, minMs: number = OMR_MIN_PROCESS_MS): Promise<void> {
   const left = minMs - (Date.now() - startedAt);

@@ -134,7 +134,11 @@ export function detectLiveViaWorker(imagePath, timeoutMs) {
 
 /** Warm-worker "process" — the full pipeline, same shape as
  * omrScanService.js's processOmrSheet(). Never throws. */
-export function processViaWorker(imagePath, { manualQuad, correctedOutputPath } = {}, timeoutMs) {
+export function processViaWorker(
+  imagePath,
+  { manualQuad, correctedOutputPath, rollLength, rollAlignment } = {},
+  timeoutMs,
+) {
   return sendRequest(
     {
       mode: 'process',
@@ -142,6 +146,8 @@ export function processViaWorker(imagePath, { manualQuad, correctedOutputPath } 
       template_path: TEMPLATE_PATH,
       manual_quad: Array.isArray(manualQuad) && manualQuad.length === 4 ? manualQuad : null,
       save_corrected_path: correctedOutputPath || null,
+      roll_length: Number.isInteger(rollLength) ? rollLength : null,
+      roll_alignment: rollAlignment === 'right' ? 'right' : 'left',
     },
     timeoutMs,
   );

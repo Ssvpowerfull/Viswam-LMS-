@@ -391,6 +391,23 @@ def annotate_answer_shapes(
             continue
         shape = shape_signals(gray, cx, cy, radius_px, params)
         final_state, reasons = classify_with_shape(bubble.get('state', 'empty'), shape, params)
+        # A perspective-skewed or partially clipped filled disk can produce an
+        # elongated Otsu contour even though most of the sampled bubble interior
+        # is ink. A thin tick/slash cannot physically cover this much area.
+        # Trust three independent intensity signals only in this high-coverage
+        # case; normal ticks, dots, crosses and handwriting remain shape-gated.
+        if (
+            bubble.get('state') == 'filled'
+            and float(bubble.get('fillRatio') or 0.0) >= 0.65
+            and float(bubble.get('darkness') or 0.0) >= 170.0
+            and float(bubble.get('localContrast') or 0.0) >= 0.45
+            # Oversized contours are neighboring handwriting, a grid border,
+            # or the black padding outside a cropped sheet—not a bubble fill.
+            and 0.50 <= float(shape.get('radiusRatio') or 0.0) <= 1.55
+            and final_state != 'filled'
+        ):
+            final_state = 'filled'
+            reasons = ['intensity-confirmed-high-coverage']
         bubble['shape'] = shape
         bubble['finalState'] = final_state
         bubble['shapeReasons'] = reasons

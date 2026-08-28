@@ -404,13 +404,18 @@ def pick_winner(
 
 
 def to_enterprise_answer(question: int, decision: dict) -> dict:
+    marked = list(decision.get('marked') or [])
+    status = decision.get('status')
+    # `marked` is the canonical post-validation verdict.  Shape validation can
+    # narrow an intensity multi-mark to one confirmed bubble, so the earlier
+    # `answer` field may be stale (usually None).  Never expose contradictory
+    # rows such as status=answered, marked=['C'], answer=None.
+    answer = marked[0] if status == 'answered' and len(marked) == 1 else None
     return {
         'question': question,
-        'answer': decision.get('answer')
-        if decision.get('status') == 'answered'
-        else ('UNCERTAIN' if decision.get('status') == 'uncertain' else None),
+        'answer': answer if status == 'answered' else ('UNCERTAIN' if status == 'uncertain' else None),
         'confidence': decision.get('confidencePct', round(float(decision.get('confidence', 0)) * 100, 1)),
-        'status': decision.get('status'),
-        'marked': decision.get('marked') or [],
+        'status': status,
+        'marked': marked,
         'candidate': decision.get('candidate'),
     }

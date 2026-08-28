@@ -77,6 +77,33 @@ WARP_VERIFICATION_ERROR = WARP_VERIFICATION_ERROR
 MIN_SCAN_CONFIDENCE = MIN_SCAN_CONFIDENCE
 
 
+def edge_padding_fractions(image: np.ndarray, band_fraction: float = 0.03) -> dict[str, float]:
+    """Fraction of near-black pixels along each warped page edge.
+
+    Perspective warps pad source content that was outside a cropped photo with
+    black.  Measure only the middle 80% of each edge so legitimate dark corner
+    registration marks do not look like missing page content.
+    """
+    if image is None or image.size == 0:
+        return {'top': 1.0, 'right': 1.0, 'bottom': 1.0, 'left': 1.0}
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+    h, w = gray.shape[:2]
+    bh = max(2, int(round(h * band_fraction)))
+    bw = max(2, int(round(w * band_fraction)))
+    x0, x1 = int(round(w * 0.10)), int(round(w * 0.90))
+    y0, y1 = int(round(h * 0.10)), int(round(h * 0.90))
+    bands = {
+        'top': gray[:bh, x0:x1],
+        'right': gray[y0:y1, w - bw:],
+        'bottom': gray[h - bh:, x0:x1],
+        'left': gray[y0:y1, :bw],
+    }
+    return {
+        name: float(np.mean(band < 8)) if band.size else 1.0
+        for name, band in bands.items()
+    }
+
+
 def quick_check(image_path, template_path, save_corrected_path=None, persist_crop=True):
     """Live auto-capture poll — camera path only (delegates to _engine)."""
     return eng.quick_check(
@@ -311,6 +338,36 @@ def scan(
     warnings_early.append(f'warp-lock:{warp_lock:.2f}')
     if rot_name != 'none':
         warnings_early.append(f'auto-rotated:{rot_name}:inliers={orient_score}')
+
+    # Never decode black perspective padding as bubbles.  It means the source
+    # photo did not contain the complete page; returning guessed blanks/marks is
+    # worse than asking for a retake.  The 90% threshold tolerates ordinary
+    # shadows, black registration squares and dark desk slivers while catching
+    # a genuinely absent edge.
+    padding = edge_padding_fractions(warped)
+    missing_edges = [name for name, frac in padding.items() if frac >= 0.90]
+    if missing_edges:
+        diagnostics = ','.join(f'{name}={padding[name]:.2f}' for name in missing_edges)
+        print(
+            f'[omr-debug] FAILURE_REASON=cropped-page-black-padding {diagnostics}',
+            file=sys.stderr,
+            flush=True,
+        )
+        return {
+            'ok': False,
+            'status': 'partial-corners',
+            'error': (
+                'Sheet is cropped. Retake with the complete page and all four edges visible; '
+                'do not cut off the answer columns or bottom rows.'
+            ),
+            'missingEdges': missing_edges,
+            'warnings': warnings_early + [f'cropped-page-padding:{diagnostics}'],
+            'aligned': aligned,
+            'localizationMethod': method,
+            'warpLock': round(warp_lock, 3),
+            'cornersVerified': False,
+            'correctedImageSaved': False,
+        }
 
     # ARCHITECTURE NOTE: this is the earliest point a "corrected image" could
     # be returned to a caller, but it is NOT yet a verified warp — the
@@ -1615,18 +1672,31 @@ def scan(
                         for lbl in disputed
                     ]
                     warnings.append(f"q{qnum}-shape-rejected:{','.join(reason_bits)}")
-                    confirmed = [lbl for lbl in marked_labels if lbl not in disputed]
+                    # If the intensity winner was neighboring handwriting or a
+                    # cropped-page border, shape may reject it while another
+                    # option in the same row is a coherent filled disk. Re-rank
+                    # from every shape-confirmed bubble instead of only the
+                    # original winner set; otherwise a false top candidate can
+                    # hide the real answer (observed on right-edge Q68).
+                    confirmed = [
+                        lbl
+                        for lbl, bubble in bubbles.items()
+                        if bubble.get('finalState') == 'filled'
+                    ]
                     if not confirmed:
                         # Tick/cross/dot/random ink → not an answer.
                         decision['status'] = 'blank'
                         decision['marked'] = []
+                        decision['answer'] = None
                         decision['confidence'] = round(min(float(decision.get('confidence') or 0), 0.25), 4)
                     elif len(confirmed) == 1:
                         decision['status'] = 'answered'
                         decision['marked'] = confirmed
+                        decision['answer'] = confirmed[0]
                     else:
                         decision['status'] = 'multi'
                         decision['marked'] = confirmed
+                        decision['answer'] = None
                     decisions[qnum] = decision
         except Exception:
             # Shape validation must never abort a scan that would otherwise

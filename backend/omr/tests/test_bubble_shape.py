@@ -170,6 +170,28 @@ def run():
         results,
     )
 
+    # --- Case 7b: a warped high-coverage fill must not be discarded merely
+    #     because its local contour looks elongated.  The three intensity
+    #     signals make this distinct from an actual thin slash. ---
+    canvas = blank_canvas()
+    cv2.line(canvas, (CENTER - 15, CENTER - 5), (CENTER + 15, CENTER + 5), 20, 3)
+    bubbles = {
+        'A': {
+            'fillRatio': 0.82,
+            'darkness': 205.0,
+            'localContrast': 0.72,
+            'state': 'filled',
+            'confidence': 0.95,
+        },
+    }
+    annotate_answer_shapes(canvas, [('A', CENTER, CENTER)], RADIUS, bubbles, params)
+    check(
+        'annotate/high-coverage-intensity-overrides-bad-shape',
+        bubbles['A']['finalState'] == 'filled'
+        and bubbles['A']['shapeReasons'] == ['intensity-confirmed-high-coverage'],
+        bubbles['A'],
+    )
+
     # --- Case 8: question spacing anomaly detection ---
     normal_centers = {
         1: [('A', 100, 100), ('B', 130, 100), ('C', 160, 100), ('D', 190, 100)],

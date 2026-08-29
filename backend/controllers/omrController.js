@@ -1572,7 +1572,16 @@ export async function clearAdminOmrResults(req, res) {
       return res.status(404).json({ message: 'Assessment not found' });
     }
 
-    const result = await OmrSheetResult.deleteMany({ assessmentId, schoolAdminId });
+    const hasSelection = Array.isArray(req.body?.sheetIds);
+    const requestedIds = hasSelection
+      ? req.body.sheetIds.map(oid).filter(Boolean)
+      : [];
+    if (hasSelection && !requestedIds.length) {
+      return res.status(400).json({ message: 'Select at least one result' });
+    }
+    const filter = { assessmentId, schoolAdminId };
+    if (requestedIds.length) filter._id = { $in: requestedIds };
+    const result = await OmrSheetResult.deleteMany(filter);
     return res.json({ success: true, deletedCount: result.deletedCount || 0 });
   } catch (err) {
     console.error('clearAdminOmrResults', err);
@@ -2294,7 +2303,16 @@ export async function clearTeacherOmrResults(req, res) {
       return res.status(404).json({ message: 'Assessment not found' });
     }
 
-    const result = await OmrSheetResult.deleteMany({ assessmentId, schoolAdminId });
+    const hasSelection = Array.isArray(req.body?.sheetIds);
+    const requestedIds = hasSelection
+      ? req.body.sheetIds.map(oid).filter(Boolean)
+      : [];
+    if (hasSelection && !requestedIds.length) {
+      return res.status(400).json({ message: 'Select at least one result' });
+    }
+    const filter = { assessmentId, schoolAdminId };
+    if (requestedIds.length) filter._id = { $in: requestedIds };
+    const result = await OmrSheetResult.deleteMany(filter);
     return res.json({ success: true, deletedCount: result.deletedCount || 0 });
   } catch (err) {
     console.error('clearTeacherOmrResults', err);

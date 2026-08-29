@@ -785,9 +785,13 @@ export async function teacherListOmrResults(
   return unwrapApiRows<OmrSheetResult>(res.data);
 }
 
-export async function teacherClearOmrResults(assessmentId: string): Promise<number> {
+export async function teacherClearOmrResults(
+  assessmentId: string,
+  sheetIds?: string[],
+): Promise<number> {
   const res = await apiFetch(`/api/teacher/omr/assessments/${assessmentId}/results`, {
     method: 'DELETE',
+    body: sheetIds?.length ? JSON.stringify({ sheetIds }) : undefined,
   });
   if (!res.ok) throw new Error(res.message || 'Failed to empty results');
   return Number((res.data as { deletedCount?: number } | undefined)?.deletedCount || 0);

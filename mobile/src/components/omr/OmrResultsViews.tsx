@@ -331,7 +331,17 @@ export function ScreenChrome({
   );
 }
 
-function ResultCard({ row, onPress }: { row: OmrSheetResult; onPress?: () => void }) {
+function ResultCard({
+  row,
+  onPress,
+  selectionMode = false,
+  selected = false,
+}: {
+  row: OmrSheetResult;
+  onPress?: () => void;
+  selectionMode?: boolean;
+  selected?: boolean;
+}) {
   const { colors, styles } = useOmrStyles();
   const name =
     row.studentName ||
@@ -346,6 +356,13 @@ function ResultCard({ row, onPress }: { row: OmrSheetResult; onPress?: () => voi
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
       <View style={styles.row}>
+        {selectionMode ? (
+          <Ionicons
+            name={selected ? 'checkbox' : 'square-outline'}
+            size={22}
+            color={selected ? colors.accent : colors.textMuted}
+          />
+        ) : null}
         <Text style={[styles.cardTitle, { flex: 1 }]}>{name}</Text>
         <Text style={styles.score}>
           {row.marksObtained != null ? `${row.marksObtained}/${row.totalMarks ?? '—'}` : 'Pending'}
@@ -370,7 +387,11 @@ function ResultCard({ row, onPress }: { row: OmrSheetResult; onPress?: () => voi
       {row.programMismatch || row.testNameMismatch ? (
         <Text style={[styles.cardMeta, { color: colors.danger }]}>⚠ Program/Test name mismatch</Text>
       ) : null}
-      {onPress ? <Text style={styles.cardMeta}>Tap to view scanned sheet & answer breakdown</Text> : null}
+      {onPress ? (
+        <Text style={styles.cardMeta}>
+          {selectionMode ? 'Tap to select this result' : 'Tap to view scanned sheet & answer breakdown'}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -787,6 +808,7 @@ function AssessmentResultsHub({
   loadAssessments,
   loadResults,
   clearResults,
+  allowResultSelection = false,
   accountHref,
   loadTestReportGroups,
   loadTestReport,
@@ -794,7 +816,8 @@ function AssessmentResultsHub({
   title: string;
   loadAssessments: () => Promise<OmrAssessment[]>;
   loadResults: (assessmentId: string) => Promise<OmrSheetResult[]>;
-  clearResults: (assessmentId: string) => Promise<number>;
+  clearResults: (assessmentId: string, sheetIds?: string[]) => Promise<number>;
+  allowResultSelection?: boolean;
   accountHref: string;
   loadTestReportGroups: () => Promise<OmrTestReportGroup[]>;
   loadTestReport: (
@@ -813,6 +836,8 @@ function AssessmentResultsHub({
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
   const [resultsDownloading, setResultsDownloading] = useState(false);
   const [resultsClearing, setResultsClearing] = useState(false);
+  const [selectingResults, setSelectingResults] = useState(false);
+  const [selectedResultIds, setSelectedResultIds] = useState<Set<string>>(() => new Set());
 
   const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
   const [reportGroupsLoading, setReportGroupsLoading] = useState(true);
@@ -962,6 +987,8 @@ function AssessmentResultsHub({
         onBack={() => {
           setSelected(null);
           setResults([]);
+          setSelectingResults(false);
+          setSelectedResultIds(new Set());
         }}
         refreshing={refreshing}
         onRefresh={() => void openResults(selected)}
@@ -975,7 +1002,7 @@ function AssessmentResultsHub({
           </View>
         ) : (
           <>
-            <Pressable
+            {!selectingResults ? <Pressable
               onPress={() => {
                 void (async () => {
                   setResultsDownloading(true);
@@ -1005,9 +1032,14 @@ function AssessmentResultsHub({
               <Text style={[styles.cardTitle, { textAlign: 'center' }]}>
                 {resultsDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
               </Text>
-            </Pressable>
-            <Pressable
+            </Pressable> : null}
+            {!selectingResults ? <Pressable
               onPress={() => {
+                if (allowResultSelection) {
+                  setSelectingResults(true);
+                  setSelectedResultIds(new Set());
+                  return;
+                }
                 Alert.alert(
                   'Empty all results?',
                   `This will permanently remove all ${results.length} result${results.length === 1 ? '' : 's'} for this assessment in your school.`,
@@ -1043,9 +1075,106 @@ function AssessmentResultsHub({
               <Text style={[styles.cardTitle, { color: colors.danger, textAlign: 'center' }]}>
                 {resultsClearing ? 'Emptying…' : 'Empty results'}
               </Text>
-            </Pressable>
+            </Pressable> : null}
+            {selectingResults ? (
+              <View style={styles.card}>
+                <View style={styles.row}>
+                  <Pressable
+                    onPress={() =>
+                      setSelectedResultIds(
+                        selectedResultIds.size === results.length
+                          ? new Set()
+                          : new Set(results.map((row) => row.id)),
+                      )
+                    }
+                    style={{ flex: 1 }}
+                  >
+                    <Text style={[styles.cardTitle, { color: colors.accent }]}>
+                      {selectedResultIds.size === results.length
+                        ? 'Clear selection'
+                        : 'Select All'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setSelectingResults(false);
+                      setSelectedResultIds(new Set());
+                    }}
+                  >
+                    <Text style={styles.cardMeta}>Cancel</Text>
+                  </Pressable>
+                </View>
+                <Pressable
+                  disabled={!selectedResultIds.size || resultsClearing}
+                  onPress={() => {
+                    const count = selectedResultIds.size;
+                    Alert.alert(
+                      'Delete selected results?',
+                      `This will permanently remove ${count} selected result${count === 1 ? '' : 's'}.`,
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Delete',
+                          style: 'destructive',
+                          onPress: () => {
+                            void (async () => {
+                              setResultsClearing(true);
+                              try {
+                                const ids = [...selectedResultIds];
+                                await clearResults(selected.id, ids);
+                                setResults((prev) => prev.filter((row) => !selectedResultIds.has(row.id)));
+                                setSelectedResultIds(new Set());
+                                setSelectingResults(false);
+                              } catch (e) {
+                                Alert.alert(
+                                  'Could not delete results',
+                                  e instanceof Error ? e.message : 'Please try again.',
+                                );
+                              } finally {
+                                setResultsClearing(false);
+                              }
+                            })();
+                          },
+                        },
+                      ],
+                    );
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.cardTitle,
+                      {
+                        color: selectedResultIds.size ? colors.danger : colors.textMuted,
+                        textAlign: 'center',
+                      },
+                    ]}
+                  >
+                    {resultsClearing
+                      ? 'Deleting…'
+                      : `Delete selected (${selectedResultIds.size})`}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
             {results.map((r) => (
-              <ResultCard key={r.id} row={r} onPress={() => setDetailSheet(r)} />
+              <ResultCard
+                key={r.id}
+                row={r}
+                selectionMode={selectingResults}
+                selected={selectedResultIds.has(r.id)}
+                onPress={() => {
+                  if (!selectingResults) {
+                    setDetailSheet(r);
+                    return;
+                  }
+                  setSelectedResultIds((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(r.id)) next.delete(r.id);
+                    else next.add(r.id);
+                    return next;
+                  });
+                }}
+              />
             ))}
           </>
         )}
@@ -1214,6 +1343,7 @@ export function TeacherOmrResultsScreen() {
       loadAssessments={() => teacherListOmrAssessments()}
       loadResults={(id) => teacherListOmrResults(id)}
       clearResults={teacherClearOmrResults}
+      allowResultSelection
       loadTestReportGroups={teacherListOmrTestReports}
       loadTestReport={teacherGetOmrTestReport}
     />

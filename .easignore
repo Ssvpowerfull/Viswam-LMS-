@@ -10,6 +10,10 @@
 # Installed fresh on EAS workers (.easignore replaces .gitignore)
 **/node_modules/
 
+# Obsolete malformed patch from an earlier static-server experiment. It is not
+# used by the app and must never enter an EAS build archive.
+mobile/patches/@dr.pogodin+react-native-static-server+0.27.0.patch
+
 # Local env / secrets
 **/.env
 **/.env.local

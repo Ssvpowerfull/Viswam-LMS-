@@ -204,6 +204,15 @@ function serializeSheet(doc, req, assessment) {
     imageUrl: publicUrl(req, s.imageUrl),
     correctedImageUrl: publicUrl(req, s.correctedImageUrl),
     answers,
+    // Always expose scores from the same current answer key used by the
+    // consolidated test report. Stored scores are retained in MongoDB for
+    // audit/history, but must not make this view disagree after a key edit.
+    marksObtained: graded?.marksObtained ?? s.marksObtained,
+    totalMarks: graded?.totalMarks ?? s.totalMarks,
+    percentage: graded?.percentage ?? s.percentage,
+    correctCount: graded?.correctCount ?? s.correctCount,
+    wrongCount: graded?.wrongCount ?? s.wrongCount,
+    skippedCount: graded?.skippedCount ?? s.skippedCount,
     subjectMarks: graded?.subjectMarks || {},
   };
 }
@@ -690,29 +699,45 @@ export async function listOmrResults(req, res) {
       // Every school's sheets for this paper — the state rank has to be
       // positioned across all of them, not just the filtered page.
       OmrSheetResult.find({ assessmentId, status: { $in: ['processed', 'manual'] } })
-        .select('_id percentage marksObtained')
+        .select('_id schoolAdminId answers')
         .lean(),
     ]);
+    const rankedWithCurrentKey = ranked
+      .map((r) => ({ row: r, graded: gradeOmrAnswers(assessment, r.answers || {}) }))
+      .sort(
+        (a, b) =>
+          (b.graded.percentage || 0) - (a.graded.percentage || 0) ||
+          (b.graded.marksObtained || 0) - (a.graded.marksObtained || 0),
+      );
     const stateRanks = new Map(
-      [...ranked]
-        .sort(
-          (a, b) =>
-            (b.percentage || 0) - (a.percentage || 0) || (b.marksObtained || 0) - (a.marksObtained || 0),
-        )
-        .map((r, idx) => [String(r._id), idx + 1]),
+      rankedWithCurrentKey.map(({ row }, idx) => [String(row._id), idx + 1]),
     );
+    const schoolRanks = new Map();
+    const schoolCounts = new Map();
+    for (const { row } of rankedWithCurrentKey) {
+      const schoolKey = String(row.schoolAdminId || '');
+      const nextRank = (schoolCounts.get(schoolKey) || 0) + 1;
+      schoolCounts.set(schoolKey, nextRank);
+      schoolRanks.set(String(row._id), nextRank);
+    }
     const schoolProfiles = await resolveSchoolProfiles(rows);
-    return res.json({
-      data: rows.map((r) => {
+    const data = rows
+      .map((r) => {
         const profile = schoolProfiles.get(String(r.schoolAdminId)) || null;
         return {
           ...serializeSheet(r, req, assessment),
           schoolName: profile?.schoolName || null,
           schoolCode: profile?.schoolCode || null,
+          rankSchool: schoolRanks.get(String(r._id)) ?? null,
           rankState: stateRanks.get(String(r._id)) ?? null,
         };
-      }),
-    });
+      })
+      .sort(
+        (a, b) =>
+          (b.percentage || 0) - (a.percentage || 0) ||
+          (b.marksObtained || 0) - (a.marksObtained || 0),
+      );
+    return res.json({ data });
   } catch (err) {
     console.error('listOmrResults', err);
     return res.status(500).json({ message: 'Failed to list results' });
@@ -1167,6 +1192,7 @@ function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
         classNumber: sheet.classNumber || null,
         section: sheet.section || null,
         marks: {},
+        totalObtained: 0,
       });
     }
     const row = byStudent.get(key);
@@ -1177,9 +1203,11 @@ function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
       sheet.answers instanceof Map
         ? Object.fromEntries([...sheet.answers.entries()])
         : sheet.answers || {};
-    const subjectMarks = gradeOmrAnswers(assessment, answers).subjectMarks || {};
+    const graded = gradeOmrAnswers(assessment, answers);
+    const subjectMarks = graded.subjectMarks || {};
     const labels = Object.keys(subjectMarks);
     if (labels.length) {
+      row.totalObtained += Number(graded.marksObtained) || 0;
       for (const [subject, marks] of Object.entries(subjectMarks)) {
         row.marks[subject] = {
           obtained: Math.round((Number(marks.obtained) || 0) * 100) / 100,
@@ -1187,6 +1215,7 @@ function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
         };
       }
     } else {
+      row.totalObtained += Number(sheet.marksObtained) || 0;
       const subject = subjectsForAssessment(assessment)[0];
       row.marks[subject] = {
         obtained: Math.round((Number(sheet.marksObtained) || 0) * 100) / 100,
@@ -1196,10 +1225,11 @@ function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
   }
 
   const rows = [...byStudent.values()].map((row) => {
-    const total = Object.values(row.marks).reduce((s, m) => s + m.obtained, 0);
+    const total = Math.round((Number(row.totalObtained) || 0) * 100) / 100;
+    const { totalObtained: _totalObtained, ...publicRow } = row;
     return {
-      ...row,
-      total: Math.round(total * 100) / 100,
+      ...publicRow,
+      total,
       totalPossible,
       percentage: totalPossible ? round1((total / totalPossible) * 100) : 0,
     };

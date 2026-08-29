@@ -620,7 +620,10 @@ export function omrResultsToCsv(
     row.rankSection ?? '',
     row.rankClass ?? '',
     row.rankSchool ?? '',
-    row.rankState ?? '',
+    // Super-admin results are returned in national score order. Older backend
+    // responses did not include rankState, so keep the CSV useful by deriving
+    // the same sequential rank from that order.
+    row.rankState ?? idx + 1,
     row.status || '',
   ]);
   return [header, ...rows].map((line) => line.map(csvEscape).join(',')).join('\n') + '\n';

@@ -89,7 +89,9 @@ export function buildOmrResultsCsv(
         row.rankSection ?? '',
         row.rankClass ?? '',
         row.rankSchool ?? '',
-        row.rankState ?? '',
+        // Super-admin results are returned in national score order. Older
+        // backend responses may omit rankState, so derive it from that order.
+        row.rankState ?? idx + 1,
         row.status || '',
       ]),
     );
